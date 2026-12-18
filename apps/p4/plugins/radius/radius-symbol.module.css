@@ -1,0 +1,33 @@
+/* Radius's symbol (radius-symbol.tsx): square, at the place's `--provider-mark-size` (a provider mark's box), else the
+ * icon size; its four parts in the page's logo tokens. Elanor's tokens.
+ *
+ * A solid square reads bigger than the icons beside it (whose drawings keep clear of their box's edge): inset by an
+ * eighth of the box on each side (`--radius-symbol-inset`, a fraction of the box), so as a kind icon in a list or a
+ * header it covers about what they do (15px of a 20px box). The providers' marks set the inset to 0 where a place
+ * sizes the mark itself (Home's cards and squares), and keep it where the mark stands as a kind icon. */
+
+.symbol {
+	--box: var(--provider-mark-size, var(--semantic-dimension-size-icon));
+	display: block;
+	flex: none;
+	box-sizing: border-box;
+	inline-size: var(--box);
+	block-size: var(--box);
+	padding: calc(var(--box) * var(--radius-symbol-inset, 0.125));
+}
+
+.yellow {
+	fill: var(--semantic-color-logo-symbol-3);
+}
+
+.blue {
+	fill: var(--semantic-color-logo-symbol-1);
+}
+
+.coral {
+	fill: var(--semantic-color-logo-symbol-2);
+}
+
+.cyan {
+	fill: var(--semantic-color-logo-symbol-4);
+}

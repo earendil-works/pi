@@ -1,4 +1,4 @@
-// An agent handoff in Chromium: the committed note is selectable and wraps inside the transcript at both widths.
+// An agent handoff in Chromium: the step and the marker appear, but not the note for the model.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,13 +19,12 @@ import {
 import { pathTo } from "../../../test/page-tools.ts";
 import { SessionView } from "../contract.ts";
 
-const NOTE = `Goal: fix the build.\n\nNext: check ${"segment".repeat(36)} and rerun it.`;
+const NOTE = "Next: check the build configuration.";
 const MARKER = "[data-transcript-marker=handoff]";
-const NOTEBODY = "[data-transcript-handoff-text]";
 
 describe("the handoff marker on a page", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
-		it(`shows a selectable note without sideways scrolling on ${viewport.phone ? "a phone" : "a desktop"}`, async () => {
+		it(`marks the handoff without showing the note on ${viewport.phone ? "a phone" : "a desktop"}`, async () => {
 			const page = await openPage({ plugins: [TEST_MODEL_PROVIDER], viewport, as: owner }, context);
 			try {
 				const { browser, server } = page;
@@ -36,7 +35,7 @@ describe("the handoff marker on a page", { skip: BROWSER_SKIP }, () => {
 						workspace: store.pi,
 						by: page.as,
 						// The faux provider selects by the number of answers in context, zero again after the handoff.
-						script: ["Ready.", callAnswer("history_handoff", { text: NOTE })],
+						script: ["Ready.", callAnswer("handoff", { text: NOTE })],
 					},
 					context,
 				);
@@ -60,20 +59,11 @@ describe("the handoff marker on a page", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-transcript-answer=final]")?.textContent.includes("Ready.")`,
 				);
 				await send("Hand off your work.");
-				await browser.wait(`document.querySelector("${NOTEBODY}")?.checkVisibility({ visibilityProperty: true })`);
-				assert.equal(await browser.text(MARKER), "Context handed off");
-				assert.deepEqual(
-					await browser.evaluate(`(() => {
-						const note = document.querySelector("${NOTEBODY}");
-						const scroller = document.querySelector("[data-transcript-scroller]");
-						return {
-							text: note.textContent,
-							selectable: getComputedStyle(note).userSelect,
-							overflow: Math.max(note.scrollWidth - note.clientWidth, scroller.scrollWidth - scroller.clientWidth),
-						};
-					})()`),
-					{ text: NOTE, selectable: "text", overflow: 0 },
+				await browser.wait(
+					`document.querySelector("${MARKER}")?.checkVisibility({ visibilityProperty: true, opacityProperty: true })`,
 				);
+				assert.equal(await browser.text(MARKER), "Context handed off");
+				assert.ok(!(await browser.text("[data-transcript-scroller]")).includes(NOTE));
 				await browser.wait(
 					`[...document.querySelectorAll("[data-transcript-activity]")].some((line) => line.textContent.includes("Context handoff"))`,
 				);

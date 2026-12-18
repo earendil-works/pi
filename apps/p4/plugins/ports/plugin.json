@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.ports",
 	"title": "Port forwards",
 	"description": "Port forwards: a program on a port of a machine reached at an address of its own, private or public.",

@@ -11,7 +11,7 @@ export const messages = sessionsPlugin.messages({
 		defaultsFolderNotPlaced: "The folder couldn't be found on its machine.",
 		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).
 		defaultsHidden:
-			"Disabled here: new sessions here start from the built-in defaults (no model chosen, your home folder, shared).",
+			"Disabled here: new sessions here start from the built-in defaults (no model chosen, a new scratch folder on This device, shared).",
 		sessionTitle: "Session",
 		// The session mention type's group in the `@` list and what a screen reader says its chip is.
 		sessionsTitle: "Sessions",
@@ -45,10 +45,6 @@ export const messages = sessionsPlugin.messages({
 		noModelYet: "Sign in with ChatGPT, Claude, Copilot or an API key to start a session.",
 		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
 		signIn: "Sign in",
-		loginTitle: "Models",
-		disconnect: "Disconnect",
-		disconnectTitle: (name: string) => `Disconnect ${name}?`,
-		disconnectNote: "Pi stops using this provider's models. You can sign in again any time.",
 		save: "Save",
 		noModel: "No model",
 		defaultsNote: "What new sessions here start with.",

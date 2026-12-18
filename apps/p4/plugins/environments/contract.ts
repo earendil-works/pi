@@ -61,7 +61,7 @@ export type MachineId = IdOf<typeof MachineV1>;
 /** A machine's id at the wire: what params and arguments naming a machine take. */
 export const MachineId = str<MachineId>({ min: 1, max: 200 });
 
-/** This device: the machine p4 runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
+/** This device: the machine Pi Roam runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
 export const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,

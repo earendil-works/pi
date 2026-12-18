@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "p4-test-language-probe",
 	"version": "0.0.0",
 	"title": "Language probe",

@@ -17,7 +17,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until, uuidv7 } from "@earendil-works/p4/v1";
+import { awaitWithContext, BACKGROUND_CONTEXT as context, until, uuidv7 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { OneThing } from "@earendil-works/p4/v1/server";
@@ -33,6 +33,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Shows } from "@earendil-works/p4/v1/worker/harness";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { liveHost, RunningTerminalsRegistry } from "../host.ts";
 import { TerminalTools, type ToolRead } from "../own.ts";
@@ -50,6 +51,8 @@ before(async () => {
 	const leaveOut = onlyBuiltIns(
 		"terminals",
 		"sessions",
+		// Its server seeds code mode and keeps the terminal tools' switches.
+		"harness",
 		"environments",
 		// The faux model needs the providers plugin and the registries its server facet uses.
 		"providers",
@@ -119,10 +122,10 @@ async function windows() {
 describe("the terminal tools", () => {
 	it("open with a command and a match wait, read, interrupt with C-c and type on", async () => {
 		const result = (await script(`
-			const opened = await tools.terminal__open({ name: "dev", command: "echo re''ady; sleep 1000", match: "ready" });
-			const idle = await tools.terminal__read({ window: opened.window });
-			const stopped = await tools.terminal__send({ window: "dev", keys: ["C-c"] });
-			const typed = await tools.terminal__send({ window: opened.window, keys: ["echo done-$((1+1))", "Enter"], match: "done-2" });
+			const opened = await tools.pi__terminals__tools__open({ name: "dev", command: "echo re''ady; sleep 1000", match: "ready" });
+			const idle = await tools.pi__terminals__tools__read({ window: opened.window });
+			const stopped = await tools.pi__terminals__tools__send({ window: "dev", keys: ["C-c"] });
+			const typed = await tools.pi__terminals__tools__send({ window: opened.window, keys: ["echo done-$((1+1))", "Enter"], match: "done-2" });
 			return { opened, idle, stopped, typed };
 		`)) as Record<"opened" | "idle" | "stopped" | "typed", ToolRead>;
 		assert.equal(result.opened.window, 1);
@@ -136,22 +139,35 @@ describe("the terminal tools", () => {
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 
+	it("shows the terminal it opens to the pages viewing the session: its Terminals pane, at the terminal", async () => {
+		// Held while the call runs, as a page showing the session holds `ShownThings`.
+		await h.host.root(async (ctx) => {
+			const heard = Promise.withResolvers<unknown>();
+			await (await ctx.get(Shows, {})).shownPart.on(({ value }) => heard.resolve(value), ctx);
+			const opened = (await script(`return await tools.pi__terminals__tools__open({ name: "shown" });`)) as ToolRead;
+			assert.deepEqual(await awaitWithContext(heard.promise, within("the shown terminal", ctx)), {
+				part: "pi.terminals.pane",
+				value: opened.terminal,
+			});
+		}, context);
+	});
+
 	it("open in `cwd` relative to the conversation's folder", async () => {
 		await mkdir(join(t.home, "web", "app"), { recursive: true });
 		const opened = (await script(`
-			return await tools.terminal__open({ cwd: "web/./app", command: "echo at-$(pwd)", match: "at-/" });
+			return await tools.pi__terminals__tools__open({ cwd: "web/./app", command: "echo at-$(pwd)", match: "at-/" });
 		`)) as ToolRead;
 		assert.match(opened.output, new RegExp(`^at-${join(t.home, "web", "app")}$`, "m"));
 	});
 
 	it("answer a full-screen program's screen from a read and a capture", async () => {
 		const result = (await script(`
-			const opened = await tools.terminal__open({
+			const opened = await tools.pi__terminals__tools__open({
 				command: "printf '\\\\033[?1049h\\\\033[2J\\\\033[H%s%s' FULL- SCREEN; sleep 1000",
 				match: "FULL-SCREEN",
 			});
-			const read = await tools.terminal__read({ window: opened.window });
-			const capture = await tools.terminal__capture({ window: opened.window });
+			const read = await tools.pi__terminals__tools__read({ window: opened.window });
+			const capture = await tools.pi__terminals__tools__capture({ window: opened.window });
 			return { read, capture };
 		`)) as { read: ToolRead; capture: { output: string } };
 		assert.equal(result.read.screen, true);
@@ -161,11 +177,11 @@ describe("the terminal tools", () => {
 
 	it("list the session's windows, and close one", async () => {
 		const result = (await script(`
-			const one = await tools.terminal__open({ name: "one", wait: "none" });
-			const two = await tools.terminal__open({ name: "two", wait: "none" });
-			const before = await tools.terminal__list({});
-			const closed = await tools.terminal__close({ window: "one" });
-			const after = await tools.terminal__list({});
+			const one = await tools.pi__terminals__tools__open({ name: "one", wait: "none" });
+			const two = await tools.pi__terminals__tools__open({ name: "two", wait: "none" });
+			const before = await tools.pi__terminals__tools__list({});
+			const closed = await tools.pi__terminals__tools__close({ window: "one" });
+			const after = await tools.pi__terminals__tools__list({});
 			const names = (list) => list.windows.map((w) => [w.window, w.name, w.opener]);
 			return { closed, before: names(before), after: names(after), two: two.window };
 		`)) as { closed: { window: number }; before: unknown[]; after: unknown[]; two: number };
@@ -187,9 +203,9 @@ describe("a replayed open", () => {
 		const opening = Promise.withResolvers<void>();
 		test.after(host.watchScreens(h.session, opening.resolve));
 		respondWith(`
-			const opened = await tools.terminal__open({ name: "once", command: "sleep 1000", match: "never-printed", timeout: 0.01 })
+			const opened = await tools.pi__terminals__tools__open({ name: "once", command: "sleep 1000", match: "never-printed", timeout: 0.01 })
 				.then(({ window, terminal, waited }) => ({ window, terminal, waited }), (error) => error.message);
-			return { opened, list: (await tools.terminal__list({})).windows.map((w) => w.name) };
+			return { opened, list: (await tools.pi__terminals__tools__list({})).windows.map((w) => w.name) };
 		`);
 		const { person, name } = await machineOwner(t, context);
 		const open = await h.harness(context);
@@ -217,7 +233,7 @@ describe("refusals", () => {
 			{ workspace: h.workspace, item: { kind: "thing", thing: location.machine }, shown: false },
 			context,
 		);
-		const refused = (await script(`return await tools.terminal__open({ command: "echo hi" });`)) as {
+		const refused = (await script(`return await tools.pi__terminals__tools__open({ command: "echo hi" });`)) as {
 			error: string;
 		};
 		assert.match(refused.error, /is not available to the caller here/);
@@ -225,7 +241,9 @@ describe("refusals", () => {
 	});
 
 	it("refuse a match that is no JavaScript regular expression, opening nothing", async () => {
-		const refused = await script(`return await tools.terminal__open({ command: "echo hi", match: "tick (6" });`);
+		const refused = await script(
+			`return await tools.pi__terminals__tools__open({ command: "echo hi", match: "tick (6" });`,
+		);
 		assert.match(
 			(refused as { error: string }).error,
 			/^Error: terminals: `match` is no JavaScript regular expression \(.+\); the call did nothing$/,

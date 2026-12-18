@@ -1,6 +1,9 @@
 // The coding plugin's texts people see: the project kind's titles, the app's screens and the refusals people cause.
 
+import { formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { codingPlugin } from "./plugin.ts";
+
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The coding plugin's texts, by key. */
 export const messages = codingPlugin.messages({
@@ -63,6 +66,34 @@ export const messages = codingPlugin.messages({
 		expandRail: "Expand sidebar",
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
+		inbox: "Inbox",
+		inboxCount: (count: string, single: boolean) =>
+			single ? `Inbox, ${count} request waiting` : `Inbox, ${count} requests waiting`,
+		inboxBadgeOverflow: "99+",
+		inboxWaiting: "Waiting for me",
+		inboxHistory: "History",
+		inboxAnswered: "You answered",
+		inboxAnsweredBy: (name: string) => `Answered by ${name}`,
+		inboxResolved: "Resolved",
+		inboxDeclined: "Declined",
+		inboxYouDeclined: "You declined",
+		inboxDeclinedBy: (name: string) => `Declined by ${name}`,
+		inboxExpired: "Expired",
+		inboxWithdrawn: "Withdrawn",
+		inboxClosed: "Closed",
+		inboxTime: (at: number) => formatTime(at, WHEN),
+		inboxClosedAt: (at: number) => `Closed ${formatTime(at, WHEN)}`,
+		inboxResponses: (count: number, total: number) => `${formatNumber(count)} of ${formatNumber(total)} responded`,
+		inboxEmpty: "No requests are waiting for you.",
+		inboxUnavailable: "The Inbox is unavailable.",
+		inboxLoadFailed: "Couldn't load the Inbox.",
+		inboxCountFailed: "Couldn't load the Inbox count.",
+		inboxRetry: "Retry",
+		inboxMore: "Load more",
+		inboxBack: "Back to Inbox",
+		requestOpenConversation: "Open conversation",
+		requestUnavailable: "This request is unavailable.",
+		requestLoadFailed: "Couldn't load the request.",
 		// The rail's top row.
 		new: "New",
 		searchSessions: "Search sessions",
@@ -89,6 +120,8 @@ export const messages = codingPlugin.messages({
 		// An open place whose sessions all show in the Pinned section, in its rows' place.
 		inPinned: (count: number) => (count === 1 ? "1 session in Pinned" : `${count} sessions in Pinned`),
 		restore: "Restore",
+		// An archived row's click, for assistive technology.
+		restoreAndOpen: "Restores and opens it",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `Delete ${name}`,
 		// The rail's things (things on): a level's group's name below the root, for assistive technology (the root's
@@ -167,9 +200,18 @@ export const messages = codingPlugin.messages({
 		sessionThingsTitle: "This session's things",
 		// The tip of the recall button beside a tab group's "+" (`recall-things.tsx`): the things it holds.
 		thingsNotShown: (count: number) => (count === 1 ? "1 thing not shown" : `${count} things not shown`),
-		// Who else is here, in a session's header (`session-here.tsx`).
+		// Who is in the session, its chip above the composer (`session-here.tsx`): the words, then its label naming the
+		// people here.
+		hereRest: (count: number) => `+${count} more`,
+		accessCount: (count: number) => `${count} with access`,
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
 		hereMore: (count: number) => `${count} more`,
+		// A place's own access, in the session's chip label and the rail's mark (`access.ts`).
+		accessPrivate: "Private",
+		accessShared: (count: number) =>
+			count === 1 ? "Shared with 1 person or group" : `Shared with ${count} people or groups`,
 		hereShare: "Share",
+		// The chip's label while the reader is alone and the session gives nobody a role (its stand-in).
+		hereShareSession: "Invite people to this session",
 	},
 });

@@ -168,11 +168,11 @@ const KEYS: StandIn = {
 					},
 					setKey: async (args) => {
 						record("setKey", args);
-						return null;
+						return { revision: own.revision("r-key") };
 					},
 					setHeader: async (args) => {
 						record("setHeader", args);
-						return null;
+						return { revision: own.revision("r-header") };
 					},
 				};
 			},
@@ -252,9 +252,11 @@ const FIELDS = (contextWindow: number): ModelFields => ({
 /** `model`'s view: Sonnet overridden to 500000 tokens over its catalog's 200000; any other a custom model. */
 function viewOf(args: unknown): ModelView {
 	const { model } = args as { readonly model: string };
-	return model === "sonnet"
-		? { effective: FIELDS(500000), catalog: FIELDS(200000), custom: false }
-		: { effective: { ...FIELDS(32000), name: "Mine" }, catalog: null, custom: true };
+	if (model === "sonnet") return { effective: FIELDS(500000), catalog: FIELDS(200000), custom: false };
+	// Reasoning overridden off, over the catalog's on.
+	if (model === "pinned")
+		return { effective: { ...FIELDS(200000), reasoning: false }, catalog: FIELDS(200000), custom: false };
+	return { effective: { ...FIELDS(32000), name: "Mine" }, catalog: null, custom: true };
 }
 
 /** A model's summary. */
@@ -501,7 +503,9 @@ describe("the Key row", () => {
 		await p.user.click(await shown('[data-providers-header-value-row="x-token"]'));
 		await p.user.click(await shown("[data-providers-header-value-remove]"));
 		await waitFor(() =>
-			assert.deepEqual(callsOf("setHeader"), [{ provider: "proxy", name: "x-token", value: null, revision: "r1" }]),
+			assert.deepEqual(callsOf("setHeader"), [
+				{ provider: "proxy", name: "x-token", value: null, revision: "r-key" },
+			]),
 		);
 		assert.deepEqual(p.errors, []);
 	});
@@ -514,6 +518,92 @@ describe("the Key row", () => {
 		await p.user.click(await shown("[data-providers-key]"));
 		assert.ok(document.querySelector("[data-providers-key-sheet]") === null, "no sheet");
 		assert.deepEqual(callsOf("values"), []);
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the Key sheet over a change made elsewhere", () => {
+	// Reviewers' reproduction: an open sheet saved its draft at the configuration's revision now, over another's change.
+	it("saves at the revision its values were read at, so the server refuses it", async () => {
+		const p = await opened(["read", "configure"], null, true);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-key-opens]"));
+		const field = (await shown("[data-providers-key-value]")) as HTMLInputElement;
+		await waitFor(() => assert.equal(field.value, "$OLD_KEY"));
+		config.set({ ...VIEW, revision: own.revision("r2") } as ProviderConfigView & JsonValue);
+		await waitFor(() => assert.equal(document.querySelector("[data-providers-json-open]") !== null, true));
+		await p.user.clear(field);
+		await p.user.type(field, "$FOR_FIRST_ROUTE");
+		await p.user.click(await shown("[data-providers-key-save]"));
+		await waitFor(() => assert.equal(callsOf("setKey").length, 1));
+		assert.equal((callsOf("setKey")[0] as { readonly revision: string }).revision, "r1");
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the model sheet's later cases", () => {
+	// A reviewer's reproduction: a compatible endpoint's first model named an API, a route of its own, and dropped the key.
+	for (const api of ["openai-completions", "anthropic-messages"]) {
+		it(`adds a model that inherits the endpoint's API when none is chosen (${api})`, async () => {
+			config.set({
+				...VIEW,
+				models: [],
+				connection: { baseUrl: "http://localhost:11434/v1", api },
+			} as ProviderConfigView & JsonValue);
+			const p = await opened(["read", "configure"]);
+			p.render(<Provider thing={local} />);
+			await shown(`[data-providers-api="${api}"]`);
+			await p.user.click(await shown("[data-providers-models-open]"));
+			await p.user.click(await shown("[data-providers-add-model]"));
+			await p.user.type(await shown("[data-providers-new-model-id]"), "qwen");
+			await p.user.click(await shown("[data-providers-new-model-add]"));
+			await waitFor(() => assert.equal(callsOf("setModel").length, 1));
+			assert.deepEqual(callsOf("setModel"), [{ model: "qwen", definition: { id: "qwen", reasoning: false } }]);
+			assert.deepEqual(p.errors, []);
+		});
+	}
+
+	it("adds a model's prices and images, and holds Add for a number that isn't one", async () => {
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown("[data-providers-add-model]"));
+		await p.user.type(await shown("[data-providers-new-model-id]"), "mine2");
+		await p.user.type(await shown('[data-providers-new-model-number="contextWindow"]'), "lots");
+		assert.equal((document.querySelector("[data-providers-new-model-add]") as HTMLButtonElement).disabled, true);
+		await p.user.clear(await shown('[data-providers-new-model-number="contextWindow"]'));
+		await p.user.type(await shown('[data-providers-new-model-number="contextWindow"]'), "32000");
+		await p.user.type(await shown('[data-providers-new-model-number="input"]'), "0.5");
+		await p.user.click(await p.screen.findByRole("switch", { name: "Takes images" }));
+		await p.user.click(await shown("[data-providers-new-model-add]"));
+		await waitFor(() => assert.equal(callsOf("setModel").length, 1));
+		assert.deepEqual(callsOf("setModel"), [
+			{
+				model: "mine2",
+				definition: {
+					id: "mine2",
+					contextWindow: 32000,
+					reasoning: false,
+					input: ["text", "image"],
+					cost: { input: 0.5, output: 0, cacheRead: 0, cacheWrite: 0 },
+				},
+			},
+		]);
+	});
+
+	// A reviewer's reproduction: switching reasoning back to the catalog's value pinned an override equal to it.
+	it("resets a reasoning override to the catalog's value: switched back, or with its Reset", async () => {
+		models.set([summary("pinned", "Pinned")]);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown('[data-providers-model="pinned"]'));
+		await p.screen.findByText("Default: true");
+		await p.user.click(await shown("[data-providers-model-reasoning]"));
+		await waitFor(() => assert.deepEqual(callsOf("setOverride"), [{ model: "pinned", patch: { reasoning: null } }]));
+		await p.user.click(await shown('[data-providers-model-reset="reasoning"]'));
+		await waitFor(() => assert.equal(callsOf("setOverride").length, 2));
+		assert.deepEqual(callsOf("setOverride")[1], { model: "pinned", patch: { reasoning: null } });
 		assert.deepEqual(p.errors, []);
 	});
 });

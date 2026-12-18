@@ -1,0 +1,147 @@
+/* The first run (first-run.tsx): one column up to 64rem, from the top of the app's area (the returning Home's column
+ * the same, returning-home.module.css: nothing they share moves from one to the other), its unit `--lock` (1.25rem; on
+ * a phone as large as the column allows: the lockup is 22.4 units wide). The stage holds the map and the act side by
+ * side (3rem apart), the map 22.344 units wide (the lockup's ink); on a phone the map alone, the act a sheet. The
+ * map's apps two across, the floor and its caption under them; the restore offer at the page's foot, kept in view (or
+ * at the phone sheet's foot). While the restore act shows the map steps back and the offer hides. The design's sizes
+ * where Elanor has none (in rem); Elanor's tokens. */
+
+.home {
+	--lock: 1.25rem;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	gap: 2.25rem;
+	inline-size: min(64rem, 100%);
+	min-block-size: 100%;
+	margin-inline: auto;
+	padding: 2.5rem var(--semantic-dimension-space-padding-xx-large) 4rem;
+}
+
+.heroArea {
+	display: grid;
+}
+
+.heroArea > * {
+	grid-area: 1 / 1;
+}
+
+/* The returning Home's hero: unseen, keeping its room for the welcome. */
+.room {
+	visibility: hidden;
+}
+
+.welcome {
+	/* It takes no size of its own: the room is the hero's, whatever the welcome's words. */
+	contain: size;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The person's initial beside the greeting, other plugins' parts under both: low enough for a phone's smaller hero. */
+.greeting {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.stage {
+	position: relative;
+	display: flex;
+	justify-content: center;
+	align-items: flex-start;
+	gap: 3rem;
+}
+
+.map {
+	position: relative;
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	inline-size: calc(22.344 * var(--lock));
+	margin: 0;
+	transition: opacity 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.home[data-phase="restore"] .map {
+	opacity: 0.55;
+}
+
+.tiles {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--semantic-dimension-space-padding-large);
+}
+
+.offer {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.9375rem;
+	font-weight: 500;
+	line-height: 1.5rem;
+	text-align: center;
+	/* Drawn once the backup plugin said a restore is offered: where that is after the page came in, it fades in where
+	 * it stands. */
+	animation: offer-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes offer-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.offer {
+		animation: none;
+	}
+}
+
+/* The page's offer stays in view at the foot of the screen where the page runs past it, over a fade into the
+ * canvas; at its own place once scrolled there. */
+.home > .offer {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	padding-block: 1.25rem 0.75rem;
+	background: linear-gradient(to bottom, transparent, var(--semantic-color-background-canvas) 1rem);
+}
+
+/* The offer is the act's while the restore shows: it keeps its place, unseen. */
+.home[data-phase="restore"] .offer {
+	visibility: hidden;
+}
+
+/* Elanor's tertiary button inline in a line of text: no block padding of its own. */
+.inline {
+	display: inline-flex;
+	min-block-size: 0;
+	padding-block: 0;
+	vertical-align: baseline;
+}
+
+.quiet {
+	align-self: center;
+}
+
+@media (max-width: 47.99rem) {
+	.home {
+		--lock: min(1rem, calc((100vw - 2rem) / 22.4));
+		gap: 1.75rem;
+		padding: var(--semantic-dimension-space-padding-xx-large) var(--semantic-dimension-space-padding-x-large) 6rem;
+	}
+
+	.stage {
+		display: block;
+	}
+
+	.map {
+		margin-inline: auto;
+	}
+}

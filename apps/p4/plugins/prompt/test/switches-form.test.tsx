@@ -46,7 +46,7 @@ describe("the switch kinds' make form overriding a thing", () => {
 	afterEach(() => page?.close(context));
 
 	/** The form overriding the skills from Team; every state it told, in order. */
-	function rendered(on: PageStandIns): MakeState<SkillsSwitches>[] {
+	function rendered(on: PageStandIns, prefill?: Partial<SkillsSwitches>): MakeState<SkillsSwitches>[] {
 		const states: MakeState<SkillsSwitches>[] = [];
 		on.render(
 			<SkillsMake
@@ -55,6 +55,7 @@ describe("the switch kinds' make form overriding a thing", () => {
 					states.push(state);
 				}}
 				overrides={skills}
+				prefill={prefill}
 				workspace={team}
 			/>,
 		);
@@ -67,6 +68,12 @@ describe("the switch kinds' make form overriding a thing", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-skills-make]") !== null, "the form shows"));
 		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: true } });
 		assert.deepEqual(page.errors, []);
+	});
+
+	it("uses an explicit false suggestion and inherits the other switch", async () => {
+		page = await opened(["read"]);
+		const states = rendered(page, { project: false });
+		await waitFor(() => assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: false } }));
 	});
 
 	it("starts with both on where the reader can't read the thing", async () => {

@@ -3,10 +3,11 @@
 // `version`), is refused for the reserved name; renamed in its manifest only, for its maker naming the other; its maker
 // renamed too, for the missing version; with one, Check again (`ServerRuntime.plugins.recheck`) ships it alone (another
 // plugin's pending edit left for Apply): chosen, and only then built and run. A Check again of a folder no longer listed
-// is answered refused, nothing built. A refused folder is never
-// built or run on any kind (the applied record holds it nowhere). A refused folder of a test's tested root (required
-// as a whole) fails the start, naming it. A broken repository in the Pi's own folder shadows the shared copy of its
-// name, which says so by the broken folder's path.
+// is answered refused, nothing built; one of a folder that names a plugin now still running in another folder is
+// refused moved, nothing built, until a full Apply. A refused folder is never built or run on any kind (the applied
+// record holds it nowhere). A refused folder of a test's tested root (required as a whole) fails the start, naming it.
+// A broken repository in the Pi's own folder shadows the shared copy of its name, which says so by the broken folder's
+// path.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -18,6 +19,9 @@ import { BACKGROUND_CONTEXT as context, type PluginRow, until } from "@earendil-
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { manifestOf, onlyBuiltIns, written } from "./support.ts";
+
+/** A server facet that loads. */
+const FACET = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
 /** The built-in copied: a server-only plugin of a few files. */
 const BUILT_IN = fileURLToPath(new URL("../plugins/shell-env/", import.meta.url));
@@ -55,7 +59,7 @@ describe("a copied built-in", () => {
 
 	it("is refused rule by rule (reserved, maker, version) and never built until chosen", async () => {
 		let now = await applied();
-		assert.match(reason(now.row) ?? "", /"pi\.shell-env" is reserved for Pi's shipped plugins/);
+		assert.match(reason(now.row) ?? "", /"pi\.shell-env" is reserved for Pi Roam's shipped plugins/);
 		assert.equal(now.runs, false, "a refused copy runs nowhere");
 		await edit("plugin.json", (text) => text.replace('"pi.shell-env"', '"ana.shell-env"'));
 		now = await applied();
@@ -111,7 +115,7 @@ describe("a tested root", () => {
 		await writeFile(join(anonymous, "server.ts"), "export {};\n");
 		await assert.rejects(
 			testServer({ plugins: [anonymous], leaveOut: onlyBuiltIns(), bases: "installed" }, context),
-			/the plugin anonymous of a required root is refused: plugin\.json: /,
+			/anonymous in the required plugins folder .* is refused: plugin\.json: /,
 		);
 	});
 });
@@ -150,5 +154,35 @@ describe("the owner's two plugin folders", () => {
 			kind: "shadowed",
 			by: { kind: "problem", path: await realpath(broken) },
 		});
+	});
+});
+
+describe("Check again", () => {
+	// Opus and Astra, final review of ERNDL-1838: the capture was judged against nothing running, so `a` ran beside `z`.
+	it("Check again on a folder that names a plugin now still running in another folder is refused moved", async (t) => {
+		const server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
+		for (const path of ["a", "z"]) await written(join(server.userRoot, path, "server.ts"), FACET);
+		await writeFile(join(server.userRoot, "z", "plugin.json"), manifestOf("acme.polls"));
+		await server.apply(context);
+		const running = () =>
+			plugins
+				.rows()
+				.applied()
+				.kinds.server?.filter(({ name }) => name === "acme.polls")
+				.map(({ plugin }) => plugin);
+		assert.deepEqual(running(), ["z"]);
+		const a = ids.pluginPath("a");
+		const row = plugins.rows().byPath(a)!;
+		assert.equal(row.manifest, null, "a claims no name yet");
+		// z leaves the disk (still running), and a is fixed to name the plugin z runs.
+		await rm(join(server.userRoot, "z"), { recursive: true });
+		await writeFile(join(server.userRoot, "a", "plugin.json"), manifestOf("acme.polls"));
+		const answer = await plugins.recheck({ plugin: a, root: row.root }, context);
+		assert.equal(answer.kind === "refused" ? answer.why : answer.kind, "moved");
+		assert.deepEqual(running(), ["z"], "nothing of a built");
+		await server.apply(context);
+		assert.deepEqual(running(), ["a"], "a full Apply delivers both");
 	});
 });

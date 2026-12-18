@@ -2,22 +2,29 @@
 // address as the page root draws it, the owners' values and restrictions served by the test, at both widths: per layer
 // its heading, how its file was read and from where, its problems, each field's and lock's state (a field the kind
 // doesn't have unnamed, a shown value under its row) and its restrictions; the status line counting what isn't
-// applied. Someone the reports refuse (no owner, or the flag lost) sees nothing. This Pi's Policy row links to it.
+// applied (a field both reports name once), or what is still being applied. Someone the reports refuse (no owner, or
+// the flag lost) sees nothing; an owner who loses the flag while it is open sees it go, row and page, with no error.
+// This Pi's Policy row links to it.
+// With only one report ready, neither part shows and leaving gives no unused-read warning.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	type AdmitSelf,
 	allow,
+	bool,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	deny,
 	type PolicyReport,
 	PolicyReportView,
 	type PolicyValues,
 	PolicyValuesView,
+	plugin,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { appView, PageView, ShapesIcon, useHeld, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PluginsApp } from "../contract.web.ts";
@@ -73,21 +80,27 @@ const REPORT: PolicyReport = {
 	problems: [],
 };
 
-/** The owners' reports, admitting `owner` only. */
-function reports(owner: boolean): StandIn {
-	const admit = () => constant(owner ? allow({}) : { kind: "deny" as const, reason: "not an owner" });
+/** Whether the page's person holds the owner flag now: the reports' admission follows it, as `admitOwner` does. */
+const OwnerFlag = plugin("test.policy-page").local("owner-flag", { version: 1, params: {}, members: { on: bool() } });
+
+/** The owners' reports `values` and `report`, admitting while `owner` is set. */
+function reports(owner: ReturnType<typeof standInValue<boolean>>, values: PolicyValues, report: PolicyReport): StandIn {
+	const admit = (_params: unknown, _principal: unknown, self: AdmitSelf) =>
+		self.derive([self.get(OwnerFlag, {}).on], ([on]) => (on ? allow({}) : deny("not an owner")));
 	return {
 		serve: (host) => {
-			host.serve(PolicyValuesView, () => ({ values: constant(VALUES) }), { admit });
-			host.serve(PolicyReportView, () => ({ report: constant(REPORT) }), { admit });
+			host.serve(OwnerFlag, (_params, self) => ({ on: owner.watch(self) }));
+			host.serve(PolicyValuesView, () => ({ values: constant(values) }), { admit });
+			host.serve(PolicyReportView, () => ({ report: constant(report) }), { admit });
 		},
 	};
 }
 
-/** How the owners' values hold stands (what a refused case waits on before it looks). */
+/** How the owners' holds stand (what a refused case waits on before it looks). */
 function HoldState() {
-	const hold = useHeld(PolicyValuesView, {}, NO_READ);
-	return <span data-policy-hold={hold.kind} />;
+	const values = useHeld(PolicyValuesView, {}, NO_READ);
+	const report = useHeld(PolicyReportView, {}, NO_READ);
+	return <span data-policy-hold={values.kind} data-report-hold={report.kind} />;
 }
 
 /** A hold reading no member (`HoldState` reads only how it stands). */
@@ -100,6 +113,9 @@ function Page() {
 
 let page: PageStandIns | undefined;
 
+/** The page's person's owner flag (set by `opened`; a case takes it away). */
+let ownerFlag = standInValue<boolean>(true);
+
 afterEach(async () => {
 	const done = page;
 	page = undefined;
@@ -111,8 +127,15 @@ afterEach(async () => {
 	}
 });
 
-/** The Policy page at `viewport`, for an owner or not, with This Pi's row beside it. */
-async function opened(owner: boolean, viewport: Viewport): Promise<PageStandIns> {
+/** The Policy page at `viewport`, for an owner or not, with This Pi's row beside it, of `values` and `report`. */
+async function opened(
+	owner: boolean,
+	viewport: Viewport,
+	values: PolicyValues = VALUES,
+	report: PolicyReport = REPORT,
+	failing?: { readonly name: string },
+): Promise<PageStandIns> {
+	ownerFlag = standInValue<boolean>(owner);
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner },
@@ -133,12 +156,13 @@ async function opened(owner: boolean, viewport: Viewport): Promise<PageStandIns>
 					),
 				},
 			],
-			serve: [reports(owner)],
+			serve: [reports(ownerFlag, values, report)],
 			address: POLICY_PAGE,
 			viewport,
 		},
 		context,
 	);
+	if (failing !== undefined) page.behavior.failHolds(failing, "report unavailable");
 	page.render(
 		<>
 			<Page />
@@ -158,6 +182,19 @@ const shown = (selector: string) =>
 	});
 
 describe("the owner's Policy page, on stand-ins", () => {
+	for (const [ready, selector, failing] of [
+		["values", '[data-policy-hold="ready"]', PolicyReportView],
+		["restrictions", '[data-report-hold="ready"]', PolicyValuesView],
+	] as const) {
+		it(`leaves without an unused read when only ${ready} are ready`, async () => {
+			await opened(true, PHONE, VALUES, REPORT, failing);
+			await shown("[data-chrome-plugins-app]");
+			await shown(selector);
+			assert.ok(document.querySelector("[data-chrome-policy]") === null, "no page");
+			assert.ok(document.querySelector("[data-chrome-policy-row]") === null, "no row");
+		});
+	}
+
 	for (const viewport of [DESKTOP, PHONE]) {
 		const at = viewport === DESKTOP ? "desktop" : "phone";
 		it(`shows each layer's file, entries and restrictions, counting what isn't applied (${at})`, async () => {
@@ -183,6 +220,40 @@ describe("the owner's Policy page, on stand-ins", () => {
 			);
 			const row = await shown("[data-chrome-policy-row]");
 			assert.equal(row.closest("a")?.getAttribute("href") ?? row.getAttribute("href"), POLICY_PAGE);
+		});
+
+		it(`says what is still being applied, never that everything is applied (${at})`, async () => {
+			await opened(true, viewport, { ...VALUES, entries: VALUES.entries.slice(1) });
+			await shown('[data-chrome-policy-field="acme.lamps.dimmer/level"]');
+			assert.equal((await shown("[data-chrome-policy-status]")).textContent, "Being applied");
+		});
+
+		it(`counts a field both reports name as left out once (${at})`, async () => {
+			const colour = {
+				layer: "admin" as const,
+				at: "/kinds/pi.mcp.files/value/colour",
+				why: { namespace: "pi.things", key: "policyNoSuchField", params: [] },
+			};
+			await opened(
+				true,
+				viewport,
+				{ ...VALUES, entries: VALUES.entries.slice(0, 1) },
+				{ ...REPORT, kinds: [{ name: ids.kind("pi.mcp.files"), problems: [colour] }] },
+			);
+			assert.equal((await shown("[data-chrome-policy-status]")).textContent, "1 not applied");
+		});
+
+		it(`takes the page and the row away when the owner flag is lost while it is open (${at})`, async () => {
+			await opened(true, viewport);
+			await shown('[data-chrome-policy-lock="pi.mcp.files"]');
+			await shown("[data-chrome-policy-row]");
+			ownerFlag.set(false);
+			await waitFor(() =>
+				assert.notEqual(document.querySelector("[data-policy-hold]")?.getAttribute("data-policy-hold"), "ready"),
+			);
+			await waitFor(() => assert.ok(document.querySelector("[data-chrome-policy]") === null, "the page gone"));
+			assert.ok(document.querySelector("[data-chrome-policy-row]") === null, "the row gone");
+			assert.ok(document.querySelector("[data-chrome-plugins-app]") !== null, "the Plugins app still drawn");
 		});
 
 		it(`shows nothing to someone the reports refuse (${at})`, async () => {

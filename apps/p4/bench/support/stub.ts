@@ -2,7 +2,7 @@
 // for the bench), streaming server-sent events, for the harness bench's memory rows (`bench/harness.ts`; from p3's old
 // memory test, `753bc0bb2:apps/p3/old/test/memory/stub.ts`). No real provider, no keys, no network: pi-ai's
 // providers, their SDKs and Node's `fetch` (undici, TLS) run as they would. The last user text picks the answer:
-// `[stream]` a slow 8 KB text (about 15 s), `[spawn:N]` N calls of the `subagent` tool, `[tool:read]` or
+// `[stream]` a slow 8 KB text (about 15 s), `[spawn:N]` one script spawning N subagents, `[tool:read]` or
 // `[tool:bash]` a call of that tool (then text once its result came back), else a fast 2 KB text.
 
 import { execFileSync } from "node:child_process";
@@ -86,11 +86,14 @@ function planOf(lastText: string, toolResult: boolean): Plan {
 	if (toolResult) return { kind: "text", text: words(2000), delay: 0, size: 50 };
 	const spawn = /\[spawn:(\d+)\]/.exec(lastText);
 	if (spawn !== null) {
-		const calls = Array.from({ length: Number(spawn[1]) }, (_, k) => ({
-			name: "subagent",
-			input: { task: `[stream] child ${k}` },
-		}));
-		return { kind: "tools", calls };
+		const spawns = Array.from(
+			{ length: Number(spawn[1]) },
+			(_, k) => `tools.pi__subagents__tools__spawn({ name: "child-${k}", task: "[stream] child ${k}" })`,
+		);
+		return {
+			kind: "tools",
+			calls: [{ name: "codemode", input: { code: `await Promise.all([${spawns.join(", ")}]);` } }],
+		};
 	}
 	if (lastText.includes("[stream]")) return { kind: "text", text: words(8000), delay: 7.5, size: 4 };
 	if (lastText.includes("[tool:read]")) return { kind: "tool", name: "read", input: { path: "main.ts" } };

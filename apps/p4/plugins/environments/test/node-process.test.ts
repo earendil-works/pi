@@ -5,7 +5,7 @@
 // output holds up no end; a program or folder that is missing fails the start; closing the programs kills those
 // running (their ends lost) and refuses new ones. A worker killed hard (SIGKILL, in a stand-in worker process of its
 // own, `programs-host.ts`) takes its program along, one that ignores its input's end and SIGTERM, and the child it
-// started: the watchdog kills their group.
+// started: the watchdog kills their group. On Windows, which has no process groups, a start is refused.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -166,6 +166,21 @@ describe("a worker killed hard", { skip: process.platform === "win32" }, () => {
 		} finally {
 			host.kill("SIGKILL");
 			for (const pid of started.filter(running)) process.kill(pid, "SIGKILL");
+		}
+	});
+});
+
+describe("a program on Node on Windows", { skip: process.platform !== "win32" }, () => {
+	it("is refused: Windows needs pi-env's daemon to end what a program starts", async () => {
+		const programs = new NodeProcesses();
+		try {
+			await assert.rejects(
+				programs.start(dir, { argv: ["cmd.exe", "/c", "exit"], onStdout: () => {} }),
+				/needs pi-env's daemon on Windows/,
+				"a start on Windows is refused",
+			);
+		} finally {
+			programs.close();
 		}
 	});
 });

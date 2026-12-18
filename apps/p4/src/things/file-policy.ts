@@ -37,7 +37,8 @@ export const FilePolicy = thingsPlugin.remote("file-policy", {
 
 /** The values and locks of the config files' `kinds` entries, live, for owners (`admitOwner`; `null` before installed). */
 export const PolicyValuesView = thingsPlugin.remote("policy-values", {
-	version: 1,
+	// 2: a lock's reason (held closed, released) as a message.
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

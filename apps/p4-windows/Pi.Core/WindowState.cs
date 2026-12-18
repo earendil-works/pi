@@ -96,7 +96,7 @@ namespace Pi.Core;
 /// <summary>
 /// The window as its table runs: <paramref name="State"/>, what it shows; <paramref name="Recovered"/>, an automatic
 /// recovery since the last page shown, so a failure that finds it set goes to the fallback; <paramref name="Route"/>,
-/// the last known route (path, query and fragment of the Pi's page, never one under <c>/_p4/</c>).
+/// the last known route (path, query and fragment of the Pi's page, never one under <c>/_p4/</c> or <c>/_pi-roam/</c>).
 /// </summary>
 public sealed record WindowMachine(WindowState State, bool Recovered, string? Route)
 {
@@ -582,11 +582,14 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 	string? Learned(string? route) => Known(route) ?? Route;
 
 	/// <summary>
-	/// <paramref name="route"/> if the window may load it after a sign-in: not under <c>/_p4/</c>, which only the app's
-	/// own steps use (as written: an escaped spelling is a page's route); else none.
+	/// <paramref name="route"/> if the window may load it after a sign-in: not under p4's own prefixes
+	/// (<see cref="PageSignIn.OwnPrefixes"/>), which only the app's own steps use (as written: an escaped spelling is a
+	/// page's route); else none.
 	/// </summary>
 	internal static string? Known(string? route) =>
-		route is null || route.StartsWith("/_p4/", StringComparison.Ordinal) ? null : route;
+		route is { } path && !PageSignIn.OwnPrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal))
+			? path
+			: null;
 
 	/// <summary>
 	/// Whether the window lost its Pi after a navigation committed or ended, in <paramref name="state"/>: covered with

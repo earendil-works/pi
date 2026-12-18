@@ -8,14 +8,16 @@ import WebKit
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1)), .app) @MainActor struct PageSignInTests {
-	@Test func aRedeemedLinksTokenIsPostedFromTheDocumentAndP4sSignInKept() async throws {
+	/// To the link's own address: Pi Roam names it under `/_p4/` until step 2 of the rename, then `/_pi-roam/`.
+	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
+	func aRedeemedLinksTokenIsPostedFromTheDocumentAndP4sSignInKept(_ path: String) async throws {
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
-		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .kept("signed-in"))
+		#expect(await PageSignIn.redeem(Self.link(pi, at: path), on: Self.origin(pi), in: page) == .kept("signed-in"))
 		#expect(try await Self.kept(in: page) == "signed-in")
 		let post = try #require(pi.requests.first { $0.hasPrefix("POST ") })
-		#expect(post.hasPrefix("POST /_p4/sign-in/owner/ "))
+		#expect(post.hasPrefix("POST \(path) "))
 		#expect(post.hasSuffix(#"{"token":"secret-token"}"#), "the link's token, posted as p4's link page does")
 		#expect(Self.header("user-agent", of: post)?.contains("AppleWebKit") == true, "the web view's: \(post)")
 	}
@@ -171,9 +173,9 @@ import WebKit
 		URL(string: "http://127.0.0.1:\(pi.port)")!
 	}
 
-	/// An owner link of the Pi `pi` stands in for.
-	private static func link(_ pi: RecordingServer) -> URL {
-		URL(string: "http://127.0.0.1:\(pi.port)/_p4/sign-in/owner/#secret-token")!
+	/// An owner link of the Pi `pi` stands in for, at `path`.
+	private static func link(_ pi: RecordingServer, at path: String = "/_p4/sign-in/owner/") -> URL {
+		URL(string: "http://127.0.0.1:\(pi.port)\(path)#secret-token")!
 	}
 
 	/// A page of its own (a store that keeps nothing) on `/_p4/signed-in` of `pi`.

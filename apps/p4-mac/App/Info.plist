@@ -26,7 +26,7 @@
 	<true/>
 	<!-- System audio's usage string, a key Xcode has no INFOPLIST_KEY_ setting for (the others are in App.xcconfig). -->
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>A program run by your Pi's agents wants to record your system's audio. Pi does not record audio itself.</string>
+	<string>A program run by your Pi's agents wants to record your system's audio. Pi Roam does not record audio itself.</string>
 	<!-- The checkout a Debug build runs p4 from, to list this Mac's Pis (Config/App.xcconfig's PI_CHECKOUT); empty in
 	     a Release build. -->
 	<key>PiCheckout</key>

@@ -148,6 +148,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				sources: self.list("sources", sources.rows).value,
 				updates: sources.updates,
 				lookUp: (args, ctx) => sources.lookUp(args, ctx),
+				cancel: (args, ctx) => sources.cancel(args, ctx),
 				install: (args, ctx) => sources.install(args, ctx),
 				removeSource: (args, ctx) => sources.removeSource(args, ctx),
 				update: (args, ctx) => sources.update(args, ctx),

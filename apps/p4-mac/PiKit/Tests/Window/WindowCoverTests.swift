@@ -1,10 +1,12 @@
-// The cover's lines about a Pi the app does not start (WindowCover.swift's `NamedPiLine`): from what the directory says
-// of the Pi, starting, stopped with its command, not answering; gone once its source answered without it; nothing while
+// The cover's lines about a Pi from the directory (WindowCover.swift's `NamedPiLine`): from what the directory says of
+// the Pi, starting, stopped with its command, not answering; gone once its source answered without it; nothing while
 // it runs, is unknown, or its source has not answered or failed; a Radius Pi's, its account signed out (with its Sign
 // In), offline, waiting for it while Radius does not know its status, not in the account once a source of Radius Pis
 // answered without it, else nothing, unless This Mac lists it. Each says its words, and Copy puts the stopped Pi's
-// command alone on the pasteboard. That the cover draws the line while the window waits for a Pi the app does not start
-// is checked by hand (SwiftUI's accessibility nodes answer nothing outside an assistive app).
+// command alone on the pasteboard. A named Pi's cover says where the app's start of it is once one was asked, else
+// what the directory says (before any start, and in a build that starts none). That the cover draws the line while
+// the window waits is checked by hand (SwiftUI's accessibility nodes answer nothing outside an assistive app) and by
+// the UI tests.
 
 import AppKit
 import Testing
@@ -22,10 +24,18 @@ import Testing
 		directory(.loaded([.standIn("dev", state)]))
 	}
 
+	@Test func aNamedPisCoverSaysWhereItsStartIsOnceOneWasAsked() {
+		let says: [(LocalPiState, Bool)] = [
+			(.idle, false), (.unavailable, false), (.checking, true), (.attached, true), (.copying, true),
+			(.starting, true), (.started, true), (.failed(.timedOut), true), (.stopping, true), (.stopped, false),
+		]
+		for (state, saysIt) in says { #expect(state.saysWhereTheStartIs == saysIt, "\(state)") }
+	}
+
 	@Test func eachStateOfThePisEntryHasItsLine() {
 		let dev = Pi.ID.local(name: "dev")
 		#expect(NamedPiLine(dev, in: directory(.starting)) == .starting(name: "dev"))
-		#expect(NamedPiLine(dev, in: directory(.stopped)) == .stopped(name: "dev", command: "p4 --pi dev"))
+		#expect(NamedPiLine(dev, in: directory(.stopped)) == .stopped(name: "dev", command: "pi-roam --pi dev"))
 		#expect(NamedPiLine(dev, in: directory(.notAnswering)) == .notAnswering(name: "dev"))
 		#expect(NamedPiLine(dev, in: directory(.running)) == nil)
 		#expect(NamedPiLine(dev, in: directory(.unknown)) == nil)
@@ -78,12 +88,12 @@ import Testing
 		dev.radiusServer = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 		#expect(
 			NamedPiLine(id, in: directory(.loaded([dev, listed])))
-				== .stopped(name: "dev", command: "p4 --pi dev"), "This Mac lists it: its line")
+				== .stopped(name: "dev", command: "pi-roam --pi dev"), "This Mac lists it: its line")
 	}
 
 	@Test func eachLineSaysItsWords() {
 		#expect(NamedPiLine.starting(name: "dev").words == "Starting dev…")
-		#expect(NamedPiLine.stopped(name: "dev", command: "p4 --pi dev").words == "dev isn't running.")
+		#expect(NamedPiLine.stopped(name: "dev", command: "pi-roam --pi dev").words == "dev isn't running.")
 		#expect(NamedPiLine.notAnswering(name: "dev").words == "dev isn't answering.")
 		#expect(NamedPiLine.gone(name: "dev").words == "dev isn't on this Mac any more.")
 		#expect(NamedPiLine.offline(name: "studio").words == "studio is offline.")
@@ -102,8 +112,8 @@ import Testing
 		let pasteboard = NSPasteboard.withUniqueName()
 		defer { pasteboard.releaseGlobally() }
 		pasteboard.setString("before", forType: .URL)
-		NamedPiLine.copy("p4 --pi dev", to: pasteboard)
-		#expect(pasteboard.string(forType: .string) == "p4 --pi dev")
+		NamedPiLine.copy("pi-roam --pi dev", to: pasteboard)
+		#expect(pasteboard.string(forType: .string) == "pi-roam --pi dev")
 		#expect(pasteboard.string(forType: .URL) == nil, "what was there before is gone")
 	}
 }

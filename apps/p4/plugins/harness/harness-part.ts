@@ -155,12 +155,15 @@ type AsJson<T> = T extends null | boolean | number | string
 		? T & JsonValue[]
 		: T & { [key: string]: JsonValue };
 
-/** A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too. */
+/**
+ * A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too, unless its
+ * `callers` (Durable's, kept as given) say otherwise: `["model"]` for the model alone (`handoff`).
+ */
 export type DirectTool<
 	P extends object = object,
 	D extends JsonValue = JsonValue,
 	C extends JsonValue = JsonValue,
-> = Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & { readonly scope?: "main"; readonly direct: true };
+> = Omit<ToolRegistration<P, D, C>, "deferred"> & { readonly scope?: "main"; readonly direct: true };
 
 /** What a part or an always-installed extension gives: a tool behind code mode, or one also offered to the model. */
 export type HarnessTool<P extends object = object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue> =
@@ -228,6 +231,17 @@ export type HarnessPart = {
 	 * tools are still coming: marked `pending`, a script may call their tools already, and the call waits for them.
 	 */
 	readonly namespaces?: Extension["namespaces"];
+	/**
+	 * The one namespace of its own the part's tools may have besides an MCP server's: the name they kept from before a
+	 * kind gave them (`pi__things__workspace`, `pi__control__plugins`; `switchedTools`). No other part may name a tool in
+	 * it, also while these are switched off.
+	 */
+	readonly ownNamespace?: string;
+	/**
+	 * `withheld`: the kind's own tools (`thingTools`) are left out while the part answers this (a tool switches thing
+	 * in effect with `manage` off), and its namespace too while the part gives no tool in it; left out: given.
+	 */
+	readonly kindTools?: "withheld";
 	/** Prompt sections, rendered at each request, in order. */
 	readonly prompt?: readonly PromptSection[];
 	/**

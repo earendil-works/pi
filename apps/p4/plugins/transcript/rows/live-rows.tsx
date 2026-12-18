@@ -18,7 +18,7 @@ import { saidValue } from "../chips.tsx";
 import { imagesOf, saidOf, textOf } from "../content.ts";
 import { EntryRenderers } from "../contract.web.ts";
 import { conversationDraft, useDraftStore } from "../draft.ts";
-import type { QueuedInput } from "../live-store.ts";
+import { type QueuedInput, showsQueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
@@ -74,20 +74,15 @@ export function QueuedRow({ item }: { readonly item: number }) {
 /** A queued input as the transcript shows it: a steer or a follow-up (a write is drawn once committed). */
 type ShownInput = QueuedInput & { readonly mode: "steer" | "followUp" };
 
-/** Whether `input` is shown queued. */
-function isShown(input: QueuedInput): input is ShownInput {
-	return input.mode !== "write";
-}
-
 /** Queued input `item` among `inputs`, while it is shown: the inbox's own object, kept while unchanged. */
 function shownInput(inputs: readonly QueuedInput[], item: number): ShownInput | undefined {
 	const input = inputs.find((each) => each.id === item);
-	return input !== undefined && isShown(input) ? input : undefined;
+	return input !== undefined && showsQueuedInput(input) ? input : undefined;
 }
 
 /** Whether shown input `item` is followed by one queued the same way by the same sender (which carries the note). */
 function sharesNext(inputs: readonly QueuedInput[], item: number): boolean {
-	const shown = inputs.filter(isShown);
+	const shown = inputs.filter(showsQueuedInput);
 	const at = shown.findIndex((input) => input.id === item);
 	const queued = shown[at];
 	const next = shown[at + 1];

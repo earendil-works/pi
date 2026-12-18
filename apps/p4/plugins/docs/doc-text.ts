@@ -1,8 +1,9 @@
-// The text rules of a doc, over its Markdown as read: its title and summary from its head, its headings (ATX lines
-// outside fenced code) with their keys `h<n>`, what a section key or heading answers, lossless parts of any text, and
-// the outline's pages. Pure: the server reads the file, these cut it.
+// The text rules of a doc, over its Markdown as read: its title and summary from its head, its headings (marked's
+// top-level headings, as the page reads them) with their keys `h<n>`, what a section key or heading answers, lossless
+// parts of any text, and the outline's pages. Pure: the server reads the file, these cut it.
 
 import { invalid } from "@earendil-works/p4/v1";
+import { Marked, type Tokens } from "@earendil-works/p4/v1/server";
 import { DOCS_READ } from "./tool-names.ts";
 
 /** A doc's heading: its key (`h<n>`, its 1-based index in the doc), level (1 to 6), text, and where its line starts. */
@@ -45,12 +46,16 @@ export const OUTLINE_PAGE_CHARS = 30_000;
 /** A heading's title in the outline; a longer one ends with "…" (its key reads it). */
 export const HEADING_CHARS = 200;
 
-/** A doc's title (its first line's `# ` heading, else `fallback`) and summary (the paragraph after it, on one line). */
+/**
+ * A doc's title (the `# ` heading on its first non-blank line, else `fallback`) and summary (the paragraph after it,
+ * on one line).
+ */
 export function headOf(head: string, fallback: string): { readonly title: string; readonly summary: string } {
-	const lines = head.split("\n").map((line) => line.replace(/\r$/, ""));
+	const lines = head.split(LINE_BREAK);
 	let at = 0;
 	while (at < lines.length && lines[at]!.trim() === "") at++;
-	const first = atxHeading(lines[at] ?? "");
+	const line = lines[at] ?? "";
+	const first = /^ {0,3}#/.test(line) ? atxHeading(line.trimStart()) : undefined;
 	const title = first?.level === 1 && first.title !== "" ? first.title : undefined;
 	if (title !== undefined) at++;
 	while (at < lines.length && lines[at]!.trim() === "") at++;
@@ -60,46 +65,69 @@ export function headOf(head: string, fallback: string): { readonly title: string
 	return { title: title ?? fallback, summary: cut(paragraph.join(" "), SUMMARY_CHARS, true) };
 }
 
+/** A line break as CommonMark reads one: CRLF, LF or a lone CR. */
+const LINE_BREAK = /\r\n|\n|\r/;
+
 /** A line that starts a block other than a paragraph: a heading, a list, a table, a quote, code, HTML. */
 const BLOCK_START = /^\s*(#|[-*+]\s|\d+[.)]\s|\||>|```|~~~|<)|^ {4}/;
 
-/** `text` split into its headings, in order: ATX `#` lines outside fenced code. */
+/**
+ * `text` split into its headings, in order: the top-level headings of marked's block lexer, the reader the page's
+ * Markdown is built on (`Marked`, `/v1/server`), so a doc's outline is what the page shows. Headings inside lists,
+ * quotes and code are no top-level tokens; ATX and setext headings both are. Marked reads `text` with its line breaks
+ * made LF (CRLF and lone CR alike), and its top-level tokens' `raw` texts are that text in order, whole: a heading's
+ * offset is the sum of the `raw` lengths before it, mapped back over each CRLF made one character.
+ */
 export function treeOf(text: string): DocTree {
+	const read = text.replace(LINE_BREAKS, "\n");
 	const headings: Heading[] = [];
-	let fence: { readonly char: string; readonly length: number } | undefined;
-	for (let at = 0; at < text.length; ) {
-		const next = text.indexOf("\n", at);
-		const end = next === -1 ? text.length : next;
-		const line = text.slice(at, end).replace(/\r$/, "");
-		const marker = FENCE.exec(line);
-		if (fence !== undefined) {
-			if (
-				marker !== null &&
-				marker[1]![0] === fence.char &&
-				marker[1]!.length >= fence.length &&
-				marker[2]!.trim() === ""
-			)
-				fence = undefined;
-		} else if (marker !== null && !(marker[1]![0] === "`" && marker[2]!.includes("`")))
-			fence = { char: marker[1]![0]!, length: marker[1]!.length };
-		else {
-			const heading = atxHeading(line);
-			if (heading !== undefined) headings.push({ key: `h${headings.length + 1}`, ...heading, at });
+	const crlf = crlfIn(text);
+	let at = 0;
+	// A reader per call: marked keeps the last lexed document on its instance, so a kept one would hold it.
+	for (const token of new Marked().lexer(read)) {
+		if (token.type === "heading") {
+			// Marked's `Token` holds a generic member (`type: string`), so its tag doesn't narrow: a heading is this shape.
+			const heading = token as Tokens.Heading;
+			headings.push({
+				key: `h${headings.length + 1}`,
+				level: heading.depth,
+				title: heading.text,
+				at: at + before(crlf, at),
+			});
 		}
-		at = end + 1;
+		at += token.raw.length;
 	}
 	return { text, headings };
 }
 
-/**
- * A fence's opening or closing line: three or more backticks or tildes, then the rest. Any indentation: a fence inside
- * a list item is indented past CommonMark's three spaces of the top level.
- */
-const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
+/** Every line break marked reads as LF. */
+const LINE_BREAKS = /\r\n|\r/g;
 
-/** An ATX heading line (CommonMark: up to three spaces, one to six `#`, a space or the end; a closing `#` run dropped). */
-function atxHeading(line: string): { readonly level: number; readonly title: string } | undefined {
-	const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+/** Where each CRLF of `text` sits in the text marked reads (one character less per CRLF before it), in order. */
+function crlfIn(text: string): number[] {
+	const found: number[] = [];
+	for (let at = text.indexOf("\r\n"); at !== -1; at = text.indexOf("\r\n", at + 2)) found.push(at - found.length);
+	return found;
+}
+
+/** How many CRLFs end before offset `at` of the text marked reads (each one character shorter there). */
+function before(crlf: readonly number[], at: number): number {
+	let low = 0;
+	let high = crlf.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (crlf[middle]! < at) low = middle + 1;
+		else high = middle;
+	}
+	return low;
+}
+
+/**
+ * An ATX heading, from a line's text after its indentation (CommonMark: one to six `#`, then a space or the end; a
+ * closing `#` run dropped). Its indentation is the caller's to judge.
+ */
+function atxHeading(rest: string): { readonly level: number; readonly title: string } | undefined {
+	const match = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(rest);
 	if (match === null) return undefined;
 	const title = (match[2] ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim();
 	return { level: match[1]!.length, title };
@@ -131,7 +159,7 @@ export function sectionOf(tree: DocTree, section: string, whole: boolean): Span 
 	if (named.length > 1)
 		throw invalid(
 			"args",
-			`docs: ${named.length} headings read "${section}": use a key from the outline (h1, h2, ...)`,
+			`docs: ${named.length} headings read "${section}": use a key from the outline (h0, h1, ...)`,
 		);
 	throw noSection();
 }

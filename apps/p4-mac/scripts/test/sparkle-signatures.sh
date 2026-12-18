@@ -8,12 +8,12 @@ autoupdate=Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate
 # Checks the fixture app, signed as sign-app.sh signs it, after `$@` changed it (run in the app's folder; the framework
 # and the app are signed again after).
 check() {
-	sparkle_app "$scratch/Pi.app"
-	sign_sparkle_app "$scratch/Pi.app"
-	(cd "$scratch/Pi.app" && "$@")
-	codesign --force --sign - "$scratch/Pi.app/Contents/Frameworks/Sparkle.framework/Versions/B" 2>/dev/null
-	codesign --force --sign - "$scratch/Pi.app" 2>/dev/null
-	scripts/sparkle-signatures.sh "$scratch/Pi.app"
+	sparkle_app "$scratch/Pi Roam.app"
+	sign_sparkle_app "$scratch/Pi Roam.app"
+	(cd "$scratch/Pi Roam.app" && "$@")
+	codesign --force --sign - "$scratch/Pi Roam.app/Contents/Frameworks/Sparkle.framework/Versions/B" 2>/dev/null
+	codesign --force --sign - "$scratch/Pi Roam.app" 2>/dev/null
+	scripts/sparkle-signatures.sh "$scratch/Pi Roam.app"
 }
 
 test_sparkle_signed_as_sign_app_signs_it_passes() {

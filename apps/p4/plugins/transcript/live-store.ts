@@ -23,6 +23,16 @@ export type QueuedInput = {
 	readonly entry?: { readonly kind: string; readonly data?: unknown };
 };
 
+/** A system-delivered reply's model payload is for the agent. */
+export function isRequestReply(kind: string | undefined): boolean {
+	return kind === "pi.things.reply" || kind === "pi.things.request-status";
+}
+
+/** Passive writes and system-delivered request replies appear once committed. */
+export function showsQueuedInput(input: QueuedInput): input is QueuedInput & { readonly mode: "steer" | "followUp" } {
+	return input.mode !== "write" && !isRequestReply(input.entry?.kind);
+}
+
 /** The slices a component subscribes to, by key. */
 export type LiveSlices = {
 	/** The streaming answer: the committed partial of the in-flight response. */

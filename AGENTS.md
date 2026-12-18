@@ -58,12 +58,15 @@ Binding for Chord v2 (`packages/chord/src/`) and its tests, when writing and whe
 - A source checkout has no pi-env daemon binary: build it with `npm --prefix packages/env run build:daemon` (Cargo) before running p2 or its file completion tests, and again after changes to `packages/env/daemon`. Without it local sessions have no `@` file completion.
 - Run `npm run build` whenever something needs built output (`dist/`): tests or benchmarks that import built packages, Durable's workerd suite. The full suites of Chord and Durable need it: Chord's tests that start Node processes or bundle with esbuild load workspace packages from `dist/` (the rest run from source by its vitest config), and Durable imports pi-ai's `utils/*`, which have no source export. Never use it to type check or lint: that is `npm run check`, the preferred check.
 - Never run `npm test` unless requested by the user.
+- Never wait with `sleep N` (`Start-Sleep`) for a command to finish: start it in the background, keep its pid and a log, and wait on the effect, always under a timeout, then read the log. A fixed sleep either wastes the time or wakes too early.
+  - POSIX shells: `nohup … > log 2>&1 & pid=$!`; its end `timeout 900 tail --pid=$pid -f /dev/null`; a line in its log `timeout 900 grep -q -m1 '<pattern>' <(tail -F log)`.
+  - PowerShell: `$p = Start-Process <exe> -ArgumentList … -RedirectStandardOutput log.txt -RedirectStandardError err.txt -NoNewWindow -PassThru`; its end `Wait-Process -Id $p.Id -Timeout 900`; a line in its log `Start-Job { Get-Content <full path>\log.txt -Wait | Select-String '<pattern>' | Select-Object -First 1 } | Wait-Job -Timeout 900`.
 - `./test.sh` needs `rg` (ripgrep) and `fd` on `PATH`. Its isolated home has no tools and coding-agent tests run offline. If Pi already installed both, run `PATH="$PATH:$HOME/.pi/agent/bin" ./test.sh`.
 - Never run the full vitest suite directly: it includes e2e tests that activate when endpoint/auth env vars are present. For all non-e2e tests, run `./test.sh` from the repo root. It runs `packages/*` only. Otherwise run specific tests from the package root:
   - Vitest: `node "$(git rev-parse --show-toplevel)/node_modules/vitest/dist/cli.js" --run test/specific.test.ts`
   - `packages/tui` (`node:test`): `node --test test/specific.test.ts`
 - If you create or modify a test file, run it and iterate on test or implementation until it passes.
-- p4's test files (`apps/p4`, stand-ins included) run only through its runner: `cd apps/p4 && npm test -- <files>` (`--name <pattern>` for some cases, `--node-arg <arg>` for a Node argument such as a loader hook), never `node --test <file>` and never with your own `TMPDIR`. The runner gives every run a temporary folder of its own; in a system temporary folder with many entries every plugin build a test makes takes seconds instead of milliseconds, since esbuild lists each ancestor folder in full (`apps/p4/docs/testing.md`, "Running the suite").
+- Pi Roam's test files (`apps/p4`, stand-ins included) run only through its runner: `cd apps/p4 && npm test -- <files>` (`--name <pattern>` for some cases, `--node-arg <arg>` for a Node argument such as a loader hook), never `node --test <file>` and never with your own `TMPDIR`. The runner gives every run a temporary folder of its own; in a system temporary folder with many entries every plugin build a test makes takes seconds instead of milliseconds, since esbuild lists each ancestor folder in full (`apps/p4/docs/testing.md`, "Running the suite").
 - For `packages/coding-agent/test/suite/`, use `test/suite/harness.ts` + the faux provider. No real provider APIs, keys, or paid tokens.
 - When regressions tests for fixing a github issue, add a comment with the github issue number next to the test.
 - For ad-hoc scripts, `write` them to a temp file (e.g. `/tmp`), run, edit if needed, remove when done. Don't embed multi-line scripts in `bash` commands.
@@ -129,9 +132,9 @@ When closing issues via commit:
 
 Before writing or reviewing plugin code in `apps/p2` (server and worker facets, contracts, stores), read [apps/p2/docs/plugin-practices.md](apps/p2/docs/plugin-practices.md) in full and follow it.
 
-## Working on p4
+## Working on Pi Roam
 
-Work on p4 (`apps/p4`: its base, its plugins, its docs) starts by reading [apps/p4/docs/README.md](apps/p4/docs/README.md), then the reading path it gives for your role, in order, in full. Follow them.
+Work on Pi Roam (`apps/p4`: its base, its plugins, its docs) starts by reading [apps/p4/docs/README.md](apps/p4/docs/README.md), then the reading path it gives for your role, in order, in full. Follow them.
 
 ## Building p2's web UI
 

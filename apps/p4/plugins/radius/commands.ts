@@ -1,12 +1,14 @@
-// The Radius plugin's server commands (`ServerCommands`), for `p4` and the desktop apps. They are the owner's, over the
-// data directory's socket. The sign-in's: `radius-status`, `radius-login` (by device code; with `{ "way": "browser" }`
-// by the system browser, which Radius returns to the Pi's own callback) and `radius-logout`. The
-// owner's Pis through this Pi's sign-in, so a desktop app lists and opens them without a sign-in of its own and the
-// bearer never leaves the Pi: `radius-pis` and `radius-open`.
+// The Radius plugin's server commands (`ServerCommands`), for `pi-roam` and the desktop apps. They are the owner's,
+// over the data directory's socket. The sign-in's: `radius-status`, `radius-login` (by device code; with `{ "way":
+// "browser" }` by the system browser, which Radius returns to the Pi's own callback) and `radius-logout`. The owner's
+// Pis, and the Pis others share with the owner, through this Pi's sign-in, so a desktop app lists and opens them
+// without a sign-in of its own and the bearer never leaves the Pi: `radius-pis` and `radius-open` (in the Pi's
+// organization: the sign-in's own unless the arguments name another, a shared Pi's).
 //
 // `radius-status` also names what a desktop app needs beside the sign-in: the Radius server id this Pi registered as
-// (an app lists this Mac's Pis once, also when Radius lists them too) and the address of the Radius thing's Settings
-// face (where an app sends the owner to sign in).
+// and the name an owner gave it at Radius (an app shows one Pi, by that name, where it reaches it through the socket
+// and Radius lists it too) and the address of the Radius thing's Settings face (where an app sends the owner to sign
+// in).
 
 import {
 	type Context,
@@ -17,9 +19,11 @@ import {
 	type JsonValue,
 	lit,
 	obj,
+	opt,
 	type P4Principal,
 	type Problem,
 	type Reference,
+	type Static,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
@@ -59,16 +63,28 @@ type SignInAnswer =
 	| Exclude<AccountState, { readonly status: "signedOut" }>;
 
 /**
- * What a sign-in command answers: the sign-in, the Radius server id this Pi last registered as (`null`: none yet), and
- * the address of the Radius thing's Settings face on this Pi's page.
+ * What a sign-in command answers: the sign-in, the Radius server id this Pi last registered as (`null`: none yet), the
+ * name an owner gave the Pi at Radius (`null`: none, Radius has the device's name, which an app doesn't show), and the
+ * address of the Radius thing's Settings face on this Pi's page.
  */
-type StatusAnswer = SignInAnswer & { readonly server: string | null; readonly settings: string };
+type StatusAnswer = SignInAnswer & {
+	readonly server: string | null;
+	readonly name: string | null;
+	readonly settings: string;
+};
 
 /** What `radius-pis` and `radius-open` answer when the Pi isn't signed in to Radius (or must sign in again). */
 const SIGNED_OUT = { kind: "signedOut" } as const;
 
-/** `radius-open`'s arguments: the Pi's server id, and the address of its page to open (`/`, no second `/` after it). */
-const OpenArgs = obj({ server: RadiusServerId, path: str({ min: 1, max: 4096, pattern: "^/(?!/)" }) });
+/**
+ * `radius-open`'s arguments: the Pi's server id, the address of its page to open (`/`, no second `/` after it), and
+ * its organization's id (a shared Pi's, as `radius-pis` names it; left out: the sign-in's own, as older callers ask).
+ */
+const OpenArgs = obj({
+	server: RadiusServerId,
+	path: str({ min: 1, max: 4096, pattern: "^/(?!/)" }),
+	organization: opt(str({ min: 1, max: 256 })),
+});
 
 /** Contributes the commands on `host`: one object per command, as a registry takes one contribution per object. */
 export function serveCommands(host: FacetHost<P4Principal>): void {
@@ -86,6 +102,7 @@ export function serveCommands(host: FacetHost<P4Principal>): void {
 					return {
 						...answerOf(signIn.account.value, signIn.commandSignIn.value),
 						server: remote.server.value,
+						name: remote.name.value.chosen,
 						// The thing's arrival address (`docs/page.md`, "The address and links"): the page resolves it.
 						settings: `/at/w/${await things.pi({}, context)}/t/${thing}/settings`,
 					};
@@ -114,10 +131,10 @@ export function serveCommands(host: FacetHost<P4Principal>): void {
 		self.contribute(ServerCommands, {
 			name: "radius-open",
 			run: async (context, args) => {
-				const { server, path } = checked(args);
+				const { server, path, organization } = checked(args);
 				const signedIn = signedInAs(signIn.account.value, access.value);
 				if (signedIn === undefined) return SIGNED_OUT;
-				return openPi(signedIn.access, server, path, context);
+				return openPi(signedIn.access, organization ?? signedIn.access.organization, server, path, context);
 			},
 		});
 	});
@@ -159,9 +176,9 @@ function wayOf(args: JsonValue | undefined): CommandWay {
 }
 
 /** `radius-open`'s `args` as `OpenArgs` says, refused otherwise (a trust boundary: the socket's arguments). */
-function checked(args: JsonValue | undefined): { readonly server: string; readonly path: string } {
+function checked(args: JsonValue | undefined): Static<typeof OpenArgs> {
 	const wrong = checkValue(OpenArgs, args);
 	if (wrong !== undefined) throw invalid("args", `radius-open: ${wrong}`);
 	// Checked against `OpenArgs` just now.
-	return args as { server: string; path: string };
+	return args as Static<typeof OpenArgs>;
 }

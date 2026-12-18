@@ -1,8 +1,8 @@
 // The probe on the server: the answers a test sets (`ProbeAgents`), which the agents probe
 // (`test/plugins/agents-probe`) serves as `SessionAccess` in the sessions plugin's place; `GET /_probe/principal`,
 // which answers who a request signed in as (401 for nobody: the route is not public); and commands over the data
-// directory's socket for a launched `p4 server`, which no test can sign in to: `probe.start` makes a new session in Pi
-// as the server and starts its worker (held by the server until it closes), answering its session and pid (a real
+// directory's socket for a launched `pi-roam server`, which no test can sign in to: `probe.start` makes a new session
+// in Pi as the server and starts its worker (held by the server until it closes), answering its session and pid (a real
 // session: the sessions plugin stops the worker of a session that is no workspace), `probe.image` has the last started
 // worker fit an image (`Probe.collectsAfterImage`), `probe.script` has it run a code-mode script (`Probe.script`),
 // `probe.late-loads` checks pi-ai's late loads here and on that worker (`late-loads.ts`), `probe.commit` commits one

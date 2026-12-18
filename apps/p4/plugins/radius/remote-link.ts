@@ -61,8 +61,8 @@ export type LinkParts = {
 	readonly mark: RemoteMark;
 	/** The Radius shell that may frame the page (`undefined`: none). */
 	readonly shell: string | undefined;
-	/** The Pi's name at Radius. */
-	readonly name: string;
+	/** The Pi's name at Radius now, read at each connect (`""`: none, Radius keeps the one it has). */
+	name(): string;
 	/** p4's port once it listens. */
 	port(): number | undefined;
 	/** The server id this Pi is registered as for `owner` at the access's gateway. */
@@ -75,8 +75,8 @@ export type LinkParts = {
 	origins(origins: RemoteOrigins): void;
 	/** Takes the Pi's addresses at Radius the relay named at a connect (none named: none taken). */
 	addresses(addresses: PublicAddress): void;
-	/** Told at each connect, once the host socket is open, with the server id it connected as. */
-	connected(server: string): void;
+	/** Told at each connect, once the host socket is open, with the server id it connected as and the name it carried. */
+	connected(server: string, name: string): void;
 	/** The admissions p4 signed in, which its answer to a joining channel of that id takes. */
 	readonly admitted: Admitted;
 };
@@ -144,7 +144,8 @@ async function connectOnce(parts: LinkParts, claim: Claim, owner: Principal, con
 	const server = await parts.serverOf(owner, context);
 	context.abortSignal?.throwIfAborted();
 	const url = relayUrl(parts.access.gateway, `/v1/servers/${server}/connect`);
-	if (parts.name !== "") url.searchParams.set("name", parts.name);
+	const name = parts.name();
+	if (name !== "") url.searchParams.set("name", name);
 	url.searchParams.set("bridge", "pi-host");
 	url.searchParams.set("channel_tickets", "1");
 	url.searchParams.set("join_prefix", INVITE_PATH);
@@ -156,7 +157,7 @@ async function connectOnce(parts: LinkParts, claim: Claim, owner: Principal, con
 		perMessageDeflate: false,
 		followRedirects: false,
 	});
-	return new HostLink(socket, { owner, server, bearer }, parts, context).closed;
+	return new HostLink(socket, { owner, server, bearer, name }, parts, context).closed;
 }
 
 /** `path` at the relay of `gateway`, as a WebSocket URL. */
@@ -166,8 +167,8 @@ function relayUrl(gateway: string, path: string): URL {
 	return url;
 }
 
-/** Who one host socket is: the owner's principal, the server id, the bearer it connected with. */
-type Connected = { readonly owner: Principal; readonly server: string; readonly bearer: string };
+/** Who one host socket is: the owner's principal, the server id, the bearer and the name it connected with. */
+type Connected = { readonly owner: Principal; readonly server: string; readonly bearer: string; readonly name: string };
 
 /** How often the heartbeat looks at the clock. */
 const BEAT_MS = 5_000;
@@ -227,7 +228,7 @@ class HostLink implements ChannelSink {
 			this.#heard = Date.now();
 			beat = setInterval(() => this.#beat(), BEAT_MS);
 			parts.show({ status: "online", url: this.#shellUrl() });
-			parts.connected(connected.server);
+			parts.connected(connected.server, connected.name);
 		});
 		// With this listener `ws` leaves a refused handshake open: its status says why, its body goes to the log.
 		socket.on("unexpected-response", (_request, response) => {

@@ -1,8 +1,11 @@
 // p4's real server (`testServer`, all built-ins unless given `leaveOut`) connected through the Radius plugin to the
-// stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), and what the cases do there: hold the Radius thing as someone,
+// stand-in (`radius.ts`, `PI_ROAM_RADIUS_GATEWAY`), and what the cases do there: hold the Radius thing as someone,
 // run a sync pass and wait for it, read the Radius machines living in Pi, delete or rename one by hand as the owner,
-// give a party a role, hold a Radius machine, and hold Radius's models in Pi.
+// give a party a role, hold a Radius machine, and hold Radius's models in Pi; read the MCP servers living in Pi, and
+// read or leave (in a stopped store, as a stop between two writes would) the plugin's MCP server document.
 
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -20,6 +23,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { McpServerKind } from "@earendil-works/p4/v1/mcp";
 import { OneThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -36,6 +40,7 @@ import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { RadiusAccount, RadiusMachine, type RadiusMachineId, RadiusModels } from "../contract.ts";
+import type { Kept } from "../kept-thing.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
 import { RadiusStore } from "../store.ts";
 import { RadiusSync } from "../sync.ts";
@@ -105,9 +110,11 @@ export type RadiusWorld = {
 };
 
 /** Starts the stand-in and a server whose Radius it is (not connected). */
-export async function radiusWorld(options: Pick<TestServerOptions, "leaveOut" | "admin"> = {}): Promise<RadiusWorld> {
+export async function radiusWorld(
+	options: Pick<TestServerOptions, "leaveOut" | "admin" | "builtIn"> = {},
+): Promise<RadiusWorld> {
 	const radius = await startRadius();
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	const t = await testServer({ ...options, plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
@@ -192,7 +199,7 @@ export async function radiusWorld(options: Pick<TestServerOptions, "leaveOut" | 
 				await t.close(context);
 			} finally {
 				await radius.close();
-				delete process.env.P4_RADIUS_GATEWAY;
+				delete process.env.PI_ROAM_RADIUS_GATEWAY;
 			}
 		},
 	};
@@ -231,4 +238,40 @@ export async function accessUntil(
 	what: string,
 ): Promise<RadiusAccessValue | undefined> {
 	return until(await t.host.registry(RadiusAccess, context), done, within(what, context));
+}
+
+/** An MCP server in Pi: its id and name. */
+export type McpInPi = { readonly thing: ThingId; readonly name: string };
+
+/** The MCP servers living in workspace `pi` of the server `host`. */
+export async function mcpServersIn(host: Host<P4Principal>, pi: WorkspaceId): Promise<readonly McpInPi[]> {
+	const store = await thingsStore(host, context);
+	const here = await store.placesIn(pi, context);
+	return here.filter((place) => place.kind === McpServerKind.name).map(({ thing, name }) => ({ thing, name }));
+}
+
+/**
+ * The plugin's MCP server document (its switch and place) in the store at a data directory, read from the documents'
+ * table by owner (no `/v1` read gives it): its one row, a checkpoint each write.
+ */
+const KEPT_ROW = `SELECT d.id AS id, r.seq AS seq, r.content AS content FROM chord_documents d
+	JOIN chord_revisions r ON r.document_id = d.id
+	WHERE d.owner = 'pi.radius.mcp-sync' AND d.kind = 'pi.radius.mcp-server' AND d.retired_at IS NULL
+	ORDER BY r.seq DESC LIMIT 1`;
+
+/** The plugin's MCP server document in the store at `dataDir`. */
+export function keptMcpIn(dataDir: string): Kept {
+	using db = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
+	return JSON.parse((db.prepare(KEPT_ROW).get() as { content: string }).content) as Kept;
+}
+
+/** Leaves the plugin's MCP server document at `kept` in the stopped store at `dataDir`, as a stop between writes would. */
+export function leaveKeptMcp(dataDir: string, kept: Kept): void {
+	using db = new DatabaseSync(join(dataDir, "server", "store.sqlite"));
+	const { id, seq } = db.prepare(KEPT_ROW).get() as { id: number; seq: number };
+	db.prepare("UPDATE chord_revisions SET content = ? WHERE document_id = ? AND seq = ?").run(
+		JSON.stringify(kept),
+		id,
+		seq,
+	);
 }

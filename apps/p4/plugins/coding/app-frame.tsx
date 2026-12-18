@@ -12,7 +12,15 @@
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
-import { MenuIcon, PiMark, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
+import {
+	DockToRightIcon,
+	MenuIcon,
+	PiMark,
+	useMessages,
+	useNarrowViewport,
+	usePageSlot,
+	useSheet,
+} from "@earendil-works/p4/v1/web";
 import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
@@ -213,7 +221,9 @@ function DesktopSidebar({
 								aria-pressed={undefined}
 								className={styles.collapse}
 								data-coding-rail-collapse=""
-							/>
+							>
+								<DockToRightIcon aria-hidden="true" />
+							</Sidebar.Trigger>
 						),
 					})}
 				</Sidebar.Footer>
@@ -247,8 +257,8 @@ export function Inset({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * What the main area shows below the window's title row, drawn as it is: a screen (`Inset`), or a state said in place
- * of one (loading, refused, failed), which keeps its own look, on a phone too.
+ * Keeps the window's title row clear without adding a screen inset. Start, Inbox and loading or error states keep
+ * their own spacing; `Inset` adds the app's padding for other screens.
  */
 export function BelowTitleRow({ children }: { readonly children: ReactNode }) {
 	return (

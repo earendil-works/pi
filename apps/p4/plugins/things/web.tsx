@@ -1,12 +1,14 @@
 // The things plugin's web facet: the page's components behind `/v1/web`'s tokens (target §18, §21) and the views of
 // persons and groups (target §10).
 
-import { defineFacet, GroupView, PersonView, PublicOrigin, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, GroupView, PersonView, PublicOrigin, Question, Translations } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
 	AppCannotShow,
+	ChatBubbleIcon,
 	CheckRow,
+	ChoiceForm,
 	ChoiceRow,
 	Components,
 	ConfirmPopover,
@@ -22,18 +24,23 @@ import {
 	MoveDialog,
 	NotAvailable,
 	PageView,
+	PersonAddIcon,
 	PersonDetails,
 	PickerShell,
 	PickRow,
 	PrivateChoice,
 	pageHold,
 	personView,
+	RequestCard,
+	RequestSheet,
 	RowHeading,
 	RowList,
 	RowNote,
 	RowSheet,
+	requestForm,
 	SearchField,
 	Settings,
+	ShapesIcon,
 	Share,
 	SheetFrame,
 	SwitchRow,
@@ -42,7 +49,7 @@ import {
 	useHeld,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
+import { AskRole, FromLabel, PersonName, ThingRequestAnswer, ThingRequestForm } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentProps } from "react";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
@@ -62,6 +69,9 @@ import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from
 import { PersonScreen } from "./person-view.tsx";
 import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
+import { QuestionForm } from "./question-form.tsx";
+import { MakeDescription, MakeForm, RoleDescription, RoleForm } from "./request-actions.tsx";
+import { ChoiceFormView, RequestCardView, RequestSheetView } from "./request-card.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
@@ -75,6 +85,9 @@ export default defineFacet((_host, self) => {
 	// Its pages' own texts; the things layer's are the base's.
 	self.contribute(Translations, page.translations);
 	self.contribute(Components, [
+		componentOf(ChoiceForm, ChoiceFormView),
+		componentOf(RequestCard, RequestCardView),
+		componentOf(RequestSheet, RequestSheetView),
 		componentOf(SheetFrame, FramedSheet),
 		componentOf(RowSheet, RowSheetView),
 		componentOf(ConfirmSheet, ConfirmSheetView),
@@ -116,6 +129,24 @@ export default defineFacet((_host, self) => {
 	groupView(self, { id: GroupView, title: page.message("groupView"), component: GroupScreen });
 	pageHold(self, PublicOriginHold);
 	targetCommands(self);
+	requestForm(self, Question, QuestionForm, {
+		title: page.message("questionCard"),
+		icon: ChatBubbleIcon,
+		keepDraft: true,
+	});
+	requestForm(self, AskRole, RoleForm, {
+		title: page.message("roleLabel"),
+		description: RoleDescription,
+		icon: PersonAddIcon,
+		keepDraft: true,
+	});
+	// The Make call takes the kind's input. Only its name and kind survive in the stored answer.
+	requestForm(self, { ...ThingRequestForm, answer: ThingRequestAnswer }, MakeForm, {
+		title: page.message("make"),
+		description: MakeDescription,
+		icon: ShapesIcon,
+		keepDraft: true,
+	});
 });
 
 /** A hold reading no member. */

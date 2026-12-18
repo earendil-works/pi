@@ -1,13 +1,13 @@
 // A subagent's tab in a session's area (`SubagentPane`, target §9 "Subagents"): its transcript and, for a reader who may
 // write to it, its composer beside the conversation the area shows, so the person watches it work and writes to it
 // without leaving where they are; a tab per subagent, named by its name (`SubagentTabName`, from its conversation's
-// choice alone). Its read mark is none: only the main conversation's answers mark the session read. Its full view (its
-// own area, its breadcrumb) is the session view bound to it.
+// choice alone): the one way a subagent is viewed. Its read mark is none: only the main conversation's answers mark the
+// session read.
 
 import { checkValue } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation, ConversationChoice } from "@earendil-works/p4/v1/sessions";
-import { type RouteShape, useHeld } from "@earendil-works/p4/v1/web";
+import { type RouteShape, useHeld, usePageSlot, useScreenId } from "@earendil-works/p4/v1/web";
 import {
 	AttachDrop,
 	type Quote,
@@ -18,7 +18,8 @@ import {
 	Transcript,
 	TranscriptDock,
 } from "@earendil-works/p4/v1/web/transcript";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { revealKey, SubagentAddress, SubagentReveal } from "./contract.web.ts";
 import styles from "./subagents.module.css";
 
 /** The tab's piece: the subagent's conversation, checked (the address is a trust boundary). */
@@ -46,13 +47,28 @@ export function SubagentPaneView({ session, route }: SidePartProps<ConversationK
 	const composer = useRef<SessionComposerHandle>(null);
 	const quote = useCallback((quoted: Quote) => composer.current?.quote(quoted), []);
 	const pickModel = useCallback(() => composer.current?.pickModel(), []);
+	const address = useContext(SubagentAddress);
+	const [reveal] = usePageSlot(SubagentReveal, revealKey(session, conversation));
+	const screen = useScreenId();
+	const legacy = address === undefined && reveal?.screen === screen ? reveal : undefined;
+	const revealEntry = address?.conversation === conversation ? address.entry : legacy?.entry;
+	// Keep the remount behavior for older hosts that signal a new visit by writing the slot again.
+	const [mounted, setMounted] = useState(0);
+	const [previous, setPrevious] = useState(legacy);
+	if (legacy !== previous) {
+		setPrevious(legacy);
+		if (legacy !== undefined) setMounted(mounted + 1);
+	}
 	return (
 		<AttachDrop to={composer}>
 			<div className={styles.pane} data-subagents-pane={conversation}>
 				<Transcript
 					conversation={conversation}
+					key={mounted}
 					onPickModel={writes ? pickModel : undefined}
 					onQuote={writes ? quote : undefined}
+					revealEntry={revealEntry}
+					revealPlacement="side"
 					session={session}
 				/>
 				{writes ? (

@@ -13,7 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { checkValue } from "@earendil-works/p4/v1";
 import { NODE_ENGINE, TOOL_PINS } from "../src/plugin-kit/pins.ts";
+import { RunsStored } from "../src/things/tables.ts";
 
 /** This checkout's `apps/p4`. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
@@ -113,5 +115,18 @@ describe("the shipped config bases", () => {
 		const pinned = { ...root.devDependencies, ...own.devDependencies };
 		for (const [name, pin] of Object.entries(TOOL_PINS)) assert.equal(pin, pinned[name], name);
 		assert.equal(NODE_ENGINE, own.engines!.node);
+	});
+
+	// Astra's final review, must 8: what the guide tells an author to write is what the hooks take.
+	it("the guide's policy example is a value of what a kind's runs are; the recipes say to rename the manifest too", async () => {
+		const guide = await readFile(join(APP, "docs", "writing-plugins.md"), "utf8");
+		const answer = /`runsOf` answers `([^`]+)`/.exec(guide)?.[1];
+		assert.equal(answer, '{ kind: "url", url: thing.url }');
+		const value = JSON.parse(
+			answer!.replace(/(\w+):/g, '"$1":').replace("thing.url", '"https://hooks.acme.internal/"'),
+		);
+		assert.equal(checkValue(RunsStored, value), undefined);
+		const recipes = (await readFile(join(APP, "docs", "recipes.md"), "utf8")).split("---")[0]!;
+		assert.match(recipes, /rename it in `plugin\(\.\.\.\)` and in `plugin\.json`'s `name` alike/);
 	});
 });

@@ -1,0 +1,12 @@
+// The handoff step names the attempt; the transcript marker confirms the context changed.
+
+import type { ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import { messages } from "./messages.ts";
+
+/** Names a handoff attempt without showing the model's note. */
+export const HANDOFF_CARD: ToolCard = {
+	describe: () => ({ kind: "agent", verb: messages.message("cardHandoff") }),
+	running: () => ({ kind: "agent", verb: messages.message("cardHandingOff") }),
+	summary: (count) => ({ message: messages.message("cardHandoffTimes", count), count }),
+	input: () => null,
+};

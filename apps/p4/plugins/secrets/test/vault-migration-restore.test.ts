@@ -1,4 +1,4 @@
-// Chord backup and p4 restore across the file custodian migration, with keys installed separately; and the mixed
+// Chord backup and pi-roam restore across the file custodian migration, with keys installed separately; and the mixed
 // backup restored onto a machine with only its source key, where the vault's carry-over adopts the new Pi's vault and
 // keeps the readable source values for `finish` to move.
 

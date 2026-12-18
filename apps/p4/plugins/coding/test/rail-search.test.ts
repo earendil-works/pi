@@ -17,10 +17,11 @@ import {
 	ROOT_CONVERSATION,
 } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { agentThingOf, asAgents } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { backToTheEnd, frames, rest, wheel } from "../../../test/transcript-page.ts";
+import { backToTheEnd, wheel } from "../../../test/transcript-page.ts";
 import { eventually } from "../../../test/until.ts";
 
 const ANSWER = "test/plugins/transcript-answer";
@@ -75,6 +76,10 @@ async function openSearch(browser: Browser) {
 
 async function pick(browser: Browser, hit: SearchHit, expected: string) {
 	await browser.click(hitLink(hit));
+	await revealed(browser, hit, expected);
+}
+
+async function revealed(browser: Browser, hit: SearchHit, expected: string) {
 	await browser.wait(
 		`(() => {
 			const transcript = document.querySelector('[data-coding-session="${hit.session}"] [data-transcript="${hit.conversation}"]');
@@ -88,7 +93,7 @@ async function pick(browser: Browser, hit: SearchHit, expected: string) {
 }
 
 describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
-	it("opens the older and newer identical entries across sessions and keeps an explicit conversation across main changes", async () => {
+	it("opens the older and newer identical entries across sessions, and a hit in a conversation no longer main in its tab", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {
 			const { browser, server } = w.page;
@@ -162,28 +167,22 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				ROOT_CONVERSATION,
 			);
 			await pick(browser, oldest, NEEDLE);
-			// With the rail collapsed the title distinguishes the main conversation from a subagent.
+			// With the rail collapsed the title bar names the session.
 			const collapse = "[data-coding-rail-collapse]";
 			await browser.click(collapse);
 			await browser.wait('document.querySelector("[data-coding-title-mark]") !== null');
-			const hitTop = await browser.evaluate<number>(`${SCROLLER}.scrollTop`);
-			await wheel(browser, 340);
-			await browser.wait(`${SCROLLER}.scrollTop > ${hitTop} + 300 && ${END_DISTANCE} > 500`);
-			await rest(browser);
-			const reading = await browser.evaluate<ScrollAnchor | null>(TOP_ANCHOR);
-			assert.ok(reading);
-			const beforeMain = await browser.evaluate(HERE);
 			await asAgents(
 				server.host,
 				w.deployFix,
 				(agent, ctx) => agent.setMain!({ conversation: branch }, ctx),
 				context,
 			);
-			await browser.wait(`document.querySelector('[data-transcript="${ROOT_CONVERSATION}"]') !== null &&
-				document.querySelector('[data-subagent-title="${ROOT_CONVERSATION}"]') !== null`);
-			await frames(browser);
-			assert.equal(await browser.evaluate(HERE), beforeMain);
-			assert.ok(await browser.evaluate(restoredTo(reading)), "the former main keeps the same visible row");
+			// Main moved: the original conversation's tab must place the old entry in its new scroller.
+			await browser.wait(
+				`document.querySelector('[data-subagents-pane="${ROOT_CONVERSATION}"] [data-transcript]') !== null`,
+			);
+			await revealed(browser, oldest, NEEDLE);
+			assert.equal(await browser.evaluate(HERE), beforeRepeat);
 			await browser.click(collapse);
 			await browser.click("[data-coding-search-close]");
 			await openSearch(browser);
@@ -231,7 +230,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("taps and re-picks an old named subagent hit in a short phone drawer", async () => {
+	it("an old subagent hit from the phone drawer keeps its exact address and reload reveals the same message", async () => {
 		const w = await codingWorld({ ...PHONE, width: 375, height: 480 }, "dark", "owner", [ANSWER]);
 		try {
 			const { browser, server } = w.page;
@@ -348,24 +347,47 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			assert.ok(geometry.matchVisible, "the bold keyword stays inside the clipped excerpt");
 			assert.ok(geometry.inlineCount, "the result count fits beside Messages in the phone drawer");
 
-			await pick(browser, hit, `${keyword} from the Reviewer`);
+			const answer = `${keyword} from the Reviewer`;
+			await pick(browser, hit, answer);
 			await browser.wait(drawerClosed);
-			const destination = await browser.evaluate(HERE);
 			assert.equal((await browser.history()).index, before + 1);
-			assert.match(
-				await browser.evaluate<string>('document.querySelector("[data-subagent-name]").textContent'),
-				/Reviewer/,
-			);
+			const pane = `[data-subagents-pane="${branch}"]`;
+			assert.ok(await browser.evaluate(`document.querySelector('${pane}') !== null`), "in the Reviewer's tab");
 			assert.ok(await browser.evaluate('document.activeElement?.closest("[data-composer]") === null'));
-
+			const copied = await browser.evaluate<string>(HERE);
+			assert.equal(
+				copied,
+				pathTo([w.pi, w.p3, w.deployFix], `/-/~c/${branch}/~entry/${hit.entry}?app=${CodingApp}`),
+			);
+			// Picked again with the tab at its end: the tab reveals the message again, in the same history entry (on a phone
+			// the tab's list mounts anew, and the chrome's say-so to put it at its end doesn't take the visit's place).
 			await backToTheEnd(browser);
 			await openDrawer();
-			await pick(browser, hit, `${keyword} from the Reviewer`);
+			await pick(browser, hit, answer);
 			await browser.wait(drawerClosed);
-			assert.equal(await browser.evaluate(HERE), destination);
+			assert.equal(await browser.evaluate(HERE), copied);
 			assert.equal((await browser.history()).index, before + 1, "re-picking uses the existing history entry");
+
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)} && ${drawerClosed}`);
+			await browser.forward();
+			await browser.wait(`${HERE} === ${JSON.stringify(copied)} && document.querySelector('${pane}') !== null`);
+			await browser.reload();
+			await revealed(browser, hit, answer);
+			assert.equal(await browser.evaluate(HERE), copied);
+
+			// Leaving and selecting Reviewer normally opens the same tab, not another exact-message visit.
+			await browser.click('[data-coding-chip="transcript"] [role="tab"]');
+			const subagentTab = '[data-coding-strip-views] [role="tab"]';
+			assert.equal(await browser.evaluate(`document.querySelectorAll('${subagentTab}').length`), 1);
+			await browser.click(subagentTab);
+			await browser.wait(`location.pathname.endsWith("/~side/pi.subagents.pane/${branch}") &&
+				document.querySelector('${pane} [data-transcript]') !== null`);
+			assert.ok(await browser.evaluate(`document.querySelector('${pane} [data-reveal-entry]') === null`));
+
+			await w.page.open(copied);
+			await revealed(browser, hit, answer);
+			assert.equal(await browser.evaluate(HERE), copied);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

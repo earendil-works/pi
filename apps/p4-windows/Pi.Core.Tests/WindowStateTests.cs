@@ -5,23 +5,23 @@
 // the channel's answer opens the sign-in's document, no Pi waits; the document's commit and the end of its navigation
 // once none may still commit check the sign-in kept, and without a document of the Pi, or a refused load, the Pi is
 // unreachable; a valid sign-in, or one redeemed, loads the route once measured (the root when there is none, never one
-// under /_p4/), else measures first; none kept, or refused, redeems an owner link, a refused link once more, then the
-// fallback; a failed step is unreachable. Unreachable: waited for and signed in again once, then the fallback, with
-// Show anyway only over a page of the Pi. Measuring: measured loads the route, and says the hello a document of the Pi
-// committing or saying hello meanwhile is owed, which a bye or a hello in another version drops. Signed out: nothing
-// but a sign-in moves it (a crash neither), a new web view aside; a page says it from a document of the Pi there. The
-// page: a commit covers the new document and has the app say hello, and ends the wait once no navigation may still
-// commit; an end that is not settled leaves one under way; the hello's number is what a ready must reach, and the
-// pointer is given again; a ready with that number or a later one shows the document of the Pi there; a ready during a
-// navigation away is kept and shows the document once none may still commit; a page hello covers and asks again, a
-// hello in another version and a bye cover and ask nothing; a refused load of the route leaves no navigation under way;
-// the document cut off; the window lost its Pi once no navigation may still commit, when the latest navigation failed
-// as if the Pi were gone (or was refused) and left no document of the Pi, or the document was cut off before it was
-// shown. Recovery: a crash reloads in place once, WebView2's browser gone makes a new web view once (a sign-in's start
-// again, the route's load, or nothing more where nothing is loaded), then the fallback; a page shown gives the recovery
-// back. Show anyway shows the page without the bridge until its next hello or a commit; the 8 s mark a covered page
-// slow, kept across its documents. Each state's debug string, indicator, trouble and Show anyway; and what is known of
-// the navigations (NavigationIds.cs).
+// under /_p4/ or /_pi-roam/), else measures first; none kept, or refused, redeems an owner link, a refused link once
+// more, then the fallback; a failed step is unreachable. Unreachable: waited for and signed in again once, then the
+// fallback, with Show anyway only over a page of the Pi. Measuring: measured loads the route, and says the hello a
+// document of the Pi committing or saying hello meanwhile is owed, which a bye or a hello in another version drops.
+// Signed out: nothing but a sign-in moves it (a crash neither), a new web view aside; a page says it from a document of
+// the Pi there. The page: a commit covers the new document and has the app say hello, and ends the wait once no
+// navigation may still commit; an end that is not settled leaves one under way; the hello's number is what a ready must
+// reach, and the pointer is given again; a ready with that number or a later one shows the document of the Pi there; a
+// ready during a navigation away is kept and shows the document once none may still commit; a page hello covers and
+// asks again, a hello in another version and a bye cover and ask nothing; a refused load of the route leaves no
+// navigation under way; the document cut off; the window lost its Pi once no navigation may still commit, when the
+// latest navigation failed as if the Pi were gone (or was refused) and left no document of the Pi, or the document was
+// cut off before it was shown. Recovery: a crash reloads in place once, WebView2's browser gone makes a new web view
+// once (a sign-in's start again, the route's load, or nothing more where nothing is loaded), then the fallback; a page
+// shown gives the recovery back. Show anyway shows the page without the bridge until its next hello or a commit; the
+// 8 s mark a covered page slow, kept across its documents. Each state's debug string, indicator, trouble and Show
+// anyway; and what is known of the navigations (NavigationIds.cs).
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -192,6 +192,9 @@ public sealed class WindowStateTests
 			Assert.AreEqual("/w/old", next.Route, "none kept the last known");
 			(next, _) = new WindowMachine(state, false, "/w/old").Take(new WindowEvent.SignInStarted("/_p4/signed-in"));
 			Assert.AreEqual("/w/old", next.Route, "never one under /_p4/");
+			(next, _) = new WindowMachine(state, false, "/w/old")
+				.Take(new WindowEvent.SignInStarted("/_pi-roam/signed-in"));
+			Assert.AreEqual("/w/old", next.Route, "never one under /_pi-roam/");
 		}
 		// One sign-in at a time.
 		foreach (var state in SigningIn) AssertNext(state, new WindowEvent.SignInStarted("/w/pi"), state, Nothing);
@@ -281,6 +284,7 @@ public sealed class WindowStateTests
 		Assert.AreEqual(Loads, next.State);
 		CollectionAssert.AreEqual(new[] { new WindowEffect.Load(Pi, "/w/pi?tab=2#end") }, effects.ToArray());
 		Assert.IsNull(WindowMachine.Opened("/_p4/sign-in/owner/").Route, "never one under /_p4/");
+		Assert.IsNull(WindowMachine.Opened("/_pi-roam/sign-in/owner/").Route, "never one under /_pi-roam/");
 		AssertNext(Measuring, DocumentSettled, Owed, Nothing);
 		AssertNext(Measuring, DocumentUnsettled, Owed, Nothing);
 		AssertNext(Measuring, new WindowEvent.Hello(), Owed, Nothing);

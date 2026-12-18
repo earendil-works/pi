@@ -2,11 +2,17 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryModelsStore } from "@earendil-works/pi-ai";
-import { DEFAULT_RADIUS_GATEWAY, getRadiusAllModelsFromConfig } from "@earendil-works/pi-ai/providers/radius-config";
+import {
+	DEFAULT_RADIUS_GATEWAY,
+	getRadiusAllModelsFromConfig,
+	getRadiusModelsFromConfig,
+} from "@earendil-works/pi-ai/providers/radius-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
-import { RADIUS_PROVIDER_ID } from "../src/core/radius.ts";
+import { getRadiusCreditPool, RADIUS_PROVIDER_ID } from "../src/core/radius.ts";
+import { createAgentSession } from "../src/core/sdk.ts";
+import { SessionManager } from "../src/core/session-manager.ts";
 import { allowNetwork } from "./test-network-env.ts";
 
 function radiusOAuthCredential(gatewayBaseUrl: string) {
@@ -157,6 +163,46 @@ describe("Radius provider", () => {
 		expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("radius.pi.dev/v1/config"))).toBe(false);
 	});
 
+	it("warns once per switch from membership to PAYG on the same Radius model", async () => {
+		const [model] = getRadiusModelsFromConfig(RADIUS_PROVIDER_ID, radiusConfig("https://radius.example.com/v1"));
+		const { session } = await createAgentSession({
+			cwd: tempDir,
+			agentDir: tempDir,
+			model,
+			sessionManager: SessionManager.inMemory(tempDir),
+		});
+		try {
+			const notify = vi.spyOn(session.extensionRunner.getUIContext(), "notify");
+			const respond = session.agent.onResponse!;
+			const plan = { status: 200, headers: { "x-radius-credit-pool": "plan" } };
+			const payg = { status: 200, headers: { "x-radius-credit-pool": "payg" } };
+
+			await respond(payg, model);
+			await respond(plan, model);
+			await respond(payg, { ...model, id: "another-model" });
+			await respond(payg, model);
+			await respond(plan, model);
+			await respond(payg, { ...model, provider: "radius-dev" });
+			await respond(plan, model);
+			await respond({ ...payg, status: 502 }, model);
+			expect(notify).not.toHaveBeenCalled();
+
+			await respond(payg, model);
+			expect(notify).toHaveBeenCalledExactlyOnceWith(
+				"Your Radius membership credits have been used up. This model is now using pay-as-you-go credits.",
+				"warning",
+			);
+			await respond(payg, model);
+			expect(notify).toHaveBeenCalledTimes(1);
+
+			await respond(plan, model);
+			await respond(payg, model);
+			expect(notify).toHaveBeenCalledTimes(2);
+		} finally {
+			session.dispose();
+		}
+	});
+
 	it("supports custom Radius gateways from models.json", async () => {
 		vi.spyOn(globalThis, "fetch").mockImplementation(
 			async () => new Response(JSON.stringify(radiusConfig("http://localhost:8788/v1")), { status: 200 }),
@@ -187,6 +233,23 @@ describe("Radius provider", () => {
 			baseUrl: "http://localhost:8788/v1",
 		});
 		expect(runtime.getProvider("radius-dev")?.name).toBe("Radius (dev)");
+
+		const model = runtime.getModel("radius-dev", "auto")!;
+		const { session } = await createAgentSession({
+			cwd: tempDir,
+			agentDir: tempDir,
+			modelRuntime: runtime,
+			model,
+			sessionManager: SessionManager.inMemory(tempDir),
+		});
+		try {
+			const response = { status: 200, headers: { "x-radius-credit-pool": "payg" } };
+			await session.agent.onResponse!(response, model);
+			expect(getRadiusCreditPool(session, model)).toBe("payg");
+			expect(getRadiusCreditPool(session, { ...model, provider: RADIUS_PROVIDER_ID })).toBeUndefined();
+		} finally {
+			session.dispose();
+		}
 	});
 
 	it("requires baseUrl for custom Radius gateways", async () => {

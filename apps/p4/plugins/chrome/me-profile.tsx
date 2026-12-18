@@ -1,13 +1,14 @@
 // The profile section of the person's own modal route: their name, typed in place where they may rename themself,
-// their role (owner or person) and their groups, as the modal route's rows. The name is saved as its field is left
+// their role (owner or person) and their groups, then the rows plugins add (`ProfileRows`: a linked account), as the
+// modal route's rows. The name is saved as its field is left
 // (or on Enter): only a changed name that isn't empty; an empty or unchanged one saves nothing and the field shows the
 // name again. A refusal shows under the field, which keeps what was typed; Escape takes the edit back and stops there,
 // so the next Escape closes the modal route.
 
 import { Input } from "@earendil-works/elanor-react";
 import { NAME_MAX, type Person, thingsMessages } from "@earendil-works/p4/v1";
-import { ErrorLine, type Held, useAction, useMe, useMessages, usePerson } from "@earendil-works/p4/v1/web";
-import type { PreferenceControlProps } from "@earendil-works/p4/v1/web/preferences";
+import { ErrorLine, type Held, useAction, useMe, useMessages, usePerson, useRegistry } from "@earendil-works/p4/v1/web";
+import { type PreferenceControlProps, ProfileRows } from "@earendil-works/p4/v1/web/preferences";
 import { type KeyboardEvent, useId, useMemo, useState } from "react";
 import styles from "./me-sections.module.css";
 import { messages } from "./messages.ts";
@@ -16,10 +17,11 @@ import { SettingRow, SettingRows, SettingValueRow } from "./setting-row.tsx";
 /** What the profile's hold reads: the person's info and groups (the first answer carries them). */
 const PROFILE = ["info", "groups"] as const;
 
-/** The person's profile as rows: their name, their role and their groups (see the file's head). */
+/** The person's profile as rows: their name, their role, their groups and the plugins' rows (see the file's head). */
 export function Profile() {
 	const { t } = useMessages(messages);
 	const me = useMe();
+	const added = useRegistry(ProfileRows);
 	const hold = usePerson(me?.kind === "person" ? me.person : undefined, PROFILE);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const rename = held?.can.rename;
@@ -52,6 +54,9 @@ export function Profile() {
 					label={t("groups")}
 					value={groups === undefined ? "" : groups.length === 0 ? t("noGroups") : groups.join(", ")}
 				/>
+				{added?.map(({ name, component: Row }) => (
+					<Row key={name} />
+				))}
 			</SettingRows>
 		</div>
 	);

@@ -83,7 +83,7 @@ describe("which discovered plugins load", () => {
 		];
 		await assert.rejects(
 			new SelectionHook(judging(rows), NO_INPUTS).select(FOUND, context),
-			/the plugin copy of a required root is refused: plugin\.json: refused/,
+			/acme\.copy in the required plugins folder \/plugins is refused: plugin\.json: refused/,
 		);
 	});
 
@@ -137,11 +137,18 @@ describe("which discovered plugins load", () => {
 			name: ids.plugin("acme.gone"),
 		};
 		const moved = withCaptured(
-			[{ target: { kind: "name", name: ids.plugin("acme.gone") }, winner, claimants: [] }],
+			{
+				applied: { kinds: {} },
+				targets: [{ target: { kind: "name", name: ids.plugin("acme.gone") }, winner, claimants: [] }],
+			},
 			context,
 		);
 		await assert.rejects(hook.select(FOUND, moved), (error) => error instanceof CaptureMoved);
-		assert.deepEqual(await hook.select(FOUND, withCaptured([], context)), new Map(), "nothing captured: it stands");
+		assert.deepEqual(
+			await hook.select(FOUND, withCaptured({ applied: { kinds: {} }, targets: [] }, context)),
+			new Map(),
+			"nothing captured: it stands",
+		);
 	});
 
 	it("runs the steps' places in order: the sources' verdict, then the required set, then the switches", async () => {
@@ -162,12 +169,12 @@ describe("which discovered plugins load", () => {
 
 	it("refuses a discovery that can't be judged: nothing for Chord to install", async () => {
 		const failing = {
-			judge: () => Promise.reject(new Error("p4: out of descriptors")),
+			judge: () => Promise.reject(new Error("pi-roam: out of descriptors")),
 			adopt: () => {},
 		};
 		await assert.rejects(
 			new SelectionHook(failing, NO_INPUTS).select(FOUND, context),
-			/p4: the plugins could not be read: p4: out of descriptors/,
+			/pi-roam: the plugins could not be read: pi-roam: out of descriptors/,
 		);
 	});
 });

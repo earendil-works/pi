@@ -4,7 +4,9 @@
 // keepers' declarations resolve per id to the strongest layer with what its value runs (a value its kind's schema
 // refuses lists nothing); the report counts each kind's restriction and says what came of each entry (by its escaped
 // pointer), and an allow or deny on a kind whose things run nothing is a problem told its owners; the report is built
-// again only when the compile or the kinds change. A workspace kind's facts go with its registration.
+// again only when the compile or the kinds change, and an entry on an interface its owner lets no policy restrict is
+// not applied whatever implements it. An interface binds while its owner isn't registered (fail closed). A workspace
+// kind's facts go with its registration.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -102,6 +104,7 @@ beforeEach(() => {
 		declarations: () => declarations,
 		keeps: () => [],
 		recorded: () => [],
+		seed: () => undefined,
 	});
 });
 
@@ -152,6 +155,29 @@ describe("installing a config state", () => {
 			policy.entries().find(({ at }) => at === "/kinds/pi.test.connection/make")?.status,
 			"not-applied",
 			"an entry for an interface that can't be restricted isn't applied",
+		);
+	});
+
+	it("keeps an interface's entry binding while its owner isn't registered (reloading, or off): fail closed", () => {
+		interfaces = new Map();
+		policy.config(state(1, { kinds: { "pi.test.connection": { make: "none" } } }));
+		assert.equal(
+			policy.now?.compiled.of(PROVIDER_FACTS())?.make.rule,
+			"none",
+			"an interface bound while its owner is away",
+		);
+	});
+
+	it("reports an entry on an interface that can't be restricted as not applied, its kinds all seeded too", () => {
+		const seeded = registered({ ...PROVIDER, seeded: true });
+		kinds = new Map([[PROVIDER.kind, seeded]]);
+		interfaces = new Map([owner("pi.test.connection", false)]);
+		policy.config(state(1, { kinds: { "pi.test.connection": { make: "none" } } }));
+		const entry = policy.entries().find(({ at }) => at === "/kinds/pi.test.connection/make");
+		assert.deepEqual(
+			[entry?.status, entry?.text],
+			["not-applied", "this interface can't be restricted"],
+			"an entry on an unrestrictable interface reported not applied",
 		);
 	});
 

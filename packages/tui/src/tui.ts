@@ -20,7 +20,14 @@ import {
 	setCellDimensions,
 	stripImageSequences,
 } from "./terminal-image.ts";
-import { extractSegments, normalizeTerminalOutput, sliceByColumn, sliceWithWidth, visibleWidth } from "./utils.ts";
+import {
+	extractAnsiCode,
+	extractSegments,
+	normalizeTerminalOutput,
+	sliceByColumn,
+	sliceWithWidth,
+	visibleWidth,
+} from "./utils.ts";
 
 /**
  * Component interface - all components must implement this
@@ -368,6 +375,9 @@ type OverlayFocusRestorePolicy = "clear" | "preserve";
 /** Container's method that renders its children without joining their lines, see Container[RENDER_CHILD_LINES]. */
 const RENDER_CHILD_LINES = Symbol("renderChildLines");
 
+/** Container's method that returns the child lines of its last render, see getRenderedChildLines. */
+const RENDERED_CHILD_LINES = Symbol("renderedChildLines");
+
 /**
  * One child's output in a container's {@link ChildLines}: the lines a component rendered, or the child lines of a
  * nested plain container, which are not joined on their own.
@@ -406,6 +416,121 @@ export class ChildLines {
 		}
 		return this.joined;
 	}
+
+	/** The place `row` shows, kept in a form that finds it again in these children's lines at another width. */
+	anchorAt(row: number): ChildLinesAnchor | undefined {
+		const path: number[] = [];
+		let current: ChildLines = this;
+		let offset = row;
+		while (true) {
+			let index = 0;
+			while (index < current.entries.length && offset >= entryHeight(current.entries[index]!)) {
+				offset -= entryHeight(current.entries[index]!);
+				index++;
+			}
+			const entry = current.entries[index];
+			if (!entry) return undefined;
+			path.push(index);
+			if (entry.kind === "nested") {
+				current = entry.childLines;
+				continue;
+			}
+			let textBefore = 0;
+			for (let line = 0; line < offset; line++) textBefore += countText(entry.lines[line]!);
+			let place: ChildLinesAnchor["place"] = { kind: "text" };
+			if (countText(entry.lines[offset]!) === 0) {
+				let blankRowsAbove = 0;
+				while (blankRowsAbove < offset && countText(entry.lines[offset - blankRowsAbove - 1]!) === 0)
+					blankRowsAbove++;
+				place = { kind: "blank", blankRowsAbove };
+			}
+			return { path, component: current.children[index]!, textBefore, place };
+		}
+	}
+
+	/** The row that shows `anchor` in these lines. Undefined when another component is at the anchor's path. */
+	rowOf(anchor: ChildLinesAnchor): number | undefined {
+		const found = followPath(this, anchor.path, anchor.component);
+		if (!found) return undefined;
+		const { lines } = found;
+		let index = 0;
+		let count = 0;
+		if (anchor.place.kind === "text") {
+			// The row holding the first character after the text above.
+			while (index < lines.length && count + countText(lines[index]!) <= anchor.textBefore) {
+				count += countText(lines[index]!);
+				index++;
+			}
+		} else {
+			// The first row after the text above, then as many blank rows on as were above the anchor.
+			while (index < lines.length && count < anchor.textBefore) count += countText(lines[index++]!);
+			for (let blank = 0; blank < anchor.place.blankRowsAbove && index + 1 < lines.length; blank++) {
+				if (countText(lines[index + 1]!) > 0) break;
+				index++;
+			}
+		}
+		// Text cut off at this width (code blocks, tool output) can leave less text than was above the anchor.
+		return found.row + Math.min(index, Math.max(0, lines.length - 1));
+	}
+}
+
+/**
+ * A place in a container's output that survives rewrapping. The leaf child is found by its index path, so repeated
+ * instances of one component stay apart. Inside it the place is the visible text above it, which rewrapping does
+ * not change.
+ */
+export interface ChildLinesAnchor {
+	readonly path: readonly number[];
+	readonly component: Component;
+	/** Visible characters of the leaf child above the place, see countText. */
+	readonly textBefore: number;
+	/**
+	 * A row with text is found as the row holding the next character. A row without text, such as a blank line between
+	 * paragraphs, is found as the first row after the text above it, plus the blank rows that were above it.
+	 */
+	readonly place: { readonly kind: "text" } | { readonly kind: "blank"; readonly blankRowsAbove: number };
+}
+
+/** The first row and lines of the leaf child at `path`, when it is `component`. */
+function followPath(
+	childLines: ChildLines,
+	path: readonly number[],
+	component: Component,
+): { row: number; lines: readonly string[] } | undefined {
+	let current = childLines;
+	let row = 0;
+	for (let depth = 0; depth < path.length; depth++) {
+		const index = path[depth]!;
+		const entry = current.entries[index];
+		if (!entry) return undefined;
+		for (let previous = 0; previous < index; previous++) row += entryHeight(current.entries[previous]!);
+		if (depth === path.length - 1) {
+			return entry.kind === "lines" && current.children[index] === component
+				? { row, lines: entry.lines }
+				: undefined;
+		}
+		if (entry.kind !== "nested") return undefined;
+		current = entry.childLines;
+	}
+	return undefined;
+}
+
+/**
+ * Number of visible characters in a rendered line that keep their count at any width: escape sequences, spaces and
+ * box-drawing and block characters (rules, borders, quote bars, whose length or number follows the width) are skipped.
+ */
+function countText(line: string): number {
+	let count = 0;
+	for (let index = 0; index < line.length; index++) {
+		const code = line.charCodeAt(index);
+		if (code === 0x1b) {
+			const ansi = extractAnsiCode(line, index);
+			if (ansi) index += ansi.length - 1;
+		} else if (code > 0x20 && code !== 0xa0 && (code < 0x2500 || code > 0x259f)) {
+			count++;
+		}
+	}
+	return count;
 }
 
 function entryHeight(entry: ChildEntry): number {
@@ -441,6 +566,14 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
  */
 function isPlainContainer(component: Component): component is Container {
 	return component instanceof Container && component.render === containerRender;
+}
+
+/**
+ * The child lines a container kept from its last render, undefined for any other component. They describe what
+ * render() returned only when nothing changed its output; callers check that the height matches what they laid out.
+ */
+export function getRenderedChildLines(component: Component): ChildLines | undefined {
+	return component instanceof Container ? component[RENDERED_CHILD_LINES]() : undefined;
 }
 
 /**
@@ -573,6 +706,11 @@ export class Container implements Component {
 	 */
 	[RENDER_CHILD_LINES](width: number): ChildLines {
 		this.childLines = renderChildLines(this.children, width, this.childLines);
+		return this.childLines;
+	}
+
+	/** The child lines of the last render, read by getRenderedChildLines. */
+	[RENDERED_CHILD_LINES](): ChildLines | undefined {
 		return this.childLines;
 	}
 }

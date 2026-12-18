@@ -2,8 +2,9 @@
 // HTTP server on a loopback port answering Radius's sign-in side (`test/radius-stand-in.ts`, every access token it
 // grants the one bearer, so a Pi connects to it through the real plugin), the owner's API (list the machines of kind
 // `env`, mint an enrollment code with its install commands, remove a machine; list the Pis, of kind `pi`, and mint a
-// grant that opens one of the owner's; every `/v1/pi/` request a 404 of the feature gate while a case turns the person's
-// Pi off) for that bearer, and each owner's client channel (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an
+// grant that opens one of the owner's or one shared with them, in its organization; every `/v1/pi/` request a 404 of
+// the feature gate while a case turns the person's Pi off, but for the listing and grants of the Pis shared with them,
+// as Radius answers a person with shared Pis alone) for that bearer, and each owner's client channel (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an
 // online machine with a real `pi-env serve` of this machine's daemon (or, for a machine a case gave one, a scripted
 // agent with forwards: `pi-env-agent.ts`), after the head `{ type: "pi-env", token }`, as a machine running
 // `pi-env agent` serves it. A refused channel answers as Radius
@@ -25,7 +26,7 @@ import { type ScriptedAgent, serveAgent } from "./pi-env-agent.ts";
 /** Why the channel cases can't run here: no pi-env daemon for this machine; `false`: they run. */
 export const DAEMON_SKIP: string | false =
 	piEnvDaemons().local === undefined
-		? "no pi-env daemon for this machine (npm run build:daemon in packages/env, or P4_PI_ENV_DAEMONS)"
+		? "no pi-env daemon for this machine (npm run build:daemon in packages/env, or PI_ROAM_PI_ENV_DAEMONS)"
 		: false;
 
 export { ORGANIZATION };
@@ -51,8 +52,9 @@ export type StandInPi = {
 	status: "online" | "offline" | "unknown";
 	shared?: true;
 	bridge?: "pi-host";
-	/** Its organization, the stand-in's own unless given. */
+	/** Its organization, the stand-in's own unless given, and that organization's name ("Org" unless given). */
 	organization?: string;
+	organizationName?: string;
 };
 
 /** A chat model as the gateway's `/v1/config` lists it. */
@@ -189,10 +191,11 @@ export async function startRadius(): Promise<StandInRadius> {
 			void hold.promise.then(() => answer(response, 200, config));
 			return;
 		}
-		if (url.pathname.startsWith("/v1/pi/") && !stand.piShell) {
-			return answer(response, 404, { ok: false, error: "pi_shell_not_enabled" });
-		}
+		const gated = { ok: false, error: "pi_shell_not_enabled" };
 		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "pi") {
+			// Without Pi of their own a person is listed the Pis shared with them alone, gated while there are none.
+			const listed = stand.piShell ? pis : pis.filter((pi) => pi.shared === true);
+			if (listed.length === 0 && !stand.piShell) return answer(response, 404, gated);
 			listings++;
 			if (broken !== undefined) {
 				const instead = broken.body;
@@ -200,16 +203,32 @@ export async function startRadius(): Promise<StandInRadius> {
 				return answer(response, 200, instead);
 			}
 			return answer(response, 200, {
-				servers: pis.map(({ organization = ORGANIZATION, ...pi }) => ({
+				servers: listed.map(({ organization = ORGANIZATION, organizationName = "Org", ...pi }) => ({
 					...pi,
 					kind: "pi",
-					organization: { id: organization, name: "Org", slug: null },
+					organization: { id: organization, name: organizationName, slug: null },
 					connectedAt: null,
 					lastSeenAt: "2026-12-01T10:00:00Z",
 					activeClients: null,
 				})),
 			});
 		}
+		const grant = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)\/open$/.exec(url.pathname);
+		if (request.method === "POST" && grant !== null) {
+			const [, organization = "", server = ""] = grant.map(decodeURIComponent);
+			const path = url.searchParams.get("path");
+			opens.push({ organization, server, path });
+			// The owner's own Pi with Pi on for them, or one shared with them, in its organization; any other not found.
+			const granted = pis.some(
+				(pi) =>
+					pi.serverId === server &&
+					(pi.organization ?? ORGANIZATION) === organization &&
+					(pi.shared === true || stand.piShell),
+			);
+			if (!granted) return answer(response, 404, { ok: false, error: "not_found" });
+			return answer(response, 200, { url: `${gateway}/__grant?token=grant-${opens.length}&path=${path ?? "/"}` });
+		}
+		if (url.pathname.startsWith("/v1/pi/") && !stand.piShell) return answer(response, 404, gated);
 		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "env") {
 			listings++;
 			if (stand.listingDown) return answer(response, 500, { error: echo });
@@ -246,17 +265,6 @@ export async function startRadius(): Promise<StandInRadius> {
 					ps1: `iwr ${gateway}/install.ps1 | iex # ${code}`,
 				},
 			});
-		}
-		const grant = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)\/open$/.exec(url.pathname);
-		if (request.method === "POST" && grant !== null) {
-			const [, organization = "", server = ""] = grant.map(decodeURIComponent);
-			const path = url.searchParams.get("path");
-			opens.push({ organization, server, path });
-			const own = pis.some(
-				(pi) => pi.serverId === server && (pi.organization ?? ORGANIZATION) === organization && pi.shared !== true,
-			);
-			if (!own) return answer(response, 404, { ok: false, error: "not_found" });
-			return answer(response, 200, { url: `${gateway}/__grant?token=grant-${opens.length}&path=${path ?? "/"}` });
 		}
 		const removal = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)$/.exec(url.pathname);
 		if (request.method === "DELETE" && removal !== null && removal[1] === ORGANIZATION) {

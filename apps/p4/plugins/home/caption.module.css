@@ -1,0 +1,95 @@
+/* The lines under the floor (caption.tsx): each a swatch in a narrow column beside its words. The names in the second
+ * line read as things' names at rest (the primary text, a step heavier, a dotted underline that says they point
+ * somewhere) and turn the logo's calamine blue while marked, quick as hover (150 ms). Elanor's tokens, the logo's among them. */
+
+.caption {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+}
+
+.key {
+	display: grid;
+	grid-template-columns: 1.25rem minmax(0, 1fr);
+	align-items: start;
+	gap: var(--semantic-dimension-space-padding-large);
+}
+
+.key[hidden] {
+	display: grid;
+	visibility: hidden;
+}
+
+.key p {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.9375rem;
+	font-weight: 500;
+	line-height: 1.375rem;
+	text-wrap: wrap;
+}
+
+.key b {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.swatch,
+.slotKey,
+.markKey {
+	justify-self: center;
+	inline-size: 1rem;
+	block-size: 1rem;
+	margin-block-start: 0.1875rem;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.swatch {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.slotKey {
+	border: 1.5px dashed var(--semantic-color-text-link);
+	background: color-mix(in oklch, var(--semantic-color-text-link) 14%, transparent);
+}
+
+.markKey {
+	--provider-mark-size: 1rem;
+	display: grid;
+	place-items: center;
+}
+
+.nobreak {
+	white-space: nowrap;
+}
+
+.named {
+	margin-inline: -0.125rem;
+	padding: 0 var(--semantic-dimension-space-padding-xx-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	font-weight: 550;
+	text-decoration: underline dotted 1px;
+	text-decoration-color: var(--semantic-color-border-primary);
+	text-underline-offset: 0.22em;
+	white-space: nowrap;
+	cursor: default;
+	transition:
+		background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+		text-decoration-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.named:focus-visible {
+	outline: none;
+}
+
+.named[data-hot] {
+	background: color-mix(in oklab, var(--semantic-color-logo-symbol-4) 16%, transparent);
+	text-decoration-color: var(--semantic-color-logo-symbol-4);
+}

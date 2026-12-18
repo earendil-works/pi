@@ -1,117 +1,39 @@
-// One tool call's card in an opened activity: its tool's card, else the generic card (also for a missing plugin).
+// A `standalone` tool's call as a row of its own, outside its run (target §18, "Tool cards"): once done, its card's
+// `Item` alone (an item card saying what happened: the thing shown, the terminal, the forward, the plugin, the server);
+// while it runs, failed, or without an `Item`, the call's line as the steps view shows it (`CallLine`), opening its step.
 // It re-renders at the frames that change its own slot.
 
-import { Text } from "@earendil-works/elanor-react";
-import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { callFailed, callLabel, cardWords, shownOutput, toolCallOf } from "../cards.ts";
-import { type CallStatus, type ToolCall, type ToolCard, ToolCards } from "../contract.web.ts";
-import { messages } from "../messages.ts";
+import { toolCallOf } from "../cards.ts";
+import { ToolCards } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
-import { CodeSection } from "../step-code.tsx";
 import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
-import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
+import { CallLine } from "./step-row.tsx";
 
-/** `call`'s card. */
+/** `call`'s row. */
 export function CallRow({ call }: { readonly call: CallRef }) {
 	const { session } = useTranscript();
 	const [slot, nested] = useCallSlots(call);
 	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
-	// A call known only by its result has no arguments its tool's card could read: the generic card, until it loads.
+	// A call known only by its result has no arguments its tool's card could read: its line only, until it loads.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
+	const Item = card?.item;
 	return (
 		<div className={styles.card} data-transcript-call={call.name} data-status={status}>
-			<CardHead card={card} call={tool} />
-			{card === undefined ? <GenericDetail call={tool} /> : <CardBody card={card} call={tool} />}
-		</div>
-	);
-}
-
-/** The card's line: its words (its card's `describe`, `running` while it runs, else the generic) and its status. */
-function CardHead({ card, call }: { readonly card: ToolCard | undefined; readonly call: ToolCall }) {
-	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const words = cardWords(callLabel(card, call), call, text);
-	const failure = call.status === "error" ? card?.failure?.(call) : undefined;
-	const status = statusKey(call.status);
-	return (
-		<Text className={styles.cardHead}>
-			<span className={styles.cardWords}>{words}</span>
-			<span className={styles.cardStatus}>
-				{failure !== undefined ? text(failure) : status === undefined ? "" : t(status)}
-			</span>
-		</Text>
-	);
-}
-
-/** A contributed card's result (and detail). */
-function CardBody({ card, call }: { readonly card: ToolCard; readonly call: ToolCall }) {
-	const { result: Result, detail: Detail } = card;
-	const placement = card.hasResult?.(call) ?? (Result === undefined ? false : "after");
-	return (
-		<>
-			{Result !== undefined && placement !== false ? <Result call={call} inline={placement === "inline"} /> : null}
-			{Detail === undefined ? null : <Detail call={call} />}
-		</>
-	);
-}
-
-/** The generic detail: the arguments, then the result (`CallResult`). */
-function GenericDetail({ call }: { readonly call: ToolCall }) {
-	const { t } = useMessages(messages);
-	// Written out once per arguments, not at every frame of a running call's output.
-	const value = call.args.kind === "object" ? call.args.value : undefined;
-	const text = call.args.kind === "object" ? undefined : call.args.text;
-	const args = useMemo(
-		() => (value === undefined ? { code: text ?? "" } : { code: JSON.stringify(value, null, 2), language: "json" }),
-		[value, text],
-	);
-	return (
-		<div className={styles.cardDetail}>
-			<CodeSection label={t("arguments")} code={args} />
-			<CallResult call={call} />
-		</div>
-	);
-}
-
-/**
- * A call's result as the generic detail shows it: what it gave back (`shownOutput`, none while empty), marked as an
- * error when it failed, and its images.
- */
-export function CallResult({ call }: { readonly call: ToolCall }) {
-	const { t } = useMessages(messages);
-	const output = shownOutput(call);
-	const failed = callFailed(call.status);
-	return (
-		<>
-			{output === "" ? null : (
-				<CodeSection label={failed ? t("error") : t("output")} code={{ code: output }} error={failed} />
+			{Item !== undefined && status === "done" ? (
+				<Item call={tool} />
+			) : (
+				<CallLine
+					card={card}
+					call={tool}
+					failure={status === "error" ? card?.failure?.(tool) : undefined}
+					step={call.toolCall}
+				/>
 			)}
-			<Images images={call.images} />
-		</>
+		</div>
 	);
-}
-
-/** A status's word's key, none for a call done. */
-function statusKey(
-	status: CallStatus,
-): "statusRunning" | "statusParked" | "statusError" | "statusInterrupted" | "statusCancelled" | undefined {
-	switch (status) {
-		case "pending":
-		case "running":
-			return "statusRunning";
-		case "parked":
-			return "statusParked";
-		case "error":
-			return "statusError";
-		case "interrupted":
-			return "statusInterrupted";
-		case "cancelled":
-			return "statusCancelled";
-		case "done":
-			return undefined;
-	}
 }

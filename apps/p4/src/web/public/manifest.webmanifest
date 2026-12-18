@@ -1,6 +1,6 @@
 {
-	"name": "Pi",
-	"short_name": "Pi",
+	"name": "Pi Roam",
+	"short_name": "Pi Roam",
 	"description": "One Pi per person: your sessions, workspaces and apps",
 	"id": "/",
 	"start_url": "/",

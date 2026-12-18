@@ -1,7 +1,7 @@
 // A diff's lines in an edit's Changes, marked by their sign and colored in the edited file's language.
 // The two sides tokenize apart, the old (context and removed lines) and the new (context and added), so a line opening
 // a string or a comment on one side never colors the other's lines. A numbered diff's line numbers link to the file's
-// lines as it is now (`FileLinks`, once the machine says the file is there): Durable numbers context and removed lines
+// lines as it is now (`FileLinks`, asked of the machine when pressed): Durable numbers context and removed lines
 // on the old side, so each is moved by the lines added and removed before it (a removed line to where it was).
 
 import type { HighlightedLines } from "@earendil-works/elanor-react";

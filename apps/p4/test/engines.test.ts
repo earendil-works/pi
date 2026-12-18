@@ -43,7 +43,7 @@ type StreamInput = Parameters<Reference<typeof TranscriptProbe>["stream"]>[0];
 // transcript's warm-up. `blocked`: chunks refused from the page's start, the warm-up's too.
 async function enginesWorld(viewport: Viewport, colorScheme: "light" | "dark", blocked: readonly string[] = []) {
 	const page = await openPage(
-		{ plugins: [TRANSCRIPT_PROBE], leaveOut: ["chrome", "home"], as: owner, viewport, colorScheme },
+		{ plugins: [TRANSCRIPT_PROBE], leaveOut: ["chrome", "home", "onboarding"], as: owner, viewport, colorScheme },
 		context,
 	);
 	const { browser } = page;

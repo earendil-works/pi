@@ -4,7 +4,7 @@
 import type { InputAuthor } from "./contract.ts";
 
 /** The model-only tool that hands work off to a fresh context. */
-export const HISTORY_HANDOFF_TOOL = "history_handoff";
+export const HANDOFF_TOOL = "handoff";
 
 /**
  * The sender block the model reads first (`<sender kind="person" person="p1" name="Anna"/>`), its attributes in a fixed

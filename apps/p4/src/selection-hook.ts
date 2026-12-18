@@ -2,9 +2,10 @@
 // is judged here, in one order, before Chord installs it; an excluded plugin is listed but never built or loaded, on
 // any host. The order, each step a named place:
 //
-//   1. the manifest's rules (`PluginSelection.judge`, the selection's owner): each folder's verdict; a refused folder of
-//      a root required as a whole but Pi's own (a test's tested root, an admin's folder of repositories) refuses the
-//      discovery: no name says which of its plugins it was; a refused shipped folder is a row, the required set judges it;
+//   1. the manifest's rules (`PluginSelection.judge`, the selection's owner): each folder's verdict; a refused folder
+//      of a root required as a whole but Pi's own (a test's tested root, an admin's folder of repositories) refuses
+//      the discovery: no name says which of its plugins it was; a refused shipped folder is a row, the required set
+//      judges it;
 //   2. the plugin sources' verdict and reserved names (`sources`): ERNDL-1737's place;
 //   3. the required set (`required`, `required-plugins.ts`): for a targeted apply (`TARGETED_APPLY` in its context)
 //      with what it takes and the installed discovery's required set;
@@ -28,10 +29,8 @@ import {
 	type PluginVerdict,
 	type RequiredWhy,
 } from "@earendil-works/p4/v1";
-import type { AppliedIdentity } from "./applied-plugins.ts";
 import { CaptureMoved, capturedIn, changedIdentity, targetWords } from "./captured-identity.ts";
 import { unread } from "./observed-plugins.ts";
-import { pluginRows } from "./plugin-rows.ts";
 import { type PluginSelection, type SelectionSnapshot, shadowedByChord } from "./plugin-selection.ts";
 import {
 	type FileSwitches,
@@ -41,16 +40,13 @@ import {
 	selected,
 	selectionOf,
 } from "./plugin-switches.ts";
-import type { RequiredScope } from "./required-plugins.ts";
+import { RequiredRefused, type RequiredScope } from "./required-plugins.ts";
 
 /**
  * A targeted apply's scope (`Applying.applyOnly`), in the context its discovery runs in: which Chord names it takes.
  * The required set's check reads it.
  */
 export const TARGETED_APPLY = createContextKey<(name: string) => boolean>("p4.targeted-apply");
-
-/** No kind runs anything: a fresh discovery's scopes judged by its claims alone. */
-const NOTHING_RUN: AppliedIdentity = { kinds: {} };
 
 /** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
 export type SelectionInputs = Omit<SwitchInputs, "required">;
@@ -87,8 +83,14 @@ export class SelectionHook {
 	#inputs: SelectionInputs;
 	/** Each judgement, by the choices it answered: what the installed discovery's `choices` finds again. */
 	readonly #judged = new WeakMap<ReadonlyMap<string, PluginChoice>, SelectionSnapshot>();
-	/** The required set of the installed discovery (the last adopted), what a targeted apply's set is compared with. */
-	#installed: ReadonlyMap<PluginName, RequiredWhy> = new Map();
+	/** The required plugins of the installed discovery (the last adopted), by name, each with its Chord name. */
+	#installed: ReadonlyMap<PluginName, string> = new Map();
+	/**
+	 * The required plugins the running hosts were last delivered: the start's, then each rollout's (`delivered`). What a
+	 * targeted apply's set is compared with: a discovery installed without a rollout (a kind's first set, made at a
+	 * page's first request or a worker's first start) changes `#installed`, never what the hosts already run.
+	 */
+	#delivered: ReadonlyMap<PluginName, string> | undefined;
 
 	constructor(
 		selection: Pick<PluginSelection, "judge" | "adopt">,
@@ -123,24 +125,32 @@ export class SelectionHook {
 		const judged = await this.#selection.judge(found, context).catch((error: unknown) => {
 			throw unread(error);
 		});
-		// A root required as a whole runs every folder of it or none: a refused folder may hold no name the required set
-		// could name. Pi's own plugins are named: the required set (`required-plugins.ts`) judges a refused one by its name.
-		const refused = judged.rows.find(
-			(row) => row.rootRequired && row.origin !== "earendil" && row.verdict.kind === "refused",
+		// A test's own root runs every folder of it or none: a refused folder may hold no name the required set could
+		// name. Pi's own plugins are named, and an admin's folder of repositories is named by its source: the required set
+		// (`required-plugins.ts`) judges a refused one, by its name or its source and the device policy's file.
+		const at = judged.rows.findIndex(
+			(row) => row.rootRequired && row.origin === "yours" && row.verdict.kind === "refused",
 		);
-		if (refused?.verdict.kind === "refused")
-			throw new Error(`p4: the plugin ${refused.plugin} of a required root is refused: ${refused.verdict.reason}`);
+		const refused = judged.rows[at];
+		// A refusal the start reports by name (`StartFailure` plugins): the name it claims, else its folder.
+		if (refused?.verdict.kind === "refused") {
+			const name = judged.verdicts[at]?.claim ?? refused.manifest?.name ?? refused.plugin;
+			throw new RequiredRefused([
+				`${name} in the required plugins folder ${refused.root} is refused: ${refused.verdict.reason}`,
+			]);
+		}
 		const sourced = (await this.#steps.sources?.(judged, context)) ?? judged;
 		const taken = context.value(TARGETED_APPLY);
-		const scope: RequiredScope = taken === undefined ? ALL : { kind: "only", taken, installed: this.#installed };
+		const scope: RequiredScope =
+			taken === undefined ? ALL : { kind: "only", taken, delivered: this.#delivered ?? this.#installed };
 		const required = (await this.#steps.required?.(sourced, scope, context)) ?? requiredOfRows(sourced.rows);
 		// The identity a targeted apply was made for (a switch's, Check again's): any target of it now held or claimed
 		// otherwise refuses the discovery before anything is built (`captured-identity.ts`).
 		const captured = capturedIn(context);
-		const changed = captured === undefined ? undefined : changedIdentity(captured, pluginRows(sourced, NOTHING_RUN));
+		const changed = captured === undefined ? undefined : changedIdentity(captured, sourced);
 		if (changed !== undefined)
 			throw new CaptureMoved(
-				`p4: ${targetWords(changed)} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,
+				`pi-roam: ${targetWords(changed)} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,
 			);
 		const switches = selectionOf(claimedPlugins(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
@@ -154,10 +164,20 @@ export class SelectionHook {
 		return this.#judged.get(choices);
 	}
 
-	/** Takes `snapshot`'s claims as the folders' last (`PluginSelection.adopt`): its discovery is the installed one. */
+	/**
+	 * Takes `snapshot`, the judgement `of` answered for the installed discovery, as the last: its claims as the folders'
+	 * (`PluginSelection.adopt`), its discovery the object judged (Chord installs a copy).
+	 */
 	adopt(snapshot: SelectionSnapshot): void {
 		this.#selection.adopt(snapshot);
-		this.#installed = requiredOfRows(snapshot.rows);
+		this.#installed = requiredHolders(snapshot.rows);
+		// The start's first set loads with its discovery's required plugins.
+		this.#delivered ??= this.#installed;
+	}
+
+	/** Takes the installed discovery's required plugins as delivered: a rollout of it began (`ObservedPlugins`). */
+	delivered(): void {
+		this.#delivered = this.#installed;
 	}
 }
 
@@ -176,6 +196,15 @@ function claimedPlugins(snapshot: SelectionSnapshot): ListedPlugin[] {
 		listed.set(manifest.name, { name: manifest.name, manifest });
 	}
 	return [...listed.values()];
+}
+
+/** The chosen rows of `rows` whose switch says required, by name, each with its Chord name. */
+function requiredHolders(rows: readonly PluginRow[]): ReadonlyMap<PluginName, string> {
+	const holders = new Map<PluginName, string>();
+	for (const row of rows)
+		if (row.verdict.kind === "chosen" && row.manifest !== null && row.switch?.kind === "required")
+			holders.set(row.manifest.name, row.plugin);
+	return holders;
 }
 
 /** Every plugin in the required set's scope: one value. */

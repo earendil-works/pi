@@ -2,20 +2,31 @@
 // that name's scope, one claiming none its own, a shadowed one refused, one not listed `gone`; a name a kind runs at another
 // folder refused `moved`, two claimants `ambiguous`, nothing applied; the targeted apply takes exactly the scope's
 // Chord names, recorded as a recheck; and its capture, checked on the discovery the apply judges, refuses it `moved`
-// when the folders moved meanwhile (the selection's refusal, carried by the apply's rejection), else stands.
+// when the folders moved meanwhile (the selection's refusal, carried by the apply's rejection), else stands. On real
+// folders, with the real selection and hook: a folder that comes to claim the name between the capture and the apply's
+// discovery has the discovery refused, nothing built.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
 import type { Context } from "@earendil-works/chord/context";
+import { discoverPlugins } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context, type PluginName, type PluginPath } from "@earendil-works/p4/v1";
 import type { AppliedIdentity } from "../src/applied-plugins.ts";
 import type { AppliedRollout } from "../src/applying.ts";
 import { CaptureMoved, capturedIn, changedIdentity, targetWords } from "../src/captured-identity.ts";
 import type { Loaded } from "../src/plugin-changes.ts";
 import { pluginRows } from "../src/plugin-rows.ts";
-import type { SelectionSnapshot } from "../src/plugin-selection.ts";
+import { PluginSelection, type SelectionSnapshot } from "../src/plugin-selection.ts";
 import { recheck } from "../src/recheck.ts";
+import { SelectionHook, type SelectionInputs } from "../src/selection-hook.ts";
 import { type Folder, running, snapshotOf } from "./judged-rows.ts";
+import { manifestOf, written } from "./support.ts";
+
+/** No switch set anywhere. */
+const NO_INPUTS: SelectionInputs = { denied: new Map(), file: { off: new Map(), on: new Map() }, switches: new Map() };
 
 const X = "acme.x" as PluginName;
 
@@ -37,10 +48,9 @@ function loadedOf(folders: readonly Folder[], applied: AppliedIdentity, seen: Se
 			applyOnly: async (scope, taken, ctx: Context): Promise<AppliedRollout> => {
 				seen.scope = scope;
 				seen.taken = all.filter(taken);
-				// As the selection's hook judges the capture: by the fresh discovery's claims alone.
+				// As the selection's hook judges the capture: the fresh discovery against what ran at the capture.
 				const identity = capturedIn(ctx);
-				const changed =
-					identity === undefined ? undefined : changedIdentity(identity, pluginRows(later, { kinds: {} }));
+				const changed = identity === undefined ? undefined : changedIdentity(identity, later);
 				seen.captured = changed === undefined ? undefined : targetWords(changed);
 				if (seen.captured !== undefined)
 					throw new Error("discovery failed", { cause: new CaptureMoved(seen.captured) });
@@ -119,5 +129,53 @@ describe("Check again", () => {
 		assert.deepEqual(answer, { kind: "refused", why: "moved", plugins: ["a"] });
 		assert.equal(rollout, undefined);
 		assert.equal(seen.captured, "acme.x", "the target that moved");
+	});
+});
+
+describe("Check again on real folders", () => {
+	let root: string;
+
+	before(async () => {
+		root = await realpath(await mkdtemp(join(tmpdir(), "p4-recheck-")));
+	});
+
+	after(() => rm(root, { recursive: true, force: true }));
+
+	/** Plugin folder `name` in the root, its manifest naming `claims`. */
+	const folder = async (name: string, claims: string) => {
+		await written(join(root, name, "server.ts"), "export {};\n");
+		await written(join(root, name, "plugin.json"), manifestOf(claims));
+	};
+
+	it("is refused moved, nothing built, when a folder comes to claim the name between the capture and the discovery", async () => {
+		await folder("a", "acme.x");
+		const selection = new PluginSelection(
+			[{ path: root, origin: "yours", required: false, layer: undefined, installed: false }],
+			() => "yours",
+			"9.9.9",
+		);
+		const discover = (ctx: Context) => discoverPlugins([root], { kinds: ["server"] }, ctx);
+		const installed = await selection.judge(await discover(context), context);
+		const hook = new SelectionHook(selection, NO_INPUTS);
+		let built = false;
+		const loaded: Loaded = {
+			applying: {
+				apply: () => assert.fail("no full apply"),
+				applyOnly: async (_scope, _taken, ctx: Context): Promise<AppliedRollout> => {
+					// Between the capture and the apply's discovery: a second folder claims the name.
+					await folder("b", "acme.x");
+					await hook.select(await discover(ctx), ctx);
+					built = true;
+					return { record: { seq: 7 } } as AppliedRollout;
+				},
+			},
+			applied: { value: { kinds: {} } },
+			rows: () => pluginRows(installed, { kinds: {} }),
+			selection: { inputs: NO_INPUTS, switched: () => {}, filed: () => {} },
+			write: async () => {},
+		};
+		const { answer } = await recheck({ plugin: "a" as PluginPath, root }, loaded, context);
+		assert.deepEqual(answer, { kind: "refused", why: "moved", plugins: ["a"] });
+		assert.equal(built, false, "the discovery was refused before anything was built");
 	});
 });

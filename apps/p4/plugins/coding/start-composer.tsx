@@ -5,6 +5,11 @@
 // sessions Private, else no `shared`, so the server takes the real nearest Defaults'. Never `shared: true`: unreadable,
 // refused or since changed Defaults would turn it into sharing against them.
 //
+// Once its session is made, the first message is the page's to send (`first-sends.tsx`): the person may leave the screen
+// meanwhile, and the message still goes; the session opens only while the screen still shows. Leaving before the
+// session is made gives the message back, nothing made. The session it opens shows in the rail: every level of its path
+// opens, also one the person folded (`startedIn`).
+//
 // One session per start, no empty leftovers: a message that failed after its session was made, sent again at the same
 // place, goes into that session (kept for the page's life, so the screen closing keeps it); a new one is made only once
 // that one takes no message from the reader. Several sends may be on their way at once. A chip naming another place
@@ -32,14 +37,11 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
-import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
-	AgentConversation,
 	type LocationChoice,
 	type LocationChoiceOrNull,
 	type SendPart,
 	SessionWorkspace,
-	type WhenBusy,
 } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
@@ -47,8 +49,7 @@ import {
 	type Hold,
 	PiMark,
 	plugin,
-	useAction,
-	useHeld,
+	useHost,
 	useLinks,
 	useMessages,
 	usePageSlot,
@@ -56,6 +57,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import {
+	firstOffered,
 	ModelCommands,
 	ModelPicker,
 	type SessionModelsHold,
@@ -65,7 +67,6 @@ import {
 	FirstLogin,
 	MakeDefaultCommand,
 	type NearestDefaults,
-	useMainConversation,
 	useNearestDefaults,
 	useSessionAgent,
 } from "@earendil-works/p4/v1/web/sessions";
@@ -74,71 +75,21 @@ import {
 	Composer,
 	type ComposerHandle,
 	type FilesAtSend,
+	type SendHow,
 	TranscriptColumn,
 } from "@earendil-works/p4/v1/web/transcript";
-import {
-	type RefObject,
-	useCallback,
-	useEffect,
-	useEffectEvent,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import type { StartComposerProps } from "./contract.web.ts";
+import { sendFirst } from "./first-sends.tsx";
 import { messages } from "./messages.ts";
 import { useRailRoot, useStartPlace } from "./rail-data.tsx";
+import { startedIn } from "./rail-folds.ts";
 import { type StartLocation, type StartPicks, StartWhere } from "./start-where.tsx";
 
 /**
- * How a first message ended: sent; not sent because its session takes no message from the reader (gone, archived, no
- * longer theirs, or held without Send); or failed with why (the session may still take it: a retry goes there).
- */
-type FirstOutcome =
-	| { readonly kind: "sent" }
-	| { readonly kind: "gone" }
-	| { readonly kind: "failed"; readonly error: unknown };
-
-/**
- * A first message on its way into a session just made or tried again: its parts (or its files still to upload, which
- * answer them), the context of its send, its outcome. Its send owns it from the press: the screen closing before its
- * submit is out ends it (`deliver`); once out, the submit's own outcome decides.
- */
-type FirstMessage = {
-	readonly session: SessionId;
-	readonly parts: readonly SendPart[];
-	readonly files: FilesAtSend | undefined;
-	/** Its send's context, ended too when the screen closes before the submit is out. */
-	readonly context: Context;
-	/**
-	 * Its send's request id, and its key on the page (two tries may go into one session). It only makes a retried send
-	 * count once: a key, never a row's id, so a random one serves.
-	 */
-	readonly requestId: string;
-	/** Settles the send once (a later call does nothing). */
-	readonly done: (outcome: FirstOutcome) => void;
-	/** Where it is in its life (`FirstStage`). */
-	readonly stage: () => FirstStage;
-	/** Moves it from queued to begun, answering whether it did: a remount of its sender never begins it again. */
-	readonly begin: () => boolean;
-	/** Marks its submit as out: from then only the submit's outcome settles it. */
-	readonly markOut: () => void;
-	/** Whether the screen it was sent from still shows: only then does the session open. */
-	readonly shown: () => boolean;
-};
-
-/**
- * A first message's life, only forward: queued (its sender not mounted yet), begun (its files uploading or its
- * conversation awaited), out (its submit sent: only its outcome settles it), settled (a send settled while its files
- * uploaded, the screen closed, never goes).
- */
-type FirstStage = "queued" | "begun" | "out" | "settled";
-
-/**
  * The session the last first message that failed made, and the place it was made at, per start screen's place (see
- * the file's head): page state, so a start screen closed with the message in flight and opened again keeps it.
+ * the file's head): page state, so a start screen closed while the message failed and opened again keeps it.
  */
 const Retry = plugin("pi.coding").pageSlot<{ readonly session: SessionId; readonly at: WorkspaceId } | undefined>(
 	"start-retry",
@@ -233,8 +184,6 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	// session there; another place starts again from its own.
 	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: LocationChoice }>();
 	const location = picked?.at === where ? picked.location : undefined;
-	// The first messages on their way, each into the session its send made or tried again (several sends may overlap).
-	const [firsts, setFirsts] = useState<readonly FirstMessage[]>([]);
 	// The session a failed first message made here, which the next send goes into (its location shown, read only).
 	const [tried, setTried] = usePageSlot(Retry, place);
 	const keptSession = tried?.at === where ? tried.session : undefined;
@@ -248,14 +197,16 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	// Whether a send found no model: the first-login ask shows from then on.
 	const [askedModel, setAskedModel] = useState(false);
 	const screen = useScreen();
+	const host = useHost();
+	const links = useLinks();
 	const start = startState(held, makes, nearest, offered, kept, t("cantStartHere"), {
 		where,
 		model: shownModel,
 		location,
 	});
 	const whenKnown = useWhenKnown(start.kind === "waiting" ? undefined : start);
-	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
-	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context, files?: FilesAtSend) => {
+	// A session not made yet has no run to steer or wait for, nor people to chat with: `how` means nothing here.
+	const send = async (parts: readonly SendPart[], _how: SendHow, context: Context, files?: FilesAtSend) => {
 		// The place of this send, as the person saw it when sending; the screen it was sent from.
 		const asked = where;
 		const closing = screen.current.signal;
@@ -292,13 +243,14 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 			},
 			context,
 		);
-		// A make answering after the screen closed: kept for the retry (`deliver`), the message back with why.
+		// The message goes into it whether the screen still shows or not (`sendFirst`).
 		if (!(await deliver(sessionOf(workspace), known.where, parts, files, closing, context)))
 			throw new Error(t("firstNotSent"));
 	};
-	// Sends `parts` as session `session`'s first message (made at `at`), keeping the session for a retry if it fails:
-	// whether it went (`false`: the session takes no message from the reader); throws why it failed. The screen closing
-	// (`closing`) before its submit is out ends it as failed.
+	// Sends `parts` as session `session`'s first message (made at `at`) through the page, keeping the session for a
+	// retry if it fails: whether it went (`false`: the session takes no message from the reader); throws why it failed.
+	// The screen closing meanwhile ends nothing: once sent, the session opens only while the screen still shows
+	// (`closing` not aborted).
 	const deliver = async (
 		session: SessionId,
 		at: WorkspaceId,
@@ -307,51 +259,15 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		closing: AbortSignal,
 		context: Context,
 	) => {
-		const notSent = () => new Error(t("firstNotSent"));
-		if (closing.aborted) {
-			setTried({ session, at });
-			throw notSent();
-		}
-		// Ends its upload and its wait for the conversation when the screen closes first, or once it ended unsent (its
-		// session gone: no upload goes on into it while another is made).
-		const waits = new AbortController();
-		let stage: FirstStage = "queued";
-		const outcome = await new Promise<FirstOutcome>((settle) => {
-			const close = () => {
-				if (stage === "out") return;
-				waits.abort();
-				first.done({ kind: "failed", error: notSent() });
-			};
-			const first: FirstMessage = {
-				session,
-				parts,
-				files,
-				context: withAbortSignal(waits.signal, context),
-				requestId: crypto.randomUUID(),
-				done: (result) => {
-					if (stage === "settled") return;
-					stage = "settled";
-					if (result.kind !== "sent") waits.abort();
-					closing.removeEventListener("abort", close);
-					setFirsts((now) => now.filter((each) => each !== first));
-					settle(result);
-				},
-				stage: () => stage,
-				begin: () => {
-					if (stage !== "queued") return false;
-					stage = "begun";
-					return true;
-				},
-				markOut: () => {
-					stage = "out";
-				},
-				shown: () => !closing.aborted,
-			};
-			closing.addEventListener("abort", close, { once: true });
-			setFirsts((now) => [...now, first]);
-		});
+		const outcome = await sendFirst({ session, parts, files, context, notSent: t("firstNotSent") }, host);
 		setTried(outcome.kind === "failed" ? { session, at } : undefined);
 		if (outcome.kind === "failed") throw outcome.error;
+		if (outcome.kind === "sent" && !closing.aborted) {
+			if (onStarted === undefined) {
+				startedIn(root, session, host);
+				links.open({ kind: "workspace", workspace: session });
+			} else onStarted(session);
+		}
 		return outcome.kind === "sent";
 	};
 	// The location shown: the person's pick here, else the Defaults' (`null`: a scratch folder on This device).
@@ -415,52 +331,40 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		[keptReady, keptWords],
 	);
 	return (
-		<>
-			<AttachDrop to={composer}>
-				<TranscriptColumn>
-					<div className={styles.startComposer} data-coding-start-composer={place}>
-						<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
-						<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
-						<div className={styles.startHead}>
-							{/* 52px: the start block's placement counts it (`coding.module.css`, `.startPlace`). */}
-							<PiMark size={52} />
-							<Heading level={2}>{t("whatToDo")}</Heading>
-							{/* One sentence, "Work in <folder>" or "Work on <place> in <folder>", wrapping between its parts. */}
-							<span className={styles.startPlaces} data-coding-start-places="">
-								<StartWhere
-									location={sentenceLocation}
-									onReset={reset}
-									picks={picks}
-									root={root}
-									where={where}
-								/>
-								{keptSession === undefined ? null : <KeptRead onReport={setKeptReport} session={keptSession} />}
-							</span>
-							{/* Why no session starts at this place (Where stays, to pick another). */}
-							<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
-						</div>
-						{askedModel ? (
-							<div className={styles.startLogin} data-coding-start-login="">
-								<FirstLogin workspace={where} />
-							</div>
-						) : null}
-						<Composer
-							draft={`start/${place}`}
-							footer={footer}
-							header={header}
-							location={kept.kind === "ready" ? kept.location : shownFolder}
-							ref={composer}
-							send={send}
-							where={writes}
-						/>
+		<AttachDrop to={composer}>
+			<TranscriptColumn>
+				<div className={styles.startComposer} data-coding-start-composer={place}>
+					<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
+					<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
+					<div className={styles.startHead}>
+						{/* 52px: the start block's placement counts it (`coding.module.css`, `.startPlace`). */}
+						<PiMark size={52} />
+						<Heading level={2}>{t("whatToDo")}</Heading>
+						{/* One sentence, "Work in <folder>" or "Work on <place> in <folder>", wrapping between its parts. */}
+						<span className={styles.startPlaces} data-coding-start-places="">
+							<StartWhere location={sentenceLocation} onReset={reset} picks={picks} root={root} where={where} />
+							{keptSession === undefined ? null : <KeptRead onReport={setKeptReport} session={keptSession} />}
+						</span>
+						{/* Why no session starts at this place (Where stays, to pick another). */}
+						<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
 					</div>
-				</TranscriptColumn>
-			</AttachDrop>
-			{/* Outside the composer's tokens' subtree: a reload of their plugin never remounts a send under way. */}
-			{firsts.map((first) => (
-				<FirstSend first={first} key={first.requestId} onStarted={onStarted} />
-			))}
-		</>
+					{askedModel ? (
+						<div className={styles.startLogin} data-coding-start-login="">
+							<FirstLogin workspace={where} />
+						</div>
+					) : null}
+					<Composer
+						draft={`start/${place}`}
+						footer={footer}
+						header={header}
+						location={kept.kind === "ready" ? kept.location : shownFolder}
+						ref={composer}
+						send={send}
+						where={writes}
+					/>
+				</div>
+			</TranscriptColumn>
+		</AttachDrop>
 	);
 }
 
@@ -487,7 +391,7 @@ function sameChoice(a: LocationChoiceOrNull, b: LocationChoiceOrNull): boolean {
 	return b.kind === "folder" && a.location.machine === b.location.machine && a.location.folder === b.location.folder;
 }
 
-/** The screen's life, one controller per mount: aborted once it closes (see `deliver`). */
+/** The screen's life, one controller per mount: aborted once it closes (see `send` and `deliver`). */
 function useScreen(): RefObject<AbortController> {
 	const screen = useRef(BEFORE_MOUNT);
 	useEffect(() => {
@@ -603,81 +507,4 @@ function useWhenKnown<T>(value: T | undefined): (context: Context) => Promise<T>
 		}
 		return latest.current;
 	}, []);
-}
-
-/**
- * The first model the nearest provider with models offers (rows come nearest last), as the provider lists them; `null`
- * with none (or while they load): the picker then says "Choose a model", with the way to add a model provider.
- */
-function firstOffered(rows: readonly ProviderRows[] | undefined): ModelChoice | null {
-	const row = rows?.findLast((each) => each.models.length > 0);
-	const info = row?.models[0];
-	return row === undefined || info === undefined
-		? null
-		: { provider: row.provider, model: info.model, thinking: "medium" };
-}
-
-/**
- * Sends `first` as the session's first input once its conversation is held with Send, then opens the session (or
- * hands it to `onStarted`, given) while its screen still shows; the session's agent thing or its conversation refused,
- * or held without Send, ends it as gone; either failed ends it with why (the composer gives the message back). The
- * screen closing is its send's to handle (`deliver`).
- */
-function FirstSend({
-	first,
-	onStarted,
-}: {
-	readonly first: FirstMessage;
-	readonly onStarted: StartComposerProps["onStarted"];
-}) {
-	const links = useLinks();
-	// The new session's main conversation, once A answers it.
-	const main = useMainConversation(first.session);
-	const feed = useHeld(
-		AgentConversation,
-		main.kind === "ready" ? { session: first.session, conversation: main.main } : undefined,
-		NO_READ,
-	);
-	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;
-	// Its submit's call keeps the conversation held until it answers, the screen closed or not.
-	const { overlap } = useAction(feed.kind === "ready" ? feed.held : undefined);
-	// The session takes no message from the reader, or the words of a hold that failed (neither: the message can go, or
-	// it still waits for A or the conversation).
-	const gone =
-		main.kind === "unavailable" || feed.kind === "unavailable" || (feed.kind === "ready" && sender === undefined);
-	const failed = main.kind === "failed" ? main.error : feed.kind === "failed" ? feed.error : undefined;
-	const started = useEffectEvent((session: SessionId) => {
-		if (onStarted === undefined) links.open({ kind: "workspace", workspace: session });
-		else onStarted(session);
-	});
-	useEffect(() => {
-		// A submit out is settled by its own outcome alone.
-		if (first.stage() === "out") return;
-		if (gone) first.done({ kind: "gone" });
-		else if (failed !== undefined) first.done({ kind: "failed", error: new Error(failed) });
-	}, [gone, failed, first]);
-	const conversation = main.kind === "ready" ? main.main : undefined;
-	useEffect(() => {
-		if (sender === undefined || conversation === undefined || !first.begin()) return;
-		const go = async () => {
-			const { session, files, context } = first;
-			// Its files upload where the session's conversation works, then the message goes with them.
-			const parts =
-				files === undefined
-					? first.parts
-					: await files.upload({ workspace: session, session, conversation }, context);
-			// Settled meanwhile (the screen closed while the files uploaded): its message is back in the draft.
-			if (first.stage() === "settled") return;
-			first.markOut();
-			// The first input of a new conversation starts its run, steering or not; out, nothing of the send's ends it.
-			const result = await overlap((ctx) =>
-				sender.submit({ parts: [...parts], whenBusy: "steer", requestId: first.requestId }, ctx),
-			);
-			if (result.kind === "failed") return first.done({ kind: "failed", error: new Error(result.error) });
-			first.done({ kind: "sent" });
-			if (first.shown()) started(session);
-		};
-		go().catch((error: unknown) => first.done({ kind: "failed", error }));
-	}, [sender, conversation, first, overlap]);
-	return null;
 }

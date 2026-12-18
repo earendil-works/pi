@@ -118,7 +118,9 @@ export type CompiledPolicy = {
 
 /**
  * Compiles `layers` (in any order: each names its layer) at `at`'s generation, a command run with no folder placed in
- * `home`, the interfaces device policy may restrict being `restrictable` (`thingInterface`'s `restrict`). `previous`: a kind whose merged policy is unchanged keeps its `KindPolicy` object. Identity holds when each
+ * `home`, the interfaces device policy may not restrict being `unrestrictable` (an owner registered with no
+ * `thingInterface` `restrict`; any other interface binds, its owner's registration missing too: fail closed while it
+ * reloads or is off). `previous`: a kind whose merged policy is unchanged keeps its `KindPolicy` object. Identity holds when each
  * compile is asked for every kind it will judge before the next compile is made (the store reads every registered
  * kind at each install): an older compile asked late records nothing over a newer one, so a kind it is the first to
  * read gets a new object from the next compile.
@@ -128,7 +130,7 @@ export function compilePolicy(
 	at: {
 		readonly generation: ConfigGeneration;
 		readonly home: string;
-		readonly restrictable: ReadonlySet<KindName>;
+		readonly unrestrictable: ReadonlySet<KindName | "">;
 	},
 	previous?: CompiledPolicy,
 ): CompiledPolicy {
@@ -177,7 +179,13 @@ export function compilePolicy(
 				facts.implements === "" ? NO_VALUE_ENTRIES : (valueEntries.get(facts.implements) ?? NO_VALUE_ENTRIES),
 			);
 			const merged = withValues(
-				kindPolicyOf(facts, own, shared, at.restrictable.has(facts.implements as KindName), unreadable),
+				kindPolicyOf(
+					facts,
+					own,
+					shared,
+					facts.implements !== "" && !at.unrestrictable.has(facts.implements),
+					unreadable,
+				),
 				values,
 			);
 			const before = lineage.kinds.get(facts);
@@ -454,7 +462,7 @@ function sameValues(a: KindPolicy["values"], b: KindPolicy["values"]): boolean {
 }
 
 /** Whether two messages as data say the same. */
-function sameMessage(a: MessageData, b: MessageData): boolean {
+export function sameMessage(a: MessageData, b: MessageData): boolean {
 	return a.namespace === b.namespace && a.key === b.key && sameList(a.params, b.params, (x, y) => x === y);
 }
 

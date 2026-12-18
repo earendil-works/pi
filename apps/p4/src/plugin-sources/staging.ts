@@ -15,6 +15,7 @@ import {
 	type PluginSourceKey,
 	uuidv7,
 } from "@earendil-works/p4/v1";
+import { hostDependencyIn } from "../host-packages.ts";
 import { readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
@@ -162,6 +163,40 @@ export async function stage(
 	}
 }
 
+/**
+ * The plugins of `request`'s repository at `dir` (a copy on disk, or a folder) as they will be published under its link:
+ * what the candidate check judges of a change that links what is there without a staging (a pending update's copy, an
+ * approved copy back, a folder come back); why not, when the selection would refuse one of them.
+ */
+export async function linkedPlugins(
+	request: string,
+	label: string,
+	dir: string,
+	origin: PluginOrigin,
+	pi: StagingContext,
+	context: Context,
+): Promise<
+	| { readonly kind: "plugins"; readonly plugins: readonly StagedPlugin[] }
+	| { readonly kind: "refused"; readonly why: string }
+> {
+	const spec = parseSource(request, undefined);
+	if (spec.kind === "refused") return spec;
+	const source = sourceKey(spec);
+	const at: Staging = { spec, source, label, request, pi, context, copy: undefined };
+	const link = symlinkName(source);
+	try {
+		const { plugins: found, problems } = await discoverOneRepository(dir, pi.kinds, context, link);
+		const [problem] = problems;
+		if (problem !== undefined) throw new Refusal(`${relative(dir, problem.path) || "."}: ${problem.error}`);
+		const plugins: StagedPlugin[] = [];
+		for (const plugin of found) plugins.push(await readPlugin(plugin, link, origin, [], at));
+		return { kind: "plugins", plugins };
+	} catch (error) {
+		if (error instanceof Refusal) return { kind: "refused", why: `${label}: ${error.message}` };
+		throw error;
+	}
+}
+
 /** Deletes a staged copy nobody submitted. */
 export async function discardStaged(staged: Staged, copies: string): Promise<void> {
 	if (staged.copy !== undefined) await rm(join(copies, staged.copy), { recursive: true, force: true });
@@ -202,7 +237,7 @@ async function stageNpm(
 ): Promise<Staged> {
 	const { pi, context } = at;
 	const npm = pi.npm;
-	if (npm === undefined) throw new Refusal("npm isn't available in this p4");
+	if (npm === undefined) throw new Refusal("npm isn't available to this Pi");
 	await requireTool("tar", pi, context);
 	const version = recorded ?? (spec.want.kind === "version" ? spec.want.version : await resolveNpm(at, spec, npm));
 	const dir = await newCopy(at);
@@ -235,7 +270,7 @@ async function resolveNpm(
 	if (fitting !== undefined) return fitting.version;
 	const [newest] = candidates;
 	if (newest === undefined) throw new Refusal(`no version matches ${npmViewWant(spec.want)}`);
-	throw new Refusal(`${newest.version} needs p4 ${offerNeeds(newest, at.pi.version)}; this is ${at.pi.version}`);
+	throw new Refusal(`${newest.version} needs Pi Roam ${offerNeeds(newest, at.pi.version)}; this is ${at.pi.version}`);
 }
 
 /** A git source: its ref resolved exactly (or the recorded commit), fetched at it and checked out, walked, read. */
@@ -403,7 +438,8 @@ function withDeadline(ms: number, context: Context): Context {
 /** A fetch's failure as p4 tells it: an npm package over the bound refused; else a failed command, its text for the log. */
 function fetchFailure(error: unknown, what: string, context: Context): Error {
 	context.abortSignal?.throwIfAborted();
-	if (error instanceof FetchRefused) return new Refusal(`unpacks to more than ${MAX_BYTES / 1024 / 1024} MiB`);
+	// The bound it was refused against, as Chord says it.
+	if (error instanceof FetchRefused) return new Refusal(`unpacks to more than ${error.max / 1024 / 1024} MiB`);
 	const message = error instanceof Error ? error.message : String(error);
 	if (error instanceof Error && error.name === "AbortError")
 		return new CommandFailed(`${what} took longer than ${FETCH_MS / 60_000} minutes`, "");
@@ -527,7 +563,7 @@ async function readPlugin(
 	const { manifest } = read;
 	warnings.push(...read.warnings.map((warning) => `${shown}: plugin.json: ${warning}`));
 	if (reservedName(manifest.name))
-		throw new Refusal(`${shown}: ${manifest.name} is a name reserved for Pi's own plugins`);
+		throw new Refusal(`${shown}: ${manifest.name} is a name reserved for Pi Roam's shipped plugins`);
 	const maker = await readPluginFile(location, { kind: "maker" }, at.context);
 	if (maker.kind === "text") {
 		const declared = pluginTsName(maker.text);
@@ -585,7 +621,7 @@ async function readPackages(
 		if (typeof range === "object") throw new Refusal(`${name}: ${range.why}`);
 		if (range === undefined) warnings.push(`${name} declares no ${P4_PACKAGE} peer range`);
 		else if (!peerRangeFits(range, at.pi.version)) {
-			throw new Refusal(`${name} needs p4 ${range}; this is ${at.pi.version}`);
+			throw new Refusal(`${name} needs Pi Roam ${range}; this is ${at.pi.version}`);
 		}
 		peers.push({ package: name, range });
 	}
@@ -609,12 +645,8 @@ async function refuseNpmrc(tops: ReadonlySet<string>): Promise<void> {
 
 /** Refuses a package (`fields`, its `package.json`: a trust boundary) naming p4 or a host package as a dependency. */
 function hostDependency(fields: Record<string, unknown>, name: string, at: Staging): void {
-	for (const field of ["dependencies", "optionalDependencies"]) {
-		const deps = fields[field];
-		if (typeof deps !== "object" || deps === null) continue;
-		const host = Object.keys(deps).find((each) => each === P4_PACKAGE || at.pi.hostPackages.has(each));
-		if (host !== undefined) throw new Refusal(`${name} lists ${host} in its ${field}: the host gives it`);
-	}
+	const host = hostDependencyIn(fields, at.pi.hostPackages);
+	if (host !== undefined) throw new Refusal(`${name} lists ${host.name} in its ${host.field}: the host gives it`);
 }
 
 /**

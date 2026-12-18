@@ -31,7 +31,7 @@ describe.each(PROCESSORS)("read of images, with the $name image processor", ({ c
 		const block = onlyImage(result);
 		expect(decodedImage(block.data)).toMatchObject({ width: 2000, height: 500 });
 		expect(messages(result)).toEqual([
-			`Read image file [${block.mimeType}]. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original.`,
+			`Read image file wide.png [${block.mimeType}]. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original.`,
 		]);
 	});
 
@@ -40,7 +40,9 @@ describe.each(PROCESSORS)("read of images, with the $name image processor", ({ c
 		const result = await read("big.png", noisyPng(1100, 1100), { images });
 		const jpeg = onlyImage(result);
 		expect(jpeg.mimeType).toBe("image/jpeg");
-		expect(messages(result)).toEqual(["Read image file [image/jpeg]. Converted from image/png to image/jpeg."]);
+		expect(messages(result)).toEqual([
+			"Read image file big.png [image/jpeg]. Converted from image/png to image/jpeg.",
+		]);
 		expect(jpeg.data.length).toBeLessThanOrEqual(DEFAULT_IMAGE_LIMITS.maxBytes);
 		expect(decodedImage(jpeg.data)).toMatchObject({ width: 1100, height: 1100 });
 		const tight = { ...DEFAULT_IMAGE_LIMITS, maxBytes: 200_000 };
@@ -82,7 +84,7 @@ describe.each(PROCESSORS)("read of images, with the $name image processor", ({ c
 	it("converts a format providers do not take inline to PNG", async () => {
 		const result = await read("a.bmp", bmp(4, 4), { images });
 		expect(result.output).toMatchObject([{ type: "image", mimeType: "image/png" }]);
-		expect(messages(result)).toEqual(["Read image file [image/png]. Converted from image/bmp to image/png."]);
+		expect(messages(result)).toEqual(["Read image file a.bmp [image/png]. Converted from image/bmp to image/png."]);
 	});
 
 	it("reports bytes it cannot decode as an error", async () => {

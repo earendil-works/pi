@@ -43,7 +43,8 @@ describe("a failed start's result", () => {
 		assert.equal(await lastStartFailure(dir), undefined);
 		await writeFile(join(dir, START_FILE), JSON.stringify({ v: 1, at: 1, failure: { code: "x", problems: [] } }));
 		assert.equal(await lastStartFailure(dir), undefined);
-		// Astra and Opus, code review: `null` and a file that isn't JSON threw out of `p4 start` and `p4 status`.
+		// Astra and Opus, code review: `null` and a file that isn't JSON threw out of `pi-roam start` and `pi-roam
+		// status`.
 		for (const text of ["null", "{ not json", '"v"', JSON.stringify({ v: 1, at: 1e300, failure: FAILURE })]) {
 			await writeFile(join(dir, START_FILE), text);
 			assert.equal(await lastStartFailure(dir), undefined, `no kept failure in ${text}`);

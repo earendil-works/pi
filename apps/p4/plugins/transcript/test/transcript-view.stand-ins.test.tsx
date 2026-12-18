@@ -9,14 +9,15 @@
 // kind of sender; a failed answer a notice, never an alert; an empty conversation its start; a reference in another
 // block resolved on commit and on reopening; a compaction one marker breathing while it runs (its Cancel for a reader
 // with Stop, naming its task, a later task in the same marker a Cancel of its own), a stop a marker at the start;
-// another plugin's entry kind drawn by its renderer, none for a kind none draws; tool cards' words and results, live,
+// another plugin's entry kind drawn by its renderer, none for a kind none draws; a chat message as its person's message,
+// marked Chat; tool cards' words and results, live,
 // then settled; a call's result after the turn's answer or in place. Scrolling, geometry, paint, the reader's motion
 // setting, the production build's renders and the real link's timing stay in the browser: `transcript-view.test.ts`
 // (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, deny, Request } from "@earendil-works/p4/v1";
 import { ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { StandInAnswers } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -33,6 +34,75 @@ import {
 const deploy = ids.workspace("deploy-fix");
 const other = ids.workspace("other");
 const leo = ids.person("leo");
+
+it("renders committed replies and neutral request status even with the ask refused, and defers queued system replies", async () => {
+	const world = await transcriptWorld(
+		{
+			sessions: [{ session: deploy, name: "Deploy fix" }],
+			query: `?session=${deploy}`,
+			builtIns: ["things", "translations-de"],
+			serve: [
+				{
+					serve: (host) =>
+						host.serve(Request, () => assert.fail("the request is refused"), {
+							admit: () => constant(deny("the transcript alone gives no Request holder")),
+						}),
+				},
+			],
+		},
+		context,
+	);
+	w = world;
+	const { harness, probe } = world.conversations.get(deploy)!;
+	const root = await harness.root(context);
+	const reference = { request: "request-only-on-disk", toolCall: "call-only-on-disk" };
+	const ask = { kind: "pi.things.request", data: reference };
+	const reply = {
+		kind: "pi.things.reply",
+		data: { ...reference, status: "resolved", answer: { text: "<em>Tuesday</em>" } },
+	};
+	const content = 'Question status update (JSON): {"serverOnly": "never display"}';
+	await root.submit({ type: "write", entry: ask }, context);
+	await probe.busy({ on: true }, context);
+	const queued = await root.submit({ type: "input", entry: reply, content, whenBusy: "steer" }, context);
+	const status = { kind: "pi.things.request-status", data: { request: reference.request, status: "resolved" } };
+	const statusNotice = await root.submit({ type: "input", entry: status, content, whenBusy: "steer" }, context);
+	await probe.foreign({ text: "Ordinary queued input", queued: true }, context);
+	world.show();
+	await world.page.screen.findByText("Agent sent a request");
+	await world.page.screen.findByText("Ordinary queued input");
+	assert.ok(document.querySelector('[data-transcript-entry="pi.things.reply"]') === null);
+	assert.ok(document.querySelector('[data-transcript-entry="pi.things.request-status"]') === null);
+	assert.doesNotMatch(document.body.textContent!, /serverOnly|Tuesday|only-on-disk/);
+
+	await harness.abortSubmission(queued.id, context, root.id);
+	await harness.abortSubmission(statusNotice.id, context, root.id);
+	await harness.commit(async (tx) => {
+		await tx.appendEntry(root.id, { kind: ask.kind, data: { request: true, toolCall: "another-call" } });
+		await tx.appendEntry(root.id, {
+			...reply,
+			model: [{ role: "user", content, timestamp: 1 }],
+		});
+		await tx.appendEntry(root.id, { kind: reply.kind, data: { ...reference, status: "declined" } });
+		await tx.appendEntry(root.id, { ...status, model: [{ role: "user", content, timestamp: 2 }] });
+		await tx.appendEntry(root.id, {
+			kind: reply.kind,
+			data: { ...reference, status: "resolved", answer: { text: 10 } },
+		});
+	}, context);
+	const answer = await world.page.screen.findByText("<em>Tuesday</em>");
+	assert.ok(answer.querySelector("em") === null);
+	await world.page.screen.findByText("Question declined");
+	await world.page.screen.findByText("Request resolved");
+	assert.equal(world.page.screen.getAllByText("Question reply").length, 2, "readable and malformed reply labels");
+	assert.equal(world.page.screen.getAllByText("Agent sent a request").length, 2, "refused and malformed asks");
+	assert.equal(document.querySelectorAll('[data-transcript-entry="pi.things.reply"]').length, 3);
+	assert.doesNotMatch(document.body.textContent!, /serverOnly|only-on-disk/);
+	assert.ok(answer.closest("[data-transcript-user]") === null, "the reply has no attributed sender");
+	world.page.behavior.setLanguage("de");
+	await world.page.screen.findByText("Anfrage abgeschlossen");
+	assert.deepEqual(world.page.errors, []);
+});
 
 let w: TranscriptWorld | undefined;
 
@@ -590,6 +660,21 @@ describe("the transcript on page stand-ins", () => {
 		assert.deepEqual(w!.page.errors, []);
 	});
 
+	it("draws a chat message as its person's message, marked Chat", async () => {
+		await world();
+		await probe().chat({ from: { kind: "person", person: leo, name: "Leo" }, text: "lunch?" }, context);
+		await probe().chat({ from: READER, text: "at noon" }, context);
+		w!.show();
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-user]").length, 2));
+		const [leos, own] = [...document.querySelectorAll("[data-transcript-user]")];
+		assert.equal(leos?.getAttribute("data-transcript-user"), "person");
+		assert.ok(leos?.textContent?.includes("Leo"), "under Leo's sender line");
+		assert.ok(leos?.textContent?.includes("lunch?"));
+		assert.ok(leos?.textContent?.includes("Chat"), "marked Chat");
+		assert.equal(own?.getAttribute("data-transcript-user"), "own");
+		assert.deepEqual(w!.page.errors, []);
+	});
+
 	it("tool cards: a contributed card's words and result, the generic words for the rest; a result's live fields, then settled ones", async () => {
 		await world();
 		const write = probe();
@@ -600,11 +685,12 @@ describe("the transcript on page stand-ins", () => {
 		w!.show();
 		const first = await present("[data-probe-result]");
 		assert.equal(first.textContent, "done: blue");
-		// The probe's summary, the generic words for a tool without a card, the interrupted call counted as failed.
+		// The probe's result in place splits the run: its own line, then the generic words for a tool without a card,
+		// the interrupted call counted as failed.
 		await waitFor(() =>
-			assert.equal(
-				document.querySelector("[data-transcript-activity] [data-current]")?.textContent,
-				"Probed once, used lookup 2 times, 3 steps, 1 failed",
+			assert.deepEqual(
+				[...document.querySelectorAll("[data-transcript-activity] [data-current]")].map((each) => each.textContent),
+				["Probed once, 1 step", "Used lookup 2 times, 2 steps, 1 failed"],
 			),
 		);
 		const current = () =>
@@ -637,7 +723,7 @@ describe("the transcript on page stand-ins", () => {
 		assert.deepEqual(w!.page.errors, []);
 	});
 
-	it("a call's result shows outside its run's line: after the turn's answer, or in place right after the call", async () => {
+	it("a call's result shows outside its run's line, in place right after the call: nothing after the answer", async () => {
 		await world();
 		const write = probe();
 		await write.say({ from: READER, text: "probe twice" }, context);
@@ -659,15 +745,8 @@ describe("the transcript on page stand-ins", () => {
 							? ["message"]
 							: [],
 		);
-		// The results after the answer under their heading, the card's summary; the one in place without.
-		assert.deepEqual(rows, [
-			"message",
-			"line",
-			"results: done: two",
-			"line",
-			"answer",
-			"results: Probed oncedone: one",
-		]);
+		// Each call on its line, its result in place right after it; the answer last.
+		assert.deepEqual(rows, ["message", "line", "results: done: one", "line", "results: done: two", "line", "answer"]);
 		assert.ok(
 			document.querySelector("[data-transcript-activity] [data-probe-result]") === null,
 			"no result inside a line",

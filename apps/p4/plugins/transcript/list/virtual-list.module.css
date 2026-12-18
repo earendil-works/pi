@@ -1,6 +1,6 @@
 /*
  * The transcript's virtual list (Max's Transcript spec): a scroller filling its pane, its content the conversation's
- * column, the spacers never chosen as scroll anchors, the fade at the top (rows that scroll up fade out below it), and
+ * column, the fade at the top (rows that scroll up fade out below it), and
  * the actions over the lower edge: the to-end button, which fades and scales in and out. Elanor's tokens only.
  */
 
@@ -15,7 +15,8 @@
 /*
  * Positioned, so it contains its rows' absolute elements (the visually hidden ", " of a call row): with `.list` as their
  * containing block, those in rows below the scroller's edge stretched the pane's own scroller, which then scrolled the
- * whole conversation, composer and all, up off its place.
+ * whole conversation, composer and all, up off its place. No browser anchoring: the list keeps the reader's row itself
+ * (`virtual-list.tsx`).
  */
 .scroller {
 	position: relative;
@@ -23,6 +24,7 @@
 	min-block-size: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	overflow-anchor: none;
 }
 
 /*
@@ -33,17 +35,8 @@
 	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
 }
 
-.spacer {
-	overflow-anchor: none;
-}
-
 .row {
 	padding-block: var(--semantic-dimension-space-gap-small);
-}
-
-/* The first row stays first as an earlier page arrives below it: never the browser's anchor (`virtual-list.tsx`). */
-.firstRow {
-	overflow-anchor: none;
 }
 
 /* A requested streaming anchor lets the page put the committed row back by its measured top. */
@@ -55,7 +48,6 @@
 	position: absolute;
 	inset: 0;
 	pointer-events: none;
-	overflow-anchor: none;
 }
 
 .fade {
@@ -105,19 +97,20 @@
 	transform: none;
 }
 
-/*
- * The end's held room below the rows: set at once while the turn goes on (in the frame a row shrinks, so nothing below
- * moves), closing as a disclosure does once it is over (at once with reduced motion: the token's duration is 0 then).
- */
-.room {
-	overflow-anchor: none;
-}
-
-.room[data-closing] {
-	transition: height var(--semantic-transition-movement-disclosure);
-}
-.row[data-reveal-entry] {
+/* A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. */
+.row[data-reveal-entry]:not(:has([data-reveal-border])) {
 	border-radius: var(--semantic-dimension-radius-small);
 	outline: 1px solid var(--semantic-color-focus-halo);
 	outline-offset: 3px;
+}
+
+.row[data-reveal-entry] [data-reveal-border] {
+	animation: revealBorder var(--semantic-transition-fade-content) backwards;
+	animation-delay: var(--semantic-duration-confirmation);
+}
+
+@keyframes revealBorder {
+	from {
+		border-color: var(--semantic-color-border-information);
+	}
 }

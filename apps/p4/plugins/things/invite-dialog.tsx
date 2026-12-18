@@ -6,8 +6,9 @@
 // coming down here the reader may share and whose kind's face shows Share (no login or machine), in a sheet of its own
 // (one that leaves the list holds the link until the person chooses again, never this place in its stead); Uses, one, a
 // number (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or
-// one of the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a
-// muted summary in words per thing (`InvitePreview`, held for the link as it stands, live), and one Create link. Then
+// one of the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, folded
+// to begin with (its count of things at its end), unfolded a muted summary in words per thing (`InvitePreview`, held
+// for the link as it stands, live), and one Create link. Then
 // the link to copy (`Workspace.invite`): the server keeps only its secret's hash, so it shows this once. A link the server
 // answered relative (the Pi has no public address) is completed with the page's origin; on a loopback address that link
 // works only on this device, which the sheet says, with the offer of a public address (`PublicAddressSetup`, a
@@ -35,7 +36,6 @@ import {
 	GroupIcon,
 	InputRow,
 	PickRow,
-	RowHeading,
 	RowList,
 	RowNote,
 	SheetFrame,
@@ -58,10 +58,12 @@ import { PublicAddressSetup } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import styles from "./invite.module.css";
-import { previewLines } from "./invite-preview.ts";
+import { type PreviewLine, previewLines } from "./invite-preview.ts";
 import { useKindsData } from "./kinds-data.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PickSheet } from "./pick-sheet.tsx";
+import { qrCode } from "./qr-code.ts";
+import { FoldRow } from "./rows.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
 import { INFO } from "./workspace-info.ts";
 
@@ -129,23 +131,24 @@ export function Invite({
 	// A link being made: the form stays as it was sent until its answer, never showing a link it doesn't make.
 	const frozen = action.pending;
 	return (
-		<SheetFrame
-			onClose={sheet.close}
-			title={t("inviteTitle", info === undefined ? "" : names.place(info.kind, info.name))}
-		>
+		<SheetFrame onClose={sheet.close} title={t("inviteTitle")}>
 			<div className={styles.sheet} data-things-invite={workspace}>
+				<p className={styles.place}>{info === undefined ? "" : names.place(info.kind, info.name)}</p>
 				{made === undefined ? (
 					<>
-						<RowList>
-							<InputRow
-								data={{ "data-things-invite-note": "" }}
-								label={t("inviteNoteLabel")}
-								onChange={(text) => (frozen ? undefined : setNote(text))}
-								placeholder={t("inviteNotePlaceholder")}
-								value={note}
-							/>
-						</RowList>
-						<RowNote>{t("inviteNoteLine")}</RowNote>
+						<div className={styles.note}>
+							<RowList>
+								<InputRow
+									autoFocus
+									data={{ "data-things-invite-note": "" }}
+									label={t("inviteNoteLabel")}
+									onChange={(text) => (frozen ? undefined : setNote(text))}
+									placeholder={t("inviteNotePlaceholder")}
+									value={note}
+								/>
+							</RowList>
+							<RowNote>{t("inviteNoteLine")}</RowNote>
+						</div>
 						<RowList>
 							<PickRow
 								data={{ "data-things-invite-role": role }}
@@ -211,10 +214,36 @@ export function Invite({
 						</CopyButton>
 						<Text className={styles.muted}>{t("inviteLinkOnce")}</Text>
 						{made.local ? <LocalOnly /> : null}
+						<QrImage text={made.url} />
 					</Stack>
 				)}
 			</div>
 		</SheetFrame>
+	);
+}
+
+/**
+ * The link as a QR code a phone scans: dark on light in every theme (scanners read a dark code on a light ground), in
+ * its quiet zone of 4 modules.
+ */
+function QrImage({ text }: { readonly text: string }) {
+	const { t } = useMessages(page);
+	const modules = useMemo(() => qrCode({ text }), [text]);
+	const size = modules.length + 8;
+	const path = modules
+		.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])))
+		.join("");
+	return (
+		<svg
+			aria-label={t("qrCodeLabel")}
+			className={styles.qr}
+			data-things-invite-qr=""
+			role="img"
+			shapeRendering="crispEdges"
+			viewBox={`0 0 ${size} ${size}`}
+		>
+			<path d={path} />
+		</svg>
 	);
 }
 
@@ -490,8 +519,6 @@ function Preview({
 	readonly group: GroupId | undefined;
 }) {
 	const { t } = useMessages(page);
-	const text = useMessageText();
-	const names = useNames();
 	const kinds = useKindsData(["kinds"])?.kinds;
 	const listed = useThings(workspace);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
@@ -515,28 +542,57 @@ function Preview({
 		[kinds, rows, given],
 	);
 	const working = agents.kind === "ready" ? agents.held.data.agents.rows : undefined;
+	// Folded to begin with: the details are long, and the sheet's rows say the link's role already.
+	const [open, setOpen] = useState(false);
 	return (
-		<>
-			<RowHeading>{t("previewTitle")}</RowHeading>
-			<div className={styles.summary} data-things-invite-preview="">
-				<HoldError hold={previewed} />
-				<HoldError hold={agents} />
-				<HoldError hold={listed} />
-				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
-				{lines === undefined
-					? null
-					: lines.map(({ row, ticks }) => (
-							<p data-things-invite-preview-line={row.thing} key={row.thing}>
-								{t(
-									"previewLine",
-									names.thing(row.kind, row.name),
-									ticks.map((tick) => text(tick.label)).join(", "),
-								)}
-							</p>
-						))}
-				{rows === undefined || working === undefined ? null : <AgentMachines agents={working} rows={rows} />}
-			</div>
-		</>
+		<div className={styles.preview} data-things-invite-preview="">
+			<RowList>
+				<FoldRow
+					count={lines?.length}
+					data={{ "data-things-invite-preview-fold": open ? "open" : "folded" }}
+					label={t("previewTitle")}
+					onToggle={() => setOpen(!open)}
+					open={open}
+				/>
+			</RowList>
+			{/* A refusal or failure shows folded too: never as if there were nothing to see. */}
+			<HoldError hold={previewed} />
+			<HoldError hold={agents} />
+			<HoldError hold={listed} />
+			{open ? <PreviewLines lines={lines} rows={rows} working={working} /> : null}
+		</div>
+	);
+}
+
+/** The preview's lines unfolded (see `Preview`): a muted line per thing, then a session's agents' machines. */
+function PreviewLines({
+	lines,
+	rows,
+	working,
+}: {
+	readonly lines: readonly PreviewLine[] | undefined;
+	readonly rows: readonly ThingListRow[] | undefined;
+	readonly working: readonly AgentsThing[] | undefined;
+}) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const names = useNames();
+	return (
+		<div className={styles.summary} data-things-invite-preview-lines="">
+			{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
+			{lines === undefined
+				? null
+				: lines.map(({ row, ticks }) => (
+						<p data-things-invite-preview-line={row.thing} key={row.thing}>
+							{t(
+								"previewLine",
+								names.thing(row.kind, row.name),
+								ticks.map((tick) => text(tick.label)).join(", "),
+							)}
+						</p>
+					))}
+			{rows === undefined || working === undefined ? null : <AgentMachines agents={working} rows={rows} />}
+		</div>
 	);
 }
 

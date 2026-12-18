@@ -73,9 +73,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip: a plugin changed and needing install counts once",
 		file: `plugins/control/plugin-states.ts`,
-		find: "return changes.size;",
-		replace:
-			"return changes.size + marks.dirty.length + marks.install.length - new Set([...marks.dirty, ...marks.install]).size;",
+		find: "const changes = new Set<string>([...marks.dirty, ...marks.install]);",
+		replace: 'const changes = new Set<string>([...marks.dirty, ...marks.install.map((path) => "install:" + path)]);',
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
 	{
@@ -93,6 +92,22 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (check.kind !== "ready") {',
 		replace: "if (false) {",
 		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1893: the agents' object binds on the base before the restart check (in a copy)",
+		file: `${C}/agent-plugins.ts`,
+		find: "started: constant(STARTED),",
+		replace: "started: constant(STARTED + runtime.value.failedStarts.length),",
+		tests: [`${C}/test/older-base.test.ts`],
+		fails: "the agents' object binds",
+	},
+	{
+		rule: "ERNDL-1893: a restart on the base before the restart check is refused, saying to restart with pi-roam restart (in a browser)",
+		file: `${C}/restart.ts`,
+		find: "if (ServerRuntime.version < CHECKED_BASE) {",
+		replace: "if (false) {",
+		tests: [`${C}/test/agent-e2e.test.ts`],
+		fails: "the restart refused, saying why",
 	},
 	{
 		rule: "a restart restarts a supervised server",
@@ -176,10 +191,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: a switch's answer says each switched plugin's state after it",
 		file: "plugins/control/plugin-list.ts",
-		find: "? [{ plugin: row.manifest.name, state: state.kind }]",
-		replace: "? []",
+		find: "return holder === undefined ? [] : [{ plugin, state: holder.state.kind }];",
+		replace: "return [];",
 		tests: ["plugins/control/test/switches.test.ts"],
 		fails: "each switched plugin's state after",
+	},
+	{
+		rule: "ERNDL-1666: a switch's answer keeps a switched plugin whose folder is refused now, with that state",
+		file: "plugins/control/plugin-list.ts",
+		find: "return judged.find(({ row }) => row.plugin === winner.plugin && row.root === winner.root);",
+		replace: 'return judged.find(({ row }) => row.verdict.kind === "chosen" && row.manifest?.name === name);',
+		tests: ["plugins/control/test/switches.test.ts"],
+		fails: "the switched plugin kept, refused",
 	},
 	{
 		rule: "ERNDL-1666: Apply's count is what an apply would take over every row",

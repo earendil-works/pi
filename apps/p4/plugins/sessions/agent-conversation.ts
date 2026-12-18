@@ -4,9 +4,11 @@
 // and maps it once to images as references. A send's author is the call's caller. A queued send is taken back only by
 // its sender, never by a Stop holder: a Stop withdraws every person's typed message at once, each kept for its sender
 // (`returned`, `take`), this one message alone is its sender's. A compaction asked by hand is `hand-compaction.ts`'s,
-// a running one's cancel `compaction-cancel.ts`'s.
+// a running one's cancel `compaction-cancel.ts`'s. A send to the people (chat mode) and the chat the agent hears with
+// the next input are `chat.ts`'s.
 import {
 	type Context,
+	epochNow,
 	type FacetHost,
 	forbidden,
 	invalid,
@@ -27,6 +29,7 @@ import { admitBySessionAccess, type Conversation, type ConversationView } from "
 import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
+import { chatDigest, chatMentions, markHeard, mentionsOwnAgent, writeChat } from "./chat.ts";
 import { cancelCompaction } from "./compaction-cancel.ts";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
 import { compactByHand } from "./hand-compaction.ts";
@@ -72,7 +75,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 	});
 	host.serve(
 		AgentConversation,
-		({ conversation }, principal, _admitted, self) => {
+		({ session, conversation }, principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const id = conversationId(conversation);
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as
@@ -119,20 +122,34 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					return imageBytes(queued?.mode === "write" ? undefined : queued?.content, ref.part);
 				},
 				// A request id is its sender's own: two people who pick the same id both send, one person's retry once.
-				submit: async ({ parts, whenBusy, requestId }, ctx) => {
+				submit: async ({ parts, whenBusy, to, requestId }, ctx) => {
 					const author = authorOf(ctx.principal);
 					const { text, mentions } = said(parts);
-					const { harness } = await open(ctx);
+					const { harness, conversation: opened } = await open(ctx);
+					const request = `sessions:${author.person}:${requestId}`;
+					// Chat mode: words for the people here, unless they ask the session's own agent (`@Pi`).
+					if (to === "people" && !mentionsOwnAgent(mentions, session)) {
+						const data = {
+							author,
+							said: text,
+							mentions: chatMentions(mentions),
+							sentAt: epochNow(),
+						};
+						await writeChat(harness, opened, data, request, ctx);
+						return null;
+					}
 					// A text starting with `/` may be rewritten at send (a prompt template), so it is expanded too.
 					const expansion =
 						mentions.length === 0 && !text.startsWith("/") ? undefined : await ctx.get(Expansion, {});
+					const chat = await chatDigest(harness, opened, ctx);
 					await harness.submit(
 						conversation,
 						{
 							text,
-							requestId: `sessions:${author.person}:${requestId}`,
+							requestId: request,
 							author,
 							whenBusy,
+							...(chat === undefined ? {} : { chat: chat.digest }),
 							// Expanded inside the submit, once ready: one readiness and one deadline for the send.
 							...(expansion === undefined
 								? {}
@@ -143,6 +160,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					);
+					if (chat !== undefined) await markHeard(opened, chat.upTo, ctx);
 					return null;
 				},
 				// Only its sender: the queued input's author is the caller (by person, so any of their sign-ins). Read from

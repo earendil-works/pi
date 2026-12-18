@@ -1,12 +1,14 @@
 // An MCP server signed in through a sign-in source (`McpSignInSources`), beside the things, secrets and environments
 // plugins and a test plugin contributing a source (`test.source`, its token set by the test), against the fake MCP
-// server over HTTP asking for that token: only the source's maker makes one, at the source's address (not a person,
-// not another plugin, not another address); its requests carry the source's token; signed out there, it waits, and
-// connects once the source signs in; its address and sign-in are the source's (no new transport, no sign-in of its
-// own); Read shows what it is signed in through; its deletion is told to the source. Under device policy (a pi.json
-// state the test publishes): a move both policies refused is made once the new address is let in, with no
-// connection; a connection waiting for a refused move says so and connects once the source comes back; a move skipped
-// while its workspace was archived is made once restored and opened.
+// server over HTTP asking for that token: only the source's maker makes one, at the source's address (not a person, not
+// another plugin, not another address); its requests carry the source's token; signed out there, it waits, and connects
+// once the source signs in; its address and sign-in are the source's (no new transport, no sign-in of its own); Read
+// shows what it is signed in through; its deletion is told to the source. Under device policy (a pi.json state the test
+// publishes): a move both policies refused is made once the new address is let in, with no connection; through the
+// wire, a caller's change answers while another holder is revoked during its mark, and a caller that cancels still has
+// what committed settled; a connection waiting for a refused move says the policy refused it and connects once the
+// source comes back; a move skipped while its workspace was archived is made once restored, opened or not, its old
+// address allowed or not; a server deleted while its source moved during the deletion keeps no judgement held.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -24,9 +26,10 @@ import {
 	type PluginFacet,
 	type Source,
 	until,
+	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { type ServerConfig, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { type ServerConfig, ServerRuntime, ThingBlocks, Things } from "@earendil-works/p4/v1/server";
 import {
 	builtInPlugin,
 	ids,
@@ -44,6 +47,7 @@ import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts"
 import { KeyedLine } from "../keyed-line.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
+import { McpStore } from "../store.ts";
 import { type HttpMcp, httpMcp } from "./http-server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -101,6 +105,8 @@ let at: string;
 /** The source's token now (`undefined`: signed out), and the servers it heard were deleted. */
 let token: { set(value: string | undefined): void } | undefined;
 const gone: string[] = [];
+/** When set, the source's `gone` waits for it (a deletion held while the source is told). */
+let goneHeld: PromiseWithResolvers<void> | undefined;
 
 beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-source-")));
@@ -108,6 +114,7 @@ beforeEach(async () => {
 	http.requireBearer("secret-1");
 	at = http.url;
 	gone.length = 0;
+	goneHeld = undefined;
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {
@@ -121,6 +128,10 @@ beforeEach(async () => {
 						dataDir: dir,
 						stateDir: dir,
 						home: dir,
+						// Read when used: server code holding a thing holds it through this host's root.
+						get host() {
+							return k.host;
+						},
 					}) as unknown as ServerRuntime,
 			});
 		}),
@@ -142,6 +153,7 @@ beforeEach(async () => {
 						changes: now,
 						gone: async (server) => {
 							gone.push(server);
+							await goneHeld?.promise;
 						},
 					},
 				]);
@@ -284,6 +296,71 @@ describe("a server signed in through a source", () => {
 	});
 });
 
+describe("a change of what a server runs, through the wire (mark, write, settle)", () => {
+	/** A server made by Ann in Pi at the fake server's address, no source; Ann an Editor. */
+	async function annsServer() {
+		const ann = await k.person("Ann");
+		const server = (await k.thingIn(k.pi, "Plain", { transport: { kind: "http", url: http.url } })) as McpServerId;
+		return { ann, server };
+	}
+
+	it("answers the caller's change while another holder is revoked during its mark, and lets that one in again", async () => {
+		const { ann, server } = await annsServer();
+		const ben = await k.person("Ben");
+		const next = await httpMcp();
+		try {
+			const holders = await k.holders([ben], k.pi, server);
+			const benRef = holders.held[0]!.ref;
+			const seen: string[] = [];
+			const watch = await benRef.state.watch(context);
+			watch.start(async (call) => {
+				if (call.kind === "value") seen.push(call.value.kind);
+			});
+			await k.holding(ann, k.pi, server, (ref, ctx) =>
+				withTicks(ref, "edit")!.setTransport({ transport: { kind: "http", url: next.url } }, ctx),
+			);
+			await until(benRef.state, (state) => state.kind === "live", within("Ben let in again", context));
+			assert.ok(
+				seen.some((kind) => kind !== "live"),
+				`the other holder revoked during the change's mark: ${seen.join(", ")}`,
+			);
+			await watch.stop();
+			await holders.release();
+		} finally {
+			await next.close();
+		}
+	});
+
+	it("settles what committed though the caller cancels its change", async (t) => {
+		const { ann, server } = await annsServer();
+		const caller = withCancel(context);
+		// The change's turn on the server's line: the caller cancels as it starts, its mark already the store's.
+		const run = KeyedLine.prototype.run;
+		t.mock.method(KeyedLine.prototype, "run", function (
+			this: KeyedLine<McpServerId>,
+			...args: Parameters<typeof run>
+		) {
+			if (args[0] === server) caller.cancel(new Error("the caller went"));
+			return run.apply(this, args);
+		} as typeof run);
+		await assert.rejects(
+			k.holding(ann, k.pi, server, (ref) =>
+				withTicks(ref, "edit")!.setTransport(
+					{ transport: { kind: "http", url: "https://elsewhere.example/mcp" } },
+					caller.context,
+				),
+			),
+		);
+		t.mock.restoreAll();
+		const row = await (await k.host.get(Things, {}, context)).judgedRow({ thing: server }, context);
+		assert.deepEqual(
+			[row?.runsState, row?.runs],
+			[1, { kind: "url", url: http.url }],
+			"its mark settled with what committed, the caller gone",
+		);
+	});
+});
+
 describe("a server signed in through a source, under device policy", () => {
 	/** The address `server`'s thing runs at, by its fact. */
 	const runsAt = async (server: McpServerId) => {
@@ -346,8 +423,8 @@ describe("a server signed in through a source, under device policy", () => {
 		try {
 			await until(
 				connection.status,
-				(status) => status.kind === "connecting" && status.problem?.message.key === "movingToSource",
-				within("waiting for its move", context),
+				(status) => status.kind === "failed" && status.problem.message.key === "policyNotAllowed",
+				within("the refused move said", context),
 			);
 			at = http.url;
 			token!.set("secret-1");
@@ -355,6 +432,80 @@ describe("a server signed in through a source, under device policy", () => {
 		} finally {
 			connection.release();
 		}
+	});
+
+	it("moves with its source once restored, with no connection, its old address no longer allowed", async (t) => {
+		const workspace = await k.workspace(ids.session("held"));
+		const server = (await k.things.make(
+			{
+				kind: McpServerKind.name,
+				workspace,
+				name: "Held back",
+				input: { transport: { kind: "http", url: http.url }, source: "test" },
+				by: { kind: "plugin", plugin: MAKER },
+			},
+			context,
+		)) as McpServerId;
+		const next = await httpMcp();
+		try {
+			const blocks = await k.host.get(ThingBlocks, { thing: server, kind: McpServerKind.name }, context);
+			const archived = (on: boolean) => k.things.setArchived({ parent: k.pi, workspace, archived: on }, context);
+			// Only the new address allowed: the thing is held back where it is, so nothing opens its connection.
+			allow([next.url]);
+			await until(blocks.judged, ({ block }) => block?.reason === "notAllowed", within("held back at A", context));
+			const runs = t.mock.method(KeyedLine.prototype, "run");
+			await archived(true);
+			at = next.url;
+			token!.set("secret-2");
+			await eventually(async () => {
+				const results = await Promise.allSettled(runs.mock.calls.map(({ result }) => result));
+				if (!results.some((r) => r.status === "fulfilled" && r.value === "gone"))
+					throw new Error("the source's move not skipped yet");
+			});
+			runs.mock.restore();
+			await archived(false);
+			await until(
+				blocks.judged,
+				({ block, runs: now }) => block === null && now?.kind === "url" && now.url === next.url,
+				within("moved once restored, with no connection", context),
+			);
+			blocks.release();
+		} finally {
+			await next.close();
+		}
+	});
+
+	it("keeps no judgement of a server deleted while its source moved during the deletion", async (t) => {
+		const holds = () => k.host.references(ThingBlocks).value.length;
+		const before = holds();
+		const server = await makeBy({ kind: "plugin", plugin: MAKER });
+		goneHeld = Promise.withResolvers();
+		await k.things.remove({ workspace: k.pi, thing: server }, context);
+		const store = await k.host.get(McpStore, {}, context);
+		try {
+			await eventually(() => {
+				if (!gone.includes(server)) throw new Error("its source not told yet");
+			});
+			// The thing is gone, its source being told, its document still there: the source moves now.
+			const runs = t.mock.method(KeyedLine.prototype, "run");
+			at = "https://next.example/mcp";
+			token!.set("secret-2");
+			await eventually(async () => {
+				const results = await Promise.allSettled(runs.mock.calls.map(({ result }) => result));
+				if (!results.some((r) => r.status === "fulfilled" && r.value === "gone"))
+					throw new Error("the move during the deletion not skipped yet");
+			});
+			runs.mock.restore();
+		} finally {
+			goneHeld.resolve();
+		}
+		await eventually(async () => {
+			if ((await store.servers.get(server, context)) !== undefined) throw new Error("its document not retired yet");
+		});
+		await eventually(() => {
+			const now = holds();
+			if (now !== before) throw new Error(`no judgement kept of the deleted server: ${now - before} held`);
+		});
 	});
 
 	it("moves with its source once its workspace is restored, a move skipped while archived", async (t) => {

@@ -189,6 +189,42 @@ extension OnScreen {
 			#expect(sent().last == .some(nil), "the page is not asked about a point of the buttons")
 		}
 
+		@Test func aPressInTheResizeRegionAtTheTopRightCornerResizesNeverTheWindowsDrag() throws {
+			// The area reaches the window's right edge with no trailing control; the page there answers free, and a press
+			// in the corner dragged the window instead of resizing it.
+			var now: CGPoint?
+			let (drag, window, sent) = makeDrag(
+				on: Self.makeWindow([.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
+			) { now }
+			defer { drag.stop() }
+			let width = try #require(window.contentView).bounds.width
+			drag.area = CGRect(x: 80, y: 0, width: width - 80, height: 32)
+			let corner = CGPoint(x: width - 2, y: 2)
+			let cornerInWindow = try #require(window.windowPoint(ofPage: corner))
+			try #require(window.resizeRegion(at: corner))
+			now = corner
+			drag.giveAgain()
+			drag.take(PointerAnswer(ask: sent().count, control: nil))
+			#expect(try send(.leftMouseDown, at: cornerInWindow, to: window, through: drag) != nil, "AppKit's resize")
+			#expect(window.drags == 0)
+			#expect(window.isMovable)
+			#expect(sent().allSatisfy { $0 == nil }, "the page is not asked about a point of the resize region")
+		}
+
+		@Test func theResizeRegionIsWhereAppKitsFrameViewHitsItselfInAResizableWindowOnly() throws {
+			// Its depth is AppKit's (3 points along an edge, about 16 at a corner on macOS 27.2): only points well inside
+			// and well outside are held to it.
+			let resizable = Self.makeWindow([.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
+			let width = try #require(resizable.contentView).bounds.width
+			#expect(resizable.resizeRegion(at: CGPoint(x: width - 1, y: 1)), "the top-right corner")
+			#expect(resizable.resizeRegion(at: CGPoint(x: 1, y: 1)), "the top-left corner")
+			#expect(resizable.resizeRegion(at: CGPoint(x: width / 2, y: 1)), "the top edge")
+			#expect(!resizable.resizeRegion(at: CGPoint(x: width / 2, y: 12)), "below the top edge")
+			#expect(!resizable.resizeRegion(at: CGPoint(x: width - 40, y: 12)), "beside the corner")
+			let fixed = Self.makeWindow([.titled, .closable, .miniaturizable, .fullSizeContentView])
+			#expect(!fixed.resizeRegion(at: CGPoint(x: width - 1, y: 1)), "a window that does not resize")
+		}
+
 		@Test func aWindowInTheBackgroundDragsFromAFreePointToo() throws {
 			// Else a background window dragged from its whole top bar, the page's controls included.
 			var now: CGPoint?

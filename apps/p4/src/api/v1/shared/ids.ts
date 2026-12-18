@@ -87,7 +87,7 @@ export function epochNow(): EpochMs {
 }
 
 /**
- * Milliseconds since the epoch from outside p4 (Durable's or pi-ai's times, the process clock's origin) as a time,
+ * Milliseconds since the epoch from outside Pi Roam (Durable's or pi-ai's times, the process clock's origin) as a time,
  * rounded to whole milliseconds: the one place such a number becomes an `EpochMs`.
  */
 export function epochOf(ms: number): EpochMs {

@@ -6,8 +6,8 @@
 // each host's outcome is its own: the server's and the session worker's reload reports and the page's publication
 // (the rollout's steps `server`, `workers`, `web`), and the page client's reports of the plugins it kept on their old
 // code (`devtools-heap.ts`). A plugin a host kept is expected on its old generation there, the rejected one counting as
-// replaced; every other edited facet on its new one. The server and the worker run what they will once the apply
-// resolved, the page once it took the scripts or reported a failure; then the page is idle, every host's garbage is
+// replaced; every other edited facet on its new one. After the apply the probe waits for a new worker if the runner
+// reloaded, and for the page to take the scripts or report a failure; then the page is idle, every host's garbage is
 // collected and checked at once against the bar, at most the current and the previous generation: every expected
 // generation alive, every generation retired before this apply gone (the one this apply replaced or rejected may live
 // until the next apply checks it; one still alive within 5 s of the apply that retired it, sessions' hand-over, is
@@ -26,10 +26,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { Context } from "@earendil-works/chord/context";
-import { type PersonId, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type PersonId, sessionOf, switchedOff, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ROOT } from "../../../../install.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
@@ -91,7 +91,7 @@ export type HotSwapProbeOptions = {
 };
 
 /**
- * What p4's own runs take besides (`test/hot-swap-*.test.ts`): the built-in plugins marked too (a copy), marked facets
+ * What Pi Roam's own runs take besides (`test/hot-swap-*.test.ts`): the built-in plugins marked too (a copy), marked facets
  * left out (`<plugin>/<kind>`, each with why), a control's change of a facet's source at a generation, the plugins the
  * `alone` lane applies (all marked by default), a look at the page after each step, and where its folders go.
  */
@@ -146,7 +146,7 @@ export function hotSwapProbe(options: HotSwapProbeOptions, context: Context): Pr
 	return hotSwapRun(options, context);
 }
 
-/** `hotSwapProbe` with p4's own run options (`HotSwapRunOptions`). */
+/** `hotSwapProbe` with Pi Roam's own run options (`HotSwapRunOptions`). */
 export async function hotSwapRun(options: HotSwapRunOptions, context: Context): Promise<HotSwapReport> {
 	const applies = options.applies ?? 3;
 	// The bar keeps the generation an apply replaced until the next apply: only the second apply on checks anything.
@@ -253,6 +253,7 @@ async function openWorld(
 			...(setup.builtIn === undefined ? {} : { builtIn: setup.builtIn }),
 			viewport: options.viewport ?? DESKTOP,
 			as: async (server, ctx) => {
+				await enableMarked(server, setup.files, ctx);
 				made = await makeWorld(server, setup.folder, tours, ctx);
 				return { kind: "person", person: made.owner, name: "Anna" };
 			},
@@ -281,6 +282,22 @@ async function openWorld(
 		],
 	};
 	return { page, heap, tour: tourWorld };
+}
+
+/** A marked plugin can ship off. Turn it on before the worker and page start: firstLoad expects every marked facet. */
+async function enableMarked(server: TestServer, files: readonly FacetFile[], context: Context): Promise<void> {
+	const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
+	// The probe marks by Chord name; a switch takes the manifest name, once per plugin.
+	const marked = new Set(files.map((file) => file.plugin));
+	const off = plugins
+		.rows()
+		.all.flatMap((row) =>
+			marked.has(row.plugin) && switchedOff(row.switch) && row.manifest !== null ? [row.manifest.name] : [],
+		);
+	if (off.length === 0) return;
+	const answer = await plugins.change({ kind: "switch", request: { plugins: off, on: true } }, context);
+	if (answer.kind !== "delivered")
+		throw new Error(`hotSwapProbe: could not turn on ${off.join(", ")}: ${JSON.stringify(answer)}`);
 }
 
 /** Tours, then the lane's applies (each checked, the page toured after unless idle), then the removals. */
@@ -541,7 +558,10 @@ class ProbeRun {
 		for (const file of files) next.set(keyOf(file), (this.#written.get(keyOf(file)) ?? 0) + 1);
 		for (const file of files) await this.mark([file], next.get(keyOf(file))!);
 		const heard = heap.heard;
+		const pid = this.#hosts.find((host) => host.kind === "worker")?.pid;
+		const before = pid?.value;
 		const result = await page.server.apply(context);
+		let runnerReloaded = false;
 		const outcomes = new Map<HostProbe["name"], Outcome>();
 		for (const { name, hosts } of result.steps) {
 			for (const host of hosts) {
@@ -552,6 +572,8 @@ class ProbeRun {
 					);
 					return this.#stop(step, []);
 				}
+				if (probe === "server" && host.kind === "reloaded" && host.report.plugins.changed.includes("runner"))
+					runnerReloaded = true;
 				const outcome: Outcome =
 					host.kind === "reloaded"
 						? {
@@ -569,6 +591,10 @@ class ProbeRun {
 			);
 			return this.#stop(step, []);
 		}
+		// The old runner stops its workers. The hold can still read live just before that link closes: wait for
+		// the replacement worker itself before asking for its tokens.
+		if (runnerReloaded && pid !== undefined)
+			await until(pid, (now) => now !== before, within("the new worker's pid", context));
 		for (const host of this.#hosts) {
 			const client = await this.#adopt(step, host, files, next, outcomes.get(host.name) ?? CLEAN, heap, heard);
 			this.#failed(step, host.name, client);
@@ -668,7 +694,7 @@ class ProbeRun {
 	}
 
 	/**
-	 * The host a rollout step's host is: p4's steps are `server` (the server), `workers` (a worker, by its session) and
+	 * The host a rollout step's host is: Pi Roam's steps are `server` (the server), `workers` (a worker, by its session) and
 	 * `web` (the page's scripts, published); `undefined` for any other (another session's worker, an unknown step).
 	 */
 	#hostOf(step: string, host: string): HostProbe["name"] | undefined {

@@ -270,9 +270,9 @@ async function signedIn(name: string, look: Look, fn: (page: OpenedPage) => Prom
 }
 
 /**
- * What a page runs before its own scripts to see its own sign-in checks (the page's `fetch` of `/_p4/signed-in`, which
- * the browser's resource timing leaves out, and `Browser` follows no network events): each one's bearer token and the
- * status it was answered, kept in the tab's `sessionStorage` (`CHECKS`) across the page's loads.
+ * What a page runs before its own scripts to see its own sign-in checks (the page's `fetch` of `/_pi-roam/signed-in`,
+ * which the browser's resource timing leaves out, and `Browser` follows no network events): each one's bearer token and
+ * the status it was answered, kept in the tab's `sessionStorage` (`CHECKS`) across the page's loads.
  */
 const SIGNED_IN_CHECKS = `const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -312,7 +312,7 @@ function revoke(page: OpenedPage, signIn: SignInId): Promise<boolean> {
 	);
 }
 
-/** What `/_p4/signed-in` answers for `token`. */
+/** What `/_pi-roam/signed-in` answers for `token`. */
 async function signedInStatus(page: OpenedPage, token: string): Promise<number> {
 	const response = await fetch(`${page.origin}${SIGNED_IN_PATH}`, { headers: { Authorization: `Bearer ${token}` } });
 	await response.body?.cancel();

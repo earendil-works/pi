@@ -174,7 +174,7 @@ export function runCommand(command: string, run: () => CommandResult, menu: Comm
 	try {
 		result = run();
 	} catch (error) {
-		reportError(`p4: the command "${command}" failed`, error);
+		reportError(`pi-roam: the command "${command}" failed`, error);
 		menu?.failed(command, error);
 		return;
 	}
@@ -194,7 +194,7 @@ export function takeResult(command: string, result: CommandResult, menu: Command
 				if (words !== undefined) menu?.failed(command, words);
 			},
 			(error: unknown) => {
-				reportError(`p4: the command "${command}" failed`, error);
+				reportError(`pi-roam: the command "${command}" failed`, error);
 				menu?.failed(command, error);
 			},
 		);
@@ -204,7 +204,7 @@ export function takeResult(command: string, result: CommandResult, menu: Command
 	// answers `true`), so only an object holding a `page` is a page answer; anything else is nothing.
 	if (typeof result !== "object" || result === null || !("page" in result)) return;
 	if (menu === undefined) {
-		reportError(`p4: the command "${command}" answered a page`, new Error("no command menu is installed"));
+		reportError(`pi-roam: the command "${command}" answered a page`, new Error("no command menu is installed"));
 		return;
 	}
 	menu.open(result.page);

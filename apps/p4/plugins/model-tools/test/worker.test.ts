@@ -4,7 +4,8 @@
 // classifier models apart, `classify` answers through its classifier model, and `generate_images` answers its image as
 // a block a script shows with `image()` (the model gets it) and writes it to the session's uploads folder, answering its
 // path; a switch turned off takes its tool away at the next request, and a
-// call of it is refused; a model of another type is refused with its type, a chat model too.
+// call of it is refused; a model of another type is refused with its type, a chat model too; with `manage` off the
+// kind's own tools are gone too (a call of one refused), and come back with it.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -112,8 +113,8 @@ async function provider(): Promise<string> {
 describe("the model tools", () => {
 	it("give no tools beside the kind's own while no model tools thing is held", async () => {
 		assert.deepEqual(await offered(), [
+			"pi__model_tools__tools__config",
 			"pi__model_tools__tools__make",
-			"pi__model_tools__tools__read",
 			"pi__model_tools__tools__switch",
 		]);
 	});
@@ -132,10 +133,10 @@ describe("the model tools", () => {
 		await h.held(modelTools, (held) => held.granted.has("use"), within("the model tools held", context));
 		assert.deepEqual(await offered(), [
 			"pi__model_tools__tools__classify",
+			"pi__model_tools__tools__config",
 			"pi__model_tools__tools__generate_images",
 			"pi__model_tools__tools__make",
 			"pi__model_tools__tools__models",
-			"pi__model_tools__tools__read",
 			"pi__model_tools__tools__switch",
 		]);
 		const images = await script('return await tools.pi__model_tools__tools__models({ type: "image" });');
@@ -205,9 +206,9 @@ describe("the model tools", () => {
 			await eventually(offered, (tools) => !tools.includes("pi__model_tools__tools__generate_images")),
 			[
 				"pi__model_tools__tools__classify",
+				"pi__model_tools__tools__config",
 				"pi__model_tools__tools__make",
 				"pi__model_tools__tools__models",
-				"pi__model_tools__tools__read",
 				"pi__model_tools__tools__switch",
 			],
 		);
@@ -216,6 +217,22 @@ describe("the model tools", () => {
 				'"faux-image", input: [{ type: "text", text: "a dot" }] });',
 		);
 		assert.equal(refused.isError, true);
+		assert.deepEqual([h.errors, t.errors], [[], []]);
+	});
+
+	it("lack the kind's own tools while `manage` is off, and refuse a call of them", async () => {
+		const store = await t.host.get(ModelToolsStore, {}, context);
+		const own = ["pi__model_tools__tools__config", "pi__model_tools__tools__make", "pi__model_tools__tools__switch"];
+		const managing = async () => (await offered()).filter((name) => own.includes(name));
+		assert.deepEqual(await managing(), own);
+		await store.switchTool({ modelTools: modelTools as ModelToolsId, tool: "manage", on: false }, context);
+		assert.deepEqual(await eventually(managing, (tools) => tools.length === 0), []);
+		const refused = await script(
+			`return await tools.pi__model_tools__tools__config({ modelTools: "${modelTools}" });`,
+		);
+		assert.equal(refused.isError, true, refused.text);
+		await store.switchTool({ modelTools: modelTools as ModelToolsId, tool: "manage", on: true }, context);
+		assert.deepEqual(await eventually(managing, (tools) => tools.length === 3), own);
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 });

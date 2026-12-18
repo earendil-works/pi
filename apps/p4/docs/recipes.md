@@ -1,4 +1,4 @@
-# Recipes: doing things with p4
+# Recipes: doing things with Pi Roam
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
@@ -13,7 +13,8 @@ They aren't installed: copy one into a plugin root (its own repository: one plug
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their
 maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md)
-§2 "Names"): rename it in `plugin(...)` when you copy one. Or start from `p4 plugin new`, which writes
+§2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
+refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
 
 ---
@@ -23,10 +24,12 @@ maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin
 ### I want the smallest plugin: a counter
 
 A kind whose thing holds a number, a view showing it with a "+1", Read for whoever sees it and Write to add one:
-nothing else (no Settings part, agent tool, route, event or later version). Five files and one test:
+nothing else (no Settings part, agent tool, route, event or later version). Seven files and one test:
 
 ```text
 rc-counter/
+  plugin.json      the manifest: its name `acme.counter`, version, title, description, icon (plugins.md §1)
+  README.md        what it is, for whoever installs it (the plugin's view reads it)
   plugin.ts        the maker of its names (`plugin("acme.counter")`): its own module, so contract.ts and messages.ts
                    both import it without a cycle
   messages.ts      the texts people read: the ticks' labels, the kind's and view's titles, the button
@@ -670,6 +673,63 @@ Test: `test/things/policy-answers.test.ts` (a blocked thing, a registration chan
 
 See: target [§4](target-api.md), "Device policy: a kind an admin may restrict".
 
+### I want my seeded kind to take values from pi.json
+
+A seeded kind's thing (one per Pi, `seed`) may take its fields' values from the config files, `pi.json`'s
+`kinds["<kind>"].value`, and a layer may lock them (`"lock": true`). The kind says which fields, their stored form,
+how to read and write them; the things layer pushes each field when the file's value changes (a person's later change
+stands until then) and keeps a lock (target §4, "Device policy: a seeded kind's values and locks"):
+
+```jsonc
+// ~/.config/pi/server/default/pi.json
+{ "kinds": { "pi.tools.coding": { "value": { "disabled": ["bash"] }, "lock": true } } }
+```
+
+```ts
+// tools/server.ts (shortened)
+thingServer(host, CodingToolsKind, {
+  implement: ...,
+  policy: {
+    value: {
+      fields: { disabled: Disabled },                            // the stored form
+      // file: { … }                                             // the file's form where it differs (a thing by key)
+      convert: async (_thing, { disabled }) => {                 // per field: converted, leftOut (why) or waiting
+        if (disabled === undefined) return {};
+        if (disabled.kind === "invalid") return { disabled: { kind: "leftOut", why: disabled.why } };
+        return { disabled: { kind: "converted", value: inKindOrder(disabled.value as CodingTool[]) } };
+      },
+      read: async (thing, ctx) => ({ disabled: await storedDisabled(thing, ctx) }),
+      apply: async (thing, { disabled }, ctx) => {               // through the kind's own store writes
+        if (disabled === undefined) return {};
+        await (await ctx.get(CodingToolsStore, {})).set({ codingTools: thing, disabled: [...disabled] }, ctx);
+        return { disabled: { kind: "written" } };
+      },
+    },
+    lock: { withholds: ["edit"] },                               // ticks taken out of every rung while in force
+  },
+});
+```
+
+- **Every store write of a value field checks the lock in its commit**, with the field's value before and after:
+  `tx.check(() => checkLocks(policy, Kind.name, thing, [{ field, from, to }], ctx))`, `policy = policySnapshot(self)`
+  declared in the store's factory, `ctx` the write's call context (a call cancelled by the commit is refused there). A
+  document write moves to `self.tx` + `tx.draft` to read `from`.
+- **`apply` never waits on an effect the same lock gates** (a pass, an upload): it writes the switch and answers.
+- **Reasons of your own** (a `leftOut` or `failed` with your plugin's message): hand over your `messages` in
+  `policy.value` (`messages,`), so `pi-roam config` and agents read them in words, not as keys.
+- **Effects follow the lock:** an effect acting on the stored values runs only while `effectsOpen(self, Kind.name)` is
+  open and stops when it closes (backup's uploads, Radius's sync and link).
+- **The page:** a field a lock fixes is read only on the kind's Settings part, `useLockedFields(Kind.name, thing)`,
+  with the lock's words (`thingsMessages`' `policyLocked`); the things plugin draws the 🔒 line on the seed itself.
+- `lock.withholds` non-empty is a whole-switch lock (every field fixed); empty, only the fields the files set. A kind
+  that takes values but no lock (session defaults) leaves `lock` out.
+
+Test: `test/things/policy-push.test.ts` (pushes, locks, records and removals through a real config reader), your
+kind's `policy.value` hooks through `valueHooksOf` (`test/things/kind-server.ts`), and a lock through the real file
+(`lockedOn`, `heldClosedOn`).
+
+See: target [§4](target-api.md), "Device policy: a seeded kind's values and locks"; [plugins.md](plugins.md) §3.
+
 ### I want to tell holders something happened: events
 
 An event is a fire-and-forget member: nothing is stored, a holder not listening misses it. Every caller's object hands
@@ -1089,8 +1149,8 @@ self.contribute(SessionParts, [
 ```
 
 - `header` items show in the session's header, every plugin's, in plugin order. Each `side` entry is offered in the
-  "+" menu after each pane's tabs (on a phone, the "+" chip after the strip's views; one with one tab only while it
-  isn't open) and opens as a view of the session's area as its placement says, from the pane whose "+" the person
+  "+" menu after each pane's tabs (on a phone the "+" opens a bottom sheet after the strip's tabs). An entry with one
+  tab is offered only while it isn't open. A pick opens a view as its placement says, from the pane whose "+" the person
   used (below it, or beside it: a tab of the pane right of it, else a new pane to its right), else from the transcript, or wherever the person drags it. An entry that only opens at something (the File pane, at a file)
   takes `opens: "open"`: not in the menu; `placement` `"below"` opens it the first time under the transcript,
   `"grouped"` with its own other tabs, else in a pane of its own right beside the transcript. `tabs: "each"` gives it a tab per piece (the File pane: a tab per file, titled by
@@ -1104,8 +1164,8 @@ self.contribute(SessionParts, [
 - To open it from inside the session (a tool card's "open beside"): `useSessionSide()?.open(FilesPane, spot)`, or a
   thing by its id: `useSessionSide()?.open(thing)`; `{ focus: false }` places it without moving the person's focus;
   `{ pending: true }` opens it as the area's pending tab (in italics, as a code editor's preview tab): the next pending
-  open takes its place, in place while it is shown, until the person keeps it with a double-click on its tab (a double
-  tap on its chip). The Files pane opens a tapped file so, and a double-clicked one kept. The pending tab is the pane
+  open takes its place, in place while it is shown, until the person keeps it with a double-click or double tap
+  on its tab. The Files pane opens a tapped file so, and a double-clicked one kept. The pending tab is the pane
   grid's own (`PaneGroup.pending` in its tree): any host of `PaneLayout` opens one with `openPending` (`/v1/web/layout`)
   and the grid draws and keeps it.
   `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
@@ -1269,11 +1329,15 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 
 ### I want a menu item on the coding rail's rows
 
-A row's menu (right click, ⋯ or Shift+F10 on a focused row; on a phone ⋯ only) is the base items by the roles rules, your
-`CodingRailActions` (`/v1/web/coding`) among them by `order`, on the base items' scale: Pin or Unpin 2 (a session's),
-Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90 (70-89 is the usual place;
-a tie sits after the base item). Archive and Delete… always end it, apart (no undo). Yours show on every row, or where
-`appliesTo` holds; a kind's own items go in its `CodingRailRows` entry's `actions`.
+Contribute your item to `CodingRailActions` (`/v1/web/coding`). It shows on every row unless you limit it with
+`appliesTo`. For a kind's own items, use `actions` in its `CodingRailRows` entry.
+
+Set `order` to place your item among the base items. The usual slots are 70-89. A tie puts your item after the
+base item. The roles rules decide which base items appear. Their slots are Pin or Unpin (sessions) 2, Open in 10,
+New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65 and Settings 90. Archive and Delete… always
+come last, apart from the other items because neither can be undone.
+
+On a desktop, open the row's menu with a right click, ⋯ or Shift+F10 on a focused row. On a phone, use ⋯ only.
 
 ```tsx
 // rc-team/coding.tsx
@@ -1297,10 +1361,12 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 ### I want my own group in the coding rail
 
-The rail draws the groups `CodingRailSections` (`/v1/web/coding`) holds, by `order`: Pinned is 10 and Places (the
-tree) 50, the coding plugin's own entries, so yours sits above, between or below them. A `title` is drawn above your
-group whatever it draws; a group that is sometimes empty draws its own label and nothing at all while empty, as Pinned
-does.
+Contribute your group to `CodingRailSections` (`/v1/web/coding`). The rail draws groups by `order`. The coding
+plugin gives Pinned order 10 and Places (the tree) order 50. Set `order` to put your group above, between or below
+those two.
+
+The rail draws `title` above your group even when the group draws nothing. If your group can be empty, omit `title`
+and draw the label yourself, as Pinned does. Draw nothing while the group is empty.
 
 ```tsx
 // rc-team/coding.tsx
@@ -1342,8 +1408,8 @@ export function Unavailable({ why }: { readonly why: string | undefined }) {
   refusal's words where the host gave some, else the base's `NotAvailable` (the words every host draws for unavailable),
   a failure's line (`ErrorLine`), so a failure never looks like no teams. The plugin says unavailable in one small
   component of its own (`Unavailable`), which its board, overview, sessions view and team rows draw too.
-- `model.level(held)` gives all the level's rows (the same objects while they stay, each with its path from Pi):
-  draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and the menu.
+- `model.level(held)` gives all the level's rows, each with its path from Pi. Unchanged rows keep the same objects.
+  Pass each row and the model to `RailRowView` for the row's look, link (including Opens with) and menu.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),
 [apps.md "The rail's extension points"](apps.md#the-rails-extension-points).
@@ -1390,9 +1456,9 @@ export async function setUpHome(
 ```
 
 - The make runs the kind's `making` and checks the input against the kind's schema, as any make. `Project` is the
-  coding plugin's workspace kind (`/v1/coding`; its `making` adds the project's fixed "Session defaults"): p4 has no
-  generic one, so a place to hold things is some plugin's kind, yours ([a workspace kind](#i-want-a-workspace-kind)) or
-  a built-in's through its `/v1/<plugin>` contract. Another repository's kind comes through its package
+  coding plugin's workspace kind (`/v1/coding`; its `making` adds the project's fixed "Session defaults"): Pi Roam has
+  no generic one, so a place to hold things is some plugin's kind, yours ([a workspace kind](#i-want-a-workspace-kind))
+  or a built-in's through its `/v1/<plugin>` contract. Another repository's kind comes through its package
   (`@acme/team/contract`, [`plugins.md`](plugins.md) §1), never a path into its folder.
 - Server code has no "current workspace": the parent's id is your plugin's (a setting, a hook's argument).
 - Server code is no party: it makes and reads (`answerOf`, `archivedOf`), and deletes, renames and names a thing it
@@ -3234,8 +3300,15 @@ import { messages } from "./messages.ts";
   the tool's text answer, which the model reads. The transcript draws `result` and `detail` only when the call's
   activity row is open; keep them cheap.
 - An object names what the reader knows: never an id from the arguments.
-- A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
-  row of its own right after the script's, drawn by `callDetail`; a top-level call is a card row outside the activity.
+- A call people should see without opening anything: `standalone: true`. Its calls are then rows of their own, all
+  one look: the call's line as the steps view shows it (its words, how it failed, › to its step), and below it the
+  card's `item`, an item card (Elanor's `FileCard`): what the call made or acted on (the thing shown, the terminal, the
+  forward, the plugin, the server) and its Open. A script's call is that row right after the script's; a top-level call
+  outside the activity. Its output stays its step's. A thing's item is the transcript's `ThingItem { session, thing,
+  said, unseen }` (`/v1/web/transcript`): its kind's icon, its name as the reader sees it, `said` ("Made") and Open, or
+  `unseen` ("Made something") and "Not available" for a reader not let in on it; a script's call finds the thing in its
+  `subject` (the tool's `subject(args, outcome)`: a make's from its answer), as the board tools' `make` does
+  (`apps/p4/plugins/canvas/tool-cards.tsx`).
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { side })`, once per call
   that ends without error, in each transcript of the call's conversation that watched it; no built-in card uses it now.
   (What must reach every page
@@ -3384,23 +3457,26 @@ import { TallyKind } from "./contract.ts";
 
 To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
 as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
-targets take (target §18, "Mentions on a drag"):
+targets take (target §18, "Mentions on a drag"): at the Pi's public origin once the page knows it (`usePublicHref`,
+read once in the list and handed to its rows), the page's own address meanwhile, so the drag is never held back:
 
 ```tsx
 // rc-tally/tally-row.tsx (a row of your list)
 import { mentionPart, thingMentionType } from "@earendil-works/p4/v1/mentions";
-import { useLinks } from "@earendil-works/p4/v1/web";
+import { useLinks, usePublicHref } from "@earendil-works/p4/v1/web";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
 import { TallyKind } from "./contract.ts";
 
   const links = useLinks();
+  const publicHref = usePublicHref(); // the list's, handed to its rows: undefined until the Pi's origin is known
   // …
   <li
     draggable
     onDragStart={(event) => {
       const target = { kind: "thing", workspace, thing: row.thing } as const;
       const mention = mentionPart(thingMentionType(TallyKind), { workspace, thing: row.thing }, row.name);
-      const address = new URL(links.href(target), location.href).href;
+      const href = links.href(target);
+      const address = publicHref?.(href) ?? new URL(href, location.href).href;
       // `from`: the workspace the drag starts in (where a mention's bytes are read, `DraggedMentions`).
       dragMentions(event.dataTransfer, { from: workspace, mentions: [mention] }, address);
       event.dataTransfer.setData("text/uri-list", address);
@@ -3421,8 +3497,9 @@ its ids kept), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures
 
 ### I want a composer button
 
-A button beside Send (`slot: "controls"`: voice) or in the row below the field (`slot: "footer"`: attach) in every
-composer that takes the slot, in plugin order; it gets where the composer writes and can insert at the caret.
+A button beside Send (`slot: "controls"`: voice), in the row below the field (`slot: "footer"`: attach) or a chip in
+the row under the composer's frame (`slot: "below"`: a new session's Show me around and its ideas, centred and wrapping)
+in every composer that takes the slot, in plugin order; it gets where the composer writes and can insert at the caret.
 
 ```tsx
 // rc-tally/web.tsx
@@ -3529,7 +3606,7 @@ See: [`testing.md`](testing.md).
 Page stand-ins (`/v1/testing/page`) render your page code, unchanged, in jsdom on a real page host against a server
 you seed: milliseconds a case. Test files are `*.test.tsx`, run with the register loaded first:
 `node --conditions=source --import @earendil-works/p4/v1/testing/page --test ./test/counter-view.test.tsx` (a plugin
-outside p4 installs `jsdom`, `@testing-library/dom` and `@testing-library/user-event`, p4's optional peers).
+outside Pi Roam installs `jsdom`, `@testing-library/dom` and `@testing-library/user-event`, Pi Roam's optional peers).
 
 ```tsx
 // rc-counter/test/counter-view.test.tsx
@@ -3709,7 +3786,7 @@ See: [`testing.md`](testing.md) "The rules"; target
 
 ### I want to test against a real server, with a model
 
-`testServer({ plugins })` (`/v1/testing`) starts p4's real server in the test's process on a fresh data directory,
+`testServer({ plugins })` (`/v1/testing`) starts Pi Roam's real server in the test's process on a fresh data directory,
 the built-in plugins and yours loaded, session workers forked as real processes. `host.root(fn)` runs code as the
 server; `client(principal)` is a link signed in as a person, as their page is. `person` makes a person (put into the
 workspaces `in` names) and `owner` names the machine's owner: the principals to sign in as. `testModelProvider` makes a

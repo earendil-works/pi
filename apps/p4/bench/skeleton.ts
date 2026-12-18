@@ -1,6 +1,6 @@
 // The skeleton's numbers (ERNDL-954), with p4 launched as its owner starts it, each phase timed at the boundary its
 // label names, in the order a Pi meets them:
-// - the server's launch to ready: `p4 server` spawned until it printed its port; the first launch cold
+// - the server's launch to ready: `pi-roam server` spawned until it printed its port; the first launch cold
 //   (the release: an empty Node compile cache), then warm;
 // - an apply with nothing changed right after each launch, before any worker, where it builds the worker plugins (the
 //   rollout's set of every kind); the first launch's apart;
@@ -38,12 +38,14 @@ import {
 } from "./support/memory.ts";
 import { benchResults } from "./support/result.ts";
 
-/** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
+/**
+ * Node's arguments that run the `pi-roam` command: the release installed in `--release`, else this checkout's source.
+ */
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
 const P4 =
 	release === undefined
 		? COMMAND
-		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
+		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "pi-roam.js")];
 console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
 
 const results = benchResults("skeleton");
@@ -53,7 +55,7 @@ const RUNS = results.runs(20, 10);
 
 const root = await mkdtemp(join(tmpdir(), "p4-bench-"));
 // The release enables Node's compile cache: a directory of the bench's own, empty for the cold launch. A source run
-// has none (as a checkout's `p4`), whatever this shell set.
+// has none (as a checkout's `pi-roam`), whatever this shell set.
 const env =
 	release === undefined
 		? { ...process.env, NODE_COMPILE_CACHE: undefined }
@@ -109,7 +111,9 @@ try {
 }
 await results.write();
 
-/** The time of an apply over `dataDir`'s socket, as `p4 apply` asks it; throws unless it rolled out to every host. */
+/**
+ * The time of an apply over `dataDir`'s socket, as `pi-roam apply` asks it; throws unless it rolled out to every host.
+ */
 async function apply(dataDir: string): Promise<number> {
 	const started = performance.now();
 	const applied = await askServer(dataDir, { kind: "command", name: "apply" }, 60_000);

@@ -3,11 +3,14 @@
 // target still opens. A session's worker (a process) backs it up: what its store commits (here through the probe
 // plugin's writer, until the transcript lands: ERNDL-1267) reaches the chosen folder through the server, the owner's
 // list shows the session synced, and a restore from the folder holds what the session committed. The catch-up uploads
-// sessions nobody opens once backup is on, and goes on after a restart in the middle.
+// sessions nobody opens once backup is on, and goes on after a restart in the middle. A Pi whose stored backup is on
+// to a folder starts under device policy locking backup off: while the lock is applied nothing uploads (the server's
+// store, the sessions the catch-up would walk), and once it is in force backup is off with the folder still empty; a
+// lock from pi.json is kept through a reload of the plugin while the owner holds the backup thing.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -18,6 +21,7 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	type Host,
+	isChordError,
 	type P4Principal,
 	type SessionId,
 	sessionOf,
@@ -39,8 +43,10 @@ import { ids, owner as machineOwner, type TestServer, testServer, within } from 
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E, restarted } from "../../../test/things/kind-e2e.ts";
+import { lockedAnewOn, lockedOn, lockRegistration } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
+import { CATCH_UP_WALKS } from "../catch-up.ts";
 import { BackupKind, type TargetChoice } from "../contract.ts";
 import { BackupsList } from "../own.ts";
 import { backupOf, oneOf } from "./backup-world.ts";
@@ -115,6 +121,38 @@ describe("whether the Pi is backed up", () => {
 	});
 });
 
+describe("a lock from pi.json on backup", () => {
+	it(
+		"is kept through a reload of the plugin while the owner holds it: in force again, the owner's on refused",
+		BUILDS,
+		async () => {
+			const e = await kindE2E(["backup"], context, [RADIUS_ACCESS], folderServer);
+			const { t } = e;
+			try {
+				const kinds = { [BackupKind.name]: { value: { enabled: false }, lock: true } };
+				await writeFile(join(t.dataDir, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+				await lockedOn(t.host, BackupKind.name, "in force");
+				const before = await lockRegistration(t.host, BackupKind.name);
+				const client = await t.client(await machineOwner(t, context), context);
+				const backup = await held(t, client);
+				const applied = await e.reload("backup");
+				assert.deepEqual(restarted(applied, BackupKind.name), { changed: ["backup"], restarted: 1 });
+				await lockedAnewOn(t.host, BackupKind.name, before, "in force again for the new registration");
+				await until(backup.state, (state) => state.kind === "live", within("the backup live again", context));
+				assert.equal(backup.enabled.value, false);
+				const turned = await backup.setEnabled(true, context).then(
+					() => "turned on",
+					(error: unknown) => (isChordError(error) ? error.code : String(error)),
+				);
+				assert.equal(turned, "forbidden", "the owner's on refused by the lock");
+				assert.deepEqual(t.errors, []);
+			} finally {
+				await e.close();
+			}
+		},
+	);
+});
+
 describe("a session's backup", () => {
 	it("reaches the folder once the session's store commits; the owner sees it synced; a restore holds it", async () => {
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-session-")));
@@ -187,7 +225,7 @@ describe("a session's backup", () => {
 describe("the catch-up", () => {
 	it("uploads sessions nobody opens once backup is on, going on after a restart in the middle", async () => {
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-catch-up-")));
-		const first = await testServer(sessionServer, context);
+		const first = await testServer({ ...sessionServer, recording: "recorded" }, context);
 		let t = first;
 		try {
 			await warmWorkers((await t.host.registry(ServerRuntime, context)).value.cacheDir);
@@ -207,6 +245,7 @@ describe("the catch-up", () => {
 				);
 			const caughtUp = async () => (await Promise.all(sessions.map(slotsOf))).filter((slots) => slots.length > 0);
 			await eventually(caughtUp, (done) => done.length > 0);
+			assert.ok(t.count(CATCH_UP_WALKS) > 0, "the catch-up walked");
 			const before = await Promise.all(sessions.map(slotsOf));
 			// Another restart, the catch-up under way: it goes on with the sessions left.
 			t = await t.restart(context);
@@ -217,6 +256,46 @@ describe("the catch-up", () => {
 			}
 		} finally {
 			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a stored backup on, started under device policy's off", () => {
+	it("uploads nothing while the lock is applied, and is off once it is in force", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-locked-")));
+		const admin = join(dir, "admin");
+		await mkdir(admin, { mode: 0o700 });
+		const first = await testServer({ ...sessionServer, admin: { folder: admin } }, context);
+		let second: TestServer | undefined;
+		try {
+			await warmWorkers((await first.host.registry(ServerRuntime, context)).value.cacheDir);
+			const sessions: SessionId[] = [];
+			for (const name of ["one", "two"]) sessions.push(await newSession(first, name));
+			await Promise.all(sessions.map((session) => write(first, session, 1)));
+			// On, to a folder that can't be reached meanwhile: stored on/A with nothing uploaded.
+			const target = join(dir, "target");
+			const choice = await folderTarget(first, target);
+			await asOwner(first, (backup, ctx) => backup.setTarget(choice, ctx));
+			await rename(target, `${target}-away`);
+			await asOwner(first, (backup, ctx) => backup.setEnabled(true, ctx));
+			await first.stop(context);
+			// The folder back, and device policy locking backup off, before the next start.
+			await rename(`${target}-away`, target);
+			const kinds = { [BackupKind.name]: { value: { enabled: false }, lock: true } };
+			await writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+			second = await testServer(
+				{ ...sessionServer, admin: { folder: admin }, dataDir: first.dataDir, recording: "recorded" },
+				context,
+			);
+			await lockedOn(second.host, BackupKind.name, "device policy's off in force");
+			assert.equal(await asOwner(second, async (backup) => backup.enabled.value), false);
+			assert.deepEqual(await readdir(target), [], "nothing uploaded: no server store, no session");
+			assert.equal(second.count(CATCH_UP_WALKS), 0, "no catch-up walk");
+			assert.deepEqual(second.errors, []);
+		} finally {
+			await second?.close(context);
+			await first.close(context);
 			await rm(dir, { recursive: true, force: true });
 		}
 	});

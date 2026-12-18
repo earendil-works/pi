@@ -96,7 +96,7 @@ describe("app pages", () => {
 			...["/?modal=pi.chrome.me/sign-ins", "/w/pi?app=pi.coding.app&modal=pi.chrome.me", "/x?modal=pi.chrome.me"],
 			...["/w/pi", "/w/pi/f?view=v", "/w/pi/f/settings", "/w/pi/f/p/leo", "/w/pi/f/g/kids/settings", "/w/pi/t"],
 			...["/w/pi/t/openai?view=logins.login", "/w/pi/coding/p3/deploy-fix/-/checklist?app=pi.coding.app"],
-			...["/w/t/x", "/w/pi/settings/x", "/w/%E0%A4%A", "/_p4/sign-in/owner/", "/x/acme.polls/export", "/sw.js"],
+			...["/w/t/x", "/w/pi/settings/x", "/w/%E0%A4%A", "/_pi-roam/sign-in/owner/", "/x/acme.polls/export", "/sw.js"],
 			...["/at", "/at/", "/at/w", "/at/w/", "/at/s1", "/at/w/s1?from=pi.coding.app", "/at/w/s1/t/n1/settings"],
 			...["/at/w/s1/-/~space/tasks?app=acme.herd.app", "/at/w/s1/x", "/atw/s1"],
 		];
@@ -120,7 +120,8 @@ describe("app pages", () => {
 	it("sign-in links, plugin routes and other paths are the network's", () => {
 		for (const path of [
 			"/_p4/sign-in/owner/",
-			"/_p4/sign-out",
+			"/_pi-roam/sign-in/owner/",
+			"/_pi-roam/sign-out",
 			"/x/acme.polls/export",
 			"/sw.js",
 			"/manifest.webmanifest",

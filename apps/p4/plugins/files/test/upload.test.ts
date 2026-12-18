@@ -1,7 +1,7 @@
 // Files' upload (`upload.ts`, `Files.upload`, `transfer.ts`), on p4's real server with This device in the mode the
-// process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: a file lands whole, once, replacing one of
-// that name, by the single-use address `upload` answers (for that target only); a body cut short lands nothing and
-// leaves no temp file; Use withdrawn mid-upload ends it (403), landing nothing and leaving no temp file; the route
+// process's `PI_ROAM_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: a file lands whole, once, replacing
+// one of that name, by the single-use address `upload` answers (for that target only); a body cut short lands nothing
+// and leaves no temp file; Use withdrawn mid-upload ends it (403), landing nothing and leaving no temp file; the route
 // refuses without Use; Pi's data folder taken like any other, also through a link; a name holding `/` or naming `..`
 // refused; a landing read again by the folder's listings and by the views of the file it replaced (page audit round
 // 2, M1/M2: the open file kept its old size and the listing its old rows until the page asked again).

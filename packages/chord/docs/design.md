@@ -4107,7 +4107,10 @@ Order: the server, then every running worker by the same rules, then the clients
   by a running facet (by relative path or through the app's API) still counts: an edit of it or a change to its
   directory's listing dirties its readers.
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
-  inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
+  inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation; where the
+  app gives its host packages' names (`hostExports`, read where its hosts load them), an ES import of a host package
+  that is an ES module goes through a stub re-exporting them, so an import of a name it lacks fails the build, naming
+  the file and the name: decision "A plugin's import of a name its host package lacks fails the build"); each facet
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
   `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the GC
   once nothing holds a closure of theirs (a page's: "UI on client hosts", §21); V8's compilation cache turned off when

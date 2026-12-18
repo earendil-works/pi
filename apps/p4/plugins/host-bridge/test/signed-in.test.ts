@@ -63,7 +63,7 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 				try {
 					await browser.colorScheme("light");
 					// Nothing remembered: the first page greets with the default, then tells the person's theme.
-					await browser.open(`${pi.origin}/_p4/signed-in`);
+					await browser.open(`${pi.origin}/_pi-roam/signed-in`);
 					await browser.evaluate(`localStorage.removeItem(${JSON.stringify(REMEMBERED_THEME)})`);
 					await app.open(areas(viewport.width), viewport, options);
 					await app.ready();

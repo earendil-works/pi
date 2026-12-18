@@ -2,8 +2,9 @@
 // level by level from the levels the reader sees (the level shown held with its `info` and `children`, its rows the
 // ready `held.data.children`, whole), on the rows' grid as the folder picker's (Up, "Move to <level>" first, a
 // workspace holding others gone into, any other chosen; ✓ on the chosen one), opened on the level where it is now; a
-// destination enabled by the move's rule (`mayGo`: Move there, not where it is now, holding workspaces: the row's
-// `leaf`, from the server's catalog), never the moved workspace nor below it (the levels never enter it), Move there
+// destination enabled by the move's rule (`mayGo`: Move there, not where it is now, holding workspaces), a leaf (the
+// row's `leaf`, from the server's catalog: a session) not listed at all, since a workspace never goes into one, never
+// the moved workspace nor below it (the levels never enter it), Move there
 // read once a destination is chosen (nothing held per row). A workspace: then what the move would take (`MovePreview`,
 // held per destination and live, refused exactly as the move would be: `useMoveRead`) as muted lines, the kinds'
 // options (`MoveOptions`) as check rows, and Move: `moveWorkspace` on the parent, then each chosen option's step in
@@ -203,8 +204,8 @@ const NO_READ = [] as const;
 
 /**
  * One level of the destination picker, as rows (the folder picker's look): Up while the level has a parent, the level
- * itself as the first destination ("Move to Pi", ✓ while chosen), then its workspaces by name: one holding workspaces
- * is gone into (›), any other chosen (✓).
+ * itself as the first destination ("Move to Pi", ✓ while chosen), then its workspaces by name (a workspace's move:
+ * no leaf): one holding workspaces is gone into (›), any other chosen (✓).
  */
 function Level({
 	at,
@@ -221,7 +222,7 @@ function Level({
 	readonly frozen: boolean;
 	/** Whether a destination may take what is moved (`useMove`'s). */
 	readonly check: Move["check"];
-	/** The workspace moved, if one is: a level never enters it. */
+	/** The workspace moved, if one is: a level never enters it, nor lists its leaves. */
 	readonly moving?: WorkspaceId;
 	readonly to: WorkspaceId | undefined;
 	/** The chosen destination found without Move there (a thing's move reads it at the choice): drawn disabled. */
@@ -237,8 +238,13 @@ function Level({
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
 	const children = ready?.data.children;
-	// Sorted once per answer of the level.
-	const rows = useMemo(() => (children === undefined ? undefined : [...children.rows].sort(compareNames)), [children]);
+	// Sorted once per answer of the level. A workspace's move lists no leaf: it can never go into one, so a session
+	// drawn there disabled would only be noise; a thing's move may go into a session, so it lists them all.
+	const rows = useMemo(() => {
+		if (children === undefined) return undefined;
+		const listed = moving === undefined ? [...children.rows] : children.rows.filter((row) => !row.leaf);
+		return listed.sort(compareNames);
+	}, [children, moving]);
 	// A level that can't be read says why, never a blank picker.
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	if (held.kind === "unavailable") return <ErrorLine text={held.why ?? t("inviteTargetGone")} />;

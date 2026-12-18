@@ -6,9 +6,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const S = "plugins/subagents";
 const WORKER = [`${S}/test/worker.test.ts`];
-const PAGE = [`${S}/test/page.test.ts`];
 const PAGE_STAND_INS = [`${S}/test/page.stand-ins.test.tsx`];
-const STATES = [`${S}/test/states.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -78,9 +76,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "subagents: a subagent spawns no subagents",
-		file: `${S}/tool.ts`,
-		find: "if (!(await topLevel(api, context))) throw forbidden(`subagents: ",
-		replace: "if (false) throw forbidden(`subagents: ",
+		file: "plugins/harness/installed-tool.ts",
+		find: "if (!(await topLevel(api, context))) {",
+		replace: "if (false) {",
 		tests: WORKER,
 		fails: "no grandchild registered",
 	},
@@ -165,35 +163,18 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "its instructions, as written",
 	},
 	{
-		rule: "subagents: a row of the list opens the subagent's transcript in place",
+		rule: "subagents: a row of the list opens the subagent's tab",
 		file: `${S}/subagents-bar.tsx`,
-		find: "open?.(conversation);",
+		find: "open(conversation);",
 		replace: "",
-		// The list opens from "+N", which shows only when the pills overflow their line: a browser's.
-		tests: PAGE,
-		fails: "data-subagent-title",
-	},
-	{
-		rule: "subagents: a subagent its worker never reported is starting",
-		file: `${S}/agent-list.tsx`,
-		find: 'return groupOf(row) === "running" ? t("starting") : t("answered");',
-		replace: 'return t("answered");',
-		tests: STATES,
-		fails: "starting, before its worker reported it",
-	},
-	{
-		rule: "subagents: Files in a subagent's view opens at its folder, archived too",
-		file: "plugins/files/start.tsx",
-		find: "=== conversation) ? undefined : where.chosen;",
-		replace: "=== conversation) ? undefined : undefined;",
-		tests: STATES,
-		fails: "data-files-path",
+		tests: PAGE_STAND_INS,
+		fails: "at its tab's address",
 	},
 	{
 		rule: "subagents: a subagent's composer names it",
 		file: "plugins/transcript/session-composer.tsx",
-		find: 'placeholder={name === undefined ? undefined : t("placeholderTo", name)}',
-		replace: "placeholder={undefined}",
+		find: 'const placeholder = name === undefined ? undefined : t("placeholderTo", name);',
+		replace: "const placeholder = undefined;",
 		tests: PAGE_STAND_INS,
 		fails: "its composer names it",
 	},
@@ -248,15 +229,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a schema is for spawn",
 		file: `${S}/tool.ts`,
-		find: 'if (args.schema !== undefined) throw invalid("args", "subagents: schema is for spawn");',
-		replace: "",
+		find: "const SendArgs = obj({",
+		replace: "const SendArgs = obj({\n\tschema: opt(map(unknown())),",
 		tests: WORKER,
-		fails: "schema is for spawn",
+		fails: "a send takes no schema: schema is for spawn",
 	},
 	{
 		rule: "subagents: a person's Stop is counted before its abort",
 		file: "plugins/sessions/stop.ts",
-		find: "(await tx.doc(StopsDoc, id)).count++;",
+		find: "stops.count++;",
 		replace: "",
 		tests: WORKER,
 		fails: "once for the run",
@@ -288,10 +269,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: once is for spawn",
 		file: `${S}/tool.ts`,
-		find: 'if (args.once === true && args.action !== "spawn")',
-		replace: "if (false)",
+		find: "const SendArgs = obj({",
+		replace: "const SendArgs = obj({\n\tonce: opt(bool()),",
 		tests: WORKER,
-		fails: "once is for spawn",
+		fails: "a send takes no once: once is for spawn",
 	},
 	{
 		rule: "subagents: answer says working while a run is under way",
@@ -305,9 +286,9 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "subagents: a subagent lists an allowlist never set as null",
 		file: `${S}/tool.ts`,
 		find: ": own.tools === undefined || own.tools === null\n\t\t\t\t\t\t\t? null",
-		replace: ": own.tools === undefined || own.tools === null\n\t\t\t\t\t\t\t? [SUBAGENT_TOOL]",
+		replace: ": own.tools === undefined || own.tools === null\n\t\t\t\t\t\t\t? [...KEPT]",
 		tests: WORKER,
-		fails: "null",
+		fails: "an allowlist never set lists as null",
 	},
 	{
 		rule: "subagents: A stores only the selectors that name something offered",
@@ -342,12 +323,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the version 1 caller's admission and the upgraded carrier's: one",
 	},
 	{
-		rule: "subagents: a call's card opens the conversation it resolved",
+		rule: "subagents: a spawn's card opens the conversation it resolved",
 		file: `${S}/card.tsx`,
 		find: "const conversation = resolved(call);",
 		replace: "const conversation: ConversationKey | undefined = undefined;",
 		tests: PAGE_STAND_INS,
-		fails: "~c/",
+		fails: "the call's tab",
 	},
 	{
 		rule: "subagents: each sender of a run's messages hears its answer",

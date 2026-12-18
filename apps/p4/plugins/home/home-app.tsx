@@ -1,129 +1,89 @@
-// The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. At the top, the
-// reader welcomed by their initial and name. Then "Set up this Pi", the owner's setup cards while they apply, each in a
-// box: Models (`FirstLogin`), Radius (`RadiusSetup`; without the Radius plugin, the
-// About Radius card at the end instead), restoring a new Pi from a backup (`RestoreBackup`) and a new Pi's machines
-// (`MachinesCard`). A box whose card draws nothing hides, the group once none draws. And "Apps": the chrome's
-// `AppTiles`, every listed app as a list, so new apps show up by themselves; for an owner below the setup
-// while no model works in Pi (nothing in them would answer), above it otherwise. It reads no path or focus: at home
-// both are empty, and named on a workspace it draws the same launcher.
+// The home app (target §21, "Home"): a global app, the install's default, drawing home. A new Pi's owner gets the first
+// run (`FirstRun`: the hero, the apps with the model provider choice open beside Global's things, then into an app),
+// kept until they leave home, also once a provider reaches new sessions; everyone else, and the owner coming back,
+// gets the returning Home: the same page in its returning mode (the welcome in the hero's room, the apps, Models,
+// drawn at once, nothing it shares with the connected state moved). On a new Pi's first start
+// the Pi Roam intro plays on the first run once per person and device, landing on its hero. It reads no path or focus:
+// at home both are empty, and named on a workspace it draws the same.
 
-import { Container, Heading, Stack } from "@earendil-works/elanor-react";
 import { bool, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionModels } from "@earendil-works/p4/v1/providers";
-import {
-	type AppProps,
-	useComponent,
-	useHeld,
-	useMe,
-	useMessages,
-	usePageSlot,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
-import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
-import { AppTiles, PersonInitial } from "@earendil-works/p4/v1/web/chrome";
-import { RadiusSetup } from "@earendil-works/p4/v1/web/radius";
-import { FirstLogin } from "@earendil-works/p4/v1/web/sessions";
-import { useState } from "react";
-import { AboutRadius } from "./about-radius.tsx";
+import { type AppProps, useComponent, useHeld, useMe, usePageSlot, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ModelPicker } from "@earendil-works/p4/v1/web/providers";
+import { useRef, useState } from "react";
+import { type Entrance, FirstRun } from "./first-run.tsx";
+import { type GlobalThing, useFloorThings, useGlobalThings } from "./global-things.ts";
 import styles from "./home.module.css";
 import { RoamIntro } from "./intro.tsx";
-import { MachinesCard } from "./machines-card.tsx";
-import { messages } from "./messages.ts";
 import { homeWeb } from "./web-plugin.ts";
 
 /**
- * Home: the welcome, the setup cards while they apply, then the apps; the intro over them once it is decided that it
- * plays (a new Pi's first start). The launcher never waits for that decision: what decides it may never answer
- * (providers off or failed, its hold then loading for good), and no signal tells failed from slow. It stays mounted
- * under the intro, hidden, so its elements (a tile someone reached for) are the same ones once the intro ends.
+ * Home, the intro over it once it is decided that it plays. Home is drawn under the intro, inert: the intro lands on
+ * the first run's hero where the first run has it, and the first run's entrance plays once it handed over.
  */
 export function HomeAppView(_props: AppProps) {
 	const intro = useIntro();
+	const view = useRef<HTMLDivElement>(null);
+	const playing = intro.kind === "play";
 	return (
-		<>
-			<div hidden={intro.kind === "play"}>
-				<Launcher entering={intro.kind === "played"} />
+		<div className={styles.app}>
+			<div className={styles.view} data-home-view={intro.kind} inert={playing} ref={view}>
+				<HomeView entrance={ENTRANCES[intro.kind]} />
 			</div>
-			{intro.kind === "play" ? <RoamIntro onDone={intro.done} /> : null}
-		</>
+			{playing ? <RoamIntro onDone={intro.done} view={view} /> : null}
+		</div>
 	);
 }
 
-/**
- * The welcome, then the setup cards while they apply, as one group, and the apps, first unless it is known that no model
- * works yet; `entering`: right after the intro, its sections rise in.
- */
-function Launcher({ entering }: { readonly entering: boolean }) {
-	const { t } = useMessages(messages);
-	const me = useMe();
-	const Initial = useComponent(PersonInitial);
-	const Tiles = useComponent(AppTiles);
-	const Restore = useComponent(RestoreBackup);
-	const Radius = useComponent(RadiusSetup);
-	const held = useWorkspace(PI_WORKSPACE, INFO);
-	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	// Setup first only once it is known that no model works for an owner (no one else has setup to do). While that is
-	// unknown the apps come first, as for a Pi in use: what decides it may never answer (providers off or failed, its hold
-	// then loading for good), and the apps never wait on it; on a new Pi they move below the setup once it answers.
-	const owner = me?.kind === "person" && me.owner && info?.present === true;
-	const firstUse = useFirstUse(owner ? info.workspace : undefined);
-	const appsFirst = !owner || firstUse !== true;
-	const apps = (
-		<section className={styles.group} key="apps">
-			<Heading className={styles.label} level={2} size={6}>
-				{t("apps")}
-			</Heading>
-			{Tiles === undefined ? null : <Tiles />}
-		</section>
-	);
-	// A box whose card draws nothing hides, the group with its last box.
-	const setup = (
-		<section className={styles.setup} data-home-setup="" key="setup">
-			<Heading className={styles.label} level={2} size={6}>
-				{t("setUp")}
-			</Heading>
-			{/* The first-login ask, kept once a model works (the providers listed, each with Disconnect, and the ways in
-				    to add more), for a reader present in Pi (a guest of a workspace below has none: Pi isn't theirs). */}
-			<div className={styles.box}>
-				{info?.present === true ? <FirstLogin keep workspace={info.workspace} /> : null}
-			</div>
-			<div className={styles.box}>{Radius === undefined ? null : <Radius />}</div>
-			<div className={styles.box}>{Restore === undefined ? null : <Restore />}</div>
-			<div className={styles.box}>
-				<MachinesCard />
-			</div>
-		</section>
-	);
-	return (
-		<Container className={styles.home} data-home-app="">
-			<Stack
-				align="stretch"
-				className={entering ? `${styles.column} ${styles.entering}` : styles.column}
-				direction="column"
-				gap="xLarge"
-			>
-				{me?.kind === "person" ? (
-					<Stack align="center" data-home-welcome="" gap="small">
-						{Initial === undefined ? null : <Initial name={me.name} size="large" />}
-						<Heading level={1} size={3}>
-							{t("welcome", me.name)}
-						</Heading>
-					</Stack>
-				) : null}
-				{/* One keyed list: the apps and the setup swap places by moving, never drawn anew. */}
-				{appsFirst ? [apps, setup] : [setup, apps]}
-				{Radius === undefined ? <AboutRadius /> : null}
-			</Stack>
-		</Container>
-	);
-}
+/** The first run's entrance for each state of the intro. */
+const ENTRANCES: Readonly<Record<Intro["kind"], Entrance>> = {
+	deciding: "deciding",
+	play: "playing",
+	played: "now",
+	skip: "none",
+};
 
 /** What home reads of Pi: whether the reader is present there. */
 const INFO = ["info"] as const;
 
 /**
- * Whether the intro plays: `deciding` while what decides it loads (the launcher shows meanwhile), `play` with its end,
- * `played` once it ended here, `skip` when it is not to.
+ * The first run for a new Pi's owner, else the returning Home; nothing while that is not known yet. Once decided it
+ * stays for as long as Home shows (a provider added during the first run leaves the person in it).
+ */
+function HomeView({ entrance }: { readonly entrance: Entrance }) {
+	const me = useMe();
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const pi = info?.present === true ? info.workspace : undefined;
+	const owner = me?.kind === "person" && me.owner;
+	// Without the providers plugin no model provider can be added: no first run (its hold would never answer).
+	const providers = useComponent(ModelPicker) !== undefined;
+	const firstUse = useFirstUse(owner && providers ? pi : undefined);
+	const [first, setFirst] = useState<boolean>();
+	const decided = owner && providers ? firstUse : me === undefined ? undefined : false;
+	if (first === undefined && decided !== undefined) setFirst(decided);
+	const global = useGlobalThings(pi ?? PI_WORKSPACE);
+	const floor = useFloorThings(pi ?? PI_WORKSPACE, global.kind === "ready" ? global.things : NO_THINGS);
+	if (pi === undefined || global.kind !== "ready" || first === undefined) return null;
+	// The returning Home is the first run's page as its connected state leaves it, so nothing shared moves between them.
+	return (
+		<FirstRun
+			entrance={entrance}
+			key={first ? "first" : "returning"}
+			mode={first ? "first" : "returning"}
+			pi={pi}
+			providers={global.providers}
+			radius={global.radius}
+			things={floor}
+		/>
+	);
+}
+
+const NO_THINGS: readonly GlobalThing[] = [];
+
+/**
+ * Whether the intro plays: `deciding` while what decides it loads, `play` with its end, `played` once it ended here,
+ * `skip` when it is not to.
  */
 type Intro =
 	| { readonly kind: "deciding" }
@@ -131,29 +91,38 @@ type Intro =
 	| { readonly kind: "played" }
 	| { readonly kind: "skip" };
 
+const SKIP: Intro = { kind: "skip" };
+
 /** Whether the person saw the intro to its end on this device. */
 const IntroSeen = homeWeb.pageSlot("intro-seen", { initial: false, stored: { version: 1, schema: bool() } });
 
 /**
  * Whether the intro plays here: once per person and device (`IntroSeen`, so a reload or coming back to home skips it),
- * for a reader present in Pi while no model provider reaches a new session there (what the first-login ask reads: the
- * first-use flow will show).
+ * for Pi's owner present in Pi while no model provider reaches a new session there: the first run will show, and the
+ * intro lands on its hero.
  */
 function useIntro(): Intro {
 	const [seen, setSeen] = usePageSlot(IntroSeen);
 	const [played, setPlayed] = useState(false);
+	// Decided once: a provider removed while Home shows doesn't start the intro over it.
+	const [skipped, setSkipped] = useState(false);
 	// The stored record comes in only once the page knows its person: until then `seen` is `initial` (page.md, page
 	// slots).
-	const known = useMe() !== undefined;
+	const me = useMe();
+	const owner = me?.kind === "person" && me.owner;
 	const held = useWorkspace(PI_WORKSPACE, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const pending = useFirstUse(!known || seen || played || info?.present !== true ? undefined : info.workspace);
+	const pending = useFirstUse(
+		!owner || seen || played || skipped || info?.present !== true ? undefined : info.workspace,
+	);
 	if (played) return { kind: "played" };
-	if (held.kind === "ready" && info !== undefined && !info.present) return { kind: "skip" };
-	if (!known) return { kind: "deciding" };
-	if (seen) return { kind: "skip" };
+	if (skipped) return SKIP;
+	if (me === undefined) return { kind: "deciding" };
+	if (!owner || (held.kind === "ready" && info !== undefined && !info.present) || seen || pending === false) {
+		setSkipped(true);
+		return SKIP;
+	}
 	if (pending === undefined) return { kind: "deciding" };
-	if (!pending) return { kind: "skip" };
 	return {
 		kind: "play",
 		done: () => {
@@ -163,9 +132,13 @@ function useIntro(): Intro {
 	};
 }
 
-/** Whether no model provider reaches a new session at `workspace` (`undefined`: none given, or not known yet). */
+/**
+ * Whether no model provider reaches a new session at `workspace` (`undefined`: none given, or not known yet). Where
+ * the providers' list can't be read (the plugin off, the list failed) it is not a first use: Home comes back as usual.
+ */
 function useFirstUse(workspace: WorkspaceId | undefined): boolean | undefined {
 	const list = useHeld(SessionModels, workspace === undefined ? undefined : { workspace, agents: "new" }, MODELS);
+	if (list.kind === "unavailable" || list.kind === "failed") return false;
 	const models = list.kind === "ready" ? list.held.data : undefined;
 	if (models === undefined) return undefined;
 	// Read on every path, as the hold reads it (a member read and never used is warned of); it decides while no provider
@@ -175,5 +148,5 @@ function useFirstUse(workspace: WorkspaceId | undefined): boolean | undefined {
 	return complete ? true : undefined;
 }
 
-/** What the intro reads of the models a new session's agents are offered: whether the list is whole, its providers. */
+/** What Home reads of the models a new session's agents are offered: whether the list is whole, its providers. */
 const MODELS = ["complete", "providers"] as const;

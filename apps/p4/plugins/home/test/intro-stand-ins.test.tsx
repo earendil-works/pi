@@ -1,6 +1,6 @@
 // Whether home plays the Pi Roam intro (`home-app.tsx`'s `useIntro`), on page stand-ins: with a model provider reaching
-// a new session at Pi, home skips the intro and draws the launcher, and reads nothing it never uses (no read warning
-// once it unmounts; the page fails the case on one).
+// a new session at Pi, home skips the intro, and reads nothing it never uses (no read warning once it unmounts; the
+// page fails the case on one).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -11,6 +11,7 @@ import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@ear
 import type { AppProps } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { HomeAppView } from "../home-app.tsx";
+import { animationsDoneAtOnce } from "./animations.ts";
 
 const pi = ids.workspace("pi");
 
@@ -49,13 +50,22 @@ describe("home's intro", () => {
 	afterEach(() => page?.close(context));
 
 	// Live warning: with a provider in, home read `complete` and never used it.
-	it("skips the intro once a provider reaches a new session, reading nothing it never uses", async () => {
+	it("skips the intro once a provider reaches a new session, reading nothing it never uses", async (t) => {
 		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi" }, serve: [MODELS] },
+			{
+				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi" },
+				as: { person: ids.person("anna"), name: "Anna", owner: true },
+				serve: [MODELS],
+			},
 			context,
 		);
+		animationsDoneAtOnce();
+		// No canvas for the hero's tagline: jsdom also logs an error when asked for a context.
+		t.mock.method(HTMLCanvasElement.prototype, "getContext", () => null);
 		page.render(<HomeAppView {...AT_HOME} />);
-		await waitFor(() => assert.ok(document.querySelector("[data-home-app]") !== null, "the launcher"));
+		await waitFor(() => assert.ok(document.querySelector(`[data-home-view="skip"]`) !== null, "decided: no intro"), {
+			timeout: 10_000,
+		});
 		assert.ok(document.querySelector("[data-home-intro]") === null, "no intro");
 		const closing = page;
 		page = undefined;

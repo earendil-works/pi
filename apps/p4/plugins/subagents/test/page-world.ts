@@ -120,20 +120,3 @@ export const HOSTS: readonly Host[] = [
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?app=pi.coding.app`),
 	},
 ];
-
-/**
- * A page expression: subagent `conversation` shown in `host`, under its breadcrumb where the host has a header, else at
- * its address (the coding app's frame).
- */
-export function onSubagent(host: Host, conversation: ConversationKey): string {
-	return host.header === undefined
-		? `location.pathname.endsWith("/-/~c/${conversation}")`
-		: shown(`${host.header} [data-subagent-title="${conversation}"]`);
-}
-
-/** A page expression: the main conversation shown in `host`, no breadcrumb where it has a header, else its address. */
-export function onMain(host: Host): string {
-	return host.header === undefined
-		? `!location.pathname.includes("~c")`
-		: `document.querySelector("${host.header} [data-subagent-title]") === null`;
-}

@@ -1,14 +1,14 @@
-// A file mention's chip (Max's Composer spec, "File chip"): its place, quieter, then the file's name, a folder's with
-// its slash ("devbox › build.mjs"); its tooltip where it is, the machine and the full path,
-// `@devbox:/home/me/scripts/build.mjs`, not the label's shortened one. The place is the machine as the person's machines
-// list names it, or "Upload" for a file right in a place's uploads folder; a machine the list doesn't name (not the
-// person's to use, the list not ready) leaves the place out, of the chip and of its tooltip. A screen reader reads the
-// place and the name as they show, then the path as the label says it; a copy gives the said text, `@<label>`, as every
-// mention chip's, never the place, the name and the path.
+// A file mention's chip (Max's Composer spec, "File chip"): a file's or a folder's icon and the path as its label says
+// it, a folder's with its slash (`scripts/build.mjs`); its tooltip where it is, the machine and the full path, `@devbox:/home/me/scripts/build.mjs`,
+// not the label's shortened one. The machine shows only there: a chip says what it names, not where (the machine as
+// the person's machines list names it; one the list doesn't name, not the person's to use or the list not ready, is
+// left out of the tooltip too). A file right in a place's uploads folder reads "Upload", quieter, then the name the
+// person gave it ("Upload › crash.log"), its path read aloud after them. A copy gives the said text, `@<label>`, as
+// every mention chip's.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { lastName, pathParts } from "@earendil-works/p4/v1";
-import { ComputerIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, FolderIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { ChipProps } from "@earendil-works/p4/v1/web/mentions";
 import styles from "./file-chip.module.css";
@@ -22,7 +22,6 @@ export function FileChip({ subject, label, where, place, outcome, WithTooltip }:
 	const uploaded = landedIn(subject.path, label);
 	const machine =
 		machines.kind === "ready" ? machines.rows.find((row) => row.machine === subject.machine)?.name : undefined;
-	const shown = uploaded ? t("uploadPlace") : machine;
 	const warning =
 		outcome === "unavailable"
 			? t(place === "composer" ? "unavailable" : "notRead")
@@ -43,21 +42,27 @@ export function FileChip({ subject, label, where, place, outcome, WithTooltip }:
 			}
 			tooltip={warning ?? (machine === undefined ? `@${subject.path}` : `@${machine}:${subject.path}`)}
 		>
-			<Chip.Icon>{uploaded ? <UploadFileIcon /> : <ComputerIcon />}</Chip.Icon>
-			{shown === undefined ? null : (
+			<Chip.Icon>
+				{uploaded ? <UploadFileIcon /> : label.endsWith("/") ? <FolderIcon /> : <DescriptionIcon />}
+			</Chip.Icon>
+			{uploaded ? (
 				<>
 					<Chip.Label className={styles.shown} data-file-chip="place">
-						{shown}
+						{t("uploadPlace")}
 					</Chip.Label>
 					<Chip.Separator />
+					<Chip.Label className={styles.shown} data-file-chip="name">
+						{nameOf(label)}
+					</Chip.Label>
+					<span className={`${styles.unseen} ${styles.shown}`} data-file-chip="path">
+						{t("chipPath", label)}
+					</span>
 				</>
+			) : (
+				<Chip.Label className={styles.shown} data-file-chip="name">
+					{label}
+				</Chip.Label>
 			)}
-			<Chip.Label className={styles.shown} data-file-chip="name">
-				{nameOf(label)}
-			</Chip.Label>
-			<span className={`${styles.unseen} ${styles.shown}`} data-file-chip="path">
-				{t("chipPath", label)}
-			</span>
 			<span aria-hidden="true" className={styles.unseen} data-file-chip="said">{`@${label}`}</span>
 		</WithTooltip>
 	);

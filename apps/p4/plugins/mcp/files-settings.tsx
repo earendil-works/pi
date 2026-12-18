@@ -71,10 +71,9 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
-function MakeForm({ onState, start }: Props & { readonly start: McpFilesSwitches }) {
+function MakeForm({ onState, start, prefill }: Props & { readonly start: McpFilesSwitches }) {
 	const { t } = useMessages(messages);
-	// The person's turns, starting from `start`.
-	const [shown, setShown] = useState(start);
+	const [shown, setShown] = useState(() => ({ ...start, ...prefill }));
 	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
 	return (
 		<div data-mcp-files-make="">

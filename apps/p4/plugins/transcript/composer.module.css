@@ -42,19 +42,21 @@
 }
 
 /*
- * Keyboard up: a device worked by touch alone with the field focused, its on-screen keyboard up (the same condition as
- * the keyboard-up rule of `dock.module.css`: CSS names no media query, so each file writes it out). The footer goes,
+ * Keyboard up: a device worked by touch alone with the field focused and its on-screen keyboard up, the viewport
+ * shorter by it (`data-keyboard-up`, `keyboard.ts`: Android's Back puts the keyboard down and leaves the focus in the
+ * field). The same condition as the keyboard-up rule of `dock.module.css`: CSS names no media query, so each file
+ * writes it out. The footer goes,
  * so the field stands on the keyboard, 6px above it (the panel's padding; the transcript's dock leaves out its room
  * below the composer then). An Elanor gap: Elanor's Composer keeps its footer with the keyboard up, Max's spec hides
  * it ("Phone, keyboard up"). The composer's parts' buttons in it stay (`.entry`, pressed while writing); the rest of it
  * goes, and a footer with nothing left goes whole, the gap above it with it. A press of a control inside the composer
  * (a part's button, a notice's ×, Retry or action) keeps the focus in the text, so nothing moves under a tap; the
- * footer comes back at once when the person leaves the field. A tablet with a trackpad or a mouse has a fine pointer:
+ * footer comes back at once when the person leaves the field or the keyboard goes down. A tablet with a trackpad or a mouse has a fine pointer:
  * nothing changes; one with a keyboard alone still reads as touch, and its footer hides too.
  */
 @media (pointer: coarse) and (not (any-pointer: fine)) {
-	.panel:has([data-composer-field]:focus-within) [data-composer-footer]:not(:has(> .entry)),
-	.panel:has([data-composer-field]:focus-within) [data-composer-footer] > :not(.entry) {
+	.panel[data-keyboard-up]:has([data-composer-field]:focus-within) [data-composer-footer]:not(:has(> .entry)),
+	.panel[data-keyboard-up]:has([data-composer-field]:focus-within) [data-composer-footer] > :not(.entry) {
 		display: none;
 	}
 }
@@ -250,14 +252,62 @@
 	color: var(--semantic-color-icon-on-secondary-fill-information);
 }
 
+/* The row of chips under the composer's frame (the `below` slot): centred, wrapping, 1rem under the frame (the B18
+ * design's start screen): its margin and the composer's own gap between its rows. */
+.below {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+/* No room where its parts draw nothing here (the onboarding's in a session's own composer): each part keeps its entry,
+ * empty. */
+.below:not(:has(> * > *)) {
+	display: none;
+}
+
 /* One button of a slot: no box of its own, only where a press is kept from taking the focus. */
 .entry {
 	display: contents;
 }
 
-/* Attach, the first of the controls (Max's spec): Send and the parts' buttons keep to the end. */
+/* Attach, the first of the controls (Max's spec): Send and the parts' buttons keep to the end. Chat mode's switch,
+ * where the composer has one, stands right after it and keeps the rest to the end in its place. */
 .attach {
 	margin-inline-end: auto;
+}
+
+.attach:has(+ .chatToggle) {
+	margin-inline-end: 0;
+}
+
+.chatToggle {
+	--chat-toggle-edge: transparent;
+
+	margin-inline-end: auto;
+}
+
+/* On: the neutral fill of a switch left on (the coding rail's toggles), never the accent. The fill is a background,
+ * which forced colours drop: an edge says it then, and for a person who asks for more contrast. Elanor's icon button
+ * has no border and sizes its border box, so the edge moves nothing. */
+.chatToggle[aria-pressed="true"] {
+	border: var(--semantic-dimension-border-width-default) solid var(--chat-toggle-edge);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-icon-primary);
+}
+
+@media (prefers-contrast: more) {
+	.chatToggle[aria-pressed="true"] {
+		--chat-toggle-edge: var(--semantic-color-border-primary);
+	}
+}
+
+@media (forced-colors: active) {
+	.chatToggle[aria-pressed="true"] {
+		--chat-toggle-edge: Highlight;
+	}
 }
 
 /* Send's menu trigger: no box of its own, so Send stays a control of the row. */

@@ -1,5 +1,6 @@
 // Radius's API as the owner (`RadiusApi`), for the plugin's server code, with the owner's access read at each call: the
-// owner's machines, and the owner's Pis with the grants that open them (for the desktop apps' commands, `commands.ts`).
+// owner's machines, and the owner's Pis and the Pis others share with the owner, with the grants that open them (for
+// the desktop apps' commands, `commands.ts`).
 // Every answer is wire input, checked; a failed status's body goes only to the server's log, the bearer redacted.
 
 import {
@@ -65,7 +66,7 @@ const ServerAnswer = open(
 		serverId: str(),
 		kind: str(),
 		name: opt(str()),
-		organization: open(obj({ id: str() })),
+		organization: open(obj({ id: str(), name: str() })),
 		status: oneOf("online", "offline", "unknown"),
 		lastSeenAt: str(),
 		shared: opt(bool()),
@@ -127,22 +128,28 @@ export async function removeMachine(
 }
 
 /**
- * One of the owner's Pis as Radius lists it: its server id, the name it reported, its status, and whether its page
- * speaks the host bridge (a p3 or p4 Pi), known only while it is online (`false` otherwise).
+ * A Pi as Radius lists it: its server id, the name it reported, its status, and whether its page speaks the host
+ * bridge (a p3 or p4 Pi), known only while it is online (`false` otherwise). One another person shares with the owner
+ * says so (`shared`) and names its organization, in which it opens (any organization: the owner need not be a member);
+ * the owner's own are of the sign-in's organization and say neither, as before.
  */
 export type ListedPi = {
 	readonly server: string;
 	readonly name?: string;
 	readonly status: "online" | "offline" | "unknown";
 	readonly hostBridge: boolean;
+	/** Set, with `organization`, for a Pi shared with the owner (the wire's shape, as Radius's). */
+	readonly shared?: true;
+	readonly organization?: { readonly id: string; readonly name: string };
 };
 
 /** The owner's Pis, or that Radius doesn't offer Pi to the owner (its feature `pi_shell` is off for them). */
 export type PiListing = { readonly kind: "pis"; readonly pis: ListedPi[] } | { readonly kind: "notEnabled" };
 
 /**
- * The owner's own Pis in the sign-in's organization, as Radius lists them (`GET /v1/pi/servers?kind=pi`): another
- * person's Pis shared with the owner are left out, since a Pi opens its page through Radius to its owner only.
+ * The owner's own Pis in the sign-in's organization and the Pis other people share with the owner in any organization,
+ * as Radius lists them (`GET /v1/pi/servers?kind=pi`, in its order). A person without Pi of their own (Radius's
+ * `pi_shell` off) gets the shared ones alone, and `notEnabled` while none is shared with them.
  */
 export async function listPis(access: RadiusAccessValue, context: Context): Promise<PiListing> {
 	const answer = await piApiJson(access, "GET", "/v1/pi/servers?kind=pi", context);
@@ -151,8 +158,7 @@ export async function listPis(access: RadiusAccessValue, context: Context): Prom
 	const pis = checked(ListAnswer, answer.value).servers.filter(
 		(server) =>
 			server.kind === "pi" &&
-			server.shared !== true &&
-			server.organization.id === access.organization &&
+			(server.shared === true || server.organization.id === access.organization) &&
 			checkValue(RadiusServerId, server.serverId) === undefined,
 	);
 	return {
@@ -162,13 +168,16 @@ export async function listPis(access: RadiusAccessValue, context: Context): Prom
 			...(server.name === undefined ? {} : { name: server.name }),
 			status: server.status,
 			hostBridge: server.bridge === "pi-host",
+			...(server.shared === true
+				? { shared: true, organization: { id: server.organization.id, name: server.organization.name } }
+				: {}),
 		})),
 	};
 }
 
 /**
- * A grant that opens one of the owner's Pis: a URL that opens its page on its Radius origin, valid about a minute; or
- * none, as Radius answered (the feature off, or no Pi of the owner's with that id).
+ * A grant that opens one of the owner's Pis or one shared with the owner: a URL that opens its page on its Radius
+ * origin, valid about a minute; or none, as Radius answered (the feature off, or no such Pi the owner may open there).
  */
 export type PiGrant =
 	| { readonly kind: "grant"; readonly url: string }
@@ -179,16 +188,17 @@ export type PiGrant =
 const GrantAnswer = open(obj({ url: str() }));
 
 /**
- * A grant that opens `path` (an address of the Pi's page, `/` and no second `/` after it) of the owner's Pi `server`
- * in the sign-in's organization.
+ * A grant that opens `path` (an address of the Pi's page, `/` and no second `/` after it) of Pi `server` in
+ * `organization`: the owner's own in the sign-in's organization, or one shared with the owner in its own.
  */
 export async function openPi(
 	access: RadiusAccessValue,
+	organization: string,
 	server: string,
 	path: string,
 	context: Context,
 ): Promise<PiGrant> {
-	const at = `/v1/pi/servers/${encodeURIComponent(access.organization)}/${encodeURIComponent(server)}/open`;
+	const at = `/v1/pi/servers/${encodeURIComponent(organization)}/${encodeURIComponent(server)}/open`;
 	const answer = await piApiJson(access, "POST", `${at}?path=${encodeURIComponent(path)}`, context);
 	if (answer.kind !== "answer") return answer;
 	const { url } = checked(GrantAnswer, answer.value);

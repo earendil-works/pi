@@ -15,6 +15,8 @@ import {
 	ManagedThingsList,
 	Request,
 	RequestInbox,
+	SessionRequests,
+	SessionRequestWrites,
 	type ThingListRow,
 	ThingListRow as ThingListRowSchema,
 	ThingsList,
@@ -36,6 +38,7 @@ import {
 	ShareRowOrder,
 	ThingRowOrder,
 } from "../../src/things/lists.ts";
+import { RequestInboxV1, RequestV1, SessionRequestsV1 } from "../../src/things/request-contract.ts";
 import { serveWorkspace } from "../../src/things/workspace-object.ts";
 import { TestArea } from "./kinds.ts";
 
@@ -142,13 +145,20 @@ describe("the rows", () => {
 		assert.notEqual(checkValue(ManagedRow, { ...managed, onlyHere: true }), undefined);
 	});
 
-	it("a child row is present with its facts and marks, or inert with none", () => {
+	it("a child row is present with its facts, its own access and marks, or inert with none", () => {
 		const present = {
 			workspace: ids.workspace("w"),
 			kind: TestArea.name,
 			name: "W",
 			leaf: false,
-			presence: { kind: "present", touchedAt: ids.epochMs(1), attention: "none", summary: null, marks: {} },
+			presence: {
+				kind: "present",
+				touchedAt: ids.epochMs(1),
+				attention: "none",
+				summary: null,
+				access: { private: false, count: 0 },
+				marks: {},
+			},
 		};
 		assert.equal(checkValue(ChildRow, present), undefined);
 		assert.equal(
@@ -205,6 +215,13 @@ describe("the rows", () => {
 // and change signals without changing the existing Things tables. Version 23: the seeded
 // kinds' pushers' members (lock requests, seeds, records, bind and settle). Version 24: `reportPush` and
 // `policyValues`. Version 25 adds request mutations and admission reads. `Workspace` 6 adds the people-only Request tick.
+// `Workspace` 7: a present child row's own access (`RowAccess`); no stored member changed.
+// Store version 26 and `RequestInbox` 2 add the actionable page. `RequestInbox` 1 keeps its original contract.
+// Store version 27 backs the worker's request history and writes. Version 28 adds `raiseRoleRequest`. Version 29
+// adds `raiseThingRequest` and the Make target in `requestHeads`, read from the existing request input. Store
+// version 30 adds the push step and lock members. Store version 31 and SessionRequestWrites version 2 share one
+// typed worker raise without changing a stored definition. `Request` 2 and the store's 33 can read at an exact
+// committed conversation entry; `Request` 1 keeps the original read. SessionRequests 2 adds Make schema discovery.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -215,8 +232,13 @@ describe("the lists' contracts", () => {
 			Workspace,
 			ThingsStore,
 			Things,
+			RequestV1,
 			Request,
+			RequestInboxV1,
 			RequestInbox,
+			SessionRequestsV1,
+			SessionRequests,
+			SessionRequestWrites,
 			ArchivedList,
 			PickerList,
 			AgentsPicker,
@@ -226,11 +248,16 @@ describe("the lists' contracts", () => {
 			["pi.things.managed-things-list", 4, "7c9f7ae5c10d2be6"],
 			["pi.things.share-list", 2, "6415a0605eaad009"],
 			["pi.things.locate", 6, "10a232f0cf86535b"],
-			["pi.things.workspace", 6, "7ae539bd24f52d10"],
-			["pi.things.store", 25, "6266c1755a7ceaa0"],
+			["pi.things.workspace", 7, "c07d42cb16461870"],
+			["pi.things.store", 34, "4221b2703a56d25d"],
 			["pi.things.things", 10, "8babf0e131086fde"],
 			["pi.things.request", 1, "2f4c086d9d5cdf8c"],
+			["pi.things.request", 2, "7c10f7bf9f6544d0"],
 			["pi.things.request-inbox", 1, "ed7deabb9ad9f234"],
+			["pi.things.request-inbox", 2, "ec017cdc9bfeffa5"],
+			["pi.things.session-requests", 1, "6b6d3dcc74f4ab49"],
+			["pi.things.session-requests", 2, "02d47fc312e49534"],
+			["pi.things.session-request-writes", 2, "7238513afb0fa3a9"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 			["pi.things.picker-list", 4, "66f1f23e33d2bdeb"],
 			["pi.things.agents-picker", 3, "74e22928398e7f57"],
@@ -274,7 +301,7 @@ describe("the lists' sources' contracts", () => {
 });
 
 // The `Workspace` object's own sources (local contracts, `workspace-object.ts`) likewise: the children's source moved
-// to version 2 with a row's `leaf`.
+// to version 2 with a row's `leaf`, to 3 with a present row's own access.
 describe("the workspace object's sources' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const served: [string, number, string][] = [];
@@ -289,7 +316,7 @@ describe("the workspace object's sources' contracts", () => {
 				["pi.things.pi-workspace", 1, "23324de51924863e"],
 				["pi.things.workspace-line", 2, "266f6634b6cc90df"],
 				["pi.things.place-roles", 1, "0a3085388c19a3a1"],
-				["pi.things.child-rows", 2, "0cd254a9e9a06578"],
+				["pi.things.child-rows", 3, "373c41159ef7b72e"],
 			],
 		);
 	});

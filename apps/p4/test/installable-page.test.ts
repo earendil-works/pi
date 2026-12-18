@@ -53,7 +53,7 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		assert.equal(manifest.url, await page.browser.evaluate(`document.querySelector('link[rel="manifest"]').href`));
 		assert.deepEqual(manifest.errors, []);
 		const data = JSON.parse(manifest.data ?? "{}") as { name: string; icons: { src: string; sizes: string }[] };
-		assert.equal(data.name, "Pi");
+		assert.equal(data.name, "Pi Roam");
 		const { installabilityErrors } = (await page.browser.call("Page.getInstallabilityErrors")) as {
 			readonly installabilityErrors: readonly { readonly errorId: string }[];
 		};

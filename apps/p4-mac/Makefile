@@ -1,7 +1,8 @@
-# Builds the Debug Pi.app and runs it in the foreground against a p4 from this checkout. See README.md.
+# Builds the Debug Pi Roam.app and runs it in the foreground against a p4 from this checkout. See README.md.
 #
 #   make run          start the default Pi in the background unless it runs, then the app (Ctrl-C quits the app)
-#   make run PI=...   the same for the Pi of that name (p4 --pi); the app lists it, pick it in the window's switcher
+#   make run PI=...   the same for the Pi of that name (pi-roam --pi); the app lists it, pick it in the window's
+#                     switcher
 #   make start        only start the Pi;  make stop: stop it;  make status: whether it runs
 #
 # The Pi outlives the app: the app only connects to it, so quitting the app leaves it running (make stop ends it).
@@ -12,7 +13,7 @@ REPO_ROOT := $(abspath $(CHECKOUT)/../..)
 NODE ?= $(or $(P4_NODE),$(wildcard /opt/homebrew/opt/node@26/bin/node),node)
 PI ?=
 
-APP_BIN := build/dd/Build/Products/Debug/Pi.app/Contents/MacOS/Pi
+APP_BIN := build/dd/Build/Products/Debug/Pi Roam.app/Contents/MacOS/Pi Roam
 P4 = cd "$(CHECKOUT)" && $(NODE) --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
 PI_ARGS = $(if $(PI),--pi "$(PI)")
 
@@ -44,7 +45,7 @@ status:
 	$(P4) status $(PI_ARGS)
 
 run: build start
-	$(APP_BIN)
+	"$(APP_BIN)"
 
 clean:
 	rm -rf build

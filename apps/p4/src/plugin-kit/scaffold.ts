@@ -1,17 +1,27 @@
-// `p4 plugin new`'s writing (writing-plugins.md, step 1): a plugin repository in a new folder, all of it or nothing.
-// The files are staged in a folder of the parent's own, the target is claimed by `mkdir` and the staging folder renamed
-// onto it, so a target is never replaced, two scaffolds of one target never both succeed, and a failure leaves only
-// what this call made, removed. A target inside a plugin root is refused: it would be a plugin of that root.
+// `pi-roam plugin new`'s writing (writing-plugins.md, step 1): a plugin repository in a new folder, all of it or
+// nothing. The files are staged in a folder of the parent's own, the target is claimed by `mkdir` and the staging
+// folder renamed onto it, so a target is never replaced, two scaffolds of one target never both succeed, and a failure
+// leaves only what this call made, removed. A target inside a plugin root is refused: it would be a plugin of that
+// root.
 
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { invalid } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
-import { appendedPath, lastName, type MadePlugin, parentPath, pathBelow } from "@earendil-works/p4/v1";
+import {
+	appendedPath,
+	lastName,
+	type MadePlugin,
+	type NewPluginArgs,
+	parentPath,
+	pathBelow,
+} from "@earendil-works/p4/v1";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { normalPath } from "../api/v1/shared/full-paths.ts";
+import { type FolderPath, mintedFolder } from "../api/v1/shared/ids.ts";
 import { placedFolder } from "../placed-folder.ts";
-import { type NewPlugin, newPluginProblems } from "./input.ts";
+import { parseSource } from "../plugin-sources/source.ts";
+import { newPluginProblems } from "./input.ts";
 import {
 	derivedTitle,
 	type P4Source,
@@ -27,7 +37,7 @@ import {
  * Answers the target's real path and the files written, relative and sorted.
  */
 export async function scaffoldPlugin(
-	request: NewPlugin,
+	request: NewPluginArgs,
 	home: string,
 	p4: P4Source,
 	avoid: readonly string[],
@@ -66,23 +76,24 @@ export async function scaffoldPlugin(
 		if (claimed) await rmdir(target).catch(() => undefined);
 		throw error;
 	}
-	const placed = await placedFolder(new NodeExecutionEnv({ cwd: "/" }), target, context);
-	if (!placed.ok) throw placed.error;
-	return { folder: placed.value, files: [...files.keys()] };
+	// Published: made whatever the caller's context says now. The target is the placed parent and a plain name this call
+	// made, so it is spelled as the disk spells it.
+	return { folder: target, files: [...files.keys()] };
 }
 
 /**
  * Where `request` would make its repository, the parent placed on this machine (`~/` read in `home`): refused
  * (`invalid("args", …)`) for `newPluginProblems`, a parent that isn't a folder, a target inside one of the plugin roots
- * `avoid` (real paths: `pluginRootsToAvoid`), and any existing target (a file, a folder, a link, empty or not). What
- * `p4 plugin new` checks before it asks a Pi or writes, and the scaffold before it stages.
+ * `avoid` (real paths: `pluginRootsToAvoid`) or holding one not made yet, a target a plugin source's text can't name
+ * exactly (it is installed as one), and any existing target (a file, a folder, a link, empty or not). What `pi-roam
+ * plugin new` checks before it asks a Pi or writes, and the scaffold before it stages.
  */
 export async function newTarget(
-	request: NewPlugin,
+	request: NewPluginArgs,
 	home: string,
 	avoid: readonly string[],
 	context: Context,
-): Promise<string> {
+): Promise<FolderPath> {
 	const problems = newPluginProblems(request);
 	if (problems.length > 0) throw invalid("args", problems.join("; "));
 	const typed = request.folder.startsWith("~/")
@@ -91,15 +102,19 @@ export async function newTarget(
 	// `newPluginProblems` took a full path or `~/…`, and `home` is a full path.
 	const parent = await placedParent(parentPath(typed!)!, context);
 	const target = appendedPath(parent, lastName(typed!))!;
-	const root = avoid.find((each) => pathBelow(each, target) !== undefined);
+	const root = avoid.find((each) => pathBelow(each, target) !== undefined || pathBelow(target, each) !== undefined);
 	if (root !== undefined)
 		throw invalid(
 			"args",
-			`${target} is in the plugin root ${root}: new makes a plugin as a source in a folder of its own, so pick a ` +
-				"folder outside the plugin roots (a folder you put in ~/.config/pi/plugins yourself is loaded by Apply)",
+			`${target} is in or holds the plugin root ${root}: new makes a plugin as a source in a folder of its own, so ` +
+				"pick a folder outside the plugin roots (a folder you put in ~/.config/pi/plugins yourself is loaded by Apply)",
 		);
+	const minted = mintedFolder(target);
+	const source = parseSource(`dir:${target}`, undefined);
+	if (!minted.ok || source.kind !== "dir" || source.path !== target)
+		throw invalid("args", `${JSON.stringify(target)} can't be named exactly as a plugin source: pick a plainer name`);
 	if (await exists(target)) throw taken(target);
-	return target;
+	return minted.value;
 }
 
 /** The parent folder `path` placed on this machine; refused when it is missing or no folder. */

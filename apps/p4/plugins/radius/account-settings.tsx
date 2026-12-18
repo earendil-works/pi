@@ -1,15 +1,20 @@
 // Global → Radius: the Pi's sign-in and what uses it. Only an owner signs in, signs out or changes a switch;
-// other Admins and anyone seeing the inherited settings read the state.
+// other Admins and anyone seeing the inherited settings read the state. A switch a lock from the config files fixes
+// (`useLockedFields`) is read only for everyone, the lock's words below the switches; while that loads, none is
+// offered.
 
 import { Notice } from "@earendil-works/elanor-react";
+import { thingsMessages } from "@earendil-works/p4/v1";
 import {
 	type Access,
 	ActionRow,
 	ConfirmSheet,
+	LockIcon,
 	RowHeading,
 	RowList,
 	RowNote,
 	type ThingSettingsProps,
+	useLockedFields,
 	useMe,
 	useMessages,
 	useWatch,
@@ -19,22 +24,25 @@ import { useState } from "react";
 import { AccountMachines } from "./account-machines.tsx";
 import { AccountRemote } from "./account-remote.tsx";
 import { AccountSwitches } from "./account-switches.tsx";
-import type { RadiusAccount } from "./contract.ts";
+import { type AccountSwitch, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./settings.module.css";
 import { RadiusSignIn } from "./sign-in-parts.tsx";
 
-/** The Radius thing as Manage gives it (its Settings parts' and Home's card's). */
+/** The Radius thing as Manage gives it (its Settings parts'). */
 export type Managed = Access<typeof RadiusAccount.contract, "manage">;
 
 /** The Settings part: see the file's head. */
-export function RadiusAccountSettings({ held, readOnly }: ThingSettingsProps<typeof RadiusAccount>) {
+export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsProps<typeof RadiusAccount>) {
 	const { t } = useMessages(messages);
+	const words = useMessages(thingsMessages);
 	const manage = held.can.manage;
 	const account = useWatch(manage?.account);
 	const me = useMe();
+	const locks = useLockedFields(RadiusAccount.name, thing);
 	const owner = !readOnly && me?.kind === "person" && me.owner;
 	if (manage === undefined || account === undefined) return null;
+	const fixed = (field: AccountSwitch) => locks === "loading" || locks?.fields.has(field) === true;
 	const inUse = account.status === "signedIn" || (account.status === "signInAgain" && account.why === "sessionEnded");
 	return (
 		<div className={styles.part} data-radius-account={account.status}>
@@ -56,22 +64,30 @@ export function RadiusAccountSettings({ held, readOnly }: ThingSettingsProps<typ
 				<RowList>
 					<ValueRow
 						label={t(account.status === "signedIn" ? "signedInAs" : "lastSignedInAs")}
-						value={<span data-radius-signed-in="">{t("userIn", account.user, account.organization)}</span>}
+						value={
+							<span data-radius-signed-in="">
+								{account.user === null ? account.organization : t("userIn", account.user, account.organization)}
+							</span>
+						}
 					/>
-					<ValueRow label={t("gateway")} value={account.gateway} />
 				</RowList>
 			)}
 			{account.status === "signedIn" || readOnly ? null : owner ? (
-				<RadiusSignIn manage={manage} press="row" />
+				<RadiusSignIn manage={manage} />
 			) : (
 				<RowNote data={{ "data-radius-owner-only": "" }}>{t("ownerOnly")}</RowNote>
 			)}
 			{owner && account.status !== "signedOut" ? <SignOut manage={manage} /> : null}
 			{inUse ? (
 				<>
-					<AccountSwitches manage={manage} owner={owner} />
-					<AccountRemote manage={manage} owner={owner} />
-					<AccountMachines manage={manage} owner={owner} />
+					<AccountSwitches fixed={fixed} manage={manage} owner={owner} />
+					{locks === null || locks === "loading" ? null : (
+						<RowNote data={{ "data-radius-locked": locks.by }} Icon={LockIcon}>
+							{words.t("policyLocked", locks.by)}
+						</RowNote>
+					)}
+					<AccountRemote fixed={fixed} manage={manage} owner={owner} />
+					<AccountMachines fixed={fixed} manage={manage} owner={owner} />
 				</>
 			) : null}
 		</div>

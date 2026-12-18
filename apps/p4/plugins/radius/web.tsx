@@ -1,18 +1,21 @@
-// The Radius plugin's web facet: the looks of the Radius thing, machines and models, Home's card (`RadiusSetup`), and
-// the invite sheet's offer of remote access (`PublicAddressSetup`).
-// Machines and models have no make form: the sync and the plugin make them.
+// The Radius plugin's web facet: the looks of the Radius thing, machines and models (Radius's symbol their icon), its
+// symbol for other plugins (`RadiusMark`: the providers' marks of the built-in `radius` type), the invite sheet's offer
+// of remote access (`PublicAddressSetup`), and the Radius row of a person's own profile. Machines and models have no
+// make form: the sync and the plugin make them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { CloudIcon, Components, ComputerIcon, componentOf, NeurologyIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { CloudIcon, Components, ComputerIcon, componentOf, thingPage } from "@earendil-works/p4/v1/web";
+import { profileRow } from "@earendil-works/p4/v1/web/preferences";
 import { PublicAddressSetup } from "@earendil-works/p4/v1/web/things";
 import { RadiusAccountSettings } from "./account-settings.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModels } from "./contract.ts";
-import { RadiusSetup } from "./contract.web.ts";
+import { RadiusMark } from "./contract.web.ts";
 import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
 import { RadiusModelsSettings, RadiusModelsStatus, SETTINGS_READ, STATUS_READ } from "./models-settings.tsx";
+import { RadiusProfileRow } from "./profile-row.tsx";
+import { RadiusSymbol } from "./radius-symbol.tsx";
 import { RemoteOffer } from "./remote-offer.tsx";
-import { RadiusSetupCard } from "./setup-card.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, RadiusAccount, {
@@ -31,17 +34,15 @@ export default defineFacet((_host, self) => {
 		settings: { component: RadiusMachineSettings, read: MACHINE_READ },
 		status: { component: RadiusMachineStatus, read: MACHINE_READ },
 	});
-	// A model provider: the icon every model provider shows.
+	// A model provider: Radius's symbol, which the providers' marks draw for it (no other plugin draws it).
 	thingPage(self, RadiusModels, {
 		title: messages.message("modelsTitle"),
-		icon: NeurologyIcon,
+		icon: RadiusSymbol,
 		views: [],
 		settings: { component: RadiusModelsSettings, read: SETTINGS_READ },
 		status: { component: RadiusModelsStatus, read: STATUS_READ },
 	});
-	self.contribute(Components, [
-		componentOf(RadiusSetup, RadiusSetupCard),
-		componentOf(PublicAddressSetup, RemoteOffer),
-	]);
+	self.contribute(Components, [componentOf(PublicAddressSetup, RemoteOffer), componentOf(RadiusMark, RadiusSymbol)]);
+	profileRow(self, { name: "radius", component: RadiusProfileRow });
 	self.contribute(Translations, messages.translations);
 });

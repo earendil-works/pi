@@ -1,13 +1,14 @@
 // The plugin sources on the Plugins page (`source-section.tsx`, `plugins-page.tsx`, the plugin's view `plugin-view.tsx`)
 // on page stand-ins, the owner's `pi.control.plugins` served by the test (`sources-stand-in.tsx`): a plugin's row says
 // its source's update; its view's Source section says the source, its version, where it is listed and the other plugins
-// it holds, offers Update to what the check found, and Remove (asking first, naming the plugins that stop) only for a
-// source added here; removed from the view, the page goes back to the list, where the plugins needing the removed
-// source's stay as a notice until dismissed; What's new says the version an update replaced and the CHANGELOG's entries
-// above its heading (all of it, saying so, without one); a file's and the device policy's sources say where
-// they are listed, with no Remove; a source with no plugin to show it has a row of its own, its sheet offering Retry
-// after a failure, Back closing it; what is asked differs from what runs says so; Update all shows while updates exist;
-// Check for updates says its last run and runs one; Check automatically turns, and is read only while pi.json sets it.
+// it holds, offers Update to what the check found (what it couldn't do a notice, staying after its offer went), and
+// Remove (asking first, naming the plugins that stop) only for a source added here; removed from the view, the page goes
+// back to the list, where the plugins needing the removed source's stay as a notice until dismissed; What's new says the
+// version an update replaced and the CHANGELOG's entries above its heading (all of it, saying so, without one); a
+// file's and the device policy's sources say where they are listed, with no Remove; a source with no plugin to show it
+// has a row of its own, its sheet offering Retry after a failure, Back closing it; what is asked differs from what runs
+// says so; Update all shows while updates exist; Check for updates says its last run and runs one; Check automatically
+// turns, and is read only while pi.json sets it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -55,7 +56,7 @@ describe("the Plugins page's plugin sources", () => {
 
 	/** The Source section of `plugin`'s view, opened from its row's ⋯ (the row's press turns its switch). */
 	const sectionOf = async (plugin: string) => {
-		await page.user.click(await found(`[data-chrome-plugin-more="${plugin}"]`));
+		await page.user.click((await found(`[data-chrome-plugin="${plugin}"]`)).closest("li")!.querySelector("a")!);
 		return found("[data-chrome-source]");
 	};
 
@@ -68,7 +69,9 @@ describe("the Plugins page's plugin sources", () => {
 					?.textContent?.includes("Update available: 1.3.0"),
 			),
 		);
-		await page.user.click(await found('[data-chrome-plugin-more="npm-acmepolls-aaaaaaaaaaaaa/polls"]'));
+		await page.user.click(
+			(await found('[data-chrome-plugin="npm-acmepolls-aaaaaaaaaaaaa/polls"]')).closest("li")!.querySelector("a")!,
+		);
 		const section = await found("[data-chrome-source]");
 		const text = section.textContent ?? "";
 		for (const said of [
@@ -84,6 +87,31 @@ describe("the Plugins page's plugin sources", () => {
 		await waitFor(() =>
 			assert.deepEqual(stand.calls.at(-1), { method: "update", args: { source: "npm:@acme/polls" } }),
 		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, ERNDL-1737 final review (10): the update's owed rollout was said under its button, gone with its offer.
+	it("keeps what an update couldn't do as a notice once its offer went with the update", async () => {
+		const to = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
+		stand.answers.update = async () => {
+			stand.sources.set([sourceRow("npm:@acme/polls", ["acme.polls", "acme.stats"], { running: to })]);
+			return {
+				...NOTHING_CHANGED,
+				sources: [
+					{
+						source: sourceRow("npm:@acme/polls", []).source,
+						label: "npm:@acme/polls",
+						outcome: { kind: "updated", from: { ...to, version: "1.2.0" }, to },
+					},
+				],
+				rollout: { kind: "owed", record: null, why: "the build failed" },
+			};
+		};
+		await sectionOf("npm-acmepolls-aaaaaaaaaaaaa/polls");
+		await page.user.click(await found('[data-chrome-source-act="update"]'));
+		await waitFor(() => assert.ok(document.querySelector('[data-chrome-source-act="update"]') === null));
+		const notice = await found("[data-chrome-source-notice]");
+		assert.ok(notice.textContent?.includes("the build failed"), notice.textContent ?? "");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -137,15 +165,21 @@ describe("the Plugins page's plugin sources", () => {
 		assert.ok(document.querySelector('[data-chrome-source-act="remove"]') === null, "the device policy's");
 	});
 
-	it("shows a source with no plugin in a row of its own, its sheet offering Retry; Back closes it", async () => {
+	it("shows a source with no plugin in a row of its own atop its group, its sheet offering Retry; Back closes it", async () => {
 		stand.sources.set([
 			sourceRow("npm:@acme/tools", [], {
 				running: null,
 				state: { kind: "failed", why: "offline", at: ids.epochMs(1_000) },
 			}),
+			sourceRow("dir:/home/ana/mine", [], { running: null, state: { kind: "missing" } }),
 		]);
 		const row = await found('[data-chrome-source-row="npm:@acme/tools"]');
 		assert.ok(row.textContent?.includes("Couldn't install: offline"));
+		// npm and git in Installed, an owner's folder in Yours: the groups their plugins will have.
+		const groupOf = (element: Element) =>
+			element.closest("[data-chrome-plugins-group]")?.getAttribute("data-chrome-plugins-group");
+		assert.equal(groupOf(row), "installed");
+		assert.equal(groupOf(await found('[data-chrome-source-row="dir:/home/ana/mine"]')), "yours");
 		const at = page.history.index;
 		await page.user.click(row);
 		await found('[data-chrome-source="npm:@acme/tools"]');

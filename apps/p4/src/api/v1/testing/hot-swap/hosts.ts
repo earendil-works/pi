@@ -6,7 +6,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { setFlagsFromString, writeHeapSnapshot } from "node:v8";
 import { runInNewContext } from "node:vm";
 import type { Context } from "@earendil-works/chord/context";
-import type { SessionId } from "@earendil-works/p4/v1";
+import type { SessionId, Watchable } from "@earendil-works/p4/v1";
 import type { OpenedPage } from "../open-page.ts";
 import type { DevToolsHeap } from "./devtools-heap.ts";
 import { type FacetKind, type TokenState, tokenStates, tokensExpression } from "./generations.ts";
@@ -17,6 +17,8 @@ export type HostProbe = {
 	readonly name: "page" | "server" | "worker";
 	/** The facet kind this host evaluates. */
 	readonly kind: FacetKind;
+	/** Only the worker changes process during a run: a reload of the runner replaces it. */
+	readonly pid?: Watchable<number>;
 	/** The host's tokens of the run, garbage collected first: what the check reads. */
 	tokens(): Promise<TokenState[]>;
 	/** The host's tokens of the run as they are, no garbage collected: what waiting for a new generation reads. */
@@ -78,6 +80,7 @@ export async function workerHost(
 	return {
 		name: "worker",
 		kind: "worker",
+		pid: ref.pid,
 		tokens: async () => (await ref.tokens(context)).filter((state) => state.run === run),
 		peek: async () => (await ref.peek(context)).filter((state) => state.run === run),
 		snapshot: async (path) => {

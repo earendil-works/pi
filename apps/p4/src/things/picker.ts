@@ -32,7 +32,7 @@ import {
 	partyOf,
 } from "./contract.ts";
 import { foldName } from "./fold.ts";
-import { labelOf } from "./labels.ts";
+import { agentLabel } from "./labels.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { AgentPickRow, PickerRow } from "./lists.ts";
 import { unverifiedRosterGroup } from "./plugin-groups.ts";
@@ -208,7 +208,7 @@ type AgentFilter = { readonly prefix: string; readonly parent?: WorkspaceId };
  * on a thing never makes its party present at a workspace: none is read), so a session outside the caller's reach is
  * never read; a query matches named sessions by title or, without a parent filter, by workspace name; offered as
  * `AccessRules.offers` offers, decided for all of them at once over those rows (`offeredAgents`: no walk per place of
- * the caller's). Counted: `counted`, each agents' row read.
+ * the caller's). Counted: `counted`, each agent's session line read (once an agent).
  */
 export function agentsList(r: ListReads, source: AgentsSource, counted: () => void): Computed<AgentPickRow> {
 	const filter = { prefix: searchedPrefix(source), parent: source.parent };
@@ -226,7 +226,7 @@ export function agentsList(r: ListReads, source: AgentsSource, counted: () => vo
 /**
  * The role rows of the agents whose session the list may show (`sessionLine`), on the workspaces on `roots`' paths
  * from Pi (a row above a root comes down to it) and below them, by party key, with each one's session line. Counted:
- * `counted`, each agents' row read.
+ * `counted`, each agent's session line read (once an agent, however many rows it has).
  */
 function agentGrants(
 	r: ListReads,
@@ -244,12 +244,12 @@ function agentGrants(
 		visited.add(line.workspace);
 		for (const { partyKey: key, role } of r.c.roles.index("here").get(line.workspace).values()) {
 			if (!key.startsWith(AGENT_KEY_PREFIX) || passed.has(key)) continue;
-			counted();
 			const rows = grants.get(key);
 			if (rows !== undefined) {
 				rows.push({ line, role });
 				continue;
 			}
+			counted();
 			const session = sessionLine(r, key, filter);
 			if (session === undefined) passed.add(key);
 			else {
@@ -319,7 +319,7 @@ function agentRowOf(
 	{ prefix, parent }: AgentFilter,
 ): AgentPickRow | undefined {
 	const party = partyOf(key);
-	const label = labelOf(r, party, who) ?? UNNAMED;
+	const label = agentLabel(r.rules, line, who);
 	// The hidden-names rule also covers the session's time and location. A search or workspace filter must not reveal either.
 	if (label.unnamed && (prefix !== "" || parent !== undefined)) return undefined;
 	const place = label.unnamed ? undefined : r.c.workspaces.get({ workspace: line.parent });
@@ -336,5 +336,3 @@ function agentRowOf(
 	if (prefix === "") return { ...shown, rank: -line.touchedAt, sort: "" };
 	return { ...shown, rank: 0, sort: line.sort };
 }
-
-const UNNAMED = { label: "", unnamed: true } as const;

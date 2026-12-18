@@ -29,10 +29,12 @@ import {
 	invalid,
 	map,
 	method,
+	type NativeWatchable,
 	nul,
 	obj,
 	opt,
 	type P4Principal,
+	type Problem,
 	type Reference,
 	reportError,
 	type Static,
@@ -125,6 +127,7 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 			// Asked of `McpSignIns`, which follows the source under its own lifetime (a move marks this server, ending
 			// this connection's holders: a follow of the connection's own would end with them).
 			follow: (context: Context) => signIns.followSource({ server }, context),
+			refusedMoves: signIns.refusedMoves,
 			status,
 			tools,
 			instructions,
@@ -221,6 +224,8 @@ type Parts = {
 	readonly judged: { readonly value: Judged };
 	/** Asks the server to follow its sign-in source (answered once asked, not once moved). */
 	readonly follow: (context: Context) => Promise<unknown>;
+	/** The servers whose last move device policy refused, with why (`McpSignIns.refusedMoves`). */
+	readonly refusedMoves: NativeWatchable<Readonly<Record<string, Problem>>>;
 };
 
 /** A connection calls may use: its client, and the check a failed call asks for. */
@@ -457,15 +462,25 @@ class Attempts {
 		const source = this.#sourceEntry();
 		const url = source?.url();
 		if (source === undefined || transport.kind !== "http" || url === undefined || url === transport.url) return false;
-		this.#parts.status.set({
-			kind: "connecting",
-			problem: { message: messages.message("movingToSource"), details: "" },
-		});
+		const { refusedMoves } = this.#parts;
+		const refusal = refusedMoves.value[this.#parts.server];
+		// Its move refused by device policy: said so (it stays here until the policy or the source changes); else moving.
+		this.#parts.status.set(
+			refusal === undefined
+				? { kind: "connecting", problem: { message: messages.message("movingToSource"), details: "" } }
+				: { kind: "failed", problem: refusal },
+		);
 		void this.#parts.follow(context).catch((error: unknown) => {
 			if (context.abortSignal?.aborted !== true)
 				reportError(`mcp: ${this.#parts.server} couldn't follow its source`, error, context);
 		});
-		await changed(source.changes, context);
+		// Its source changing, or a refusal told or withdrawn: judged again.
+		const { context: round, cancel } = withCancel(context);
+		try {
+			await Promise.race([changed(source.changes, round), changed(refusedMoves, round)]);
+		} finally {
+			cancel();
+		}
 		return true;
 	}
 

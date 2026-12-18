@@ -1,4 +1,4 @@
-// A reset with a user message draws its note once, under a handoff marker; a reset with no message has no note.
+// A reset's model message changes the marker's label but never appears in the transcript.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,7 +19,7 @@ function drawReset(page: PageStandIns, entry: EntryRecord): void {
 		[{ kind: "entry", entry }],
 		new RowCache(),
 		new CallCache(),
-		new Set(),
+		new Map(),
 		{ of: () => false, nested: () => [] },
 		2,
 	);
@@ -34,21 +34,17 @@ describe("a context marker", () => {
 	});
 	afterEach(() => page?.close(context));
 
-	it("shows the handoff's text once, as written", async () => {
-		const text = "Goal: fix the build.\n\nNext: check `<config>` & rerun it.";
+	it("marks a handoff without showing the note", async () => {
+		const text = "Goal: fix the build.";
 		drawReset(page, { ...RESET, model: [{ role: "user", timestamp: 1, content: text }] });
 		const label = await page.screen.findByText("Context handed off");
 		assert.equal(label.closest("[data-transcript-marker]")?.getAttribute("data-transcript-marker"), "handoff");
-		assert.deepEqual(
-			[...document.querySelectorAll("[data-transcript-handoff-text]")].map((note) => note.textContent),
-			[text],
-		);
+		assert.ok(!document.body.textContent.includes(text));
 	});
 
 	it("shows only the marker for a reset without a note", async () => {
 		drawReset(page, RESET);
 		const label = await page.screen.findByText("New context");
 		assert.equal(label.closest("[data-transcript-marker]")?.getAttribute("data-transcript-marker"), "reset");
-		assert.equal(document.querySelectorAll("[data-transcript-handoff-text]").length, 0);
 	});
 });

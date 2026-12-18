@@ -68,8 +68,13 @@ import { folderKey, type SelectionSnapshot } from "./plugin-selection.ts";
 type Judgements = {
 	/** The judgement that answered `choices`: what Chord installed with them. */
 	of(choices: ReadonlyMap<string, PluginChoice>): SelectionSnapshot | undefined;
-	/** Takes the installed discovery's judgement's claims as the folders' last. */
+	/**
+	 * Takes the installed discovery's judgement (as `of` answered it: its discovery the object the hook judged, not
+	 * Chord's installed copy) as the last: its claims as the folders', its roots as the installed ones.
+	 */
 	adopt(snapshot: SelectionSnapshot): void;
+	/** Takes the installed discovery's required plugins as delivered to the running hosts: its rollout began. */
+	delivered(): void;
 };
 
 /** No folder claims a name: before any judgement. */
@@ -206,8 +211,8 @@ export class ObservedPlugins implements Plugins {
 	}
 
 	/**
-	 * The current set of `kind` (the first use's discovery refused: "p4: the plugins could not be read: …"): the set's
-	 * first use is `kind`'s baseline of what runs (the server's at the start, before anything loads), named by its
+	 * The current set of `kind` (the first use's discovery refused: "pi-roam: the plugins could not be read: …"): the
+	 * set's first use is `kind`'s baseline of what runs (the server's at the start, before anything loads), named by its
 	 * discovery's judgement (the file's head). A caller takes a kind's set through here while the kind has no baseline.
 	 */
 	async scripts(kind: string, context: Context): Promise<readonly PluginScript[]> {
@@ -319,6 +324,7 @@ export class ObservedPlugins implements Plugins {
 			reload: async (built, context) => {
 				try {
 					this.#sync();
+					this.#judgements.delivered();
 					this.#rolledNames = this.#names;
 					return await step.reload(built, context);
 				} finally {
@@ -393,12 +399,15 @@ export class ObservedPlugins implements Plugins {
 		const discovery = this.#inner.discovery;
 		if (discovery === this.#snapshot.discovery || discovery.choices === undefined || this.#closed) return;
 		const judged = this.#judgements.of(discovery.choices);
-		if (judged !== undefined) this.#take({ ...judged, discovery });
+		if (judged === undefined) return;
+		// The judgement as the hook made it, its discovery the one it judged (Chord installs a copy of it): what judged it
+		// knows it by.
+		this.#judgements.adopt(judged);
+		this.#take({ ...judged, discovery });
 	}
 
 	/** Takes `snapshot` as the rows, published when they differ from the last ones, field by field. */
 	#take(snapshot: SelectionSnapshot): void {
-		this.#judgements.adopt(snapshot);
 		this.#snapshot = snapshot;
 		this.#names = namesOf(snapshot);
 		const rows = rowsOf(snapshot);
@@ -412,7 +421,7 @@ export class ObservedPlugins implements Plugins {
 /** The plugins' files could not be read: what the selection's hook refuses a discovery with (a start fails with it). */
 export function unread(error: unknown): Error {
 	const why = error instanceof Error ? error.message : String(error);
-	return new Error(`p4: the plugins could not be read: ${why}`, { cause: error });
+	return new Error(`pi-roam: the plugins could not be read: ${why}`, { cause: error });
 }
 
 /** The name each folder of `snapshot` claims, for the applied record: by its root and real path, looked up in one map. */

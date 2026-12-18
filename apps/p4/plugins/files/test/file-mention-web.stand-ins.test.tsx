@@ -17,7 +17,7 @@ import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { useRegistry } from "@earendil-works/p4/v1/web";
-import { MentionTypes, type PathRead } from "@earendil-works/p4/v1/web/mentions";
+import { MentionTypes, type PathRead, type PathReading } from "@earendil-works/p4/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
 import { useMemo } from "react";
 import { SESSION, SESSION_PLACE } from "../../../test/mentions-stand-ins.ts";
@@ -195,11 +195,12 @@ describe("a folder's chip on stand-ins", () => {
 		});
 });
 
-/** The file type's path reader in the session's main conversation, its read handed to `reported`. */
+/** The file type's path reader in the session's main conversation, its check handed to `reported`. */
 function PathReaderProbe({ reported }: { readonly reported: (read: PathRead<FileSubject> | undefined) => void }) {
 	const Reader = useRegistry(MentionTypes)?.get(FileMention.name)?.value.page.pathReader;
 	const report = useMemo(
-		() => (read: PathRead<JsonValue> | undefined) => reported(read as PathRead<FileSubject>),
+		() => (reading: PathReading<JsonValue> | undefined) =>
+			reported(reading === undefined ? undefined : (reading.check as PathRead<FileSubject>)),
 		[reported],
 	);
 	return Reader === undefined ? null : (
@@ -209,7 +210,7 @@ function PathReaderProbe({ reported }: { readonly reported: (read: PathRead<File
 
 // b1793, milestone 5: through a busy-guarded run, a second path asked while the first was out read as naming nothing.
 describe("an answer's paths on stand-ins", () => {
-	it("are read together: each a file's subject, none refused for the one before", async () => {
+	it("are checked together: each a file's subject, none refused for the one before", async () => {
 		const opened = await open();
 		let read: PathRead<FileSubject> | undefined;
 		const reported = (each: PathRead<FileSubject> | undefined) => {

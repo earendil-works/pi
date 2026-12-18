@@ -1,7 +1,7 @@
 // Plain code in a coding tool's step (a command's output, an error, a file's content in no language) with the files it
 // names at a line linked to them (`output-paths.ts` finds them, `FileLinks` around the step links them): a path links
-// once its machine says it names a file, its words as written until then and where it names none. The code's text
-// stays as written (the links are its own words), so it reads, selects and copies as it is.
+// from its form, its machine asked only when it is pressed, and its words as written once a press found it names no
+// file. The code's text stays as written (the links are its own words), so it reads, selects and copies as it is.
 
 import { CodeText } from "@earendil-works/p4/v1/web";
 import { useFileLink } from "@earendil-works/p4/v1/web/files";
@@ -23,7 +23,7 @@ export function LinkedCode({ code }: { readonly code: string }) {
 	);
 }
 
-/** A path at a line as written: a link to its file at that line once its machine says it names one. */
+/** A path at a line as written: a link to its file at that line (asked of its machine when pressed). */
 function PathAtLine({ part }: { readonly part: Extract<OutputPart, { kind: "path" }> }) {
 	const open = useFileLink(part.path);
 	if (open === undefined) return part.text;

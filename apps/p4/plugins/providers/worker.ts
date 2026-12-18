@@ -101,7 +101,9 @@ export default defineFacet((host, self) => {
 			// A provider no longer held with Use ends its runs.
 			warming.reconcile();
 			return {
-				description: "The models this session's agents may use, with each one's provider and id.",
+				description:
+					"The models this session's agents may use, with each one's provider and id; a model provider's " +
+					"configuration (`config`, `configure`: Admin).",
 				tools,
 				hooks: warming.hooks,
 				providers,

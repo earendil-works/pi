@@ -21,7 +21,7 @@ import { type ComposerButtonProps, type ComposerPart, ComposerParts } from "./co
 import { messages } from "./messages.ts";
 
 /** A button entry of `ComposerParts`. */
-type ButtonPart = Extract<ComposerPart, { readonly slot: "controls" | "footer" }>;
+type ButtonPart = Extract<ComposerPart, { readonly slot: "controls" | "footer" | "below" }>;
 
 /** How many buttons of a slot a phone shows before the rest go into More. */
 const PHONE_BUTTONS = 2;
@@ -44,7 +44,8 @@ export function ComposerButtons(props: { readonly slot: ButtonPart["slot"]; read
 		[actions, where],
 	);
 	if (buttons.length === 0) return null;
-	const shown = narrow ? buttons.slice(0, PHONE_BUTTONS) : buttons;
+	// The row under the frame wraps instead: it has the column's width to itself.
+	const shown = narrow && slot !== "below" ? buttons.slice(0, PHONE_BUTTONS) : buttons;
 	const more = buttons.slice(shown.length);
 	return (
 		<>

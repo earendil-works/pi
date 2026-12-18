@@ -5,7 +5,7 @@
 
 import { type Artifact, epochNow, type PluginSourceKey } from "@earendil-works/p4/v1";
 import type { SourceRecord, SourceRecordBootstrap } from "../selection-store.ts";
-import { copyPackage, wholeAt } from "./disk.ts";
+import { copyPackage, copyState, wholeAt } from "./disk.ts";
 import type { EffectiveSources, SourceView } from "./effective.ts";
 import { runningColumns, runningOf, targetColumns, targetOf, withoutRevision } from "./records.ts";
 
@@ -37,7 +37,8 @@ export type StartPlan = {
 
 /**
  * The plan for `list` (its records' pending intents judged first): a standing pending install whose target copy is
- * complete is linked (the startup commit makes it the running artifact); one whose copy is gone becomes exact recovery
+ * complete is linked (the startup commit makes it the running artifact), unless that copy failed to load at an earlier
+ * start (what ran serves, the install stays pending); one whose copy is gone becomes exact recovery
  * of that target, the running artifact serving meanwhile where it may; one whose layer or request changed is
  * superseded; a standing pending removal, and any record no layer lists, is unlinked and deleted. Every other source is
  * linked to what may run. `copies` is the copies folder.
@@ -54,6 +55,13 @@ export async function planStart(list: EffectiveSources, copies: string): Promise
 				const target = targetOf(record);
 				const targetCopy = record.targetCopy;
 				const linked = target === undefined ? undefined : await wholeAt(target, targetCopy, source.source, copies);
+				// A target whose copy failed to load at an earlier start is not linked again: what ran serves, the update
+				// stays pending for Retry.
+				if (linked !== undefined && targetCopy !== undefined && (await loadFailed(copies, targetCopy))) {
+					const running = runTarget(source, record, copies);
+					if (running !== undefined) links.set(source.link, running);
+					continue;
+				}
 				if (target !== undefined && linked !== undefined) {
 					links.set(source.link, linked);
 					changes.push({ kind: "promote", source: source.source, running: target, copy: targetCopy });
@@ -69,6 +77,12 @@ export async function planStart(list: EffectiveSources, copies: string): Promise
 	}
 	for (const record of list.dropped) changes.push({ kind: "delete", source: record.source });
 	return { links, missing, changes };
+}
+
+/** Whether copy `id` is marked as failed to load at an earlier start. */
+async function loadFailed(copies: string, id: string): Promise<boolean> {
+	const state = await copyState(copies, id);
+	return state.kind === "complete" && state.record.loadFailed;
 }
 
 /** Whether a record's pending install still stands: its layer and request are the effective ones, and not promoted. */

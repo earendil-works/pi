@@ -16,6 +16,7 @@ import {
 	method,
 	nul,
 	obj,
+	oneOf,
 	opt,
 	PersonId,
 	Problem,
@@ -28,7 +29,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
-import { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentToolsV1, ConversationKey, MANAGE } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { portsPlugin } from "./plugin.ts";
 
@@ -97,20 +98,37 @@ export const MachineForwards = obj({ status: ForwardStatus, forwards: arr(Forwar
 /** A machine's forwards (see `MachineForwards`). */
 export type MachineForwards = Static<typeof MachineForwards>;
 
+/** The agents' port forward tools' switches, each its tool's last part (`pi__ports__forwards__list`), in order. */
+export const PORTS_SWITCHES = ["list", "open", "close"] as const;
+
+/** A port forwards switch: a tool's, or `manage` (the kind's own tools). */
+const PortsSwitch = oneOf(...PORTS_SWITCHES, MANAGE);
+
+/** A port forwards switch (see `PortsSwitch`). */
+export type PortsSwitch = Static<typeof PortsSwitch>;
+
+/** The switches off. */
+const Disabled = arr(PortsSwitch);
+
 /**
  * Port forwards: one seeded in Pi, an `override` kind (as the coding tools: the nearest in effect at a place applies;
- * people at Editor and agents at Admin make one nearer, Override here), with no data of its own. Its ticks say who sees
- * the forwards of the machines at a place (Read, a flag `ForwardsOn` admits by), who opens, makes public and closes
- * them in Settings (Manage: people, an Admin's, and only an owner's, as the forwards go through the owner's relay), and
- * whether the agents have the tools (Use: forwarding a port of the machine their conversation works on; an owner takes
- * the agents' Use away to keep them from forwarding). Every method names the machine, checked for the caller where the
- * thing is held (the machine rule: a person's Use, the agents' Work).
+ * people at Editor and agents at Admin make one nearer, Override here), one of the agent tools. Its ticks say who sees
+ * the forwards of the machines at a place and the tools' switches (Read: `disabled`, and a flag `ForwardsOn` admits
+ * by), who opens, makes public and closes them in Settings (Manage: people, an Admin's, and only an owner's, as the
+ * forwards go through the owner's relay), whether the agents have the tools (Use: forwarding a port of the machine
+ * their conversation works on, each tool while its switch is on; an owner takes the agents' Use away to keep them from
+ * forwarding) and who switches the tools (Edit: people at Editor, agents at Admin, as it changes what agents may do).
+ * The switches are a value per thing of the plugin's (`ports-kind.ts`). Every forwarding method names the machine,
+ * checked for the caller where the thing is held (the machine rule: a person's Use, the agents' Work).
  */
 export const PortsKind = portsPlugin.thing("forwards", {
+	// One of the agent tools, under their heading in Settings; implementing it at version 1 keeps the kind's fingerprint.
+	implements: AgentToolsV1,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
+	state: { disabled: Disabled },
 	methods: {
 		/** Forwards `port` of `machine` as the calling person; answers the forward (one per port). */
 		open: method(obj({ machine: MachineId, port: Port, name: opt(ForwardName), public: opt(bool()) }), Forward),
@@ -133,20 +151,28 @@ export const PortsKind = portsPlugin.thing("forwards", {
 		),
 		/** Closes the forward of `port` of `machine` for the agents; answers it, `null` when there was none. */
 		closePort: method(obj({ machine: MachineId, port: Port }), union([Forward, nul()])),
+		/** Switches `tool` (or `manage`) on or off, the others as they are; answers the switches off now. */
+		switchTool: method(obj({ tool: PortsSwitch, on: bool() }), Disabled),
 	},
 	ticks: {
-		// A flag: `ForwardsOn` admits a person by it.
-		read: { label: messages.message("tickRead"), atLeast: viewer },
+		// The switches, and a flag `ForwardsOn` admits a person by.
+		read: { label: messages.message("tickRead"), gives: ["disabled"], atLeast: viewer },
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["forwardsOn", "forwardPort", "closePort"],
+			gives: ["read", "forwardsOn", "forwardPort", "closePort"],
 			atLeast: viewer,
 		},
 		// An Admin's, and an owner's only (checked in the methods: a declaration policy the rungs can't express).
 		manage: { label: messages.message("tickManage"), for: "people", gives: ["read", "open", "setPublic", "close"] },
+		edit: {
+			label: messages.message("tickEdit"),
+			gives: ["read", "switchTool"],
+			atLeast: { people: editor, agents: admin },
+		},
 	},
-	input: obj({}),
+	// The switches off (a make's), left out all on.
+	input: obj({ disabled: opt(Disabled) }),
 	seed: { name: "Port forwards", input: {} },
 });
 

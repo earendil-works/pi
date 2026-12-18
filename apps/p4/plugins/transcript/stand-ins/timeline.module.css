@@ -3,7 +3,7 @@
  * is a grid of two columns, the icon's and the text's; a line in the middle of the icon's column joins each icon to the
  * next, from below the icon to the step's end, where the next icon starts. Compact, as a pane beside the conversation
  * holds many steps: a title one step below Elanor's primary text (the secondary size at the regular weight), a
- * description one below that, small icons and tight padding.
+ * description one below that, small icons and tight padding; on a phone what a step opens to spans the step's width.
  */
 
 .root {
@@ -199,6 +199,20 @@
 	/* Lined up with the title: past the icon's column and the button's own padding. */
 	padding-inline: calc(var(--timeline-pad) + var(--timeline-icon) + var(--timeline-gap))
 		calc(var(--timeline-pad) + var(--timeline-icon));
+}
+
+/*
+ * On a phone the step's width is its code's: what it opens to takes the whole width, under its icon too, so an open
+ * step draws no line down its icon's column (it would cross what it opened to).
+ */
+@media (width < 48rem) {
+	.content {
+		padding-inline: 0;
+	}
+
+	.item:has(> .header > .trigger[data-panel-open])::before {
+		content: none;
+	}
 }
 
 .section {

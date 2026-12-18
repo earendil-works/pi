@@ -12,8 +12,8 @@ import { makeManagedKey } from "../managed-key.ts";
 
 describe("a key Pi makes", () => {
 	it("is an ed25519 key OpenSSH reads, its public key an authorized_keys line, new each time", async () => {
-		const key = makeManagedKey("p4-ssh-test");
-		assert.match(key.publicKey, /^ssh-ed25519 [A-Za-z0-9+/]+=* p4-ssh-test$/);
+		const key = makeManagedKey("pi-roam-ssh-test");
+		assert.match(key.publicKey, /^ssh-ed25519 [A-Za-z0-9+/]+=* pi-roam-ssh-test$/);
 		const dir = await mkdtemp(join(tmpdir(), "p4-ssh-key-"));
 		try {
 			const file = join(dir, "key");
@@ -23,6 +23,6 @@ describe("a key Pi makes", () => {
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
-		assert.notEqual(makeManagedKey("p4-ssh-test").publicKey, key.publicKey, "a new key each time");
+		assert.notEqual(makeManagedKey("pi-roam-ssh-test").publicKey, key.publicKey, "a new key each time");
 	});
 });

@@ -3,13 +3,14 @@
 // out or loads: a failed step's exit code whole at the end of its title's line; a read of a picture opens to the
 // picture alone, which opens the viewer as a history step (pushState) that Back closes, and Download saves it through a
 // link; a command's block scrolls nothing sideways but its code, its whole output's lines drawn one a line, as written
-// (empty lines and trailing spaces kept); one long line scrolls sideways in its block on a phone and wraps on a desktop,
-// nothing to open either way; an edit's diff
-// fills as wide as its widest line, the edit and the write colored in their files' languages. Where the files are on
+// (empty lines and trailing spaces kept); one long line wraps at both widths, nothing scrolling sideways and nothing
+// to open; an edit's diff
+// fills across its block, its long lines wrapped, the edit and the write colored in their files' languages. Where the files are on
 // the session's machine (`~/p3`, Deploy fix's folder): a read picture's file chip opens the picture full screen;
-// Open in tab takes it to the File pane (the viewer gone), whose picture opens full screen in
-// turn, Back closing it; a command's path at a line opens its file there, the line marked and in sight. The cards' words,
-// blocks, toggles and marks at both widths are on page stand-ins (`coding-cards.stand-ins.test.tsx`, ERNDL-1768). Shots
+// Open in tab takes it to the File pane (the viewer gone), whose picture opens full screen in turn, Back closing it; a
+// command's path at a line opens its file there, the line marked and in sight (one naming no file stops linking). The
+// cards' words, blocks, toggles and marks at both widths are on page stand-ins (`coding-cards.stand-ins.test.tsx`,
+// ERNDL-1768). Shots
 // in `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -145,7 +146,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				const panel = await page.browser.evaluate<string>(
 					`document.querySelector(${JSON.stringify(`${step(0)} [role="region"]`)}).innerText.trim()`,
 				);
-				assert.equal(panel, "Image", "the picture is the output: nothing after it");
+				assert.match(panel, /\nImage$/, "the picture is the output, after the file's chip: nothing after it");
 				assert.equal(await page.browser.evaluate(HARNESS_SHOWN), false);
 				await page.browser.settled("[data-transcript-steps]");
 				await page.browser.screenshot(join(SHOTS, `coding-cards-image-${width}.png`));
@@ -227,7 +228,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		});
 
 		it(
-			"a command's path at a line opens its file at that line, marked and in sight",
+			"a command's path at a line opens its file at that line, marked and in sight; one naming no file stops linking",
 			{ skip: viewport.phone },
 			async () => {
 				const { w } = await areaWorld(viewport);
@@ -243,13 +244,15 @@ for (const viewport of [PHONE, DESKTOP]) {
 					await showSteps(page, 1);
 					await openStep(page, 0);
 					const link = `${step(0)} [data-tools-path="src/app.ts"]`;
+					const gone = `${step(0)} [data-tools-path="src/gone.ts"]`;
 					await page.browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
+					// Both link from their form; a press on the one naming no file opens nothing and takes its link away.
+					await page.browser.click(gone);
+					await page.browser.wait(`document.querySelector(${JSON.stringify(gone)}) === null`);
 					assert.equal(
-						await page.browser.evaluate(
-							`document.querySelector('${step(0)} [data-tools-path="src/gone.ts"]') === null`,
-						),
+						await page.browser.evaluate(`document.querySelector("[data-files-file]") === null`),
 						true,
-						"a path naming no file stays words",
+						"a path naming no file opens nothing",
 					);
 					await page.browser.click(link);
 					const mark = `[data-files-file] [data-files-text] [data-files-line-mark="150"]`;
@@ -358,7 +361,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			},
 		);
 
-		it("one long line scrolls sideways in its block on a phone and wraps on a desktop: nothing to open", async () => {
+		it("one long line wraps: nothing scrolls sideways, nothing to open", async () => {
 			const { w } = await areaWorld(viewport);
 			try {
 				const { page } = w;
@@ -378,8 +381,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 					await page.browser.evaluate(
 						`[...document.querySelectorAll('${step(0)} [data-code-snippet] *')].some((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowX))`,
 					),
-					viewport.phone,
-					viewport.phone ? "it scrolls sideways in its block" : "it wraps: nothing scrolls sideways",
+					false,
+					"it wraps: nothing scrolls sideways",
 				);
 				assert.equal(await page.browser.evaluate(NO_SIDEWAYS), true, "nothing else scrolls sideways");
 				noErrors(w);
@@ -388,10 +391,10 @@ for (const viewport of [PHONE, DESKTOP]) {
 			}
 		});
 
-		// The phone's run: a diff's fills as wide as its widest line where the code scrolls sideways, and the code's colors
+		// The phone's run: a diff's fills across its block, its long lines wrapped, and the code's colors
 		// (a block colors the lines in view). Its marks and texts at both widths: `coding-cards.stand-ins.test.tsx`.
 		it(
-			"an edit's diff fills span its widest line; the edit and the write colored in their files' languages",
+			"an edit's diff fills span its block; the edit and the write colored in their files' languages",
 			{ skip: !viewport.phone },
 			async () => {
 				const { w } = await areaWorld(viewport);
@@ -400,7 +403,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 					await write(w, CHANGES, "Fixed the import.");
 					await showSteps(page, CHANGES.length);
 					for (let index = 0; index < CHANGES.length; index++) await openStep(page, index);
-					// Every line's fill as wide as the widest line, also where the code scrolls sideways (a phone).
+					// Every line's fill across the block, its lines wrapped (a phone).
 					assert.equal(
 						await page.browser.evaluate(`(() => {
 						const lines = document.querySelector('${step(0)} [data-tools-code-lines]');
@@ -408,7 +411,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 							&& lines.scrollWidth <= lines.offsetWidth;
 					})()`),
 						true,
-						"a diff's fills span its widest line",
+						"a diff's fills span its block",
 					);
 					// Colored in the files' languages: JavaScript's `import` in the diff, TypeScript's `export` in the content.
 					for (const [index, word] of [

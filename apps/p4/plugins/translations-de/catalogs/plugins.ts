@@ -39,6 +39,16 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Die Sicht des Eigentümers auf die Plugins: ihr Zustand, Anwenden und Neustart, für Menschen und Agenten.",
 		},
+		"pi.context": {
+			title: "Kontextwerkzeuge",
+			description:
+				"Die Werkzeuge der Agenten über ihren eigenen Kontext: frühere Nachrichten ihres Gesprächs durchsuchen und lesen, und an einen frischen Kontext übergeben.",
+		},
+		"pi.debug": {
+			title: "Sitzungsinfo",
+			description:
+				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, einen Ablauf jedes Laufs, ihre Durable-Tasks und Dokumente, und wo sie gespeichert ist.",
+		},
 		"pi.docs": {
 			title: "Dokumentation",
 			description:
@@ -96,6 +106,11 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Modellwerkzeuge",
 			description: "Die Bild- und Klassifikationswerkzeuge der Agenten, über die Modelle ihrer Modellanbieter.",
 		},
+		"pi.onboarding": {
+			title: "Bau dein Pi",
+			description:
+				"Ein Gang durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, ein Projekt, Plugins. „Zeig mir alles“ öffnet ihn aus Programmieren oder aus „App bauen“.",
+		},
 		"pi.ports": {
 			title: "Portweiterleitungen",
 			description:
@@ -152,6 +167,11 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Subagenten, die der Agent einer Sitzung startet, ihre Karten im Verlauf und der Wechsel zu einem.",
 		},
+		"pi.git": {
+			title: "Git",
+			description:
+				"Git-Repositorys für Reviews der Versionsverwaltung: die Commits eines Branches, seit er den Standard-Branch verlassen hat, die nicht committeten Änderungen und ihre Diffs.",
+		},
 		"pi.terminals": {
 			title: "Terminals",
 			description:
@@ -170,6 +190,11 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Verlauf",
 			description:
 				"Der Verlauf eines Gesprächs und das Eingabefeld, mit seinen Knöpfen, Vervollständigungen und Anhängen.",
+		},
+		"pi.vcs": {
+			title: "Versionsverwaltung",
+			description:
+				"Die Änderungen einer Sitzung als Review: der Stapel vom Basis-Branch bis zur Arbeitskopie, Diffs und Kommentare zwischen Menschen und dem Agenten. Backends (Git) kommen aus anderen Plugins.",
 		},
 		"pi.translations-de": { title: "Deutsch", description: "Deutsche Texte für die eingebauten Plugins." },
 	},

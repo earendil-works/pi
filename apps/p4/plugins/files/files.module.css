@@ -16,9 +16,17 @@
 .head {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+/* Give both menus their own touch target, including the space beside the icon. */
+@media (width < 48rem) {
+	.head [data-icon-button] {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 /* The tree takes drops on its free space (its root): it fills what the pane leaves, highlighted while files are over

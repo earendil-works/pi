@@ -1,7 +1,8 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`) in the coding app on
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
-// one step; a place's and a session's row dragged as their mentions, with their address; a project's + with Session
-// opening the start screen there, Back returning; search and then + New (no rail menu), no headings, each session once,
+// one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public origin once
+// known, the page's own while it isn't, the drag never held back); a project's + with Session
+// opening the start screen there, Back returning; + New and Search, then Inbox, no headings, each session once,
 // sessions then places then things (on by the rail foot's things switch); + New opens the add sheet at once
 // (Recommended first), Back closes it; a place opening with another app: its icon labelled, a click on it leaves the
 // coding app for that app in one step, Back returns, a session below it stays in the coding app with no "Open in" in
@@ -17,7 +18,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Locate, MyMarks, SelectionList } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, Locate, MyMarks, PublicOrigin, SelectionList } from "@earendil-works/p4/v1";
 import { mentionPart, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
 import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -89,6 +90,37 @@ describe("the rail", () => {
 		assert.deepEqual(session.dropped?.mentions, [mentionPart(SessionMention, { session: LOOSE }, "Loose ends")]);
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("drags a row with its address at the Pi's public origin (desktop)", async () => {
+		const origin = "https://pi.relay.test";
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, publicOrigin: origin }, context);
+		const row = await present(`[data-coding-row='${P3}']`);
+		const own = new URL((row as HTMLAnchorElement).href);
+		const address = `${origin}${own.pathname}${own.search}`;
+		// The origin's answer comes after the rail drew: the drag carries it once it is in.
+		await waitFor(() => {
+			const data = dragData();
+			fireEvent.dragStart(row, { dataTransfer: data });
+			assert.equal(data.getData("text/uri-list"), address);
+			assert.equal(data.getData("text/plain"), address);
+		});
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a row with the page's own address while the public origin isn't known (desktop)", async () => {
+		page = await codingStandIns(
+			{ address: at([PI]), viewport: DESKTOP, publicOrigin: "https://pi.relay.test", failHolds: [PublicOrigin] },
+			context,
+		);
+		const row = await present(`[data-coding-row='${P3}']`);
+		const data = dragData();
+		fireEvent.dragStart(row, { dataTransfer: data });
+		const address = new URL((row as HTMLAnchorElement).href).href;
+		assert.ok(address.startsWith(`${location.origin}/`), address);
+		assert.equal(data.getData("text/uri-list"), address, "the drag not held back: the page's own address");
+		assert.equal(data.getData("text/plain"), address);
+		assert.deepEqual(page.errors, []);
+	});
 });
 
 /** On a phone, opens the rail's drawer with ☰ (a desktop's rail shows already). */
@@ -137,7 +169,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws one row for New and Search, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws Inbox below New and Search, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -155,7 +187,23 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const toolbar = `${rail} [data-coding-rail-actions]`;
 			const search = await present(`${toolbar} [data-coding-search-toggle]`);
 			assert.equal(search.textContent, "");
-			await present(`${toolbar} [data-coding-new] + [data-coding-search-toggle] + [data-coding-new-more]`);
+			const more = await present(
+				`${toolbar} [data-coding-new] + [data-coding-search-toggle] + [data-coding-new-more]`,
+			);
+			const sections = document.querySelectorAll<HTMLElement>(
+				`${rail} [data-coding-browse] > [data-coding-section]`,
+			);
+			assert.deepEqual(
+				Array.from(sections, (section) => section.dataset.codingSection),
+				["pi.coding.inbox", "pi.coding.pinned-section", "pi.coding.places"],
+			);
+			const inbox = await present(
+				`${rail} [data-coding-section="pi.coding.inbox"] > button[data-coding-inbox-entry]`,
+			);
+			assert.equal(inbox.textContent, "Inbox");
+			more.focus();
+			await page.user.keyboard("{Tab}");
+			assert.ok(document.activeElement === inbox, "Inbox is the next tab stop after the toolbar");
 			assert.ok(document.querySelector(`${rail} [data-coding-search]`) === null);
 			assert.ok(document.querySelector(`${rail} [data-coding-pinned-label]`) === null, "no label without pins");
 			assert.ok(document.querySelector(`${rail} h3`) === null, "no headings");

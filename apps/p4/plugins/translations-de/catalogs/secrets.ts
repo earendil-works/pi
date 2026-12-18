@@ -46,7 +46,7 @@ export const catalog = {
 		vaultLoading: "Tresoreinstellungen werden geladen …",
 		vaultChanged:
 			"Der Tresor wurde in einem anderen Fenster geändert. Prüfe den aktuellen Tresor und versuche es erneut.",
-		vaultPluginHelp: "Erstelle ein kompatibles Tresor-Plugin und lade P4 neu. Der Tresor erscheint dann hier.",
+		vaultPluginHelp: "Erstelle ein kompatibles Tresor-Plugin und lade dieses Pi neu. Der Tresor erscheint dann hier.",
 		vaultChangeNotice: (destination: string) =>
 			`Pi erstellt einen neuen Schlüssel in ${destination} und verschlüsselt alle gespeicherten Zugangsdaten neu.`,
 		vaultBackupNotice: "Bewahre den alten Schlüssel für bestehende Sicherungen auf.",

@@ -4,6 +4,7 @@
 
 import { bool, type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
 import { type Applied, thingServer } from "@earendil-works/p4/v1/server";
+import type { AccountSwitch } from "./account-lock.ts";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusAccount } from "./contract.ts";
 import { McpSync } from "./mcp-sync.ts";
@@ -14,12 +15,16 @@ import { RadiusApi } from "./radius-api.ts";
 import { RadiusRemote } from "./remote.ts";
 import { RadiusSync } from "./sync.ts";
 
-/** What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools and remote access. */
+/**
+ * What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools, remote access and the Pi's
+ * name at Radius.
+ */
 const SIGN_IN_OWNER_ONLY = messages.message("ownerOnly");
 const MACHINES_OWNER_ONLY = messages.message("ownerOnlyMachines");
 const MODELS_OWNER_ONLY = messages.message("ownerOnlyModels");
 const TOOLS_OWNER_ONLY = messages.message("ownerOnlyTools");
 const REMOTE_OWNER_ONLY = messages.message("ownerOnlyRemote");
+const NAME_OWNER_ONLY = messages.message("ownerOnlyName");
 
 /** Serves the Radius thing on `host`. */
 export function serveAccount(host: FacetHost<P4Principal>): void {
@@ -49,6 +54,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				tools: () => mcp.on,
 				remote: () => remote.on,
 				remoteStatus: () => remote.status,
+				remoteName: () => remote.name,
 				signIn: async ({ attempt }, ctx) =>
 					signIn.signIn({ person: await owner(SIGN_IN_OWNER_ONLY, ctx), attempt }, ctx),
 				signOut: async (_args, ctx) => {
@@ -81,6 +87,10 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 					await owner(REMOTE_OWNER_ONLY, ctx);
 					return remote.setOn(args, ctx);
 				},
+				setRemoteName: async (args, ctx) => {
+					await owner(NAME_OWNER_ONLY, ctx);
+					return remote.setName(args, ctx);
+				},
 			};
 		},
 		// Pi's switches from the files (device policy's values and lock): booleans, as stored. A push writes each given
@@ -95,22 +105,14 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 					remote: (await ctx.get(RadiusRemote, {})).on.value,
 				}),
 				apply: async (_account, switches, ctx) => {
-					const applied: { -readonly [K in keyof typeof SWITCHES]?: Applied } = {};
-					if (switches.sync !== undefined) {
-						await (await ctx.get(RadiusSync, {})).writeSwitch({ on: switches.sync }, ctx);
-						applied.sync = WRITTEN;
-					}
-					if (switches.models !== undefined) {
-						await (await ctx.get(ProviderSync, {})).writeSwitch({ on: switches.models }, ctx);
-						applied.models = WRITTEN;
-					}
-					if (switches.tools !== undefined) {
-						await (await ctx.get(McpSync, {})).writeSwitch({ on: switches.tools }, ctx);
-						applied.tools = WRITTEN;
-					}
-					if (switches.remote !== undefined) {
-						await (await ctx.get(RadiusRemote, {})).setOn({ on: switches.remote }, ctx);
-						applied.remote = WRITTEN;
+					const applied: { -readonly [K in AccountSwitch]?: Applied } = {};
+					for (const field of SWITCH_NAMES) {
+						const on = switches[field];
+						if (on === undefined) continue;
+						// Store-only writes: each pass woken, not awaited (remote access waits on no pass).
+						if (field === "remote") await (await ctx.get(RadiusRemote, {})).setOn({ on }, ctx);
+						else await (await ctx.get(SWITCH_OBJECTS[field], {})).writeSwitch({ on }, ctx);
+						applied[field] = WRITTEN;
 					}
 					return applied;
 				},
@@ -122,6 +124,12 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 
 /** The account's switches device policy may set and lock (`account-lock.ts`'s fields). */
 const SWITCHES = { sync: bool(), models: bool(), tools: bool(), remote: bool() };
+
+/** The switches in the order a push writes them. */
+const SWITCH_NAMES = ["sync", "models", "tools", "remote"] as const satisfies readonly AccountSwitch[];
+
+/** The object each switch with a store-only write (`writeSwitch`) belongs to. */
+const SWITCH_OBJECTS = { sync: RadiusSync, models: ProviderSync, tools: McpSync } as const;
 
 /** That `apply` wrote a field. */
 const WRITTEN: Applied = { kind: "written" };

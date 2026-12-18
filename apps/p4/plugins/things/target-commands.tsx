@@ -2,8 +2,10 @@
 // the host shows (`HostedShown` mounts `TargetCommands` in the view's command scope; a host drawing a view itself, the
 // coding app's session frame, renders it there too), so they act on the view the focus is in: the session in the right
 // pane, the thing open on the page. Copy link puts the target's link, absolute (under a framing host's link base, the
-// host's; else at the Pi's public origin, `usePublicHref`), on the clipboard, for any target. Share… opens the target's Share in its sheet (`ManageDialog`, as the
-// rail's Share… and a row's sheet open it), for a place but Global (its people are the owners' overviews) or a thing;
+// host's; else at the Pi's public origin, `usePublicHref`), on the clipboard, for any target, offered once the page
+// knows that origin (the menu, open meanwhile, offers it then: it lists the handlers anew at each change). Share…
+// opens the target's Share in its sheet (`ManageDialog`, as the rail's Share… and a row's sheet open it), for a place
+// but Global (its people are the owners' overviews) or a thing;
 // it opens from this component's state once the handler ran, and a pick in the command menu closes the menu before it
 // runs the handler, so Share's sheet opens after the menu's closed and never closes with it. Copy invite link… answers
 // a menu page of the roles a link may give (the invite sheet's four rungs); a pick makes an invite link with the
@@ -77,10 +79,16 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 	const share = hold.kind === "ready" ? hold.held.can.share : undefined;
 	const thing = target.kind === "thing" ? target.thing : undefined;
 	const shared = target.kind === "thing" || (target.kind === "workspace" && target.workspace !== PI_WORKSPACE);
-	useCommand(CopyLink, () => {
-		const href = publicHref(links.href(target));
-		return copying.run(() => navigator.clipboard.writeText(href));
-	});
+	// Offered once the Pi's public origin is known (`usePublicHref`): before, a link could name the page's local address.
+	useCommand(
+		CopyLink,
+		publicHref === undefined
+			? undefined
+			: () => {
+					const href = publicHref(links.href(target));
+					return copying.run(() => navigator.clipboard.writeText(href));
+				},
+	);
 	useCommand(ShareTarget, shared ? () => setSharing(true) : undefined);
 	useCommand(
 		CopyInviteLink,

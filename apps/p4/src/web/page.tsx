@@ -6,7 +6,7 @@
 // Signing in: the token a sign-in provider's route left in `localStorage` goes as the link's second subprotocol (the
 // server answers the first, so the token is never echoed); no cookie. The token read at the start is the page's for
 // its life: its link, its reconnects and its Sign out. Without a token the page shows itself signed out and runs no
-// plugin; the plugins' signed-out scripts (`SignedOutPageScripts`) run from the head's own read of the token, which
+// plugin; the plugins' signed-out head scripts (`PageHeadScripts`) run from the head's own read of the token, which
 // the entry follows. Once the server refuses the token (asked before each reconnect), the page forgets it only while
 // it is still the one kept (another tab may have kept a new one) and loads again, as Sign out does: every signed-out
 // page is one started without a token.

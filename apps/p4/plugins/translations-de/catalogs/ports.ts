@@ -9,10 +9,18 @@ export const catalog = {
 	messages: {
 		kindTitle: "Portweiterleitungen",
 		hiddenLine:
-			"Hier deaktiviert: Niemand hier und darunter sieht Portweiterleitungen, und Agenten hier können keine Ports weiterleiten.",
-		tickRead: "Portweiterleitungen sehen",
+			"Hier deaktiviert: Niemand hier und darunter sieht Portweiterleitungen, und Agenten hier und darunter erhalten keine Werkzeuge für Portweiterleitungen.",
+		tickRead: "Portweiterleitungen und aktive Werkzeuge sehen",
 		tickUse: "Ports weiterleiten",
 		tickManage: "Portweiterleitungen öffnen und schließen",
+		tickEdit: "Die Werkzeuge für Portweiterleitungen ein- und ausschalten",
+		toolsHeading: "Agentenwerkzeuge",
+		toolsNote:
+			"Agenten geben einem Entwicklungsserver auf dem Rechner, auf dem sie arbeiten, eine eigene Adresse: Sie öffnen, listen und schließen Portweiterleitungen.",
+		toolList: "Weiterleitungen auflisten",
+		toolOpen: "Weiterleitungen öffnen",
+		toolOpenLine: "Gibt einem Port des Rechners der Sitzung eine Adresse.",
+		toolClose: "Weiterleitungen schließen",
 		settingsNote: "Programme, die an einem Port eines Rechners lauschen, unter einer eigenen Adresse erreichbar.",
 		sessionNote: "Die Ports, die die Agenten dieser Sitzung weitergeleitet haben.",
 		noForwards: "Keine Ports weitergeleitet.",
@@ -41,6 +49,7 @@ export const catalog = {
 		badPort: "Ein Port ist eine Zahl von 1 bis 65535.",
 		cardForwarding: "Leitet weiter",
 		cardForwarded: "Weitergeleitet",
+		itemForwarded: (address: string) => `Weitergeleitet · ${address}`,
 		cardListing: "Listet",
 		cardListed: "Gelistet",
 		cardClosing: "Schließt",

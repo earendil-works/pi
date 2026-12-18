@@ -1,13 +1,13 @@
 // The page stand-ins' register, loaded before a test file (`node --import @earendil-works/p4/v1/testing/page`).
 // A stylesheet loads as its class names only: jsdom lays nothing out. The first window is the process's before React
 // DOM loads: it decides at its load whether there is a DOM, and without one its input events take an old browser's
-// path. Testing Library's waits get no deadline of their own: the case timeout is the one guard (testing.md, rule 3).
+// path. Testing Library's waits get no deadline of their own: the case timeout is the one guard (testing.md, rule 3); and
+// they fail at once once the page reported an error, and end with their case (`waits.ts`).
 // It imports nothing of React, Elanor or the base's page code: what the register loads is loaded before its hooks are.
 
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
-import { configure } from "@testing-library/dom";
 import { transformSync } from "esbuild";
 import { installRenderHook } from "./renders.ts";
 import { nameWaits } from "./waits.ts";
@@ -48,7 +48,5 @@ process.setSourceMapsEnabled(true);
 installRenderHook();
 openWindow("/", {});
 
-// Longest a timer waits (2^31 - 1 ms): no wait of Testing Library's ends before the case's timeout does; a case that
-// times out prints the waits it began (`waits.ts`).
-configure({ asyncUtilTimeout: 2_147_483_647 });
+// Testing Library's waits: no deadline of their own, named, failing on the page's errors, ended with their case (`waits.ts`).
 nameWaits();

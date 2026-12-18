@@ -40,6 +40,7 @@ export default defineFacet((host) => {
 	host.serve(
 		WorkerHeap,
 		() => ({
+			pid: constant(process.pid),
 			tokens: async () => {
 				await collect();
 				return states();

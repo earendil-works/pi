@@ -13,7 +13,6 @@
 // start that fails) runs them all, the last first, so nothing of a page (a lingering hold's timer, a traversal, a media
 // listener, a host) outlives it.
 
-import { inspect } from "node:util";
 import {
 	createHost,
 	followActiveLanguage,
@@ -70,7 +69,6 @@ import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
 import { builtFacet, builtInPlugin } from "../plugin-facet.ts";
 import { ids } from "../test-ids.ts";
-import { begin, currentCase } from "../waits.ts";
 import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
 import { recordedLink, type StandInFrames } from "./frames.ts";
@@ -90,6 +88,7 @@ import {
 	type Standing,
 } from "./model.ts";
 import { serveStandIns } from "./objects.ts";
+import { errorsReporter, PageErrors } from "./page-errors.ts";
 import { servePeople } from "./people-objects.ts";
 import { standInsPlugin } from "./plugin.ts";
 import { type Move, RecordedWindow } from "./recorded-window.ts";
@@ -173,6 +172,12 @@ export type PageStandInsOptions = {
 	 * never used, reported as its component unmounts).
 	 */
 	readonly allowWarnings?: string;
+	/**
+	 * Why this test crashes a view on purpose (React reports an error: uncaught, or caught by an error boundary): with
+	 * it, its waits go on past such an error, which stays in `errors` for the test to read; without it a Testing Library
+	 * wait of a case using the page fails at once, naming the error.
+	 */
+	readonly expectErrors?: string;
 };
 
 /** The setters that change what the page's server shows, live (`StandInModel`'s), and the device's. */
@@ -250,7 +255,9 @@ export type PageStandIns = {
 	readonly history: { readonly index: number; readonly url: string; urls(): readonly string[] };
 	/**
 	 * The hosts' errors, React's, every `console.error`, the language's reports and (unless `allowWarnings`) every
-	 * warning, in order.
+	 * warning, in order. Once React reported one (uncaught, or caught by an error boundary: a view that crashed), a
+	 * Testing Library wait (`waitFor`, `findBy…`, user-event's calls) of a case using the page fails at once, naming it,
+	 * unless `expectErrors` says why the page crashes on purpose.
 	 */
 	readonly errors: readonly unknown[];
 	/** Every line `reportWarning` wrote, in order. */
@@ -285,16 +292,19 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 	// Each resource acquired adds its closer at once, so a start that fails closes what it got, the last first.
 	const closers: Closer[] = [];
 	try {
-		const errors: unknown[] = [];
+		const reported = new PageErrors(options.expectErrors !== undefined);
+		const { list: errors } = reported;
+		const report = (error: unknown) => reported.report(error);
 		const warnings: string[] = [];
 		// A case that times out prints its page's errors with the waits it began (`../waits.ts`): its teardown's own
-		// check of them is not reported once the case failed (a first render that threw leaves nothing else to read). Noted
-		// for each case that uses the page: the one it starts in, and each case that renders on it (a page opened in a
-		// `beforeEach` belongs to no case until then).
-		const reportErrors = errorsReporter(errors);
+		// check of them is not reported once the case failed (a first render that threw leaves nothing else to read); and
+		// its Testing Library waits fail once React reported one (`page-errors.ts`, `waits.ts`). Noted for each case
+		// that uses the page: the one it starts in, and each case that renders on it (a page opened in a `beforeEach`
+		// belongs to no case until then).
+		const reportErrors = errorsReporter(reported);
 		reportErrors();
 		const renders: Renders = new Map();
-		closers.push(recording(errors, warnings, options.allowWarnings, renders));
+		closers.push(recording(report, warnings, options.allowWarnings, renders));
 		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
 		closers.push(() => MEDIA.end());
 		const { dom, recorded } = pageWindow(options.address ?? "/", options.sizes ?? [], closers);
@@ -313,7 +323,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 		const { server, host, frames } = await hosts(
 			options,
 			{ model, person: personOf(options), calls },
-			errors,
+			report,
 			closers,
 			context,
 		);
@@ -321,11 +331,11 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			host,
 			[options.language ?? "en"],
 			() => {},
-			(report) => void errors.push(report),
+			report,
 			context,
 		);
 		closers.push(() => language.stop());
-		const root = pageRoot(dom, errors);
+		const root = pageRoot(dom, (error) => reported.report(error, true));
 		// Unmounted first: its holds given back, then drained (`HeldStore.drain`), so no linger outlives the page.
 		closers.push(() => {
 			root.unmount();
@@ -419,7 +429,7 @@ function pageWindow(
 /**
  * The stand-in server (the things layer's objects and the test's own, `served`), the stand-in worker host of each session
  * a stand-in names, and the page's host linked to the server as the person, with the base's page facets, the built-ins'
- * real page facets, the test's facets and its component stand-ins, their errors in `errors` and their closes in
+ * real page facets, the test's facets and its component stand-ins, their errors to `report` and their closes in
  * `closers`; throws naming the plugins that failed to load. Acquired workers first, then the server, then the page, so
  * the close (the last first) ends the page's holds, then the server and its route, and the workers last: no route
  * resolves a closed worker again for a hold still there.
@@ -427,11 +437,11 @@ function pageWindow(
 async function hosts(
 	options: PageStandInsOptions,
 	{ model, person, calls }: Served,
-	errors: unknown[],
+	report: (error: unknown) => void,
 	closers: Closer[],
 	context: Context,
 ): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal>; readonly frames: StandInFrames }> {
-	const onError = (error: HostError) => void errors.push(error);
+	const onError = (error: HostError) => report(error);
 	const standIns = options.serve ?? [];
 	const workers = await sessionWorkers(standIns, calls, onError, closers, context);
 	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, principalKey: callerKey, onError });
@@ -520,14 +530,17 @@ async function sessionWorkers(
 	return workers;
 }
 
-/** The page's React root in `dom`'s body, its errors (uncaught, caught by a boundary, recovered) pushed to `errors`. */
-function pageRoot(dom: JSDOM, errors: unknown[]): Root {
+/**
+ * The page's React root in `dom`'s body, its errors given to `report`: uncaught and caught by a boundary as crashes,
+ * recovered as errors alone (React rendered anew).
+ */
+function pageRoot(dom: JSDOM, report: (error: unknown, crash?: boolean) => void): Root {
 	const container = dom.window.document.createElement("div");
 	dom.window.document.body.append(container);
 	return createRoot(container, {
-		onUncaughtError: (error) => void errors.push(error),
-		onCaughtError: (error) => void errors.push(error),
-		onRecoverableError: (error) => void errors.push(error),
+		onUncaughtError: (error) => report(error, true),
+		onCaughtError: (error) => report(error, true),
+		onRecoverableError: (error) => report(error),
 	});
 }
 
@@ -649,13 +662,13 @@ class HoldFailure extends Error {
 const HOLD_FAILURE = "StandInHoldFailure";
 
 /**
- * Records into `errors` every `console.error`, into `warnings` every line `reportWarning` writes (each an error too
+ * Reports every `console.error`, records into `warnings` every line `reportWarning` writes (each an error too
  * unless `allowed` says why not; all still printed), and into `renders` React's renders (`renders.ts`); answers how to
  * stop, which throws naming the warnings not allowed (one written as the page closes too: a component unmounting
  * reports a member it read and never used a microtask after the unmount, after a test's last look at `errors`).
  */
 function recording(
-	errors: unknown[],
+	report: (error: unknown) => void,
 	warnings: string[],
 	allowed: string | undefined,
 	renders: Renders,
@@ -664,14 +677,14 @@ function recording(
 	console.error = (...args: unknown[]) => {
 		// A hold the test failed (`failHolds`) is reported as the held store reports any refused hold: asked for.
 		if (args.some((arg) => typeof arg === "string" && arg.includes(HOLD_FAILURE))) return;
-		errors.push(args.length === 1 ? args[0] : args);
+		report(args.length === 1 ? args[0] : args);
 		original.error(...args);
 	};
 	console.warn = (...args: unknown[]) => {
 		const [line] = args;
 		if (typeof line === "string" && WARNING_LINE.test(line)) {
 			warnings.push(line);
-			if (allowed === undefined) errors.push(line);
+			if (allowed === undefined) report(line);
 		}
 		original.warn(...args);
 	};
@@ -697,50 +710,6 @@ async function closeAll(closers: Closer[], context: Context): Promise<void> {
 		}
 	}
 	if (failed.length > 0) throw new AggregateError(failed, "pageStandIns: the page's close failed");
-}
-
-/**
- * Notes `errors` for the case running when it is called (once per case): a case that times out prints them, read then
- * (`errorsSoFar`). Made here, not in `pageStandIns`, so the case's waits keep the errors alone, never the page (a
- * closure keeps its scope).
- */
-function errorsReporter(errors: readonly unknown[]): () => void {
-	const noted = new WeakSet<object>();
-	return () => {
-		const now = currentCase();
-		if (now === undefined || noted.has(now)) return;
-		noted.add(now);
-		begin(errorsSoFar(errors));
-	};
-}
-
-/** What a case that timed out prints of the page's `errors`: how many, each its first line. */
-function errorsSoFar(errors: readonly unknown[]): () => string {
-	return () => {
-		if (errors.length === 0) return "pageStandIns: the page reported no error";
-		const lines = errors.map((error) => `    ${firstLine(error)}`);
-		return `pageStandIns: the page reported ${errors.length === 1 ? "an error" : `${errors.length} errors`}:\n${lines.join("\n")}`;
-	};
-}
-
-/**
- * One reported error's first line, at most 200 characters: an error's name and message, a text as it is, anything else
- * (a `console.error`'s arguments, a DOM node among them) inspected one level deep, never serialized whole (a React
- * node's fiber is circular and large).
- */
-function firstLine(error: unknown): string {
-	const text =
-		error instanceof Error
-			? `${error.name}: ${error.message}`
-			: typeof error === "string"
-				? error
-				: inspect(error, {
-						depth: 0,
-						breakLength: Number.POSITIVE_INFINITY,
-						customInspect: false,
-						maxStringLength: 200,
-					});
-	return (text.split("\n")[0] ?? "").slice(0, 200);
 }
 
 /** Throws naming the plugins `report` says failed to load. */

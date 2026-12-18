@@ -1,5 +1,6 @@
 // Tests of building (slice 7c §2): every row of the import table, failures as results, source maps relative to the
-// plugin and digests stable across two checkout paths, inputs hashed as esbuild read them.
+// plugin and digests stable across two checkout paths, inputs hashed as esbuild read them; an import of a name a host
+// package lacks failing the build (an ES module's names; CommonJS and an unreadable package unchecked).
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
@@ -11,6 +12,8 @@ import {
 	type BuiltFacet,
 	buildFacet,
 	discoverPlugins,
+	evaluateFacet,
+	HostExports,
 	type Plugin,
 } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePackage, writePlugin } from "./support.ts";
@@ -1015,5 +1018,135 @@ describe("building a facet: a package's side effects when its files are links (E
 			expect((await built(importer, "./register.js", files, links, options)).source).toContain("SIDE_EFFECT");
 			expect((await built(importer, "./alias.js", files, links, options)).source).not.toContain("SIDE_EFFECT");
 		}
+	});
+});
+
+describe("building a facet: a name its host package lacks (ERNDL-1887)", () => {
+	/**
+	 * The app `@acme/app` installed in a directory of its own (`node_modules/@acme/app`, where its hosts load the host
+	 * packages): ES modules `v3` (a default and `defineFacet`) and `v3/web` (`useThing`, a stylesheet it imports,
+	 * `shared` through an `export *`), and React as CommonJS beside it.
+	 */
+	async function appPackage(): Promise<string> {
+		const top = await realpath(await tempRoot());
+		const dir = join(top, "node_modules", "@acme", "app");
+		await writeFiles(dir, {
+			"package.json": JSON.stringify({
+				name: "@acme/app",
+				type: "module",
+				exports: { "./v3": "./api/index.js", "./v3/web": "./api/web.js", "./v3/worker": "./api/worker.js" },
+			}),
+			"api/index.js": 'export const defineFacet = (setup) => ({ setup });\nexport default "app default";',
+			"api/web.js": 'import "./web.css";\nexport const useThing = () => "thing";\nexport * from "./shared.js";',
+			"api/web.css": ".thing { color: red; }",
+			"api/shared.js": "export const shared = 1;",
+			"api/worker.js": "export const Tools = 1;",
+		});
+		await writePackage(top, "react", { "index.js": "exports.useState = 1;" });
+		return dir;
+	}
+
+	/** The web kind's options with the app's host packages read where its hosts load them, `dir`. */
+	function web(dir: string): BuildOptions {
+		return {
+			hostPackages: ["@acme/app/v3", "@acme/app/v3/web", "react"],
+			platform: "browser",
+			api: API,
+			hostExports: new HostExports({ dir, conditions: [] }),
+		};
+	}
+
+	/** The host packages as the app's page gives them to a script (ES modules as namespaces). */
+	const HOSTS = {
+		"@acme/app/v3": { __esModule: true, defineFacet: (setup: () => void) => ({ setup }), default: "app default" },
+		"@acme/app/v3/web": { __esModule: true, shared: 1, useThing: () => "thing" },
+	};
+
+	/** The plugin `fonts` in a new root with `files`. */
+	async function fonts(files: Readonly<Record<string, string>>): Promise<{ plugin: Plugin; dir: string }> {
+		const root = await tempRoot();
+		const dir = await writePlugin(root, "fonts", files);
+		return { plugin: (await discovered(root, "fonts")).plugin, dir };
+	}
+
+	/** `built`'s facet's `values`, evaluated with the app's host packages. */
+	function values(built: BuiltFacet, plugin: Plugin): unknown {
+		return (evaluateFacet(script(built), { plugin, hostPackages: HOSTS }) as unknown as { readonly values: unknown })
+			.values;
+	}
+
+	it("fails the build of an import of a name the host package doesn't export, naming the file and the name", async () => {
+		const dir = await appPackage();
+		const { plugin } = await fonts({
+			"web.tsx": 'import { defineFacet } from "@acme/app/v3/web";\nexport default defineFacet(() => {});',
+		});
+		expect(errors(await buildFacet(plugin, "web", web(dir), context))).toEqual([
+			'web.tsx:1:10: No matching export in "@acme/app/v3/web" for import "defineFacet"',
+		]);
+	});
+
+	it("builds the names it exports, through an export * and beside a stylesheet, as plain requires of the package", async () => {
+		const dir = await appPackage();
+		const { plugin } = await fonts({
+			"web.tsx": [
+				'import app, { defineFacet } from "@acme/app/v3";',
+				'import { shared, useThing } from "@acme/app/v3/web";',
+				'import * as all from "@acme/app/v3/web";',
+				'import type { Missing } from "@acme/app/v3/web";',
+				'import { OnlyAType } from "@acme/app/v3/web";',
+				"const typed: Missing | OnlyAType | undefined = undefined;",
+				"export default { ...defineFacet(() => {}), values: [app, shared, useThing(), all.useThing(), typed] };",
+			].join("\n"),
+		});
+		const built = await buildFacet(plugin, "web", web(dir), context);
+		expect(script(built).source).toContain('require("@acme/app/v3/web")');
+		expect(values(built, plugin)).toEqual(["app default", 1, "thing", "thing", undefined]);
+	});
+
+	it("checks the app's host package, not a plugin's own older copy of it", async () => {
+		const dir = await appPackage();
+		const { plugin, dir: own } = await fonts({
+			"web.tsx":
+				'import { useThing } from "@acme/app/v3/web";\nexport default { setup: () => {}, values: useThing() };',
+		});
+		await writeFiles(own, {
+			"node_modules/@acme/app/package.json": JSON.stringify({
+				name: "@acme/app",
+				type: "module",
+				exports: { "./v3/web": "./web.js" },
+			}),
+			"node_modules/@acme/app/web.js": "export const older = 1;",
+		});
+		expect(values(await buildFacet(plugin, "web", web(dir), context), plugin)).toBe("thing");
+	});
+
+	it("leaves a `require` of a host package the host's own module, unchecked", async () => {
+		const dir = await appPackage();
+		const { plugin } = await fonts({
+			"web.ts": [
+				"const load = (name: string) => require(name);",
+				'const host = require("@acme/app/v3/web");',
+				'export default { setup: () => {}, values: [host === load("@acme/app/v3/web"), host.useThing(), host.absent] };',
+			].join("\n"),
+		});
+		expect(values(await buildFacet(plugin, "web", web(dir), context), plugin)).toEqual([true, "thing", undefined]);
+	});
+
+	it("leaves a CommonJS host package unchecked: its names are not static", async () => {
+		const dir = await appPackage();
+		const { plugin } = await fonts({
+			"web.tsx":
+				'import { useState, notInReact } from "react";\nexport default { setup: () => [useState, notInReact] };',
+		});
+		expect(script(await buildFacet(plugin, "web", web(dir), context)).source).toContain('require("react")');
+	});
+
+	it("checks no host package without the app's host packages' names", async () => {
+		const { plugin } = await fonts({
+			"web.tsx": 'import { anything } from "@acme/app/v3/web";\nexport default { setup: () => anything };',
+		});
+		expect(script(await buildFacet(plugin, "web", apiKind("web"), context)).source).toContain(
+			'require("@acme/app/v3/web")',
+		);
 	});
 });

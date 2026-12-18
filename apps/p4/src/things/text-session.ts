@@ -573,7 +573,7 @@ async function within(work: Promise<unknown>, ms: number): Promise<boolean> {
 
 /** What a flush of an ended session hears: its edits were not sent. */
 function notSent() {
-	return new Error("p4: the shared text's session ended with edits not sent");
+	return new Error("pi-roam: the shared text's session ended with edits not sent");
 }
 
 /** The refusal a reopen reports when it gave up batches nobody could say were taken. */

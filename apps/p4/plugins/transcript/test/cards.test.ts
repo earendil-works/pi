@@ -369,10 +369,10 @@ describe("where a call's result shows", () => {
 		new Map([["bash", { value: { tool: "bash", card } as ToolCardEntry, plugin: "p" }]]);
 	const Result = () => null;
 
-	it("nowhere without a card or without a Result, after the answer for a Result without hasResult", () => {
+	it("nowhere without a card or without a Result, in place for a Result without hasResult", () => {
 		assert.equal(resultPlacement(undefined, ids.session("s")).of(call()), false);
-		assert.equal(resultPlacement(cardsOf({ hasResult: () => "inline" }), ids.session("s")).of(call()), false);
-		assert.equal(resultPlacement(cardsOf({ result: Result }), ids.session("s")).of(call()), "after");
+		assert.equal(resultPlacement(cardsOf({ hasResult: () => true }), ids.session("s")).of(call()), false);
+		assert.equal(resultPlacement(cardsOf({ result: Result }), ids.session("s")).of(call()), true);
 	});
 
 	it("as hasResult says, given the call as it ended: pending while it runs, then from its result", () => {
@@ -382,13 +382,13 @@ describe("where a call's result shows", () => {
 				result: Result,
 				hasResult: (each) => {
 					seen.push(each);
-					return each.status === "done" ? "inline" : false;
+					return each.status === "done";
 				},
 			}),
 			ids.session("s"),
 		);
 		assert.equal(placement.of(call()), false);
-		assert.equal(placement.of(call(result([{ type: "text", text: "ok" }]))), "inline");
+		assert.equal(placement.of(call(result([{ type: "text", text: "ok" }]))), true);
 		assert.equal(placement.of(call(result([], true))), false);
 		assert.deepEqual(
 			seen.map((each) => [each.status, each.output, each.session, each.args]),

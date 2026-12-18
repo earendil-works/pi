@@ -131,7 +131,11 @@ export class FakeFiles implements StandIn {
 			Files,
 			(params) =>
 				recorded(calls, params, {
-					home: constant({ kind: "found" as const, home: this.home as FolderPath }),
+					home: constant({
+						kind: "found" as const,
+						home: this.home as FolderPath,
+						scratch: `${this.home}/.scratch` as FolderPath,
+					}),
 					refresh: async () => null,
 					info: async ({ path }) => this.#entry(this.#resolved(path)),
 					// A stand-in places a folder as its tree resolves it (links followed).

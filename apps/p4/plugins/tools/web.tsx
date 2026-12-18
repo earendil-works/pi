@@ -2,7 +2,7 @@
 // settings section.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { BuildIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { TerminalIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { CODING_CARDS } from "./coding-cards.tsx";
 import { CodingToolsKind } from "./contract.ts";
@@ -12,7 +12,7 @@ import { CodingToolsMake, CodingToolsSettings } from "./switches.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, CodingToolsKind, {
 		title: messages.message("kindTitle"),
-		icon: BuildIcon,
+		icon: TerminalIcon,
 		views: [],
 		configuration: true,
 		make: { component: CodingToolsMake },

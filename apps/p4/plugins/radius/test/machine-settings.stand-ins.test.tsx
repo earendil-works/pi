@@ -78,7 +78,7 @@ describe("a Radius machine's state at Radius", () => {
 				as: participant
 					? { person: ids.person("anna"), name: "Anna" }
 					: { person: ids.person("olga"), name: "Olga", owner: true },
-				builtIns: ["things"],
+				builtIns: ["things", "preferences"],
 				tree: {
 					workspace: pi,
 					kind: ids.kind("pi.things.pi"),

@@ -1,5 +1,5 @@
 // The model tools on the server (`server.ts`, target §3, §4): a made one's switches come from its input,
-// in the kind's order, each once; `switchTool` flips one in its commit for an Editor, the others as stored then (two at
+// in the kind's order (`manage` last), each once; `switchTool` flips one in its commit for an Editor, the others as stored then (two at
 // once both hold), and a Viewer only reads them; a name the kind doesn't know is refused; the row goes with its thing.
 
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/p4/v1";
 import { refused } from "@earendil-works/p4/v1/testing";
 import { kindServerOn } from "../../../test/things/kind-server.ts";
-import { type ModelTool, type ModelToolsId, ModelToolsKind } from "../contract.ts";
+import { type ModelSwitch, type ModelToolsId, ModelToolsKind } from "../contract.ts";
 import modelToolsServer, { ModelToolsStore } from "../server.ts";
 
 /** The model tools plugin's server facet and the things plugin's on a test host. */
@@ -27,7 +27,7 @@ function world() {
 }
 
 /** Model tools `thing`'s switches off as stored in `n` (`undefined`: no row). */
-async function stored(n: World, thing: ModelToolsId): Promise<readonly ModelTool[] | undefined> {
+async function stored(n: World, thing: ModelToolsId): Promise<readonly ModelSwitch[] | undefined> {
 	const store = await n.host.get(ModelToolsStore, {}, context);
 	return (await store.disabled.ofModelTools.page({ modelTools: thing }, 1, context)).items[0];
 }
@@ -43,9 +43,9 @@ afterEach(async () => {
 });
 
 describe("the model tools on the server", () => {
-	it("stores a made one's switches come from its input, in the kind's order, each once", async () => {
-		const made = await n.thingIn(n.pi, "Tools", { disabled: ["images", "classifiers", "images"] });
-		assert.deepEqual(await stored(n, made), ["classifiers", "images"]);
+	it("stores a made one's switches come from its input, in the kind's order, `manage` last, each once", async () => {
+		const made = await n.thingIn(n.pi, "Tools", { disabled: ["manage", "images", "classifiers", "images"] });
+		assert.deepEqual(await stored(n, made), ["classifiers", "images", "manage"]);
 	});
 
 	it("flips one switch in its commit for an Editor, the rest as stored; a Viewer reads them and can't switch", async () => {

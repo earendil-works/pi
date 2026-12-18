@@ -1,6 +1,6 @@
 // pi-ai's Radius provider as the base loads it (`loadProvider("radius")`): pi-ai refuses a Radius credential another
 // gateway issued, and the base reads one that records no gateway (every one from before pi-ai recorded it) as the
-// default gateway's, since the base used only that one then. So with `P4_RADIUS_GATEWAY` set, such a credential is
+// default gateway's, since the base used only that one then. So with `PI_ROAM_RADIUS_GATEWAY` set, such a credential is
 // refused (sign in again) by refresh, request auth and the catalog refresh, and its tokens go nowhere; without it, it
 // works as before.
 
@@ -33,7 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	globalThis.fetch = nativeFetch;
-	delete process.env.P4_RADIUS_GATEWAY;
+	delete process.env.PI_ROAM_RADIUS_GATEWAY;
 });
 
 async function radius(): Promise<Provider> {
@@ -44,7 +44,7 @@ async function radius(): Promise<Provider> {
 
 describe("the Radius provider's credentials", () => {
 	it("with another gateway configured, refuses one that records no gateway without sending it", async () => {
-		process.env.P4_RADIUS_GATEWAY = CUSTOM_GATEWAY;
+		process.env.PI_ROAM_RADIUS_GATEWAY = CUSTOM_GATEWAY;
 		const oauth = (await radius()).auth.oauth!;
 
 		await assert.rejects(oauth.toAuth(UNRECORDED), /Sign in to Radius again/);
@@ -54,7 +54,7 @@ describe("the Radius provider's credentials", () => {
 	});
 
 	it("with another gateway configured, refuses one that records no gateway for the catalog refresh", async () => {
-		process.env.P4_RADIUS_GATEWAY = CUSTOM_GATEWAY;
+		process.env.PI_ROAM_RADIUS_GATEWAY = CUSTOM_GATEWAY;
 		const credentials = new InMemoryCredentialStore();
 		await credentials.modify("radius", async () => UNRECORDED);
 		const models = createModels({ credentials });

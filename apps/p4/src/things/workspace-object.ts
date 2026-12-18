@@ -91,8 +91,8 @@ const PlaceRoles = thingsPlugin.local("place-roles", {
  * workspace and viewer, its rows the cached lines projected for the caller (present or inert).
  */
 const ChildRows = thingsPlugin.local("child-rows", {
-	// 2: a row's `leaf`.
-	version: 2,
+	// 2: a row's `leaf`. 3: a present row's own access.
+	version: 3,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ChildRowOrder },
 });

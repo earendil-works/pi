@@ -1,6 +1,7 @@
 // A nested call's subject (`ToolRegistration.subject()`, `NestedToolExecutionResult.subject`, spec §7.3 "Subjects"):
 // what a caller that lists its calls keeps of one, from its recorded final arguments (repaired and rewritten by a hook,
-// never what `execute` or `cancel` does to the object they get; a park stores the recorded intent, so an abort or a
+// never what `execute` or `cancel` does to the object they get), and for a call that completed without error from its
+// outcome too (its result's `structuredOutput` and `details`); a park stores the recorded intent, so an abort or a
 // wake after it reads it too). Kept for every ending after intent (done, an error result, a throw, an invalid park,
 // aborted while running or parked, interrupted by a restart, cut off `restartLimit` times), none before intent
 // (unresolved, invalid, blocked, aborted at its gate), none on the abort attempt that skips the hooks, none for a
@@ -451,6 +452,60 @@ describe("a nested call's subject, by its ending", () => {
 		expect(result.model![0]).toMatchObject({ content: [{ type: "text", text: "wrote actual" }] });
 		// What a listing UI reads for a model-issued call is the request, which is why no subject is needed there.
 		expect(asked.content[0]).toMatchObject({ type: "toolCall", arguments: { path: "requested" } });
+		await harness.close(context);
+	});
+});
+
+describe("a nested call's subject, with what the call came to", () => {
+	/** A tool that opens a window (`details`) and answers its number (`structuredOutput`), its subject naming both. */
+	function opener(name: string, execute: Tool["execute"]) {
+		const seen: unknown[] = [];
+		const registration = defineTool({
+			name,
+			description: name,
+			parameters: Parameters,
+			structuredOutputSchema: obj({ window: opt(str()) }),
+			execute,
+			subject: (args, outcome): JsonObject => {
+				seen.push(outcome);
+				const path = args.path ?? "";
+				return outcome === undefined
+					? { path }
+					: { path, window: String((outcome.details as { window?: string }).window) };
+			},
+		});
+		return { registration, seen };
+	}
+
+	it("gives subject() the result's structuredOutput and details for a call that completed without error", async () => {
+		const setup = chatSetup();
+		const open = opener("open", async (_args, api, callContext) => {
+			await api.details({ window: "w1" }, callContext);
+			return { output: [{ type: "text", text: "opened" }], structuredOutput: { window: "w1" } };
+		});
+		addTool(setup.registry, open.registration);
+		const results = caller(setup, [{ name: "open", args: { path: "a" } }]);
+		const harness = await runOnce(setup, [call("batch"), DONE]);
+		expect(results[0]).toMatchObject({ isError: false, subject: { path: "a", window: "w1" } });
+		expect(open.seen).toEqual([{ structuredOutput: { window: "w1" }, details: { window: "w1" } }]);
+		await harness.close(context);
+	});
+
+	it("gives subject() no outcome for an error result or a throw: its recorded intent alone", async () => {
+		const setup = chatSetup();
+		const refused = opener("refused", async () => ({ output: [{ type: "text", text: "no" }], isError: true }));
+		const threw = opener("threw", async () => {
+			throw new Error("broken");
+		});
+		addTool(setup.registry, refused.registration);
+		addTool(setup.registry, threw.registration);
+		const results = caller(setup, [
+			{ name: "refused", args: { path: "r" } },
+			{ name: "threw", args: { path: "t" } },
+		]);
+		const harness = await runOnce(setup, [call("batch"), DONE]);
+		expect(results.map((each) => each.subject)).toEqual([{ path: "r" }, { path: "t" }]);
+		expect([...refused.seen, ...threw.seen]).toEqual([undefined, undefined]);
 		await harness.close(context);
 	});
 });

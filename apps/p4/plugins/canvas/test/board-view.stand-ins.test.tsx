@@ -102,7 +102,7 @@ const methods = (calls: readonly Call[]) =>
 
 describe("the board view", () => {
 	it("draws the board's items, and says what to do on an empty board", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		page.render(
 			<View
 				calls={[]}
@@ -121,7 +121,7 @@ describe("the board view", () => {
 	});
 
 	it("adds a pen stroke on release, and undoes and redoes it as the person's own", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[]} />);
 		await drag([
@@ -153,7 +153,7 @@ describe("the board view", () => {
 	});
 
 	it("undoes every one of the person's strokes in turn, the last one drawn first", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[]} />);
 		for (const y of [10, 40, 70]) {
@@ -181,7 +181,7 @@ describe("the board view", () => {
 	});
 
 	it("undoes an erase by restoring the items as they were, not adding them anew", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[item("box", { kind: "rect" }, 0, 0, 50, 50)]} />);
 		await page.user.click(await shown('button[data-tool="eraser"]'));
@@ -192,12 +192,12 @@ describe("the board view", () => {
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase"]));
 		await page.user.click(await shown("[data-canvas-undo]"));
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase", "restore"]));
-		assert.deepEqual(calls.at(-1)?.args, { items: ["box"] });
+		assert.deepEqual(calls.find(({ method }) => method === "restore")!.args, { items: ["box"] });
 		assert.deepEqual(page.errors, []);
 	});
 
 	it("erases what the eraser passes over", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		const calls: Call[] = [];
 		page.render(
 			<View
@@ -216,7 +216,7 @@ describe("the board view", () => {
 	});
 
 	it("writes a text with the text tool, added as the person leaves the field", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[]} />);
 		await page.user.click(await shown('button[data-tool="text"]'));
@@ -226,11 +226,21 @@ describe("the board view", () => {
 		await waitFor(() => assert.deepEqual(methods(calls), ["add"]));
 		const [made] = (calls.find(({ method }) => method === "add")!.args as { items: Item[] }).items;
 		assert.deepEqual([made?.body, made?.x, made?.y], [{ kind: "text", text: "Plan", size: 24 }, 100, 80]);
+		// Shown to the others as it was typed, under the id its row has, and done once added.
+		const sketched = calls
+			.filter(({ method }) => method === "sketch")
+			.map(({ args }) => args as { kind: string; item: { id: string; body: ItemBody } | string });
+		const typed = sketched
+			.filter(({ kind }) => kind === "shape")
+			.map(({ item }) => item as { id: string; body: ItemBody });
+		assert.ok(typed.length > 0 && typed.every(({ id }) => id === made?.id), "the text as typed, under its row's id");
+		assert.deepEqual(typed.at(-1)?.body, { kind: "text", text: "Plan", size: 24 });
+		await waitFor(() => assert.ok(sketched.some(({ kind, item }) => kind === "end" && item === made?.id)));
 		assert.deepEqual(page.errors, []);
 	});
 
 	it("follows another's view from their chip, until the person moves the board", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		const bea = {
 			// A test's ids, as the server and a page mint them.
 			tab: "t-bea",
@@ -256,8 +266,20 @@ describe("the board view", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("opens an existing text's shared editor over it with the text tool, and closes it with a press on the board", async () => {
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page.render(<View calls={[]} rows={[item("t", { kind: "text", text: "Kickoff", size: 20 }, 0, 0, 100, 25)]} />);
+		await page.user.click(await shown('button[data-tool="text"]'));
+		await drag([[10, 10]]);
+		await shown('[data-canvas-shared-text="t"]');
+		assert.ok(document.querySelector('[data-item="t"]') === null, "the text shows in its editor alone");
+		await drag([[300, 300]]);
+		await waitFor(() => assert.ok(document.querySelector("[data-canvas-shared-text]") === null));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("shows a reader no tools", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		page.render(<View calls={[]} drawing={false} rows={[]} />);
 		await shown("[data-canvas-bar]");
 		assert.ok(document.querySelector("[data-tool]") === null, "no tools");
@@ -266,7 +288,7 @@ describe("the board view", () => {
 	});
 
 	it("asks before Clear clears", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		const calls: Call[] = [];
 		page.render(<View admin calls={calls} rows={[]} />);
 		await page.user.click(await shown("[data-canvas-clear]"));

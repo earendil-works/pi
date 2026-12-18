@@ -1,6 +1,6 @@
 // Files on the server (`files-object.ts`, `download.ts`, `places.ts`), on p4's real server with This device in the mode
-// the process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member and
-// on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
+// the process's `PI_ROAM_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member
+// and on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
 // ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's
 // listing (`FolderListing`) folders first, then by name, hidden entries left out but a project's dotfiles (all with
@@ -27,6 +27,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	isChordError,
+	lastName,
 	type P4Principal,
 	type Reference,
 	type SignInId,
@@ -195,7 +196,13 @@ describe("the machine rule", () => {
 		assert.match((await files.download({ path: join(dir, "a.txt") }, context)).url, /^\/x\/pi\.files\/download\//);
 		// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
 		const home = await until(files.home, (value) => value !== undefined, within("the home", context));
-		assert.deepEqual(home, { kind: "found", home: await realpath(server.home) }, "the home is the server's home");
+		assert.deepEqual(
+			home?.kind === "found" ? home.home : home,
+			await realpath(server.home),
+			"the home is the server's home",
+		);
+		// Its scratch root beside its uploads folder (`scratchRootOf`), as the keeper makes scratch folders in it.
+		assert.equal(home?.kind === "found" ? lastName(home.scratch) : home, "scratch");
 	});
 
 	it("refuses a person whose Use is withheld with the rule's message", async () => {

@@ -1,15 +1,15 @@
 // The coding tools' harness part (target §6), as the worker facet contributes it to `pi.harness.parts`, given
 // the coding tools an agent holds (real references, held as the session's worker on a server with the things plugin,
 // `kindServer`): nothing held gives nothing; the nearest held gives exactly Durable's tools it doesn't switch off, each
-// `direct`, with Durable's fields unchanged and no `scope`; a nearer one (Override here) replaces Pi's whole, and a
-// tool built from Pi's before refuses its call; a switch flipped calls the part again (its `again`) and a rename
-// doesn't; a call emitted before the refresh is refused, as is one on a reference denied or ended since; a call on a
+// `direct`, with Durable's fields unchanged and no `scope`, read and bash within the thing's output limits; a nearer one (Override here) replaces Pi's whole, and a
+// tool built from Pi's before refuses its call; a switch flipped calls the part again (its `again`), `manage`'s too
+// (withholding the kind's own tools while off, Durable's kept), and a rename doesn't; a call emitted before the refresh is refused, as is one on a reference denied or ended since; a call on a
 // reference loading again waits until it settles and runs only if it is live and granted then. Agents: a session's own
 // (Editor of it) read and use the tools but don't switch them; a setup agent (Admin above) switches them; a quiet
 // session holds none of Pi's until it shows them again.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -121,6 +121,20 @@ describe("the coding tools' harness part", () => {
 		});
 	});
 
+	it("makes read and bash with the thing's output limits, and makes them anew when the limits change", async () => {
+		const tools = await seeded(n);
+		await writeFile(join(folder, "long.txt"), Array.from({ length: 300 }, (_, i) => `line ${i + 1}`).join("\n"));
+		const kim = await n.person("Kim");
+		await n.holding(kim, n.pi, tools, (ref, ctx) => withTicks(ref, "edit")!.configure({ maxLines: 100 }, ctx));
+		await giving([tools], async (part, ctx, [held]) => {
+			await until(withTicks(held!.ref, "use")!.maxLines, (lines) => lines === 100, within("the limit", ctx));
+			assert.match(toolOf(part, "read").description, /truncated to 100 lines/);
+			assert.match(toolOf(part, "bash").description, /last 100 lines/);
+			const read = await run(part, "read", { path: "long.txt" });
+			assert.ok(read.includes("line 100") && !read.includes("line 101\n"), read.slice(-200));
+		});
+	});
+
 	it("leaves out the tools switched off", async () => {
 		const tools = await seeded(n);
 		await switchOff(n, tools, ["bash", "edit"]);
@@ -148,6 +162,23 @@ describe("the coding tools' harness part", () => {
 			}
 		});
 		await giving([tools], async (part) => assert.deepEqual(toolNames(part), ["edit", "read", "write"]));
+	});
+
+	it("withholds the kind's own tools while `manage` is off, Durable's kept, and is called again when it flips", async () => {
+		const tools = await seeded(n);
+		await giving([tools], async (part) => {
+			assert.equal(part.kindTools, undefined, "the kind's own tools given while manage is on");
+			const again = watching(part);
+			try {
+				await switchOff(n, tools, ["manage"]);
+				await again.refreshed;
+			} finally {
+				again.stop();
+			}
+		});
+		await giving([tools], async (part) =>
+			assert.deepEqual([toolNames(part), part.kindTools], [ALL, "withheld"], "withheld, Durable's tools kept"),
+		);
 	});
 
 	it("is not called again by a change that isn't a switch: a rename", async () => {
@@ -215,7 +246,7 @@ describe("the coding tools' harness part", () => {
 	it("lets a session's own agents read and use the tools but not switch them; a setup agent with Admin switches", async () => {
 		const own = await n.thingIn(s1, "Own", { disabled: [] });
 		const worker: P4Principal = { kind: "worker", session: S1 };
-		assert.deepEqual(await n.granted(worker, s1, own), ["disabled", "read", "use"]);
+		assert.deepEqual(await n.granted(worker, s1, own), ["disabled", "maxBytes", "maxLines", "read", "use"]);
 		// A setup agent: session s2's agents with Admin at Pi.
 		const S2 = ids.session("s2");
 		await n.workspace(S2);

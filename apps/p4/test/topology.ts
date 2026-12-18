@@ -2,7 +2,7 @@
 // own SQLite store, the plugins' facets imported as modules (no build). The base's pieces are the real ones
 // (`serverCoreFacet`, `admitRoute`, `workerCoreFacet`); the route starts a worker as a host, not a process, and the
 // runner it contributes is asked by the start pass alone. `SessionAccess` comes from the agents probe (the answers a
-// test sets) or from the things and sessions plugins (a real session's agent thing). `reload` renews a plugin's facet
+// test sets) or from the sessions plugin (a real session's agent thing). `reload` renews a plugin's facet
 // object on the server or a worker (its objects restart, as after an edit); `count` reads the server's metrics.
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -58,17 +58,14 @@ const SERVER_PLUGINS: readonly Plugin[] = [
 
 /**
  * Who serves `SessionAccess` on the server: the agents probe, from the answers a test sets (`letIn`, `shut`), or the
- * things and sessions plugins, from a real session's agent thing.
+ * sessions plugin, from a real session's agent thing.
  */
 export type Agents = "probe" | "sessions";
 
-/** The server's plugins serving `SessionAccess` (see `Agents`). */
-const AGENTS: Readonly<Record<Agents, readonly Plugin[]>> = {
-	probe: [{ name: "p4-test-agents-probe", facet: agentsProbeServer }],
-	sessions: [
-		{ name: "pi.things", facet: thingsServer },
-		await pluginFacet(builtInPlugin("sessions"), "server", BACKGROUND_CONTEXT),
-	],
+/** The server plugin serving `SessionAccess` (see `Agents`). */
+const AGENTS: Readonly<Record<Agents, Plugin>> = {
+	probe: { name: "p4-test-agents-probe", facet: agentsProbeServer },
+	sessions: await pluginFacet(builtInPlugin("sessions"), "server", BACKGROUND_CONTEXT),
 };
 
 /** A worker's plugins, by name. */
@@ -205,8 +202,10 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	let serverFacets: readonly Plugin[] = [
 		{ name: "chord.http", facet: http.facet },
 		{ name: "pi.server", facet: serverCoreFacet(runtime) },
+		// Part of the base even with the agents probe: control's tool switches contribute a thing value.
+		{ name: "pi.things", facet: thingsServer },
 		...SERVER_PLUGINS,
-		...AGENTS[agents],
+		AGENTS[agents],
 	];
 	throwFailed(await server.load(serverFacets, context));
 	return {

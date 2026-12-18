@@ -136,11 +136,9 @@ describe("a warmed conversation's run ending, on a session's worker", () => {
 				);
 			// Both kinds' things are model providers.
 			const other = (await made("Other", ["Reviewed."])).thing as ProviderId;
-			const spawn = callAnswer("subagent", {
-				action: "spawn",
-				name: "reviewer",
-				task: "Review the diff",
-				model: { provider: other, model: SLOW_MODEL.id, thinking: "off" },
+			const reviewerModel = { provider: other, model: SLOW_MODEL.id, thinking: "off" };
+			const spawn = callAnswer("codemode", {
+				code: `return await tools.pi__subagents__tools__spawn({ name: "reviewer", task: "Review the diff", model: ${JSON.stringify(reviewerModel)} })`,
 			});
 			const main = (await made("Main", [spawn, "Spawned.", "Noted."])).thing as ProviderId;
 			const model = { provider: main, model: CACHED_MODEL.id, thinking: "off" } as const;

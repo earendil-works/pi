@@ -3,14 +3,16 @@
 // as she types ("Saved") and stored (one run, the phone's; the part's rules, a draft kept to its own thing and a
 // reader's view are `instructions-settings.test.tsx`'s, ERNDL-1768). AGENTS.md files made in Team through the add
 // sheet: the make form starts from Pi's switches (the one in effect above), and the thing made has the switches it
-// showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// showed with Anna's turn. Override here on Pi's instructions seen from Team: the make form starts from their text, the
+// copy made in Team holds the text as Anna left it, and Pi's are disabled in Team. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids, type PageWorld, pageWorld, SHOTS, within } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, pageWorld, SHOTS, within } from "@earendil-works/p4/v1/testing";
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
@@ -62,6 +64,47 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("copies instructions from above with Override here, and disables them here", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: DESKTOP, colorScheme: "dark" });
+		try {
+			const prompt = await w.page.server.host.get(PromptStore, {}, context);
+			const above = ids.thing(
+				await w.thing("Instructions", { kind: InstructionsKind.name, workspace: w.pi }),
+				InstructionsKind,
+			);
+			await prompt.set({ thing: above, text: "Be brief." }, context);
+			// Anna, an Editor of Team, on Pi's instructions as seen from Team: Override here under Edit where it lives.
+			await w.probe("settings-thing", { t: above });
+			await w.shows('[data-things-thing-settings]:not([data-drawing]) [data-things-override="copy"]');
+			await w.page.browser.screenshot(join(SHOTS, "prompt-instructions-override-face.png"));
+			await w.page.browser.click('[data-things-override="copy"]');
+			await w.page.browser.wait(
+				`document.querySelector("textarea[data-instructions-make]")?.value === ${JSON.stringify("Be brief.")}`,
+			);
+			await w.page.browser.type("textarea[data-instructions-make]", " Use pnpm.");
+			await w.page.browser.screenshot(join(SHOTS, "prompt-instructions-override-make.png"));
+			await w.page.browser.click("[data-things-make-go]");
+			const copy = await eventually(
+				() =>
+					w.store(async (store, ctx) =>
+						(await store.placesIn(w.team, ctx)).find(({ kind }) => kind === InstructionsKind.name),
+					),
+				(row) => row !== undefined,
+			);
+			assert.deepEqual(await stored(w, copy!.thing), { text: "Be brief. Use pnpm." }, "the copy, as Anna left it");
+			await eventually(
+				() => w.store(async (store, ctx) => await store.switchesIn(w.team, ctx)),
+				(rows) => rows.some((row) => row.item.thing === above && !row.shown),
+			);
+			// The copy's own Settings face opens (its address: the probe draws no face for it).
+			await w.page.browser.wait(`location.pathname.endsWith(${JSON.stringify(`/t/${copy!.thing}/settings`)})`);
+			assert.deepEqual(w.page.browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
 	it("starts a new AGENTS.md files thing from the switches above: the add sheet under Pi's keeps Pi's values", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]! });

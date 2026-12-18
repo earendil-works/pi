@@ -57,7 +57,7 @@ import { memo, StrictMode, Suspense, startTransition, useEffect, useLayoutEffect
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { readSetOf, readSetsKept } from "../src/api/v1/web/access.ts";
-import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
+import { HELD_LINGER_CAP, heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { TARGET_NAMES_TEXT } from "../src/things/target-names.ts";
 import { collected } from "./until.ts";
 
@@ -684,8 +684,12 @@ describe("a list of holds", () => {
 });
 
 describe("a list of holds that changes", () => {
-	/** 40 places right below Pi, more than the linger's cap. */
-	const many = Array.from({ length: 40 }, (_, at) => ids.workspace(`p${at}`));
+	/** Places right below Pi, more than the linger's cap. */
+	const many = Array.from({ length: HELD_LINGER_CAP + 8 }, (_, at) => ids.workspace(`p${at}`));
+	/** How many places a list over the cap shows: three more than the cap. */
+	const OVER = HELD_LINGER_CAP + 3;
+	/** `count` places' "ready", as a list shows them. */
+	const readies = (count: number) => Array.from({ length: count }, () => "ready").join(",");
 	let page: PageStandIns;
 	beforeEach(async () => {
 		page = await pageStandIns(
@@ -707,19 +711,23 @@ describe("a list of holds that changes", () => {
 	it("gives back only the keys that leave: the kept ones keep their reference, past the linger's cap too", async () => {
 		const store = heldStoreOf(page.host);
 		const refOf = (workspace: WorkspaceId) => store.peek(Workspace, paramsKey({ workspace }));
-		page.render(<Places places={many.slice(0, 35)} />);
-		await page.screen.findByText(Array.from({ length: 35 }, () => "ready").join(","));
-		const before = many.slice(0, 35).map(refOf);
-		// One more, and five gone: the 30 kept keep their reference, none of them lingers.
-		page.render(<Places places={[...many.slice(5, 35), many[35]!]} />);
-		await page.screen.findByText(Array.from({ length: 31 }, () => "ready").join(","));
+		page.render(<Places places={many.slice(0, OVER)} />);
+		await page.screen.findByText(readies(OVER));
+		const before = many.slice(0, OVER).map(refOf);
+		// One more, and five gone: the others keep their reference, none of them lingers.
+		page.render(<Places places={[...many.slice(5, OVER), many[OVER]!]} />);
+		await page.screen.findByText(readies(OVER - 4));
 		for (const [at, workspace] of many.entries())
-			if (at >= 5 && at < 35) assert.equal(refOf(workspace), before[at], `${workspace} kept`);
+			if (at >= 5 && at < OVER) assert.equal(refOf(workspace), before[at], `${workspace} kept`);
 		assert.equal(store.lingering, 5, "only the five that left linger");
 		page.render(<p>gone</p>);
 		await page.screen.findByText("gone");
 		await waitFor(() =>
-			assert.equal(store.lingering, 32, "every take given back at the unmount (the cap's worth lingers)"),
+			assert.equal(
+				store.lingering,
+				HELD_LINGER_CAP,
+				"every take given back at the unmount (the cap's worth lingers)",
+			),
 		);
 		assert.deepEqual(page.errors, []);
 	});
@@ -746,18 +754,18 @@ describe("a list of holds that changes", () => {
 			page.render(
 				<>
 					{phase === 0 ? <Places places={many.slice(0, 1)} /> : null}
-					<Places places={phase === 2 ? [] : many.slice(1, 33)} />
+					<Places places={phase === 2 ? [] : many.slice(1, HELD_LINGER_CAP + 1)} />
 				</>,
 			);
 		show(0);
 		await page.screen.findByText("ready");
-		await page.screen.findByText(Array.from({ length: 32 }, () => "ready").join(","));
+		await page.screen.findByText(readies(HELD_LINGER_CAP));
 		flushSync(() => show(1));
 		flushSync(() => show(2));
 		await Promise.resolve();
-		assert.equal(store.lingering, 32);
+		assert.equal(store.lingering, HELD_LINGER_CAP);
 		const released = many
-			.slice(0, 33)
+			.slice(0, HELD_LINGER_CAP + 1)
 			.filter((workspace) => store.peek(Workspace, paramsKey({ workspace })) === undefined);
 		assert.deepEqual(released, [many[0]], "the first to leave released first");
 		assert.deepEqual(page.errors, []);
@@ -792,19 +800,19 @@ describe("a list of holds that changes", () => {
 				<StrictMode>
 					<HostProvider host={page.host}>
 						<Replayed />
-						<Places places={many.slice(0, 35)} />
+						<Places places={many.slice(0, OVER)} />
 					</HostProvider>
 				</StrictMode>,
 			);
-			await waitFor(() => assert.equal(container.textContent, Array.from({ length: 35 }, () => "ready").join(",")));
+			await waitFor(() => assert.equal(container.textContent, readies(OVER)));
 			assert.equal(setups, 2, "the mount's effects were replayed");
 			await waitFor(() => assert.equal(store.lingering, 0, "no take of the replay left lingering"));
-			assert.equal(holds, 35, "each reference held once");
+			assert.equal(holds, OVER, "each reference held once");
 		} finally {
 			root.unmount();
 			container.remove();
 		}
-		await waitFor(() => assert.equal(store.lingering, 32, "every take given back at the unmount"));
+		await waitFor(() => assert.equal(store.lingering, HELD_LINGER_CAP, "every take given back at the unmount"));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -827,7 +835,7 @@ describe("a list of holds that changes", () => {
 		try {
 			const store = heldStoreOf(page.host);
 			const refOf = (workspace: WorkspaceId) => store.peek(Workspace, paramsKey({ workspace }));
-			const shown = many.slice(0, 35);
+			const shown = many.slice(0, OVER);
 			/** The places' holds under `host`, reading their info (`named`) or nothing. */
 			const render = async (host: PageStandIns, named: boolean) => {
 				page.render(
@@ -850,10 +858,10 @@ describe("a list of holds that changes", () => {
 			for (const [at, workspace] of shown.entries()) assert.equal(refOf(workspace), before[at], `${workspace} kept`);
 			// Under another host: this one's takes all given back (the cap's worth lingers), the other's taken there.
 			await render(other, true);
-			await waitFor(() => assert.equal(store.lingering, 32));
+			await waitFor(() => assert.equal(store.lingering, HELD_LINGER_CAP));
 			page.render(<p>gone</p>);
 			await page.screen.findByText("gone");
-			await waitFor(() => assert.equal(heldStoreOf(other.host).lingering, 32));
+			await waitFor(() => assert.equal(heldStoreOf(other.host).lingering, HELD_LINGER_CAP));
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await other.close(context);

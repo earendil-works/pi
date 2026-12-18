@@ -407,9 +407,9 @@ type PlaceParts = {
 	readonly status: () => void;
 };
 
-/** The files a place watches through an environment: its watcher, and whether it stopped for good. */
+/** Keep the file namespace, not the environment: the watch can outlive the plugin that gave it. */
 type Binding = {
-	readonly env: ExecutionEnv;
+	readonly fileSystemId: string;
 	readonly paths: { readonly machine: string; readonly project: string };
 	watcher: Watcher | undefined;
 	failed: boolean;
@@ -548,7 +548,9 @@ class Place {
 		if (this.#closed) return;
 		if (env === undefined) return this.#idle(NO_MACHINE);
 		const binding = await this.#bound(env);
-		if (this.#closed) return;
+		// The switches changed while the environment or binding was awaited: the reconcile scheduled with that change
+		// reads under the new ones, never this one under those it began with.
+		if (this.#closed || !sameSwitches(servers.switches, switches)) return;
 		if (this.#read === undefined) {
 			const generation = this.#readGeneration;
 			const machine = switches.machineFile
@@ -621,14 +623,14 @@ class Place {
 	 */
 	async #bound(env: ExecutionEnv): Promise<Binding> {
 		const old = this.#binding;
-		if (old !== undefined && old.env.id === env.id && !(old.failed && this.#rewatch)) return old;
+		if (old !== undefined && old.fileSystemId === env.id && !(old.failed && this.#rewatch)) return old;
 		this.#rewatch = false;
 		await this.#unbind();
 		const own = this.#scope.context;
 		const machine = await env.absolutePath(MACHINE_FILE, own);
 		const project = await env.joinPath([this.location.folder, ".pi", "mcp.json"], own);
 		const binding: Binding = {
-			env,
+			fileSystemId: env.id,
 			paths: { machine: machine.ok ? machine.value : MACHINE_FILE, project: project.ok ? project.value : "" },
 			watcher: undefined,
 			failed: false,
@@ -739,3 +741,8 @@ async function readText(env: ExecutionEnv, path: string, context: Context): Prom
 
 /** A file that isn't there. */
 const MISSING: Text = { kind: "missing" };
+
+/** Whether two switches say the same (`undefined`: none held). */
+function sameSwitches(a: McpFilesSwitches | undefined, b: McpFilesSwitches | undefined): boolean {
+	return a?.machineFile === b?.machineFile && a?.projectFile === b?.projectFile;
+}

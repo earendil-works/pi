@@ -27,6 +27,8 @@
 - Fixed every `Box` building a background sample string on every frame: on a long transcript with thousands of tool rows this was about 12% of all allocation while a message streamed ([#13061](https://github.com/earendil-works/pi/pull/13061))
 - Fixed nested containers copying all their lines at every level: a plain `Container` inside another is joined once, by the outermost one. In fullscreen, a streaming frame of a long transcript copies the transcript once instead of twice ([#13064](https://github.com/earendil-works/pi/pull/13064))
 - Fixed `visibleWidth` forgetting the widths of non-ASCII lines before a frame of a long transcript came round to them again: its cache holds 4,096 lines instead of 512 ([#7196](https://github.com/earendil-works/pi/issues/7196), [#13078](https://github.com/earendil-works/pi/pull/13078))
+- Fixed fuzzy search ranking the wrong model for a model word followed by its version: `opus55`, `55opus` and `opus5` found Claude Sonnet 5.5 before Claude Opus 5.5, since the letters of "opus" were taken from "anthropic" and "claude". A query's leading run of letters or digits is now also aligned at each of its occurrences, and a swapped query (`55opus` as `opus55`) is used whenever it scores better, not only when the query does not match
+- Fixed fullscreen losing the scroll position when the terminal width changes: a `ScrollView` whose content is a `Container` keeps the text at the top in view, found by the child's place in the tree and the visible text above it, instead of keeping a row index that points at other content after rewrapping. Resizing back and forth returns to the same row ([#13255](https://github.com/earendil-works/pi/issues/13255))
 
 ## [1.10.0] - 2026-12-11
 

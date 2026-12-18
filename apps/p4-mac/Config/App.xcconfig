@@ -2,7 +2,7 @@
 // for them comes with a second language).
 #include "Shared.xcconfig"
 
-PRODUCT_NAME = Pi
+PRODUCT_NAME = Pi Roam
 // An app target is isolated to the main actor by default, as Xcode's app template sets it.
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 // The strings of the app's Swift code are extracted into string catalogs, as Xcode's app template sets it.
@@ -11,7 +11,7 @@ SWIFT_EMIT_LOC_STRINGS = YES
 // The development identifier, so it never collides with an installed app: the released app is com.earendil.pi
 // (ERNDL-1084, Identifiers).
 PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev
-INFOPLIST_KEY_CFBundleDisplayName = Pi
+INFOPLIST_KEY_CFBundleDisplayName = Pi Roam
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
 INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
 // Two kinds of request reach the system through this app. The page asks for the camera and the microphone through
@@ -21,17 +21,17 @@ INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
 // audio and the local network take a string only. Xcode generates no key for system audio's: App/Info.plist has it.
 INFOPLIST_KEY_NSCameraUsageDescription = Pages of your Pi, and programs its agents run, use the camera when you ask them to.
 INFOPLIST_KEY_NSMicrophoneUsageDescription = Pages of your Pi, and programs its agents run, use the microphone when you ask them to.
-INFOPLIST_KEY_NSAppleEventsUsageDescription = A program run by your Pi's agents wants to control other apps with AppleScript. Pi does not send these commands itself.
-INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = A program run by your Pi's agents wants to use Bluetooth. Pi does not use Bluetooth itself.
-INFOPLIST_KEY_NSCalendarsUsageDescription = A program run by your Pi's agents wants to read your calendars. Pi does not read them itself.
-INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your calendars. Pi does not read them itself.
-INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = A program run by your Pi's agents wants to add events to your calendars. Pi does not add events itself.
-INFOPLIST_KEY_NSRemindersUsageDescription = A program run by your Pi's agents wants to read your reminders. Pi does not read them itself.
-INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your reminders. Pi does not read them itself.
-INFOPLIST_KEY_NSContactsUsageDescription = A program run by your Pi's agents wants to read your contacts. Pi does not read them itself.
-INFOPLIST_KEY_NSLocationUsageDescription = A program run by your Pi's agents wants to know your location. Pi does not track location itself.
-INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = A program run by your Pi's agents wants to know your location. Pi does not track location itself.
-INFOPLIST_KEY_NSPhotoLibraryUsageDescription = A program run by your Pi's agents wants to access your photo library. Pi does not read your photos itself.
+INFOPLIST_KEY_NSAppleEventsUsageDescription = A program run by your Pi's agents wants to control other apps with AppleScript. Pi Roam does not send these commands itself.
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = A program run by your Pi's agents wants to use Bluetooth. Pi Roam does not use Bluetooth itself.
+INFOPLIST_KEY_NSCalendarsUsageDescription = A program run by your Pi's agents wants to read your calendars. Pi Roam does not read them itself.
+INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your calendars. Pi Roam does not read them itself.
+INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = A program run by your Pi's agents wants to add events to your calendars. Pi Roam does not add events itself.
+INFOPLIST_KEY_NSRemindersUsageDescription = A program run by your Pi's agents wants to read your reminders. Pi Roam does not read them itself.
+INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your reminders. Pi Roam does not read them itself.
+INFOPLIST_KEY_NSContactsUsageDescription = A program run by your Pi's agents wants to read your contacts. Pi Roam does not read them itself.
+INFOPLIST_KEY_NSLocationUsageDescription = A program run by your Pi's agents wants to know your location. Pi Roam does not track location itself.
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = A program run by your Pi's agents wants to know your location. Pi Roam does not track location itself.
+INFOPLIST_KEY_NSPhotoLibraryUsageDescription = A program run by your Pi's agents wants to access your photo library. Pi Roam does not read your photos itself.
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = Your Pi and the programs its agents run use this to find and connect to devices on your local network.
 // Keys the build cannot generate (Sparkle's), merged with the generated ones.
 INFOPLIST_FILE = App/Info.plist

@@ -35,7 +35,7 @@ afterEach(() => page?.close(context));
 async function opened(node: ReactNode, answers: StandInAnswers): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
-			builtIns: ["things"],
+			builtIns: ["things", "transcript", "mentions", "preferences"],
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -124,6 +124,7 @@ describe("a team row's line", () => {
 			name: "Crew",
 			path: [pi, team],
 			presence: { kind: "inert" },
+			access: undefined,
 		} as const;
 		const on = await opened(<Line row={row} />, () => undefined);
 		await on.screen.findByText("On the way");
@@ -190,7 +191,7 @@ describe("the message of the day", () => {
 		const sent: string[] = [];
 		page = await pageStandIns(
 			{
-				builtIns: ["things"],
+				builtIns: ["things", "transcript", "mentions", "preferences"],
 				tree: {
 					workspace: pi,
 					kind: ids.kind("pi.things.pi"),

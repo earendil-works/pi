@@ -22,7 +22,7 @@
 	},
 	"scripts": {
 		"format": "biome check --write .",
-		"check": "tsc -p . && biome check --error-on-warnings . && p4 plugin check .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
 	}

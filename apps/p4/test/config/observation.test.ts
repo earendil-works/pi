@@ -1,7 +1,8 @@
 // One observation of a config file (`src/config/observation.ts`) on real folders: a drop-in's source keeps its logical
 // path (the drop-in folder as written) when the folder is a link, its real path where the chain ends; a drop-in folder
 // that can't be listed, the same at the recheck, is a stable observation with that folder unreadable, never a file that
-// keeps changing.
+// keeps changing; a file's `$schema` is dropped whatever it names, the schemas' names from before the rename to Pi Roam
+// too.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -65,5 +66,22 @@ describe("an observation", () => {
 		assert.equal(seen.kind, "stable", "a listing failing the same at the recheck is stable");
 		const [source] = seen.kind === "stable" ? seen.layers.admin.sources : [];
 		assert.deepEqual({ key: source?.key, outcome: source?.outcome.kind }, { key: folder, outcome: "unreadable" });
+	});
+
+	it("drops a file's $schema, also one naming a schema by its name from before the rename", async (t) => {
+		const { root, admin, at } = await places(t);
+		const schema = (name: string) => `https://pi.dev/schemas/${name}`;
+		await writeFile(
+			join(root, "config", "pi.json"),
+			JSON.stringify({ $schema: schema("p4.schema.json"), port: 9000 }),
+		);
+		await writeFile(join(admin, "pi.json"), JSON.stringify({ $schema: schema("p4-admin.schema.json") }));
+		const seen = await observe(FILE, at, NODE_IO, {});
+		assert.equal(seen.kind, "stable");
+		if (seen.kind !== "stable") return;
+		const [own] = seen.layers.pi.sources;
+		assert.deepEqual(own?.outcome.kind === "good" && own.outcome.value, { port: 9000 }, "the Pi's");
+		const [policy] = seen.layers.admin.sources;
+		assert.deepEqual(policy?.outcome.kind === "good" && policy.outcome.value, {}, "the device policy's");
 	});
 });

@@ -139,6 +139,21 @@ describe("the model commands", () => {
 		]);
 	});
 
+	it("Enter picks the first fuzzy model match and keeps the level", async () => {
+		page = await opened();
+		page.render(<Holder name="a" value={SONNET} />);
+		await openMenu(page, "a");
+		await pick(page, "Change model…");
+		await waitFor(() => assert.deepEqual(groups(), ["Anthropic", "OpenAI"]));
+		await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "oai/gt");
+		await waitFor(() => assert.deepEqual(rows(), ["GPT Five", "GPT Mini"]));
+		await page.user.keyboard("{Enter}");
+		await waitFor(menuClosed);
+		assert.deepEqual(picked, [
+			{ holder: "a", choice: { provider: openai, model: ids.model("gpt-five"), thinking: "low" } },
+		]);
+	});
+
 	it("offer the thinking levels only while the model reasons, the current one checked", async () => {
 		page = await opened();
 		page.render(<Holder name="a" value={HAIKU} />);

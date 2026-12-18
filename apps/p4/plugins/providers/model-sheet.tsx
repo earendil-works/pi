@@ -234,9 +234,24 @@ function ModelSheet({
 					onChange={
 						change === undefined || view.custom
 							? undefined
-							: (on) => void write((ctx) => change.setOverride({ model, patch: { reasoning: on } }, ctx))
+							: // Back to the catalog's value: the override's field removed, never pinned to it.
+								(on) => {
+									const reasoning = on === view.catalog?.reasoning ? null : on;
+									void write((ctx) => change.setOverride({ model, patch: { reasoning } }, ctx));
+								}
 					}
 				/>
+				{change === undefined ||
+				view.custom ||
+				view.catalog === null ||
+				view.catalog.reasoning === view.effective.reasoning ? null : (
+					<ActionRow
+						data={{ "data-providers-model-reset": "reasoning" }}
+						disabled={action.pending}
+						label={t("resetReasoning")}
+						onChoose={() => void write((ctx) => change.setOverride({ model, patch: { reasoning: null } }, ctx))}
+					/>
+				)}
 				<ValueRow label={t("api")} value={view.effective.api} />
 				<ValueRow label={t("fieldInput")} value={view.effective.input.join(", ")} />
 			</RowList>
@@ -324,7 +339,11 @@ function FieldRow({
 	);
 }
 
-/** "+ Add model": a custom model by its id, name, API, context window, max output and reasoning. */
+/**
+ * "+ Add model": a custom model by its id, name, API (the provider's or its connection's unless one is chosen: a model
+ * that names none keeps the route and so the key), context window, max output, reasoning, whether it takes images and
+ * its prices per million tokens. A number that isn't one holds Add with a line saying so.
+ */
 function AddModel({
 	change,
 	compatible,
@@ -338,24 +357,49 @@ function AddModel({
 	const action = useAction(change);
 	const [id, setId] = useState("");
 	const [name, setName] = useState("");
-	const [api, setApi] = useState<string>(compatible ? COMPATIBLE_APIS[0] : "");
-	const [contextWindow, setContextWindow] = useState("");
-	const [maxTokens, setMaxTokens] = useState("");
+	// "": the provider's own API, or the endpoint's connection's (no route of its own).
+	const [api, setApi] = useState("");
+	const [numbers, setNumbers] = useState<Readonly<Record<NumberField, string>>>(NO_NUMBERS);
 	const [reasoning, setReasoning] = useState(false);
+	const [images, setImages] = useState(false);
+	const parsed = parsedNumbers(numbers);
 	const add = async () => {
 		const model = id.trim() as ModelId;
-		if (model === "") return;
+		if (model === "" || parsed === undefined) return;
+		const { contextWindow, maxTokens, ...prices } = parsed;
+		const priced = Object.values(prices).some((price) => price !== undefined);
 		const definition = {
 			id: model,
 			...(name.trim() === "" ? {} : { name: name.trim() }),
 			...(api === "" ? {} : { api }),
-			...(Number(contextWindow) > 0 ? { contextWindow: Number(contextWindow) } : {}),
-			...(Number(maxTokens) > 0 ? { maxTokens: Number(maxTokens) } : {}),
+			...(contextWindow === undefined ? {} : { contextWindow }),
+			...(maxTokens === undefined ? {} : { maxTokens }),
 			reasoning,
+			...(images ? { input: ["text", "image"] } : {}),
+			...(priced
+				? {
+						cost: {
+							input: prices.input ?? 0,
+							output: prices.output ?? 0,
+							cacheRead: prices.cacheRead ?? 0,
+							cacheWrite: prices.cacheWrite ?? 0,
+						},
+					}
+				: {}),
 		};
 		const done = await action.run((ctx) => change.setModel({ model, definition }, ctx));
 		if (done.kind === "done") onDone();
 	};
+	/** The input row of number field `field`. */
+	const numberRow = (field: NumberField, label: string) => (
+		<InputRow
+			data={{ "data-providers-new-model-number": field }}
+			key={field}
+			label={label}
+			onChange={(value) => setNumbers((now) => ({ ...now, [field]: value }))}
+			value={numbers[field]}
+		/>
+	);
 	return (
 		<Stack gap="small">
 			<RowList>
@@ -363,22 +407,35 @@ function AddModel({
 				<InputRow label={t("fieldName")} onChange={setName} value={name} />
 				{compatible ? (
 					<PickRow
+						data={{ "data-providers-new-model-api": api }}
 						label={t("api")}
 						onPick={setApi}
-						options={COMPATIBLE_APIS.map((value) => ({ value, label: value }))}
+						options={[
+							{ value: "", label: t("apiInherited") },
+							...COMPATIBLE_APIS.map((value) => ({ value, label: value })),
+						]}
 						value={api}
 					/>
 				) : (
 					<InputRow label={t("api")} onChange={setApi} placeholder={t("providerDefault")} value={api} />
 				)}
-				<InputRow label={t("fieldContextWindow")} onChange={setContextWindow} value={contextWindow} />
-				<InputRow label={t("fieldMaxTokens")} onChange={setMaxTokens} value={maxTokens} />
+				{numberRow("contextWindow", t("fieldContextWindow"))}
+				{numberRow("maxTokens", t("fieldMaxTokens"))}
 				<SwitchRow checked={reasoning} label={t("fieldReasoning")} onChange={setReasoning} />
+				<SwitchRow checked={images} label={t("fieldImages")} onChange={setImages} />
 			</RowList>
+			<RowNote>{t("pricesHint")}</RowNote>
+			<RowList>
+				{numberRow("input", t("priceInput"))}
+				{numberRow("output", t("priceOutput"))}
+				{numberRow("cacheRead", t("priceCacheRead"))}
+				{numberRow("cacheWrite", t("priceCacheWrite"))}
+			</RowList>
+			{parsed === undefined ? <RowNote>{t("checkNumbers")}</RowNote> : null}
 			<div>
 				<Button
 					data-providers-new-model-add=""
-					disabled={action.pending || id.trim() === ""}
+					disabled={action.pending || id.trim() === "" || parsed === undefined}
 					onClick={() => void add()}
 				>
 					{t("addModel")}
@@ -387,4 +444,36 @@ function AddModel({
 			<ErrorLine text={action.error} />
 		</Stack>
 	);
+}
+
+/** The number fields of "+ Add model": the limits, then the prices per million tokens. */
+type NumberField = "contextWindow" | "maxTokens" | "input" | "output" | "cacheRead" | "cacheWrite";
+
+/** No number typed. Never changed. */
+const NO_NUMBERS: Readonly<Record<NumberField, string>> = {
+	contextWindow: "",
+	maxTokens: "",
+	input: "",
+	output: "",
+	cacheRead: "",
+	cacheWrite: "",
+};
+
+/**
+ * `numbers` as numbers (an empty field: none); `undefined` while one isn't a number, or a limit isn't a positive whole
+ * one, or a price is negative.
+ */
+function parsedNumbers(
+	numbers: Readonly<Record<NumberField, string>>,
+): Partial<Record<NumberField, number>> | undefined {
+	const found: Partial<Record<NumberField, number>> = {};
+	for (const [field, text] of Object.entries(numbers) as [NumberField, string][]) {
+		if (text.trim() === "") continue;
+		const value = Number(text);
+		const limit = field === "contextWindow" || field === "maxTokens";
+		if (!Number.isFinite(value) || value < 0 || (limit && (value === 0 || !Number.isInteger(value))))
+			return undefined;
+		found[field] = value;
+	}
+	return found;
 }

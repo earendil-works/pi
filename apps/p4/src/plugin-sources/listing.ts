@@ -12,7 +12,7 @@ import { parseSource, sourceLabel, symlinkName } from "./source.ts";
 /**
  * How a listed source stands now: ready, its folder gone (`missing`), its last staging or submission for these inputs
  * failed (`failed`, in memory: a later attempt for the same inputs waits for Retry, changed inputs or the next start),
- * its copy's p4 peer range not met by this p4 (`needs_p4`), or a folder source whose dependencies changed
+ * its copy's p4 peer range not met by this p4 (`needs_p4`, with the p4 that runs), or a folder source whose dependencies changed
  * (`deps_changed`: the author installs them, then restarts).
  */
 export type ListedState =
@@ -29,7 +29,7 @@ export type ListedState =
 				readonly revision: number;
 			};
 	  }
-	| { readonly kind: "needs_p4"; readonly range: string }
+	| { readonly kind: "needs_p4"; readonly range: string; readonly runs: string }
 	| { readonly kind: "deps_changed" };
 
 /** What a failed attempt was tried with: a later one with other inputs tries again. */
@@ -73,8 +73,10 @@ export type SourcesListing =
 			readonly updateChecks: { readonly value: boolean; readonly setIn: string } | null;
 	  };
 
-/** What the rows take besides the list: each source's failure, unmet p4 range, the install marks, the home. */
+/** What the rows take besides the list: this p4, each source's failure, unmet p4 range, the install marks, the home. */
 export type ListingFacts = {
+	/** The p4 that runs, which a `needs_p4` source's range doesn't admit. */
+	readonly version: string;
 	readonly failed: ReadonlyMap<PluginSourceKey, Extract<ListedState, { kind: "failed" }>>;
 	readonly needsP4: ReadonlyMap<PluginSourceKey, string>;
 	readonly installMarks: readonly string[];
@@ -144,7 +146,7 @@ function stateOf(view: SourceView, facts: ListingFacts): ListedState {
 	const failed = facts.failed.get(view.source);
 	if (failed !== undefined && sameInputs(failed.inputs, viewInputs(view))) return failed;
 	const range = facts.needsP4.get(view.source);
-	if (range !== undefined && view.mayRun !== undefined) return { kind: "needs_p4", range };
+	if (range !== undefined && view.mayRun !== undefined) return { kind: "needs_p4", range, runs: facts.version };
 	if (view.kind === "dir" && view.case === "exact_recovery") return { kind: "missing" };
 	if (
 		view.kind === "dir" &&

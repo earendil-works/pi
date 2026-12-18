@@ -2,12 +2,12 @@
 // `signed-out.generated.ts`) to every page's HTML (`spec/README.md`, "Signed out").
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
+import { PageHeadScripts } from "@earendil-works/p4/v1/server";
 import { hostBridgePlugin } from "./plugin.ts";
 import { SIGNED_OUT_SCRIPT } from "./signed-out.generated.ts";
 
 export default defineFacet((host) => {
 	contribute(host, hostBridgePlugin.id("signed-out"), (self) => {
-		self.contribute(SignedOutPageScripts, { source: SIGNED_OUT_SCRIPT });
+		self.contribute(PageHeadScripts, { source: SIGNED_OUT_SCRIPT, when: "signedOut" });
 	});
 });

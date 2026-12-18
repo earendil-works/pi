@@ -7,10 +7,21 @@ export const messages = portsPlugin.messages({
 	en: {
 		kindTitle: "Port forwards",
 		// What hiding port forwards from above means at a place (`thingPage`'s `hiddenLine`).
-		hiddenLine: "Disabled here: nobody here and below sees port forwards, and agents here can't forward ports.",
-		tickRead: "See port forwards",
+		hiddenLine:
+			"Disabled here: nobody here and below sees port forwards, and agents here and below get no port forward tools.",
+		tickRead: "See port forwards and which tools are on",
 		tickUse: "Forward ports",
 		tickManage: "Open and close port forwards",
+		tickEdit: "Switch the port forward tools on and off",
+		// The agents' tools' switches (Settings, under their heading, and the make form): the note above them, a row per
+		// tool.
+		toolsHeading: "Agent tools",
+		toolsNote:
+			"Agents give a dev server on the machine they work on an address of its own: they open, list and close port forwards.",
+		toolList: "List forwards",
+		toolOpen: "Open forwards",
+		toolOpenLine: "Gives a port of the session's machine an address.",
+		toolClose: "Close forwards",
 		// The Settings part.
 		settingsNote: "Programs listening on a port of a machine, reached at an address of their own.",
 		sessionNote: "The ports this session's agents forwarded.",
@@ -41,6 +52,7 @@ export const messages = portsPlugin.messages({
 		// The agents' tools' cards: a call's verb while it runs and after.
 		cardForwarding: "Forwarding",
 		cardForwarded: "Forwarded",
+		itemForwarded: (address: string) => `Forwarded · ${address}`,
 		cardListing: "Listing",
 		cardListed: "Listed",
 		cardClosing: "Closing",

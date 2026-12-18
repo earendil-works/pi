@@ -22,10 +22,12 @@
 // before the app sees the mouse-down; only then, since a window that is not movable also ignores Window › Center and
 // the tiling commands, so it is movable again while a menu tracks and while a key, which may be such a command's
 // shortcut, is dispatched). A press on a window button is AppKit's, also while the buttons fade and the area reaches
-// under them (`NSWindow.windowButton(at:)`). A point the page has not answered for yet counts as a control: a click
-// there is never lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the
-// answer's way old at most: a control painted in that time can lose a press to a drag. In full screen, where a window
-// does not move, every click goes to the page and the page is asked nothing.
+// under them (`NSWindow.windowButton(at:)`), and so is one in the window's resize region at its top edge and corners,
+// which the area reaches into (`NSWindow.resizeRegion(at:)`: a press there dragged the window instead of resizing
+// it). A point the page has not answered for yet counts as a control: a click there is never lost to a drag, at most a
+// drag waits for the answer. What the page answered is a frame and the answer's way old at most: a control painted in
+// that time can lose a press to a drag. In full screen, where a window does not move, every click goes to the page and
+// the page is asked nothing.
 
 import AppKit
 
@@ -231,9 +233,11 @@ final class TitlebarDrag {
 	}
 
 	/// Whether `point` is the page's to answer for: in the area, on none of the window's buttons (a press there is
-	/// theirs, also while they fade and the area reaches under them).
+	/// theirs, also while they fade and the area reaches under them) and out of the window's resize region (a press
+	/// there resizes the window).
 	private func isPage(_ point: CGPoint) -> Bool {
-		area.contains(point) && window?.windowButton(at: point) != true
+		guard area.contains(point), let window else { return false }
+		return !window.windowButton(at: point) && !window.resizeRegion(at: point)
 	}
 }
 

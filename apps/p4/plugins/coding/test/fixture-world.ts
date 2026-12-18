@@ -40,7 +40,7 @@ export async function fixturePage(viewport: Viewport): Promise<OpenedPage> {
 			{
 				plugins: [],
 				builtIn,
-				leaveOut: ["chrome", "home"],
+				leaveOut: ["chrome", "home", "onboarding"],
 				viewport,
 				as: async (server, ctx) =>
 					({ kind: "person", person: (await machineOwner(server, ctx)).person, name: "Anna" }) as const,

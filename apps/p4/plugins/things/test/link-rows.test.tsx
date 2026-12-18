@@ -2,7 +2,7 @@
 // says when the link expires by its date and time, never a count from now that goes stale with no clock to render it
 // again; the sheet lists the people the link brought from its own object (`InviteLink`, things-a M1), and Revoke's
 // question, asked once they are known, says what the removal does only while Remove is asked for, and only what the
-// link added.
+// link added; Share's list asks the same question from a link's row, its Revoke at the row's end.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -10,7 +10,7 @@ import { BACKGROUND_CONTEXT as context, type EpochMs, type LinkPerson, type Link
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { LinkRowView, LinkSheet } from "../link-rows.tsx";
+import { LinkRows, LinkRowView, LinkSheet } from "../link-rows.tsx";
 import type { ShareTicks } from "../share-ticks.ts";
 
 const pi = ids.workspace("pi");
@@ -79,6 +79,26 @@ describe("an open invite link", () => {
 		await waitFor(() => assert.ok(asked().includes("only what this link added"), asked()));
 		await page.user.click(document.querySelector("[data-things-revoke-people]")!);
 		await waitFor(() => assert.ok(!asked().includes("Leo lose"), `no consequence once unchecked: ${asked()}`));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("revokes from its row in Share's list, asking first, its people removed too", async () => {
+		const calls: unknown[] = [];
+		const share = {
+			revokeInvite: async (args: unknown) => {
+				calls.push(args);
+				return null;
+			},
+		} as unknown as ShareTicks;
+		page.render(<LinkRows share={share} thing={undefined} workspace={pi} />);
+		await waitFor(() => assert.ok(shows(`[data-things-link-row-revoke="${LINK.invite}"]`)));
+		await page.user.click(document.querySelector(`[data-things-link-row-revoke="${LINK.invite}"]`)!);
+		// The question, not the link's sheet: once its people are known it offers their removal, ticked.
+		await waitFor(() => assert.ok(shows('[data-things-revoke-people="1"]')));
+		assert.ok(!shows("[data-things-link-sheet]"), "the row's Revoke opens no sheet");
+		await page.user.click(document.querySelector("[data-things-confirm-go]")!);
+		await waitFor(() => assert.ok(!shows("[data-things-revoke]"), "the question closed"));
+		assert.deepEqual(calls, [{ invite: LINK.invite, removePeople: true }]);
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -54,7 +54,7 @@ describe("the installable app", () => {
 			display: string;
 			icons: { src: string; sizes: string; type: string; purpose: string }[];
 		};
-		assert.equal(manifest.name, "Pi");
+		assert.equal(manifest.name, "Pi Roam");
 		assert.equal(manifest.start_url, "/");
 		assert.equal(manifest.display, "standalone");
 		assert.deepEqual(
@@ -80,7 +80,7 @@ describe("the installable app", () => {
 			'<meta name="color-scheme" content="light dark">',
 			'<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfcfc">',
 			'<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1b1b">',
-			'<meta name="apple-mobile-web-app-title" content="Pi">',
+			'<meta name="apple-mobile-web-app-title" content="Pi Roam">',
 		])
 			assert.ok(head.includes(tag), tag);
 		assert.match(

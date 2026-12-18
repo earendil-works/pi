@@ -1,15 +1,16 @@
 // The app's one directory of Pis: its sources in order, their Pis merged by identity (one Pi, its routes best first,
-// whatever lists it), a Pi of the Radius account left out of the lists where a Pi of another source registered as it
-// (This Mac's, by its Radius server id: the same Pi, reached on this Mac) and found as that Pi, and when each source
-// refreshes. The delegate
-// owns it for the app's life; the windows and menus read it from the environment and update by themselves as it changes
-// (`@Observable`): no view runs a refresh. Anything that knows the Pis may have changed asks through the environment's
-// `refreshPis` (RefreshPisAction.swift).
+// whatever lists it, shown in the section of the source that lists it first), a Pi of the Radius account merged into
+// the Pi of an earlier source that registered as it (This Mac's, by its Radius server id: the same Pi, reached on this
+// Mac first), and when each source refreshes. The delegate owns it for the app's life; the windows and menus read it
+// from the environment and update by themselves as it changes (`@Observable`): no view runs a refresh. Anything that
+// knows the Pis may have changed asks through the environment's `refreshPis` (RefreshPisAction.swift).
 //
 // It runs its table (PiDirectoryState.swift): the launch's end (`launched`, once the app runs where it stays), then the
 // triggers it follows itself: the app becoming active, any menu beginning to track (one app-wide observer: AppKit tells
-// no more; the Dock's menu as it opens, `dockMenuOpened`), and the end of its own start of the default Pi
-// (LocalPi.swift). Each effect is a source's refresh, run in a task whose end tells the table.
+// no more; the Dock's menu as it opens, `dockMenuOpened`), and the end of any of its own starts or stops of this Mac's
+// Pis (LocalPis.swift). The menu bar item's menu is a menu like any other: it posts the same notification as it begins
+// tracking (measured, 2026-12-17: `NSMenu.didBeginTrackingNotification` with the status item's own menu as its
+// object). Each effect is a source's refresh, run in a task whose end tells the table.
 
 import Foundation
 import Observation
@@ -23,19 +24,22 @@ public final class PiDirectory {
 	/// When the sources refresh.
 	private(set) var machine: PiDirectoryMachine
 
-	/// The start it follows, if any.
-	@ObservationIgnored private let localPi: LocalPi?
+	/// The starts it follows, if any.
+	@ObservationIgnored let localPis: LocalPis?
 	@ObservationIgnored private var localFollower: UUID?
 	/// The app's activation and the menus' tracking, followed for the directory's life.
 	@ObservationIgnored private var observers: Observers<PiDirectory>?
 
-	/// The directory of `sources`; every source refreshes once the start of the default Pi by `localPi` ended.
-	init(sources: [any PiSource], localPi: LocalPi? = nil) {
+	/// The directory of `sources`; every source refreshes once a start of `localPis` ended.
+	init(sources: [any PiSource], localPis: LocalPis? = nil) {
 		self.sources = sources
-		self.localPi = localPi
+		self.localPis = localPis
 		machine = PiDirectoryMachine(sources: sources.count)
-		localFollower = localPi?.follow { [weak self] state in
-			if case .started = state { self?.apply(.started) }
+		localFollower = localPis?.follow { [weak self] _, state in
+			switch state {
+			case .started, .stopped: self?.apply(.settled)
+			case .idle, .checking, .attached, .copying, .warming, .starting, .failed, .unavailable, .stopping: break
+			}
 		}
 		let observers = Observers(self)
 		observers.observe(.didBecomeActive) { $0.apply(.activated) }
@@ -44,50 +48,60 @@ public final class PiDirectory {
 	}
 
 	isolated deinit {
-		if let localFollower { localPi?.unfollow(localFollower) }
+		if let localFollower { localPis?.unfollow(localFollower) }
 	}
 
-	/// Every source's Pis, merged by identity, in the sources' order, without the Radius Pis another source lists as its
-	/// own (`isElsewhere`): a Pi listed by several sources is one, named and in the state its first source says, its
-	/// routes those of each source in turn.
+	/// Every source's Pis, merged by identity, in the sources' order (`merged`).
 	var pis: [Pi] {
-		let servers = radiusServers
-		return merged.filter { !Self.isElsewhere($0, servers) }
+		merged.map(\.pi)
 	}
 
-	/// The Pis the menus show of `source`: its own, without the Radius Pis another source lists as its own.
-	func pis(of source: any PiSource) -> [Pi] {
-		let servers = radiusServers
-		return source.listing.pis.filter { !Self.isElsewhere($0, servers) }
-	}
-
-	/// The Radius server ids the sources' Pis registered as.
-	private var radiusServers: Set<String> {
-		Set(sources.flatMap { $0.listing.pis.compactMap(\.radiusServer) })
-	}
-
-	/// Whether `pi` is a Radius Pi that a Pi of `servers` registered as: listed there, not here.
-	private static func isElsewhere(_ pi: Pi, _ servers: Set<String>) -> Bool {
-		switch pi.id {
-		case .radius(_, _, let server): servers.contains(server)
-		case .local: false
+	/// The Pis of this Mac that something runs (`Pi.State.isOn`): the ones the question whether to keep the Pis running
+	/// is about.
+	var onHere: [Pi] {
+		pis.filter { pi in
+			switch pi.id {
+			case .local: pi.state.isOn
+			case .radius: false
+			}
 		}
 	}
 
-	/// Every source's Pis, merged by identity, in the sources' order, none left out.
-	private var merged: [Pi] {
-		var merged: [Pi] = []
+	/// The Pis the menus show of `source`: the merged Pis it lists first, so a Pi listed by several sources shows once,
+	/// in the section of its first.
+	func pis(of source: any PiSource) -> [Pi] {
+		merged.filter { $0.source == source.identity }.map(\.pi)
+	}
+
+	/// The Pi `id` names, if a source lists it; for a Radius Pi a Pi of another source registered as, that Pi
+	/// (`merged`), so a window restored on its Radius identity finds it.
+	func pi(_ id: Pi.ID) -> Pi? {
+		let merged = merged
+		let linked = Self.linked(merged.map(\.pi))
+		return merged.first { $0.pi.id == (linked(id) ?? id) }?.pi
+	}
+
+	/// Every source's Pis, merged by identity, in the sources' order, each with the source that lists it first.
+	///
+	/// A Pi listed by several sources is one, named as its first source says, in the state the sources know best
+	/// (`state(_:_:)`), its routes those of each source in turn. A Radius Pi a Pi of an earlier source registered as
+	/// (its `radiusServer`: This Mac's, the same Pi reached on this Mac) is that Pi, its Radius route after that Pi's
+	/// own; the app's sources list This Mac first.
+	private var merged: [(pi: Pi, source: ObjectIdentifier)] {
+		let linked = Self.linked(sources.flatMap(\.listing.pis))
+		var merged: [(pi: Pi, source: ObjectIdentifier)] = []
 		var index: [Pi.ID: Int] = [:]
 		for source in sources {
 			for pi in source.listing.pis {
-				guard let at = index[pi.id] else {
-					index[pi.id] = merged.count
-					merged.append(pi)
+				let id = linked(pi.id) ?? pi.id
+				guard let at = index[id] else {
+					index[id] = merged.count
+					merged.append((pi, source.identity))
 					continue
 				}
-				let first = merged[at]
-				merged[at] = Pi(
-					id: first.id, name: first.name, state: first.state,
+				let first = merged[at].pi
+				merged[at].pi = Pi(
+					id: first.id, name: first.name, state: Self.state(first.state, pi.state),
 					routes: first.routes + pi.routes.filter { !first.routes.contains($0) },
 					radiusServer: first.radiusServer ?? pi.radiusServer, showable: first.showable)
 			}
@@ -95,15 +109,32 @@ public final class PiDirectory {
 		return merged
 	}
 
-	/// The Pi `id` names, if a source lists it; for a Radius Pi another source's Pi registered as, that Pi (a Pi known on
-	/// this Mac and to Radius is this Mac's, reached through its socket), so a window restored on its Radius identity
-	/// finds it.
-	func pi(_ id: Pi.ID) -> Pi? {
-		let pis = merged
-		if case .radius(_, _, let server) = id, let local = pis.first(where: { $0.radiusServer == server }) {
-			return local
+	/// The state of a Pi as the sources know it best, from `first`, its first source's, and `later`, another's: the
+	/// first's, unless it could not tell (unknown, not answering) and the other saw it run.
+	///
+	/// A Pi this Mac lists stopped and Radius online stays stopped: one Pi can't be both, so the link is stale (Radius
+	/// still names a server id this Pi no longer connects as), and this Mac's word, read here, holds. Radius offline
+	/// tells no state: a Pi runs offline while its remote access is off.
+	private static func state(_ first: Pi.State, _ later: Pi.State) -> Pi.State {
+		switch (first, later) {
+		case (.unknown, .running), (.notAnswering, .running): .running
+		default: first
 		}
-		return pis.first { $0.id == id }
+	}
+
+	/// The identity of the Pi of `pis` a Radius identity is linked to: the first that registered as its server id; none
+	/// for a Pi of this Mac, and for a Radius Pi none of `pis` registered as.
+	private static func linked(_ pis: [Pi]) -> (Pi.ID) -> Pi.ID? {
+		var registered: [String: Pi.ID] = [:]
+		for pi in pis {
+			if let server = pi.radiusServer, registered[server] == nil { registered[server] = pi.id }
+		}
+		return { id in
+			switch id {
+			case .radius(_, _, let server): registered[server]
+			case .local: nil
+			}
+		}
 	}
 
 	/// The launch's steps ended (the app runs where it stays): every source refreshes.

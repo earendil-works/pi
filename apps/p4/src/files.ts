@@ -145,7 +145,7 @@ export async function pis(): Promise<{ readonly name: string; readonly dirs: PiD
 	const root = pisDirsOn(process.platform, process.env, homedir()).data;
 	const entries = await readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
 		if (error.code === "ENOENT") return [];
-		throw new Error(`p4: cannot list the Pis in ${root}: ${error.message}`);
+		throw new Error(`pi-roam: cannot list the Pis in ${root}: ${error.message}`);
 	});
 	return entries
 		.filter((entry) => entry.isDirectory() && isPiName(entry.name))
@@ -170,7 +170,7 @@ export async function pickedPort(dataDir: string): Promise<number | undefined> {
 	// A trust boundary: a file in the data directory, which its owner may edit.
 	const { port } = JSON.parse(text) as { readonly port?: unknown };
 	if (!(typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535)) {
-		throw new Error(`p4: ${path}: "port" must be a port number`);
+		throw new Error(`pi-roam: ${path}: "port" must be a port number`);
 	}
 	return port;
 }
@@ -255,7 +255,7 @@ function dirRules(): DirRules {
 async function checkOwnPlace(dir: string): Promise<void> {
 	const home = await realpath(homedir());
 	if (dir === home || dir === parse(dir).root) {
-		throw new Error(`p4: the directory ${dir} must be a directory of p4's own`);
+		throw new Error(`pi-roam: the directory ${dir} must be a directory of Pi Roam's own`);
 	}
 }
 
@@ -288,7 +288,7 @@ const POSIX_DIRS: DirRules = {
 		if ((mode & 0o077) !== 0) {
 			const shown = (mode & 0o777).toString(8);
 			throw new Error(
-				`p4: the data directory ${dataDir} is not private (mode ${shown}; p4 makes it 0700 at every start)`,
+				`pi-roam: the data directory ${dataDir} is not private (mode ${shown}; Pi Roam makes it 0700 at every start)`,
 			);
 		}
 	},
@@ -363,7 +363,7 @@ export class UntrustedFolder extends Error {
 	readonly reason: string;
 
 	constructor(path: string, reason: string) {
-		super(`p4: ${path} holds what p4 reads and runs: ${reason}`);
+		super(`pi-roam: ${path} holds what Pi Roam reads and runs: ${reason}`);
 		this.name = "UntrustedFolder";
 		this.path = path;
 		this.reason = reason;
@@ -386,7 +386,7 @@ async function openCacheDir(path: string): Promise<string> {
 	if (othersWrite(mode)) {
 		if ((await lstat(path)).isSymbolicLink()) {
 			throw new Error(
-				`p4: the cache directory ${path} is a link to ${dir}, which others may write to; remove the link (p4 makes its cache again)`,
+				`pi-roam: the cache directory ${path} is a link to ${dir}, which others may write to; remove the link (Pi Roam makes its cache again)`,
 			);
 		}
 		for (const entry of CACHE_ENTRIES) await rm(join(dir, entry), { recursive: true, force: true });
@@ -411,7 +411,7 @@ async function checkOwnDir(dir: string): Promise<{ readonly mode: number }> {
 	await checkOwnPlace(dir);
 	const { uid, mode } = await stat(dir);
 	const own = process.getuid!();
-	if (uid !== own) throw new Error(`p4: the directory ${dir} belongs to another user (uid ${uid})`);
+	if (uid !== own) throw new Error(`pi-roam: the directory ${dir} belongs to another user (uid ${uid})`);
 	await checkParent(dir, own);
 	return { mode };
 }
@@ -427,7 +427,7 @@ async function checkParent(dir: string, own: number): Promise<void> {
 	const { uid, mode } = await stat(parent);
 	const othersWrite = (mode & 0o002) !== 0 && (mode & 0o1000) === 0;
 	if ((uid === own || uid === 0) && !othersWrite) return;
-	throw new Error(`p4: the directory ${dir} is in ${parent}, which other users may change; choose another`);
+	throw new Error(`pi-roam: the directory ${dir} is in ${parent}, which other users may change; choose another`);
 }
 
 /**
@@ -477,7 +477,7 @@ async function warnOutsideProfile(dataDir: string): Promise<void> {
 	const profile = await realpath(homedir());
 	if (insideFolder(dataDir, profile)) return;
 	console.error(
-		`p4: the data directory ${dataDir} is outside your profile (${profile}); Windows may let other users read it, the keys that prove this Pi's server and the key of its saved values beside it included; keep it in your profile, or restrict it yourself (icacls)`,
+		`pi-roam: the data directory ${dataDir} is outside your profile (${profile}); Windows may let other users read it, the keys that prove this Pi's server and the key of its saved values beside it included; keep it in your profile, or restrict it yourself (icacls)`,
 	);
 }
 
@@ -515,10 +515,20 @@ export async function openPrivateStore(path: string, context: Context, options?:
 export const RESTART_EXIT = 75;
 
 /**
- * A start of the server that died before it served (`supervisor.ts`): when it began, and how it ended ("exit 1",
- * "signal SIGKILL").
+ * A start of the server that died before it served (`supervisor.ts`): when it ended, and how ("exit 1", "signal
+ * SIGKILL").
  */
 export type FailedStart = { readonly at: EpochMs; readonly exit: string };
+
+/**
+ * Whether `value` is a list of failed starts: checked where one crosses a process (the supervisor's `FAILED_STARTS`,
+ * the server's status answer).
+ */
+export function isFailedStarts(value: unknown): value is readonly FailedStart[] {
+	const valid = (start: { readonly at?: unknown; readonly exit?: unknown } | null) =>
+		typeof start === "object" && start !== null && typeof start.at === "number" && typeof start.exit === "string";
+	return Array.isArray(value) && value.every(valid);
+}
 
 /**
  * The variable a supervisor hands a start the starts that died before serving since the last one that served (JSON,

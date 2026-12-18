@@ -9,16 +9,16 @@ const DEFAULT_SHELL = "https://radius.earendil.com";
 
 /**
  * The origin of the Radius shell that frames this Pi's page when it is connected through `gateway`: Radius's own for
- * the default gateway, else `P4_RADIUS_SHELL` when set (another Radius, a test's stand-in); `undefined` when unknown, so
- * nothing may frame the page. Radius names no shell of a gateway, so the Pi knows it this way.
+ * the default gateway, else `PI_ROAM_RADIUS_SHELL` when set (another Radius, a test's stand-in); `undefined` when
+ * unknown, so nothing may frame the page. Radius names no shell of a gateway, so the Pi knows it this way.
  */
 export function shellOf(gateway: string): string | undefined {
 	if (gateway === DEFAULT_GATEWAY) return DEFAULT_SHELL;
 	// A trust boundary: the server's environment.
-	const configured = process.env.P4_RADIUS_SHELL;
+	const configured = process.env.PI_ROAM_RADIUS_SHELL;
 	if (configured === undefined || configured === "") return undefined;
 	if (!URL.canParse(configured) || new URL(configured).origin !== configured) {
-		throw new Error(`radius: P4_RADIUS_SHELL must be an origin, not ${configured}`);
+		throw new Error(`radius: PI_ROAM_RADIUS_SHELL must be an origin, not ${configured}`);
 	}
 	return configured;
 }

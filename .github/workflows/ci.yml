@@ -94,6 +94,7 @@ jobs:
           plugins/translations-de/test/catalogs.test.ts test/entry-points.test.ts
           test/testing-register.test.ts test/plugin-api-boundary.test.ts test/plugin-kit.test.ts
           test/plugin-scaffold.test.ts test/plugin-check.test.ts test/plugin-commands.test.ts
+          plugins/control/test/new-plugin.test.ts
 
       # The type check covers the recipes and the example plugin; the example is the scaffold's output (regenerated
       # into a scratch folder and compared, never written over) and its tests run as the recipes' do.
@@ -107,9 +108,15 @@ jobs:
           diff -r "$RUNNER_TEMP/hello" examples/hello
 
   # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
-  # test also runs on p4's floor (`engines.node`), beside the current Node 26 above.
+  # test also runs on p4's floor (`engines.node`) and on the release's pinned Node (p4-release.yml's NODE_VERSION),
+  # beside the current Node 26 above.
   p4-register-floor:
+    name: p4-register-floor (${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [26.3.1, 26.13.1]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,9 +124,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 26.3.1
+          node-version: ${{ matrix.node }}
 
-      - name: The test hook on Node 26.3.1
+      - name: The test hook on Node ${{ matrix.node }}
         working-directory: apps/p4
         run: node --disable-warning=ExperimentalWarning --test test/testing-register.test.ts
 

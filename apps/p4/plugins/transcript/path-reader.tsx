@@ -3,7 +3,7 @@
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import type { PathRead } from "@earendil-works/p4/v1/web/mentions";
+import type { PathReading } from "@earendil-works/p4/v1/web/mentions";
 import { useEffect, useMemo } from "react";
 import { useMentionTypes } from "./mention-chip.tsx";
 import type { PathMentions } from "./path-mentions.ts";
@@ -24,11 +24,11 @@ export function ConversationPathReader({
 		types === undefined ? undefined : [...types.values()].find((item) => item.value.page.pathReader)?.value;
 	const type = entry?.type.name;
 	const report = useMemo(
-		() => (read: PathRead<JsonValue> | undefined) =>
-			paths.setReader(type === undefined || read === undefined ? undefined : { type, read }),
+		() => (reading: PathReading<JsonValue> | undefined) =>
+			paths.setReader(type === undefined || reading === undefined ? undefined : { type, reading }),
 		[paths, type],
 	);
-	// A reader gone (its plugin removed or reloaded without one) reads nothing more.
+	// A reader gone (its plugin removed or reloaded without one) places nothing more.
 	useEffect(() => () => report(undefined), [report]);
 	const PathReader = entry?.page.pathReader;
 	return PathReader === undefined ? null : <PathReader report={report} where={where} />;

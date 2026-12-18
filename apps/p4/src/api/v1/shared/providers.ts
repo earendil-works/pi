@@ -23,23 +23,23 @@ const DEFAULT_RADIUS_GATEWAY = "https://radius.pi.dev";
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /**
- * The Radius gateway this Pi uses, one rule for pi-ai's Radius provider and the Radius plugin: `P4_RADIUS_GATEWAY`'s
- * origin when set (another Radius, a test's stand-in), `https:` unless it is this machine (a stand-in on a loopback
- * address); else Radius's own. Any other value throws, naming the variable.
+ * The Radius gateway this Pi uses, one rule for pi-ai's Radius provider and the Radius plugin:
+ * `PI_ROAM_RADIUS_GATEWAY`'s origin when set (another Radius, a test's stand-in), `https:` unless it is this machine (a
+ * stand-in on a loopback address); else Radius's own. Any other value throws, naming the variable.
  */
 export function radiusGateway(): string {
-	return configuredOrigin("P4_RADIUS_GATEWAY", DEFAULT_RADIUS_GATEWAY);
+	return configuredOrigin("PI_ROAM_RADIUS_GATEWAY", DEFAULT_RADIUS_GATEWAY);
 }
 
-/** pi.dev, where live model catalogs come from unless `P4_MODEL_CATALOG` names another origin. */
+/** pi.dev, where live model catalogs come from unless `PI_ROAM_MODEL_CATALOG` names another origin. */
 const PI_DEV = "https://pi.dev";
 
 /**
  * Where this Pi's server fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`), by `radiusGateway`'s rule:
- * `P4_MODEL_CATALOG`'s origin when set, else pi.dev. Any other value throws, naming the variable.
+ * `PI_ROAM_MODEL_CATALOG`'s origin when set, else pi.dev. Any other value throws, naming the variable.
  */
 export function modelCatalogOrigin(): string {
-	return configuredOrigin("P4_MODEL_CATALOG", PI_DEV);
+	return configuredOrigin("PI_ROAM_MODEL_CATALOG", PI_DEV);
 }
 
 /**
@@ -52,7 +52,7 @@ function configuredOrigin(variable: string, fallback: string): string {
 	const url = URL.canParse(configured) ? new URL(configured) : undefined;
 	const loopback = url !== undefined && LOOPBACK.has(url.hostname);
 	if (url === undefined || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) {
-		throw new Error(`p4: ${variable} must be an https: origin, not ${configured}`);
+		throw new Error(`pi-roam: ${variable} must be an https: origin, not ${configured}`);
 	}
 	return url.origin;
 }
@@ -60,8 +60,8 @@ function configuredOrigin(variable: string, fallback: string): string {
 /**
  * Radius `provider` reading an OAuth credential that records no gateway as the default gateway's. pi-ai records the
  * issuing gateway in a Radius credential (`gateway`) and refuses another gateway's, but passes one without (it cannot
- * know where it came from). In p4 each such credential came from the default gateway (the base passed none to pi-ai's
- * Radius provider then), so with `P4_RADIUS_GATEWAY` set it is refused (sign in again) instead of sent there.
+ * know where it came from). In Pi Roam each such credential came from the default gateway (the base passed none to pi-ai's
+ * Radius provider then), so with `PI_ROAM_RADIUS_GATEWAY` set it is refused (sign in again) instead of sent there.
  */
 function withDefaultIssuer(provider: Provider): Provider {
 	const oauth = provider.auth.oauth;
@@ -139,10 +139,14 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 		(
 			await import("@earendil-works/pi-ai/providers/qwen-token-plan-individual-cn")
 		).qwenTokenPlanIndividualCnProvider(),
-	// The gateway this Pi uses (`radiusGateway`): the same one the Radius plugin connects through.
+	// The gateway this Pi uses (`radiusGateway`): the same one the Radius plugin connects through. Its sign-ins name
+	// Pi Roam, so Radius sends a new account straight back here instead of offering it a membership first.
 	radius: async () =>
 		withDefaultIssuer(
-			(await import("@earendil-works/pi-ai/providers/radius")).radiusProvider({ gateway: radiusGateway() }),
+			(await import("@earendil-works/pi-ai/providers/radius")).radiusProvider({
+				gateway: radiusGateway(),
+				product: "pi-roam",
+			}),
 		),
 	together: async () => (await import("@earendil-works/pi-ai/providers/together")).togetherProvider(),
 	typesafe: async () => (await import("@earendil-works/pi-ai/providers/typesafe")).typesafeProvider(),

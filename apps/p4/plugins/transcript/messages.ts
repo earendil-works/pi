@@ -111,6 +111,22 @@ export const messages = transcriptPlugin.messages({
 		arguments: "Arguments",
 		ranScript: "Ran a script",
 		runningScript: "Running a script",
+		questionAsked: "Agent asked a question",
+		questionAsking: "Asking a question",
+		roleAsked: "Agent asked for a role",
+		roleAsking: "Asking for a role",
+		thingRequested: "Agent asked for a thing",
+		thingRequesting: "Asking for a thing",
+		questionReply: "Question reply",
+		questionResolved: "Question answered",
+		questionDeclined: "Question declined",
+		questionExpired: "Question expired",
+		questionClosed: "Question closed",
+		requestReply: "Request update",
+		requestStatusResolved: "Request resolved",
+		requestStatusDeclined: "Declined",
+		requestStatusExpired: "Expired",
+		requestStatusClosed: "Closed",
 		ranScripts: (count: number) => (count === 1 ? "Ran a script" : `Ran ${count} scripts`),
 		scriptCalls: (count: number, failed: number) =>
 			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
@@ -139,6 +155,14 @@ export const messages = transcriptPlugin.messages({
 		message: "Message",
 		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
+		// The composer's field in chat mode: its messages go to the people here.
+		placeholderChat: "Message the people here… @Pi asks Pi",
+		// Chat mode's switch beside Attach (`chat-toggle.tsx`): its name, and its tooltip on and off.
+		chatMode: "Chat mode",
+		chatModeOn: "Chat mode on: messages go to the people here. Mention @Pi to ask Pi.",
+		chatModeOff: "Chat mode off: messages go to Pi.",
+		// Below a chat message in the transcript: said to the people here, not to Pi.
+		chatMessage: "Chat",
 		// Above the composer's field while some model is offered here and none is chosen.
 		noModelChosen: "No model is chosen",
 		// The action of the notice above the composer while no model answers: it opens the model picker.
@@ -149,10 +173,15 @@ export const messages = transcriptPlugin.messages({
 		// Send's menu: how the message reaches an agent that is working (at its next step, or once its run ended).
 		steer: "Steer",
 		queue: "Queue",
+		// Send's menu with chat mode: the message the other way from the mode's.
+		sendToPi: "Send to Pi",
+		sendToPeople: "Send to people",
 		stop: "Stop",
 		/** The composer's keys as the keys editor lists them (`composer-keys.ts`). */
 		sendCommand: "Send message",
 		queueCommand: "Queue message",
+		sendOtherCommand: "Send to Pi in chat mode, to people otherwise",
+		chatModeCommand: "Turn chat mode on or off",
 		stopCommand: "Stop the agent",
 		// The command menu's commands (`menu-commands.tsx`).
 		stopRun: "Stop run",
@@ -264,6 +293,11 @@ export const messages = transcriptPlugin.messages({
 		pictureActions: "Actions",
 		pictureDownload: "Download",
 		pictureOpen: "Open in tab",
+		/** An answer's path a press found naming nothing: its tooltip. */
+		pathMissing: (path: string) => `${path} isn't there`,
+		/** A thing's item card (`ThingItem`): its button, and its words for a reader not let in on it. */
+		itemOpen: "Open",
+		itemNotAvailable: "Not available",
 		pictureClose: "Close",
 		picturePrevious: "Previous image",
 		pictureNext: "Next image",

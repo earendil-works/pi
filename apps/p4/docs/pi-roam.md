@@ -60,18 +60,16 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
 
 - A plugin is a folder with a `plugin.json` (its name, title, description) and its code. The shipped plugins come
   with Pi Roam; their names start with `pi.`, reserved for them. Others come from sources the owner adds
-  (an npm package, a git repository, a folder; planned:
-  [ERNDL-1737 Install plugins from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737)) and
+  (an npm package, a git repository, a folder: `pi-roam plugin install <source>`, or Add plugin on the Plugins page) and
   from the owner's plugin folders on This device: the Pi's own
   `~/.config/pi/server/<name>/plugins/` and the family folder's `~/.config/pi/plugins/`, which every Pi of the machine
   loads (one folder per plugin). Of two plugins with one name there, the Pi's own wins.
 - With Work on This device, agents can edit plugins and load the changes with `pi__control__plugins__apply`. A new
-  plugin is made with `pi__control__plugins__new` (planned:
-  [ERNDL-1667 Docs and example plugins for agents writing p4 plugins](https://linear.app/earendil/issue/ERNDL-1667)); the built-in
+  plugin is made with `pi__control__plugins__new`; the built-in
   `pi.markdown-documents` is a model to read; `pi:writing-plugins` is the path from nothing to a shared plugin, `pi:plugins` and
   `pi:recipes` the guides it sends you to.
-- Every plugin may document itself in `README.md` and `docs/<topic>.md`; `docs__list` lists them, with each plugin's
-  title, description and state, and `docs__read` reads one. Read a plugin's docs before using or changing it.
+- Every plugin may document itself in `README.md` and `docs/<topic>.md`; `pi__docs__tools__list` lists them, with each plugin's
+  title, description and state, and `pi__docs__tools__read` reads one. Read a plugin's docs before using or changing it.
 
 ## Reading these docs
 
@@ -79,4 +77,4 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
 - A link between Pi Roam's docs (`[plugins.md](plugins.md)`) names the doc `pi:plugins`; links into `recipes/` name
   the recipes' files, shipped beside the docs. Links to the repository's other docs are web addresses.
 - `pi:target-api`, `pi:things` and `pi:sessions` are references, read by section:
-  `docs__read({ doc, outline: true })` lists the headings with their keys, `docs__read({ doc, section })` reads one.
+  `pi__docs__tools__read({ doc, outline: true })` lists the headings with their keys, `pi__docs__tools__read({ doc, section })` reads one.

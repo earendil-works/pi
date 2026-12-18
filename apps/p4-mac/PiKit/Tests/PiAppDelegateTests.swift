@@ -3,7 +3,8 @@
 // from a writable volume the updater starts, then the Pi, nothing offered, and with no updater only the Pi; from a
 // read-only one the person is asked first, and Not Now, a move that fails and a relaunch that fails start the Pi but
 // never the updater; the directory loads once the Pi's start was asked; a move that relaunches quits, starting
-// nothing and loading nothing. The Dock's menu lists the directory's Pis, and its opening refreshes the directory.
+// nothing and loading nothing. The Dock's menu lists the directory's Pis, and its opening refreshes the directory. The
+// default Pi's coming up reads its Radius sign-in for the menu bar item, before any menu opens.
 
 import AppKit
 import Foundation
@@ -52,7 +53,7 @@ import Testing
 		let folder = FileManager.default.temporaryDirectory.appending(path: "launch-\(UUID().uuidString)")
 			.resolvingSymlinksInPath()
 		defer { try? FileManager.default.removeItem(at: folder) }
-		let app = folder.appending(path: "volume/Pi.app", directoryHint: .isDirectory)
+		let app = folder.appending(path: "volume/Pi Roam.app", directoryHint: .isDirectory)
 		let applications = folder.appending(path: "Applications", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
 		try FileManager.default.createDirectory(at: applications, withIntermediateDirectories: true)
@@ -79,18 +80,25 @@ import Testing
 					if launch == .moveFailed { throw Refused() }
 					return applications
 				})
-			let localPi = LocalPi(
-				dataDirectory: folder, payload: nil,
-				copies: RuntimeCopies(root: folder.appending(path: "copies", directoryHint: .isDirectory)))
+			let copies = RuntimeCopies(root: folder.appending(path: "copies", directoryHint: .isDirectory))
+			let choices = TestDefaults()
+			defer { choices.done() }
+			let localPis = LocalPis(defaults: choices.defaults) {
+				LocalPi(name: $0, dataDirectory: folder, payload: nil, copies: copies)
+			}
+			let localPi = localPis.defaultPi
 			let source = StandInSource()
 			let directory = PiDirectory(sources: [source])
+			let defaults = TestDefaults()
+			defer { defaults.done() }
 			let follower = localPi.follow { _ in
 				guard !happened.contains(where: { $0.hasPrefix("Pi started") }) else { return }
 				let started = updater.map { $0.canCheckForUpdates ? "updater started" : "updater not started" }
 				happened.append("Pi started, \(started ?? "no updater")")
 			}
 			defer { localPi.unfollow(follower) }
-			let delegate = PiAppDelegate(localPi: localPi, directory: directory, appMove: move, updater: updater)
+			let delegate = PiAppDelegate.standIn(
+				localPis: localPis, directory: directory, appMove: move, updater: updater, defaults: defaults.defaults)
 			delegate.launch(app, readOnly: launch.readOnly)
 			try await until("the launch's steps ended") {
 				happened.last.map { $0.hasPrefix("Pi") || $0 == "quit" } == true
@@ -106,15 +114,47 @@ import Testing
 		}
 	}
 
+	@Test func theDefaultPisComingUpReadsItsRadiusSignIn() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.actAsRadiusPi()
+		pi.approveRadiusSignIn(organization: "Earendil")
+		let folder = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let copies = RuntimeCopies(root: folder)
+		let choices = TestDefaults()
+		defer { choices.done() }
+		let localPis = LocalPis(defaults: choices.defaults) {
+			LocalPi(name: $0, dataDirectory: pi.dataDirectory, payload: nil, copies: copies)
+		}
+		let defaults = TestDefaults()
+		defer { defaults.done() }
+		let delegate = PiAppDelegate.standIn(
+			localPis: localPis, directory: PiDirectory(sources: []), appMove: AppMove(), updater: nil,
+			defaults: defaults.defaults)
+		localPis.defaultPi.startAsked()
+		try await until("read") {
+			delegate.radiusAccount.account == .signedIn(organization: "Earendil")
+		}
+	}
+
 	@Test func theDocksMenuListsThePisAndItsOpeningRefreshesTheDirectory() async throws {
 		let folder = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: folder) }
-		let localPi = LocalPi(dataDirectory: folder, payload: nil, copies: RuntimeCopies(root: folder))
+		let copies = RuntimeCopies(root: folder)
+		let choices = TestDefaults()
+		defer { choices.done() }
+		let localPis = LocalPis(defaults: choices.defaults) {
+			LocalPi(name: $0, dataDirectory: folder, payload: nil, copies: copies)
+		}
 		let source = StandInSource(.loaded([.standIn("default"), .standIn("dev")]))
 		let directory = PiDirectory(sources: [source])
 		directory.launched()
 		try await until("the directory ready") { directory.machine.phase == .ready }
-		let delegate = PiAppDelegate(localPi: localPi, directory: directory, appMove: AppMove(), updater: nil)
+		let defaults = TestDefaults()
+		defer { defaults.done() }
+		let delegate = PiAppDelegate.standIn(
+			localPis: localPis, directory: directory, appMove: AppMove(), updater: nil, defaults: defaults.defaults)
 		let menu = try #require(delegate.applicationDockMenu(NSApplication.shared))
 		try await until("the menu lists the Pis and the directory refreshed") {
 			menu.update()

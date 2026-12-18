@@ -23,6 +23,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type {
+	ChatDigest,
 	ConversationKey,
 	DrawnEntry,
 	ExpandedInput,
@@ -35,7 +36,7 @@ import type {
 import type { HeldThing, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
 
-export { againWhen } from "./again-when.ts";
+export { againAll, againWhen } from "./again-when.ts";
 // The things a session's agent gets: its kinds' parts, the tools of acting kinds, the session's objects, a make as the
 // agents and a thing opened for one call.
 export {
@@ -62,6 +63,8 @@ export {
 	type InterfaceHeld,
 	type SessionObjects,
 } from "./harness-part.ts";
+// A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
+export { managedPart, managedTools } from "./managed-tools.ts";
 // What shows a thing to the people viewing the session (the things tools' `open` emits through it; another part may).
 export { Shows } from "./shown-things.ts";
 export {
@@ -82,6 +85,7 @@ export {
 	thingTools,
 	workspaceTools,
 } from "./thing-tools.ts";
+export { type SwitchedNamespace, switchedTools, switchesTools } from "./tool-switches-worker.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
@@ -113,7 +117,7 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
 /**
  * Durable's run settings for the session, read at each use. Each top-level field has one owner: the first contribution
  * by plugin name that sets it; another that sets it too is reported and that field of it left out. An object field
- * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. A field none sets: p4's queue modes
+ * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. A field none sets: Pi Roam's queue modes
  * (`steeringMode` and `followUpMode` `"all"`: queued inputs join together), else Durable's defaults.
  */
 export const HarnessSettings = harnessPlugin.registry<RunSettings, RunSettings>("settings", { version: 1 });
@@ -279,7 +283,8 @@ export type OpenHarness = {
 	 * conversation's model, and submits that text by `author` to `conversation` (the main one when `undefined`), placed
 	 * as an input entry with the sender block first and the expansions last (`inputDraft`); with `entry`, placed as that
 	 * kind with its data beside the author instead (another plugin's kind, drawn by its `entryRenderer`: a page's send),
-	 * the model's message the same, and no mentions (the types take one or the other). While the conversation works, `whenBusy`
+	 * the model's message the same, and no mentions (the types take one or the other). `chat`, the chat digest people's
+	 * talk since the agent last heard makes, is placed right after the sender block (not with `entry`). While the conversation works, `whenBusy`
 	 * says how the input reaches it (Durable's: `steer`, at its next step; `followUp`, the default, once the run ended).
 	 * One readiness per send; the end of the session's work is checked again at the write.
 	 */
@@ -293,9 +298,10 @@ export type OpenHarness = {
 		} & (
 			| {
 					readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;
+					readonly chat?: ChatDigest;
 					readonly entry?: undefined;
 			  }
-			| { readonly entry: DrawnEntry; readonly mentions?: undefined }
+			| { readonly entry: DrawnEntry; readonly mentions?: undefined; readonly chat?: undefined }
 		),
 		context: Context,
 	): Promise<SubmissionId>;

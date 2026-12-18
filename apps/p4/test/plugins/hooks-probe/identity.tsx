@@ -16,6 +16,7 @@ import {
 	type LinkRow,
 	type PersonId,
 	type PluginName,
+	type RequestId,
 	type SessionId,
 	type ThingId,
 	Workspace,
@@ -47,6 +48,7 @@ import {
 	useLinkHref,
 	useLinks,
 	useLocate,
+	useLockedFields,
 	useMakeIn,
 	useManagedThings,
 	useMe,
@@ -62,6 +64,7 @@ import {
 	usePopup,
 	usePublicHref,
 	useRegistry,
+	useRequest,
 	useRolePlaces,
 	useScreenId,
 	useSelection,
@@ -111,6 +114,7 @@ import {
 	useViewChoices,
 	useViewOrder,
 } from "@earendil-works/p4/v1/web/kit";
+import { useSessionFileServerNames } from "@earendil-works/p4/v1/web/mcp";
 import { type ListGroup, type ListSource, useReportedList } from "@earendil-works/p4/v1/web/mentions";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";
@@ -120,8 +124,9 @@ import {
 	useNearestDefaults,
 	usePlaceActs,
 	useSessionAgent,
+	useSessionPreset,
 } from "@earendil-works/p4/v1/web/sessions";
-import { useMarkRead, useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { useMarkRead, useModelChoice, useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { BellKind, Flag, messages, Places } from "./contract.ts";
 import { hooksProbePlugin } from "./plugin.ts";
@@ -170,6 +175,7 @@ type Inputs = {
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
 	readonly session: SessionId;
+	readonly request: RequestId | undefined;
 	readonly target: { readonly kind: "workspace"; readonly workspace: WorkspaceId };
 	readonly moved: {
 		readonly moving: "thing";
@@ -182,6 +188,8 @@ type Inputs = {
 
 /** A hook's answer with inputs that stay the same. */
 type Fixture = (inputs: Inputs) => unknown;
+
+const onMove = () => {};
 
 const onPiece = () => {};
 
@@ -285,6 +293,11 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useLinkHref: () => useLinkHref(),
 	useLinks: () => useLinks(),
 	useLocate: ({ w, t }) => useLocate({ kind: "thing", workspace: w, thing: t }),
+	useLockedFields: ({ t }) => {
+		const row = useFilePolicy(RadiusAccount.name);
+		// The seed on stand-ins, an unrelated thing when the files set nothing.
+		return useLockedFields(RadiusAccount.name, row === "loading" || row === null ? t : row.seed);
+	},
 	useMachines: ({ w }) => useMachines(w),
 	useMainConversation: ({ session }) => useMainConversation(session),
 	useMakeIn: () => useMakeIn(),
@@ -292,6 +305,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMe: () => useMe(),
 	useMessageText: () => useMessageText(),
 	useMessages: () => useMessages(messages),
+	useModelChoice: () => useModelChoice(null, undefined, undefined),
 	useModelNotice: () => useModelNotice(undefined, undefined),
 	useMove: ({ moved }) => useMove(moved),
 	useMoveRead: ({ moved, w }) => useMoveRead(moved, w),
@@ -334,14 +348,22 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	usePopup: () => usePopup(),
 	usePreference: () => usePreference(Flag),
 	usePrivatePreview: ({ w }) => usePrivatePreview(w),
+	// `undefined` until `PublicOrigin` answered, then the function while the origin stays.
 	usePublicHref: () => usePublicHref(),
 	useRegistry: () => useRegistry(PageConnection),
 	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),
+	useRequest: ({ request }) => {
+		const state = useRequest(request);
+		// With a question, wait for that question's read. Compare the whole answer, also with nothing selected.
+		return request === undefined || state.view?.request === request ? state : undefined;
+	},
 	useRolePlaces: ({ w }) => useRolePlaces(w, {}),
 	useRoute: () => useRoute(),
 	useScreenId: () => useScreenId(),
 	useSessionAgent: ({ session }) => useSessionAgent(session, []),
+	useSessionFileServerNames: ({ session, w }) => useSessionFileServerNames(session === w ? undefined : session),
 	useSessionModels: ({ w }) => useSessionModels(w, "new"),
+	useSessionPreset: ({ session }) => useSessionPreset(session, onMove),
 	useSelection: ({ w }) => useSelection(Places, { workspace: w }),
 	useSessionSide: () => useSessionSide(),
 	useSheet: () => useSheet(),
@@ -367,25 +389,31 @@ counts.identity.names = Object.keys(FIXTURES);
  * The inputs the fixtures get, the same objects in every render: the session `s` where given, else `w`, a workspace
  * that is no session (the session hooks then answer their loading state, as on any other page).
  */
-function useInputs(w: WorkspaceId, t: ThingId, s?: string | null): Inputs {
+function useInputs(w: WorkspaceId, t: ThingId, s?: string | null, request?: RequestId): Inputs {
 	return useMemo(
 		() => ({
 			w,
 			t,
 			// An id from the address: a test makes it where it comes in.
 			session: (s ?? w) as SessionId,
+			request,
 			target: { kind: "workspace", workspace: w },
 			moved: { moving: "thing", from: w, thing: t, name: "Bell" },
 			held: [{ workspace: w }],
 		}),
-		[w, t, s],
+		[w, t, s, request],
 	);
 }
 
 /** Every fixture's answer, compared at each commit with the last one's (see the file's head). */
-export function IdentityProbe(props: { readonly w: WorkspaceId; readonly t: ThingId; readonly s: string | null }) {
+export function IdentityProbe(props: {
+	readonly w: WorkspaceId;
+	readonly t: ThingId;
+	readonly s: string | null;
+	readonly request?: RequestId | undefined;
+}) {
 	const [bumps, setBumps] = useState(0);
-	const inputs = useInputs(props.w, props.t, props.s);
+	const inputs = useInputs(props.w, props.t, props.s, props.request);
 	// The fixtures run in a fixed order in every render: each a hook call at the same place.
 	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, used(fixture(inputs))] as const);
 	useLayoutEffect(() => {

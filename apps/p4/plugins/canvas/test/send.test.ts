@@ -1,9 +1,9 @@
-// A person's selection on a board reaching the session's agent (`sends.ts`), end to end on a test server with real
+// What a person's view of a board shows, sent to the session's agent (`sends.ts`), end to end on a test server with real
 // workers and a faux model provider: placed in the session's main conversation as the plugin's own entry with the
 // person as its author, the model reading their sender block, then one `canvas-send` element naming the board, the
-// items still on it (or the region) and the note, its words escaped; a retried send with the same id placed once, one
-// id on two boards two sends; refused, each with its words, for a reader who may not send to the session's agent, a
-// board living above the session, and a selection none of whose items is on the board any more. Send withdrawn while
+// region and the note, its words escaped; a retried send with the same id placed once, one id on two boards two sends;
+// refused, each with its words, for a reader who may not send to the session's agent and a board living above the
+// session. Send withdrawn while
 // the input waits for the session's worker is not tested here: no fixture holds a real session's worker back from being
 // ready.
 
@@ -46,7 +46,7 @@ import {
 	type CanvasSendData,
 	type ItemId,
 	type NewItem,
-	type SendArgs,
+	type SendArgsV4,
 } from "../contract.ts";
 
 let t: TestServer;
@@ -116,7 +116,7 @@ async function boardHere(name: string, where: WorkspaceId = place): Promise<Boar
 }
 
 /** `who` sends `args` from `board`, holding it in the session. */
-function send(who: PagePerson, board: BoardId, args: SendArgs) {
+function send(who: PagePerson, board: BoardId, args: SendArgsV4) {
 	return as(who, async (ctx) =>
 		(await ctx.get(BoardKind.contract, { workspace: place, thing: board })).send!(args, ctx),
 	);
@@ -157,17 +157,13 @@ async function answeredFrom(board: BoardId, count: number): Promise<readonly Ent
 	return sendsFrom(entries, board);
 }
 
-/** A selection of item `a`. */
-const ITEM_A: SendArgs["selection"] = { kind: "items", items: [item("a")] };
+/** What a view shows: a region of the board. */
+const SHOWN = { x: 1, y: 2, w: 30, h: 40 };
 
-describe("a person's selection", () => {
-	it("reaches the session's agent as their input: the items still on the board and the note, escaped, the author beside the data", async () => {
+describe("what a person's view shows, sent", () => {
+	it("reaches the session's agent as their input: the region and the note, escaped, the author beside the data", async () => {
 		const board = await boardHere('Flow "v2"');
-		await send(anna, board, {
-			selection: { kind: "items", items: [item("a"), item("gone"), item("b")] },
-			note: "Tidy <this> & that",
-			requestId: "s1",
-		});
+		await send(anna, board, { region: SHOWN, note: "Tidy <this> & that", requestId: "s1" });
 		const [entry] = await answeredFrom(board, 1);
 		const author = { kind: "person", person: anna.person, name: anna.name };
 		assert.deepEqual(drawnInput(entry), {
@@ -175,7 +171,7 @@ describe("a person's selection", () => {
 			data: {
 				board,
 				name: 'Flow "v2"',
-				selection: { kind: "items", items: ["a", "b"] },
+				selection: { kind: "region", region: SHOWN },
 				note: "Tidy <this> & that",
 			},
 		});
@@ -183,15 +179,15 @@ describe("a person's selection", () => {
 		assert.match(sender?.text ?? "", /^<sender kind="person"/);
 		assert.equal(
 			text?.text,
-			`<canvas-send board="${board}" name="Flow &quot;v2&quot;">\n<items>a b</items>\n` +
+			`<canvas-send board="${board}" name="Flow &quot;v2&quot;">\n<region x="1" y="2" w="30" h="40"/>\n` +
 				"<note>Tidy &lt;this&gt; &amp; that</note>\n</canvas-send>",
 			"one element, every word escaped: neither the board's name nor the note closes it",
 		);
 	});
 
-	it("of a region reaches the agent as that region, with no note when none was given", async () => {
+	it("with no note reaches the agent with the region alone", async () => {
 		const board = await boardHere("Region");
-		await send(anna, board, { selection: { kind: "region", region: { x: 1, y: 2, w: 30, h: 40 } }, requestId: "s2" });
+		await send(anna, board, { region: SHOWN, requestId: "s2" });
 		const [entry] = await answeredFrom(board, 1);
 		const [, text] = (entry?.model?.[0] as { content: { text: string }[] }).content;
 		assert.equal(
@@ -203,10 +199,10 @@ describe("a person's selection", () => {
 
 	it("retried with the same id is placed once", async () => {
 		const board = await boardHere("Retried");
-		await send(anna, board, { selection: ITEM_A, requestId: "same" });
-		await send(anna, board, { selection: ITEM_A, requestId: "same" });
+		await send(anna, board, { region: SHOWN, requestId: "same" });
+		await send(anna, board, { region: SHOWN, requestId: "same" });
 		// A third send after both: once it is answered, a second placing of the first would be there too.
-		await send(anna, board, { selection: ITEM_A, note: "Later", requestId: "later" });
+		await send(anna, board, { region: SHOWN, note: "Later", requestId: "later" });
 		const placed = await answeredFrom(board, 2);
 		assert.deepEqual(
 			placed.map((entry) => (drawnInput(entry)?.data as CanvasSendData).note),
@@ -216,8 +212,8 @@ describe("a person's selection", () => {
 
 	it("with one id on two boards is two sends: an id is each board's", async () => {
 		const [one, two] = [await boardHere("One"), await boardHere("Two")];
-		await send(anna, one, { selection: ITEM_A, requestId: "shared" });
-		await send(anna, two, { selection: ITEM_A, requestId: "shared" });
+		await send(anna, one, { region: SHOWN, requestId: "shared" });
+		await send(anna, two, { region: SHOWN, requestId: "shared" });
 		assert.equal((await answeredFrom(two, 1)).length, 1);
 		assert.equal((await answeredFrom(one, 1)).length, 1);
 	});
@@ -225,20 +221,11 @@ describe("a person's selection", () => {
 	it("is refused for a reader who may not send to the session's agent, with words for people", async () => {
 		const board = await boardHere("Viewed");
 		const leo = await person(t, { name: "Leo", in: [place], role: "viewer" }, context);
-		await refused(send(leo, board, { selection: ITEM_A, requestId: "r1" }), "forbidden", "mayNotSend");
+		await refused(send(leo, board, { region: SHOWN, requestId: "r1" }), "forbidden", "mayNotSend");
 	});
 
 	it("is refused for a board seen in the session but living above it", async () => {
 		const above = await boardHere("Above", (await thingsStore(t.host, context)).pi);
-		await refused(send(anna, above, { selection: ITEM_A, requestId: "r2" }), "invalid", "noSession");
-	});
-
-	it("is refused when none of its items is on the board any more", async () => {
-		const board = await boardHere("Erased");
-		await refused(
-			send(anna, board, { selection: { kind: "items", items: [item("gone")] }, requestId: "r3" }),
-			"invalid",
-			"itemsGone",
-		);
+		await refused(send(anna, above, { region: SHOWN, requestId: "r2" }), "invalid", "noSession");
 	});
 });

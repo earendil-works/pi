@@ -3,6 +3,7 @@
 // (`text`, `textOpen`, `textEdit`, `textSelect`, `textCursors` for `short` "text"); `<plugin>Plugin.textServer`
 // declares the text's owner, one `local` per thing, served by `thingServer`'s `texts`; `ThingText.at` in the kind's
 // factory gives the members' implementations and the server's own writers (agents' replacements, a whole new text).
+// A thing has one text per key: `""` its own, any other one of many (a board's text items), each its own owner.
 //
 // The owner keeps no copy of the text: each step (a client's open, a batch, a server edit, a fold, a leave) runs in
 // its source's transaction on the state as committed (`text-source.ts`), so a row is published to every client and
@@ -75,6 +76,7 @@ import {
 	documentSource,
 	type SourceArgs,
 	serveTextStore,
+	storedAs,
 	type TextSource,
 	type TextStep,
 	type TextStoreOwner,
@@ -241,14 +243,34 @@ export type ThingTextAt<S extends string> = {
 /** A shared text per thing of kind `K` (see the file's head). */
 export type ThingText<K extends ThingKind, S extends string> = {
 	readonly name: string;
-	/** In a factory only: thing `thing`'s text for `caller`, its owner held while the object lives. */
-	at(self: Self<P4Principal>, thing: IdOf<K>, caller: Caller): ThingTextAt<S>;
+	/**
+	 * In a factory only: thing `thing`'s text for `caller`, its owner held while the object lives; with `key`, the
+	 * thing's text of that key (a board's text item), each its own text, ids, members and cursors.
+	 */
+	at(self: Self<P4Principal>, thing: IdOf<K>, caller: Caller, key?: string): ThingTextAt<S>;
 	/**
 	 * Gives thing `thing`'s text its first state, `text`, unless one is stored already (answers whether it did): for a
 	 * kind's `making` hook, which runs before the thing exists, so the thing's text is `text` from its first read on
 	 * (no read sees the seed or an empty text). Server code only; no row, no cursor.
 	 */
-	start(thing: IdOf<K>, text: string, ctx: Ctx<P4Principal>): Promise<boolean>;
+	start(thing: IdOf<K>, text: string, ctx: Ctx<P4Principal>, key?: string): Promise<boolean>;
+	/**
+	 * Retires thing `thing`'s text of `key` (its log and snapshot): the kind's call when what the key named goes (a
+	 * thing's own text, key `""`, retires with the thing). Safe to repeat.
+	 */
+	retire(thing: IdOf<K>, key: string, ctx: Ctx<P4Principal>): Promise<void>;
+	/**
+	 * Runs `fn` with thing `thing`'s text of `key` for `caller`'s server edits, from any call (`at` is the factory's):
+	 * for a kind's method naming one of many texts (an agent's edit of a board's text item). The owner is held for
+	 * `fn` alone.
+	 */
+	writing<T>(
+		thing: IdOf<K>,
+		key: string,
+		caller: Caller,
+		ctx: Ctx<P4Principal>,
+		fn: (text: Omit<ThingTextAt<S>, "members">) => Promise<T>,
+	): Promise<T>;
 	/** Its owner and store, for `thingServer` (`serveThingText`). */
 	readonly "~owner": ThingTextOwner;
 };
@@ -298,16 +320,25 @@ export function defineThingText<K extends ThingKind, S extends string>(
 			maxLength,
 			check,
 		},
-		start: async (thing, text, ctx) => {
-			const owner = await ctx.get(Owner, { thing });
+		retire: async (thing, key, ctx) => {
+			const kept = await ctx.get(store.Store, {});
+			try {
+				// Key `""`: the thing's own text alone (its keyed ones go with the thing, `deletedWithTexts`).
+				await kept.retire({ thing, key }, ctx);
+			} finally {
+				kept.release();
+			}
+		},
+		start: async (thing, text, ctx, key = "") => {
+			const owner = await ctx.get(Owner, { thing, key });
 			try {
 				return await owner.start({ text }, ctx);
 			} finally {
 				owner.release();
 			}
 		},
-		at: (self, thing, caller) => {
-			const owner = self.get(Owner, { thing });
+		at: (self, thing, caller, key = "") => {
+			const owner = self.get(Owner, { thing, key });
 			// The caller's mark, made once for this object: the owner knows its members by it, never by the caller key.
 			const marked = markOf(callerKeyOf(caller));
 			// Whose a server edit's cursor is: an agent's shows where it wrote; a person's and the server's own none.
@@ -332,6 +363,22 @@ export function defineThingText<K extends ThingKind, S extends string>(
 					owner.setText({ text, ...options, mark: await marked, session }, ctx),
 			};
 		},
+		writing: async (thing, key, caller, ctx, fn) => {
+			const owner = await ctx.get(Owner, { thing, key });
+			const marked = markOf(callerKeyOf(caller));
+			const session = caller.kind === "agent" ? caller.session : null;
+			try {
+				return await fn({
+					read: (c) => owner.read(c),
+					quote: (anchors, c) => owner.quote({ anchors: [...anchors] }, c),
+					replace: async (edits, c) => owner.replace({ edits: [...edits], mark: await marked, session }, c),
+					setText: async (text, c, options = {}) =>
+						owner.setText({ text, ...options, mark: await marked, session }, c),
+				});
+			} finally {
+				owner.release();
+			}
+		},
 	};
 }
 
@@ -345,6 +392,12 @@ function cursorOwnerOf(caller: Caller, principal: P4Principal | undefined): Curs
 	return null;
 }
 
+/**
+ * Which of a thing's texts: `""` its own (the one text a kind declares per thing), else one of many (a board's text
+ * items), each a text of its own under the thing.
+ */
+export const TextKey = str({ max: 200 });
+
 /** What a server edit committed (see `TextWritten`). */
 const Written = obj({ counter: int({ min: 0 }), text: str() });
 
@@ -354,8 +407,9 @@ function makeOwner(name: string, local: Local) {
 	/** The session of the agent whose server edit shows as its cursor; `null`: none shows. */
 	const ShownSession = nullable(SessionId);
 	return local(name, {
-		version: 1,
-		params: { thing: ThingId },
+		// 2: `key`, one owner per text of a thing.
+		version: 2,
+		params: { thing: ThingId, key: TextKey },
 		members: {
 			/** The log window clients follow. */
 			log: TextLog,
@@ -399,16 +453,17 @@ function makeOwner(name: string, local: Local) {
 /** Serves text `owner`'s store and its owner (one per thing) on `host`. */
 export function serveThingText(host: FacetHost<P4Principal>, owner: ThingTextOwner): void {
 	serveTextStore(host, owner.store);
-	host.serve(owner.Owner, ({ thing }, self) => serveOwner(owner, thing as ThingId, self));
+	host.serve(owner.Owner, ({ thing, key }, self) => serveOwner(owner, thing as ThingId, key, self));
 }
 
 /** The owner's members for thing `thing` (see the file's head). */
 function serveOwner(
 	{ name, store, source: sourceOf, maxLength, check }: ThingTextOwner,
 	thing: ThingId,
+	key: string,
 	self: Self<P4Principal>,
 ): Implementation<TextOwnerContract, Ctx<P4Principal>> {
-	const source = sourceOf({ thing, store: textStoreHandle(self, store, thing) });
+	const source = sourceOf({ thing, store: textStoreHandle(self, store, storedAs(thing, key)) });
 	const cursors = self.events<TextCursor>();
 	// When the ids are due a fold (`text-fold.ts`): checked after each batch, measured every so many mutations.
 	const watch = foldWatch();
@@ -418,6 +473,18 @@ function serveOwner(
 	const own = new Map<string, Promise<{ readonly client: number; bunches: number; seq: number }>>();
 	// The server's own mark: outside changes are its edits.
 	const serverMark = markOf(callerKeyOf({ kind: "server" }));
+	// A keyed text notes itself among its thing's texts before its first step, once per owner: the thing's retirement
+	// then retires it too (`TextStoreOwner`'s `retire`), whatever the kind remembers.
+	const kept = self.get(store.Store, {});
+	let tracking: Promise<unknown> | undefined;
+	const tracked = async (ctx: Ctx<P4Principal>) => {
+		if (key === "") return;
+		tracking ??= kept.track({ thing, key }, ctx).catch((error: unknown) => {
+			tracking = undefined;
+			throw error;
+		});
+		await tracking;
+	};
 	/**
 	 * Folds the ids of lineage `lineage` into a new one: a commit of its own, its row telling every client. Two steps
 	 * finding a fold due at once fold once: the second finds the lineage left.
@@ -463,6 +530,7 @@ function serveOwner(
 		made: (current: OwnerState, bunch: () => string) => Mutation[],
 		ctx: Ctx<P4Principal>,
 	): Promise<TextWritten> => {
+		await tracked(ctx);
 		const me = await ownClient(mark, ctx);
 		const { written, due, lineage, selection } = await source.commit((current) => {
 			const bunch = () => `${me.client.toString(36)}.${(me.bunches++).toString(36)}`;
@@ -508,6 +576,7 @@ function serveOwner(
 		log: source.log,
 		cursors,
 		open: async ({ mark, client }, ctx) => {
+			await tracked(ctx);
 			const opened = await source.commit((current) => {
 				// A member reopening (behind the window, after a fold or the owner's restart) keeps its number and learns
 				// the last batch of it taken; no row: nothing changed.
@@ -572,6 +641,7 @@ function serveOwner(
 				ctx,
 			),
 		start: async ({ text }, ctx) => {
+			await tracked(ctx);
 			// Wire input: a lone surrogate would leave a text no side can send.
 			if (!text.isWellFormed()) throw textRefused("a first text would split a character", "textSplitsCharacter");
 			if (maxLength !== undefined && text.length > maxLength) throw tooLong(name, text.length, maxLength);

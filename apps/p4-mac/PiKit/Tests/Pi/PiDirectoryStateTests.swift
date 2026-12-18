@@ -1,8 +1,9 @@
 // The directory's table (PiDirectoryState.swift), row by row, for a directory of two sources: nothing refreshes while
 // waiting, the launch's end refreshes every source; while loading, activation and a menu opening are covered by the
-// load, an ask and the start's end ask each source once more; each source's first refresh ended makes it ready, where
-// activation, a menu opening, an ask and the start's end refresh every source; a request during a source's run makes it
-// stale, and a stale run runs once more as it ends; every other event in every state changes nothing.
+// load, an ask and a start's or stop's end ask each source once more; each source's first refresh ended makes it ready,
+// where activation, a menu opening, an ask and a start's or stop's end refresh every source; a request during a
+// source's run makes it stale, and a stale run runs once more as it ends; every other event in every state changes
+// nothing.
 
 import Testing
 
@@ -49,7 +50,7 @@ import Testing
 	/// Every event, by a name for the transitions below.
 	private static let events: [(name: String, event: Machine.Event)] = [
 		("launched", .launched), ("activated", .activated), ("menuOpened", .menuOpened), ("asked", .asked),
-		("started", .started), ("refreshed 0", .refreshed(source: 0)), ("refreshed 1", .refreshed(source: 1)),
+		("settled", .settled), ("refreshed 0", .refreshed(source: 0)), ("refreshed 1", .refreshed(source: 1)),
 		("refreshed 2", .refreshed(source: 2)),
 	]
 
@@ -88,7 +89,7 @@ import Testing
 	}
 
 	@Test func whileLoadingAnAskOrTheStartsEndAsksEachSourceOnceMore() {
-		for event in [Machine.Event.asked, .started] {
+		for event in [Machine.Event.asked, .settled] {
 			var (machine, _) = Self.taking([.launched, .refreshed(source: 0)])
 			#expect(machine.take(event) == [.refresh(source: 0)], "\(event)")
 			#expect(machine.sources == [.refreshing(stale: false), .refreshing(stale: true)], "\(event)")
@@ -112,7 +113,7 @@ import Testing
 	}
 
 	@Test func whenReadyActivationAMenuAnAskAndTheStartsEndRefreshEverySource() {
-		for event in [Machine.Event.activated, .menuOpened, .asked, .started] {
+		for event in [Machine.Event.activated, .menuOpened, .asked, .settled] {
 			var (machine, _) = Self.taking([.launched, .refreshed(source: 0), .refreshed(source: 1)])
 			#expect(machine.take(event) == [.refresh(source: 0), .refresh(source: 1)], "\(event)")
 			#expect(machine.sources == [.refreshing(stale: false), .refreshing(stale: false)], "\(event)")
@@ -120,7 +121,7 @@ import Testing
 	}
 
 	@Test func aRequestDuringARunMakesItStaleARunEndingStaleRunsOnceMore() {
-		for event in [Machine.Event.activated, .menuOpened, .asked, .started] {
+		for event in [Machine.Event.activated, .menuOpened, .asked, .settled] {
 			var (machine, _) = Self.taking([.launched, .refreshed(source: 0), .refreshed(source: 1), .asked])
 			#expect(machine.take(event) == [], "\(event)")
 			#expect(machine.take(event) == [], "a burst is one more run")
@@ -136,12 +137,12 @@ import Testing
 		// The transitions the table makes, as "<state> <event>": every other pair changes nothing.
 		let made: Set<String> = [
 			"waiting launched",
-			"loading asked", "loading started", "loading refreshed 0", "loading refreshed 1",
+			"loading asked", "loading settled", "loading refreshed 0", "loading refreshed 1",
 			"loading stale refreshed 0", "loading stale refreshed 1",
-			"loading one asked", "loading one started", "loading one refreshed 1",
-			"ready activated", "ready menuOpened", "ready asked", "ready started",
+			"loading one asked", "loading one settled", "loading one refreshed 1",
+			"ready activated", "ready menuOpened", "ready asked", "ready settled",
 			"ready refreshing activated", "ready refreshing menuOpened", "ready refreshing asked",
-			"ready refreshing started", "ready refreshing refreshed 0", "ready refreshing refreshed 1",
+			"ready refreshing settled", "ready refreshing refreshed 0", "ready refreshing refreshed 1",
 			"ready stale refreshed 0", "ready stale refreshed 1",
 		]
 		for (state, _, _, events) in Self.states {

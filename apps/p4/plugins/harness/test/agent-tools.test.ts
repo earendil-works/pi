@@ -390,7 +390,7 @@ describe("the where line", () => {
 	});
 	const session = step("s1", "pi.sessions.session", "Fix deploy");
 	const pi = step("pi", "pi.things.pi", "Pi");
-	it("names the session and its parent by their kinds' words, or in no workspace; then what may be made", () => {
+	it("names the session and its parent by their kinds' words and ids, never their names, or in no workspace; then what may be made", () => {
 		const where = (path: PathRow[], makeable: readonly string[] = []) =>
 			whereText({ kind: "ready", placement: "workspace", path, row: path.at(-1)! }, makeable);
 		assert.deepEqual(
@@ -402,10 +402,10 @@ describe("the where line", () => {
 				whereText({ kind: "denied" }, ["pi__markdown_documents__document__make"]),
 			],
 			[
-				'You are in session "Fix deploy" (s1), in project "webshop" (w1).',
-				'You are in session "Fix deploy" (s1), in team "Family" (f1).',
-				'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global.',
-				'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global. You may make things here with ' +
+				"You are in session s1, in project w1.",
+				"You are in session s1, in team f1.",
+				"You are in session s1, in no workspace: right below the root, which people see as Global.",
+				"You are in session s1, in no workspace: right below the root, which people see as Global. You may make things here with " +
 					"pi__markdown_documents__document__make, pi__tools__coding__make.",
 				undefined,
 			],
@@ -431,8 +431,7 @@ describe("the where section on a cold worker", () => {
 		assert.deepEqual(loaded.failed, []);
 		const extension = await thingsExtension(host, context);
 		const where = extension.sections!.find(({ key }) => key === "where")!;
-		const line =
-			'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global.';
+		const line = "You are in session s1, in no workspace: right below the root, which people see as Global.";
 		// Only the shown sections of Durable's prompt input are read while the path hasn't come.
 		const render = (shown: Record<string, string>) => where.render({ shown } as never, context);
 		assert.deepEqual(
@@ -956,12 +955,15 @@ describe("the extension in a session", () => {
 					["Private child", false, "admin"],
 				],
 			);
-			const { text } = await script('return await api("pi__things__workspace");');
+			// A large namespace's summary omits output field descriptions. Ask for the two tools by name.
+			const { text } = await script(
+				'return await api("pi__things__workspace__workspaces", "pi__things__workspace__things");',
+			);
 			assert.deepEqual(
 				[
 					/role: [^/]+\/\* Your effective role at this workspace \*\//,
 					/An ancestor of a listed workspace where you have no role/,
-					/on the path from Pi to the place you asked about/,
+					/on the path from the root to the place you asked about/,
 				].filter((claim) => !claim.test(text)),
 				[],
 			);
@@ -1041,25 +1043,29 @@ describe("the extension in a session", () => {
 		);
 	});
 
-	it("says where the session is, following a move of it and a rename of its parent", async () => {
+	it("says where the session is, following a move of it; a rename of it or its parent changes nothing", async () => {
 		await script("return 1;");
 		assert.equal(
 			h.sections().get("where"),
-			`<where>\nYou are in session "Agent" (${h.workspace}), in no workspace: right below the root, which people see as Global. You may make things here with ` +
+			`<where>\nYou are in session ${h.workspace}, in no workspace: right below the root, which people see as Global. You may make things here with ` +
 				"pi__markdown_documents__document__make.\n</where>",
 		);
 		const { parent } = (await store.workspace(h.workspace, context))!;
 		const family = await placeBelow(pi, "Family");
 		await store.moveWorkspace({ parent, workspace: h.workspace, to: family }, context);
-		await store.renameWorkspace({ workspace: family, name: "Home" }, context);
+		const moved =
+			`<where>\nYou are in session ${h.workspace}, in place ${family}. You may make ` +
+			"things here with pi__markdown_documents__document__make.\n</where>";
+		const { name } = (await store.workspace(h.workspace, context))!;
 		try {
 			await script("return 2;");
-			assert.equal(
-				h.sections().get("where"),
-				`<where>\nYou are in session "Agent" (${h.workspace}), in place "Home" (${family}). You may make ` +
-					"things here with pi__markdown_documents__document__make.\n</where>",
-			);
+			assert.equal(h.sections().get("where"), moved);
+			await store.renameWorkspace({ workspace: family, name: "Home" }, context);
+			await store.renameWorkspace({ workspace: h.workspace, name: "Renamed" }, context);
+			await script("return 3;");
+			assert.equal(h.sections().get("where"), moved);
 		} finally {
+			await store.renameWorkspace({ workspace: h.workspace, name }, context);
 			await store.moveWorkspace({ parent: family, workspace: h.workspace, to: parent }, context);
 		}
 	});

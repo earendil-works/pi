@@ -1,16 +1,10 @@
-// The model picker's list (`model-list.ts`; Ramiz's model list tests from p3's max-roam, moved with it): the listed
-// providers (each provider thing its own, its models by name with their words folded once, a provider offering none
-// left out, a model keeping its listed object while its row stays), the groups' order (the one in use, the recently
-// chosen on this device, the rest nearest first), the
-// search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, and no model folded again while
-// searching.
+// Model picker and Change model…: folded fields and row identity, provider order, and which matches come first.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ModelProviderV2, type ProviderId, type ProviderRows } from "../contract.ts";
 import { groupedModels, listedProviders, rankedModels } from "../model-list.ts";
-import { searchWords } from "../search.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const model = (id: string, name: string) => ({
@@ -65,9 +59,9 @@ describe("listedProviders", () => {
 
 	it("folds each name's and id's words once, as the search does", () => {
 		const opus = LISTED[0]!.models[0]!;
-		assert.deepEqual(opus.nameWords, searchWords("Claude Opus 4.1"));
-		assert.deepEqual(opus.idWords, searchWords("opus-4-1"));
-		assert.deepEqual(LISTED[3]!.providerWords, ["openrouter"]);
+		assert.equal(opus.nameText, "claude opus 4 1");
+		assert.equal(opus.idText, "opus 4 1");
+		assert.equal(LISTED[3]!.providerText, "openrouter");
 	});
 
 	it("keeps two accounts of one provider apart, each headed by its own name, each model with its own key", () => {
@@ -77,8 +71,16 @@ describe("listedProviders", () => {
 			listed.filter((group) => group.models[0]?.info.name === "Claude Opus 4.1").map((group) => group.providerLabel),
 			["Anthropic", "Personal Anthropic"],
 		);
-		// Its words: its own name's and its pi-ai provider's, so "anthropic" finds it too.
-		assert.deepEqual(listed.at(-1)!.providerWords, ["personal", "anthropic"]);
+		assert.equal(listed.at(-1)!.accountText, "personal anthropic");
+		assert.equal(listed.at(-1)!.providerText, "anthropic");
+		// "snnt" also occurs across "Personal Anthropic"; the model match should win.
+		const found = rankedModels(listed, "prsnl/snnt")!;
+		assert.equal(found[0]?.info.model, "sonnet-5");
+		assert.ok(found.every((row) => row.provider === second));
+		assert.deepEqual(
+			rankedModels(groupedModels(listed, NONE, second), "anthropic/sonnet")?.map((row) => row.provider),
+			[second, ANTHROPIC],
+		);
 		const keys = listed.flatMap((group) => group.models.map((each) => each.key));
 		assert.equal(new Set(keys).size, keys.length);
 	});
@@ -147,33 +149,92 @@ describe("groupedModels", () => {
 
 describe("rankedModels", () => {
 	const groups = groupedModels(LISTED, NONE, ANTHROPIC);
-	const ranked = (query: string) => rankedModels(groups, searchWords(query)).map((each) => each.info.model);
+	const ranked = (query: string) => rankedModels(groups, query)?.map((each) => each.info.model);
 
-	it("matches words at their start, in the name, the id or the provider", () => {
+	it("leaves a blank or punctuation-only query grouped", () => {
+		assert.equal(ranked(""), undefined);
+		assert.equal(ranked(" / ... "), undefined);
+	});
+
+	it("matches every term in one field, in any order, but never assembles a term across fields", () => {
 		assert.deepEqual(ranked("opus 4"), ["opus-4-1"]);
-		assert.deepEqual(ranked("pus"), []);
+		assert.deepEqual(ranked("pus"), ["opus-4-1", "claude-opus"]);
+		assert.deepEqual(ranked("snnt"), ["sonnet-5"]);
+		assert.deepEqual(ranked("snnt/anth"), ["sonnet-5"]);
+		assert.deepEqual(ranked("anth snnt"), ["sonnet-5"]);
+		assert.deepEqual(ranked("snnt openai"), []);
+		assert.deepEqual(ranked("anthsnnt"), []);
 		assert.deepEqual(ranked("openrouter"), ["claude-opus"]);
 	});
 
-	it("ranks a name starting with the query, then words of the name, then the provider, then the rest", () => {
+	it("prefers a display name starting with the query, or the provider named over a proxy", () => {
 		assert.deepEqual(ranked("claude"), ["opus-4-1", "sonnet-5", "claude-opus"]);
 		// With OpenRouter's group first, its "Anthropic: Claude Opus" still ranks after the names starting with "claude".
 		assert.deepEqual(
-			rankedModels(groupedModels(LISTED, NONE, OPENROUTER), searchWords("claude")).map((each) => each.info.model),
+			rankedModels(groupedModels(LISTED, NONE, OPENROUTER), "claude")?.map((each) => each.info.model),
 			["opus-4-1", "sonnet-5", "claude-opus"],
 			"a name starting with the query first",
 		);
-		assert.deepEqual(ranked("anthropic"), ["claude-opus", "opus-4-1", "sonnet-5"]);
-		// Matched by the id alone: the last rank.
+		assert.deepEqual(ranked("anthropic"), ["opus-4-1", "sonnet-5", "claude-opus"]);
+		assert.equal(ranked("anthropic/claude-opus")?.[0], "opus-4-1");
 		assert.deepEqual(ranked("large"), ["large"]);
 		assert.deepEqual(ranked("gpt 5"), ["gpt-5"]);
+	});
+
+	it("keeps version digits together and finds the model with the version on either side", () => {
+		const versions = listedProviders([
+			{
+				...ROWS[0]!,
+				models: [
+					model("claude-opus-4-5", "Claude Opus 4.5"),
+					model("claude-opus-4-6", "Claude Opus 4.6"),
+					model("claude-opus-5-5", "Claude Opus 5.5"),
+					model("claude-sonnet-4-6", "Claude Sonnet 4.6"),
+					model("gpt-5.2-codex", "Code"),
+				],
+			},
+		]);
+		const idsFor = (query: string) => rankedModels(versions, query)?.map((each) => each.info.model);
+		assert.deepEqual(idsFor("opus 5.5"), ["claude-opus-5-5"]);
+		assert.deepEqual(idsFor("opus46"), ["claude-opus-4-6"]);
+		assert.deepEqual(idsFor("46opus"), ["claude-opus-4-6"]);
+		assert.deepEqual(idsFor("gpt52"), ["gpt-5.2-codex"]);
+		assert.deepEqual(idsFor("codex52"), ["gpt-5.2-codex"]);
+		assert.deepEqual(idsFor("52codex"), ["gpt-5.2-codex"]);
+	});
+
+	it("prefers the model word before version digits to letters scattered across a namespaced id", () => {
+		const router = listedProviders([
+			{
+				...ROWS[4]!,
+				models: [
+					model("anthropic/claude-sonnet-4.6", "Anthropic: Claude Sonnet 4.6"),
+					model("anthropic/claude-opus-4.6", "Anthropic: Claude Opus 4.6"),
+				],
+			},
+		]);
+		for (const query of ["openrouter/opus46", "opus46", "46opus"])
+			assert.equal(rankedModels(router, query)?.[0]?.info.model, "anthropic/claude-opus-4.6", query);
+		assert.equal(rankedModels(router, "snnt46")?.[0]?.info.model, "anthropic/claude-sonnet-4.6");
+	});
+
+	it("ranks literal matches ahead of scattered ones without hiding shorthand matches", () => {
+		const mixed = listedProviders([
+			{
+				...ROWS[1]!,
+				models: [model("glm-5.3:batch", "GLM"), model("ministral-3b", "Ministral 3B")],
+			},
+		]);
+		assert.deepEqual(
+			rankedModels(mixed, "3b")?.map((each) => each.info.model),
+			["ministral-3b", "glm-5.3:batch"],
+		);
 	});
 
 	it("among equal matches keeps the groups' order, then the name", () => {
 		assert.deepEqual(ranked("c"), ["opus-4-1", "sonnet-5", "claude-opus"], "equal ranks in the groups' order");
 	});
 
-	// ERNDL-1545 round 1 (Opus S3, Astra's should): each keystroke folded every model's name and id again.
 	it("folds no model's name or id while searching: only the query's words are new", () => {
 		let reads = 0;
 		const counted = groups.map((group) => ({
@@ -186,7 +247,8 @@ describe("rankedModels", () => {
 				},
 			})),
 		}));
-		assert.equal(rankedModels(counted, searchWords("claude")).length, 3);
+		assert.equal(rankedModels(counted, "claude")?.length, 3);
+		assert.equal(rankedModels(counted, "snnt")?.length, 1);
 		assert.equal(reads, 0, "a search read no model's name or id");
 	});
 

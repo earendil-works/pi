@@ -1,17 +1,19 @@
-// The plugins as `p4 plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed plugin
-// by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and which
-// of those are off; and the lines the command prints, with each plugin's source (a plugin source's label) and version.
-// Read once per call from the base's views. And a switch's answer
-// with each switched plugin's state after it (`switchedAnswer`), by the same rule.
+// The plugins as `pi-roam plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed
+// plugin by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and
+// which of those are off; and the lines the command prints, with each plugin's source (a plugin source's label) and
+// version. Read once per call from the base's views. And a switch's answer with each switched plugin's state after it
+// (`switchedAnswer`), by the same rule.
 
 import {
 	type ChangeAnswer,
 	type Context,
 	configSourceText,
 	type FollowAttach,
+	type PluginName,
 	type PluginSwitch,
 } from "@earendil-works/p4/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { STATE_WORDS } from "./answer.ts";
 import type { PluginEntryState, SwitchedAnswer } from "./contract.ts";
 import { type JudgedRow, judgedRows } from "./plugin-states.ts";
 
@@ -48,7 +50,7 @@ export async function pluginList(runtime: ServerRuntime, context: Context): Prom
 
 /**
  * `answer` (`ServerRuntime.plugins.change`'s to a switch) with each plugin it switched in its state now, by the page's
- * one rule; a refusal as it is.
+ * one rule (also one whose folder is refused now); a refusal as it is.
  */
 export async function switchedAnswer(
 	runtime: ServerRuntime,
@@ -56,12 +58,22 @@ export async function switchedAnswer(
 	context: Context,
 ): Promise<SwitchedAnswer> {
 	if (answer.kind === "refused") return answer;
-	const switched = new Set<string>(answer.switched.map(({ plugin }) => plugin));
-	const states = (await judgedNow(runtime, context)).flatMap(({ row, state }) =>
-		row.verdict.kind === "chosen" && row.manifest !== null && switched.has(row.manifest.name)
-			? [{ plugin: row.manifest.name, state: state.kind }]
-			: [],
-	);
+	const judged = await judgedNow(runtime, context);
+	const rows = runtime.plugins.rows();
+	// Each switched plugin by the folder holding its name (its scope's winner): the chosen one, else the one folder
+	// claiming it, refused now (its maker renamed, its manifest no longer whole); a shadowed copy never holds it. A name
+	// no scope settles now (two folders claim it, it moved): the chosen row naming it, if any.
+	const holderOf = (name: PluginName) => {
+		const scope = rows.scopeOf(name);
+		if (scope.kind === "refused")
+			return judged.find(({ row }) => row.verdict.kind === "chosen" && row.manifest?.name === name);
+		const { winner } = scope;
+		return judged.find(({ row }) => row.plugin === winner.plugin && row.root === winner.root);
+	};
+	const states = answer.switched.flatMap(({ plugin }) => {
+		const holder = holderOf(plugin);
+		return holder === undefined ? [] : [{ plugin, state: holder.state.kind }];
+	});
 	return { ...answer, states };
 }
 
@@ -130,21 +142,11 @@ function stateText(state: PluginEntryState): string | undefined {
 	switch (state.kind) {
 		case "refused":
 		case "refused_running":
-			return `refused: ${state.reason}`;
-		case "shadowed":
-			return "shadowed";
-		case "off_pending":
-			return "not removed everywhere yet";
-		case "on_pending":
-			return "not running everywhere yet";
-		case "needs_install":
-			return "needs install";
-		case "failed":
-			return "failed";
-		case "changed":
-			return "changed";
+			return `${STATE_WORDS[state.kind]}: ${state.reason}`;
 		case "off":
 		case "loaded":
 			return undefined;
+		default:
+			return STATE_WORDS[state.kind];
 	}
 }

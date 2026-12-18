@@ -1,9 +1,10 @@
 // A path as crumbs, each a tap going there (the folder and file pickers, the Files pane).
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { pathBelow, pathOf, pathParts } from "@earendil-works/p4/v1";
-import { ChevronRightIcon } from "@earendil-works/p4/v1/web";
+import { ChevronRightIcon, FolderOpenIcon, Menu, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import styles from "./crumbs.module.css";
+import { messages } from "./messages.ts";
 
 /** How the home reads. */
 export const HOME = "~";
@@ -48,11 +49,95 @@ export function Crumbs({
 	);
 }
 
+/** The pane's one-line path. The parent stays in the menu even when there's room for its shortcut. */
+export function PaneCrumbs({
+	folder,
+	home,
+	onGo,
+}: {
+	readonly folder: string;
+	readonly home: string;
+	readonly onGo: (folder: string) => void;
+}) {
+	const steps = stepsOf(folder, home);
+	const parents = steps.slice(0, -1).reverse();
+	const parent = parents[0];
+	return (
+		<nav aria-label={folder} className={styles.path} data-files-crumbs="">
+			<ol className={styles.trail}>
+				{parent !== undefined && (
+					<>
+						<li className={styles.trigger}>
+							<Parents folder={folder} parents={parents} onGo={onGo} />
+						</li>
+						<li className={styles.parent}>
+							<Button
+								className={styles.up}
+								data-files-crumb={parent.path}
+								hierarchy="tertiary"
+								onClick={() => onGo(parent.path)}
+								title={parent.path}
+							>
+								<span className={styles.name}>{parent.name}</span>
+							</Button>
+							<ChevronRightIcon aria-hidden className={styles.crumbGap} />
+						</li>
+					</>
+				)}
+				<li aria-current="location" className={styles.name} title={folder}>
+					{steps.at(-1)!.name}
+				</li>
+			</ol>
+		</nav>
+	);
+}
+
+type Crumb = { readonly name: string; readonly path: string };
+
+/** The full path and every parent, nearest first. */
+function Parents({
+	folder,
+	parents,
+	onGo,
+}: {
+	readonly folder: string;
+	readonly parents: readonly Crumb[];
+	readonly onGo: (folder: string) => void;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	return (
+		<Menu.Root popup={popup}>
+			<Menu.Trigger render={<IconButton aria-label={t("parentFolders")} data-files-parents="" density="default" />}>
+				<FolderOpenIcon />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="start" sideOffset={4}>
+					<Menu.Popup className={styles.folders}>
+						<Menu.Group>
+							<Menu.GroupLabel className={styles.fullPath}>{folder}</Menu.GroupLabel>
+							{parents.map(({ path, name }) => (
+								<Menu.Item
+									aria-label={path}
+									className={styles.ancestor}
+									data-files-ancestor={path}
+									key={path}
+									onClick={() => onGo(path)}
+									title={path}
+								>
+									{name}
+								</Menu.Item>
+							))}
+						</Menu.Group>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
 /** Each folder down to resolved folder `folder` with its name: from the home (`~`) below it, else from the root. */
-function stepsOf(
-	folder: string,
-	home: string | undefined,
-): readonly { readonly name: string; readonly path: string }[] {
+function stepsOf(folder: string, home: string | undefined): readonly Crumb[] {
 	const parts = pathParts(folder);
 	if (parts === undefined) return [{ name: folder, path: folder }];
 	// Below a home that is no root (one at a root would start every path at `~`), the steps start at `~`.

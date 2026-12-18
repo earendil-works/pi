@@ -7,6 +7,8 @@
 // the last pick's call is out goes too. Read only (seen from a place below Pi), the owner sees the rows with nothing to
 // change, and no sessions' states while no place is chosen (`web.test.ts` moved it, ERNDL-1768). While backups are on,
 // the note to keep the recovery key and the secrets plugin's row show for Pi's owner only, not while off or read only.
+// A field a lock from the config files fixes is read only with the lock's words (the switch, or the target's changes);
+// the other stays the owner's.
 // The part in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
@@ -224,10 +226,27 @@ function FakeRecoveryKeyRow() {
 }
 
 /** The part on page stand-ins for Anna, Pi's owner or not, backups on as `enabled` says, read only as `readOnly` says. */
-async function settingsFor(owner: boolean, enabled: boolean, readOnly: boolean): Promise<PageStandIns> {
+async function settingsFor(
+	owner: boolean,
+	enabled: boolean,
+	readOnly: boolean,
+	locked?: readonly string[],
+): Promise<PageStandIns> {
 	const page = await pageStandIns(
 		{
 			builtIns: ["things"],
+			...(locked === undefined
+				? {}
+				: {
+						filePolicy: [
+							{
+								kind: BackupKind.name,
+								seed: backup,
+								lock: { by: "admin" as const, fields: [...locked], state: "inForce" as const },
+								defaults: [],
+							},
+						],
+					}),
 			facets: [{ name: "backup-test-texts", facet: TEXTS }],
 			components: [componentOf(RecoveryKeyRow, FakeRecoveryKeyRow), componentOf(LocationPicker, () => null)],
 			as: { person: ids.person("anna"), name: "Anna", owner },
@@ -265,6 +284,49 @@ async function settingsFor(owner: boolean, enabled: boolean, readOnly: boolean):
 const noteShown = () => ({
 	note: document.querySelector("[data-backup-save-recovery-key]") !== null,
 	row: document.querySelector("[data-test-recovery-key-row]") !== null,
+});
+
+describe("the backup thing's Settings part under a lock from the config files", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("draws the switch a lock fixes read only with the lock's words; the target stays the owner's to change", async () => {
+		page = await settingsFor(true, true, false, ["enabled"]);
+		await waitFor(() => assert.ok(document.querySelector("[data-backup-locked]") !== null, "the lock's words"));
+		assert.equal(document.querySelector("[data-backup-locked]")?.textContent, "Set by device policy");
+		assert.equal(document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled"), true);
+		assert.ok(document.querySelector("[data-backup-clear]") !== null, "the target's Clear still offered");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers no change of a target a lock fixes", async () => {
+		page = await settingsFor(true, true, false, ["target"]);
+		await waitFor(() => assert.ok(document.querySelector("[data-backup-locked]") !== null, "the lock's words"));
+		assert.ok(document.querySelector("[data-backup-clear]") === null, "no Clear");
+		assert.equal(document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled"), false);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the switch while backups are coming soon", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("draws the switch read only while backups are off, saying they are coming soon", async () => {
+		page = await settingsFor(true, false, false, []);
+		const toggle = document.querySelector("[data-backup-enabled]");
+		assert.equal(toggle?.hasAttribute("data-disabled"), true);
+		assert.match(toggle?.closest("label")?.textContent ?? "", /Coming soon: backups can't be turned on yet\./);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the switch of backups already on, to turn them off", async () => {
+		page = await settingsFor(true, true, false, []);
+		const toggle = document.querySelector("[data-backup-enabled]");
+		await waitFor(() => assert.equal(toggle?.hasAttribute("data-disabled"), false));
+		assert.doesNotMatch(toggle?.closest("label")?.textContent ?? "", /Coming soon/);
+		assert.deepEqual(page.errors, []);
+	});
 });
 
 describe("the note to keep the recovery key", () => {

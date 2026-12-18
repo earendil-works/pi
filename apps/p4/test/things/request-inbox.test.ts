@@ -1,17 +1,22 @@
 // The real Inbox on persisted requests: membership, expiry, visibility, and versioned reads. Each case opens its own store.
 
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import { type TestContext, test } from "node:test";
 import { OwnerTable } from "@earendil-works/chord";
 import {
+	bool,
 	type ColumnsOf,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	createHost,
+	custom,
 	defineFacet,
 	epochNow,
 	epochPlus,
+	first as firstResponse,
 	isChordError,
+	memoryLinkPair,
 	NO_TIME,
 	obj,
 	oneOf,
@@ -40,6 +45,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_WORKSPACE, sourceKey } from "../../src/things/contract.ts";
+import { RequestInboxV1 } from "../../src/things/request-contract.ts";
 import { majority } from "../../src/things/request-rules.ts";
 import { RequestAddressees, Requests } from "../../src/things/request-tables.ts";
 import type { RequestType } from "../../src/things/request-type.ts";
@@ -154,8 +160,8 @@ function seed(
 	}
 }
 
-async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
-	const first = await world(context, [contributor(Question), ...more]);
+async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = [], type: RequestType = Question) {
+	const first = await world(context, [contributor(type), ...more]);
 	let reopened: World | undefined;
 	t.after(async () => {
 		try {
@@ -182,7 +188,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const bo = await person("Bo");
 	const cy = await person("Cy");
 	await eventually(() =>
-		assert.equal(first.rows("request-forms").find(({ type }) => type === Question.name)?.version, 1),
+		assert.equal(first.rows("request-forms").find((form) => form.type === type.name)?.version, type.version),
 	);
 	const reopen = async (asks: Parameters<typeof seed>[2], type: RequestType = Question): Promise<World> => {
 		await first.stop(context);
@@ -340,6 +346,101 @@ test("Inbox pages only the signed-in person's memberships; count is unanswered a
 	await assert.rejects(snapshot(w, { kind: "worker", session: ids.session("worker") }), denied);
 });
 
+test("a version 1 Inbox holder reads both sections, count and live revision from a version 2 server", async (t) => {
+	const { first: w, place, ana } = await setup(t);
+	assert.equal(RequestInboxV1.version, 1);
+	assert.equal(RequestInbox.version, 2);
+	const [toServer, fromClient] = memoryLinkPair();
+	const reader = createHost<P4Principal>({ onError: (error) => assert.fail(`Inbox holder error ${error.kind}`) });
+	w.host.accept(fromClient, { principal: ana }, context);
+	reader.connect(toServer, { principal: { kind: "server" } }, context);
+	try {
+		await reader.load([], context);
+		const legacy = reader.hold(RequestInboxV1, {}, context);
+		await until(legacy.state, (state) => state.kind === "live", within("version 1 Inbox is ready", context));
+		assert.equal(await legacy.count({}, context), 0);
+		const empty = legacy.revision.value;
+		const { request } = await raiseQuestion(w, place, [ana.person]);
+		const raised = await until(
+			legacy.revision,
+			(revision) => revision !== empty,
+			within("version 1 saw the raise", context),
+		);
+		await asInbox(w, ana, async (ctx) => {
+			const current = await ctx.get(RequestInbox, {});
+			assert.equal(raised, current.revision.value);
+			assert.equal(await legacy.count({}, context), 1);
+			const open = await legacy.page({ closed: false, limit: 10 }, context);
+			assert.deepEqual(
+				open.rows.map((row) => row.request),
+				[request],
+			);
+			assert.deepEqual(open, await current.page({ closed: false, limit: 10 }, ctx));
+			await answerQuestion(w, ana, request, "Yes");
+			const answered = await until(
+				legacy.revision,
+				(revision) => revision !== raised,
+				within("version 1 saw settlement", context),
+			);
+			await until(
+				current.revision,
+				(revision) => revision === answered,
+				within("version 2 saw the same revision", ctx),
+			);
+			assert.equal(await legacy.count({}, context), 0);
+			assert.deepEqual(await legacy.page({ closed: false, limit: 10 }, context), { rows: [] });
+			const closed = await legacy.page({ closed: true, limit: 10 }, context);
+			assert.deepEqual(
+				closed.rows.map((row) => row.request),
+				[request],
+			);
+			assert.deepEqual(closed, await current.page({ closed: true, limit: 10 }, ctx));
+		});
+		legacy.release();
+	} finally {
+		await reader.close(context);
+	}
+});
+
+test("the actionable cursor skips newer ineligible memberships and walks exactly the count", async (t) => {
+	const { ana, bo, reopen } = await setup(t);
+	const a = { person: ana.person };
+	const deadline = epochPlus(epochNow(), 60_000);
+	const w = await reopen([
+		["9", {}, [{ ...a, eligible: false }]],
+		["8", {}, [response(ana.person), { person: bo.person }]],
+		["7", {}, [{ ...a, reply: { kind: "decline" } }, { person: bo.person }]],
+		["6", { type: "test.inbox.missing" }, [a]],
+		["5", { expiresAt: deadline }, [a]],
+		["4", {}, [a]],
+		["3", { input: { invalid: "unreadable" } }, [a]],
+		["2", {}, [a]],
+		["1", {}, [a]],
+		["0", {}, [{ ...a, eligible: false }]],
+	]);
+	const store = await w.host.get(ThingsStore, {}, context);
+	await store.beginRestore({ kind: TestArea.name }, context);
+	t.mock.method(Date, "now", () => deadline);
+	await asInbox(w, ana, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		const all = [];
+		let after: RequestId | undefined;
+		for (const expected of ["4", "2", "1"]) {
+			const page = await inbox.actionablePage({ limit: 1, ...(after === undefined ? {} : { after }) }, ctx);
+			assert.deepEqual(
+				page.rows.map(({ request }) => request),
+				[expected],
+			);
+			assert.equal(page.next, expected === "1" ? undefined : expected, "the cursor needs another actionable row");
+			all.push(...page.rows);
+			after = page.next;
+		}
+		assert.equal(all.length, await inbox.count({}, ctx));
+		assert.ok(all.every((row) => row.canAnswer && !row.youAnswered && row.outcome === null));
+		assert.deepEqual(await inbox.actionablePage({ limit: 1, after: all.at(-1)!.request }, ctx), { rows: [] });
+	});
+});
+
 test("losing only transcript read hides the Inbox link; demotion in the asking place changes count", async (t) => {
 	const sessions = await pluginFacet(builtInPlugin("sessions"), "server", context);
 	const { ana, store, pi, place, reopen } = await setup(t, [NO_WORKERS, sessions]);
@@ -370,6 +471,9 @@ test("losing only transcript read hides the Inbox link; demotion in the asking p
 	await asInbox(w, ana, async (ctx) => {
 		const inbox = await ctx.get(RequestInbox, {});
 		const page = () => inbox.page({ closed: false, limit: 10 }, ctx);
+		const actionable = () => inbox.actionablePage({ limit: 10 }, ctx);
+		const { read } = await ctx.get(Request, { request: "1" as RequestId });
+		assert.ok(read);
 		const before = inbox.revision.value;
 		assert.notEqual(before, "");
 		assert.deepEqual((await page()).rows[0]?.conversation, {
@@ -379,7 +483,9 @@ test("losing only transcript read hides the Inbox link; demotion in the asking p
 			entry: "4",
 			ancestors: ["1"],
 		});
+		assert.deepEqual(await read({}, ctx), (await page()).rows[0]);
 		assert.equal(await inbox.count({}, ctx), 1);
+		assert.deepEqual(await actionable(), await page());
 
 		await reopened.setRole({ workspace: session, thing: agent, party, role: "none", source: by, by }, context);
 		const noTranscript = await until(
@@ -392,12 +498,15 @@ test("losing only transcript read hides the Inbox link; demotion in the asking p
 		assert.equal(row?.conversation, undefined, "no conversation link without transcript read");
 		assert.equal(row?.asker, "Agent");
 		assert.equal(row?.canAnswer, true);
+		assert.deepEqual(await read({}, ctx), row);
 		assert.equal(await inbox.count({}, ctx), 1);
+		assert.deepEqual((await actionable()).rows, [row]);
 
 		await reopened.setRole({ workspace: place, party, role: "viewer", source: by, by }, context);
 		await until(inbox.revision, (value) => value !== noTranscript, within("Inbox response permission changed", ctx));
 		assert.equal((await page()).rows[0]?.canAnswer, false);
 		assert.equal(await inbox.count({}, ctx), 0);
+		assert.deepEqual(await actionable(), { rows: [] });
 	});
 	assert.deepEqual(w.errors, []);
 });
@@ -514,4 +623,108 @@ test("Inbox does not count an open request with an unmigratable saved response a
 		},
 	);
 	assert.equal(count, 1, "only the request whose stored replies can be read remains actionable");
+	await asInbox(w, bo, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		const { rows } = await inbox.actionablePage({ limit: 1 }, ctx);
+		assert.deepEqual(
+			rows.map(({ request }) => request),
+			[healthy.request],
+		);
+	});
+});
+
+test("an open custom request leaves the actionable Inbox when an upgrade removes its resolver", async (t) => {
+	const decide = t.mock.fn(() => true);
+	const fields = {
+		input: obj({ text: str() }),
+		answer: obj({ text: str() }),
+		answeredBy: { atLeast: "participant" },
+	} as const;
+	const legacy = requests.request("custom-review", { ...fields, version: 1, resolve: custom(decide, bool()) });
+	const current = requests.request("custom-review", {
+		...fields,
+		version: 2,
+		resolve: () => firstResponse(),
+		migrate: {
+			// These values were written by the fixture's identical version 1 schemas.
+			input: (old) => old as { text: string },
+			answer: (old) => old as { text: string },
+		},
+	});
+	const { first: w, place, ana } = await setup(t, [], legacy);
+	const things = await w.host.get(Things, {}, context);
+	const raise = (type: typeof legacy, text: string) =>
+		raiseAsServer(
+			things,
+			type,
+			{ workspace: place, by, why: "Release review", input: { text }, to: [ana.person] },
+			context,
+		);
+	const { request: settled } = await raise(legacy, "Already reviewed");
+	const closed = await answerQuestion(w, ana, settled, "Yes");
+	const { request } = await raise(legacy, "Review the changes");
+	await asInbox(w, ana, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		assert.equal(await inbox.count({}, ctx), 1);
+		assert.deepEqual(
+			(await inbox.actionablePage({ limit: 1 }, ctx)).rows.map((row) => row.request),
+			[request],
+		);
+		assert.equal(decide.mock.callCount(), 1, "Inbox reads never run the custom resolver");
+	});
+	await w.reload("test.inbox", context, contributor(current).facet);
+	await eventually(() => assert.equal(w.rows("request-forms").find(({ type }) => type === current.name)?.version, 2));
+	const { request: fresh } = await raise(current, "Review the next change");
+	await asInbox(w, ana, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		assert.equal(await inbox.count({}, ctx), 1, "the removed resolver excludes the old request from count");
+		const actionable = await inbox.actionablePage({ limit: 1 }, ctx);
+		assert.deepEqual(
+			actionable.rows.map((row) => row.request),
+			[fresh],
+		);
+		assert.equal(actionable.next, undefined);
+		const view = withTicks(await ctx.get(Request, { request }), "view");
+		assert.ok(view);
+		assert.partialDeepStrictEqual(await view.read({}, ctx), { available: false, canAnswer: false, outcome: null });
+		const history = await inbox.page({ closed: true, limit: 1 }, ctx);
+		assert.partialDeepStrictEqual(history.rows[0], { request: settled, available: true, outcome: closed });
+	});
+	await assert.rejects(answerQuestion(w, ana, request, "Yes"), /custom resolver is unavailable/);
+	assert.equal(decide.mock.callCount(), 1);
+});
+
+test("Inbox count reads only the caller's membership at the current version and saved replies when it must migrate", async (t) => {
+	const { first: w, place, ana, bo } = await setup(t);
+	const { request } = await raiseQuestion(w, place);
+	const countRows = () =>
+		asInbox(w, bo, async (ctx) => {
+			const inbox = await ctx.get(RequestInbox, {});
+			const all = StatementSync.prototype.all;
+			let recipients = 0;
+			const stmt = t.mock.method(
+				StatementSync.prototype,
+				"all",
+				function (this: StatementSync, ...args: Parameters<typeof all>) {
+					const rows = all.apply(this, args);
+					if (this.sourceSQL.includes(RequestAddressees.name)) recipients += rows.length;
+					return rows;
+				},
+			);
+			try {
+				assert.equal(await inbox.count({}, ctx), 1);
+				return recipients;
+			} finally {
+				stmt.mock.restore();
+			}
+		});
+	assert.equal(await countRows(), 1, "count reads only the caller's membership for the current form");
+	assert.equal(await answerQuestion(w, ana, request, "Yes"), null);
+	assert.equal(await countRows(), 1, "a current reply does not add recipient reads to count");
+	await upgradeQuestion(w);
+	assert.equal(
+		await countRows(),
+		2,
+		"count reads the caller's membership and the single saved reply that needs migration",
+	);
 });

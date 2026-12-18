@@ -3,14 +3,28 @@
 // its `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself, and its kind
 // has no seed, so the files set no values of it (target §4 "Policy": values are a seeded kind's).
 
-import { arr, bool, defineFacet, eq, json, method, obj, queries, query, str, type Tx } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	type Ctx,
+	defineFacet,
+	eq,
+	json,
+	method,
+	obj,
+	type P4Principal,
+	queries,
+	query,
+	str,
+	type Tx,
+} from "@earendil-works/p4/v1";
 import { checkLocks, policySnapshot, thingServer } from "@earendil-works/p4/v1/server";
-import { Disabled, MODEL_TOOLS, ModelTool, ModelToolsId, ModelToolsKind } from "./contract.ts";
+import { Disabled, MODEL_SWITCHES, ModelSwitch, ModelToolsId, ModelToolsKind } from "./contract.ts";
 import { modelToolsPlugin } from "./plugin.ts";
 
 /**
- * Each model tools thing's switched-off tools, by thing. Stored as plain names: a switch a later version drops (and the
- * kind's `MODEL_TOOLS` with it) leaves its name in rows written before, which a read leaves out.
+ * Each model tools thing's switches off, by thing. Stored as plain names: a switch a later version drops (and the
+ * kind's `MODEL_SWITCHES` with it) leaves its name in rows written before, which a read leaves out.
  */
 const Rows = modelToolsPlugin.table("switches", {
 	version: 1,
@@ -26,40 +40,49 @@ export const ModelToolsStore = modelToolsPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
-		/** Model tools `modelTools`' switched-off tools the kind knows, in its order (none: no such thing). */
+		/** Model tools `modelTools`' switches off the kind knows, in its order (none: no such thing). */
 		disabled: queries(Disabled, { ofModelTools: obj({ modelTools: ModelToolsId }) }),
-		/** Writes model tools `modelTools`' switched-off tools (a new thing's, or a change), in the kind's order. */
+		/** Writes model tools `modelTools`' switches off (a new thing's, or a change), in the kind's order. */
 		set: method(obj({ modelTools: ModelToolsId, disabled: Disabled })),
 		/**
-		 * Switches switch `tool` of model tools `modelTools` on or off in one commit, the others kept as stored then (two
-		 * switches at once both hold). Answers the switched-off tools written, in the kind's order.
+		 * Switches switch `tool` (a tool's or `manage`) of model tools `modelTools` on or off in one commit, the others
+		 * kept as stored then (two switches at once both hold). Answers the switches off written, in the kind's order.
 		 */
-		switchTool: method(obj({ modelTools: ModelToolsId, tool: ModelTool, on: bool() }), Disabled),
+		switchTool: method(obj({ modelTools: ModelToolsId, tool: ModelSwitch, on: bool() }), Disabled),
 		/** Removes model tools `modelTools`' row. Safe to repeat. */
 		remove: method(obj({ modelTools: ModelToolsId })),
 	},
 });
 
 /**
- * The tools the kind knows among `names`, in its order, each once: one spelling of one set of switches, written so and
- * read so (a stored row may name a tool the kind doesn't know).
+ * The switches the kind knows among `names`, in its order (`manage` last), each once: one spelling of one set of
+ * switches, written so and read so (a stored row may name a switch the kind doesn't know).
  */
-const inKindOrder = (names: readonly string[]): ModelTool[] => MODEL_TOOLS.filter((tool) => names.includes(tool));
+const inKindOrder = (names: readonly string[]): ModelSwitch[] => MODEL_SWITCHES.filter((name) => names.includes(name));
 
 /** A model tools thing's switches while its row is not there (its `making` wrote one; none only once it went). */
-const NONE: readonly ModelTool[] = [];
+const NONE: readonly ModelSwitch[] = [];
 
 export default defineFacet((host) => {
 	host.serve(ModelToolsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const policy = policySnapshot(self);
-		/** Model tools `modelTools`' switched-off tools as stored in `tx`, in the kind's order. */
+		/** Model tools `modelTools`' switches off as stored in `tx`, in the kind's order. */
 		const storedIn = async (tx: Tx, modelTools: ModelToolsId) =>
 			inKindOrder((await tx.get(rows, { modelTools }))?.disabled ?? NONE);
-		/** Writes model tools `modelTools`' `disabled` over `from` (as stored), refused at the commit by a lock. */
-		const put = (tx: Tx, modelTools: ModelToolsId, from: ModelTool[], disabled: ModelTool[]) => {
+		/**
+		 * Writes model tools `modelTools`' `disabled` over `from` (as stored), refused at the commit by a lock or by its
+		 * call `ctx` cancelled by then.
+		 */
+		const put = (
+			tx: Tx,
+			modelTools: ModelToolsId,
+			from: ModelSwitch[],
+			disabled: ModelSwitch[],
+			ctx: Ctx<P4Principal>,
+		) => {
 			tx.check(() =>
-				checkLocks(policy, ModelToolsKind.name, modelTools, [{ field: "disabled", from, to: disabled }]),
+				checkLocks(policy, ModelToolsKind.name, modelTools, [{ field: "disabled", from, to: disabled }], ctx),
 			);
 			tx.put(rows, { modelTools, disabled });
 		};
@@ -75,14 +98,14 @@ export default defineFacet((host) => {
 			),
 			set: ({ modelTools, disabled }, ctx) =>
 				self.tx(async (tx) => {
-					put(tx, modelTools, await storedIn(tx, modelTools), inKindOrder(disabled));
+					put(tx, modelTools, await storedIn(tx, modelTools), inKindOrder(disabled), ctx);
 					return null;
 				}, ctx),
 			switchTool: ({ modelTools, tool, on }, ctx) =>
 				self.tx(async (tx) => {
 					const off = await storedIn(tx, modelTools);
 					const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
-					put(tx, modelTools, off, disabled);
+					put(tx, modelTools, off, disabled, ctx);
 					return disabled;
 				}, ctx),
 			remove: ({ modelTools }, ctx) =>

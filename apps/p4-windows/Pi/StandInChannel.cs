@@ -11,7 +11,8 @@
 // `/_p4/signed-in` accepts the sign-ins it gave that did not end (200 with `null`) and answers anything else 401 with a
 // text (GET only; any other method 404). Its sign-ins live in memory: one an earlier run kept is refused, and the
 // window redeems a fresh link. Sign out is p4's `POST /_p4/sign-out`, which ends the sign-in its request names as
-// `Bearer` (204; anything else 401). Whenever no sign-in it gave is on (before the first, which the window redeems
+// `Bearer` (204; anything else 401). As Pi Roam does until step 3 of the rename, it serves those routes under
+// `/_pi-roam/` and the old `/_p4/` alike. Whenever no sign-in it gave is on (before the first, which the window redeems
 // before it loads any page, and once a sign out ended the last) it serves the page with no sign-in in the page's place,
 // as p4's page runs its signed-out script in a page that holds none (p4 decides that in the page's head, by the token
 // kept, and its entry follows that read; the stand-in by whether any sign-in it gave is still on). Its key is the
@@ -69,8 +70,10 @@ sealed partial class StandInChannel : IPiChannel
 		{
 			var request = args.Request;
 			// As written, as the app tells the sign-in's document (PageSignIn.Is): an escaped spelling is a page's route.
+			// Under Pi Roam's own prefix as under the old one: one route under both, as Pi Roam serves it until step 3.
 			string path = PiOrigin.Path(request.Uri);
-			if (request.Method == "POST" && path == PageSignIn.OwnerPath)
+			if (path.StartsWith("/_pi-roam/", StringComparison.Ordinal)) path = $"/_p4/{path["/_pi-roam/".Length..]}";
+			if (request.Method == "POST" && path == OwnerPath)
 				Unawaited.Run(RedeemAsync(core, args), App.End);
 			else if (request.Method == "POST" && path == SignOutPath)
 				args.Response = SignOut(core.Environment, Authorization(request));
@@ -113,6 +116,9 @@ sealed partial class StandInChannel : IPiChannel
 
 	/// <summary>p4's sign out (its <c>SIGN_OUT_PATH</c>).</summary>
 	const string SignOutPath = "/_p4/sign-out";
+
+	/// <summary>Where p4 redeems an owner link's token, and so where the stand-in's owner links point.</summary>
+	const string OwnerPath = "/_p4/sign-in/owner/";
 
 	/// <summary>
 	/// Sign out with <paramref name="authorization"/>: the sign-in it names as <c>Bearer</c> ends (204), anything else
@@ -243,6 +249,6 @@ sealed partial class StandInChannel : IPiChannel
 	public Task<Uri> OwnerLinkAsync(CancellationToken cancellation)
 	{
 		ownerToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
-		return Task.FromResult(new Uri(Origin, $"{PageSignIn.OwnerPath}#{ownerToken}"));
+		return Task.FromResult(new Uri(Origin, $"{OwnerPath}#{ownerToken}"));
 	}
 }

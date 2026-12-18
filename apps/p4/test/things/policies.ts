@@ -12,14 +12,11 @@ import { SET, UNJUDGED } from "../../src/things/tables.ts";
 /** The server's home in the fixtures. */
 export const HOME = "/home/ana";
 
-/** The interfaces device policy may restrict in the fixtures: the connection and the machines' (not the vault's). */
-export const RESTRICTABLE: ReadonlySet<KindName> = new Set([
-	"pi.test.connection" as KindName,
-	"pi.environments.machine" as KindName,
-]);
+/** The interfaces device policy may not restrict in the fixtures: the vaults' (the connection's and machines' bind). */
+export const UNRESTRICTABLE: ReadonlySet<KindName | ""> = new Set(["pi.test.vaults" as KindName]);
 
-/** The first compile's generation, home and restrictable interfaces. */
-export const AT = { generation: 1, home: HOME, restrictable: RESTRICTABLE };
+/** The first compile's generation, home and unrestrictable interfaces. */
+export const AT = { generation: 1, home: HOME, unrestrictable: UNRESTRICTABLE };
 
 /** A kind's facts, all optional parts left out. */
 const facts = (kind: string, more: Partial<KindFacts>): KindFacts => ({

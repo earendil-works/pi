@@ -4,8 +4,7 @@
 // denies live; an outsider is not let in; the session's agents look and draw on theirs), the items (the whole board for
 // every holder, live, each change only what it names, across a reload of the plugin), what moves (a cursor and a sketch
 // reach every holder, stamped with who sent them; a sketch naming a `who` refused), the cost of a change for its
-// holders, snapshots (an Admin's to take and remove, every reader's to list and read, unchanged by the board since),
-// and a released board collected. Who has a board open is `here.test.ts`'s; a send end to end `send.test.ts`'s.
+// holders, a text item's words shared, and a released board collected. Who has a board open is `here.test.ts`'s; a send end to end `send.test.ts`'s.
 //
 // One server for the file: every case makes its own people, places and boards, and none changes the server's plugins.
 // The reload case, which renews the plugin's facet under every holder, has a server of its own.
@@ -24,7 +23,8 @@ import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { collected, eventually } from "../../../test/until.ts";
-import { type BoardId, BoardKind, type ItemId, type Motion, type NewItem } from "../contract.ts";
+import { BoardTexts } from "../board-texts.ts";
+import { type BoardId, BoardKind, BoardTextView, type ItemId, type Motion, type NewItem } from "../contract.ts";
 import canvasServer from "../server.ts";
 import { CanvasStore } from "../store.ts";
 
@@ -35,27 +35,13 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CANVAS = "pi.canvas";
 
 /** What Read grants: the tick and the members it gives. */
-const READ = [
-	"here",
-	"items",
-	"listSnapshots",
-	"motion",
-	"point",
-	"read",
-	"readItems",
-	"readSnapshot",
-	"send",
-	"snapshots",
-];
+const READ = ["here", "items", "motion", "point", "read", "readItems", "send"];
 
 /** What Draw grants besides Read: the tick and the members it gives. */
-const DRAW = ["add", "change", "draw", "erase", "reorder", "restore", "restyle", "retext", "sketch", "transform"];
+const DRAW = ["add", "change", "draw", "erase", "restore", "sketch"];
 
 /** What Wipe grants besides Read: the tick and the member it gives. */
 const WIPE = ["clear", "wipe"];
-
-/** What Snapshot grants besides Read: the tick and the members it gives. */
-const SNAPSHOT = ["removeSnapshot", "snapshot", "takeSnapshot"];
 
 let n: KindServer<typeof BoardKind>;
 
@@ -159,12 +145,12 @@ describe("who gets what on a board", () => {
 		assert.deepEqual(await n.granted(ben, n.pi, board), [...READ, ...DRAW].sort());
 	});
 
-	it("gives an Editor of Pi Draw, and clearing and keeping snapshots only to an Admin", async () => {
+	it("gives an Editor of Pi Draw, and clearing only to an Admin", async () => {
 		const [ann, cy] = [await n.person("Ann"), await n.person("Cy")];
 		const board = await n.thingIn(n.pi);
 		assert.deepEqual(await n.granted(ann, n.pi, board), [...READ, ...DRAW].sort());
 		await n.role(n.pi, board, { kind: "person", person: cy.person }, "admin");
-		assert.deepEqual(await n.granted(cy, n.pi, board), [...READ, ...DRAW, ...WIPE, ...SNAPSHOT].sort());
+		assert.deepEqual(await n.granted(cy, n.pi, board), [...READ, ...DRAW, ...WIPE].sort());
 	});
 
 	it("gives the session's agents Read and Draw on a board in their session, and never Wipe", async () => {
@@ -174,11 +160,7 @@ describe("who gets what on a board", () => {
 		const agents = { kind: "worker", session: own } as const;
 		assert.deepEqual(await n.granted(agents, s1, board), [...READ, ...DRAW].sort());
 		await n.role(s1, board, { kind: "agent", session: own }, "admin");
-		assert.deepEqual(
-			await n.granted(agents, s1, board),
-			[...READ, ...DRAW, ...SNAPSHOT].sort(),
-			"an Admin agent keeps snapshots and clears nothing",
-		);
+		assert.deepEqual(await n.granted(agents, s1, board), [...READ, ...DRAW].sort(), "an Admin agent clears nothing");
 	});
 
 	it("lets in no one without a role where the board is: an outsider is refused", async () => {
@@ -211,10 +193,7 @@ describe("a board's items", () => {
 			await n.holding(ben, n.pi, board, async (theirs, bctx) => {
 				await theirs.add!({ items: [rect("a"), rect("b")] }, bctx);
 				await until(mine.items!, ({ rows }) => rows.length === 2, within("Ben's items", ctx));
-				await theirs.transform!(
-					{ placements: [{ item: item("a"), x: 50, y: 5, w: 10, h: 10, rotation: 0 }] },
-					bctx,
-				);
+				await theirs.change!({ changes: [{ item: item("a"), x: 50, y: 5 }] }, bctx);
 				await until(mine.items!, ({ rows }) => rows[0]?.x === 50, within("a moved", ctx));
 				await theirs.erase!({ items: [item("b")] }, bctx);
 				const { rows } = await until(mine.items!, ({ rows }) => rows.length === 1, within("b erased", ctx));
@@ -283,37 +262,62 @@ describe("a board's items across a reload of the plugin", () => {
 	});
 });
 
-describe("a board's snapshots", () => {
-	it("are taken by an Admin, listed live for every reader and read whole, unchanged by what the board does since", async () => {
-		const [cy, leo] = [await n.person("Cy"), await n.person("Leo")];
+describe("a text item's words, shared", () => {
+	/** A text item `id` saying `words`. */
+	const text = (id: string, words: string): NewItem => ({
+		...rect(id),
+		body: { kind: "text", text: words, size: 24 },
+	});
+
+	it("opens with the row's words, takes a change through the shared text, and copies it into the row", async () => {
+		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
 		const board = await n.thingIn(n.pi);
-		await n.role(n.pi, board, { kind: "person", person: cy.person }, "admin");
 		await n.role(n.pi, board, { kind: "person", person: leo.person }, "viewer");
-		await n.holding(cy, n.pi, board, async (mine, ctx) => {
-			await mine.add!({ items: [rect("a"), rect("b")] }, ctx);
-			await n.holding(leo, n.pi, board, async (theirs, lctx) => {
-				const snapshot = await mine.takeSnapshot!({ name: "Before the review" }, ctx);
-				const { rows } = await until(
-					theirs.snapshots!,
-					({ rows }) => rows.length === 1,
-					within("Leo sees it", lctx),
-				);
-				assert.deepEqual(
-					[rows[0]?.snapshot, rows[0]?.name, rows[0]?.by, rows[0]?.items],
-					[snapshot, "Before the review", { kind: "person", person: cy.person }, 2],
-				);
-				await mine.erase!({ items: [item("a")] }, ctx);
-				const read = await theirs.readSnapshot!({ snapshot }, lctx);
-				assert.deepEqual(
-					read.items.map(({ id }) => id),
-					["a", "b"],
-					"the board as it was",
-				);
-				assert.equal(theirs.takeSnapshot, undefined, "a Viewer keeps none");
-				await mine.removeSnapshot!({ snapshot }, ctx);
-				await until(theirs.snapshots!, ({ rows }) => rows.length === 0, within("removed", lctx));
-				await refused(theirs.readSnapshot!({ snapshot }, lctx), "invalid", "noSnapshot");
-			});
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			await mine.add!({ items: [text("t", "Kickoff")] }, ctx);
+			const view = await ctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			assert.equal((await view.textOpen({}, ctx)).snapshot.text, "Kickoff", "its first state, the row's words");
+			await mine.change!({ changes: [{ item: item("t"), text: "Launch" }] }, ctx);
+			assert.equal((await view.textOpen({}, ctx)).snapshot.text, "Launch", "the change went through the text");
+			const store = await n.host.get(CanvasStore, {}, context);
+			assert.equal(await store.textOf({ board, item: item("t") }, context), "Launch", "and into the row");
+			view.release();
+		});
+		await n.holding(leo, n.pi, board, async (_theirs, lctx) => {
+			const view = await lctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			const opened = await view.textOpen({}, lctx);
+			await refused(
+				view.textEdit(
+					{
+						lineage: opened.snapshot.lineage,
+						client: opened.client,
+						seq: 1,
+						mutations: [[2, null, 0, `${opened.client.toString(36)}.0`, 0, "x"]],
+					},
+					lctx,
+				),
+				"forbidden",
+			);
+			view.release();
+		});
+	});
+
+	it("goes with its item: an erase retires the text, a restore opens it from the row again", async () => {
+		const ann = await n.person("Ann");
+		const board = await n.thingIn(n.pi);
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			await mine.add!({ items: [text("t", "Kickoff")] }, ctx);
+			const view = await ctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			await view.textOpen({}, ctx);
+			view.release();
+			const logs = (await n.host.get(BoardTexts["~owner"].store.Store, {}, context)).logs;
+			assert.notEqual(await logs.get(`${board}/t`, context), undefined);
+			await mine.erase!({ items: [item("t")] }, ctx);
+			await eventually(async () => (await logs.get(`${board}/t`, context)) === undefined, Boolean);
+			await mine.restore!({ items: [item("t")] }, ctx);
+			const again = await ctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			assert.equal((await again.textOpen({}, ctx)).snapshot.text, "Kickoff");
+			again.release();
 		});
 	});
 });
@@ -432,10 +436,7 @@ describe("the cost of a change", () => {
 				),
 			);
 			const before = n.count("chord.query.runs");
-			await ann!.ref.transform!(
-				{ placements: [{ item: item("b"), x: 9, y: 9, w: 1, h: 1, rotation: 0 }] },
-				ann!.ctx,
-			);
+			await ann!.ref.change!({ changes: [{ item: item("b"), x: 9, y: 9 }] }, ann!.ctx);
 			await Promise.all(
 				holders.held.map(({ ref, ctx }) =>
 					until(ref.items!, ({ rows }) => rows[1]?.x === 9, within("b moved", ctx)),
@@ -469,11 +470,7 @@ describe("a send", () => {
 		const board = await n.thingIn(n.pi);
 		await asEditor(board, async (ref, ctx) => {
 			await ref.add!({ items: [rect("a")] }, ctx);
-			await refused(
-				ref.send!({ selection: { kind: "items", items: [item("a")] }, requestId: "r1" }, ctx),
-				"invalid",
-				"noSession",
-			);
+			await refused(ref.send!({ region: { x: 0, y: 0, w: 1, h: 1 }, requestId: "r1" }, ctx), "invalid", "noSession");
 		});
 	});
 
@@ -482,10 +479,7 @@ describe("a send", () => {
 		const s1 = await n.workspace(own);
 		const theirs = await n.thingIn(s1, "Theirs");
 		await n.holding({ kind: "worker", session: own }, s1, theirs, (ref, ctx) =>
-			refused(
-				ref.send!({ selection: { kind: "region", region: { x: 0, y: 0, w: 1, h: 1 } }, requestId: "r2" }, ctx),
-				"forbidden",
-			),
+			refused(ref.send!({ region: { x: 0, y: 0, w: 1, h: 1 }, requestId: "r2" }, ctx), "forbidden"),
 		);
 	});
 });

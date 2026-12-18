@@ -1,5 +1,6 @@
 // Signing a page out (`sign-out.ts`). On the plugin's host: a `POST` to the sign-out route with a sign-in's token ends
-// that sign-in, answers 204 and has the base close its links, by a bearer token as by a URL token (both of the
+// that sign-in, answers 204 and has the base close its links (also under the base routes' old prefix, `/_p4/`), by a
+// bearer token as by a URL token (both of the
 // authenticator's paths mark the principals they make, which a spread, `Object.assign`, JSON or a structured clone
 // drops); one whose sign-in a request just before ended answers 204 too, and so does one whose plugin reloaded between
 // its authentication and its handler; a sign-in another authenticator issued is refused (403) and nothing ends, also
@@ -156,6 +157,19 @@ describe("the sign-out route", () => {
 		}
 	});
 
+	// Pages loaded before the upgrade sign out there until step 3 of the rename.
+	it("is served under the base routes' old prefix too", async () => {
+		const w = await signInWorld(context);
+		try {
+			const signedIn = await ada(w);
+			const sent = request("/_p4/sign-out", { method: "POST", token: signedIn.token });
+			assert.equal((await w.fetch(sent)).status, 204);
+			assert.deepEqual(await left(w, signedIn.person), []);
+		} finally {
+			await w.close(context);
+		}
+	});
+
 	// Astra, ERNDL-1271 round 1, should 9: `revoke`'s `false` was taken for an ended sign-in whatever its issuer.
 	it("answers 204 for a sign-in a request just before ended", async () => {
 		const w = await signInWorld(context, [ENDED_JUST_BEFORE]);
@@ -286,7 +300,7 @@ describe("signing out on p4's server", () => {
 			assert.equal((await out(tested)).status, 403);
 			assert.equal(
 				(
-					await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
+					await fetch(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`, {
 						headers: { authorization: `Bearer ${tested}` },
 					})
 				).status,

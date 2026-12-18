@@ -119,7 +119,7 @@ export function failSignOut(page: OpenedPage, how: number | "network"): Promise<
 		window.realFetch ??= window.fetch;
 		window.sent = 0;
 		window.fetch = (input, init) => {
-			if (!String(input).endsWith("/_p4/sign-out")) return window.realFetch(input, init);
+			if (!String(input).endsWith("/_pi-roam/sign-out")) return window.realFetch(input, init);
 			window.sent += 1;
 			return ${how === "network" ? `Promise.reject(new TypeError("network lost"))` : `Promise.resolve(new Response(null, { status: ${how} }))`};
 		};

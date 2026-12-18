@@ -1,5 +1,8 @@
 // Row heights before a row is measured, estimated per row kind.
-// Each kind's estimates are scaled by how far its measured rows were off, so the next ones land closer.
+// Each kind's estimates are scaled by how far its measured rows were off, so the next ones land closer: within half and
+// double, and never below the kind's height without text. Unbounded, one row far off its estimate (a huge message
+// folded under Show more, a tall results card) made every row of its kind estimate 0 px (all drawn at once) or many
+// times its height (each commit's measuring drew one more row, until React's update limit).
 
 /** What the estimator needs of a row: its kind, its text's length, and its images' sizes. */
 export type Estimable = {
@@ -15,6 +18,9 @@ const LINE_HEIGHT = 24;
 const IMAGE_MAX_HEIGHT = 480;
 /** An image without a known size. */
 const IMAGE_FALLBACK = 240;
+/** How far the learned scale goes each way. */
+const SCALE_MIN = 0.5;
+const SCALE_MAX = 2;
 
 /** Each kind's height without text: padding, a footer, a card's frame. */
 const BASE: Readonly<Record<string, number>> = {
@@ -30,7 +36,6 @@ const BASE: Readonly<Record<string, number>> = {
 	thought: 32,
 	entry: 48,
 	marker: 32,
-	handoff: 40,
 	failed: 56,
 	queued: 48,
 	compacting: 32,
@@ -43,7 +48,7 @@ export class RowEstimator {
 	/** Per kind: measured and estimated heights summed, for the scale. */
 	readonly #learned = new Map<string, { measured: number; estimated: number }>();
 
-	/** The column is `width` pixels wide now. */
+	/** The column's text is `width` pixels wide now. */
 	resize(width: number): void {
 		if (width > 0) this.#width = width;
 	}
@@ -51,8 +56,11 @@ export class RowEstimator {
 	/** `row`'s estimated height. */
 	estimate(row: Estimable): number {
 		const learned = this.#learned.get(row.kind);
-		const scale = learned === undefined || learned.estimated === 0 ? 1 : learned.measured / learned.estimated;
-		return Math.round(this.#raw(row) * scale);
+		const scale =
+			learned === undefined || learned.estimated === 0
+				? 1
+				: Math.min(SCALE_MAX, Math.max(SCALE_MIN, learned.measured / learned.estimated));
+		return Math.max(BASE[row.kind] ?? 40, Math.round(this.#raw(row) * scale));
 	}
 
 	/** `row` measured `height`: its kind's later estimates follow. */

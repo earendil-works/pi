@@ -1,0 +1,16 @@
+/* The session steps' controls (steps/session.tsx … plugins.tsx): a centred column under the card's caption, its press
+ * over the failure line; a status line in the secondary text (the session being made). Elanor's tokens. */
+
+.controls {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.status {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}

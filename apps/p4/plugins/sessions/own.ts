@@ -5,6 +5,7 @@ import {
 	arr,
 	bool,
 	type EpochMs,
+	evolve,
 	FolderPath,
 	int,
 	KindName,
@@ -14,8 +15,12 @@ import {
 	nul,
 	obj,
 	opt,
+	QuestionDelivery,
 	Server,
+	Session,
 	SessionId,
+	SessionRequestDelivery,
+	SessionRequestDeliveryResult,
 	type Static,
 	str,
 	ThingId,
@@ -104,11 +109,12 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
  * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
  * `naming`: the session waits for its first message to name it (made with a stand-in name, not named yet); `name`
- * names it so, renaming it while it still has its stand-in, and then it waits no more.
+ * names it so, renaming it while it still has its stand-in, and then it waits no more. `archive` archives the session
+ * as its agents' own act (`archive-own.ts`), refused unless their role in the session gives them Move there (Editor).
  */
 export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	// The worker and the server restart together (an older holder waits `contract_mismatch`).
-	version: 6,
+	version: 7,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -123,6 +129,7 @@ export const OwnAgent = sessionsPlugin.remote("own-agent", {
 		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none
 		// (the session keeps its stand-in).
 		name: method(obj({ name: str({ max: 200 }) })),
+		archive: method(obj({})),
 	},
 });
 
@@ -154,6 +161,17 @@ export const AgentThings = sessionsPlugin.remote("agent-things", {
 	admission: obj({}),
 	state: { things: listOf(GivenRow) },
 });
+
+export const QuestionDeliveries = sessionsPlugin.remote("deliveries", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: { deliver: method(QuestionDelivery, SessionRequestDeliveryResult) },
+});
+
+/** The server's request deliveries to the worker owning the destination conversation. */
+export const RequestDeliveries = evolve(QuestionDeliveries, (e) => e.args("deliver", SessionRequestDelivery));
 
 /**
  * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved

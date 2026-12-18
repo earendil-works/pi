@@ -451,12 +451,46 @@ const BoardKindV2 = BoardKindV1.evolve((e) =>
  * once, and an item someone added again under its id stays theirs. A clear keeps nothing to restore. Version 2's
  * holders are refused: the page and the worker ship with the server.
  */
-export const BoardKind = BoardKindV2.evolve((e) =>
+const BoardKindV3 = BoardKindV2.evolve((e) =>
 	e
 		.addMethod("restore", obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId))
 		.changeTick("draw", {
 			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch", "change", "restore"],
 		}),
+);
+
+/** What a person sends the agent, version 4 on: what their view shows (`region`) and a note. */
+export const SendArgsV4 = obj({
+	region: Rect,
+	note: opt(str({ min: 1, max: NOTE_MAX })),
+	// The server places it as `<board>:<id>`, within the 200 characters an input's request id may have.
+	requestId: str({ min: 1, max: 160 }),
+});
+
+/** What a person sends (see `SendArgsV4`). */
+export type SendArgsV4 = Static<typeof SendArgsV4>;
+
+/**
+ * Version 4 of the board kind: what no page or tool calls goes. Snapshots (the Snapshot tick, `snapshots`,
+ * `takeSnapshot`, `readSnapshot`, `removeSnapshot`, `listSnapshots`), the Draw methods `change` covers (`transform`,
+ * `restyle`, `retext`, `reorder`), and the item selection of `send`: a person sends what their view shows, a region.
+ * Version 3's holders are refused: the page and the worker ship with the server.
+ */
+export const BoardKind = BoardKindV3.evolve((e) =>
+	e
+		.removeTick("snapshot")
+		.removeState("snapshots")
+		.removeMethod("takeSnapshot")
+		.removeMethod("readSnapshot")
+		.removeMethod("removeSnapshot")
+		.removeMethod("listSnapshots")
+		.removeMethod("transform")
+		.removeMethod("restyle")
+		.removeMethod("retext")
+		.removeMethod("reorder")
+		.args("send", SendArgsV4)
+		.changeTick("read", { gives: ["items", "here", "motion", "point", "send", "readItems"] })
+		.changeTick("draw", { gives: ["read", "add", "erase", "sketch", "change", "restore"] }),
 );
 
 /** How many erased items a board keeps to restore: the oldest erased goes first past it. */
@@ -486,4 +520,26 @@ export const BoardViewer = canvasPlugin.remote("viewer", {
 		/** The view closed: it is listed no more. */
 		leave: method(),
 	},
+});
+
+/**
+ * The words of a board's text items, live: each text item's words are a shared text of the board's own, keyed by the
+ * item's id (`BoardTextView`), merged as people and agents type at once, each with their cursor. The item's row keeps
+ * a copy of the words, written after each edit, for what draws and reads the board without the text open.
+ */
+export const BoardText = canvasPlugin.text("text");
+
+/**
+ * One text item's words as a page edits them (`BoardText`'s members for the item's key): held by the editor while it
+ * is open. Admitted for a person or a session's agents who may look at the board where they see it; their edits only
+ * with Draw.
+ */
+export const BoardTextView = canvasPlugin.remote("text-view", {
+	version: 1,
+	params: { workspace: WorkspaceId, board: BoardId, item: ItemId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { ...BoardText.state },
+	methods: { ...BoardText.methods },
+	events: { ...BoardText.events },
 });

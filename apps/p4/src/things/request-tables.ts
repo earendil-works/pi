@@ -1,7 +1,7 @@
 // The things store's request tables.
 
 import { arr, bool, int, json, lit, nul, obj, opt, str, union } from "@earendil-works/chord";
-import { EpochMs, PersonId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
+import { EpochMs, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
 import { Source } from "./contract.ts";
 import { thingsPlugin } from "./plugin.ts";
 import {
@@ -84,6 +84,29 @@ export const RequestForms = thingsPlugin.table("request-forms", {
 	version: 1,
 	columns: { type: str(), version: int(), fingerprint: str() },
 	key: ["type"],
+});
+
+/** One durable invocation's receipt for a Role request it created or joined. Retained with the request. */
+export const RoleRequestInvocations = thingsPlugin.table("role-request-invocations", {
+	version: 1,
+	columns: { session: SessionId, workspace: WorkspaceId, role: str<Rung>(), invocation: str(), request: RequestId },
+	key: ["session", "workspace", "role", "invocation"],
+	indexes: { by_request: ["request"] },
+});
+
+/** A worker request's conversation membership, with its confirmed card and settlement disposition. */
+export const RequestConversations = thingsPlugin.table("request-conversations", {
+	version: 1,
+	columns: {
+		request: RequestId,
+		conversation: str(),
+		toolCall: str(),
+		card: str<RequestDeliveryStatus>(),
+		entry: opt(str()),
+		ancestors: opt(json(arr(str()), { version: 1 })),
+		delivery: opt(str<RequestDeliveryStatus>()),
+	},
+	key: ["request", "conversation"],
 });
 
 /** A parked task's membership of a request, with its retry key. */

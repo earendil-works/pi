@@ -213,7 +213,7 @@ function carriedAt(index: Index, applied: AppliedIdentity, position: number): Pl
 }
 
 /** Whether `a` and `b` are one folder as Chord runs it: the same Chord name, root and real path. */
-function sameFolder(a: AppliedFolder, b: AppliedFolder | undefined): boolean {
+export function sameFolder(a: AppliedFolder, b: AppliedFolder | undefined): boolean {
 	// The Chord name too: a folder found under another name (its root's link renamed) is another plugin to Chord, whose
 	// scoped build of the new name leaves the old one running.
 	return b !== undefined && a.plugin === b.plugin && a.root === b.root && a.dir === b.dir;

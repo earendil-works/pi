@@ -152,3 +152,8 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 	min-inline-size: 0;
 }
+
+/* The press's methods inside a caller's card: the card's own edge closes them, so the last row draws no separator. */
+.options li:last-child {
+	border-block-end: 0;
+}

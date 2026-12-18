@@ -6,6 +6,7 @@ import { getAgentDir } from "../config.ts";
 import { resolvePath } from "../utils/paths.ts";
 import { AgentSession, markRuntimeStreamFunction } from "./agent-session.ts";
 import { formatNoModelsAvailableMessage } from "./auth-guidance.ts";
+import { handleBillingResponse } from "./billing.ts";
 import { CacheWarmer } from "./cache-warmer.ts";
 import { getClientIdentity } from "./client-identity.ts";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
@@ -376,8 +377,10 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		if (!runner?.hasHandlers("before_provider_request")) return payload;
 		return runner.emitBeforeProviderRequest(payload);
 	};
-	const handleProviderResponse: NonNullable<ModelsSimpleStreamOptions["onResponse"]> = async (response) => {
+	const handleProviderResponse: NonNullable<ModelsSimpleStreamOptions["onResponse"]> = async (response, model) => {
+		const billingWarning = handleBillingResponse(session, model, response);
 		const runner = extensionRunnerRef.current;
+		if (billingWarning) runner?.getUIContext().notify(billingWarning, "warning");
 		if (!runner?.hasHandlers("after_provider_response")) return;
 		await runner.emit({
 			type: "after_provider_response",

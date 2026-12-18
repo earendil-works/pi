@@ -7,3 +7,9 @@ TEST_TARGET_NAME = Pi
 // Xcode signs the UI-test runner sandboxed (read-only file system, no listening), and merges these entitlements into
 // it (observed, undocumented): unsandboxed, the tests start their own p4.
 CODE_SIGN_ENTITLEMENTS = Config/UITestRunner.entitlements
+// The tests that hold a key (UITests/Support/HeldKey.swift) post key events, which macOS delivers only from a runner it
+// trusts with Device Control and Data Access (Accessibility). macOS keeps that grant for the runner's signature: ad hoc,
+// a build's own, so each new build would lose it. A developer's own Apple Development identity keeps it across builds:
+// Config/UITests.local.xcconfig (git ignores it) sets `DEVELOPMENT_TEAM` and `CODE_SIGN_IDENTITY = Apple Development`
+// for this target alone. Without it the runner is signed ad hoc, as the app is.
+#include? "UITests.local.xcconfig"

@@ -78,11 +78,13 @@ export const ItemSvg = memo(function ItemSvg({ item, faded }: { readonly item: D
 		}
 		case "text":
 			// Room past the box: the page's font runs wider than the stroke font a box is measured in (`drawn.ts`), and a
-			// word cut onto a line of its own reads worse than a text a little past its box.
+			// word cut onto a line of its own reads worse than a text a little past its box. Never cut at the bottom: a
+			// text's lines are all drawn (`overflow: visible`), however many it has grown to since its box was measured.
 			return (
 				<foreignObject
 					{...common}
-					height={Math.max(h, body.size * 1.4) * 1.5}
+					height={Math.max(h, body.size * 1.4)}
+					overflow="visible"
 					width={Math.max(w, 1) * 1.3 + body.size}
 					x={x}
 					y={y}

@@ -2,6 +2,8 @@
 // plugin tools (`cards.tsx`), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { ShapesIcon } from "@earendil-works/p4/v1/web";
+import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import {
 	APPLY_CARD,
@@ -17,6 +19,7 @@ import {
 	SWITCH_CARD,
 	UPDATE_CARD,
 } from "./cards.tsx";
+import { PLUGIN_SWITCHES, PluginToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	APPLY_TOOL,
@@ -47,4 +50,25 @@ export default defineFacet((_host, self) => {
 	toolCard(self, RETRY_TOOL, RETRY_CARD);
 	toolCard(self, NEW_TOOL, NEW_CARD);
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, PluginToolsKind, {
+		title: messages.message("toolsTitle"),
+		icon: ShapesIcon,
+		switches: PLUGIN_SWITCHES,
+		note: messages.message("toolsNote"),
+		hiddenLine: messages.message("toolsHidden"),
+		labels: {
+			apply: { label: messages.message("toolApply"), line: messages.message("toolApplyLine") },
+			restart: { label: messages.message("toolRestart"), line: messages.message("toolRestartLine") },
+			config: { label: messages.message("toolConfig") },
+			list: { label: messages.message("toolList") },
+			switch: { label: messages.message("toolSwitch") },
+			sources: { label: messages.message("toolSources") },
+			check_updates: { label: messages.message("toolCheckUpdates") },
+			install: { label: messages.message("toolInstall"), line: messages.message("toolInstallLine") },
+			remove: { label: messages.message("toolRemove"), line: messages.message("toolRemoveLine") },
+			update: { label: messages.message("toolUpdate") },
+			retry: { label: messages.message("toolRetry") },
+			new: { label: messages.message("toolNew"), line: messages.message("toolNewLine") },
+		},
+	});
 });

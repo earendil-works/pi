@@ -1,12 +1,12 @@
 #!/bin/bash
-# Signs Pi.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest and
-# signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's release job trusts its
-# checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: nothing but files and folders
-# in the bundle, and as links exactly Sparkle's of scripts/pins/bundle-links.txt, each to its target, so no write lands
-# outside it; Sparkle.framework exactly as scripts/pins/sparkle-files.txt pins it (ERNDL-1383), so no code the build
-# supplied gets signed; with an identity, the update policy (below); the app's bundle id is Config/App.xcconfig's; Node
-# is the pinned official binary (scripts/pins/pins.env), since it is the file that gets the JIT entitlements; pi-env's
-# daemons are those of the pinned pi-env release (scripts/pins/pi-env-daemons.txt). Then:
+# Signs Pi Roam.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest
+# and signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's release job trusts
+# its checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: nothing but files and
+# folders in the bundle, and as links exactly Sparkle's of scripts/pins/bundle-links.txt, each to its target, so no
+# write lands outside it; Sparkle.framework exactly as scripts/pins/sparkle-files.txt pins it (ERNDL-1383), so no code
+# the build supplied gets signed; with an identity, the update policy (below); the app's bundle id is
+# Config/App.xcconfig's; Node is the pinned official binary (scripts/pins/pins.env), since it is the file that gets the
+# JIT entitlements; pi-env's daemons are those of the pinned pi-env release (scripts/pins/pi-env-daemons.txt). Then:
 #
 #   1. the payload's code, by name, and nothing else: the files of scripts/pins/payload-code.txt, each with its
 #      identifier, Node alone with entitlements (node.entitlements: V8's JIT under the hardened runtime).
@@ -23,7 +23,7 @@
 #      under the hardened runtime, ERNDL-1326);
 #   5. codesign --verify --deep --strict.
 #
-#   ./scripts/sign-app.sh <Pi.app>
+#   ./scripts/sign-app.sh <Pi Roam.app>
 #
 # The identity comes from DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY (scripts/release-env.sh: CI's environment, else
 # apps/p4-mac/.env): the one valid identity of that kind and team, by its SHA-1, with --options runtime and a secure
@@ -46,7 +46,7 @@
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: sign-app.sh <Pi.app> (the identity: scripts/release-env.sh)" >&2
+	echo "usage: sign-app.sh <Pi Roam.app> (the identity: scripts/release-env.sh)" >&2
 	exit 1
 }
 given="$1"
@@ -112,7 +112,7 @@ found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Content
 [ "$found_id" = "$bundle_id" ] || fail "the app's bundle id is $found_id, not $bundle_id"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
-[ "$(./scripts/pi-env-daemons.sh "$runtime/p4/node_modules/@earendil-works/pi-env")" = \
+[ "$(./scripts/pi-env-daemons.sh "$runtime/pi-roam/node_modules/@earendil-works/pi-env")" = \
 	"$(grep -v -e '^#' -e '^version ' scripts/pins/pi-env-daemons.txt)" ] ||
 	fail "pi-env's daemons are not those scripts/pins/pi-env-daemons.txt pins"
 for entitlements in App/Pi.entitlements scripts/pins/node.entitlements; do

@@ -60,6 +60,7 @@ import {
 	type ProviderTypeId,
 	type TypedModelInfo,
 } from "./contract.ts";
+import { keyDigest, keySourceOf } from "./key-source.ts";
 import { messages } from "./messages.ts";
 import { modelDefinition, modelInfo, typedModelInfo } from "./model-definitions.ts";
 import { modelRows } from "./model-rows.ts";
@@ -74,15 +75,7 @@ import {
 	ProviderSetup,
 } from "./own.server.ts";
 import { refreshFailed } from "./provider-catalog.ts";
-import {
-	entryOf,
-	fileKeyOf,
-	keySourceOf,
-	sameRoute,
-	setupConfig,
-	setupRevision,
-	setupRoute,
-} from "./provider-config.ts";
+import { entryOf, fileKeyOf, sameRoute, setupConfig, setupRevision, setupRoute } from "./provider-config.ts";
 import { needsSignIn } from "./stored-credential.ts";
 
 /** A provider's listed catalog: each model (pi-ai's `Model`) with its summary. */
@@ -352,11 +345,12 @@ type KeyNow = { readonly source: string; readonly usable: boolean };
  */
 function keyOf(found: ModelProviderRow | undefined, token: string, setup: EffectiveSetup): KeyNow {
 	if (found === undefined || setup.kind === "pending") return NO_KEY;
-	const from = fileKeyOf(setup) === undefined ? found.keyFrom : "file";
-	const source = keySourceOf(from, token, setupRevision(setup));
+	const fileKey = fileKeyOf(setup);
+	const from = fileKey === undefined ? found.keyFrom : "file";
+	const route = setupRoute(setup);
+	const source = keySourceOf(from, token, fileKey === undefined ? found.keyDigest : keyDigest(fileKey), route);
 	const usable =
-		source !== "" &&
-		(from !== "secret" || (found.status === "signedIn" && sameRoute(found.signedFor, setupRoute(setup))));
+		source !== "" && (from !== "secret" || (found.status === "signedIn" && sameRoute(found.signedFor, route)));
 	return { source, usable };
 }
 

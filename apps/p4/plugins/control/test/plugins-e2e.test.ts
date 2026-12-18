@@ -7,9 +7,10 @@
 // no restart, the record read again after a restart with the next number after it, a running worker's failures shown
 // until it exits; what fails now coming only from the running hosts (a fresh server and a session's next worker report
 // their own starts, a facet still broken stays failing across an unrelated apply, the last apply's record is history);
-// an apply that reloads the control plugin itself recorded and followed again by the owner's page; each host's reports
-// complete; a wrap's late reports of a session's older worker dropped, and a clean apply (the checkout's own plugins,
-// real sessions) finding nothing changed and publishing no failures.
+// an apply that reloads the control plugin itself recorded and followed again by the owner's page; Check again on a
+// repaired folder shipping it alone (another plugin's edit left for Apply, a removed one running until it); each
+// host's reports complete; a wrap's late reports of a session's older worker dropped, and a clean apply (the
+// checkout's own plugins, real sessions) finding nothing changed and publishing no failures.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -245,7 +246,7 @@ describe("pi.control.plugins end to end", () => {
 			);
 			assert.deepEqual(rowState(view, "broken"), { kind: "failed", changedSince: true });
 
-			// The command `p4 apply` runs: the same path, its answer the record with its lines.
+			// The command `pi-roam apply` runs: the same path, its answer the record with its lines.
 			const command = (await t.host.registry(ServerCommands, context)).value.get("apply")!;
 			const { lines: printed, ...record } = (await command.run(context)) as ApplyAnswer;
 			assert.equal(record.seq, seq + 1);
@@ -663,6 +664,51 @@ export default defineFacet(() => {
 				t.errors.filter((error) => !cut(error)),
 				[],
 			);
+		},
+	);
+
+	// Opus, final review of ERNDL-1838 (design §5, plugins-e2e): Check again through the control object.
+	it(
+		"ships only the folder checked again, an unrelated edit left for Apply and a removed plugin running until it",
+		BUILDS,
+		async () => {
+			const { t, userRoot } = await serverWith({
+				"fixed/server.ts": WEB_OK,
+				"other/server.ts": WEB_OK,
+				"gone/server.ts": WEB_OK,
+			});
+			const view = await ownersView(t);
+			const { plugins } = (await t.host.registry(ServerRuntime, context)).value;
+			const runs = () =>
+				(plugins.rows().applied().kinds.server ?? [])
+					.map(({ plugin }) => plugin)
+					.filter((plugin) => ["fixed", "other", "gone"].includes(plugin))
+					.sort();
+			assert.deepEqual(runs(), ["fixed", "gone", "other"]);
+			// `fixed` is refused (its manifest broken) and so runs nowhere after an apply.
+			await writeFile(join(userRoot, "fixed", "plugin.json"), "{ not json");
+			const broke = await view.apply({}, context);
+			await until(view.lastApply, (last) => last?.seq === broke.seq, within("the record", context));
+			await until(view.plugins, () => rowState(view, "fixed")?.kind === "refused", within("fixed refused", context));
+			assert.deepEqual(runs(), ["gone", "other"]);
+			// `gone` leaves the disk, `other` is edited, and `fixed` is repaired: Check again on `fixed` alone.
+			await rm(join(userRoot, "gone"), { recursive: true });
+			await writeFile(join(userRoot, "other", "server.ts"), `${WEB_OK}// edited\n`);
+			await writeFile(join(userRoot, "fixed", "plugin.json"), manifestOf("fixed"));
+			await until(
+				view.marks,
+				({ dirty }) => dirty.includes(ids.pluginPath("other")),
+				within("other changed", context),
+			);
+			const answer = await view.recheck({ plugin: ids.pluginPath("fixed"), root: userRoot }, context);
+			assert.equal(answer.kind, "applied", JSON.stringify(answer));
+			assert.deepEqual(runs(), ["fixed", "gone", "other"], "fixed runs, gone still runs");
+			assert.ok(view.marks.value.dirty.includes(ids.pluginPath("other")), "other's edit is left for Apply");
+			const { seq } = await view.apply({}, context);
+			await until(view.lastApply, (last) => last?.seq === seq, within("the record", context));
+			assert.deepEqual(runs(), ["fixed", "other"], "a full Apply removes gone");
+			assert.ok(!view.marks.value.dirty.includes(ids.pluginPath("other")));
+			assert.deepEqual(t.errors, []);
 		},
 	);
 });

@@ -4,9 +4,10 @@
 // plugins it holds, what it asks for when that differs from what runs, how it stands and its last update check; its acts
 // are Update to the version that check found, Retry (after a failure, a folder come back, a change not on disk yet) and
 // Remove (a source added here only: pi.json's is the file's to edit, the device policy's can't be). A removal asks
-// first, naming the plugins that stop; a source removed from a plugin's own view goes back to the list. What a removal
-// couldn't do, and the plugins needing the removed ones, stay on the Plugins page as a notice (`SourceNotice`: the
-// section goes with its source); a removal that didn't go through says why under its button. In a plugin's own view the section ends
+// first, naming the plugins that stop; a source removed from a plugin's own view goes back to the list. What a change
+// couldn't do (a removal's, an update's, a retry's), and the plugins needing the removed ones, stay on the Plugins page
+// and in a plugin's view as a notice (`SourceNotice`: the section and its buttons go with its source and its offers); a
+// removal that didn't go through says why under its button. In a plugin's own view the section ends
 // with What's new: "Updated from 1.2.0" and the plugin's CHANGELOG entries above that version's `## [1.2.0]` heading
 // (`changelogSince`; with no such heading the whole CHANGELOG, saying earlier versions aren't marked), the boundary the
 // source's record keeps per plugin.
@@ -14,7 +15,14 @@
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { changelogSince, type PluginName, type PluginText, shownVersion } from "@earendil-works/p4/v1";
-import type { ControlPlugins, SourceRow, SourceState, SourcesChanged } from "@earendil-works/p4/v1/control";
+import {
+	type ControlPlugins,
+	outcomeUnsettled,
+	recordFailed,
+	type SourceRow,
+	type SourceState,
+	type SourcesChanged,
+} from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
 	ErrorLine,
@@ -31,7 +39,6 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { usePluginInfo } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
-import { hostsFailed } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import { pluginsPath } from "./plugins-route.ts";
@@ -70,6 +77,7 @@ export function PluginSource({
 	const from = row.boundary.find((each) => each.plugin === name)?.version;
 	return (
 		<>
+			<SourceNoticeLine />
 			<SourceSection onRemoved={toList} plugin={name} plugins={plugins.held.plain} row={row} />
 			{from === undefined ? null : <WhatsNew changelog={changelog} from={from} />}
 		</>
@@ -216,7 +224,10 @@ function SourceActs({
 	);
 }
 
-/** One source act: its button ("…ing" while out) and, under it, what the change couldn't do. */
+/**
+ * One source act: its button ("…ing" while out). What the change couldn't do goes to the page's notice: the button goes
+ * as soon as its offer does (an update that went through, its rollout owed), the notice stays.
+ */
 function ChangeButton({
 	label,
 	pending,
@@ -232,18 +243,23 @@ function ChangeButton({
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(plugins);
-	const [said, setSaid] = useState<readonly string[]>([]);
+	const [, setNotice] = usePageSlot(SourceNotice, NOTICE);
 	return (
 		<div className={styles.act}>
 			<Button
 				data-chrome-source-act={data}
 				disabled={action.pending}
 				hierarchy="secondary"
-				onClick={() => void action.run(async (ctx) => setSaid(changeTrouble(await call(ctx), t)))}
+				onClick={() =>
+					void action.run(async (ctx) => {
+						const said = changeTrouble(await call(ctx), t);
+						setNotice(said.length === 0 ? null : said);
+					})
+				}
 			>
 				{action.pending ? pending : label}
 			</Button>
-			<ErrorLine text={action.error ?? (said.length === 0 ? undefined : said.join("\n"))} />
+			<ErrorLine text={action.error} />
 		</div>
 	);
 }
@@ -326,11 +342,10 @@ export function SourceNoticeLine() {
 export function changeTrouble(answer: SourcesChanged, t: ChromeWords): string[] {
 	const lines: string[] = [];
 	for (const { label, outcome } of answer.sources)
-		if (outcome.kind === "pending" || outcome.kind === "refused" || outcome.kind === "failed")
-			lines.push(`${label}: ${outcome.why}`);
+		if (outcomeUnsettled(outcome)) lines.push(`${label}: ${outcome.why}`);
 	const { rollout } = answer;
 	if (rollout.kind === "owed") lines.push(t("rolloutOwed", rollout.why));
-	else if (rollout.kind === "applied" && rollout.record !== null && hostsFailed(rollout.record))
+	else if (rollout.kind === "applied" && rollout.record !== null && recordFailed(rollout.record))
 		lines.push(t("rolloutFailed"));
 	for (const { plugin, requires } of answer.neededBy) lines.push(t("neededBy", plugin, requires));
 	if (answer.restartNeeded) lines.push(t("restartToLoad"));
@@ -353,7 +368,7 @@ export function sourceStateText(state: SourceState, label: string, t: ChromeWord
 		case "refused":
 			return t("sourceRefused", state.why);
 		case "needs_p4":
-			return t("sourceNeedsP4", state.range);
+			return t("sourceNeedsPiRoam", state.range, state.runs);
 		case "deps_changed":
 			return t("sourceDepsChanged", label);
 	}

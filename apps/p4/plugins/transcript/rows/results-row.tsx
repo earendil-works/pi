@@ -1,25 +1,22 @@
-// What a turn's calls made for the reader (Max's Transcript spec, "Result"), each as its tool's card draws it.
-// Outside the run's line, which folds the work away: the result is what the work was for. Each re-renders at the frames
-// that change its own call's slot.
+// What a turn's calls made for the reader (Max's Transcript spec, "Result"), each as its tool's card draws it, in
+// place right after its call (a settled script's calls' at the script's place): nothing shows after the answer. Each
+// re-renders at the frames that change its own call's slot.
 
-import { Text } from "@earendil-works/elanor-react";
-import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { activityWords, nestedToolCall, toolCallOf } from "../cards.ts";
+import { nestedToolCall, toolCallOf } from "../cards.ts";
 import { type NestedCall, ToolCards } from "../contract.web.ts";
-import { messages } from "../messages.ts";
 import type { CallRef, ResultRef } from "../rows.ts";
 import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
 
-/** `results`, in order; `inline` for one call's shown in place. */
-export function ResultsRow({ results, inline }: { readonly results: readonly ResultRef[]; readonly inline: boolean }) {
+/** `results`, in place, one below the other: one call's result, or a settled script's calls'. */
+export function ResultsRow({ results }: { readonly results: readonly ResultRef[] }) {
 	return (
 		<div className={styles.results} data-transcript-results="">
-			{inline ? null : <Heading results={results} />}
 			{results.map((result) =>
 				result.kind === "call" ? (
-					<Result key={result.call.toolCall} call={result.call} inline={inline} />
+					<Result key={result.call.toolCall} call={result.call} />
 				) : (
 					<NestedResult key={result.nested.toolCall} nested={result.nested} />
 				),
@@ -28,37 +25,14 @@ export function ResultsRow({ results, inline }: { readonly results: readonly Res
 	);
 }
 
-/** What the results are, in their cards' summary words: "Wrote 2 files"; "Wrote 2 files, made 1 chart". */
-function Heading({ results }: { readonly results: readonly ResultRef[] }) {
-	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const cards = useRegistry(ToolCards);
-	// A script's call counts under its own tool, as a call of the run.
-	const calls = results.map((result) =>
-		result.kind === "call" ? result.call : { kind: "call" as const, name: result.nested.name },
-	);
-	const words = activityWords(
-		calls,
-		cards,
-		text,
-		(tool, count) => t("used", tool, count),
-		(parts) => t("joined", parts),
-	);
-	return (
-		<Text className={styles.resultsHeading} data-transcript-results-heading="">
-			{words}
-		</Text>
-	);
-}
-
 /** One call's result, by its card. */
-function Result({ call, inline }: { readonly call: CallRef; readonly inline: boolean }) {
+function Result({ call }: { readonly call: CallRef }) {
 	const { session } = useTranscript();
 	const [slot, nested] = useCallSlots(call);
 	const status = useCallStatus(call);
 	const Card = useRegistry(ToolCards)?.get(call.name)?.value.card.result;
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
-	return Card === undefined ? null : <Card call={tool} inline={inline} />;
+	return Card === undefined ? null : <Card call={tool} inline />;
 }
 
 /**
@@ -68,5 +42,5 @@ function Result({ call, inline }: { readonly call: CallRef; readonly inline: boo
 function NestedResult({ nested }: { readonly nested: NestedCall }) {
 	const Card = useRegistry(ToolCards)?.get(nested.name)?.value.card.result;
 	const tool = useMemo(() => nestedToolCall(nested), [nested]);
-	return Card === undefined ? null : <Card call={tool} inline={false} />;
+	return Card === undefined ? null : <Card call={tool} inline />;
 }

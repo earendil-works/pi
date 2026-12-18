@@ -1476,6 +1476,39 @@
 			]
 		},
 		{
+			"name": "a route under /_pi-roam/ is never loaded after a sign-in: the root instead",
+			"apps": "both",
+			"route": "/_pi-roam/sign-in/owner/x",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
+			]
+		},
+		{
 			"name": "a route under /_p4/ is never loaded after a sign-in: the root instead",
 			"apps": "both",
 			"route": "/_p4/sign-in/owner/x",

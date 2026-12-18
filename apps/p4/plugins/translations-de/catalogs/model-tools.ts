@@ -13,7 +13,7 @@ export const catalog = {
 		tickUse: "Aktive Werkzeuge verwenden",
 		tickEdit: "Werkzeuge ein- und ausschalten",
 		toolsNote:
-			"Welche Modellwerkzeuge die Agenten hier verwenden dürfen, mit den Modellen, die ihre Modellanbieter anbieten.",
+			"Agenten erzeugen Bilder und klassifizieren Texte und Bilder, mit den Modellen, die deine Modellanbieter bieten.",
 		toolClassifiers: "Klassifizieren",
 		toolClassifiersLine: "Beantwortet Fragen zu Texten und Bildern mit einem Klassifikationsmodell.",
 		toolImages: "Bilder erzeugen",
@@ -22,6 +22,7 @@ export const catalog = {
 		cardClassified: "Klassifiziert",
 		cardGenerating: "Bilder werden erzeugt",
 		cardGenerated: "Bilder erzeugt",
+		itemGenerated: "Erzeugt",
 		cardListing: "Modelle werden aufgelistet",
 		cardListed: "Modelle aufgelistet",
 	} satisfies Partial<MessagesOf<typeof messages>>,

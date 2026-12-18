@@ -1,7 +1,8 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the Pi
 // in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
-// didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
-// Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
+// didn't finish is tried again (refused by a lock come in meanwhile: made again, the owner told why, a pass nobody
+// waits for reporting nothing), one a restriction refused is made once it lifts, and version 1's provider over the
+// sign-in (made, or its make interrupted) goes for Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
 // object, and Radius's models are checked by nothing while the Pi must sign in again. Only OAuth signs the Pi in, and a
 // second hand-over of one finished sign-in waits for the first. A
 // refresh for another principal or organization asks for a sign-in again, an old access's tokens are refused, and a
@@ -14,7 +15,8 @@
 // is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at each open and its
 // loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last problem. Remote
 // access: it is off until an owner turns it on, an owner's, closed when turned off, its server id new only for another
-// account; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
+// account; the Pi's name at Radius is an owner's, within Radius's bound, carried by each connect and sent at once on a
+// rename while the link is up; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
 // joiners' and join grants' under the join prefix are opened; a joiner's is admitted only once p4 signed it in, never
 // by a header of the page's own; the report names the live admissions; a join grant's redemption is answered once
 // Radius took the report naming the user; once replaced the
@@ -26,8 +28,8 @@
 // hold at most so many channels and theirs end once the forward is private, a redirect to the program's address points
 // at the forward, and the device forwards only while remote access is on. A Radius machine's forwards: only this Pi's
 // tag makes a forward its, opening a port forwarded already changes that forward, an agent without the feature can't
-// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
-// no cargo build).
+// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`PI_ROAM_PI_ENV_DAEMONS` in a copy, which
+// has no cargo build).
 // Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
 
@@ -40,6 +42,9 @@ const MACHINE = [`${R}/test/machine.test.ts`];
 const CHANNEL = [`${R}/test/channel.test.ts`];
 const E2E = [`${R}/test/e2e.test.ts`];
 const REMOTE = [`${R}/test/remote.test.ts`];
+const MCP = [`${R}/test/mcp-sync.test.ts`];
+const STOPS = [`${R}/test/mcp-sync-stops.test.ts`];
+const PROVIDER = [`${R}/test/provider-sync.test.ts`];
 const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
 const SIGN_IN = [`${R}/test/remote-identities.test.ts`];
@@ -93,15 +98,63 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a kept thing deleted while its switch is locked on has its place cleared and is made again",
 		file: `${R}/kept-thing.ts`,
-		find: "\t\t\tif (!lockedOut(error)) throw error;\n\t\t\tconst { place } = kept.value;",
+		find: "\t\t\tif (!isLockRefusal(error)) throw error;\n\t\t\tconst { place } = kept.value;",
 		replace: "\t\t\tthrow error;\n\t\t\tconst { place } = kept.value;",
 		tests: [`${R}/test/mcp-sync.test.ts`],
-		fails: "told it was deleted while locked on, the plugin clears its place",
+		fails: "✖ locked on, makes its server and models again once removed with their archived workspace",
+	},
+	{
+		rule: "a kept thing whose removal a lock refused once going is made again, its switch as the lock has it",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tawait keepMade(thing, ctx);\n\t\t\tthrow error;",
+		replace: "\t\t\tthrow error;",
+		tests: STOPS,
+		fails: "✖ locked on while its removal was going, keeps the server made at the next start",
+	},
+	{
+		rule: "an owner turning a kept thing's switch off learns a lock that came in kept it",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tawait keepMade(thing, ctx);\n\t\t\tthrow error;",
+		replace: "\t\t\tawait keepMade(thing, ctx);\n\t\t\tif (!isKeptRefusal(error)) throw error;",
+		tests: MCP,
+		fails: "the owner learns why turning tools off didn't remove the server",
+	},
+	{
+		rule: "a kept thing whose removal is refused while a lock keeps its switch off is made again, the switch off",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tif (!isLockRefusal(error)) throw error;\n\t\t\tawait write({ place: made }, ctx);",
+		replace: "\t\t\tthrow error;",
+		tests: MCP,
+		fails: "✖ locked off with its server in an archived workspace, keeps the server made, its switch off",
+	},
+	{
+		rule: "an owner's write of a kept thing's switch and its pass are one job",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tawait inLine(async () => {\n\t\t\t\tawait write({ on }, ctx);\n\t\t\t\tawait follow(ctx);\n\t\t\t});",
+		replace: "\t\t\tawait write({ on }, ctx);\n\t\t\tawait inLine(() => follow(ctx));",
+		tests: MCP,
+		fails: "the owner learns the lock kept it",
+	},
+	{
+		rule: "a kept thing's pass nobody waits for reports no removal a lock refused",
+		file: `${R}/kept-thing.ts`,
+		find: "if (ctx.abortSignal?.aborted !== true && !isKeptRefusal(error)) reportError(failed, error, ctx);",
+		replace: "if (ctx.abortSignal?.aborted !== true) reportError(failed, error, ctx);",
+		tests: STOPS,
+		fails: "the removal the lock refused reported as no failure",
+	},
+	{
+		rule: "a kept thing a restriction refused is made once device policy's part for its kind changes",
+		file: `${R}/kept-thing.ts`,
+		find: "return changed ? retryMake(ctx) : undefined;",
+		replace: "return undefined;",
+		tests: STOPS,
+		fails: "✖ locked on, makes the server a restriction refused at the next start once the restriction lifts",
 	},
 	{
 		rule: "a kept thing's switch write is refused while device policy locks it",
 		file: `${R}/kept-thing.ts`,
-		find: "\t\t\ttx.check(() => lock.check(field, from, to));",
+		find: "\t\t\ttx.check(() => lock(field, from, to, ctx));",
 		replace: "",
 		tests: [`${R}/test/mcp-sync.test.ts`],
 		fails: "the owner's switch refused while locked",
@@ -109,8 +162,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the Radius account's switches are set from pi.json",
 		file: `${R}/account.ts`,
-		find: "\t\t\t\t\t\tawait (await ctx.get(McpSync, {})).writeSwitch({ on: switches.tools }, ctx);\n",
-		replace: "",
+		find: "else await (await ctx.get(SWITCH_OBJECTS[field], {})).writeSwitch({ on }, ctx);",
+		replace: "else void 0;",
 		tests: [`${R}/test/mcp-sync.test.ts`],
 		fails: "turned off by pi.json",
 	},
@@ -255,10 +308,50 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "nothing in Pi changes with the sync off",
 		file: `${R}/sync.ts`,
-		find: "if (machines !== undefined && this.#parts.synced.value.on)",
-		replace: "if (machines !== undefined)",
+		find: "return this.#parts.synced.value.on && this.#parts.open.value;",
+		replace: "return this.#parts.open.value;",
 		tests: SYNC,
 		fails: "nothing synced with the sync off",
+	},
+	{
+		rule: "nothing in Pi changes while a lock on the account is held closed",
+		file: `${R}/sync.ts`,
+		find: "return this.#parts.synced.value.on && this.#parts.open.value;",
+		replace: "return this.#parts.synced.value.on;",
+		tests: SYNC,
+		fails: "nothing synced while the lock is held closed",
+	},
+	{
+		rule: "a pass under way makes nothing once its effects closed during a wait before the make",
+		file: `${R}/sync.ts`,
+		find: "\t\tif (!may()) return;\n",
+		replace: "",
+		tests: SYNC,
+		fails: "nothing changed after the effects closed",
+	},
+	{
+		rule: "a kept thing is neither made nor deleted while a lock on the account is held closed",
+		file: `${R}/kept-thing.ts`,
+		find: "if (!open.value) return;",
+		replace: "",
+		tests: MCP,
+		fails: "no server made or tried while the lock can't be applied",
+	},
+	{
+		rule: "the MCP sign-in source gives no address while a lock on the account is held closed",
+		file: `${R}/mcp-sync.ts`,
+		find: "sync.on.value && open.value ? access.value : undefined",
+		replace: "sync.on.value ? access.value : undefined",
+		tests: MCP,
+		fails: "no address while closed",
+	},
+	{
+		rule: "Radius's models don't authorize while a lock on the account is held closed",
+		file: `${R}/radius-models.ts`,
+		find: 'if (!open.value) throw radiusError(messages.message("accountPolicyApplying"), "");',
+		replace: "",
+		tests: PROVIDER,
+		fails: "accountPolicyApplying",
 	},
 	{
 		rule: "turning the sync on syncs at once",
@@ -454,8 +547,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "remote access is off until an owner turns it on",
 		file: `${R}/remote.ts`,
-		find: "initial: () => ({ on: false, registration: null }),",
-		replace: "initial: () => ({ on: true, registration: null }),",
+		find: "initial: () => ({ on: false, registration: null, name: null }),",
+		replace: "initial: () => ({ on: true, registration: null, name: null }),",
 		tests: REMOTE,
 		fails: "the switch reads off at first",
 	},
@@ -468,10 +561,50 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "only an owner registers the Pi",
 	},
 	{
+		rule: "naming the Pi at Radius is an owner's",
+		file: `${R}/account.ts`,
+		find: "await owner(NAME_OWNER_ONLY, ctx);",
+		replace: "",
+		tests: REMOTE,
+		fails: "only an owner renames the Pi",
+	},
+	{
+		rule: "a connect carries the Pi's name at Radius",
+		file: `${R}/remote.ts`,
+		find: "name: () => nameOf(name.value),",
+		replace: 'name: () => "",',
+		tests: REMOTE,
+		fails: "the connect names the Pi",
+	},
+	{
+		rule: "a rename while the link is up is sent at once",
+		file: `${R}/remote.ts`,
+		find: "self.on(name, tellName);",
+		replace: "",
+		tests: REMOTE,
+		fails: "rename 0",
+	},
+	{
+		rule: "the Pi's name at Radius is clipped to Radius's bound",
+		file: `${R}/remote.ts`,
+		find: ".slice(0, MAX_REMOTE_NAME_LENGTH)",
+		replace: "",
+		tests: REMOTE,
+		fails: "clipped to Radius's bound",
+	},
+	{
 		rule: "turning remote access off closes the link",
 		file: `${R}/remote.ts`,
-		find: "wanted.set(on.value ? access.value : undefined)",
-		replace: "wanted.set(access.value)",
+		find: "wanted.set(on.value && open.value ? access.value : undefined)",
+		replace: "wanted.set(open.value ? access.value : undefined)",
+		tests: REMOTE,
+		fails: "the host socket's close",
+	},
+	{
+		rule: "remote access holds no link while a lock on the account is held closed",
+		file: `${R}/remote.ts`,
+		find: "wanted.set(on.value && open.value ? access.value : undefined)",
+		replace: "wanted.set(on.value ? access.value : undefined)",
 		tests: REMOTE,
 		fails: "the host socket's close",
 	},
@@ -632,8 +765,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the access report is sent after each connect",
 		file: `${R}/remote.ts`,
-		find: "connected: (server) => connects.set({ count: connects.value.count + 1, server }),",
-		replace: "connected: () => {},",
+		find: "connects.set({ count: connects.value.count + 1, server });",
+		replace: "",
 		tests: REMOTE,
 		fails: "access report 0",
 	},

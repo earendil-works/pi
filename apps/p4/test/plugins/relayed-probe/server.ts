@@ -3,8 +3,8 @@
 // `x-relayed-probe-identity` (`owner`, `identity`, `admission`, `joining`, `joiner`) and `x-relayed-probe-subject` name
 // (`RelayedIdentities`): `admission` and `joiner` (an anonymous joiner) are of `ADMISSION_PROVIDER`, `identity` and
 // `joining` (a user joining) of `PROVIDER`.
-// Its sign-in route is `/_p4/sign-in/probe/`; a page signed out through it leaves to `LEAVE`. The joining identities it
-// was told were redeemed for (`joined`) are listed at `JOINED_PATH`, in order.
+// Its sign-in route is `/_pi-roam/sign-in/probe/`; a page signed out through it leaves to `LEAVE`. The joining
+// identities it was told were redeemed for (`joined`) are listed at `JOINED_PATH`, in order.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";

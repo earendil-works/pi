@@ -7,6 +7,7 @@ import { ErrorLine, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useRef, useState } from "react";
 import styles from "./board.module.css";
 import type { Camera } from "./camera.ts";
+import { fieldCaret } from "./caret.ts";
 import { type ItemStyle, TEXT_MAX } from "./contract.ts";
 import type { BoardPoint } from "./geometry.ts";
 import { messages } from "./messages.ts";
@@ -29,6 +30,10 @@ export function TextEditor(props: {
 	readonly camera: Camera;
 	readonly color: ItemStyle["color"];
 	readonly onDone: (written: Written) => void;
+	/** The caret moved (typing, a click, the arrows): its place on the page, for the others to see. */
+	readonly onCaret?: (at: { readonly x: number; readonly y: number }) => void;
+	/** The words as they stand while typed, with the box they take: for the others to see them written. */
+	readonly onTyped?: (written: Written) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { editing, camera } = props;
@@ -57,7 +62,17 @@ export function TextEditor(props: {
 				data-canvas-text-editor=""
 				maxLength={TEXT_MAX}
 				onBlur={commit}
-				onChange={(event) => setText(event.target.value)}
+				onChange={(event) => {
+					const field = event.target;
+					setText(field.value);
+					props.onCaret?.(fieldCaret(field));
+					props.onTyped?.({
+						text: field.value,
+						w: editing.width ?? Math.max(field.scrollWidth / camera.zoom, editing.size),
+						h: field.scrollHeight / camera.zoom,
+					});
+				}}
+				onSelect={(event) => props.onCaret?.(fieldCaret(event.currentTarget))}
 				onKeyDown={(event) => {
 					if (event.key !== "Escape") return;
 					event.preventDefault();

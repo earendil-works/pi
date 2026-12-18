@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.markdown-documents",
 	"title": "Markdown documents",
 	"description": "Markdown documents agents and people write, every version kept, with comments sent to the session's agent.",

@@ -1,0 +1,82 @@
+/* A group of squares (square-group.tsx): the label (UI font, 1rem, 600) and the count (0.875rem, 500) in the secondary
+ * text over the squares' grid, 2.75rem squares as many across as fit, six across on a phone, the icons at Elanor's
+ * icon size and a provider's mark 1.375rem (a sized square keeps its own); captioned, 6rem columns as many across as
+ * fit (a phone too), the rows aligned at their tops. The design's sizes where Elanor has none (in rem); Elanor's
+ * tokens. */
+
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-padding-large);
+}
+
+.label {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.5rem;
+}
+
+.count {
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+}
+
+.squares {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, 2.75rem);
+	gap: var(--semantic-dimension-space-padding-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.squares > li {
+	block-size: 2.75rem;
+}
+
+.squares > li[role="button"] {
+	cursor: pointer;
+}
+
+.squares > li[data-mark]:not([data-size]) {
+	--provider-mark-size: 1.375rem;
+}
+
+.squares > li:not([data-size]) [data-face] > svg:not([data-provider-mark]) {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+@media (max-width: 47.99rem) {
+	.squares {
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+	}
+
+	.squares > li {
+		block-size: auto;
+		aspect-ratio: 1;
+	}
+}
+
+.squares[data-layout="captioned"] {
+	grid-template-columns: repeat(auto-fill, 6rem);
+	align-items: start;
+}
+
+.squares[data-layout="captioned"] > li {
+	block-size: auto;
+	aspect-ratio: auto;
+}

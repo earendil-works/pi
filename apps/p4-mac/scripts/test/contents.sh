@@ -8,13 +8,13 @@
 # Never the test job's own summary; a repository of the tests' own.
 unset GITHUB_STEP_SUMMARY GITHUB_RUN_ID
 export GITHUB_REPOSITORY=test/pi
-modules=Contents/Resources/runtime/p4/node_modules
+modules=Contents/Resources/runtime/pi-roam/node_modules
 
-# A Pi.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds.
+# A Pi Roam.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds.
 contents_app() {
 	local runtime="$1/Contents/Resources/runtime"
-	mkdir -p "$1/Contents/MacOS" "$runtime/node/bin" "$runtime/p4/node_modules/a"
-	cp /usr/bin/true "$1/Contents/MacOS/Pi"
+	mkdir -p "$1/Contents/MacOS" "$runtime/node/bin" "$runtime/pi-roam/node_modules/a"
+	cp /usr/bin/true "$1/Contents/MacOS/Pi Roam"
 	cp /usr/bin/true "$runtime/node/bin/node"
 	echo '{ "commit": "1111111111111111111111111111111111111111", "node": "v26.13.1" }' >"$runtime/build.json"
 	package a 1.0.0 "$1"
@@ -23,7 +23,7 @@ contents_app() {
 
 # Package $1 at version $2 in the app at $3 (default: the scratch app): its package.json and an index.js.
 package() {
-	local folder="${3:-$scratch/Pi.app}/$modules/$1"
+	local folder="${3:-$scratch/Pi Roam.app}/$modules/$1"
 	mkdir -p "$folder"
 	echo "{ \"name\": \"$(basename "$1")\", \"version\": \"$2\" }" >"$folder/package.json"
 	echo 'export const value = 1;' >"$folder/index.js"
@@ -36,21 +36,21 @@ report() {
 
 # What the report of the fixture app says after `$@` changed it (run in the app's payload's node_modules).
 report_after() {
-	contents_app "$scratch/Pi.app"
-	(cd "$scratch/Pi.app/$modules" && "$@")
-	report "$scratch/Pi.app" "$scratch/out"
+	contents_app "$scratch/Pi Roam.app"
+	(cd "$scratch/Pi Roam.app/$modules" && "$@")
+	report "$scratch/Pi Roam.app" "$scratch/out"
 }
 
 test_an_app_within_its_rules_passes() {
 	local said archs
-	contents_app "$scratch/Pi.app"
-	said="$(expect_success report "$scratch/Pi.app" "$scratch/out")"
+	contents_app "$scratch/Pi Roam.app"
+	said="$(expect_success report "$scratch/Pi Roam.app" "$scratch/out")"
 	grep -q "0 failures" <<<"$said" || fail "$said"
 	grep -q $'^a\ta\t1.0.0\tyes\t2\t' "$scratch/out/packages.tsv" || fail "$(cat "$scratch/out/packages.tsv")"
 	grep -q $'^Contents/Resources/runtime/node/bin/node\tmach-o\tnode\t-\t' "$scratch/out/files.tsv" ||
 		fail "files.tsv: $(head -5 "$scratch/out/files.tsv")"
 	# Each slice by lipo's name for it, in its order.
-	archs="$(awk -F'\t' '$1 == "Contents/MacOS/Pi" { print $3 }' "$scratch/out/native.tsv" | tr '\n' ' ')"
+	archs="$(awk -F'\t' '$1 == "Contents/MacOS/Pi Roam" { print $3 }' "$scratch/out/native.tsv" | tr '\n' ' ')"
 	[ "$archs" = "$(lipo -archs /usr/bin/true) " ] || fail "the slices are $archs, lipo says $(lipo -archs /usr/bin/true)"
 	for file in files.tsv packages.tsv native.tsv report.json summary.md; do
 		[ -s "$scratch/out/$file" ] || fail "no $file"
@@ -84,36 +84,36 @@ test_native_code_lipo_cannot_read_fails_and_the_report_is_written() {
 # walking them all (minutes).
 test_a_load_command_of_size_0_does_not_stall_the_code_hash() {
 	local said
-	contents_app "$scratch/Pi.app"
+	contents_app "$scratch/Pi Roam.app"
 	{
 		printf '\xcf\xfa\xed\xfe\x0c\0\0\x01\0\0\0\0\x02\0\0\0\xff\xff\xff\xff\x50\0\0\0'
 		head -c 88 /dev/zero
-	} >"$scratch/Pi.app/$modules/a/stall"
-	said="$(scripts/bounded 20 node scripts/contents.ts report "$scratch/Pi.app" "$scratch/out" \
+	} >"$scratch/Pi Roam.app/$modules/a/stall"
+	said="$(scripts/bounded 20 node scripts/contents.ts report "$scratch/Pi Roam.app" "$scratch/out" \
 		--lock "$scratch/lock.json" 2>&1)" && fail "succeeded: $said"
 	grep -qF "node_modules/a/stall is native code (mach-o) that no list pins" <<<"$said" || fail "$said"
-	grep -q $'/a/stall\tmach-o\t[^\t]*\t'"$(shasum -a 256 <"$scratch/Pi.app/$modules/a/stall" | cut -c1-64)" \
+	grep -q $'/a/stall\tmach-o\t[^\t]*\t'"$(shasum -a 256 <"$scratch/Pi Roam.app/$modules/a/stall" | cut -c1-64)" \
 		"$scratch/out/native.tsv" || fail "$(grep stall "$scratch/out/native.tsv")"
 }
 
 # A header of one command, a code signature too short for its fields: its offset would be read from the header's bytes
 # after it. The code hash falls back to the whole file.
 test_a_load_command_too_short_for_its_fields_is_hashed_whole() {
-	contents_app "$scratch/Pi.app"
+	contents_app "$scratch/Pi Roam.app"
 	{
 		printf '\xcf\xfa\xed\xfe\x0c\0\0\x01\0\0\0\0\x02\0\0\0\x01\0\0\0\x18\0\0\0\0\0\0\0\0\0\0\0'
 		printf '\x1d\0\0\0\x08\0\0\0\x99\0\0\0\x10\0\0\0\0\0\0\0\0\0\0\0'
 		head -c 144 /dev/zero
-	} >"$scratch/Pi.app/$modules/a/short"
-	report "$scratch/Pi.app" "$scratch/out" >/dev/null 2>&1 || true
-	grep -q $'/a/short\tmach-o\t[^\t]*\t'"$(shasum -a 256 <"$scratch/Pi.app/$modules/a/short" | cut -c1-64)" \
+	} >"$scratch/Pi Roam.app/$modules/a/short"
+	report "$scratch/Pi Roam.app" "$scratch/out" >/dev/null 2>&1 || true
+	grep -q $'/a/short\tmach-o\t[^\t]*\t'"$(shasum -a 256 <"$scratch/Pi Roam.app/$modules/a/short" | cut -c1-64)" \
 		"$scratch/out/native.tsv" || fail "$(grep short "$scratch/out/native.tsv")"
 }
 
 test_a_version_the_lock_lacks_is_noted() {
 	local said
 	said="$(expect_success report_after bash -c "echo '{ \"packages\": {} }' >'$scratch/lock.json'")"
-	grep -qF "::notice title=Pi.app's contents::1 third-party packages are at versions lock.json does not hold" \
+	grep -qF "::notice title=Pi Roam.app's contents::1 third-party packages are at versions lock.json does not hold" \
 		<<<"$said" || fail "$said"
 	grep -q $'^a\ta\t1.0.0\tno\t' "$scratch/out/packages.tsv" || fail "$(cat "$scratch/out/packages.tsv")"
 	grep -qF -- "- a 1.0.0" "$scratch/out/summary.md" || fail "summary.md lists no drift"
@@ -122,15 +122,15 @@ test_a_version_the_lock_lacks_is_noted() {
 # The app's text in the report (a version, a link's target) stays on one line, and its JSON, whatever it holds, never
 # stops the report.
 test_the_apps_text_stays_on_one_line_and_its_json_never_stops_the_report() {
-	local said runtime="$scratch/Pi.app/Contents/Resources/runtime"
-	contents_app "$scratch/Pi.app"
+	local said runtime="$scratch/Pi Roam.app/Contents/Resources/runtime"
+	contents_app "$scratch/Pi Roam.app"
 	echo null >"$runtime/build.json"
-	mkdir -p "$runtime/p4/node_modules/b" "$runtime/p4/node_modules/c" "$runtime/p4/node_modules/d"
-	printf '%s\n' '{ "name": "b", "version": "1.0.0\tinjected\nrow" }' >"$runtime/p4/node_modules/b/package.json"
-	printf '\xef\xbb\xbf{ "name": "c", "version": "2.0.0" }' >"$runtime/p4/node_modules/c/package.json"
-	echo '{ "version": ' >"$runtime/p4/node_modules/d/package.json"
-	ln -s $'target\n::warning::injected' "$runtime/p4/node_modules/a/link"
-	said="$(expect_success report "$scratch/Pi.app" "$scratch/out")"
+	mkdir -p "$runtime/pi-roam/node_modules/b" "$runtime/pi-roam/node_modules/c" "$runtime/pi-roam/node_modules/d"
+	printf '%s\n' '{ "name": "b", "version": "1.0.0\tinjected\nrow" }' >"$runtime/pi-roam/node_modules/b/package.json"
+	printf '\xef\xbb\xbf{ "name": "c", "version": "2.0.0" }' >"$runtime/pi-roam/node_modules/c/package.json"
+	echo '{ "version": ' >"$runtime/pi-roam/node_modules/d/package.json"
+	ln -s $'target\n::warning::injected' "$runtime/pi-roam/node_modules/a/link"
+	said="$(expect_success report "$scratch/Pi Roam.app" "$scratch/out")"
 	! grep -q '^::warning::injected' <<<"$said" || fail "a line of the app's text was printed as a command"
 	grep -q '"commit": "-"' "$scratch/out/report.json" || fail "build.json's null gave a commit"
 	grep -q $'^b\tb\t1.0.0 injected row\tno\t' "$scratch/out/packages.tsv" || fail "$(cat "$scratch/out/packages.tsv")"
@@ -142,20 +142,20 @@ test_the_apps_text_stays_on_one_line_and_its_json_never_stops_the_report() {
 }
 
 test_a_path_with_a_line_break_fails() {
-	expect_failure 'a path holds a control character: "Contents/Resources/runtime/p4/node_modules/a/bad\nname"' \
+	expect_failure 'a path holds a control character: "Contents/Resources/runtime/pi-roam/node_modules/a/bad\nname"' \
 		report_after touch $'a/bad\nname'
 	[ "$(grep -c bad "$scratch/out/files.tsv")" = 0 ] || fail "the path got a row"
 }
 
 test_scoped_and_nested_packages_have_their_folders_and_components() {
 	local packages="$scratch/out/packages.tsv" files="$scratch/out/files.tsv"
-	contents_app "$scratch/Pi.app"
+	contents_app "$scratch/Pi Roam.app"
 	package @s/b 1.0.0
 	package @s/b/node_modules/c 2.0.0
 	package @earendil-works/x 1.0.0
-	echo 'stray' >"$scratch/Pi.app/$modules/@s/stray.js"
-	echo 'odd' >"$scratch/Pi.app/$modules/a/node_modules"
-	expect_success report "$scratch/Pi.app" "$scratch/out" >/dev/null
+	echo 'stray' >"$scratch/Pi Roam.app/$modules/@s/stray.js"
+	echo 'odd' >"$scratch/Pi Roam.app/$modules/a/node_modules"
+	expect_success report "$scratch/Pi Roam.app" "$scratch/out" >/dev/null
 	grep -q $'^@s/b\t@s/b\t1.0.0\tno\t2\t' "$packages" || fail "$(cat "$packages")"
 	grep -q $'^@s/b/node_modules/c\tc\t2.0.0\tno\t2\t' "$packages" || fail "$(cat "$packages")"
 	grep -q $'^@earendil-works/x\t@earendil-works/x\t1.0.0\tworkspace\t' "$packages" || fail "$(cat "$packages")"
@@ -168,23 +168,23 @@ test_scoped_and_nested_packages_have_their_folders_and_components() {
 # Reports of the fixture app before and after `$@` changed it (run in its node_modules) and their diff; prints what
 # the diff printed.
 diff_after() {
-	contents_app "$scratch/Pi.app"
-	report "$scratch/Pi.app" "$scratch/before" >/dev/null 2>&1 || true
-	(cd "$scratch/Pi.app/$modules" && "$@")
-	report "$scratch/Pi.app" "$scratch/after" >/dev/null 2>&1 || true
+	contents_app "$scratch/Pi Roam.app"
+	report "$scratch/Pi Roam.app" "$scratch/before" >/dev/null 2>&1 || true
+	(cd "$scratch/Pi Roam.app/$modules" && "$@")
+	report "$scratch/Pi Roam.app" "$scratch/after" >/dev/null 2>&1 || true
 	expect_success node scripts/contents.ts diff "$scratch/before" "$scratch/after"
 }
 
 # Node signed again in between, as each release signs it: new bytes, the same code and identity, so nothing to look at.
 test_the_diff_of_the_same_app_signed_again_says_nothing() {
-	local said node="$scratch/Pi.app/Contents/Resources/runtime/node/bin/node"
-	contents_app "$scratch/Pi.app"
+	local said node="$scratch/Pi Roam.app/Contents/Resources/runtime/node/bin/node"
+	contents_app "$scratch/Pi Roam.app"
 	codesign --force --sign - --identifier node "$node" 2>/dev/null
-	report "$scratch/Pi.app" "$scratch/before" >/dev/null
+	report "$scratch/Pi Roam.app" "$scratch/before" >/dev/null
 	cp "$node" "$scratch/signed-once"
 	codesign --force --sign - --identifier node -r='designated => identifier "node"' "$node" 2>/dev/null
 	cmp -s "$scratch/signed-once" "$node" && fail "signing again left the same bytes"
-	report "$scratch/Pi.app" "$scratch/after" >/dev/null
+	report "$scratch/Pi Roam.app" "$scratch/after" >/dev/null
 	said="$(expect_success node scripts/contents.ts diff "$scratch/before" "$scratch/after")"
 	grep -q "0 warnings" <<<"$said" || fail "$said"
 	grep -q "Nothing to look at" "$scratch/after/diff.md" || fail "$(cat "$scratch/after/diff.md")"
@@ -194,14 +194,14 @@ test_the_diff_of_the_same_app_signed_again_says_nothing() {
 
 test_the_diff_folds_packages_added_removed_and_at_another_major_version() {
 	local said
-	contents_app "$scratch/Pi.app"
+	contents_app "$scratch/Pi Roam.app"
 	package d 1.0.0
-	report "$scratch/Pi.app" "$scratch/before" >/dev/null 2>&1 || true
-	rm -rf "$scratch/Pi.app/$modules/d"
+	report "$scratch/Pi Roam.app" "$scratch/before" >/dev/null 2>&1 || true
+	rm -rf "$scratch/Pi Roam.app/$modules/d"
 	package a 2.0.0
 	package b 1.0.0
 	package c 1.0.0
-	report "$scratch/Pi.app" "$scratch/after" >/dev/null 2>&1 || true
+	report "$scratch/Pi Roam.app" "$scratch/after" >/dev/null 2>&1 || true
 	said="$(expect_success node scripts/contents.ts diff "$scratch/before" "$scratch/after")"
 	grep -qF "2 packages added: b 1.0.0, c 1.0.0" <<<"$said" || fail "$said"
 	grep -qF "1 packages removed: d 1.0.0" <<<"$said" || fail "$said"
@@ -213,7 +213,7 @@ test_the_diff_warns_on_a_component_past_its_thresholds_only() {
 	# An existing file grows: the fixture's few files would move the file count past its 5 % otherwise.
 	said="$(diff_after bash -c 'head -c 500000 /dev/urandom >a/index.js')"
 	grep -q "0 warnings" <<<"$said" || fail "warned on 0.5 MB: $said"
-	rm -rf "$scratch/Pi.app" "$scratch/before" "$scratch/after"
+	rm -rf "$scratch/Pi Roam.app" "$scratch/before" "$scratch/after"
 	said="$(diff_after bash -c 'head -c 2000000 /dev/urandom >a/index.js')"
 	grep -qF "third-party changed by +2.00 MB and +0 files" <<<"$said" || fail "$said"
 }
@@ -227,13 +227,13 @@ test_the_diff_puts_native_code_first() {
 
 test_the_diff_warns_on_new_native_code_or_wasm_at_the_same_version() {
 	local said
-	contents_app "$scratch/Pi.app"
-	cp /usr/bin/true "$scratch/Pi.app/$modules/a/tool"
-	printf '\0asm\1\0\0\0' >"$scratch/Pi.app/$modules/a/engine.wasm"
-	report "$scratch/Pi.app" "$scratch/before" >/dev/null 2>&1 || true
-	cp /usr/bin/false "$scratch/Pi.app/$modules/a/tool"
-	printf '\0asm\1\0\0\0\0' >"$scratch/Pi.app/$modules/a/engine.wasm"
-	report "$scratch/Pi.app" "$scratch/after" >/dev/null 2>&1 || true
+	contents_app "$scratch/Pi Roam.app"
+	cp /usr/bin/true "$scratch/Pi Roam.app/$modules/a/tool"
+	printf '\0asm\1\0\0\0' >"$scratch/Pi Roam.app/$modules/a/engine.wasm"
+	report "$scratch/Pi Roam.app" "$scratch/before" >/dev/null 2>&1 || true
+	cp /usr/bin/false "$scratch/Pi Roam.app/$modules/a/tool"
+	printf '\0asm\1\0\0\0\0' >"$scratch/Pi Roam.app/$modules/a/engine.wasm"
+	report "$scratch/Pi Roam.app" "$scratch/after" >/dev/null 2>&1 || true
 	said="$(expect_success node scripts/contents.ts diff "$scratch/before" "$scratch/after")"
 	grep -qF "native code changed in a package at the same version: node_modules/a/tool" <<<"$said" || fail "$said"
 	grep -qF "wasm changed in a package at the same version: node_modules/a/engine.wasm" <<<"$said" || fail "$said"
@@ -246,7 +246,7 @@ test_the_diff_warns_on_wasm_added() {
 }
 
 test_the_diff_warns_on_a_signature_of_another_identity_or_entitlement() {
-	local said arch node="$scratch/Pi.app/Contents/Resources/runtime/node/bin/node"
+	local said arch node="$scratch/Pi Roam.app/Contents/Resources/runtime/node/bin/node"
 	arch="$(lipo -archs /usr/bin/true | cut -d' ' -f1)"
 	# Entitlements allowing V8's JIT, or not: the value $1.
 	plist() {
@@ -257,11 +257,11 @@ test_the_diff_warns_on_a_signature_of_another_identity_or_entitlement() {
 	}
 	plist false >"$scratch/off.plist"
 	plist true >"$scratch/on.plist"
-	contents_app "$scratch/Pi.app"
+	contents_app "$scratch/Pi Roam.app"
 	codesign --force --sign - --identifier node --entitlements "$scratch/off.plist" "$node" 2>/dev/null
-	report "$scratch/Pi.app" "$scratch/before" >/dev/null
+	report "$scratch/Pi Roam.app" "$scratch/before" >/dev/null
 	codesign --force --sign - --identifier other --entitlements "$scratch/on.plist" "$node" 2>/dev/null
-	report "$scratch/Pi.app" "$scratch/after" >/dev/null
+	report "$scratch/Pi Roam.app" "$scratch/after" >/dev/null
 	said="$(expect_success node scripts/contents.ts diff "$scratch/before" "$scratch/after")"
 	grep -qF "runtime/node/bin/node ($arch)'s signature changed: identifier node → other;" <<<"$said" || fail "$said"
 	grep -qF "entitlements com.apple.security.cs.allow-jit=false → com.apple.security.cs.allow-jit=true" \
@@ -278,9 +278,9 @@ test_the_diff_warns_on_new_drift_only() {
 
 test_the_diff_refuses_reports_not_of_its_shape() {
 	local row
-	contents_app "$scratch/Pi.app"
-	report "$scratch/Pi.app" "$scratch/before" >/dev/null
-	report "$scratch/Pi.app" "$scratch/after" >/dev/null
+	contents_app "$scratch/Pi Roam.app"
+	report "$scratch/Pi Roam.app" "$scratch/before" >/dev/null
+	report "$scratch/Pi Roam.app" "$scratch/after" >/dev/null
 	cp -R "$scratch/before" "$scratch/good"
 	sed -i '' 's/"format": 2/"format": 1/' "$scratch/before/report.json"
 	expect_failure "report.json is not a report of format 2" \
@@ -330,8 +330,8 @@ stand_in_gh() {
 	echo '{ "artifacts": [ { "name": "Pi-contents", "expired": false },
 		{ "name": "Pi-contents-build", "expired": false } ] }' >"$data/artifacts-5.json"
 	echo '{ "artifacts": [ { "name": "Pi-contents", "expired": true } ] }' >"$data/artifacts-6.json"
-	contents_app "$scratch/Pi.app"
-	report "$scratch/Pi.app" "$data/report-3" >/dev/null
+	contents_app "$scratch/Pi Roam.app"
+	report "$scratch/Pi Roam.app" "$data/report-3" >/dev/null
 	cp -R "$data/report-3" "$data/report-5"
 	cat >"$scratch/bin/gh" <<-GH
 		#!/bin/bash
@@ -391,10 +391,10 @@ test_a_failed_query_for_one_event_fails_the_lookup() {
 test_contents_sh_diffs_and_summarizes_even_when_a_rule_failed() {
 	local said
 	stand_in_gh
-	cp /usr/bin/true "$scratch/Pi.app/$modules/a/tool"
+	cp /usr/bin/true "$scratch/Pi Roam.app/$modules/a/tool"
 	: >"$scratch/summary.md"
 	said="$(PATH="$scratch/bin:$PATH" GITHUB_STEP_SUMMARY="$scratch/summary.md" GITHUB_RUN_ID=9 \
-		scripts/contents.sh "$scratch/Pi.app" "$scratch/out" Pi-contents 2>&1)" && fail "succeeded: $said"
+		scripts/contents.sh "$scratch/Pi Roam.app" "$scratch/out" Pi-contents 2>&1)" && fail "succeeded: $said"
 	grep -qF "that no list pins" "$scratch/summary.md" || fail "the summary lacks the report"
 	grep -qF "Compared with the signed build of run 3." "$scratch/summary.md" || fail "the summary lacks the diff"
 	grep -qF "native code added: node_modules/a/tool" <<<"$said" || fail "$said"
@@ -404,7 +404,7 @@ test_contents_sh_without_a_previous_report_says_so() {
 	stand_in_gh
 	rm "$scratch/gh/runs-"*.json
 	echo '{ "workflow_runs": [] }' | tee "$scratch/gh/runs-schedule.json" >"$scratch/gh/runs-workflow_dispatch.json"
-	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi.app" "$scratch/out" Pi-contents >/dev/null 2>&1 ||
+	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi Roam.app" "$scratch/out" Pi-contents >/dev/null 2>&1 ||
 		fail "a report within the rules failed"
 	grep -qF "no earlier signed build, of any channel, has a contents report" "$scratch/out/diff.md" ||
 		fail "$(cat "$scratch/out/diff.md")"
@@ -414,21 +414,21 @@ test_contents_sh_keeps_the_reports_status_when_the_fetch_fails() {
 	local said
 	stand_in_gh
 	touch "$scratch/gh/down"
-	said="$(PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi.app" "$scratch/out" Pi-contents 2>&1)" ||
+	said="$(PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi Roam.app" "$scratch/out" Pi-contents 2>&1)" ||
 		fail "a failed fetch failed the report: $said"
 	grep -qF "the last signed build's contents report could not be fetched" <<<"$said" || fail "$said"
-	cp /usr/bin/true "$scratch/Pi.app/$modules/a/tool"
-	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi.app" "$scratch/out2" Pi-contents >/dev/null 2>&1 &&
+	cp /usr/bin/true "$scratch/Pi Roam.app/$modules/a/tool"
+	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi Roam.app" "$scratch/out2" Pi-contents >/dev/null 2>&1 &&
 		fail "a failed rule passed when the fetch failed"
 	true
 }
 
 test_contents_sh_refuses_an_output_it_cannot_make() {
-	contents_app "$scratch/Pi.app"
+	contents_app "$scratch/Pi Roam.app"
 	expect_failure "$scratch/missing is not a folder" \
-		scripts/contents.sh "$scratch/Pi.app" "$scratch/missing/out" Pi-contents
+		scripts/contents.sh "$scratch/Pi Roam.app" "$scratch/missing/out" Pi-contents
 	mkdir "$scratch/out"
 	echo kept >"$scratch/out/diff.md"
-	expect_failure "/out exists" scripts/contents.sh "$scratch/Pi.app" "$scratch/out" Pi-contents
+	expect_failure "/out exists" scripts/contents.sh "$scratch/Pi Roam.app" "$scratch/out" Pi-contents
 	[ "$(cat "$scratch/out/diff.md")" = kept ] || fail "an existing output was written to"
 }

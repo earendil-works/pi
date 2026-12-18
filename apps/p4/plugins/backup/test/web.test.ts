@@ -1,7 +1,8 @@
 // The backup plugin's page side (`web.tsx`, `backup-settings.tsx`) in a browser on the real store, on a phone: the
 // owner opens the backup thing's Settings (its Settings part in the generic Settings view, as any app's settings screen
-// embeds it; a fixed thing of Pi, so no Remove or Delete), turns the Pi's backup on, picks a folder of This device in
-// the folder picker (Browse… and a subfolder), the pick saved at once; a folder that does not open (gone between the
+// embeds it; a fixed thing of Pi, so no Remove or Delete), finds its switch read only while off (backups are coming
+// soon), and with the Pi's backup on (as a config file or an earlier version turned it on) picks a folder of This
+// device in the folder picker (Browse… and a subfolder), the pick saved at once; a folder that does not open (gone between the
 // listing and the pick) is refused with why (a notice), nothing chosen; the counts by state show, a state folds open its
 // sessions, each by its name, Back closing them; Clear chooses nowhere. Read only (seen from a place below Pi) is page
 // stand-ins' (`backup-settings.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -45,7 +46,7 @@ async function one(w: PageWorld, kind: KindName): Promise<ThingId> {
 }
 
 describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
-	it("the owner turns backup on and chooses a folder in its Settings (phone)", async () => {
+	it("the owner can't turn backup on yet, and chooses a folder in its Settings while it is on (phone)", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[2]! });
 		const { browser } = w.page;
 		const folder = join(w.page.server.home, "backups");
@@ -57,8 +58,14 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 			// A fixed thing of Pi: no Remove or Delete in its Settings, the things layer's line saying why.
 			await w.shows("[data-things-fixed-line]");
 			assert.equal(await w.gone("[data-things-delete]"), true);
-			await w.page.browser.click("[data-backup-enabled]");
-			await until(store.enabled, (on) => on, within("backup on", context));
+			// Coming soon: the switch read only while off, saying why.
+			await browser.wait(`document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled") === true`);
+			await browser.wait(
+				`document.querySelector("[data-backup-enabled]")?.closest("label")?.textContent?.includes("Coming soon") === true`,
+			);
+			await browser.screenshot(join(SHOTS, "backup-settings-soon-phone-light.png"));
+			await store.setEnabled(true, context);
+			await browser.wait(`document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled") === false`);
 			assert.equal(
 				await browser.evaluate(`document.querySelector(${JSON.stringify(PICKER)}).textContent`),
 				"Choose",

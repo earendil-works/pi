@@ -1,21 +1,28 @@
 // This Pi's remote access through Radius (`remote.ts`) on p4's real server, connected through the real plugin to a fake
 // relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
 // Pi connects as a v6 host with its name, the bridge, its join prefix and `replace=1`, and the Radius thing shows it
-// online with the Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across
+// online with the Pi's page in the shell; turned off or signed out, the link closes, and while a lock on the account is
+// held closed, until it is in force; a lock from pi.json survives a reload of the plugin while the owner holds the
+// account (in force again for the new registration, the owner's turn refused). One server id is kept across
 // reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
 // the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
 // are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
 // the link is up; turned off, they are the Pi's own again. Who may reach the Pi is reported at every connect and
 // change (the roster identities with a role, the owner's left out), no one once turned off (last, after a report under
 // way); a failed report is logged and repaired by the next change. Nothing of the report is followed while remote
-// access is off.
+// access is off. The Pi's name at Radius is the device's until an owner names it (one line, within Radius's bound):
+// a connect carries it, a rename while online is sent at once without a reconnect, one Radius refused is logged and
+// goes with the next connect; `radius-status` names the one an owner gave, none while the device's stands.
 
 import assert from "node:assert/strict";
-import { hostname } from "node:os";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { hostname, tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	INVITE_PATH,
+	isChordError,
 	type PersonId,
 	until,
 	Workspace,
@@ -27,7 +34,9 @@ import { ids, owner, person, thingsStore, within } from "@earendil-works/p4/v1/t
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
+import { heldClosedOn, lockedAnewOn, lockedOn, lockRegistration } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
+import { RadiusAccount } from "../contract.ts";
 import { rosterProvider } from "../remote-identities.ts";
 import { type FakeRelay, JOIN_URL, OWNER, SHELL, startRelay } from "./fake-relay.ts";
 import { RADIUS_BUILT_INS } from "./radius-world.ts";
@@ -87,6 +96,35 @@ describe("the registration's switch", () => {
 		await (await w.t.host.registry(ServerCommands, context)).value.get("radius-logout")?.run(context);
 		await again;
 		await w.statusUntil((now) => now.status === "off", "off once signed out");
+	});
+});
+
+describe("the registration's switch under device policy", () => {
+	let admin: string;
+	beforeEach(async () => {
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		w = await remoteWorld({ leaveOut, admin: { folder: admin } });
+	});
+	afterEach(async () => {
+		await w?.close();
+		await rm(admin, { recursive: true, force: true });
+	});
+
+	it("closes the link while a lock on the account is held closed, and connects again once it is in force", async () => {
+		await w.online();
+		const lock = (value: object) =>
+			writeFile(join(admin, "pi.json"), JSON.stringify({ kinds: { [RadiusAccount.name]: { value, lock: true } } }), {
+				mode: 0o600,
+			});
+		const closed = w.relay.hostClosed();
+		await lock({ remote: "yes" });
+		await heldClosedOn(w.t.host, RadiusAccount.name, "held closed");
+		// The account itself is closed to its owner meanwhile (held closed): the relay sees the link go.
+		await closed;
+		await lock({ remote: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "in force");
+		await w.relay.connected();
+		await w.statusUntil((now) => now.status === "online", "online once in force");
 	});
 });
 
@@ -317,19 +355,115 @@ describe("the access report", () => {
 	});
 });
 
+describe("the Pi's name at Radius", () => {
+	eachCase();
+
+	/** The Pi's name at Radius as the Radius thing shows it. */
+	const shown = () => w.managing(async (account) => account.remoteName.value);
+	/** Names the Pi `name` at Radius as the owner. */
+	const rename = (name: string | null) => w.managing((account, ctx) => account.setRemoteName({ name }, ctx));
+
+	it("is the device's until an owner names it, one line within Radius's bound, carried by the next connect", async () => {
+		assert.deepEqual(await shown(), { chosen: null, device: hostname() });
+		await rename("  Studio\n\tMac  ");
+		assert.deepEqual(await shown(), { chosen: "Studio Mac", device: hostname() }, "one line, trimmed");
+		await rename("x".repeat(70));
+		assert.equal((await shown()).chosen, "x".repeat(63), "clipped to Radius's bound");
+		await rename("Studio");
+		await w.online();
+		assert.equal((await w.relay.attempt(0)).url.searchParams.get("name"), "Studio", "the connect names the Pi");
+		await w.relay.ping();
+		assert.deepEqual(w.relay.renames, [], "the connect carried it");
+	});
+
+	it("is named by radius-status when an owner gave it, none while the device's stands", async () => {
+		const status = async () =>
+			(await (await w.t.host.registry(ServerCommands, context)).value.get("radius-status")!.run(context)) as {
+				name: string | null;
+			};
+		assert.equal((await status()).name, null, "the device's name is not named");
+		await rename("Studio");
+		assert.equal((await status()).name, "Studio");
+		await rename("   ");
+		assert.equal((await status()).name, null, "emptied: the device's again");
+	});
+
+	it("is sent at once when renamed while online, without a reconnect; emptied, the device's is", async () => {
+		await w.online();
+		const first = await w.relay.attempt(0);
+		await rename("Desk");
+		const sent = await w.relay.rename(0);
+		assert.deepEqual({ server: sent.server, name: sent.name }, { server: serverOf(first.url), name: "Desk" });
+		assert.ok(w.relay.oauth.valid.has(sent.bearer), "the sign-in's bearer");
+		await rename("   ");
+		assert.deepEqual(await shown(), { chosen: null, device: hostname() });
+		assert.equal((await w.relay.rename(1)).name, hostname());
+		assert.equal(w.relay.attempts.length, 1, "no reconnect");
+	});
+
+	it("goes with the next connect when Radius refused the rename, which is logged", async (t) => {
+		const logged = t.mock.method(console, "error", () => {});
+		await w.online();
+		w.relay.renameStatus = 500;
+		await rename("Desk");
+		await w.relay.rename(0);
+		const failed = () =>
+			logged.mock.calls.filter(({ arguments: [line] }) => String(line).includes("sending the Pi's name"));
+		await eventually(failed, (calls) => calls.length > 0);
+		w.relay.drop();
+		assert.equal((await w.relay.attempt(1)).url.searchParams.get("name"), "Desk");
+	});
+
+	it("is an owner's to change", async () => {
+		const pi = await w.t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+		const admin = await person(w.t, { name: "Ada", in: [pi], role: "admin" }, context);
+		await assert.rejects(
+			w.managing((account, ctx) => account.setRemoteName({ name: "Desk" }, ctx), admin),
+			(error: { code?: string; details?: { message?: { key?: string } } }) =>
+				error.code === "forbidden" && error.details?.message?.key === "ownerOnlyName",
+			"only an owner renames the Pi",
+		);
+		assert.equal((await shown()).chosen, null);
+	});
+});
+
 describe("a reload of the Radius plugin", () => {
 	let relay: FakeRelay;
 
 	beforeEach(async () => {
 		relay = await startRelay();
-		process.env.P4_RADIUS_GATEWAY = relay.gateway;
-		process.env.P4_RADIUS_SHELL = SHELL;
+		process.env.PI_ROAM_RADIUS_GATEWAY = relay.gateway;
+		process.env.PI_ROAM_RADIUS_SHELL = SHELL;
 	});
 
 	afterEach(async () => {
 		await relay?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
-		delete process.env.P4_RADIUS_SHELL;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_SHELL;
+	});
+
+	it("keeps a lock from pi.json while the owner holds the account: in force again, remote access still refused", async () => {
+		const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
+		try {
+			const kinds = { [RadiusAccount.name]: { value: { remote: false }, lock: true } };
+			await writeFile(join(e.t.dataDir, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+			await lockedOn(e.t.host, RadiusAccount.name, "in force");
+			const before = await lockRegistration(e.t.host, RadiusAccount.name);
+			const turned = await managing(e.t, async (account, ctx) => {
+				const reloaded = await e.reload("radius");
+				assert.equal(reloaded.stopped, undefined, "the reload applied");
+				await lockedAnewOn(e.t.host, RadiusAccount.name, before, "in force again for the new registration");
+				await until(account.state, (state) => state.kind === "live", within("the account live again", ctx));
+				return account.setRemote({ on: true }, ctx).then(
+					() => "turned on",
+					(error: unknown) => (isChordError(error) ? error.code : String(error)),
+				);
+			});
+			assert.equal(turned, "forbidden", "the owner's turn refused by the lock");
+			assert.deepEqual(e.t.errors, []);
+		} finally {
+			await e.close();
+		}
 	});
 
 	it("connects again as the same server, the old link closed", async () => {

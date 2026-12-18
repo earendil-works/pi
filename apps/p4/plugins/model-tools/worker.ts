@@ -1,6 +1,7 @@
 // The model tools plugin on a session's worker: the model tools' harness part (target §6) and their agent tools.
 // A switch is followed, not only the grant: the part is given again when the switched-off set changes (`againWhen` over
-// `disabled`), so the next request lacks a tool switched off. A call is checked again (its thing still the nearest
+// `disabled`), so the next request lacks a tool switched off, and the kind's own tools while `manage` is off
+// (`managedPart`). A call is checked again (its thing still the nearest
 // given, its reference live with Use, its switch on now), so a call the model emitted before the harness dropped a tool
 // is refused; a call already running finishes. No model tools thing held (Pi ships none): no tools.
 //
@@ -15,11 +16,12 @@ import {
 	type CodeModeTool,
 	type HarnessTool,
 	type HeldThing,
+	managedPart,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { TypedModels } from "@earendil-works/p4/v1/worker/providers";
 import { agentTools } from "./agent-tools.ts";
-import { MODEL_TOOLS, type ModelTool, type ModelToolsId, ModelToolsKind } from "./contract.ts";
+import { MODEL_SWITCHES, MODEL_TOOLS, type ModelTool, type ModelToolsId, ModelToolsKind } from "./contract.ts";
 import { modelCalls } from "./model-calls.ts";
 import { modelToolsPlugin } from "./plugin.ts";
 
@@ -57,9 +59,10 @@ export default defineFacet((host, self) => {
 			const on = (by: readonly ModelTool[]) => by.some((name) => !disabled.includes(name));
 			return {
 				tools: switched.filter(({ by }) => on(by)).map(({ tool, by }) => guarded(tool, by, nearest, inEffect)),
-				// The switches off as one string in the kind's order, compared with `===`: an exception to the repo's
-				// no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.
-				again: againWhen([use.disabled], (off) => MODEL_TOOLS.filter((tool) => off.includes(tool)).join(",")),
+				...managedPart(disabled),
+				// The switches off (`manage` last) as one string in the kind's order, compared with `===`: an exception to
+				// the repo's no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.
+				again: againWhen([use.disabled], (off) => MODEL_SWITCHES.filter((name) => off.includes(name)).join(",")),
 			};
 		});
 	});

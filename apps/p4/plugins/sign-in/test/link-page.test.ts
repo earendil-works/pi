@@ -76,7 +76,7 @@ async function signInWith(link: string): Promise<string> {
 
 /** Opens `link` again in a new document (the same path and fragment would not load the page again). */
 async function reopen(link: string): Promise<void> {
-	await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+	await browser.open(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`);
 	await browser.open(link);
 }
 
@@ -137,7 +137,7 @@ describe("a refused owner link's page", { skip: BROWSER_SKIP }, () => {
 				const store = await thingsStore(server.host, ctx);
 				await store.renamePerson({ person: (await machineOwner(server, ctx)).person, name: markup }, ctx);
 			}, context);
-			await reopen(`http://127.0.0.1:${server.port}/_p4/sign-in/owner/#wrong`);
+			await reopen(`http://127.0.0.1:${server.port}/_pi-roam/sign-in/owner/#wrong`);
 			await browser.wait(stillSignedIn(USED_UP, markup));
 			assert.equal(
 				await browser.evaluate(`document.querySelector("#who img") === null`),
@@ -156,7 +156,7 @@ describe("a refused owner link's page", { skip: BROWSER_SKIP }, () => {
 				await (await ctx.get(SignIns, {})).revoke({ person: owner, signIn: signInOf(signedIn)! }, ctx);
 			}, context);
 			// Kept again: the page at `/` forgets a sign-in the server refuses.
-			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+			await browser.open(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`);
 			await browser.evaluate(
 				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(signedIn)})`,
 			);
@@ -242,7 +242,7 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 				await store.setArchived({ parent: pi, workspace: club, archived: true }, ctx);
 				return link;
 			}, context);
-			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+			await browser.open(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`);
 			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#${gone}`);
 			await browser.wait(
 				`document.getElementById("status")?.textContent === "The place this link leads to is gone."`,

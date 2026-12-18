@@ -149,7 +149,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "each callback is called on its own, a throw reported",
 		file: "src/api/v1/web/page-history.ts",
-		find: 'reportError("p4 web: a history callback failed", error, BACKGROUND_CONTEXT);',
+		find: 'reportError("pi-roam web: a history callback failed", error, BACKGROUND_CONTEXT);',
 		replace: "throw error;",
 		tests: ["test/sheet.test.ts", "test/page-history.test.ts"],
 	},

@@ -49,7 +49,13 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			// replace in place that can land before the bridge's first report).
 			const first = told[0];
 			assert.ok(first?.kind === "route" && ["/", "/?app=pi.home.app"].includes(first.key), JSON.stringify(first));
-			assert.deepEqual(first, { kind: "route", version: VERSION, key: first.key, title: "Pi", entry: "replace" });
+			assert.deepEqual(first, {
+				kind: "route",
+				version: VERSION,
+				key: first.key,
+				title: "Pi Roam",
+				entry: "replace",
+			});
 		});
 	});
 

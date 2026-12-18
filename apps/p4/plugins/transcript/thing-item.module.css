@@ -1,0 +1,7 @@
+/* A thing's item card (`thing-item.tsx`): Elanor's `FileCard`, as wide as the transcript's column. */
+
+.card {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	max-inline-size: none;
+}

@@ -3,7 +3,7 @@
 // edit and bash directly, writes a file, edits it, reads it and runs a command on it, and the files change on disk; a
 // script calls `tools.read` and gets its value; `read` of a 3000x2000 PNG answers it fitted (the worker's image
 // processor); Bash switched off (the thing's `disabled`), the next request offers no `bash` and the others stay, and on
-// again it comes back; no coding tools held, none is offered; a nearer coding tools thing (a session's own, only Read
+// again it comes back; no coding tools held, none is offered (code mode stays: Pi's code mode thing is held throughout); a nearer coding tools thing (a session's own, only Read
 // on) replaces Pi's whole, and Pi's come back without it. The held things are the fixture's, as the sessions
 // plugin's holding publishes them, their references stand-ins with a live state, Use granted and a `disabled` the test
 // sets.
@@ -22,6 +22,7 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { CodemodeKind, DEFAULT_MAX_OUTPUT_TOKENS } from "@earendil-works/p4/v1/harness";
 import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
@@ -37,7 +38,13 @@ import {
 	SETTINGS,
 } from "../../../test/harness-world.ts";
 import { eventually } from "../../../test/until.ts";
-import { type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
+import {
+	type CodingTool,
+	type CodingToolsId,
+	CodingToolsKind,
+	DEFAULT_MAX_BYTES,
+	DEFAULT_MAX_LINES,
+} from "../contract.ts";
 import toolsWorker from "../worker.ts";
 
 /** This device's thing in the fixture. */
@@ -58,7 +65,7 @@ const DEVICE_HELD = {
 const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
 
 /** What the agents' Use grants on a coding tools thing: Use, the Read it gives, and the switches. */
-const USE = new Set(["use", "read", "disabled"]);
+const USE = new Set(["use", "read", "disabled", "maxLines", "maxBytes"]);
 
 /**
  * Coding tools thing `thing` as the holding gives it, Use granted, its switches `disabled`: its stand-in reference is
@@ -71,9 +78,34 @@ const toolsHeld = (thing: CodingToolsId, disabled: Writable<readonly CodingTool[
 		depth: 1,
 		kind: CodingToolsKind.name,
 		implements: "",
-		ref: { name: { value: thing }, state: { value: { kind: "live" } }, granted: USE, disabled },
+		ref: {
+			name: { value: thing },
+			state: { value: { kind: "live" } },
+			granted: USE,
+			disabled,
+			maxLines: { value: DEFAULT_MAX_LINES },
+			maxBytes: { value: DEFAULT_MAX_BYTES },
+		},
 		granted: USE,
 	}) as unknown as HeldThing;
+
+/** Pi's code mode as the holding gives it, on with Durable's budget, Use granted: scripts can call the tools. */
+const CODEMODE_HELD = {
+	thing: ids.thing("codemode-pi", CodemodeKind),
+	workspace: ids.workspace("w1"),
+	depth: 1,
+	kind: CodemodeKind.name,
+	implements: "",
+	ref: {
+		name: { value: "Code mode" },
+		state: { value: { kind: "live" } },
+		granted: new Set(["use", "read", "enabled", "maxOutputTokens"]),
+		enabled: { value: true },
+		maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS },
+		disabled: { value: [], watch: async () => ({ value: [], start: () => {}, stop: async () => ({}) }) },
+	},
+	granted: new Set(["use", "read", "enabled", "maxOutputTokens"]),
+} as unknown as HeldThing;
 
 /** Switches the test sets: writables of a host-lifetime object of the world's worker, made at its load. */
 const switches: Writable<readonly CodingTool[]>[] = [];
@@ -94,6 +126,7 @@ function holdTools(world: HarnessWorld, tools: readonly HeldThing[]): void {
 			[ThisDevice.name]: [DEVICE_HELD],
 			[MACHINES_SLOT]: [DEVICE_HELD],
 			[CodingToolsKind.name]: tools,
+			[CodemodeKind.name]: [CODEMODE_HELD],
 		}),
 	);
 }
@@ -170,7 +203,7 @@ describe("the coding tools in the harness", () => {
 		assert.equal(await readFile(join(folder, "notes.txt"), "utf8"), "hello world\n");
 		assert.ok(results[2]!.text.includes("hello world"), results[2]!.text);
 		assert.ok(results[3]!.text.includes("12"), results[3]!.text);
-		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "history_handoff", "read", "write"]);
+		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "read", "write"]);
 		assert.deepEqual(world.errors, []);
 	});
 
@@ -197,7 +230,7 @@ describe("the coding tools in the harness", () => {
 			(names) => !names.includes("bash"),
 		);
 		await turn(harness, [["read", { path: "x" }]], "r-off");
-		assert.deepEqual(await offered(harness), ["codemode", "edit", "history_handoff", "read", "write"]);
+		assert.deepEqual(await offered(harness), ["codemode", "edit", "read", "write"]);
 		switches[0]!.set([]);
 		await eventually(
 			() => offered(harness),
@@ -206,7 +239,7 @@ describe("the coding tools in the harness", () => {
 		await turn(harness, [["bash", { command: "true" }]], "r-on");
 		holdTools(world, []);
 		await turn(harness, [["read", { path: "x" }]], "r-none");
-		assert.deepEqual(await offered(harness), ["codemode", "history_handoff"]);
+		assert.deepEqual(await offered(harness), ["codemode"]);
 		assert.deepEqual(world.errors, []);
 	});
 
@@ -218,15 +251,11 @@ describe("the coding tools in the harness", () => {
 			toolsHeld(ids.thing("coding-tools-session", CodingToolsKind), switches[1]!),
 		]);
 		await turn(harness, [["write", { path: "a.txt", content: "x" }]], "r-own");
-		assert.deepEqual(
-			await offered(harness),
-			["codemode", "history_handoff", "read"],
-			"the nearest thing's tools alone",
-		);
+		assert.deepEqual(await offered(harness), ["codemode", "read"], "the nearest thing's tools alone");
 		await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });
 		holdTools(world, [toolsHeld(PI_TOOLS, switches[0]!)]);
 		await turn(harness, [["write", { path: "a.txt", content: "x" }]], "r-coding");
-		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "history_handoff", "read", "write"]);
+		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "read", "write"]);
 		assert.equal(await readFile(join(folder, "a.txt"), "utf8"), "x");
 		assert.deepEqual(world.errors, []);
 	});

@@ -1,7 +1,7 @@
-// Why a server's start failed (target §28, "The start result"): what `p4 start`, `p4 status` and the Mac app show. A
-// supervised server sends its failure to its supervisor over IPC before it exits; the supervisor keeps it in the Pi's
-// state folder (`start.json`, version 1) before it releases its socket, and removes it once a start listens, so the
-// command reads it after the supervisor gave up. Value-free: a problem names a file, a place in it and a reason.
+// Why a server's start failed (target §28, "The start result"): what `pi-roam start`, `pi-roam status` and the Mac app
+// show. A supervised server sends its failure to its supervisor over IPC before it exits; the supervisor keeps it in
+// the Pi's state folder (`start.json`, version 1) before it releases its socket, and removes it once a start listens,
+// so the command reads it after the supervisor gave up. Value-free: a problem names a file, a place in it and a reason.
 
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";

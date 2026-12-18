@@ -68,7 +68,8 @@ struct WindowMachine: Equatable {
 	private(set) var state = WindowState.connecting
 	/// An automatic recovery since the last page shown: a failure that finds it set goes to the fallback.
 	private(set) var recovered = false
-	/// The last known route: path, query and fragment of the Pi's page, never one under `/_p4/`.
+	/// The last known route: path, query and fragment of the Pi's page, never one under p4's own prefixes (`/_p4/`,
+	/// `/_pi-roam/`).
 	private(set) var route: String?
 
 	/// A window just opened (`connecting`, its `ask` under way), its route a restored window's or none.
@@ -488,8 +489,8 @@ struct WindowMachine: Equatable {
 		return [asking ? .hello : .giveAgain]
 	}
 
-	/// Keeps `route` as the last known one if the window may load it after a sign-in: not under `/_p4/`, which only the
-	/// app's own steps use.
+	/// Keeps `route` as the last known one if the window may load it after a sign-in: not under p4's own prefixes
+	/// (`PageRoute.ownPrefixes`), which only the app's own steps use.
 	private mutating func learn(_ route: String?) {
 		guard let route, PageRoute.isRoute(route) else { return }
 		self.route = route

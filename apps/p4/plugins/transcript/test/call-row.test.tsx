@@ -82,7 +82,7 @@ describe("a settled call", () => {
 					{CALLS.map((call) => (
 						<CallRow key={call.toolCall} call={call} />
 					))}
-					<ResultsRow results={RESULTS} inline={false} />
+					<ResultsRow results={RESULTS} />
 					<Busy />
 				</TranscriptContext>,
 			);
@@ -123,7 +123,7 @@ describe("a settled call", () => {
 					{CALLS.map((call) => (
 						<CallRow key={call.toolCall} call={call} />
 					))}
-					<ResultsRow results={RESULTS} inline={false} />
+					<ResultsRow results={RESULTS} />
 				</TranscriptContext>,
 			);
 			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-call]").length, 20));

@@ -9,16 +9,10 @@
 import assert from "node:assert/strict";
 import { type Context, constant, ordered } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
-import {
-	AgentKind,
-	ConversationInfo,
-	ConversationSetting,
-	type SendPart,
-	type WhenBusy,
-} from "@earendil-works/p4/v1/sessions";
+import { AgentKind, ConversationInfo, ConversationSetting, type SendPart } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
-import { Composer, type FilesAtSend } from "@earendil-works/p4/v1/web/transcript";
+import { Composer, type FilesAtSend, type SendHow } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { mentionsStandIns, SESSION, SESSION_PLACE, TEAM } from "../../../test/mentions-stand-ins.ts";
 import type { FakeFiles } from "./files-stand-in.ts";
@@ -123,7 +117,7 @@ export async function filesComposer(
 	);
 	opened(page);
 	const sent: Sent[] = [];
-	const send = (parts: readonly SendPart[], _whenBusy: WhenBusy, _context: Context, files?: FilesAtSend) =>
+	const send = (parts: readonly SendPart[], _how: SendHow, _context: Context, files?: FilesAtSend) =>
 		new Promise<null>((resolve, reject) =>
 			sent.push({ parts, files, answer: (refused) => (refused ? reject(new Error("refused")) : resolve(null)) }),
 		);

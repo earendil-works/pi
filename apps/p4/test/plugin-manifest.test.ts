@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { MANIFEST_BOUNDS, type PluginName, plugin } from "@earendil-works/p4/v1";
+import * as web from "@earendil-works/p4/v1/web";
 import { pluginNameProblem } from "../src/api/v1/shared/plugin.ts";
 import { PLUGIN_ICONS, pluginTsName, quoted, readManifest, reservedName } from "../src/plugin-manifest.ts";
 
@@ -51,23 +52,25 @@ describe("readManifest", () => {
 		});
 	});
 
-	it("reads every field and keeps `$schema` without a warning", () => {
-		const read = readManifest(
-			manifest({
-				$schema: "https://pi.dev/schemas/p4-plugin.schema.json",
-				icon: "how_to_vote",
-				requires: ["pi.markdown-documents", "acme.tools"],
-				default: "off",
-			}),
-			"installed",
-			P4,
-		);
-		assert.equal(read.kind, "read");
-		if (read.kind !== "read") return;
-		assert.equal(read.manifest.icon, "how_to_vote");
-		assert.deepEqual(read.manifest.requires, ["pi.markdown-documents", "acme.tools"]);
-		assert.equal(read.manifest.default, "off");
-		assert.deepEqual(read.warnings, []);
+	it("reads every field and keeps `$schema` without a warning, also its name from before the rename", () => {
+		for (const schema of ["pi-roam-plugin.schema.json", "p4-plugin.schema.json"]) {
+			const read = readManifest(
+				manifest({
+					$schema: `https://pi.dev/schemas/${schema}`,
+					icon: "how_to_vote",
+					requires: ["pi.markdown-documents", "acme.tools"],
+					default: "off",
+				}),
+				"installed",
+				P4,
+			);
+			assert.equal(read.kind, "read", schema);
+			if (read.kind !== "read") return;
+			assert.equal(read.manifest.icon, "how_to_vote");
+			assert.deepEqual(read.manifest.requires, ["pi.markdown-documents", "acme.tools"]);
+			assert.equal(read.manifest.default, "off");
+			assert.deepEqual(read.warnings, [], schema);
+		}
 	});
 
 	it("refuses text that is no JSON object, and a name missing or no plugin name, saying none", () => {
@@ -91,7 +94,7 @@ describe("readManifest", () => {
 
 	it("refuses each field that is missing, of the wrong type or empty, naming it", () => {
 		const cases: [Record<string, unknown>, string][] = [
-			[{ version: undefined }, "version: missing (every plugin outside Pi's own has one)"],
+			[{ version: undefined }, "version: missing (every plugin outside Pi Roam's own has one)"],
 			[{ version: 1 }, "version: not a string"],
 			[{ title: undefined }, "title: missing"],
 			[{ title: " " }, "title: empty"],
@@ -153,11 +156,11 @@ describe("readManifest", () => {
 		const written = readManifest(JSON.stringify({ ...JSON.parse(shipped), version: "1.0.0" }), "earendil", P4);
 		assert.equal(written.kind === "read" && written.manifest.version, P4);
 		assert.deepEqual(written.kind === "read" && written.warnings, [
-			"version: a shipped plugin's version is p4's; leave it out",
+			"version: a shipped plugin's version is Pi Roam's; leave it out",
 		]);
 		assert.equal(
 			refusal(shipped, "yours").error,
-			"plugin.json: version: missing (every plugin outside Pi's own has one)",
+			"plugin.json: version: missing (every plugin outside Pi Roam's own has one)",
 		);
 		assert.equal(
 			refusal(shipped, "yours").name,
@@ -172,7 +175,7 @@ describe("readManifest", () => {
 		if (read.kind !== "read") return;
 		assert.equal(read.manifest.icon, null);
 		assert.deepEqual(read.warnings, [
-			'icon: "rocket_launch" is no icon of p4\'s set; the default icon shows',
+			'icon: "rocket_launch" is no icon of Pi Roam\'s set; the default icon shows',
 			'unknown field "homepage"',
 		]);
 		const schema = readManifest(manifest({ $schema: 3 }), "yours", P4);
@@ -188,28 +191,27 @@ describe("quoted", () => {
 		const icon = `${"a".repeat(64)}b`;
 		const read = readManifest(manifest({ icon }), "yours", P4);
 		assert.deepEqual(read.kind === "read" && read.warnings, [
-			`icon: "${icon}" is no icon of p4's set; the default icon shows`,
+			`icon: "${icon}" is no icon of Pi Roam's set; the default icon shows`,
 		]);
 	});
 });
 
 describe("the icon set", () => {
 	it("holds exactly the icons /v1/web exports, by Material name", () => {
-		const web = readFileSync(join(import.meta.dirname, "../src/api/v1/web.ts"), "utf8");
-		const block = web.slice(web.indexOf("export {", web.indexOf("// The icons p4 offers")));
-		const exported = block.slice(0, block.indexOf("}")).match(/\w+Icon\b/g) ?? [];
+		const exported = Object.keys(web).filter((name) => name.endsWith("Icon") && !name.startsWith("use"));
 		const names = exported.map((icon) =>
 			icon
 				.slice(0, -"Icon".length)
 				.replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+				.replace(/([a-z])(\d+)$/, "$1_$2")
 				.toLowerCase(),
 		);
-		assert.ok(names.length > 50, "the export block was found");
+		assert.ok(names.length > 50, "/v1/web exports the icon components");
 		assert.deepEqual(
 			[...PLUGIN_ICONS].sort(),
 			names.sort(),
 			"When /v1/web icons change, update PLUGIN_ICONS in src/plugin-manifest.ts and ICONS in " +
-				"src/things/shown-plugins.ts, then run npm run generate:schemas in apps/p4 for schemas/p4-plugin.schema.json",
+				"src/things/shown-plugins.ts, then run npm run generate:schemas in apps/p4 for schemas/pi-roam-plugin.schema.json",
 		);
 	});
 });

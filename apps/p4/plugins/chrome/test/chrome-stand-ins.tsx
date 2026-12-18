@@ -114,6 +114,8 @@ export async function chromeStandIns(
 		readonly facets?: readonly PluginFacet<P4Principal>[];
 		/** The commands plugin loaded too (the Pi's keys served): the command menu, for a case running commands from it. */
 		readonly commands?: true;
+		/** Why the case crashes a view on purpose (`pageStandIns`' `expectErrors`). */
+		readonly expectErrors?: string;
 	},
 	context: Context,
 ): Promise<PageStandIns> {
@@ -132,6 +134,7 @@ export async function chromeStandIns(
 			facets,
 			address: options.address,
 			...(options.viewport === undefined ? {} : { viewport: options.viewport }),
+			...(options.expectErrors === undefined ? {} : { expectErrors: options.expectErrors }),
 		},
 		context,
 	);

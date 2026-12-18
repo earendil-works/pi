@@ -6,7 +6,8 @@
 // server starts at a location and answers a call, in the location's folder or its `cwd`, with the file's variables and
 // the machine's inherited one; readiness waits for a server slow to start at most a second, its tools coming once it
 // lists them; an edit of its entry restarts it (one program alive after), an edit of another entry leaves it running;
-// the file removed, or its entry disabled, stops it; the project's file runs only with its switch on (shown as there
+// the watcher keeps working without keeping its environment; the file removed, or its entry disabled, stops the server;
+// the project's file runs only with its switch on (shown as there
 // but unread while it is off), and can turn a machine's server off; the location left stops its servers, a location
 // again starts them anew, never twice at once; a program that ends is started again after a pause, its failure shown
 // meanwhile; a program that fails at its start shows its error output, a call to it refused with that output, and is
@@ -19,7 +20,10 @@
 // kept for its key; none starts before the Settings servers' keys are known, and a key given twice counts once. A read
 // made stale while it ran (its switch turned off) is dropped, never reused. A switch turned off (or the hold lost)
 // withdraws a place's servers at once, before any await: none listed, a call refused, also one waiting out a connect
-// or a tool's call waiting for its first listing; an attempt still finding its environment starts no program.
+// or a tool's call waiting for its first listing; an attempt still finding its environment starts no program, nor does
+// a place that read under switches that went off while it found its environment. A lock on Pi's MCP files gating
+// it while a read is under way (the worker's hold lost): the held read, released, starts nothing; in force with the
+// machine file off, only the project's servers run.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -40,7 +44,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type ThisDevicePrograms, thisDevicePrograms } from "../../../test/this-device.ts";
-import { eventually } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import type { FileServerRun } from "../file-server.ts";
 import { type AuthSink, FileServers, fileKey, type PlaceState } from "../file-servers.ts";
 import { fileTools } from "../file-tools.ts";
@@ -447,6 +451,53 @@ describe("a switch turned off", () => {
 		assert.deepEqual(files.runsAt(work), []);
 		assert.deepEqual(await started(), [], "no program started");
 	});
+
+	it("starts nothing a place read under switches that went off while it found its environment", async () => {
+		await projectFile(work, { local: fake() });
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: true }, signIns: {} });
+		const gate = Promise.withResolvers<void>();
+		holdEnvs = { after: 0, gate: gate.promise };
+		files.sync(locations);
+		await eventually(
+			async () => envs,
+			(asked) => asked >= 1,
+		);
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: false }, signIns: {} });
+		gate.resolve();
+		holdEnvs = undefined;
+		await placeState(work, (state) => state.kind === "read" && state.files.every((read) => read.off));
+		assert.deepEqual(files.runsAt(work), []);
+		assert.deepEqual(await started(), [], "no program started");
+	});
+});
+
+describe("a lock on Pi's MCP files", () => {
+	it("drops a read held across its gate: released, it starts nothing; in force with the machine file off, only the project's run", async () => {
+		await machineFile({ fake: fake() });
+		await projectFile(work, { local: fake() });
+		const gate = Promise.withResolvers<void>();
+		holdReads = gate.promise;
+		files.sync(locations);
+		await eventually(
+			async () => readsHeld,
+			(held) => held > 0,
+		);
+		holdReads = undefined;
+		// The lock requested: Pi's MCP files gated, the worker's hold on them lost while the read waits.
+		files.want(undefined);
+		gate.resolve();
+		await placeState(work, (state) => state.kind === "off");
+		// In force: the machine's file locked off, the project's on.
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: true }, signIns: {} });
+		await connected("local");
+		assert.deepEqual(
+			files.runsAt(work).map((run) => run.server.name),
+			["local"],
+			"the machine's server never started",
+		);
+		await running(1);
+		assert.equal((await started()).length, 1, "one program started in all");
+	});
 });
 
 describe("a server by URL", () => {
@@ -646,6 +697,23 @@ function retry(test: TestContext): void {
 }
 
 describe("a place's servers", () => {
+	it("keep watching without keeping the environment that started the watch", async () => {
+		const refs: WeakRef<ExecutionEnv>[] = [];
+		files.attach({
+			env: async () => {
+				const env = new NodeExecutionEnv({ cwd: work.folder });
+				refs.push(new WeakRef(env));
+				return env;
+			},
+		} as unknown as OpenHarness);
+		files.sync(locations);
+		await files.ready(context);
+		assert.ok(refs.length > 0);
+		assert.ok(await collected(refs), "the MCP files watcher lets go of its environment");
+		await machineFile({ fake: fake() });
+		await connected("fake");
+	});
+
 	it("stop when the location is left, and start anew when it is back, never twice at once", async () => {
 		await machineFile({ fake: fake() });
 		files.sync(locations);

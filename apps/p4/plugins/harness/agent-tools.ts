@@ -1,5 +1,7 @@
-// The things plugin's extension on a session's worker (target §6): installed in every conversation, its namespace
-// `pi__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
+// The things plugin's tools on a session's worker (target §6): their namespace `pi__things__workspace` (the `Workspace`
+// contract's agent form), what lets the agents look around before they act, given through the places and things tools
+// thing in effect, each while its switch is on (`worker.ts`, `switchedTools`); the `where` section, installed in every
+// conversation, stays whatever the switches.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
 // override marks and, per row, the code-mode namespace of the tools the calling conversation's scripts can call for
 // it: the thing's own (an MCP server's, its tools naming it), else its kind's or its interface's (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
@@ -8,6 +10,9 @@
 // where they have none, inert (named, nothing else); `open` shows a thing to the people viewing the session
 // (`open-tool.ts`); `rename` renames the session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing
 // or a workspace (`remove-tool.ts`); `archive` and `restore` archive a workspace and bring it back (`archive-tool.ts`);
+// `move` moves a workspace or a thing to another place, `preview-move` reads what a workspace's move would take
+// (`move-tool.ts`);
+// `ask`, `requests` and `withdraw` handle this session's questions for people (`request-tools.ts`);
 // the section `where` says where the session is and what the agents may make there
 // with a make tool the model can use. Every field of an answer is described in its schema
 // (`described`): code mode shows the descriptions beside the fields' types. Each tool reads its lists once, as the
@@ -15,7 +20,7 @@
 // row's home from the path `Locate` reads after the list: a move between the two reads (a home no longer on the path)
 // fails the call with "try again", never an answer pairing old rows with a new path. The `where` section reads a
 // `Locate` of the session the extension's object holds for the worker's life, and the session's `Workspace` from the
-// open harness's objects (`SessionHarness`): a rename or a move of the session or its parent, or a change of what the
+// open harness's objects (`SessionHarness`): a move of the session or its parent, or a change of what the
 // agents may make there (`makes`: a role, a plugin installed or removed, an `override` thing made) changes it, and so
 // does a make tool offered or withdrawn; nothing else does (the prompt cache stays warm). Until the `Locate` is live (a
 // cold worker) it keeps the text the model read last.
@@ -50,6 +55,7 @@ import {
 	type RolePlaceRow,
 	RolePlaces,
 	Rung,
+	type SessionId,
 	type Static,
 	str,
 	ThingId,
@@ -75,10 +81,12 @@ import { archiveTool, restoreTool } from "./archive-tool.ts";
 import { HarnessPlugins, SessionHarness, shownText } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, type CodeModeTool, defineTool } from "./harness-part.ts";
+import { moveTool, previewMoveTool } from "./move-tool.ts";
 import { openTool } from "./open-tool.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
+import { requestTools } from "./request-tools.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
 export const WORKSPACE_TOOLS = agentKind(Workspace.name);
@@ -113,7 +121,7 @@ export const ThingRow = obj({
 	),
 	home: described(
 		Place,
-		"Where it lives: that place's id and name (on the path from Pi to the place you asked about).",
+		"Where it lives: that place's id and name (on the path from the root to the place you asked about).",
 	),
 	may: described(
 		arr(str()),
@@ -143,7 +151,7 @@ export const ThingRow = obj({
 export type ThingRow = Static<typeof ThingRow>;
 
 /** A place's path from Pi down to it, as a `workspaces` row gives it. */
-const PlacePath = described(arr(Place), "The places from Pi down to it, itself last, each with its id and name.");
+const PlacePath = described(arr(Place), "The places from the root down to it, itself last, each with its id and name.");
 
 /** A place's id, as a `workspaces` row gives it. */
 const PlaceId = described(
@@ -185,6 +193,32 @@ export const PlaceRow = union([
 /** A workspace as `workspaces` answers it (see `PlaceRow`). */
 export type PlaceRow = Static<typeof PlaceRow>;
 
+/** The namespace of the places and things tools, as `switchedTools` gives them. */
+export const PLACES_NAMESPACE = {
+	name: WORKSPACE_TOOLS,
+	description:
+		"What you can reach: things here and from above, and the workspaces you have a role in; " +
+		"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
+		"place or a thing; archiving and restoring a place; moving a place or a thing to another place; asking " +
+		"people questions, for a role or for a thing, and checking request status.",
+};
+
+/** The tools of `pi__things__workspace` for session `session`'s agents, in the order the switches list them. */
+export function placesTools(session: SessionId): CodeModeTool[] {
+	return [
+		things(session),
+		workspaces(),
+		openTool(session),
+		renameTool(session),
+		removeTool(session),
+		archiveTool(session),
+		restoreTool(),
+		moveTool(),
+		previewMoveTool(),
+		...requestTools(session),
+	];
+}
+
 /**
  * Serves the extension on a session's worker: one object for the worker's life, holding the session's `Locate` (for
  * the `where` section, which reads what may be made from the open harness's objects).
@@ -201,22 +235,6 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: harnessPlugin.id("things"),
-				namespace: {
-					name: WORKSPACE_TOOLS,
-					description:
-						"What you can reach: things here and from above, and the workspaces you have a role in; " +
-						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
-						"place or a thing; archiving and restoring a place.",
-				},
-				tools: [
-					things(session),
-					workspaces(),
-					openTool(session),
-					renameTool(session),
-					removeTool(session),
-					archiveTool(session),
-					restoreTool(),
-				],
 				// Until the session's path has come (a cold worker's first moments) the line the model read last stays (none
 				// at a conversation's very first request): never a render error, never a section dropped and added again.
 				sections: [
@@ -265,12 +283,12 @@ function workspaces() {
 	return defineTool({
 		name: agentTool(Workspace.name, "workspaces"),
 		description:
-			"Workspaces where you have a role, each with your role and its path from Pi, a parent before its " +
+			"Workspaces where you have a role, each with your role and its path from the root, a parent before its " +
 			"children; without `kind`, also their ancestors where you have none (`inert`). Each row's " +
 			"fields say what they mean.",
 		parameters: obj({
 			under: opt(
-				described(WorkspaceId, "Only places at or below this one (a row's `workspace`); Pi when left out."),
+				described(WorkspaceId, "Only places at or below this one (a row's `workspace`); the root when left out."),
 			),
 			kind: opt(described(str(), "Only places of this workspace kind (a row's `kind`), and no inert ones.")),
 		}),
@@ -516,19 +534,20 @@ export function makeableHere(here: Reference<typeof Workspace> | undefined, agen
 }
 
 /**
- * The `where` section: the session and the workspace right above it (its kind's last name part), or "in no workspace"
- * right below the root; then the make tools the model may use there (`makeable`), when there are some. None while its
- * `Locate` denies.
+ * The `where` section: the session and the workspace right above it by kind (its kind's last name part) and id, or "in
+ * no workspace" right below the root; then the make tools the model may use there (`makeable`), when there are some.
+ * None while its `Locate` denies. No names: a rename (a session's first, automatic one too) would change the leading
+ * prompt, a full cache miss on models that take no system message mid-conversation; the ids never change.
  */
 export function whereText(located: LocateAnswer, makeable: readonly string[]): string | undefined {
 	if (located.kind !== "ready") return undefined;
 	const { path } = located;
 	const session = path.at(-1)!;
 	const parent = path.at(-2);
-	const here = `You are in ${kindWord(session.kind)} "${session.name}" (${session.workspace})`;
+	const here = `You are in ${kindWord(session.kind)} ${session.workspace}`;
 	const at =
 		parent === undefined || path.length === 2
 			? `${here}, in no workspace: right below the root, which people see as Global.`
-			: `${here}, in ${kindWord(parent.kind)} "${parent.name}" (${parent.workspace}).`;
+			: `${here}, in ${kindWord(parent.kind)} ${parent.workspace}.`;
 	return makeable.length === 0 ? at : `${at} You may make things here with ${makeable.join(", ")}.`;
 }

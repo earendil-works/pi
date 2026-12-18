@@ -72,10 +72,10 @@ page has keeps out of it (`@container style(--host-bridge: on)`).
 
 ## Signed out
 
-A page with no sign-in runs no plugin; p4's base runs the signed-out page's script instead. It speaks the handshake,
-reads only a `hello`'s number and capabilities and a `values`' number, and applies no values. To a host naming `signIn`
-it says `signedOut`, numbered as the `hello` it answers, before its `ready`. The host takes it at or above its latest
-`hello`, as a `ready`, and keeps the page covered until it signs the person in.
+A page with no sign-in runs no plugin; Pi Roam's base runs the signed-out page's script instead. It speaks the
+handshake, reads only a `hello`'s number and capabilities and a `values`' number, and applies no values. To a host
+naming `signIn` it says `signedOut`, numbered as the `hello` it answers, before its `ready`. The host takes it at or
+above its latest `hello`, as a `ready`, and keeps the page covered until it signs the person in.
 
 ## Capabilities
 

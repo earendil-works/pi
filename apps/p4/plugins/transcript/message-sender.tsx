@@ -39,8 +39,8 @@ export function MessageSenderLine(props: SenderLineProps) {
 }
 
 /**
- * A subagent's sender line: a robot and its name (with a failure or a stop), opening it where the host can: beside the
- * conversation shown (a tab of the area), else in its view.
+ * A subagent's sender line: a robot and its name (with a failure or a stop), opening its tab where the host opens
+ * subagents.
  */
 function SubagentSender({ sender }: { readonly sender: Extract<SenderLineProps["sender"], { kind: "subagent" }> }) {
 	const { t } = useMessages(messages);
@@ -67,7 +67,7 @@ function SubagentSender({ sender }: { readonly sender: Extract<SenderLineProps["
 					aria-label={t("openSubagent", words)}
 					className={styles.senderOpen}
 					data-transcript-sender-open={sender.conversation}
-					onClick={() => open(sender.conversation, "beside")}
+					onClick={() => open(sender.conversation)}
 					type="button"
 				>
 					{name}

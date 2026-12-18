@@ -42,8 +42,10 @@ trap 'rm -rf "$work"' EXIT
 [ "$(jq -r .sha "$manifest")" = "$sha" ] || fail "$manifest is not $sha's: $(jq -r .sha "$manifest")"
 build="$(jq -r .build "$manifest")"
 [[ "$build" =~ ^[0-9]{12}$ ]] || fail "$manifest names no build: $build"
-# Every piece, `<file> <sha256> <size>` per line: the p4 piece, then each system's Node and pi-env pieces.
-jq -r '[.pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "\(.file) \(.sha256) \(.size)"' "$manifest" \
+# Every piece, `<file> <sha256> <size>` per line: the Pi Roam piece, then each system's Node and pi-env pieces. The
+# Pi Roam piece is `pieces.p4` in a manifest of format 1: CI runs this script of the workflow's revision on the build of
+# the commit it picked, which may be older than the piece's renaming (format 2).
+jq -r '[.pieces["pi-roam"] // .pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "\(.file) \(.sha256) \(.size)"' "$manifest" \
 	>"$work/pieces"
 while read -r file hash size; do
 	[[ "$file" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || fail "$manifest names a piece $file"

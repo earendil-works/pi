@@ -42,6 +42,7 @@ import {
 } from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
 import type { FacetCache } from "./facet-cache.ts";
+import type { HostExports } from "./host-exports.ts";
 import { type InstallOptions, installDependencies, installPlugin, type PluginSource } from "./install.ts";
 import { createPluginRuntime, PluginError, type PluginRuntime, type PluginScript } from "./runtime.ts";
 import { type PluginsState, PluginWatcher } from "./watcher.ts";
@@ -82,6 +83,12 @@ export type PluginsOptions = {
 	 * it fits. Production passes none.
 	 */
 	readonly cache?: FacetCache;
+	/**
+	 * The host packages' names as the app's hosts load them (`HostExports`): every build's ES imports of a host package
+	 * are checked against them, so a name the package lacks fails the build. One may serve several components (a test
+	 * harness's, for its process); without, no host package is checked.
+	 */
+	readonly hostExports?: HostExports;
 	/**
 	 * Chooses which discovered plugins load, after every discovery: `found`, the merged discovery before the app's choice
 	 * (the candidates, what a more specific root shadows, the problems), read-only; only `found.plugins` are chosen among
@@ -882,7 +889,7 @@ class PluginsComponent implements Plugins {
 	 * superseded or forgotten build only returns its result.
 	 */
 	async #buildOne(plugin: Plugin, kind: string, context: Context): Promise<BuiltFacet> {
-		const { kinds, publicPath, api } = this.#options;
+		const { kinds, publicPath, api, hostExports } = this.#options;
 		// Discovery finds facet files of the app's kinds only.
 		const { platform, hostPackages } = kinds[kind]!;
 		const owners = this.#watcher.owners;
@@ -893,6 +900,7 @@ class PluginsComponent implements Plugins {
 			plugins: owners,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
+			...(hostExports === undefined ? {} : { hostExports }),
 		} as const;
 		const key = facetKey(plugin.name, kind);
 		const build = ++this.#builds;

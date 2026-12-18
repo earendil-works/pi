@@ -13,7 +13,7 @@ import Testing
 	fileprivate struct Fixture {
 		let folder = FileManager.default.temporaryDirectory.appending(path: "app-location-\(UUID().uuidString)")
 			.resolvingSymlinksInPath()
-		let name = "Pi-\(UUID().uuidString).app"
+		let name: String
 		var app: URL { folder.appending(path: "volume/\(name)", directoryHint: .isDirectory) }
 		var destination: URL { folder.appending(path: "Applications", directoryHint: .isDirectory) }
 		var moved: URL { destination.appending(path: name, directoryHint: .isDirectory) }
@@ -22,7 +22,9 @@ import Testing
 		/// The app's bundle id, as this app's (`com.earendil.pi.dev`) is: its own copies have it.
 		static let bundleID = "com.earendil.pi.dev"
 
-		init() throws {
+		/// A fixture of an app named `name`.
+		init(name: String = "Pi-\(UUID().uuidString).app") throws {
+			self.name = name
 			let binary = app.appending(path: "Contents/MacOS/Pi")
 			try FileManager.default.createDirectory(
 				at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -47,6 +49,16 @@ import Testing
 		func occupied(bundleID: String = Fixture.bundleID, marker: String) throws {
 			try Self.info(at: moved, bundleID: bundleID)
 			try Data(marker.utf8).write(to: moved.appending(path: marker))
+		}
+
+		/// The app's name in the destination folder from before the rename to Pi Roam.
+		var former: URL { destination.appending(path: AppLocation.formerName, directoryHint: .isDirectory) }
+
+		/// An app under the former name in the destination folder: a copy of this app (`bundleID`, by default) or
+		/// another, holding a file `marker`.
+		func formerApp(bundleID: String = Fixture.bundleID, marker: String) throws {
+			try Self.info(at: former, bundleID: bundleID)
+			try Data(marker.utf8).write(to: former.appending(path: marker))
 		}
 
 		/// Whether the app at the destination still holds its file `marker`.
@@ -126,18 +138,18 @@ import Testing
 		#expect(FileManager.default.fileExists(atPath: trashed))
 	}
 
-	// p2's Pi.app (com.earendil.pi) has this app's name, and never goes to the Trash; nil: a folder of that name that
-	// is no app (no Info.plist, no bundle id).
+	// An app of another bundle id under this app's name never goes to the Trash; nil: a folder of that name that is no
+	// app (no Info.plist, no bundle id).
 	@Test(arguments: ["com.earendil.pi", nil] as [String?])
 	func anotherAppThereIsLeftAsItIsAndStopsTheMove(_ bundleID: String?) async throws {
 		if let bundleID {
-			try fixture.occupied(bundleID: bundleID, marker: "p2")
+			try fixture.occupied(bundleID: bundleID, marker: "other")
 		} else {
 			try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
-			try Data("p2".utf8).write(to: fixture.moved.appending(path: "p2"))
+			try Data("other".utf8).write(to: fixture.moved.appending(path: "other"))
 		}
 		await #expect(throws: AppMoveError.otherApp(fixture.moved, bundleID: bundleID)) { try await fixture.move() }
-		#expect(fixture.stillThere("p2"), "untouched")
+		#expect(fixture.stillThere("other"), "untouched")
 		#expect(fixture.destinationNames == [fixture.name], "and nothing else came")
 	}
 
@@ -147,6 +159,57 @@ import Testing
 			try await fixture.move(isRunning: { $0 == fixture.moved })
 		}
 		#expect(fixture.destinationNames == [fixture.name], "the running app stays, and nothing else came")
+	}
+
+	@Test func aCopyOfItselfUnderItsNameFromBeforeTheRenameGoesToTheTrashOnceMoved() async throws {
+		try fixture.formerApp(marker: "older")
+		_ = try await fixture.move()
+		#expect(fixture.destinationNames == [fixture.name])
+		let trashed = fixture.trash.appending(path: "Pi.app/older").path(percentEncoded: false)
+		#expect(FileManager.default.fileExists(atPath: trashed))
+	}
+
+	// A bundle moved under the former name, in any case (a case-insensitive volume holds one file for both), is the app
+	// just moved: never trashed.
+	@Test(arguments: ["Pi.app", "pi.app"])
+	func anAppMovedUnderTheNameFromBeforeTheRenameStays(_ name: String) async throws {
+		let named = try Fixture(name: name)
+		defer { named.done() }
+		let moved = try await named.move()
+		#expect(FileManager.default.fileExists(atPath: moved.appending(path: "Contents/MacOS/Pi").path()))
+		#expect(try FileManager.default.contentsOfDirectory(atPath: named.trash.path()) == [], "nothing trashed")
+	}
+
+	@Test func aCopyUnderTheNameFromBeforeTheRenameThatCannotGoLeavesTheMoveDone() async throws {
+		try fixture.formerApp(marker: "older")
+		let moved = try await AppLocation.move(
+			fixture.app, into: fixture.destination, isRunning: { _ in false },
+			trash: { _ in throw CocoaError(.fileWriteNoPermission) })
+		#expect(moved.standardizedFileURL == fixture.moved.standardizedFileURL, "moved all the same")
+		#expect(FileManager.default.fileExists(atPath: fixture.former.appending(path: "older").path()), "it stays")
+	}
+
+	@Test func aCopyOfItselfUnderItsNameFromBeforeTheRenameThatRunsStays() async throws {
+		try fixture.formerApp(marker: "running")
+		let former = fixture.former
+		let moved = try await fixture.move(isRunning: { $0 == former })
+		#expect(moved.standardizedFileURL == fixture.moved.standardizedFileURL, "moved all the same")
+		#expect(Set(fixture.destinationNames) == [fixture.name, "Pi.app"], "the running app stays")
+		#expect(FileManager.default.fileExists(atPath: fixture.former.appending(path: "running").path()))
+	}
+
+	// p2's `Pi.app` (bundle id `com.earendil.pi`) is another app; nil: a folder of that name that is no app.
+	@Test(arguments: ["com.earendil.pi", nil] as [String?])
+	func anotherAppUnderTheNameFromBeforeTheRenameStays(_ bundleID: String?) async throws {
+		if let bundleID {
+			try fixture.formerApp(bundleID: bundleID, marker: "other")
+		} else {
+			try FileManager.default.createDirectory(at: fixture.former, withIntermediateDirectories: true)
+			try Data("other".utf8).write(to: fixture.former.appending(path: "other"))
+		}
+		_ = try await fixture.move()
+		#expect(Set(fixture.destinationNames) == [fixture.name, "Pi.app"], "moved, the other app untouched")
+		#expect(FileManager.default.fileExists(atPath: fixture.former.appending(path: "other").path()))
 	}
 
 	@Test func aCopyOfItselfThereThatWasOpenedDuringTheCopyStopsTheMove() async throws {
@@ -205,8 +268,8 @@ import Testing
 	/// is said as given: AppMoveTests).
 	private static let reasons: [(error: AppMoveError, reason: String)] = [
 		(
-			.running(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory)),
-			"Quit the Pi in /Applications first."
+			.running(URL(filePath: "/Applications/Pi Roam.app", directoryHint: .isDirectory)),
+			"Quit the Pi Roam app in /Applications first."
 		)
 	]
 
@@ -217,15 +280,16 @@ import Testing
 
 	// The owner's words (2026-12-15): what is in the way, named as the Finder shows it, and what to do.
 	@Test func anotherAppInTheWayIsNamedAsTheFinderShowsItWithWhatToDo() throws {
-		// p2's app: "Pi.app" in a folder "Applications", its extension hidden as the Finder hides an app's.
-		var p2 = fixture.destination.appending(path: "Pi.app", directoryHint: .isDirectory)
-		try FileManager.default.createDirectory(at: p2, withIntermediateDirectories: true)
+		// Another app under this app's name: "Pi Roam.app" in a folder "Applications", its extension hidden as the
+		// Finder hides an app's.
+		var other = fixture.destination.appending(path: "Pi Roam.app", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
 		var hidden = URLResourceValues()
 		hidden.hasHiddenExtension = true
-		try p2.setResourceValues(hidden)
+		try other.setResourceValues(hidden)
 		#expect(
-			AppMoveError.otherApp(p2, bundleID: "com.earendil.pi").localizedDescription
-				== "Another app named “Pi” is already in Applications. Move it to the Trash or rename it, then open Pi again."
+			AppMoveError.otherApp(other, bundleID: "com.earendil.pi").localizedDescription
+				== "Another app named “Pi Roam” is already in Applications. Move it to the Trash or rename it, then open Pi Roam again."
 		)
 	}
 }

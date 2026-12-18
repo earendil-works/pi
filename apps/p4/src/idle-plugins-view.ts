@@ -61,4 +61,4 @@ export function idlePluginsView(failures: PluginFailures): ServerRuntime["plugin
 }
 
 /** What a change of what runs is refused with here. */
-const CHANGES_NOTHING = "p4: this server changes no plugin";
+const CHANGES_NOTHING = "pi-roam: this server changes no plugin";

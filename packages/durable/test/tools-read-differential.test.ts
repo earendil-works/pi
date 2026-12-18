@@ -21,7 +21,7 @@ function referenceRead(bytes: Uint8Array, path: string, offset: number | undefin
 		return {
 			output: [block],
 			structuredOutput: block,
-			diagnostics: [{ severity: "info", code: "image", message: `Read image file [${mimeType}].` }],
+			diagnostics: [{ severity: "info", code: "image", message: `Read image file ${path} [${mimeType}].` }],
 		};
 	}
 	const textContent = new TextDecoder().decode(bytes);

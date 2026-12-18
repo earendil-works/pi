@@ -84,7 +84,7 @@ async function readRecord(file: string, report: (error: unknown) => void): Promi
 		const value: unknown = JSON.parse(text);
 		const wrong = checkValue(ApplyRecordSchema, value);
 		if (wrong === undefined) return value as ApplyRecord;
-		report(new Error(`p4: ${file} is no apply record: ${wrong}`));
+		report(new Error(`pi-roam: ${file} is no apply record: ${wrong}`));
 	} catch (error) {
 		report(error);
 	}

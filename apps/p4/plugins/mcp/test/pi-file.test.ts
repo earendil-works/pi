@@ -4,11 +4,15 @@
 // keeps the sign-in (across an unrelated edit, a rename and a layer change); removed it goes, added again it comes back
 // under the same id; an admin entry wins over the Pi's of the same name and, removed, hands the id to the Pi's; the wire
 // can't change a kept server's address (`keptField`); a folder relative on This device and a name longer than a key are
-// refused; an entry device policy refused is made once the policy for MCP servers relaxes, with no edit of the file,
-// while another kind's policy runs no pass; what `p4 config` shows of a refused entry quotes none of its values.
+// refused; under `make: "listed"` the administrator's entries are declared and kept; a policy refusal names its source;
+// a stdio folder is placed once, the make committing what the keeper placed; a file that can't be read holds its
+// servers; a policy change cancels a placement under way; an entry device policy refused is made once
+// the policy for MCP servers relaxes, with no edit of the file; under device policy an edit of another entry leaves a
+// server's connection and sign-in as they are (nothing marked, no new connect); what `pi-roam config` shows of a refused entry quotes
+// none of its values.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,15 +23,25 @@ import {
 	type JsonValue,
 	type P4Principal,
 	type ThingId,
+	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import {
+	KeptDeclarations,
+	NodeExecutionEnv,
+	ServerRuntime,
+	ThingBlocks,
+	Things,
+	thingIdFor,
+} from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { McpServerKind } from "../contract.ts";
+import { McpConnection } from "../connection.ts";
+import { type McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
+import { httpMcp } from "./http-server.ts";
 
 let server: TestServer;
 let admin: string;
@@ -57,7 +71,7 @@ async function write(servers: Readonly<Record<string, JsonValue>>, where: "pi" |
 /** Removes the administrator's mcp.json. */
 const dropAdmin = () => rm(join(admin, "mcp.json"), { force: true });
 
-/** `p4 config check`: waits until the keeper reported the newest state; mcp.json's report. */
+/** `pi-roam config check`: waits until the keeper reported the newest state; mcp.json's report. */
 async function checked() {
 	const { config } = (await server.host.registry(ServerRuntime, context)).value;
 	const check = await config.check(within("the keeper's report", context));
@@ -167,26 +181,183 @@ describe("this Pi's mcp.json", () => {
 		assert.equal(recordOf(report, "short")?.status, "applied");
 	});
 
-	it("makes an entry the policy refused once the policy for MCP servers relaxes; another kind's policy runs no pass", async () => {
-		const folder = join(server.home, "later");
-		const deny = { [McpServerKind.name]: { deny: [{ url: "https://web.example/mcp" }] } };
-		await writePolicy(deny);
-		await write({ web: { url: "https://web.example/mcp" }, tool: { command: process.execPath, cwd: folder } });
-		const refused = await checked();
-		assert.equal(recordOf(refused, "web")?.status, "not-applied", "refused by the policy");
-		assert.equal(recordOf(refused, "tool")?.status, "not-applied", "its folder isn't there yet");
-		// The folder appears (no wake of its own); a pass now would keep `tool`.
-		await mkdir(folder);
-		await writePolicy({ ...deny, "pi.ssh.host": { make: "none" } });
-		assert.equal(recordOf(await checked(), "tool")?.status, "not-applied", "no pass for a policy of another kind");
+	it("makes an entry the policy refused once the policy for MCP servers relaxes, with no edit of the file", async () => {
+		await writePolicy({ [McpServerKind.name]: { deny: [{ url: "https://web.example/mcp" }] } });
+		await write({ web: { url: "https://web.example/mcp" } });
+		assert.equal(recordOf(await checked(), "web")?.status, "not-applied", "refused by the policy");
 		await writePolicy({});
 		// Named for what a missing pass leaves: `{"relaxed":"not-applied"}` among the case's waits.
 		await eventually(
 			async () => ({ relaxed: await statusNow("web") }),
 			({ relaxed }) => relaxed === "applied",
 		);
-		assert.equal(await statusNow("tool"), "applied", "the same pass keeps the rest");
 		assert.notEqual(await keptOf(idOf("web")), null, "made with no edit of mcp.json");
+	});
+
+	it("under device policy, leaves a server's connection and another's sign-in as they are when an entry changes", async () => {
+		const [a, b, c] = [await httpMcp(), await httpMcp(), await httpMcp()];
+		try {
+			await writePolicy({ [McpServerKind.name]: { allow: [a.url, b.url, c.url].map((url) => ({ url })) } });
+			const entries = { two: { url: b.url }, three: { url: c.url } };
+			await write({ one: { url: a.url }, ...entries });
+			assert.equal(recordOf(await checked(), "three")?.status, "applied");
+			const [two, three] = [idOf("two") as McpServerId, idOf("three") as McpServerId];
+			const store = await server.host.get(McpStore, {}, context);
+			// Three signed in (a token of the store's own: no connection of it opened here).
+			assert.equal(await store.setToken({ server: three, token: "t3", url: c.url }, context), true);
+			const connection = await server.host.get(McpConnection, { server: two }, context);
+			await until(connection.tools, (tools) => tools.length > 0, within("two connected", context));
+			const connects = b.connects();
+			const things = await server.host.get(Things, {}, context);
+			const rows = async () => [
+				await things.judgedRow({ thing: two }, context),
+				await things.judgedRow({ thing: three }, context),
+			];
+			const before = await rows();
+			// Three's judgement, followed across the edit: a mark, however short, revokes its holders.
+			const blocks = await server.host.get(ThingBlocks, { thing: three, kind: McpServerKind.name }, context);
+			const watch = await blocks.judged.watch(context);
+			const judged: string[] = [];
+			watch.start(async (call) => {
+				if (call.kind === "value") judged.push(call.value.block?.reason ?? "allowed");
+			});
+			// One's address changes: its server is marked, written and settled; two and three are left alone.
+			await write({ one: { url: c.url }, ...entries });
+			assert.equal(recordOf(await checked(), "one")?.status, "applied");
+			assert.deepEqual((await stored(idOf("one")))?.transport, { kind: "http", url: c.url }, "one moved");
+			assert.deepEqual(await rows(), before, "two's and three's rows as they were");
+			await watch.stop();
+			blocks.release();
+			assert.deepEqual(judged, [], "three's judgement never changed: never marked");
+			assert.equal((await stored(three))?.token, "t3", "three's sign-in kept");
+			assert.equal(connection.status.value.kind, "connected", "two still connected");
+			assert.equal(b.connects(), connects, "no new connect of two");
+			connection.release();
+		} finally {
+			await Promise.all([a.close(), b.close(), c.close()]);
+		}
+	});
+
+	it("holds a server while its file can't be read: a malformed file keeps its last good state, a dangling link holds", async () => {
+		const web = { url: "https://web.example/mcp" };
+		await write({ web });
+		assert.equal(recordOf(await checked(), "web")?.status, "applied");
+		const file = join(server.dataDir, "mcp.json");
+		// A typo in the root: the last good state stands.
+		await writeFile(file, JSON.stringify({ mcpServer: { web } }));
+		const typo = await checked();
+		assert.equal(typo.problems[0]?.applied, "last-good");
+		await unlink(file);
+		await symlink(join(server.home, "dangling"), file);
+		assert.equal(recordOf(await checked(), "web")?.status, "held", "held while the file can't be read");
+		await unlink(file);
+		assert.deepEqual((await stored(idOf("web")))?.transport, { kind: "http", ...web }, "kept as it was");
+	});
+
+	it("a policy change cancels a placement under way; refused, the old address stays; relaxed, the change applies", async (t) => {
+		const web = { url: "https://web.example/mcp" };
+		await write({ web });
+		await checked();
+		const canonical = NodeExecutionEnv.prototype.canonicalPath;
+		const waiting = Promise.withResolvers<AbortSignal>();
+		let first = true;
+		// The first placement of the new folder waits until its pass is cancelled.
+		t.mock.method(
+			NodeExecutionEnv.prototype,
+			"canonicalPath",
+			async function (this: NodeExecutionEnv, ...args: Parameters<typeof canonical>) {
+				if (first && args[0] === server.home) {
+					first = false;
+					const signal = args[1].abortSignal!;
+					waiting.resolve(signal);
+					await new Promise<void>((_resolve, reject) => {
+						signal.throwIfAborted();
+						signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+					});
+				}
+				return canonical.call(this, ...args);
+			},
+		);
+		await write({ web: { command: process.execPath, cwd: server.home } });
+		const changing = checked();
+		const signal = await waiting.promise;
+		await writePolicy({ [McpServerKind.name]: { make: "none" } });
+		assert.equal(recordOf(await changing, "web")?.status, "not-applied");
+		assert.equal(signal.aborted, true, "the placement's wait ended with its pass");
+		assert.deepEqual((await stored(idOf("web")))?.transport, { kind: "http", ...web }, "the old address stays");
+		await writePolicy({});
+		await eventually(
+			async () => ({ relaxedTo: (await stored(idOf("web")))?.transport?.kind }),
+			({ relaxedTo }) => relaxedTo === "stdio",
+		);
+		assert.deepEqual((await stored(idOf("web")))?.transport, {
+			kind: "stdio",
+			command: process.execPath,
+			args: [],
+			folder: server.home,
+		});
+	});
+
+	it('under `make: "listed"` keeps the administrator\'s entries it declares, a changed address too; removed, undeclared', async () => {
+		await writePolicy({ [McpServerKind.name]: { make: "listed" } });
+		await write({ web: { url: "https://web.example/mcp" } }, "admin");
+		assert.equal(recordOf(await checked(), "web")?.status, "applied", "applied under make: listed");
+		const declared = async () =>
+			(await server.host.registry(KeptDeclarations, context)).value.filter(
+				({ kind }) => kind === McpServerKind.name,
+			);
+		assert.deepEqual(
+			(await declared()).map(({ key, layer }) => [key, layer]),
+			[["web", "admin"]],
+		);
+		await write({ web: { url: "https://new.example/mcp" } }, "admin");
+		assert.equal(recordOf(await checked(), "web")?.status, "applied", "a changed address applied under make: listed");
+		assert.deepEqual((await stored(idOf("web")))?.transport, { kind: "http", url: "https://new.example/mcp" });
+		await write({}, "admin");
+		await checked();
+		assert.deepEqual(await declared(), [], "undeclared once removed");
+		assert.equal(await keptOf(idOf("web")), null);
+	});
+
+	it("names device policy's source in a refusal, quoting no value", async () => {
+		await writePolicy({ [McpServerKind.name]: { make: "none" } });
+		await write({ web: { url: "https://web.example/mcp?m4rk" } });
+		const record = recordOf(await checked(), "web");
+		assert.equal(record?.status, "not-applied");
+		assert.match(record!.text, /by device policy in the administrator's file/, "the policy's source named");
+		assert.doesNotMatch(record!.text, /m4rk/);
+	});
+
+	it("makes a stdio server with the folder its keeper placed, placed once", async (t) => {
+		const one = join(server.home, "one");
+		const two = join(server.home, "two");
+		const link = join(server.home, "alias");
+		await mkdir(one);
+		await mkdir(two);
+		await symlink(one, link);
+		let placements = 0;
+		const real = NodeExecutionEnv.prototype.canonicalPath;
+		// The link moves right after its first placement: a second placement would find `two`.
+		t.mock.method(
+			NodeExecutionEnv.prototype,
+			"canonicalPath",
+			async function (this: NodeExecutionEnv, ...args: Parameters<typeof real>) {
+				const placed = await real.call(this, ...args);
+				if (args[0] === link && ++placements === 1) {
+					await unlink(link);
+					await symlink(two, link);
+				}
+				return placed;
+			},
+		);
+		await write({ tool: { command: process.execPath, cwd: link } });
+		assert.equal(recordOf(await checked(), "tool")?.status, "applied");
+		const transport = (await stored(idOf("tool")))?.transport;
+		assert.deepEqual(
+			{ placements, folder: transport?.kind === "stdio" ? transport.folder : undefined },
+			{ placements: 1, folder: one },
+			"placed once, the folder prepared",
+		);
 	});
 
 	it("removes a server whose entry left the file; added again, it comes back under the same id", async () => {
@@ -234,10 +405,14 @@ describe("this Pi's mcp.json", () => {
 		for (const name of ["relative", "headers", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
 		assert.equal(await keptOf(idOf("relative")), null);
 		const { config } = (await server.host.registry(ServerRuntime, context)).value;
-		assert.doesNotMatch(JSON.stringify(await config.reports(context)), /m4rk/, "no value in what p4 config shows");
+		assert.doesNotMatch(
+			JSON.stringify(await config.reports(context)),
+			/m4rk/,
+			"no value in what pi-roam config shows",
+		);
 	});
 
-	it("shows no value through `p4 config`'s text and --json: each name present, the keeper's records value-free", async () => {
+	it("shows no value through `pi-roam config`'s text and --json: each name present, the keeper's records value-free", async () => {
 		const folder = join(server.home, "m4rk-folder");
 		await mkdir(folder, { recursive: true });
 		await write({
@@ -259,7 +434,7 @@ describe("this Pi's mcp.json", () => {
 		);
 		const { config } = (await server.host.registry(ServerRuntime, context)).value;
 		const check = await config.check(within("the check", context));
-		// What `p4 config` prints: its text, and its --json (`{ v: 1, files, checked, pending }`).
+		// What `pi-roam config` prints: its text, and its --json (`{ v: 1, files, checked, pending }`).
 		const text = configReportLines(check.files).join("\n");
 		const json = JSON.stringify({ v: 1, files: check.files, checked: check.checked, pending: [] });
 		for (const shown of [text, json]) assert.doesNotMatch(shown, /m4rk/);

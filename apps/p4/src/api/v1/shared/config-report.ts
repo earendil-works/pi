@@ -1,5 +1,5 @@
-// What `p4 config`, `p4 config check` and the agents' config tool carry about each config file (target §28): its
-// layers with their sources and the parts the file's display lets show, its problems, and its owners' entries, all
+// What `pi-roam config`, `pi-roam config check` and the agents' config tool carry about each config file (target §28):
+// its layers with their sources and the parts the file's display lets show, its problems, and its owners' entries, all
 // value-free but where an owner validated a value; and the lines they print. Browser-safe.
 
 import { arr, lit, obj, oneOf, opt, type Static, str, unknown } from "@earendil-works/chord";

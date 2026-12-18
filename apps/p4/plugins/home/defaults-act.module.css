@@ -1,0 +1,18 @@
+/* The Session defaults act (defaults-act.tsx): its actions a column, Continue the act's full width (2.5rem tall, the
+ * design's), the other app a quiet tertiary centred under it. Elanor's tokens. */
+
+.actions {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.continue {
+	inline-size: 100%;
+	min-block-size: 2.5rem;
+}
+
+.quiet {
+	align-self: center;
+}

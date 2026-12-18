@@ -137,7 +137,7 @@ const REFUSED: readonly {
 			await mkdir(dirs.config, { recursive: true });
 			await chmod(dirs.config, 0o777);
 		},
-		error: /holds what p4 reads and runs: owned by uid \d+, mode 777: others may write it; chmod o-w it/,
+		error: /holds what Pi Roam reads and runs: owned by uid \d+, mode 777: others may write it; chmod o-w it/,
 		left: async (dirs) => assert.equal(await modeOf(dirs.config), 0o777, "the refused config is left as it was"),
 	},
 	{
@@ -146,7 +146,7 @@ const REFUSED: readonly {
 			await mkdir(join(dirs.config, "plugins"), { recursive: true });
 			await chmod(join(dirs.config, "plugins"), 0o777);
 		},
-		error: /plugins holds what p4 reads and runs: .*mode 777: others may write it/,
+		error: /plugins holds what Pi Roam reads and runs: .*mode 777: others may write it/,
 	},
 	// Astra, review of the config paths: a refused family folder had the Pi's own config made and made private below it.
 	{
@@ -155,7 +155,7 @@ const REFUSED: readonly {
 			await mkdir(dirname(dirs.plugins[1]!), { recursive: true });
 			await chmod(dirname(dirs.plugins[1]!), 0o777);
 		},
-		error: /holds what p4 reads and runs: owned by uid \d+, mode 777: others may write it; chmod o-w it/,
+		error: /holds what Pi Roam reads and runs: owned by uid \d+, mode 777: others may write it; chmod o-w it/,
 		left: async (dirs) =>
 			assert.equal(existsSync(dirs.data), false, "nothing is made when the family folder is refused"),
 	},
@@ -166,7 +166,7 @@ const REFUSED: readonly {
 			await mkdir(root, { recursive: true });
 			await chmod(root, 0o777);
 		},
-		error: /plugins holds what p4 reads and runs: .*mode 777: others may write it/,
+		error: /plugins holds what Pi Roam reads and runs: .*mode 777: others may write it/,
 	},
 	// Astra, review of the platform paths: a plugin root linked to another user's folder passed.
 	{
@@ -176,7 +176,7 @@ const REFUSED: readonly {
 			await mkdir(dirs.config, { recursive: true });
 			await symlink(OTHERS_FOLDER!, join(dirs.config, "plugins"));
 		},
-		error: /holds what p4 reads and runs: owned by uid \d+, mode \d+: not owned by uid/,
+		error: /holds what Pi Roam reads and runs: owned by uid \d+, mode \d+: not owned by uid/,
 	},
 	// Astra, review of the platform paths: a cache that was a link to another folder of the owner's, which others may
 	// write to, had that folder emptied.
@@ -302,7 +302,7 @@ describe("a Pi's directories", () => {
 			await chmod(dirs.config, 0o775);
 			await assert.rejects(
 				openPiDirs(dirs, dirs.plugins),
-				/holds what p4 reads and runs: .*group \d+ may write it; chmod g-w it/,
+				/holds what Pi Roam reads and runs: .*group \d+ may write it; chmod g-w it/,
 				"a config another group may write is refused",
 			);
 		},
@@ -407,11 +407,11 @@ describe("a data directory", () => {
 
 	// Opus, review round 2 (B1, M10).
 	it("refuses the home directory, a file system's root and another user's directory, also through a link", async () => {
-		await assert.rejects(openDataDir(home), /must be a directory of p4's own/);
-		await assert.rejects(openDataDir("/"), /must be a directory of p4's own/);
+		await assert.rejects(openDataDir(home), /must be a directory of Pi Roam's own/);
+		await assert.rejects(openDataDir("/"), /must be a directory of Pi Roam's own/);
 		const link = join(home, "home-link");
 		await symlink(home, link);
-		await assert.rejects(openDataDir(link), /must be a directory of p4's own/);
+		await assert.rejects(openDataDir(link), /must be a directory of Pi Roam's own/);
 		if (process.getuid?.() !== 0) await assert.rejects(openDataDir("/usr"), /belongs to another user/);
 	});
 
@@ -464,7 +464,7 @@ describe("a data directory", () => {
 		assert.equal(await existingDataDir(path), path);
 		await chmod(path, 0o755);
 		await assert.rejects(existingDataDir(path), /is not private \(mode 755/);
-		await assert.rejects(existingDataDir(home), /must be a directory of p4's own/);
+		await assert.rejects(existingDataDir(home), /must be a directory of Pi Roam's own/);
 		if (process.getuid?.() !== 0) await assert.rejects(existingDataDir("/usr"), /belongs to another user/);
 	});
 });

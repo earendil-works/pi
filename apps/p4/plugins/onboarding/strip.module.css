@@ -1,0 +1,49 @@
+/* Global's box (strip.tsx), the reference's frame in Elanor's tokens: a rounded frame as tall as what it holds (at least
+ * a row of squares and its label), Home's square group inside, the session's frame below. It lights on `places` (its
+ * edge in the information blue, as a ringed square's), and on the first screen it waits for the logo to build, then
+ * draws itself in: a fade and a small grow (a fade alone with reduced motion). The design's sizes where Elanor has none (in rem). */
+
+.box {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 8rem;
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large)
+		var(--semantic-dimension-space-padding-x-large);
+	border: 1.5px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-canvas);
+	transition: border-color 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.box[data-lit] {
+	border-color: var(--semantic-color-border-information);
+}
+
+.box[data-first="building"] {
+	visibility: hidden;
+}
+
+/* As the reference's: with "This is your Pi.", at its pace. */
+.box[data-first="built"] {
+	animation: draw-in 1600ms cubic-bezier(0.16, 1, 0.3, 1) 900ms backwards;
+
+	@media (prefers-reduced-motion: reduce) {
+		animation: fade-in var(--semantic-transition-fade-duration) linear backwards;
+	}
+}
+
+@keyframes draw-in {
+	from {
+		opacity: 0;
+		transform: scale(0.94);
+	}
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}

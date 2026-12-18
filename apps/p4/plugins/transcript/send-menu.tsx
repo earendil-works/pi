@@ -1,7 +1,8 @@
-// Send with its menu of Steer and Queue (Max's Composer spec, "Sending while the agent works").
+// Send with its menu of Steer and Queue (Max's Composer spec, "Sending while the agent works"), and with chat mode the
+// other way (Send to Pi, Send to people).
 
 import { Composer, KeyboardKey, KeyboardShortcut } from "@earendil-works/elanor-react";
-import type { WhenBusy } from "@earendil-works/p4/v1/sessions";
+import type { SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { ContextMenu, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, useMemo, useRef } from "react";
 import styles from "./composer.module.css";
@@ -9,17 +10,22 @@ import { messages } from "./messages.ts";
 import { useTouch } from "./touch.ts";
 
 /** The items' keys as a Mac or an iPad names them: symbols side by side. */
-const APPLE_KEYS = { steer: ["↵"], queue: ["⌥", "↵"], separator: "" };
+const APPLE_KEYS = { steer: ["↵"], queue: ["⌥", "↵"], other: ["⌘", "↵"], separator: "" };
 
 /** The items' keys as other keyboards name them: names joined by "+". */
-const OTHER_KEYS = { steer: ["Enter"], queue: ["Alt", "Enter"], separator: "+" };
+const OTHER_KEYS = { steer: ["Enter"], queue: ["Alt", "Enter"], other: ["Ctrl", "Enter"], separator: "+" };
 
-/** Send, which steers, with its menu: `sendAs` sends the message as the item picked asks. */
+/**
+ * Send, which steers, with its menu: `sendAs` sends the message as the item picked asks; with chat mode, an item sends
+ * it to `other`, the other way from the mode's (Send to Pi, Send to people).
+ */
 export function SendMenu({
 	sendAs,
+	other,
 	disabled,
 }: {
-	readonly sendAs: (whenBusy: WhenBusy) => void;
+	readonly sendAs: (whenBusy: WhenBusy, to?: SendTo) => void;
+	readonly other: SendTo | undefined;
 	/** Nothing is written: Send is disabled and the menu doesn't open. */
 	readonly disabled: boolean;
 }) {
@@ -88,6 +94,16 @@ export function SendMenu({
 						>
 							{t("queue")}
 						</ContextMenu.Item>
+						{other === undefined ? null : (
+							<ContextMenu.Item
+								className={styles.sendMenuItem}
+								data-composer-send-to={other}
+								endAdornment={keys && <Keys keys={keys.other} separator={keys.separator} />}
+								onClick={() => sendAs("steer", other)}
+							>
+								{other === "agent" ? t("sendToPi") : t("sendToPeople")}
+							</ContextMenu.Item>
+						)}
 					</ContextMenu.Popup>
 				</ContextMenu.Positioner>
 			</ContextMenu.Portal>

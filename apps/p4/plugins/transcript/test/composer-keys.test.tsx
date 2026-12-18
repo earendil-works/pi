@@ -2,18 +2,21 @@
 // page stand-ins, off a Mac (`mod` is Ctrl): by default Enter sends (steering), Alt+Enter queues, Ctrl+Enter (Elanor's
 // own key) sends nothing, Shift+Enter adds a line; Escape stops only with nothing written. With Anna's changes (Send on
 // Ctrl+Enter in place of Enter, Stop on Ctrl+. in place of Escape) Enter adds a line and Ctrl+Enter sends, Escape stops
-// nothing and Ctrl+. stops. The page's own sends in a browser: `composer.test.ts`.
+// nothing and Ctrl+. stops. With chat mode, Enter sends as the mode says, Ctrl+Enter the other way and Ctrl+Shift+Enter
+// switches the mode; the switch beside Attach shows it. The page's own sends in a browser: `composer.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type FacetSelf } from "@earendil-works/p4/v1";
-import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
+import type { SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { KeyRules } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { useMemo, useState } from "react";
 import { onPlatform } from "../../../test/platform.ts";
 import { MessageComposer } from "../composer.tsx";
+import type { ComposerProps } from "../contract.web.ts";
 
 const pi = ids.workspace("pi");
 
@@ -34,11 +37,21 @@ const field = () => document.querySelector<HTMLElement>("[data-message]")!;
 
 let page: PageStandIns | undefined;
 
-/** What the composer sent (its parts and how) and how often it stopped. */
-type Seen = { readonly sent: [readonly SendPart[], WhenBusy][]; stops: number };
+/** What the composer sent (its parts, how and to whom) and how often it stopped. */
+type Seen = { readonly sent: [readonly SendPart[], WhenBusy][]; readonly to: SendTo[]; stops: number };
 
-/** The composer in a session, the agent working (Stop given), with Anna's changes when `withAnnasKeys`; answers what it did. */
-async function opened(withAnnasKeys: boolean): Promise<Seen> {
+/** A session's composer with chat mode, starting on, its switch the person's (as the session's composer has it). */
+function WithChat(props: Omit<ComposerProps, "chat">) {
+	const [on, setOn] = useState(true);
+	const chat = useMemo(() => ({ on, toggle: () => setOn((before) => !before) }), [on]);
+	return <MessageComposer {...props} chat={chat} />;
+}
+
+/**
+ * The composer in a session, the agent working (Stop given), with Anna's changes when `withAnnasKeys` and chat mode
+ * (starting on) when `chat`; answers what it did.
+ */
+async function opened(withAnnasKeys: boolean, chat = false): Promise<Seen> {
 	page = await pageStandIns(
 		{
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
@@ -51,21 +64,21 @@ async function opened(withAnnasKeys: boolean): Promise<Seen> {
 	);
 	// jsdom has no animations; the composer's scroller asks for them.
 	Element.prototype.getAnimations = () => [];
-	const seen: Seen = { sent: [], stops: 0 };
-	page.render(
-		<MessageComposer
-			draft="keys-test"
-			where={{ workspace: pi, session: ids.session("deploy") }}
-			send={async (parts, whenBusy) => {
-				seen.sent.push([parts, whenBusy]);
-				return null;
-			}}
-			stop={async () => {
-				seen.stops += 1;
-				return null;
-			}}
-		/>,
-	);
+	const seen: Seen = { sent: [], to: [], stops: 0 };
+	const props: Omit<ComposerProps, "chat"> = {
+		draft: "keys-test",
+		where: { workspace: pi, session: ids.session("deploy") },
+		send: async (parts, { whenBusy, to }) => {
+			seen.sent.push([parts, whenBusy]);
+			seen.to.push(to);
+			return null;
+		},
+		stop: async () => {
+			seen.stops += 1;
+			return null;
+		},
+	};
+	page.render(chat ? <WithChat {...props} /> : <MessageComposer {...props} />);
 	await page.screen.findByRole("textbox", { name: "Message" });
 	await page.user.click(field());
 	return seen;
@@ -117,5 +130,31 @@ describe("the composer's keys", () => {
 		assert.equal(seen.stops, 0, "Escape is no longer Stop");
 		await page!.user.keyboard("{Control>}[Period]{/Control}");
 		await waitFor(() => assert.equal(seen.stops, 1));
+	});
+
+	it("without chat mode: every send goes to the agent, and there is no switch", async () => {
+		const seen = await opened(false);
+		await write("one", "{Enter}");
+		await waitFor(() => assert.deepEqual(seen.to, ["agent"]));
+		assert.ok(document.querySelector("[data-composer-chat-mode]") === null, "no switch");
+	});
+
+	it("with chat mode: Enter sends as the mode says, Ctrl+Enter the other way, Ctrl+Shift+Enter switches it", async () => {
+		const seen = await opened(false, true);
+		const mode = () => document.querySelector("[data-composer-chat-mode]")?.getAttribute("data-composer-chat-mode");
+		assert.equal(mode(), "on");
+		await write("hi all", "{Enter}");
+		await waitFor(() => assert.deepEqual(seen.to, ["people"]));
+		await write("Pi, sum it up", "{Control>}{Enter}{/Control}");
+		await waitFor(() => assert.deepEqual(seen.to, ["people", "agent"]));
+		assert.equal(seen.sent[1]![1], "steer", "Send other steers");
+		await page!.user.keyboard("{Control>}{Shift>}{Enter}{/Shift}{/Control}");
+		await waitFor(() => assert.equal(mode(), "off"));
+		assert.equal(field().textContent, "", "switching sends nothing");
+		await write("to Pi", "{Enter}");
+		await write("to people", "{Control>}{Enter}{/Control}");
+		await waitFor(() => assert.deepEqual(seen.to, ["people", "agent", "agent", "people"]));
+		await page!.user.click(document.querySelector<HTMLElement>("[data-composer-chat-mode]")!);
+		await waitFor(() => assert.equal(mode(), "on"));
 	});
 });

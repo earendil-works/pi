@@ -6,10 +6,10 @@
 // - `waiting`: the app has not decided where it runs yet (the move to Applications, AppMove.swift): nothing refreshes.
 //   The launch's end (`launched`) refreshes every source and leads to `loading`.
 // - `loading`: every source's first refresh runs. The app becoming active and a menu opening are covered by it; an ask
-//   (`RefreshPisAction`) and the end of the app's own start of the default Pi may know of a change it began too early
-//   for, and ask each source once more. Once each source's first refresh ended: `ready`.
+//   (`RefreshPisAction`) and the end of one of the app's own starts or stops of a Pi may know of a change it began too
+//   early for, and ask each source once more. Once each source's first refresh ended: `ready`.
 // - `ready`: the app becoming active, any menu opening (AppKit tells only that a menu began tracking, not which), an
-//   ask and the end of the app's own start refresh every source. Nothing refreshes by a timer.
+//   ask and the end of one of the app's own starts or stops refresh every source. Nothing refreshes by a timer.
 //
 // Each source refreshes one run at a time: `idle`, or `refreshing`, `stale` once a request came during the run, which
 // then runs once more as it ends (the request may know of a change the run began too early to see). A burst of requests
@@ -45,8 +45,8 @@ struct PiDirectoryMachine: Equatable {
 		case menuOpened
 		/// A refresh was asked for (`RefreshPisAction`).
 		case asked
-		/// The app's own start of the default Pi ended: the Pi runs.
-		case started
+		/// One of the app's own starts or stops of this Mac's Pis ended.
+		case settled
 		/// The source `source`'s refresh ended.
 		case refreshed(source: Int)
 	}
@@ -75,8 +75,8 @@ struct PiDirectoryMachine: Equatable {
 		case (.waiting, .launched):
 			phase = sources.isEmpty ? .ready : .loading(pending: Set(sources.indices))
 			return sources.indices.flatMap { request($0) }
-		case (.loading, .asked), (.loading, .started), (.ready, .activated), (.ready, .menuOpened), (.ready, .asked),
-			(.ready, .started):
+		case (.loading, .asked), (.loading, .settled), (.ready, .activated), (.ready, .menuOpened), (.ready, .asked),
+			(.ready, .settled):
 			return sources.indices.flatMap { request($0) }
 		case (.loading(var pending), .refreshed(let source)) where sources.indices.contains(source):
 			let effects = ended(source)

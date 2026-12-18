@@ -5,12 +5,14 @@
 // Linux NFC and NFD names, and full-width and ASCII ones, are distinct folders, both kept as they are; on macOS a typed
 // NFC name and a typed case place as the disk's (its NFD, its case); on Windows `/` and the case place as the disk's,
 // the temporary folder's 8.3 name as its long one, Greek case by NTFS's table (`ΑΛΦΑ` as the `αλφα` on disk; its table
-// maps no final `ς` to `Σ`), and `ß` and `ẞ` stay two folders.
+// maps no final `ς` to `Σ`), and `ß` and `ẞ` stay two folders. On any system, a Windows machine's spelling through its
+// environment (a stand-in resolving by `path.win32`, as a remote Windows machine answers): `/` and `.` gone, the drive's
+// letter as it answers, so a session default's folder typed so in a file is stored as the machine spells it.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isFullPath } from "@earendil-works/p4/v1";
 import { NodeExecutionEnv, placedFolder } from "@earendil-works/p4/v1/server";
@@ -93,6 +95,21 @@ describe("a typed path, placed", () => {
 		const answer = await placedFolder(long, "C:/link", context);
 		assert.ok(!answer.ok && answer.error.code === "invalid", "refused");
 		assert.match(answer.error.message, /at most 4096/);
+	});
+});
+
+describe("a Windows machine's spelling, through its environment", () => {
+	it("is the folder as the machine answers it: `/` as `\\`, `.` gone, the drive as it spells it", async () => {
+		// A stand-in Windows machine: its realpath resolves by Windows' rules, the drive's letter upper case.
+		const windows = {
+			canonicalPath: async (path: string) => {
+				const resolved = win32.resolve(path);
+				return { ok: true, value: `${resolved[0]!.toUpperCase()}${resolved.slice(1)}` };
+			},
+			fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
+		} as unknown as NodeExecutionEnv;
+		const answer = await placedFolder(windows, "c:/Users/Ana/./Code/", context);
+		assert.equal(answer.ok ? answer.value : answer.error.code, "C:\\Users\\Ana\\Code");
 	});
 });
 

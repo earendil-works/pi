@@ -8,9 +8,9 @@
 # What sign-app.sh says of the fixture app after `$@` changed it (run in the app's folder), signed as the environment
 # says.
 sign() {
-	sparkle_app "$scratch/Pi.app"
-	(cd "$scratch/Pi.app" && "$@")
-	scripts/sign-app.sh "$scratch/Pi.app"
+	sparkle_app "$scratch/Pi Roam.app"
+	(cd "$scratch/Pi Roam.app" && "$@")
+	scripts/sign-app.sh "$scratch/Pi Roam.app"
 }
 
 framework=Contents/Frameworks/Sparkle.framework
@@ -45,7 +45,7 @@ test_a_sparkle_file_with_another_mode_fails() {
 test_a_missing_or_extra_sparkle_file_fails() {
 	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
 		sign rm -r "$framework/Versions/B/Resources/de.lproj"
-	rm -rf "$scratch/Pi.app"
+	rm -rf "$scratch/Pi Roam.app"
 	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
 		sign touch "$framework/Versions/B/Resources/extra"
 }
@@ -90,7 +90,7 @@ test_a_release_of_another_channel_fails() {
 test_a_release_whose_feed_is_not_https_with_a_host_fails() {
 	local url
 	for url in http://dl.earendil.com/pi-mac-dev/nightly/appcast.xml https://:443/appcast.xml; do
-		rm -rf "$scratch/Pi.app"
+		rm -rf "$scratch/Pi Roam.app"
 		expect_failure "PI_FEED_URL is no https URL with a host" release "$url" "$key" true
 	done
 }
@@ -132,9 +132,9 @@ test_a_release_with_another_key_fails() {
 # Signs the fixture app with a payload of just a Node and one pi-env daemon, by a copy of the scripts whose pins name
 # that Node and that daemon, after `$@` changed it (run in the app's folder).
 sign_payload() {
-	local runtime="$scratch/Pi.app/Contents/Resources/runtime" tree="$scratch/tree"
-	local pi_env="$runtime/p4/node_modules/@earendil-works/pi-env"
-	sparkle_app "$scratch/Pi.app"
+	local runtime="$scratch/Pi Roam.app/Contents/Resources/runtime" tree="$scratch/tree"
+	local pi_env="$runtime/pi-roam/node_modules/@earendil-works/pi-env"
+	sparkle_app "$scratch/Pi Roam.app"
 	mkdir -p "$runtime/node/bin" "$pi_env/bin/pi-env-darwin-arm64" "$tree/App"
 	cp /usr/bin/true "$runtime/node/bin/node"
 	echo daemon >"$pi_env/bin/pi-env-darwin-arm64/pi-env"
@@ -144,8 +144,8 @@ sign_payload() {
 	sed -i '' "s/^NODE_BINARY_SHA256=.*/NODE_BINARY_SHA256=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" \
 		"$tree/scripts/pins/pins.env"
 	scripts/pi-env-daemons.sh "$pi_env" >"$tree/scripts/pins/pi-env-daemons.txt"
-	(cd "$scratch/Pi.app" && "$@")
-	"$tree/scripts/sign-app.sh" "$scratch/Pi.app"
+	(cd "$scratch/Pi Roam.app" && "$@")
+	"$tree/scripts/sign-app.sh" "$scratch/Pi Roam.app"
 }
 
 test_a_payload_as_pinned_reaches_the_code_check() {
@@ -159,5 +159,5 @@ test_a_changed_node_fails() {
 
 test_a_changed_daemon_fails() {
 	expect_failure "pi-env's daemons are not those scripts/pins/pi-env-daemons.txt pins" sign_payload bash -c \
-		"printf x >>Contents/Resources/runtime/p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
+		"printf x >>Contents/Resources/runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
 }

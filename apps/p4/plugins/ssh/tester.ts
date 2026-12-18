@@ -69,7 +69,7 @@ export type TestTools = {
 const REACH_MS = 10_000;
 
 /** The alias a test's trusted keys are written under, in its own known-hosts file. */
-const TEST_ALIAS = "p4-ssh-test";
+const TEST_ALIAS = "pi-roam-ssh-test";
 
 /** The steps in order, waiting. */
 const STEPS = ["reach", "hostKey", "signIn", "pi"] as const;

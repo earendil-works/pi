@@ -33,7 +33,7 @@ function items(): readonly TranscriptItem[] {
 
 /** A registry's tool cards: one card, its code a closure of its own. */
 function cardsOf(): ReadonlyMap<string, TableItem<ToolCardEntry>> {
-	const card = { hasResult: () => "after" as const };
+	const card = { hasResult: () => true };
 	return new Map([["swap", { plugin: "swap-side", value: { tool: "swap", card } } as TableItem<ToolCardEntry>]]);
 }
 

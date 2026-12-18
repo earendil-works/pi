@@ -616,6 +616,7 @@ export {
 	QUERY_MAX,
 	RolePlaceRow,
 	RolePlaces,
+	RowAccess,
 	SelectionList,
 	ShareRow,
 	ShareSetter,
@@ -645,6 +646,8 @@ export { PolicyValues } from "../../things/policy-values-report.ts";
 // This Pi's public origin, for addresses a page hands to someone else.
 export { PublicOrigin } from "../../things/public-origin.ts";
 export {
+	QuestionDelivery,
+	QuestionFields,
 	type RaisedRequest,
 	Request,
 	type RequestId,
@@ -652,6 +655,13 @@ export {
 	RequestInboxPage,
 	type RequestOutcome,
 	type RequestView,
+	SessionRequestDelivery,
+	SessionRequestDeliveryResult,
+	SessionRequestPage,
+	SessionRequestReceipt,
+	SessionRequestRow,
+	SessionRequests,
+	SessionRequestWrites,
 } from "../../things/request-contract.ts";
 export { Question } from "../../things/request-question.ts";
 export { custom, everyone, first, majority, quorum } from "../../things/request-rules.ts";
@@ -712,7 +722,7 @@ export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-n
 export { changelogSince } from "./shared/changelog.ts";
 export { checkValue } from "./shared/check-value.ts";
 // Config files' layers, their states' generations, where a layer's values come from and what is wrong with a source,
-// and the reports `p4 config` and the agents' config tool carry (target §28).
+// and the reports `pi-roam config` and the agents' config tool carry (target §28).
 export {
 	CONFIG_LAYERS,
 	type ConfigGeneration,
@@ -789,7 +799,7 @@ export {
 	stepText,
 } from "./shared/key-names.ts";
 export { isLoopback } from "./shared/loopback.ts";
-// What `p4 plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
+// What `pi-roam plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
 export { dashedNameWarning, MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
 export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugin.ts";
@@ -835,14 +845,16 @@ export {
 	SwitchLock,
 	SwitchRefusal,
 	SwitchRequest,
+	shadowedInStack,
 	shownVersion,
+	switchedOff,
 	UpdateCheck,
 } from "./shared/plugin-state.ts";
 // What went wrong, as plugins show it to the person.
 export { Problem } from "./shared/problem.ts";
 export { type WithTicks, withTicks } from "./shared/with-ticks.ts";
 
-/** Defines a facet of p4: its factories get p4's principals. */
+/** Defines a facet of Pi Roam: its factories get Pi Roam's principals. */
 export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSelf) => void) {
 	return chordFacet<P4Principal>(setup);
 }
@@ -903,9 +915,9 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
 }
 
 /**
- * Reports `error` of `what` (who failed doing what: "p4 runner: s1: worker"), a failure nobody awaits (a worker that
- * crashed, a start the sessions plugin could not make), in `context`'s work; page code, which has no context of its
- * own outside an action's call, leaves it out. For now one line on stderr, which reaches `logs/server.log` for a
+ * Reports `error` of `what` (who failed doing what: "pi-roam runner: s1: worker"), a failure nobody awaits (a worker
+ * that crashed, a start the sessions plugin could not make), in `context`'s work; page code, which has no context of
+ * its own outside an action's call, leaves it out. For now one line on stderr, which reaches `logs/server.log` for a
  * background server (a worker's stderr is the server's); with the telemetry package (ERNDL-715) it records the failure
  * on `context`'s telemetry instead, and call sites stay as they are. It never throws: any value is a valid `error`, a
  * cyclic object or a BigInt included.
@@ -915,10 +927,10 @@ export function reportError(what: string, error: unknown, _context?: Context): v
 }
 
 /**
- * Reports `what`, a warning about code that works but costs or misleads ("p4: NotesScreen reads \"order\" but never uses
- * it: …"), in `context`'s work: for now one `console.warn` line, `<time> warning: <what>` (the page's test helpers fail
- * a test on it); with the telemetry package (ERNDL-715) a warning event on `context`'s telemetry, call sites as they
- * are. It never throws.
+ * Reports `what`, a warning about code that works but costs or misleads ("pi-roam: NotesScreen reads \"order\" but
+ * never uses it: …"), in `context`'s work: for now one `console.warn` line, `<time> warning: <what>` (the page's test
+ * helpers fail a test on it); with the telemetry package (ERNDL-715) a warning event on `context`'s telemetry, call
+ * sites as they are. It never throws.
  */
 export function reportWarning(what: string, _context: Context): void {
 	console.warn(`${new Date().toISOString()} warning: ${what}`);

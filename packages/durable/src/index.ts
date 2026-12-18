@@ -137,6 +137,7 @@ export type {
 	ToolHookCall,
 	ToolHooks,
 	ToolNamespace,
+	ToolOutcome,
 	ToolPark,
 	ToolRegistration,
 	UserInput,

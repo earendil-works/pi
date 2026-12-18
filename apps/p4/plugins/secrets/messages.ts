@@ -39,7 +39,7 @@ export const messages = secretsPlugin.messages({
 		vaultUnavailable: "The current vault is unavailable.",
 		vaultLoading: "Loading vault settings…",
 		vaultChanged: "The vault changed in another window. Review the current vault and try again.",
-		vaultPluginHelp: "Create a compatible vault plugin and reload P4 to see it here.",
+		vaultPluginHelp: "Create a compatible vault plugin and reload this Pi to see it here.",
 		vaultChangeNotice: (destination: string) =>
 			`Pi will create a new key in ${destination} and re-encrypt all saved secrets.`,
 		vaultBackupNotice: "Keep the old key for existing backups.",

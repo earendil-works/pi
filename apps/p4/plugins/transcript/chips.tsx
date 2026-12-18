@@ -105,7 +105,10 @@ export function saidText(parts: readonly SendPart[]): string {
  * What a sent message said as a composer value again (a queued message taken back to edit): its words, and each mention
  * whose stored place still holds its words (`@<label>`) as a new chip there; any other stays words.
  */
-export function saidValue(text: string, mentions: readonly SentMention[]): Message {
+export function saidValue(
+	text: string,
+	mentions: readonly Pick<SentMention, "type" | "subject" | "label" | "at" | "end">[],
+): Message {
 	const value: (string | MessageChip)[] = [];
 	let from = 0;
 	for (const { type, subject, label, at, end } of mentions) {

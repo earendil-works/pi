@@ -3,6 +3,8 @@
 // Only the person's own folds and expansions are stored. A level the address's path opened is page state alone: a page
 // load opens the path it starts at and what the person opened, never every place visited before. A stored record is
 // read once the page knows its person (page.md, "page slots"), so a fold the person chose shows from then on.
+// A session the start screen just made opens every level of its path, also one the person folded: they asked for it
+// there, and a folded project would hide the session they now look at.
 
 import { bool, type Host, nullable, type Principal, type WorkspaceId } from "@earendil-works/p4/v1";
 import { slotOf, usePageSlot } from "@earendil-works/p4/v1/web";
@@ -33,12 +35,27 @@ export function useOpening(root: WorkspaceId, workspace: WorkspaceId): Opening {
 	return chosen === true ? "person" : "folded";
 }
 
-/** Marks the levels on `path` of the rail rooted at `root` reached: each opens unless the person folded it. */
+/**
+ * Marks the levels on `path` of the rail rooted at `root` reached: each opens unless the person folded it; all of them
+ * where the path ends at the session just started there (`startedIn`), the person's folds on it let go.
+ */
 export function reachLevels<P extends Principal>(root: WorkspaceId, path: readonly WorkspaceId[], host: Host<P>): void {
+	const started = slotOf(host, Started, root);
+	const opensAll = path.length > 0 && started.read() === path.at(-1);
+	if (opensAll) started.set(undefined);
 	for (const workspace of path) {
+		if (opensAll) {
+			const chosen = slotOf(host, Chosen, levelKey(root, workspace));
+			if (chosen.read() === false) chosen.set(null);
+		}
 		const reached = slotOf(host, Reached, levelKey(root, workspace));
 		if (reached.read() === undefined) reached.set(true);
 	}
+}
+
+/** Marks `session`, just made by the start screen of the rail rooted at `root`: arriving at it opens its whole path. */
+export function startedIn<P extends Principal>(root: WorkspaceId, session: WorkspaceId, host: Host<P>): void {
+	slotOf(host, Started, root).set(session);
 }
 
 /** The person opens (`open`) or folds level `workspace` of the rail rooted at `root`. */
@@ -64,6 +81,9 @@ const Chosen = codingWeb.pageSlot<boolean | null>("rail-level", {
 
 /** The levels the address's path reached in this page: page state alone (see the file's head). */
 const Reached = codingWeb.pageSlot<true | undefined>("rail-reached", { initial: undefined });
+
+/** The session the start screen of each rail root made last, until the address reaches it: page state alone. */
+const Started = codingWeb.pageSlot<WorkspaceId | undefined>("rail-started", { initial: undefined });
 
 /** Whether each `RailFold` is open: folded until the person opens it. */
 const Folds = codingWeb.pageSlot<boolean>("rail-fold", {

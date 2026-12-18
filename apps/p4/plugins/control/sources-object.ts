@@ -33,6 +33,7 @@ import {
 	type PluginSourceKey,
 	sleep,
 	sortedSplices,
+	switchedOff,
 	uuidv7,
 	withCancel,
 } from "@earendil-works/p4/v1";
@@ -57,13 +58,12 @@ import {
 	UpdatesState,
 } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-import { switchedOff } from "./plugin-states.ts";
 import { SourcesStore, type SourceUpdateRow } from "./sources-store.ts";
 import { checkSources } from "./update-checks.ts";
 
 /** The plugin sources' object: the rows, the checks' schedule, and every source method (with `add`: look up and install). */
 export const SourcesObject = controlPlugin.local("sources", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		rows: SourceRowOrder,
@@ -115,6 +115,8 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 		const missed = new Set<PluginSourceKey>();
 		/** The object's own context once live: work started for a caller runs in it to its end. */
 		let own: Context = BACKGROUND_CONTEXT;
+		/** Whether the object is live: the live reconcile starts nothing before (work started then would outlive a reload). */
+		let live = false;
 		/** Wakes the schedule to compute its due time again. */
 		let wake = () => {};
 
@@ -133,11 +135,13 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 			if (found === undefined) throw invalid("args", NOT_LISTED);
 			return found;
 		};
+		// Each repository's plugins, grouped once per discovery (a step or a check changes the rows, not this).
+		const byRepository = self.derive([discovery], ([found]) => pluginsByRepository(found.plugins));
 		// In the ordered member's order (by key), as its splices need: the base lists by layer, then as added.
-		const rows = self.derive([listing, discovery, steps, results], ([now, found, under, checked]) =>
+		const rows = self.derive([listing, byRepository, steps, results], ([now, grouped, under, checked]) =>
 			now.kind === "ready"
 				? now.sources
-						.map((source) => rowOf(source, found.plugins, under, checked))
+						.map((source) => rowOf(source, grouped[source.repository] ?? [], under, checked))
 						.sort((a, b) => SourceRowOrder.compare(a, b))
 				: [],
 		);
@@ -306,6 +310,7 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 
 		self.onLive(async (ctx) => {
 			own = ctx;
+			live = true;
 			reconcile(listing.value);
 			// The object ends: the tickets' copies go (their stagings' commands already end with this context).
 			ctx.abortSignal?.addEventListener("abort", () => {
@@ -338,13 +343,13 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 			}
 		};
 
-		// The live reconcile: once ready, a file or app source whose case needs work gets one attempt per set of inputs.
 		/**
+		 * The live reconcile: once ready, a file or app source whose case needs work gets one attempt per set of inputs.
 		 * Starts a follow for each source of `value` that needs work, in the object's own context; none before the object
-		 * is live (work started then would outlive a reload): going live reconciles the list then.
+		 * is live: going live reconciles the list then.
 		 */
 		const reconcile = (value: SourcesListing) => {
-			if (value.kind !== "ready" || own === BACKGROUND_CONTEXT) return;
+			if (value.kind !== "ready" || !live) return;
 			for (const source of value.sources) {
 				if (!needsWork(source)) continue;
 				if (inFlight.has(source.source)) missed.add(source.source);
@@ -410,6 +415,14 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 					ctx,
 				);
 			},
+			cancel: async ({ ticket }) => {
+				const entry = tickets.get(ticket);
+				if (entry === undefined) return {};
+				tickets.delete(ticket);
+				clearTimeout(entry.timer);
+				await sources().discard(entry.staged, own);
+				return {};
+			},
 			install: async ({ ticket, turnOn }, ctx) => {
 				const entry = tickets.get(ticket);
 				if (entry === undefined)
@@ -423,7 +436,8 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				const read = sources().request(source, base);
 				if (read.kind === "refused") return read;
 				if (listed().some((each) => each.source === read.source)) return { kind: "listed", source: read.source };
-				const result = await network.run(() => sources().stage(read.request, undefined, own), ctx);
+				// Staged in the lane for this caller: a copy its caller no longer waits for is discarded there.
+				const result = await staging(read.request, undefined, (staged) => staged, ctx);
 				return result.kind === "staged" ? installStaged(result, turnOn, ctx) : result;
 			},
 			removeSource: async ({ source }, ctx) => {
@@ -573,17 +587,31 @@ function needsWork(source: ListedSource): boolean {
 	);
 }
 
-/** `source` as the owner's row: its plugins under its link, its step, its update while it judged what is listed now. */
+/**
+ * The names of the chosen plugins (a manifest read) under each top folder: a source's under its link (a source's link
+ * name is never a name `Object.prototype` has).
+ */
+function pluginsByRepository(plugins: readonly PluginRow[]): { [top: string]: PluginName[] } {
+	const grouped = new Map<string, PluginName[]>();
+	for (const { plugin, verdict, manifest } of plugins) {
+		if (verdict.kind !== "chosen" || manifest === null) continue;
+		const slash = plugin.indexOf("/");
+		const top = slash === -1 ? plugin : plugin.slice(0, slash);
+		const names = grouped.get(top);
+		if (names === undefined) grouped.set(top, [manifest.name]);
+		else names.push(manifest.name);
+	}
+	// Own properties, also for a top folder named like one of `Object.prototype`'s.
+	return Object.fromEntries(grouped);
+}
+
+/** `source` as the owner's row: its plugins (`plugins`, under its link), its step, its update while it judged what is listed now. */
 function rowOf(
 	source: ListedSource,
-	plugins: readonly PluginRow[],
+	plugins: readonly PluginName[],
 	steps: ReadonlyMap<PluginSourceKey, Step>,
 	checked: ReadonlyMap<PluginSourceKey, SourceUpdateRow>,
 ): SourceRow {
-	const under = plugins.filter(({ plugin, verdict, manifest }) => {
-		const ours = plugin === source.repository || plugin.startsWith(`${source.repository}/`);
-		return ours && verdict.kind === "chosen" && manifest !== null;
-	});
 	const step = steps.get(source.source);
 	const update = shownUpdate(source, checked);
 	return {
@@ -597,7 +625,7 @@ function rowOf(
 				? source.wanted
 				: null,
 		repository: source.repository,
-		plugins: under.flatMap(({ manifest }) => (manifest === null ? [] : [manifest.name])),
+		plugins: [...plugins],
 		boundary: [...source.boundary],
 		state: stateOf(source, step),
 		update: update === undefined ? null : { checkedAt: update.checkedAt, result: update.result },
@@ -614,7 +642,7 @@ function stateOf(source: ListedSource, step: Step | undefined): SourceState {
 		case "failed":
 			return { kind: "failed", why: state.why, at: state.at };
 		case "needs_p4":
-			return { kind: "needs_p4", range: state.range };
+			return { kind: "needs_p4", range: state.range, runs: state.runs };
 		default:
 			return state;
 	}

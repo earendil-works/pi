@@ -1,5 +1,6 @@
 // A sign-in's links on p4's real server: a page links with its token as the second subprotocol and the server answers
-// the first (`p4`), never echoing the token; a link without a token is refused; a revoke closes the links of that
+// the first (`p4`), never echoing the token, and so `pi-roam` too, the page's from step 2 of the rename on; a link
+// without a token is refused; a revoke closes the links of that
 // sign-in and no other's, also of another device of the same person, and also after the sign-in plugin reloaded since
 // the link opened (the base keeps the link table); the page and its scripts load signed out, and a request carrying
 // only a cookie is anonymous (no sign-in rides in a cookie).
@@ -62,6 +63,31 @@ describe("a sign-in's links", () => {
 			await server.close(context);
 		}
 	});
+	// Step 1 of the rename: the page offers `p4`, `pi-roam` from step 2 on; the server answers either.
+	it("open under either link subprotocol, `p4` or `pi-roam`, answered the one offered", async () => {
+		const server = await testServer({}, context);
+		try {
+			const ada = (await person(server, { name: "Ada" }, context)).person;
+			const { token } = await server.host.root(
+				async (ctx) =>
+					(await ctx.get(SignIns, {})).issue(
+						{ person: ada, name: "Ada", provider: "test", subject: ada, label: "laptop", kind: "browser" },
+						ctx,
+					),
+				context,
+			);
+			for (const offered of ["p4", "pi-roam"]) {
+				const link = await linkAt(server.port, [offered, `pi.token.${token}`]);
+				assert.equal(link.readyState, WebSocket.OPEN, offered);
+				assert.equal(link.protocol, offered);
+				link.close();
+				await closedOf(link);
+			}
+		} finally {
+			await server.close(context);
+		}
+	});
+
 	it(
 		"closes a sign-in's open link on its revoke also after the sign-in plugin reloaded since it opened",
 		BUILDS,
@@ -120,13 +146,13 @@ describe("a sign-in's links", () => {
 			const page = await fetch(`http://127.0.0.1:${server.port}/`);
 			assert.equal(page.status, 200);
 			assert.match(await page.text(), /<script/);
-			const cookieOnly = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
+			const cookieOnly = await fetch(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`, {
 				headers: {
 					cookie: `p3.sign-in=${server.token({ kind: "person", person: ids.person("ada"), name: "Ada" })}`,
 				},
 			});
 			assert.equal(cookieOnly.status, 401);
-			const bearer = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
+			const bearer = await fetch(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`, {
 				headers: {
 					authorization: `Bearer ${server.token({ kind: "person", person: ids.person("ada"), name: "Ada" })}`,
 				},

@@ -7,6 +7,8 @@
 // it back on; four switches of one script at once all hold (each flips one, in the store's commit); a make at a place
 // off the session's path is `elsewhere`, and starts from what is in effect there (a list left out keeps the inherited
 // one, a list given replaces it); at an ancestor below the session's own, `overridden`; in a quiet session, `not-yet`;
+// an Admin switching `manage` off in its own loses the kind's own tools (a call of one refused), the coding tools
+// themselves kept, and gets them back once a person switches it on;
 // the ones from above hidden in the session (P's over Pi's), no coding tools and every row hidden, none in effect, Pi's
 // shown by its own switch applying alone, P's shown again in effect;
 // a reload of the tools plugin started with a make leaves it whole, made once. On stubbed session objects, the faults
@@ -33,7 +35,9 @@ import {
 	ThingsList,
 	type WorkspaceId,
 	withAbortSignal,
+	withTicks,
 } from "@earendil-works/p4/v1";
+import { CodemodeKind } from "@earendil-works/p4/v1/harness";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -51,7 +55,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@ea
 import type { GivenAnswer, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import { eventually } from "../../../test/until.ts";
 import { AGENT_TOOLS } from "../agent-tools.ts";
-import { CodingToolsKind } from "../contract.ts";
+import { type CodingToolsId, CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../contract.ts";
 
 /** The tools plugin's folder: its worker facet is the session's. */
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -77,6 +81,9 @@ after(async () => {
 		await t?.close(context);
 	}
 });
+
+/** The values a coding tools thing nobody configured reads: Durable's limits. */
+const LIMITS = { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES };
 
 /** The session's agents as a party. */
 const agents = (): Party => ({ kind: "agent", session: sessionOf(h.workspace) });
@@ -106,6 +113,16 @@ async function offered(): Promise<string[]> {
 		.sort();
 }
 
+/** The coding tools kind's own tools the agent is offered now, sorted. */
+async function managing(): Promise<string[]> {
+	const harness = await h.harness(context);
+	const agent = await (await harness.durable.root(context)).agent(context);
+	return agent.callable
+		.map(({ name }) => name)
+		.filter((name) => name.startsWith("pi__tools__coding__"))
+		.sort();
+}
+
 describe("the coding tools' tools", () => {
 	it("let a session's own agents read the coding tools in effect, never switch or make them", async () => {
 		await fresh("editor");
@@ -113,8 +130,9 @@ describe("the coding tools' tools", () => {
 			'return (await tools.pi__things__workspace__things({ kind: "pi__tools__coding" })).filter((r) => r.inEffect);',
 		)) as { thing: string }[];
 		assert.ok(pis !== undefined);
-		assert.deepEqual(await script(`return await tools.pi__tools__coding__read({ codingTools: "${pis.thing}" });`), {
+		assert.deepEqual(await script(`return await tools.pi__tools__coding__config({ codingTools: "${pis.thing}" });`), {
 			disabled: [],
+			...LIMITS,
 		});
 		assert.deepEqual(
 			[
@@ -167,6 +185,40 @@ describe("the coding tools' tools", () => {
 		assert.equal(elsewhere.applies, "elsewhere");
 	});
 
+	it("lack the kind's own tools while `manage` is off, and refuse a call of them; back once a person switches it on", async () => {
+		await fresh("admin");
+		const all = [
+			"pi__tools__coding__config",
+			"pi__tools__coding__configure",
+			"pi__tools__coding__make",
+			"pi__tools__coding__switch",
+		];
+		assert.deepEqual(await managing(), all);
+		const { codingTools } = (await script("return await tools.pi__tools__coding__make({});")) as {
+			codingTools: CodingToolsId;
+		};
+		assert.deepEqual(
+			await script(
+				`return await tools.pi__tools__coding__switch({ codingTools: "${codingTools}", tool: "manage", on: false });`,
+			),
+			{ disabled: ["manage"] },
+		);
+		assert.deepEqual(await eventually(managing, (tools) => tools.length === 0), []);
+		assert.deepEqual(await offered(), ["bash", "edit", "read", "write"], "the coding tools themselves kept");
+		const refused = await script(`return await tools.pi__tools__coding__config({ codingTools: "${codingTools}" });`);
+		assert.ok(typeof refused === "object" && refused !== null && "error" in refused, JSON.stringify(refused));
+		const owner = await t.client(await machineOwner(t, context), context);
+		await owner.root(async (ctx) => {
+			const edit = withTicks(
+				await ctx.get(CodingToolsKind.contract, { workspace: h.workspace, thing: codingTools }),
+				"edit",
+			);
+			assert.ok(edit !== undefined, "the owner switches them");
+			await edit.switchTool({ tool: "manage", on: true }, ctx);
+		}, context);
+		assert.deepEqual(await eventually(managing, (tools) => tools.length === 4), all);
+	});
+
 	it("keep all four switches of one script at once: each flips only its own", async () => {
 		await fresh("editor");
 		const off = await placeBelow(pi, "Four switches");
@@ -178,9 +230,9 @@ describe("the coding tools' tools", () => {
 					tools.pi__tools__coding__switch({ codingTools, tool, on: false }),
 				),
 			);
-			return await tools.pi__tools__coding__read({ codingTools });
+			return await tools.pi__tools__coding__config({ codingTools });
 		`);
-		assert.deepEqual(read, { disabled: ["read", "write", "edit", "bash"] });
+		assert.deepEqual(read, { disabled: ["read", "write", "edit", "bash"], ...LIMITS });
 	});
 
 	it("start a make from those in effect where it is made: a list left out kept, one given replacing it", async () => {
@@ -204,11 +256,14 @@ describe("the coding tools' tools", () => {
 			const a = await tools.pi__tools__coding__make({ workspace: "${kept}" });
 			const b = await tools.pi__tools__coding__make({ workspace: "${given}", disabled: ["read"] });
 			return {
-				kept: await tools.pi__tools__coding__read({ codingTools: a.codingTools }),
-				given: await tools.pi__tools__coding__read({ codingTools: b.codingTools }),
+				kept: await tools.pi__tools__coding__config({ codingTools: a.codingTools }),
+				given: await tools.pi__tools__coding__config({ codingTools: b.codingTools }),
 			};
 		`);
-		assert.deepEqual(read, { kept: { disabled: ["edit", "bash"] }, given: { disabled: ["read"] } });
+		assert.deepEqual(read, {
+			kept: { disabled: ["edit", "bash"], ...LIMITS },
+			given: { disabled: ["read"], ...LIMITS },
+		});
 	});
 
 	it("open the coding tools the holding holds through its own hold: no new wire hold for the call", async () => {
@@ -219,11 +274,11 @@ describe("the coding tools' tools", () => {
 		)) as { thing: string }[];
 		let read: unknown;
 		const { max, after } = await holdsOf(CodingToolsKind.contract, pis!.thing, async () => {
-			read = await script(`return await tools.pi__tools__coding__read({ codingTools: "${pis!.thing}" });`);
+			read = await script(`return await tools.pi__tools__coding__config({ codingTools: "${pis!.thing}" });`);
 		});
 		// The read answered; the holding's one hold (Pi's coding tools come down to the session), shared by its
 		// reference.
-		assert.deepEqual([read, max, after], [{ disabled: [] }, 1, 1]);
+		assert.deepEqual([read, max, after], [{ disabled: [], ...LIMITS }, 1, 1]);
 	});
 
 	/** The session's own coding tools, the session moved below Pi › P › Q, its agents Admin of P and Q. */
@@ -259,6 +314,17 @@ describe("the coding tools' tools", () => {
 	// Waits out the harness's bound on a give (10 s): a slow case, every gate runs it in a lane of its own.
 	it("say not yet for a make a quiet session hides: never given, past the harness's bound (slow)", async () => {
 		const { q } = await ownBelowAncestors();
+		// The session's own code mode: Pi's doesn't show in a quiet session, and the make is a script's.
+		await t.host.root(
+			async (ctx) =>
+				makeThing(
+					await ctx.get(Things, {}),
+					CodemodeKind,
+					{ workspace: h.workspace, name: "Own code mode", input: {}, by },
+					ctx,
+				),
+			context,
+		);
 		// A quiet session: nothing from above shows, Q's never given (the harness's bound passes).
 		await store.setDefaults({ workspace: h.workspace, showsThings: false }, context);
 		const notYet = (await script(`return await tools.pi__tools__coding__make({ workspace: "${q}" });`)) as {

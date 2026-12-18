@@ -30,7 +30,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { Failure, HeldPart, Spot } from "./answer.tsx";
 import type { FileEntry, HomeRead } from "./contract.ts";
 import { FilePane } from "./contract.web.ts";
-import { Crumbs } from "./crumbs.tsx";
+import { PaneCrumbs } from "./crumbs.tsx";
 import { useFailureText } from "./failure-text.ts";
 import styles from "./files.module.css";
 import { FilesRows } from "./files-rows.tsx";
@@ -329,8 +329,8 @@ function PhoneSpot({ workspace, machine, entry, home, uploads, go, onOpen, onUpl
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
 			<div className={styles.head}>
-				<Crumbs folder={folder} home={home} onGo={go} />
-				<HiddenMenu name={folder} />
+				<PaneCrumbs folder={folder} home={home} onGo={go} />
+				<HiddenMenu density="default" name={folder} />
 			</div>
 			<FilesRows
 				folder={folder}
@@ -375,8 +375,8 @@ function DesktopSpot({
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
 			<div className={styles.head}>
-				<Crumbs folder={root} home={home} onGo={go} />
-				<FolderMenu folder={root} name={root} onUpload={onUpload}>
+				<PaneCrumbs folder={root} home={home} onGo={go} />
+				<FolderMenu density="default" folder={root} name={root} onUpload={onUpload}>
 					<ShowHiddenItem />
 				</FolderMenu>
 			</div>

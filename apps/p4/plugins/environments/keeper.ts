@@ -243,14 +243,21 @@ class Keeper {
 		// for the judgement refuses it as it refuses the connection's waiters, never starting a connect nobody holds.
 		const gate = this.#gateOf(machine, kind);
 		await this.#judgedFirst(machine, gate, context);
+		// Counted as waiting until here, resumed: with no await before it claims or lets go of the gate, so reaches
+		// resuming together each see the others still counted.
+		gate.waiting--;
 		// A judgement that refuses (a block, its hold ended) let go of the gate as it stood: refused with its reason.
 		if (this.#gates.get(machine) !== gate) throw gate.refusal ?? dropped(machine);
 		let entry = this.#entries.get(machine);
 		let host: MachineHost;
 		if (entry === undefined) {
-			// The connector now: one replaced while the judgement came is never started.
+			// The connector now: one replaced while the judgement came is never started; one withdrawn meanwhile leaves
+			// nothing to reach, and the gate held for it goes unless another reach still waits on it.
 			const connector = this.#connectors.value.get(kind);
-			if (connector === undefined) return undefined;
+			if (connector === undefined) {
+				this.#releaseUnclaimed(machine, gate);
+				return undefined;
+			}
 			const connecting = this.#connect(machine, connector, context);
 			entry = connecting.entry;
 			host = await connecting.waiting;
@@ -262,20 +269,25 @@ class Keeper {
 	}
 
 	/**
-	 * Waits under `context` for `gate`'s first standing; a reach that leaves first is let go of it, and the last one to
-	 * leave a gate no connection claims lets go of the gate too (nobody would release its hold).
+	 * Waits under `context` for `gate`'s first standing, counted among its waiters (the caller uncounts itself once it
+	 * resumes); a reach that leaves first is let go of it, and the last one to leave a gate no connection claims lets go
+	 * of the gate too (nobody would release its hold).
 	 */
 	async #judgedFirst(machine: MachineId, gate: Gate, context: Context): Promise<void> {
 		gate.waiting++;
 		try {
 			await awaitWithContext(gate.first, context);
 		} catch (error) {
-			if (gate.waiting === 1 && this.#gates.get(machine) === gate && !this.#entries.has(machine))
-				this.#release(machine, gate, dropped(machine));
-			throw error;
-		} finally {
 			gate.waiting--;
+			this.#releaseUnclaimed(machine, gate);
+			throw error;
 		}
+	}
+
+	/** Lets go of machine `machine`'s gate `gate` when it is still kept, no connection claims it and no reach waits on it. */
+	#releaseUnclaimed(machine: MachineId, gate: Gate): void {
+		if (gate.waiting === 0 && this.#gates.get(machine) === gate && !this.#entries.has(machine))
+			this.#release(machine, gate, dropped(machine));
 	}
 
 	/**

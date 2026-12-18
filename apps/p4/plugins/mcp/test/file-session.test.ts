@@ -1,17 +1,17 @@
 // The servers of `mcp.json` files in a real session (`testHarness`, the environments plugin's worker facet giving This
-// device's environment and starting its programs; with `P4_LOCAL_PI_ENV=1` through pi-env's daemon, the path remote
-// machines take), the session working in a folder of the case's own, the home in a folder of its own: the machine's
-// file's server gives its tools in code mode (`mcp__<server>__<tool>`), which a script calls; a server thing of the
-// same name keeps the plain name and the file's server gets a short hash; Pi's MCP files thing with the project's
-// switch on runs the project's file's servers; This device hidden in the session (no Work there) stops the program and
-// a call is refused; a worker's restart ends the old worker's program before the next worker starts its own, one
-// program after; the harness's close leaves none. A server whose tools are still coming is listed as connecting; a
-// script calls its tool already, the call waiting until the tool is listed, or failing once the first attempt failed.
-// Each start of the fake server leaves a file named by its process id, so a case counts the programs alive. A server by
-// URL gives its tools the same way, its requests from the location's machine; it doesn't run where an MCP server thing
-// on the session's path has its key, the agents holding that thing or not, and runs again once that thing's alias gives
-// another key; one asking for a sign-in waits for one, made through Pi's MCP files thing, then sends its token,
-// refreshed on the server after a 401.
+// device's environment and starting its programs; with `PI_ROAM_LOCAL_PI_ENV=1` through pi-env's daemon, the path
+// remote machines take), the session working in a folder of the case's own, the home in a folder of its own: the
+// machine's file's server gives its tools in code mode (`mcp__<server>__<tool>`), which a script calls; a server thing
+// of the same name keeps the plain name and the file's server gets a short hash; Pi's MCP files thing with the
+// project's switch on runs the project's file's servers; This device hidden in the session (no Work there) stops the
+// program and a call is refused; a worker's restart ends the old worker's program before the next worker starts its
+// own, one program after; the harness's close leaves none. A server whose tools are still coming is listed as
+// connecting; a script calls its tool already, the call waiting until the tool is listed, or failing once the first
+// attempt failed. Each start of the fake server leaves a file named by its process id, so a case counts the programs
+// alive. A server by URL gives its tools the same way, its requests from the location's machine; it doesn't run where
+// an MCP server thing on the session's path has its key, the agents holding that thing or not, and runs again once that
+// thing's alias gives another key; one asking for a sign-in waits for one, made through Pi's MCP files thing, then
+// sends its token, refreshed on the server after a 401.
 //
 // One Pi: each case makes a session with its own harness, worker, home and working folder. A case changing Pi's
 // own MCP files thing (its project switch or a sign-in) gets a Pi of its own.

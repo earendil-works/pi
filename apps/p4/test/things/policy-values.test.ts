@@ -1,10 +1,10 @@
 // F2's part of a policy compile (`policy-values.ts`, target §4 "Policy"): per field the strongest layer that sets it
 // wins, checked against the kind's file schema; a field a stronger layer sets wrongly is left out with its reason and
-// no weaker layer steps in; an unknown field is a problem without its value; a lock is requested by the strongest
-// locking layer, naming every value field for a whole-switch lock and the fields the files set otherwise (all for a
-// lock with no value); a kind without a lock takes none; values on a kind that takes none (a workspace kind too) and
-// under an interface's key are problems; and the compile merges them beside the restrictions, an unchanged kind
-// keeping its policy object. Problems are named by escaped JSON pointers.
+// no weaker layer steps in; an unknown field (one an object inherits included) is a problem without its value; a lock
+// is requested by the strongest locking layer, naming every value field for a whole-switch lock and the fields the
+// files set otherwise (all for a lock with no value); a kind without a lock takes none; values on a kind that takes
+// none (a workspace kind too) and under an interface's key are problems; and the compile merges them beside the
+// restrictions, an unchanged kind keeping its policy object. Problems are named by escaped JSON pointers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -83,6 +83,15 @@ describe("values", () => {
 		assert.ok(!JSON.stringify(got.problems).includes("red"), "no value in a problem");
 	});
 
+	it("take only the kind's own fields: a key an object inherits (toString) is no such field", () => {
+		const got = merged(SWITCH, [layer("pi", { "acme.switch": { value: { toString: "x", user: true } } })])!;
+		assert.deepEqual([...got.values.keys()], ["user"]);
+		assert.deepEqual(
+			got.problems.map(({ at, why }) => [at, why.key]),
+			[["/kinds/acme.switch/value/toString", "policyNoSuchField"]],
+		);
+	});
+
 	it("name their problems by escaped pointers: a kind name's slash and tilde, a field's", () => {
 		const odd = { ...PLAIN, kind: "acme/odd~kind" as KindName };
 		const got = merged(odd, [layer("pi", { "acme/odd~kind": { value: { "a/b": true }, lock: true } })])!;
@@ -136,7 +145,7 @@ describe("a lock", () => {
 		assert.deepEqual(bare.lock, { by: "admin", fields: ["enabled", "tools"] });
 	});
 
-	it("names an invalid field the files set: it stays unmet", () => {
+	it("names an invalid field the files set: frozen while it holds (its pusher judges whether it fails the lock)", () => {
 		const got = merged(BACKUPISH, [layer("pi", { "acme.backupish": { value: { tools: ["rm"] }, lock: true } })])!;
 		assert.deepEqual(got.lock, { by: "pi", fields: ["tools"] });
 		assert.equal(got.values.size, 0);

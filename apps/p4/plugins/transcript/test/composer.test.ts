@@ -187,6 +187,20 @@ async function keyboardDown(world: PageWorld): Promise<void> {
 	await b.wait(`document.querySelector("[data-composer-figures]")?.checkVisibility() === true`);
 }
 
+/**
+ * A phone's keyboard coming up over the focused field: the viewport as short as it leaves (the composer reads the
+ * keyboard from the viewport, `keyboard.ts`). `keyboardGone` gives the viewport back.
+ */
+async function keyboardUp(world: PageWorld, viewport: Viewport): Promise<void> {
+	await world.page.browser.size({ ...viewport, height: 480 });
+	await world.page.browser.wait("innerHeight === 480");
+}
+
+/** The viewport back to its height before `keyboardUp`. */
+function keyboardGone(world: PageWorld, viewport: Viewport): Promise<void> {
+	return world.page.browser.size(viewport);
+}
+
 /** A page expression: whether anything of the composer's footer (the row below the field) shows. */
 const FOOTER_SHOWN = `[...(document.querySelector("[data-composer-footer]")?.children ?? [])].some((part) => part.checkVisibility({ visibilityProperty: true }))`;
 
@@ -786,6 +800,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					if (look.viewport.phone) {
 						// The keyboard up: the field focused, the footer with its picker hidden.
 						await b.click("[data-message]");
+						await keyboardUp(w.world, look.viewport);
 						await b.wait(
 							`document.querySelector("[data-message]").contains(document.activeElement) && !(${FOOTER_SHOWN})`,
 						);
@@ -805,6 +820,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					await b.escape();
 					await b.wait(`document.querySelector(${JSON.stringify(list)}) === null`);
 				} finally {
+					if (look.viewport.phone) await keyboardGone(w.world, look.viewport);
 					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
 				}
 			});

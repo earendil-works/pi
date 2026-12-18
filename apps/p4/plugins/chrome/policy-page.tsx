@@ -32,13 +32,21 @@ import { pluginsPath } from "./plugins-route.ts";
 
 /** The page (see the file's head), once both reports are held; nothing for anyone but an owner. */
 export function PolicyPage() {
-	const values = useHeld(PolicyValuesView, {}, VALUES);
-	const report = useHeld(PolicyReportView, {}, REPORT);
-	if (values.kind !== "ready" || report.kind !== "ready") return null;
-	const shown = values.held.data.values;
-	const restrictions = report.held.data.report;
-	if (shown === null || restrictions === null) return null;
-	return <Policy report={restrictions} values={shown} />;
+	const values = usePolicyValues();
+	const report = usePolicyReport();
+	if (values === null || report === null) return null;
+	return <Policy report={report} values={values} />;
+}
+
+// Read each answer as it arrives: the owner can leave Settings before the other one arrives.
+function usePolicyValues(): PolicyValues | null {
+	const hold = useHeld(PolicyValuesView, {}, VALUES);
+	return hold.kind === "ready" ? hold.held.data.values : null;
+}
+
+function usePolicyReport(): PolicyReport | null {
+	const hold = useHeld(PolicyReportView, {}, REPORT);
+	return hold.kind === "ready" ? hold.held.data.report : null;
 }
 
 /** What the page reads of each report. */
@@ -51,7 +59,7 @@ const LAYERS: readonly ConfigLayer[] = ["admin", "organization", "pi"];
 /** The page of `values` and `report` (see the file's head). */
 function Policy({ values, report }: { readonly values: PolicyValues; readonly report: PolicyReport }) {
 	const { t } = useMessages(messages);
-	const notApplied = notAppliedOf(values, report);
+	const { notApplied, pending } = standingOf(values, report);
 	return (
 		<div className={styles.page} data-chrome-policy="">
 			<div className={styles.head}>
@@ -63,7 +71,11 @@ function Policy({ values, report }: { readonly values: PolicyValues; readonly re
 						{t("policyTitle")}
 					</Heading>
 					<Text className={styles.status} data-chrome-policy-status="">
-						{notApplied === 0 ? t("policyAllApplied") : t("policyNotApplied", notApplied)}
+						{notApplied > 0
+							? t("policyNotApplied", notApplied)
+							: pending > 0
+								? t("policyBeingApplied")
+								: t("policyAllApplied")}
 					</Text>
 				</div>
 			</div>
@@ -199,22 +211,45 @@ function lockText(lock: NonNullable<PolicyValues["entries"][number]["lock"]>, t:
 		case "waiting":
 			return t("policyWaitingFor", lock.for);
 		case "heldClosed":
-			return t("policyHeldClosed", lock.why);
+			return t("policyHeldClosed", text(lock.why));
 		case "released":
-			return t("policyReleased", lock.why);
+			return t("policyReleased", text(lock.why));
 		case "leftOut":
 			return text(lock.why);
 	}
 }
 
-/** How many of the files' entries aren't applied: fields failed or left out, locks not in force, problems. */
-function notAppliedOf(values: PolicyValues, report: PolicyReport): number {
-	let count = report.problems.length + report.kinds.reduce((sum, { problems }) => sum + problems.length, 0);
-	for (const { fields, lock } of values.entries) {
-		count += fields.filter(({ state }) => state.kind === "failed" || state.kind === "leftOut").length;
-		if (lock !== null && (lock.kind === "heldClosed" || lock.kind === "released" || lock.kind === "leftOut")) count++;
+/**
+ * How the files' entries stand: how many aren't applied (fields failed or left out, locks not in force, problems), each
+ * counted once (a left-out field or lock both reports name counts once), and how many are still being applied.
+ */
+function standingOf(
+	values: PolicyValues,
+	report: PolicyReport,
+): { readonly notApplied: number; readonly pending: number } {
+	let notApplied = 0;
+	let pending = 0;
+	// The values report's own entries, each counted there: the restrictions report names a left-out field or lock too.
+	const counted = new Set<string>();
+	for (const { layer, key, fields, lock } of values.entries) {
+		for (const { field, state } of fields) {
+			counted.add(`${layer} ${pointerOf(["kinds", key, "value", field])}`);
+			if (state.kind === "failed" || state.kind === "leftOut") notApplied++;
+			else if (state.kind === "due" || state.kind === "waiting") pending++;
+		}
+		if (lock === null) continue;
+		counted.add(`${layer} ${pointerOf(["kinds", key, "lock"])}`);
+		if (lock.kind === "heldClosed" || lock.kind === "released" || lock.kind === "leftOut") notApplied++;
+		else if (lock.kind === "applying" || lock.kind === "waiting") pending++;
 	}
-	return count;
+	const problems = [...report.problems, ...report.kinds.flatMap(({ problems }) => problems)];
+	for (const { layer, at } of problems) if (!counted.has(`${layer} ${at}`)) notApplied++;
+	return { notApplied, pending };
+}
+
+/** A JSON pointer of `segments`, each escaped (`~` as `~0`, `/` as `~1`), as the reports write theirs. */
+function pointerOf(segments: readonly string[]): string {
+	return segments.map((segment) => `/${segment.replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
 }
 
 /** The Policy page's address. */
@@ -227,13 +262,10 @@ export const POLICY_PAGE = pluginsPath({ kind: "policy" });
 export function PolicySettingRow() {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
-	const values = useHeld(PolicyValuesView, {}, VALUES);
-	const report = useHeld(PolicyReportView, {}, REPORT);
-	if (values.kind !== "ready" || report.kind !== "ready") return null;
-	const shown = values.held.data.values;
-	const restrictions = report.held.data.report;
-	if (shown === null || restrictions === null) return null;
-	const notApplied = notAppliedOf(shown, restrictions);
+	const values = usePolicyValues();
+	const report = usePolicyReport();
+	if (values === null || report === null) return null;
+	const { notApplied } = standingOf(values, report);
 	return (
 		<ValueRow
 			data={{ "data-chrome-policy-row": "" }}

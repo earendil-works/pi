@@ -74,6 +74,7 @@ const SIGNED_IN = standIn(RadiusAccount, ({ answer }) => ({
 	tools: () => constant(false),
 	remote: () => constant(false),
 	remoteStatus: () => constant({ status: "off" }),
+	remoteName: () => constant({ chosen: null, device: "studio" }),
 	signIn: (args, ctx) => answer("signIn", args, ctx),
 	signOut: (args, ctx) => answer("signOut", args, ctx),
 	setSync: (args, ctx) => answer("setSync", args, ctx),
@@ -82,6 +83,7 @@ const SIGNED_IN = standIn(RadiusAccount, ({ answer }) => ({
 	setModels: (args, ctx) => answer("setModels", args, ctx),
 	setTools: (args, ctx) => answer("setTools", args, ctx),
 	setRemote: (args, ctx) => answer("setRemote", args, ctx),
+	setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
 }));
 
 /** An hour, in milliseconds. */

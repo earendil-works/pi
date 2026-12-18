@@ -34,11 +34,14 @@ import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
 const PROBE = fileURLToPath(new URL("../../../test/plugins/probe", import.meta.url));
 
 /** The sign-in provider's route. */
-export const SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
+export const SIGN_IN_ROUTE = "/_pi-roam/sign-in/radius/";
+
+/** Its old address, which Radius's shell still opens. */
+export const OLD_SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
 
 /**
  * A test plugin: `POST /_test/echo` answers what the request carried, `GET /_test/big?bytes=n` n bytes, `GET
- * /_test/headers` a head of 300 headers, `GET /_p4/invite/test-admit` an admit header of its own (under the join
+ * /_test/headers` a head of 300 headers, `GET /_pi-roam/invite/test-admit` an admit header of its own (under the join
  * prefix, which a joiner reaches); the socket `/_test/echo` echoes, `bye` closes. All public: they show what the
  * link passes on.
  */
@@ -67,7 +70,7 @@ export default defineFacet((host) => {
 							read: async (offset, length) => new Uint8Array(Math.max(0, Math.min(length, size - offset))).fill(120) };
 					},
 				},
-				"GET /_p4/invite/test-admit": {
+				"GET /_pi-roam/invite/test-admit": {
 					public: true,
 					handler: async () => ({ kind: "json", value: {}, headers: { "x-radius-admit": "forged" } }),
 				},
@@ -115,10 +118,10 @@ export type RemoteWorld = {
 };
 
 /** Starts the relay and a server connected to it, the registration off. */
-export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut"> = {}): Promise<RemoteWorld> {
+export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut" | "admin"> = {}): Promise<RemoteWorld> {
 	const relay = await startRelay();
-	process.env.P4_RADIUS_GATEWAY = relay.gateway;
-	process.env.P4_RADIUS_SHELL = SHELL;
+	process.env.PI_ROAM_RADIUS_GATEWAY = relay.gateway;
+	process.env.PI_ROAM_RADIUS_SHELL = SHELL;
 	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-remote-")));
 	const echo = join(root, "relay-echo");
 	await mkdir(echo);
@@ -155,8 +158,8 @@ export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut"> =
 			} finally {
 				await relay.close();
 				await rm(root, { recursive: true, force: true });
-				delete process.env.P4_RADIUS_GATEWAY;
-				delete process.env.P4_RADIUS_SHELL;
+				delete process.env.PI_ROAM_RADIUS_GATEWAY;
+				delete process.env.PI_ROAM_RADIUS_SHELL;
 			}
 			assert.deepEqual(errors, []);
 		},

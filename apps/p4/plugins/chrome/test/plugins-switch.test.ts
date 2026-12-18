@@ -1,7 +1,7 @@
 // The Plugins page's switch (`plugins-page.tsx`, `pi.control.plugins`' `switch()`) in a browser on p4's real server: a
-// plugin of the user root, in the Yours group, turned off from its row (its server code leaves: its command is gone)
-// and on again; its ⋯ is a target apart from the switch, the row at least 48 px tall on a phone, and opens the plugin's
-// view without switching it (Back: the list, the switch still on). Phone and desktop. Skipped without
+// plugin of the user root, in the Yours group, turned off from its switch (its server code leaves: its command is gone)
+// and on again; the row is a link apart from the switch, at least 48 px tall on a phone, opening the plugin's view
+// without switching it (Back: the list, the switch still on). Phone and desktop. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -18,12 +18,12 @@ const PLUGINS_PAGE = "/?app=pi.chrome.plugins";
 /** The fixture's switch (its row's hooks are on it). */
 const SWITCH = `document.querySelector('[data-chrome-plugin="acme-polls"]')`;
 
-/** The fixture's ⋯. */
-const MORE = `document.querySelector('[data-chrome-plugin-more="acme-polls"]')`;
+/** The fixture's row: a link to its view. */
+const ROW = `document.querySelector('[data-chrome-plugin="acme-polls"]').closest("li").querySelector("a")`;
 
 describe("the Plugins page's switch", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
-		it(`turns a plugin off and on from its row, its ⋯ apart (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`turns a plugin off and on from its switch, its row opening its view (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const page = await openPage({ plugins: [], as: owner, viewport }, context);
 			try {
 				await plugin(page.server);
@@ -36,18 +36,19 @@ describe("the Plugins page's switch", { skip: BROWSER_SKIP }, () => {
 					),
 					"yours",
 				);
-				const boxes = (await page.browser.evaluate(`(() => {
-					const row = ${SWITCH}.closest("label").getBoundingClientRect();
-					const more = ${MORE}.getBoundingClientRect();
-					return { rowEnd: row.right, moreStart: more.left, moreHeight: more.height, rowHeight: row.height };
-				})()`)) as { rowEnd: number; moreStart: number; moreHeight: number; rowHeight: number };
-				assert.ok(boxes.rowEnd <= boxes.moreStart, `the ⋯ apart from the switch's row: ${JSON.stringify(boxes)}`);
-				if (viewport.phone)
-					assert.ok(boxes.rowHeight >= 48, `the row's target on a phone: ${JSON.stringify(boxes)}`);
-				await page.browser.evaluate(`${MORE}.click()`);
+				assert.equal(
+					await page.browser.evaluate(`${SWITCH}.closest("a") === null`),
+					true,
+					"the switch apart from the link",
+				);
+				if (viewport.phone) {
+					const height = await page.browser.evaluate<number>(`${ROW}.getBoundingClientRect().height`);
+					assert.ok(height >= 48, `the row's target on a phone: ${height} px`);
+				}
+				await page.browser.evaluate(`${ROW}.click()`);
 				await page.browser.wait(`document.querySelector('[data-chrome-plugin-view="acme-polls"]') !== null`);
 				await page.browser.evaluate("history.back()");
-				// Back on the list: the switch still on, the ⋯ having switched nothing.
+				// Back on the list: the switch still on, the row's press having switched nothing.
 				await page.browser.wait(`${SWITCH}?.getAttribute("aria-checked") === "true"`);
 				await page.browser.evaluate(`${SWITCH}.click()`);
 				await page.browser.wait(

@@ -146,7 +146,7 @@ describe("the Radius sign-in's carry-over on a Pi never signed in", () => {
 
 	before(async () => {
 		radius = await startOAuthRadius();
-		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+		process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 		t = await testServer({ leaveOut }, context);
 	});
 
@@ -154,7 +154,7 @@ describe("the Radius sign-in's carry-over on a Pi never signed in", () => {
 		const errors = [...(t?.errors ?? [])];
 		await t?.close(context);
 		await radius?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
 		assert.deepEqual(errors, []);
 	});
 
@@ -175,7 +175,7 @@ describe("the Radius sign-in's carry-over on a Pi never signed in", () => {
 describe("the Radius sign-in carried over a restore", () => {
 	beforeEach(async () => {
 		radius = await startOAuthRadius();
-		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+		process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 		fresh = await testServer({ leaveOut }, context);
 		restored = await testServer({ leaveOut }, context);
 	});
@@ -185,7 +185,7 @@ describe("the Radius sign-in carried over a restore", () => {
 		await fresh?.close(context);
 		await restored?.close(context);
 		await radius?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
 		assert.deepEqual(errors, []);
 	});
 

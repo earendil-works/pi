@@ -30,8 +30,8 @@ import { mcpPlugin } from "./plugin.ts";
 export const McpFileSchema = obj({ mcpServers: opt(map(unknown())) });
 
 /**
- * What `p4 config`, the agents' tool and reports may show: each server's name, as present. Whether it is on, and why an
- * entry was refused, reach output only through the keeper's value-free report.
+ * What `pi-roam config`, the agents' tool and reports may show: each server's name, as present. Whether it is on, and
+ * why an entry was refused, reach output only through the keeper's value-free report.
  */
 const MCP_DISPLAY: ConfigDisplay = { "/mcpServers/*": "present" };
 

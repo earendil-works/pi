@@ -1,6 +1,6 @@
-# p4
+# Pi Roam
 
-One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
+One Pi per person: a server on your machine with a worker per session, and the command `pi-roam` that runs it, built on
 Chord and Durable, to the target API (`docs/target-api.md`). This is its base (the server, the session workers, the
 command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps are plugins too. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
 Safari 26.2, Firefox 147 or newer), and says so in one without it.
@@ -8,38 +8,42 @@ Safari 26.2, Firefox 147 or newer), and says so in one without it.
 ## The command
 
 ```text
-p4                 start the Pi's server in the background unless it runs; print its port (and, with a sign-in plugin,
-                   an owner link)
-p4 server          run the server in the foreground
-p4 status          whether it runs: its port, pid, data directory, version, start time and session workers
-p4 stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers it names)
-p4 restart         stop, then start in the background
-p4 apply           build the plugins changed since the start or the last apply, roll them out, and name the
-                   base files changed since the start ("restart needed": `p4 restart` applies them)
-p4 list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
-p4 paths           where the Pi keeps its files (--json: as one JSON object)
-p4 config [check]  its config files: each layer's sources, what they may show, problems and what each owner did with
-                   each entry; check reads everything again and waits for the owners (exit 1 on a problem); --json
-p4 plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--p4 <release>]),
-                   outside every plugin root, and add it to the running Pi as a plugin source (no Pi running: made
-                   here, then `p4 plugin install <folder>` after a start); the guide is docs/writing-plugins.md
-p4 plugin check    check a plugin's repository (the working folder by default) as p4 would load it, no Pi asked: one
-                   line per finding (--json: the findings), exit 1 on an error
-p4 plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when
-                   another plugin needs one or one needs another; a stopped Pi takes pi.json's plugins.off and plugins.on
-p4 plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
-p4 plugin install <source> [--yes]
-                   install a plugin source (npm:, git:, a git URL, a folder) on the running Pi: it shows what it found
-                   and asks first (--yes: doesn't)
-p4 plugin remove|update|retry [<source>]
-                   remove an added source, update one (or every source with an update), try one again
-p4 plugin check-updates|sources [--json]
-                   every plugin source with its version and state; check-updates asks their registries first
+pi-roam                 start the Pi's server in the background unless it runs; print its port (and, with a sign-in
+                        plugin, an owner link)
+pi-roam server          run the server in the foreground
+pi-roam status          whether it runs: its port, pid, data directory, version, start time and session workers
+pi-roam stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers
+                        it names)
+pi-roam restart         stop, then start in the background
+pi-roam apply           build the plugins changed since the start or the last apply, roll them out, and name the base
+                        files changed since the start ("restart needed": `pi-roam restart` applies them)
+pi-roam list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
+pi-roam paths           where the Pi keeps its files (--json: as one JSON object)
+pi-roam config [check]  its config files: each layer's sources, what they may show, problems and what each owner did
+                        with each entry; check reads everything again and waits for the owners (exit 1 on a problem);
+                        --json
+pi-roam plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--p4 <release>]),
+                        outside every plugin root, and add it to the running Pi as a plugin source (no Pi running: made
+                        here, then `pi-roam plugin install <folder>` after a start); the guide is
+                        docs/writing-plugins.md
+pi-roam plugin check    check a plugin's repository (the working folder by default) as Pi Roam would load it, no Pi
+                        asked: one line per finding (--json: the findings), exit 1 on an error
+pi-roam plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when
+                        another plugin needs one or one needs another; a stopped Pi takes pi.json's plugins.off and
+                        plugins.on
+pi-roam plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
+pi-roam plugin install <source> [--yes]
+                        install a plugin source (npm:, git:, a git URL, a folder) on the running Pi: it shows what it
+                        found and asks first (--yes: doesn't)
+pi-roam plugin remove|update|retry [<source>]
+                        remove an added source, update one (or every source with an update), try one again
+pi-roam plugin check-updates|sources [--json]
+                        every plugin source with its version and state; check-updates asks their registries first
 ```
 
 `--pi <name>` names a Pi; without an option it is the default Pi, named `default`, on port 8799. A Pi keeps each kind
 of file where its system puts it (the layout every Pi tool shares:
-[pi-env's docs/paths.md](../../packages/env/docs/paths.md)); `p4 paths [--pi <name>] [--json]` says where:
+[pi-env's docs/paths.md](../../packages/env/docs/paths.md)); `pi-roam paths [--pi <name>] [--json]` says where:
 
 | What | macOS | Linux |
 | --- | --- | --- |
@@ -62,16 +66,16 @@ the data directory, so hidden too).
 
 Every directory of a Pi but its config is made private at each start and refused when its parent is not the owner's
 or root's, or writable by every user without the sticky bit (only that parent is checked, no ancestor above it:
-ERNDL-1059). The config is yours: p4 reads it and never writes, makes or `chmod`s anything there (a read-only folder
-home-manager made is fine); the one thing it makes is a missing plugin root, 0700, under a folder of yours it may
+ERNDL-1059). The config is yours: Pi Roam reads it and never writes, makes or `chmod`s anything there (a read-only
+folder home-manager made is fine); the one thing it makes is a missing plugin root, 0700, under a folder of yours it may
 write to. A config folder, config file or plugin root others may write to, or a group other than your own private
 group, is refused: it holds what the server reads and runs, so check what is in it, then `chmod o-w` (or `g-w`) it. A
 socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
-directory's sockets (`<data directory>/supervisor.sock`, the longest) are longer, p4 binds and connects them through a
-short link to the data directory, in the user's temporary folder on macOS and in `$XDG_RUNTIME_DIR` elsewhere (without
-it such a data directory is refused). A Pi listens on `pi.json`'s `port` when it names one; else every Pi but the
-default takes a free port at its first start and keeps it in its data directory (`port.json`). `--port <n>` names the
-port for one start.
+directory's sockets (`<data directory>/supervisor.sock`, the longest) are longer, Pi Roam binds and connects them
+through a short link to the data directory, in the user's temporary folder on macOS and in `$XDG_RUNTIME_DIR` elsewhere
+(without it such a data directory is refused). A Pi listens on `pi.json`'s `port` when it names one; else every Pi but
+the default takes a free port at its first start and keeps it in its data directory (`port.json`). `--port <n>` names
+the port for one start.
 
 **Config files** (`pi.json`, and the files plugins declare: `mcp.json`, `models.json`, `keybindings.json`) are read
 from the Pi's config folder and from the machine's device policy: `/etc/pi/<file>` then `/etc/pi/<stem>.d/*.json` on
@@ -81,8 +85,9 @@ root's (macOS: also the `admin` group's) and writable by nobody else, every link
 device policy `pi.json` that doesn't read or validate refuses the start, with the file, the place in it and why. Its
 `plugins` section says which plugins load (`ownFolder`, `sources`, `allowSources`, `required`, `deny`; target §28): it
 is read at each start, so an edit applies at the next restart (the Plugins page says what would change). An admin's
-folder source must be root's alone on its whole path; for now a source must be a folder of plugin repositories (npm,
-git and single-repository sources of the device policy come with ERNDL-1737).
+folder source must be root's alone on its whole path. The device policy's npm and git sources are installed at the
+start, before anything loads: the first start with a new one needs the network, and with none (and no earlier copy) it
+fails, saying which. NixOS writes the file with `environment.etc."pi/pi.json".text = builtins.toJSON { … };`.
 Admins replace files atomically (a rename, a link swap, as NixOS and home-manager do): an edit seen half-written is
 waited out for half a second, never longer. `pi.json`, `keybindings.json` and `models.json` take `//` comments and
 trailing commas.
@@ -92,7 +97,7 @@ on POSIX systems, `%USERPROFILE%` on Windows). Folders keep their machine's spel
 
 A Pi of the earlier layout (`~/.pi/p4/<name>`) is not moved for you: stop it, then move `pi.json` and `plugins/` to its
 config directory, `logs/` to its state directory, the vault's key folders (`~/.pi/p4/.<name>.secrets-key-*`) beside
-its data directory, and the rest to its data directory itself, as `p4 paths --pi <name>` names them; its cache can
+its data directory, and the rest to its data directory itself, as `pi-roam paths --pi <name>` names them; its cache can
 go. The Mac app then signs in once more (it keeps its website data per data directory). The agents' files in
 `~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move by hand too, to `~/.config/pi` on each machine the
 agents work on.
@@ -101,10 +106,10 @@ The command talks to its Pi's server over a socket in the data directory (`serve
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or
 apply (the owner's programs, plugins, an agent's tools); no other user can. On Windows the socket is a named pipe,
 whose name any local user could take: there the server proves itself with a key in the data directory before the
-command asks, so another user can keep a Pi from starting but never answer as it. p4 runs on Windows, and every command
-says first that "Pi Roam on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
-process groups, no graceful signals there), and SSH hosts refuse with those same words. The built-in key vault works
-there, its key unencrypted beside the data directory and protected only by the profile's access list, which the
+command asks, so another user can keep a Pi from starting but never answer as it. Pi Roam runs on Windows, and every
+command says first that "Pi Roam on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at
+once (no process groups, no graceful signals there), and SSH hosts refuse with those same words. The built-in key vault
+works there, its key unencrypted beside the data directory and protected only by the profile's access list, which the
 command says too.
 
 A stop that has to kill a server that does not stop kills the session workers its status names. A server that does not
@@ -112,7 +117,7 @@ answer at all names none: its workers end once it is gone, unless they are stuck
 
 The background server runs under a supervisor that starts it again after a crash (a server whose store failed exits
 with an error for that), and at once when the server asks for a restart (the owner's Restart on the Plugins page);
-what it prints is in `logs/server.log` in the state directory (`p4 paths` names it; `<dir>/logs/server.log` with
+what it prints is in `logs/server.log` in the state directory (`pi-roam paths` names it; `<dir>/logs/server.log` with
 `--dir`).
 
 ## Session workers
@@ -125,28 +130,28 @@ retry or an apply; a stopped session stays stopped until a retry, an apply inclu
 
 ## Plugins
 
-A plugin imports p4 only through its API: the base's entry points `@earendil-works/p4/v1` (every host kind),
+A plugin imports Pi Roam only through its API: the base's entry points `@earendil-works/p4/v1` (every host kind),
 `/v1/server`, `/v1/worker`, `/v1/web` (with `/v1/web/kit` beside it for the base's component implementations), and the
 built-in plugins' contracts, `@earendil-works/p4/v1/<plugin>` and
 `/v1/<facet>/<plugin>` (`package.json`'s `exports` patterns onto `plugins/<plugin>/contract*.ts`), each bundled into
-its importer as a copy, so an edit of one is a reload; a web facet also the page's host packages, at p4's versions
+its importer as a copy, so an edit of one is a reload; a web facet also the page's host packages, at Pi Roam's versions
 (`docs/plugins.md`); its
 own tests also `/v1/testing` (`testPlugin`: one facet built as production builds it, on a host of its own; `testServer`:
 the real server with the built-in plugins and the plugins under test, workers as processes, clients signed in as any
 principal the test names; `workerScripts`: a root's worker scripts as a Pi builds them, for a runner's or a wrap's
 tests; `openPage`: a page test's server and headless browser, signed in as a person). The package ships the API's types
-and source, and the host packages' types, so a plugin outside this repository type-checks against an installed p4 and
-runs its tests against it. `p4 apply` loads a changed plugin. An edit of the base (`src/`, the API's modules
+and source, and the host packages' types, so a plugin outside this repository type-checks against an installed Pi Roam
+and runs its tests against it. `pi-roam apply` loads a changed plugin. An edit of the base (`src/`, the API's modules
 included) is never loaded live: the apply names its files as restart needed (a checkout's bases are recorded at the
 first apply; a release records none, its code changes by an upgrade).
 
 ## In the repository
 
-- `docs/`: start at `docs/README.md`; how we work, `docs/process.md`; developing p4 from a Pi that runs from your
+- `docs/`: start at `docs/README.md`; how we work, `docs/process.md`; developing Pi Roam from a Pi that runs from your
   checkout and changes it, `docs/developing.md`.
 - `src/`: base code (a restart changes it), only what must exist before plugins load: the process entries (`bin.ts`,
   `server.ts`, `worker.ts`, `supervisor.ts`), the Pis and their data directories (`files.ts`), the sockets that are the
-  locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), the
+  locks and the command's channel (`local-socket.ts`), what Pi Roam is (`app.ts`: its API, kinds and principals), the
   API (`src/api/v1/`), and the things layer (`src/things/`: kinds, workspaces, people and groups, ticks, the World,
   the lists, and the page's registries, view host and view order, served by the core facets `pi.things`;
   `docs/things.md`).
@@ -155,7 +160,9 @@ first apply; a release records none, its code changes by an upgrade).
   add, invite, manage and move dialogs, the person and group pages); `sign-in` (sign-ins by token, never a
   cookie, the owner link and the invite page); `auth` (external sign-in flows, attempts and their form, browser
   returns caught on Pi's own callback); `harness` (the agent's runtime on a session's worker: Durable with the
-  kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools);
+  kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools; the agent tools interface,
+  under whose heading a place's Settings groups every kind giving the agents tools, and code mode's kind);
+  `context` (the context tools: the agents' search and read of their conversation's earlier messages, and handoff);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
   zone for files); `mentions` (mention types: `@` in the composer,
@@ -163,7 +170,7 @@ first apply; a release records none, its code changes by an upgrade).
   `markdown-documents` (Markdown documents the agents and people write and edit live at once, and a
   person's comments on one sent to the session's agent); `canvas` (shared boards people and agents sketch on together:
   items with a box, a rotation and a style, who has a board open through Chord's presence, cursors and what is being
-  drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `model-tools` (the agents'
+  drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, their output limits, and the file tools' cards); `model-tools` (the agents'
   `classify` and `generate_images` over the image and classifier models their model providers offer, with `models`
   listing them, by two switches; Pi ships none); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
@@ -177,12 +184,16 @@ first apply; a release records none, its code changes by an upgrade).
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);
+  `vcs` (version control as a review: a session's repository stack from its base branch to the working copy, a range's
+  files and diffs in the Changes pane, colored with the page's Shiki, word changes marked, unified or split; the
+  session's review comments, a person's drafts sent to the agent as one message, the agents' `review__*` tools; the
+  backends' registry, `VcsBackends`); `git` (the git backend: hardened `git` runs on the session's machine);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
   the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi; skills: the
   skills on the session's machine listed in the agents' prompt and offered by `@`, by two switches, one seeded in Pi;
   prompt templates: the templates on the session's machine a person picks, by two switches, one seeded in Pi; Settings
   lists the files, the skills and the templates at the place);
-  `docs` (the agents' `identity` section, what Pi and Pi Roam are, and their `docs__list` and `docs__read` tools over
+  `docs` (the agents' `identity` section, what Pi and Pi Roam are, and their `pi__docs__tools__list` and `pi__docs__tools__read` tools over
   Pi Roam's shipped docs, `pi:<topic>`, and every plugin's README and `docs/`);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections, HTTP
   requests sent from a machine); `ssh` (the SSH host machine kind: its connections, keys, the owners' ssh aliases);
@@ -208,12 +219,14 @@ first apply; a release records none, its code changes by an upgrade).
   restore, and what a restore carries over on top of
   the restored Pi);
   `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
-  at server startup and kept out of Radius backups);
+  at server startup and kept out of Radius backups; a person's session search and a worker's history search over it);
   `layout` (the pane grid); `preferences` (versioned personal values, their controls and the sections plugins add to the person's settings); `chrome` (the page's
   frame, the title bar and the app tiles, the person's settings, personal appearance and language); `home` (the home app: a
   fresh Pi's home, the Pi Roam intro, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
   apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
   every host's tests load, `spec/fixture/`); `coding` (the coding app and its workspace kinds);
+  `debug` (Session Info, off by default: a session's pane with its worker's overview, a trace of its runs, the prompt
+  and context in effect, its live tasks and every document and entry it stores);
   `translations-de` (German catalogs for the built-in plugins).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
@@ -233,5 +246,6 @@ From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `np
 (`docs/testing.md`); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
 start --pi <name>` runs a Pi from source under its supervisor (`server` in the foreground), the loop of
 `docs/developing.md`. A local release
-(p4 built, packed and installed outside the repository as it would ship, then tested): from the repository root,
-`npm run release:p4:local -- --out /tmp/p4-release --force [--bench]`; the command is then `/tmp/p4-release/p4`.
+(Pi Roam built, packed and installed outside the repository as it would ship, then tested): from the repository root,
+`npm run release:p4:local -- --out /tmp/pi-roam-release --force [--bench]`; the command is then
+`/tmp/pi-roam-release/pi-roam`.

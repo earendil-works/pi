@@ -5,17 +5,18 @@
 // one with rows and the root never; a fixed thing's menu starts with saying so (target §20); a plugin action answering
 // after its menu was dismissed closes no menu opened since; a menu Back closed lets go of the levels it held; the start
 // opener changing with a move in the app renders no row. A row's menu over the model it is given (not the app frame's)
-// runs its item, at both widths.
+// runs its item, at both widths; Copy link is offered only once the frame has the Pi's public origin (`RailActs`'
+// `copyLink`), in the menu open meanwhile too.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import type { ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ManagedRow } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT as context, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { componentOf, navigate, type WholeHold } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { act, useMemo, useState } from "react";
+import { useState } from "react";
 import { type RailAction, RailRowView } from "../contract.web.ts";
 import { fixtureHref, RAIL, type RailFixture, railFixtures } from "../fixtures/rail.ts";
 import { messages } from "../messages.ts";
@@ -40,6 +41,14 @@ afterEach(async () => {
 	page = undefined;
 });
 
+/** The fixtures name apps through the coding catalog, even when the frame itself isn't mounted. */
+function railPage(viewport: Viewport): Promise<PageStandIns> {
+	return pageStandIns(
+		{ builtIns: ["things"], components: ROW_VIEW, facets: [{ name: "coding-texts", facet: TEXTS }], viewport },
+		context,
+	);
+}
+
 /** The rail over `fixture`'s state, the coding plugin's Places section in its place, its inputs changed by `over`. */
 async function rail(
 	fixture: RailFixture,
@@ -47,10 +56,7 @@ async function rail(
 	viewport: Viewport = DESKTOP,
 ): Promise<PageStandIns> {
 	const model = modelOf(fixture, over);
-	const opened = await pageStandIns(
-		{ builtIns: ["things"], components: ROW_VIEW, facets: [{ name: "coding-texts", facet: TEXTS }], viewport },
-		context,
-	);
+	const opened = await railPage(viewport);
 	opened.render(<RailViewImpl model={model} />);
 	return opened;
 }
@@ -181,6 +187,46 @@ describe("the rail's menu", () => {
 	});
 });
 
+describe("the rail's Copy link", () => {
+	// Astra, review 2: a link copied before `PublicOrigin` answered named the page's own address.
+	it("offers Copy link only once the public origin is known, in the menu open meanwhile", async () => {
+		const fixture = railFixtures.tree();
+		// The frame's acts while `usePublicHref` answers nothing, and once it answered.
+		const pending = modelOf(fixture, { act: { ...fixture.inputs.act, copyLink: undefined } });
+		const known = modelOf(fixture);
+		let answer: () => void = () => {};
+		function Answering() {
+			const [model, setModel] = useState(pending);
+			answer = () => setModel(known);
+			return <RailViewImpl model={model} />;
+		}
+		page = await railPage(DESKTOP);
+		page.render(<Answering />);
+		const more = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>(`[data-coding-item="${RAIL.project}"] [data-coding-more]`);
+			assert.ok(found !== null, "the project's ⋯");
+			return found;
+		});
+		await page.user.click(more);
+		const copy = "[data-coding-action='pi.coding.copy-link']";
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-action='pi.coding.settings']") !== null));
+		assert.ok(document.querySelector(copy) === null, "no Copy link before the public origin is known");
+		answer();
+		const offered = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>(copy);
+			assert.ok(found !== null, "Copy link in the menu open meanwhile");
+			return found;
+		});
+		await page.user.click(offered);
+		await waitFor(() =>
+			assert.deepEqual(fixture.calls, [
+				{ act: "copyLink", arg: fixtureHref({ kind: "workspace", workspace: RAIL.project }) },
+			]),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 for (const viewport of [DESKTOP, PHONE]) {
 	const form = viewport.phone ? "phone" : "desktop";
 	// Opus and Astra, 4b round 1: the menu read the app frame's model, so a view over a fixture threw on its ⋯.
@@ -246,24 +292,20 @@ describe("the rail's menu and Back", () => {
 describe("the rail's rows and the start opener", () => {
 	it("renders no row when the start opener changes (each move in the app makes a new one)", async () => {
 		const model = modelOf(railFixtures.tree());
-		let move: () => void = () => {};
-		function Moving() {
-			const [moves, setMoves] = useState(0);
-			move = () => setMoves((now) => now + 1);
-			// A new opener per move, as the app's frame makes one per route.
-			const open = useMemo(() => (_place: WorkspaceId) => void moves, [moves]);
-			return (
-				<StartOpener.Provider value={open}>
-					<RailViewImpl model={model} />
-				</StartOpener.Provider>
-			);
-		}
-		page = await pageStandIns({ builtIns: ["things"], components: ROW_VIEW, viewport: DESKTOP }, context);
-		page.render(<Moving />);
+		// A new opener per move, as the app's frame makes one per route.
+		const moved = () => (
+			<StartOpener.Provider value={() => {}}>
+				<RailViewImpl model={model} />
+			</StartOpener.Provider>
+		);
+		page = await railPage(DESKTOP);
+		page.render(moved());
 		await waitFor(() => assert.ok(document.querySelector(`[data-coding-row="${RAIL.project}"]`) !== null));
-		page.rendered("RowLine");
-		act(() => move());
+		assert.ok(page.rendered("RowLine").length > 0, "the rows drew");
+		page.rendered("RailViewImpl");
+		page.render(moved());
 		await waitFor(() => assert.ok(page!.rendered("RailViewImpl").length > 0, "the rail drew again"));
 		assert.deepEqual(page.rendered("RowLine"), [], "no row");
+		assert.deepEqual(page.errors, []);
 	});
 });

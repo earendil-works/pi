@@ -1,7 +1,7 @@
 # Builds p4 for one commit: a run's one build, which Pi Roam, the command-line install, and the Mac app both ship
 # (apps/p4/docs/install.md, "The build"; p4-release.yml still builds its own for its release test).
 #
-#   p4  the Node, pi-env and p4 pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts),
+#   p4  the Node, pi-env and Pi Roam pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts),
 #       tried as installed on this runner (`pieces:p4:trial`, install-trial.ts), then packed as one tar,
 #       `p4-build.tar` (the manifest and files/), checked as its takers check it, and uploaded as it is
 #       (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the commit's
@@ -25,7 +25,7 @@ on:
         required: true
         type: string
       retention-days:
-        description: How many days the build's tar is kept (a release's 30, Mac CI's 7, as its Pi-unsigned.zip)
+        description: How many days the build's tar is kept (a release's 30, Mac CI's 7, as its Pi-Roam-unsigned.zip)
         required: true
         type: number
     outputs:
@@ -79,8 +79,8 @@ jobs:
           npm ci --ignore-scripts
           npm run hydrate:model-data
 
-      # release:p4:local refuses to build without every daemon in packages/env/bin; the p4 piece leaves them out, and the
-      # pi-env pieces are the pinned release's: the same release here.
+      # release:p4:local refuses to build without every daemon in packages/env/bin; the Pi Roam piece leaves them out, and
+      # the pi-env pieces are the pinned release's: the same release here.
       - name: Get pi-env's daemons
         run: |
           version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
@@ -102,14 +102,17 @@ jobs:
           [ "$built" = "$SHA" ] || { echo "::error::The manifest names $built, not $SHA"; exit 1; }
 
       # This runner's pieces installed as the installer lays them out, p4 run through its launcher (start, apply, a
-      # session's worker, stop; none of its processes has P4_PI_ENV_DAEMONS or ESBUILD_BINARY_PATH), then p4's release
-      # test against the build, on its Node. On Linux every case runs but the nested install's and `p4 plugin new --p4`'s
-      # (the build has no package.json to install again, nor a local release's tarballs to scaffold against).
+      # session's worker, stop; none of its processes has PI_ROAM_PI_ENV_DAEMONS or ESBUILD_BINARY_PATH), then p4's
+      # release test against the build, on its Node. On Linux every case runs but the nested install's and
+      # `pi-roam plugin new --p4`'s (the build has no package.json to install again, nor a local release's tarballs to
+      # scaffold against).
       - name: Try the pieces as installed
         run: npm run pieces:p4:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
 
       # The tar is checked here as every job that takes it checks it (apps/p4-mac/scripts/unpack-build.sh), with this
-      # runner's GNU tar: a tar the takers would refuse fails its maker.
+      # runner's GNU tar: a tar the takers would refuse fails its maker. The summary reads the Pi Roam piece as
+      # `pieces.p4` too: this step is the caller's revision, the manifest its picked commit's, which may be older than
+      # the piece's renaming (manifest format 1).
       - name: Pack the pieces
         id: pack
         run: |
@@ -123,7 +126,8 @@ jobs:
             echo
             echo "| Piece | Bytes |"
             echo "| --- | --- |"
-            jq -r '[.pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "| \(.file) | \(.size) |"' \
+            jq -r '[.pieces["pi-roam"] // .pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[]
+              | "| \(.file) | \(.size) |"' \
               "$RUNNER_TEMP/pieces/manifest.json"
           } >> "$GITHUB_STEP_SUMMARY"
 

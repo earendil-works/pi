@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { holder, openInvite, pick } from "./share-page.ts";
+import { holder, openInvite, pick, unfoldPreview } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -33,6 +33,7 @@ for (const [form, viewport] of [
 					await w.probe("share", { w: chat });
 					await holder(w);
 					await openInvite(w);
+					await unfoldPreview(w);
 					await w.page.browser.wait(
 						`document.querySelector("[data-things-invite-agent-machines]")?.textContent === "This session's agent works on: Box, This device"`,
 					);

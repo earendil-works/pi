@@ -7,8 +7,7 @@
 // light or dark preference. Each page is given its Pi through a directory of its own, listing the stand-in Pi, not
 // through anything the process shares (two tests setting a user default at once would overwrite each other's); in
 // `OnScreen`, as the real windows take the keyboard and the accessibility client's attention. A page passes the
-// directory's refreshPis on to its model, which asks it when the page's Pi does not answer. Only the default Pi's page
-// gets the app's start.
+// directory's refreshPis on to its model, which asks it when the page's Pi does not answer.
 
 import AppKit
 import Foundation
@@ -17,18 +16,6 @@ import Testing
 import WebKit
 
 @testable import PiKit
-
-@Suite @MainActor struct PiPageStartTests {
-	@Test func aNamedPisPageGetsNoStartTheDefaultPisGetsTheApps() throws {
-		// The app starts only the default Pi.
-		let folder = try temporaryDirectory()
-		defer { try? FileManager.default.removeItem(at: folder) }
-		let localPi = LocalPi(dataDirectory: folder, payload: nil, copies: RuntimeCopies(root: folder))
-		#expect(PiPage.start(of: .defaultPi, localPi) === localPi)
-		#expect(PiPage.start(of: .local(name: "dev"), localPi) == nil)
-		#expect(PiPage.start(of: .defaultPi, nil) == nil)
-	}
-}
 
 extension OnScreen {
 	@Suite @MainActor struct PiPageTests {
@@ -65,7 +52,9 @@ extension OnScreen {
 					]))
 			])
 			let host = NSHostingView(
-				rootView: PiPage(pi: .local(name: "test"), route: .constant(nil), windowPage: WindowPage()).environment(
+				rootView: PiPage(
+					pi: .local(name: "test"), route: .constant(nil), windowPage: WindowPage()
+				).environment(
 					directory))
 			window.contentView = host
 			window.orderBack(nil)
@@ -109,27 +98,21 @@ extension OnScreen {
 
 		@Test func aCoveredPageLeavesTheAccessibilityTreeUntilShownAgain() async throws {
 			// Astra, review round 19: a screen reader was offered a document the window did not show.
-			// AppKit builds the tree a screen reader reads only with AXEnhancedUserInterface on (without it this test
-			// fails, measured). The attribute is no public one: the NSAccessibility protocol has no setter for it, and
-			// the AXUIElement API answers kAXErrorNotImplemented for one's own process (measured), so the deprecated
-			// attribute calls stay, with their warnings.
-			let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-			let before = NSApp.accessibilityAttributeValue(enhanced)
-			NSApp.accessibilitySetValue(NSNumber(value: true), forAttribute: enhanced)
-			defer { NSApp.accessibilitySetValue(before ?? NSNumber(value: false), forAttribute: enhanced) }
 			// The window's accessibility children, asked as an accessibility client does (no screen reader, no other
-			// process).
-			try await showing { _, host, page in
-				@MainActor func accessible() -> Bool {
-					host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true
+			// process), in the tree AppKit builds for one (`withAccessibilityTree`: without it this test fails).
+			try await withAccessibilityTree {
+				try await showing { _, host, page in
+					@MainActor func accessible() -> Bool {
+						host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true
+					}
+					_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>'; true;")
+					try await until("shown and accessible") { hit(host, page) && accessible() }
+					_ = try await page.evaluateJavaScript(otherVersion)
+					try await until("covered") { !hit(host, page) }
+					#expect(!accessible())
+					_ = try await page.evaluateJavaScript(appsVersion)
+					try await until("shown and accessible again") { hit(host, page) && accessible() }
 				}
-				_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>'; true;")
-				try await until("shown and accessible") { hit(host, page) && accessible() }
-				_ = try await page.evaluateJavaScript(otherVersion)
-				try await until("covered") { !hit(host, page) }
-				#expect(!accessible())
-				_ = try await page.evaluateJavaScript(appsVersion)
-				try await until("shown and accessible again") { hit(host, page) && accessible() }
 			}
 		}
 
@@ -232,9 +215,11 @@ extension OnScreen {
 				backing: .buffered, defer: false)
 			window.isReleasedWhenClosed = false
 			window.contentView = NSHostingView(
-				rootView: PiPage(pi: .local(name: "silent"), route: .constant(nil), windowPage: WindowPage())
-					.environment(directory)
-					.environment(\.refreshPis, RefreshPisAction(directory: directory)))
+				rootView: PiPage(
+					pi: .local(name: "silent"), route: .constant(nil), windowPage: WindowPage()
+				)
+				.environment(directory)
+				.environment(\.refreshPis, RefreshPisAction(directory: directory)))
 			window.orderBack(nil)
 			defer {
 				window.contentView = nil

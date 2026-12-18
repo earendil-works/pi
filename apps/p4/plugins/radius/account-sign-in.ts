@@ -43,7 +43,7 @@ import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { type CommandFinished, CommandSignIn, CommandSignInState, CommandWay } from "./command-sign-in.ts";
 import { AccountState, RadiusAccount } from "./contract.ts";
 import { RadiusCredential } from "./credential.ts";
-import { identityOf } from "./identity.ts";
+import { identityOf, memberNameOf } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { LOGIN_FLOW } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
@@ -80,8 +80,9 @@ export type CarriedSignIn = Static<typeof CarriedSignIn>;
  * are a restore's carry-over (`restore-carry-over.ts`).
  */
 export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
-	// 3: `carried`, `carriedHeld`, `adopt`. 4: the commands' sign-in by browser (`startCommandSignIn`'s `way`).
-	version: 4,
+	// 3: `carried`, `carriedHeld`, `adopt`. 4: the commands' sign-in by browser (`startCommandSignIn`'s `way`). 5:
+	// `account`'s `user` may be `null` (Radius named nobody).
+	version: 5,
 	params: {},
 	members: {
 		account: AccountState,
@@ -108,7 +109,11 @@ export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
 	},
 });
 
-/** A changed principal or organization requires a fresh sign-in even after a restart. */
+/**
+ * A changed principal or organization requires a fresh sign-in even after a restart. `user` is the person's name to
+ * show, or the principal's id where Radius named nobody (as every store before names were looked up holds it): read
+ * through `shownName`, never shown as is.
+ */
 const Identity = obj({
 	signIn: str(),
 	gateway: str(),
@@ -386,8 +391,8 @@ class SignInFlow {
 
 	shown(state: State, current: Reference<typeof RadiusCredential>["current"]["value"]): AccountState {
 		if (state.kind === "signedOut" || state.identity.signIn !== current?.signIn) return { status: "signedOut" };
-		const { gateway, organizationName: organization, user } = state.identity;
-		const shown = { gateway, organization, user };
+		const { gateway, organizationName: organization } = state.identity;
+		const shown = { gateway, organization, user: shownName(state.identity) };
 		if (state.kind === "otherAccount") return { status: "signInAgain", why: "otherAccount", ...shown };
 		if (gateway !== this.#gateway) return { status: "signInAgain", why: "otherGateway", ...shown };
 		if (current.status === "signInAgain") return { status: "signInAgain", why: "sessionEnded", ...shown };
@@ -403,7 +408,7 @@ class SignInFlow {
 
 	async signIn(person: PersonId, attempt: AttemptId, claim: Claim, ctx: Ctx<P4Principal>): Promise<void> {
 		const gateway = this.#gateway;
-		if (gateway === undefined) throw radiusError(messages.message("otherGateway"), "P4_RADIUS_GATEWAY is wrong");
+		if (gateway === undefined) throw radiusError(messages.message("otherGateway"), "PI_ROAM_RADIUS_GATEWAY is wrong");
 		const account = await ctx.get(OneThing, { kind: RadiusAccount.name });
 		const thing = await until(account.thing, (id) => id !== "", ctx);
 		const { token, metadata } = await saveSignInCredential(
@@ -411,8 +416,9 @@ class SignInFlow {
 			async (credential) => {
 				// The matched flow hands Auth pi-ai's credential. Check its method even for server-held attempts.
 				const bearer = await initialBearer(credential as Credential, gateway);
-				const who = await identityOf(gateway, bearer, ctx);
-				return { value: credential, metadata: { who, hash: hashOf(bearer) } };
+				const found = await identityOf(gateway, bearer, ctx);
+				const user = found.user ?? (await memberNameOf(gateway, bearer, found, ctx)) ?? found.principal;
+				return { value: credential, metadata: { who: { ...found, user }, hash: hashOf(bearer) } };
 			},
 			ctx,
 		);
@@ -537,6 +543,21 @@ class SignInFlow {
 		return state.identity;
 	}
 
+	/**
+	 * Names sign-in `pointer`'s person `user` while it is still the sign-in and unnamed: a sign-in from before names were
+	 * looked up, or whose lookup failed, gets its name with its next verified bearer.
+	 */
+	async #name(pointer: Identity, user: string | null): Promise<void> {
+		if (user === null) return;
+		await this.#line.run(() =>
+			this.#kept.change((draft) => {
+				const now = draft.state;
+				if (now.kind === "signedIn" && now.identity.signIn === pointer.signIn && shownName(now.identity) === null)
+					now.identity.user = user;
+			}, BACKGROUND_CONTEXT),
+		);
+	}
+
 	async #bearer(pointer: Identity): Promise<string> {
 		const { signIn, gateway } = pointer;
 		const context = BACKGROUND_CONTEXT;
@@ -550,6 +571,8 @@ class SignInFlow {
 		if (this.#verified?.signIn === signIn && this.#verified.hash === hash) return bearer;
 		const who = await identityOf(gateway, bearer, context);
 		if (who.principal === pointer.principal && who.organization === pointer.organization) {
+			if (shownName(pointer) === null)
+				await this.#name(pointer, who.user ?? (await memberNameOf(gateway, bearer, who, context)));
 			this.#verified = { signIn, hash };
 			return bearer;
 		}
@@ -563,6 +586,11 @@ class SignInFlow {
 		);
 		throw radiusError(messages.message("otherAccount"), "");
 	}
+}
+
+/** The name `identity` shows: `null` where Radius named nobody (its `user` is then the principal's id). */
+function shownName(identity: Identity): string | null {
+	return identity.user === identity.principal ? null : identity.user;
 }
 
 /** pi-ai checks its own gateway, which may have changed since we pinned the destination of `/v1/context`. */

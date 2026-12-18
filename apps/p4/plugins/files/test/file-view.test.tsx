@@ -14,7 +14,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/p
 import { slotOf } from "@earendil-works/p4/v1/web";
 import { type SessionSide, SessionSideProvider } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
-import { act, useState } from "react";
+import { useEffect } from "react";
 import { AskedLines } from "../asked-line.ts";
 import type { FileEntry } from "../contract.ts";
 import { fileTypes } from "../contract.ts";
@@ -31,7 +31,7 @@ const ENTRY: FileEntry = { name: "a.txt", path: "/w/a.txt", kind: "file", size: 
 
 /** A `Files` whose download answers once the test says. */
 function machine() {
-	let answer: (url: string) => void = () => {};
+	let answer: (url: string) => void = () => assert.fail("no download requested");
 	const files = {
 		read: async () => ({ kind: "text", text: "hi", size: 2 }),
 		download: () =>
@@ -84,20 +84,22 @@ describe("the file card", () => {
 	it("saves nothing for a download answered after its card went", async () => {
 		const { files, answer } = machine();
 		const before = window.location.href;
-		let close = () => {};
-		function Closing() {
-			const [open, setOpen] = useState(true);
-			close = () => setOpen(false);
-			return open ? <FileView entry={ENTRY} files={files} machine={MACHINE} /> : null;
-		}
-		page.render(<Closing />);
+		page.render(<FileView entry={ENTRY} files={files} machine={MACHINE} />);
 		await page.user.click(await page.screen.findByLabelText("Download a.txt"));
-		act(() => close());
-		await waitFor(() => assert.ok(page.screen.queryByLabelText("Download a.txt") === null));
+		// The replacement's effect runs after the card's cleanup, not just after its button left the DOM.
+		const gone = Promise.withResolvers<void>();
+		function Replacement() {
+			useEffect(() => gone.resolve(), []);
+			return null;
+		}
+		page.render(<Replacement />);
+		await gone.promise;
 		answer("/x/pi.files/download/a?token=t");
-		await new Promise((turn) => setTimeout(turn, 50));
+		// The download continuation would click synchronously after the promise resolves.
+		await new Promise((turn) => setImmediate(turn));
 		assert.deepEqual(clicked, []);
 		assert.equal(window.location.href, before);
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("says the size in Pi's language", async () => {

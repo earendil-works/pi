@@ -103,8 +103,18 @@ export type ManagedRow = Static<typeof ManagedRow>;
 export type ThingListRow = Static<typeof ThingListRow>;
 
 /**
- * How the caller stands at a workspace a list shows: present (its facts and every mark the caller has on it) or inert
- * (on a path to where they are present, not present there: its id, kind and name only; target §8).
+ * A workspace's own access as a children list shows it to a present caller (target §8): whether it is Private, and how
+ * many people and groups have a role set right there (not from above; not None), owners, agents and the caller left
+ * out: what Share's list of the place already shows them, counted.
+ */
+export const RowAccess = obj({ private: bool(), count: int({ min: 0 }) });
+
+/** A workspace's own access (see `RowAccess`). */
+export type RowAccess = Static<typeof RowAccess>;
+
+/**
+ * How the caller stands at a workspace a list shows: present (its facts, its own access and every mark the caller has
+ * on it) or inert (on a path to where they are present, not present there: its id, kind and name only; target §8).
  */
 export const ChildPresence = union([
 	obj({
@@ -112,6 +122,7 @@ export const ChildPresence = union([
 		touchedAt: EpochMs,
 		attention: oneOf(...ATTENTION),
 		summary: RowSummary,
+		access: RowAccess,
 		marks: RowMarks,
 	}),
 	obj({ kind: lit("inert") }),

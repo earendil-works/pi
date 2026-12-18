@@ -5,11 +5,12 @@
 # own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token; any other failure fails
 # at once and publishes no manifest; a manifest of another commit, or a piece missing or not as the manifest gives it,
 # fails before anything is uploaded; a channel another run moved fails it, and so does a manifest dl serves otherwise
-# than published.
+# than published. A manifest of format 1, whose Pi Roam piece is `pieces.p4` (a build older than the piece's renaming),
+# publishes as well.
 
 sha="$(printf 'a%.0s' {1..40})"
 build=202612100001
-pieces=("p4-$build.tar.gz" node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz pi-env-1.9.0-linux-x64.tar.gz)
+pieces=("pi-roam-$build.tar.gz" node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz pi-env-1.9.0-linux-x64.tar.gz)
 
 # The line of piece $1 in the manifest, its file in $scratch/out/files.
 piece_line() {
@@ -18,20 +19,22 @@ piece_line() {
 		"$(wc -c <"$file" | tr -d ' ')"
 }
 
-# A channel folder as `pieces:p4:local` writes it, in $scratch/out, for commit $1 (this test's by default).
+# A channel folder as `pieces:p4:local` writes it, in $scratch/out, for commit $1 (this test's by default), in format
+# $2 (2 by default; 1 names the Pi Roam piece `p4` and its file `p4-<build>.tar.gz`, ${pieces[0]} from then on).
 pieces_folder() {
-	local name
+	local name format="${2:-2}" key=pi-roam
+	[ "$format" = 2 ] || { key=p4 && pieces[0]="p4-$build.tar.gz"; }
 	mkdir -p "$scratch/out/files"
 	for name in "${pieces[@]}"; do echo "$name" >"$scratch/out/files/$name"; done
 	cat >"$scratch/out/manifest.json" <<-MANIFEST
 		{
-			"format": 1,
+			"format": $format,
 			"build": "$build",
 			"sha": "${1:-$sha}",
 			"node": "v26.13.1",
 			"piEnv": "1.9.0",
 			"pieces": {
-				"p4": $(piece_line "${pieces[0]}"),
+				"$key": $(piece_line "${pieces[0]}"),
 				"node": {
 					"linux-x64": $(piece_line "${pieces[1]}")
 				},
@@ -63,6 +66,14 @@ test_the_pieces_go_first_then_the_manifest_each_with_a_token_of_its_own_and_a_50
 	[ "$(sed -n 's/^PUT .* Bearer //p' "$scratch/dl/log" | sort -u | wc -l | tr -d ' ')" = 5 ] ||
 		fail "tokens reused: $(cat "$scratch/dl/log")"
 	[ "$(grep -c "^token $dl\$" "$scratch/dl/log")" = 5 ] || fail "tokens: $(cat "$scratch/dl/log")"
+	cmp -s "$scratch/dl/pi-roam/nightly/manifest.json" "$scratch/out/manifest.json" || fail "another manifest stored"
+}
+
+test_a_manifest_of_format_1_publishes_its_p4_piece() {
+	stand_in_dl
+	pieces_folder "$sha" 1
+	expect_success_saying "has $sha, build $build" publish
+	grep -q "^PUT /pi-roam/nightly/files/${pieces[0]} " "$scratch/dl/log" || fail "PUTs: $(cat "$scratch/dl/log")"
 	cmp -s "$scratch/dl/pi-roam/nightly/manifest.json" "$scratch/out/manifest.json" || fail "another manifest stored"
 }
 

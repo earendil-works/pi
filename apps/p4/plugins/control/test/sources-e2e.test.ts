@@ -1,18 +1,23 @@
 // `pi.control.sources` end to end (`sources-object.ts` over the base's plugin sources, target §21 "Plugin sources"): a
 // real server with the control plugin, folder sources written by the case, the owner's `pi.control.plugins` and the
 // control's server commands. A preview offers a requirement that is switched off, and a switch made after the preview
-// refuses its install; a preview of a plugin named as one installed is refused before any ticket.
+// refuses its install; a preview of a plugin named as one installed is refused before any ticket; Update all judges its
+// updates as one batch.
 // Each case its own server: every case installs sources, which the others would see.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { folders, gitRepository, plugin } from "../../../test/plugin-sources/sources-server.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { ControlPlugins } from "../contract.ts";
+
+const { temp, clean } = folders();
+after(clean);
 
 /** A server facet that builds. */
 const SERVER_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
@@ -48,7 +53,7 @@ async function repository(name: string, requires: readonly string[] = [], folder
 	return dir;
 }
 
-/** Runs the control's server command `name` with `args`, as `p4` sends it. */
+/** Runs the control's server command `name` with `args`, as `pi-roam` sends it. */
 async function command<T>(name: string, args: JsonValue): Promise<T> {
 	const found = (await server!.host.registry(ServerCommands, context)).value.get(name);
 	assert.ok(found, `the command ${name}`);
@@ -96,8 +101,8 @@ describe("a preview and the plugins found", () => {
 	});
 });
 
-describe("p4 plugin remove", () => {
-	// Opus, ERNDL-1737 5a/5b review (S1): only the key was taken, which `p4 plugin sources` prints only in --json.
+describe("pi-roam plugin remove", () => {
+	// Opus, ERNDL-1737 5a/5b review (S1): only the key was taken, which `pi-roam plugin sources` prints only in --json.
 	it("takes a source by the folder that added it, relative to the command's working folder", async () => {
 		const removed = await command<{ sources: { outcome: { kind: string } }[] }>("plugin-remove", {
 			source: "./z.base",
@@ -107,6 +112,32 @@ describe("p4 plugin remove", () => {
 			removed.sources.map(({ outcome }) => outcome.kind),
 			["removed"],
 			JSON.stringify(removed),
+		);
+	});
+});
+
+describe("Update all", () => {
+	// Astra, ERNDL-1737 final review (9): each update was judged alone against the names the other gives up.
+	it("judges its updates as one batch: one giving up a name another takes in the same batch", async () => {
+		const alpha = await gitRepository("alpha", plugin("probe.alpha"), temp);
+		const beta = await gitRepository("beta", plugin("probe.beta"), temp);
+		for (const { source } of [alpha, beta]) {
+			const installed = await command<{ kind: string }>("plugin-install", { kind: "source", source, turnOn: [] });
+			assert.equal(installed.kind, "installed", JSON.stringify(installed));
+		}
+		await alpha.commit(plugin("probe.gamma", "2.0.0"));
+		await beta.commit(plugin("probe.alpha", "2.0.0"));
+		const plugins = await owned();
+		const checked = await plugins.checkUpdates({}, context);
+		assert.deepEqual(
+			checked.flatMap(({ update }) => (update === null ? [] : [update.result.kind])),
+			["available", "available"],
+		);
+		const updated = await plugins.update({}, context);
+		assert.deepEqual(
+			updated.sources.map(({ outcome }) => outcome.kind),
+			["updated", "updated"],
+			JSON.stringify(updated.sources),
 		);
 	});
 });

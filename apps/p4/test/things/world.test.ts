@@ -9,9 +9,17 @@
 // closure: Write given alone answers Read too), after random writes. The World's own mechanics follow, counted: what a
 // change asks (a rename only the views showing the thing, a write deciding no access nothing), what is memoized
 // (containers and watched workspaces, never a leaf nobody watches), group views asked only by the commits that touch
-// them, answers that never change once handed out, the end of an attempt.
+// them, answers that never change once handed out, the end of an attempt. Under a lock from `pi.json` (the lamp,
+// `lamp.ts`): random writes against the reference given the locks installed (in force, gated); a seed bound after the
+// views at a quiet project were asked comes down there once in force (the bind drops the access memos, the list's base
+// is asked again), and a registration is answered under the lock installed with it (nothing offered ungated between);
+// a lock entering the set asks every view once, applying → locked judges only the seed (no view asked whole, no access
+// computed, no offer made again), and a bind of values or a generation with unchanged locks asks nothing.
 
 import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -41,16 +49,18 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Gives, serveSelections } from "@earendil-works/p4/v1/server";
+import { Gives, OneThing, serveSelections } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../src/things/contract.server.ts";
-import { type CleanupSource, managedByKey, partyKey, sourceKey } from "../../src/things/contract.ts";
+import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
+import { type CleanupSource, managedByKey, NO_KIND, partyKey, sourceKey } from "../../src/things/contract.ts";
 import { EVERY_THING, hereOf, thingAt } from "../../src/things/list-rows.ts";
+import { ThingsList } from "../../src/things/lists.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
+import type { PolicyNow } from "../../src/things/policy.ts";
 import type { Reach } from "../../src/things/rungs.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { WorkspaceContractKind } from "../../src/things/workspace.ts";
-import type { Answers } from "../../src/things/world.ts";
+import { type Answers, World as TheWorld } from "../../src/things/world.ts";
 import { eventually } from "../until.ts";
 import {
 	BOARD_PATH,
@@ -65,7 +75,17 @@ import {
 	TestSession,
 	Tools,
 } from "./kinds.ts";
-import { answersFrom, type Caller, type KindTicks, kindTicksOf, type MakeKinds, readEverything } from "./reference.ts";
+import { LAMP, LAMP_HOLDS, LAMP_OFF, LAMP_PATH, Lamp, lampFacet, resetLamp } from "./lamp.ts";
+import {
+	answersFrom,
+	type Caller,
+	type KindLock,
+	type KindTicks,
+	kindTicksOf,
+	lockedKinds,
+	type MakeKinds,
+	readEverything,
+} from "./reference.ts";
 import { seeded } from "./seeded.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 import { NO_FACTS, probe } from "./world-probe.ts";
@@ -502,9 +522,106 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 	);
 }
 
+/** The reference's kinds with the lamp, a seeded kind a lock may take. */
+const LOCK_KINDS: KindTicks = kindTicksOf([Board, WorkspaceContractKind, Defaults, Login, Lamp]);
+
+/** The kinds as `makes` reads them with the lamp's (made at Editor). */
+const LOCK_MAKE_KINDS: MakeKinds = [...MAKE_KINDS, { name: Lamp.name, make: make("editor"), agents: true }];
+
+/** The locks of the installed snapshot `now`, as the reference takes them (the lamp withholds Edit). */
+function locksOf(now: PolicyNow): ReadonlyMap<string, KindLock> {
+	const locks = new Map<string, KindLock>();
+	for (const [kind, { seed }] of now.gates) locks.set(kind, { seed, state: "gated", withholds: ["edit"] });
+	for (const [kind, { seed }] of now.locked) locks.set(kind, { seed, state: "inForce", withholds: ["edit"] });
+	return locks;
+}
+
+/**
+ * Runs seed `seed` with the lamp beside the test kinds: random writes (the seed and other lamps among the things they
+ * hide, move, remove and give roles on), while the Pi's own `pi.json` locks the lamp (in force), changes the locked
+ * value while its conversion is held (gated), and lets it apply again; after every write every watcher and a sample of
+ * fresh questions agree with the reference given the locks installed.
+ */
+async function runLocked(t: TestContext, seed: number, writes: number): Promise<void> {
+	resetLamp();
+	const admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+	const w = await world(context, [LAMP], { admin: { folder: admin }, recording: "none" });
+	t.after(async () => {
+		await w.close(context);
+		await rm(admin, { recursive: true, force: true });
+	});
+	const snapshot = await w.host.registry(PolicySnapshots, context);
+	let written = 0;
+	const file = async (on: boolean) => {
+		const content = { kinds: { [Lamp.name]: { value: { on }, lock: true } }, n: ++written };
+		await writeFile(join(w.configDir, "pi.json"), JSON.stringify(content), { mode: 0o600 });
+	};
+	const policyUntil = (done: (now: PolicyNow) => boolean, what: string) =>
+		until(
+			snapshot as Parameters<typeof until>[0],
+			(now) => now !== undefined && done(now as PolicyNow),
+			within(what, context),
+		);
+	const r = new Run(w, seed);
+	await r.setUp();
+	const one = await w.host.get(OneThing, { kind: Lamp.name }, context);
+	const lamp = (await until(one.thing, (id) => id !== "", within("the seeded lamp", context))) as ThingId;
+	one.release();
+	r.things.push(lamp);
+	const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+	for (let i = 0; i < 3; i++) r.things.push(await r.make(Lamp.name, `l${i}`, r.pick(r.workspaces), by));
+	for (let i = 0; i < 150; i++) await r.write();
+	const watchers = new Set<Watcher>();
+	for (let i = 0; i < 30; i++) watchers.add(await watch(w, r.pick(r.workspaces), r.someCaller()));
+	const converting = Promise.withResolvers<void>();
+	let seedAnswered = 0;
+	for (let step = 0; step < writes; step++) {
+		if (step === Math.floor(writes / 4)) {
+			await file(true);
+			await policyUntil((now) => now.locked.has(Lamp.name), "in force");
+		} else if (step === Math.floor(writes / 2)) {
+			const started = Promise.withResolvers<void>();
+			LAMP_HOLDS.converting = converting.promise;
+			LAMP_HOLDS.started = { converting: started.resolve };
+			await file(false);
+			await started.promise;
+			assert.equal(snapshot.value!.gates.get(Lamp.name)?.kind, "applying");
+		} else if (step === Math.floor((3 * writes) / 4)) {
+			converting.resolve();
+			await policyUntil((now) => now.locked.has(Lamp.name), "in force again");
+		}
+		await r.write();
+		await settle();
+		const all = readEverything(w.path);
+		const kinds = lockedKinds(LOCK_KINDS, locksOf(snapshot.value!));
+		for (const watcher of watchers)
+			assert.deepEqual(
+				sorted(watcher.last),
+				sorted(answersFrom(all, kinds, LOCK_MAKE_KINDS, watcher.workspace, watcher.caller)),
+				`step ${step}: a watcher is behind`,
+			);
+		for (let i = 0; i < 5; i++) {
+			const [workspace, caller] = [r.pick(r.workspaces), r.someCaller()];
+			const answers = await asked(w, workspace, caller);
+			assert.deepEqual(
+				sorted(answers),
+				sorted(answersFrom(all, kinds, LOCK_MAKE_KINDS, workspace, caller)),
+				`step ${step}: a question`,
+			);
+			if (answers[lamp] !== undefined) seedAnswered++;
+		}
+	}
+	for (const watcher of watchers) watcher.stop();
+	assert.ok(seedAnswered > 0, "the seed was never answered");
+	assert.deepEqual(w.errors, []);
+}
+
 describe("the World against the reference", () => {
 	for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
 		it(`random writes agree with the reference, seed ${seed}`, (t) => run(t, seed, 150));
+	}
+	for (const seed of [11, 12]) {
+		it(`random writes under a lock agree with the reference, seed ${seed}`, (t) => runLocked(t, seed, 120));
 	}
 });
 
@@ -1482,5 +1599,205 @@ describe("the World's own views and names", () => {
 		} finally {
 			await w.close(context);
 		}
+	});
+});
+
+/** Who makes the lock cases' workspaces and people. */
+const LOCK_BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+describe("a lock, as the World follows it", () => {
+	/** A test host with the lamp's plugin `lamp` (its kind, or none yet) and a real config reader. */
+	async function locking(t: TestContext, lamp: typeof LAMP) {
+		resetLamp();
+		const admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+		const w = await world(context, [lamp], { admin: { folder: admin } });
+		t.after(async () => {
+			await w.close(context);
+			await rm(admin, { recursive: true, force: true });
+		});
+		const store = await w.host.get(ThingsStore, {}, context);
+		const snapshot = await w.host.registry(PolicySnapshots, context);
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		let written = 0;
+		/** Writes the Pi's own `pi.json` with `kinds` (a new content each time) and waits for its install. */
+		const file = async (kinds: object) => {
+			const before = snapshot.value?.compiled.generation ?? 0;
+			await writeFile(join(w.configDir, "pi.json"), JSON.stringify({ kinds, n: ++written }), { mode: 0o600 });
+			await until(
+				snapshot as Parameters<typeof until>[0],
+				(now) => ((now as PolicyNow | undefined)?.compiled.generation ?? 0) > before,
+				within("the file installed", context),
+			);
+		};
+		/** Waits until the installed snapshot passes `done`. */
+		const policyUntil = (done: (now: PolicyNow) => boolean, what: string) =>
+			until(
+				snapshot as Parameters<typeof until>[0],
+				(now) => now !== undefined && done(now as PolicyNow),
+				within(what, context),
+			);
+		/** A person made an Editor at Pi. */
+		const editorAtPi = async (name: string): Promise<PersonId> => {
+			const person = await store.createPerson({ name, madeBy: LOCK_BY }, context);
+			await store.setRole(
+				{ workspace: pi, party: { kind: "person", person }, role: "editor", source: LOCK_BY, by: LOCK_BY },
+				context,
+			);
+			return person;
+		};
+		return { w, store, snapshot, pi, file, policyUntil, editorAtPi };
+	}
+
+	/** The lamp locked on in the Pi's own `pi.json`. */
+	const LOCKED_ON = { [Lamp.name]: { value: { on: true }, lock: true } };
+
+	it("a seed bound after the views at a quiet project were asked: they show it once the lock is in force", async (t) => {
+		const { w, store, snapshot, pi, file, policyUntil, editorAtPi } = await locking(t, LAMP_OFF);
+		const quiet = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "quiet", input: {}, by: LOCK_BY },
+			context,
+		);
+		await store.setDefaults({ workspace: quiet, showsThings: false }, context);
+		const below = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: quiet, name: "below", input: {}, by: LOCK_BY },
+			context,
+		);
+		const ann = await editorAtPi("Ann");
+		const atQuiet = await watch(w, quiet, { kind: "person", person: ann });
+		const atBelow = await watch(w, below, { kind: "person", person: ann });
+		await file(LOCKED_ON);
+		const making = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		LAMP_HOLDS.making = making.promise;
+		LAMP_HOLDS.started = { making: started.resolve };
+		// Ann's list at the quiet project, held across the registration, the seed's making and the lock's settle.
+		await w.host.root(
+			async (ctx) => {
+				const list = await ctx.get(ThingsList, { workspace: quiet, kind: NO_KIND, from: "" });
+				(await list.list.watch(ctx)).start(async () => {});
+				await w.reload(LAMP_PATH, context, lampFacet);
+				await started.promise;
+				assert.equal(snapshot.value!.gates.get(Lamp.name)?.seed, "", "gated with no seed to bind yet");
+				making.resolve();
+				await policyUntil((now) => now.locked.has(Lamp.name), "in force");
+				const seed = snapshot.value!.locked.get(Lamp.name)!.seed;
+				await until(
+					list.list,
+					(rows) => rows?.rows.some((row) => row.thing === seed) === true,
+					within("the quiet project's list shows the seed", ctx),
+				);
+				await settle();
+				assert.deepEqual(atQuiet.last[seed]?.ticks, ["use"], "the quiet project gives the seed, Edit withheld");
+				assert.deepEqual(atBelow.last[seed]?.ticks, ["use"], "and the workspace below it");
+			},
+			context,
+			{ principal: { kind: "person", person: ann, name: "Ann" } },
+		);
+		atQuiet.stop();
+		atBelow.stop();
+	});
+
+	it("a locked kind's plugin reloaded while its seed is watched: gated again from the registration, then in force", async (t) => {
+		const { w, file, policyUntil, editorAtPi, pi } = await locking(t, LAMP);
+		const one = await w.host.get(OneThing, { kind: Lamp.name }, context);
+		const seed = (await until(one.thing, (id) => id !== "", within("the seeded lamp", context))) as ThingId;
+		one.release();
+		await file(LOCKED_ON);
+		await policyUntil((now) => now.locked.has(Lamp.name), "in force");
+		const ann = await watch(w, pi, { kind: "person", person: await editorAtPi("Ann") });
+		assert.deepEqual(ann.last[seed]?.ticks, ["use"]);
+		const converting = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		LAMP_HOLDS.converting = converting.promise;
+		LAMP_HOLDS.started = { converting: started.resolve };
+		// Renewed, as after an edit: a new registration.
+		await w.reload(LAMP_PATH, context);
+		await started.promise;
+		await settle();
+		const answer = () => ann.last[seed];
+		assert.equal(answer(), undefined, "the new registration gated: no answer");
+		converting.resolve();
+		await policyUntil((now) => now.locked.has(Lamp.name), "in force again");
+		await settle();
+		assert.deepEqual(answer()?.ticks, ["use"], "in force again, Edit withheld");
+		assert.deepEqual(w.errors, [], "no watcher told what it had");
+		ann.stop();
+	});
+
+	it("a lock entering the set asks the views once; applying → locked judges only the seed; a bind of values or an unchanged lock asks nothing", async (t) => {
+		const { w, store, snapshot, pi, file, policyUntil, editorAtPi } = await locking(t, LAMP);
+		const one = await w.host.get(OneThing, { kind: Lamp.name }, context);
+		const seed = (await until(one.thing, (id) => id !== "", within("the seeded lamp", context))) as ThingId;
+		one.release();
+		const area = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "area", input: {}, by: LOCK_BY },
+			context,
+		);
+		const watchers = [];
+		for (const name of ["Ann", "Bea", "Cy"]) {
+			const caller: Caller = { kind: "person", person: await editorAtPi(name) };
+			watchers.push(await watch(w, pi, caller), await watch(w, area, caller));
+		}
+		const changes = t.mock.method(TheWorld.prototype, "policyChanged");
+		const counted = () => ({
+			asks: w.count(thingsPlugin.id("world-asks")),
+			computes: w.count(thingsPlugin.id("world-computes")),
+			makes: w.count(thingsPlugin.id("world-makes")),
+			rejudged: w.count(thingsPlugin.id("world-rejudged")),
+		});
+		const said = (i: number) => {
+			const change = changes.mock.calls[i]!.arguments[1];
+			return {
+				kinds: [...change.kinds],
+				things: [...change.things],
+				access: [...change.access],
+				catalog: change.catalog,
+			};
+		};
+		const converting = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		LAMP_HOLDS.converting = converting.promise;
+		LAMP_HOLDS.started = { converting: started.resolve };
+		const before = counted();
+		await file(LOCKED_ON);
+		await started.promise;
+		assert.equal(changes.mock.callCount(), 1, "one install");
+		assert.deepEqual(
+			said(0),
+			{ kinds: [Lamp.name], things: [], access: [Lamp.name], catalog: true },
+			"entering the set",
+		);
+		const gated = counted();
+		assert.ok(gated.asks - before.asks >= watchers.length, "every view asked: the seed comes down everywhere");
+		converting.resolve();
+		await policyUntil((now) => now.locked.has(Lamp.name), "in force");
+		await settle();
+		const inForce = counted();
+		assert.deepEqual(
+			changes.mock.calls.slice(1).map((_call, i) => said(i + 1)),
+			[
+				{ kinds: [], things: [], access: [], catalog: false },
+				{ kinds: [], things: [seed], access: [], catalog: false },
+			],
+			"the bind of values asks nothing, the settle only the seed",
+		);
+		assert.deepEqual(
+			[inForce.asks - gated.asks, inForce.computes - gated.computes, inForce.makes - gated.makes],
+			[0, 0, 0],
+			"no view asked whole, no access computed, no offer made again",
+		);
+		assert.ok(inForce.rejudged > gated.rejudged, "the views the seed reaches re-answered for it");
+		for (const watcher of watchers) assert.deepEqual(watcher.last[seed]?.ticks, ["use"], "Edit withheld");
+		await file({ ...LOCKED_ON, "acme.other": { value: { x: 1 } } });
+		await settle();
+		const unchanged = counted();
+		assert.deepEqual(
+			said(changes.mock.callCount() - 1),
+			{ kinds: [], things: [], access: [], catalog: false },
+			"an unchanged lock",
+		);
+		assert.deepEqual(unchanged, inForce, "nothing asked, computed or judged again");
+		assert.ok(snapshot.value!.locked.has(Lamp.name), "still in force");
+		for (const watcher of watchers) watcher.stop();
 	});
 });

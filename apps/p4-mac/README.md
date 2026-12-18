@@ -1,11 +1,12 @@
-# Pi for macOS (p4)
+# Pi Roam for macOS
 
-The macOS app of p4: native windows that show the page of a Pi running on this Mac, or of one of the Radius account the
-default Pi is signed in to, each signed in as its owner, with the window buttons, Back and Forward, Home and the Pi
-switcher floating over the page and the page told where they are (its safe areas); File > New Window opens another, the
-switcher switches a window to another of this Mac's Pis or of the account's. The plan and the decisions are in
-ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's `WebView`, macOS 26.2 or
-newer (the first with WebKit 26.2, whose Navigation API p4's page needs), Apple Silicon only.
+The macOS app of Pi Roam, `Pi Roam.app`: native windows that show the page of a Pi running on this Mac, or of one of
+the Radius account the default Pi is signed in to, each signed in as its owner, with the window buttons, Back and
+Forward, Home and the Pi switcher floating over the page and the page told where they are (its safe areas); File > New
+Window opens another, the switcher switches a window to another of this Mac's Pis or of the account's. The plan and the
+decisions are in ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's
+`WebView`, macOS 26.2 or newer (the first with WebKit 26.2, whose Navigation API Pi Roam's page needs), Apple Silicon
+only.
 
 ## Build and run
 
@@ -14,28 +15,30 @@ Start a Pi from this checkout (in `apps/p4`, with Node 26.3.1 or newer: `node --
 
 ```sh
 cd apps/p4-mac
-xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Products/Debug/Pi.app
-open build/dd/Build/Products/Debug/Pi.app
+xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Products/Debug/Pi Roam.app
+open "build/dd/Build/Products/Debug/Pi Roam.app"
 ```
 
 Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs and runs the app in the
 foreground; `make run PI=<name>` starts the Pi of that name instead, which the window's switcher lists; `make stop`
 stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data directory
-`~/Library/Application Support/Pi/pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no variable
-moves it); the window's switcher, File › New Window for Pi and the Dock's menu list this Mac's other Pis, as
-`p4 list --json` gives them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To
-show the Pis of another home, launch the app with `CFFIXED_USER_HOME=<home>`: every p4 the app runs gets its home folder
-as `HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
-one with `p4`. It lists the Pis with its checkout's p4, from source (after `npm ci --ignore-scripts && npm run build` at
-the root), on the first Node on the login shell's `PATH`, else Homebrew's. The packaged app starts its own default Pi
-("Starting the Pi", below).
+`~/Library/Application Support/Pi/pis/default`, where Pi Roam on macOS keeps it: `packages/env/docs/paths.md`; no
+variable moves it); the window's switcher and the Dock's menu list this Mac's other Pis, as `pi-roam list --json` gives
+them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To show the Pis of
+another home, launch the app with `CFFIXED_USER_HOME=<home>`: every `pi-roam` the app runs gets its home folder as
+`HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
+one with `pi-roam`, a named Pi's cover the command that starts it. It lists the Pis with its checkout's `pi-roam`, from
+source (after `npm ci --ignore-scripts && npm run build` at the root), on the first Node on the login shell's `PATH`,
+else Homebrew's. The packaged app starts its own default Pi, and a named Pi when the person picks it ("Starting the Pi",
+below). The menu bar item and what happens once the windows are closed: "The menu bar item" and "In the background",
+below.
 
 ## Test
 
 ```sh
 xcodebuild test -scheme Pi -testPlan UITests             # the UI tests (or ⌘U in Xcode: the scheme Pi's test plan)
 xcodebuild test -scheme Pi -testPlan UITests -only-testing:PiUITests/PiUITests/<test>
-xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests   # the packaged app's start (build/Pi.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
+xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests   # the packaged app's start (build/Pi Roam.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
@@ -44,12 +47,12 @@ xcrun swift-format lint --strict -r PiKit App UITests AppTests scripts   # the S
 xcrun swift-format format -i -r PiKit App UITests AppTests scripts         # applies the format
 ```
 
-The UI tests start their own p4 from this checkout's source, one per test class (`UITests/Support/P4.swift`; after `npm
-ci --ignore-scripts && npm run build` at the root), on the Node `P4_NODE` names, else Homebrew's: the tests' runner has
-launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_P4_NODE=<path>` in its environment, to ⌘U as `P4_NODE` in the
-scheme's or the test plan's environment. Each p4 runs in a home of its own, `/tmp/p4ui-XXXX`, with the Pis the class
+The UI tests start their own Pi Roam from this checkout's source, one per test class (`UITests/Support/P4.swift`; after
+`npm ci --ignore-scripts && npm run build` at the root), on the Node `P4_NODE` names, else Homebrew's: the tests' runner
+has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_P4_NODE=<path>` in its environment, to ⌘U as `P4_NODE` in
+the scheme's or the test plan's environment. Each runs in a home of its own, `/tmp/p4ui-XXXX`, with the Pis the class
 names (`P4.start(pis:)`: the default Pi and `dev`), and the app is launched with it (`CFFIXED_USER_HOME`), so it shows
-and lists that home's Pis. p4 ends with the tests' runner, also when the run is interrupted or killed; the runner is
+and lists that home's Pis. It ends with the tests' runner, also when the run is interrupted or killed; the runner is
 unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`) gives each
 test 5 minutes. One UI-test run at a time: a second one at once fails (the screen, automation mode) and leaves nothing
 behind. Not in the UI tests: windows coming back on their Pis after a quit (SwiftUI's state restoration). The tests
@@ -63,9 +66,12 @@ other test runs, `pkill -KILL -x testmanagerd`; launchd starts a fresh one.
 
 Per change, the package's tests and the UI tests the change concerns (`-only-testing:PiUITests/PiUITests/<test>`); the
 whole UI suite in a complete review (owner, 2026-12-04). The tests take the screen while they run, and need an unlocked
-Mac in automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They set the
-full-screen bar's mode at launch (`-fullScreenBar`, in the arguments domain), so the dev app's user defaults keep what a
-person chose. The page's side of the bridge is tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
+Mac in automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They launch the
+app with the question whether to keep the Pi servers running stopped (`-askToKeepPiRunning NO`, in the arguments
+domain), so no test waits on it, but for the one that answers it ("In the background"), and put back the dev app's user
+defaults its runs write (`UITests/Support/KeptDefaults.swift`: the menu bar item's visibility and place, the question's
+answer, the switches' choices). The page's side of the bridge is tested in Pi Roam's browser tests
+(`apps/p4/plugins/host-bridge/test/`).
 
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed (its header says why). `scripts/test-scripts.sh` runs the release scripts' tests,
@@ -92,22 +98,29 @@ The checks of the sources, which CI's test job runs too:
   `biome.json` (apps/p4's linter settings), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
-they need no Screen Recording. Which process macOS asks Accessibility for is not yet known.
+they need no Screen Recording. Which process macOS asks Accessibility for is not yet known. The tests that hold a key (a
+held ⌘R, a held ⌥⌘L: `UITests/Support/HeldKey.swift`) post its repeats themselves, which XCUIAutomation cannot type, and
+macOS delivers them only from a runner it trusts with Device Control and Data Access (macOS 27's name for
+Accessibility). It keeps that grant for the runner's signature, so sign the runner with your own Apple Development
+identity: `Config/UITests.local.xcconfig` (git ignores it) with `DEVELOPMENT_TEAM = <your team>` and
+`CODE_SIGN_IDENTITY = Apple Development`, for the UI-test target alone (the app stays ad hoc). Then add
+`PiUITests-Runner.app` (in the derived data's `Build/Products/Debug/`) in System Settings › Privacy & Security › Device
+Control and Data Access once; a new build keeps the grant. Without it they are skipped, saying so.
 
 How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app follows the same rules):
 
-- A behaviour is tested in the lowest layer that can show it: the page's side in p4's browser tests, the app's logic in
-  `PiKit` without the pointer (its windows open briefly), the rest in the UI tests. The window's decisions (signing
-  in, covering until `ready`, recovery, the runs) are `PageModel`'s, tested over a stand-in view with no WebKit and no
-  window (`PageModelTests`, `SignInGroupTests`); `PiWindowModelTests` keeps what needs WebKit (its navigations, the
-  real sign-in scripts, the decider, the dialogs), with the test answering for the page's bridge.
-- No unit test waits for WebKit to paint: what the app draws, and p4's real page bridge saying `ready` once a frame is
-  on screen, are the UI tests' (`testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady`,
+- A behaviour is tested in the lowest layer that can show it: the page's side in Pi Roam's browser tests, the app's
+  logic in `PiKit` without the pointer (its windows open briefly), the rest in the UI tests. The window's decisions
+  (signing in, covering until `ready`, recovery, the runs) are `PageModel`'s, tested over a stand-in view with no WebKit
+  and no window (`PageModelTests`, `SignInGroupTests`); `PiWindowModelTests` keeps what needs WebKit (its navigations,
+  the real sign-in scripts, the decider, the dialogs), with the test answering for the page's bridge.
+- No unit test waits for WebKit to paint: what the app draws, and Pi Roam's real page bridge saying `ready` once a frame
+  is on screen, are the UI tests' (`testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady`,
   `testTheEmptyPartOfTheTopBarDragsTheWindowAndThePagesControlsThereDoNot`).
 - No test modes: tests use only what a person or the platform has (user defaults, system settings, put back
   afterwards).
 - Tests read what the page shows through accessibility, and use real input.
-- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel, p4's sign-in and the
+- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel, Pi Roam's sign-in and the
   page's documents.
 - Measured values are never hardcoded: the bar's height is read from the window.
 - A wait on the test's task (`until`, `Until.swift`) has no deadline of its own: Swift Testing's
@@ -124,12 +137,12 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 ## Performance
 
 ```sh
-xcodebuild test -scheme Pi -testPlan Performance -derivedDataPath build/apptests   # launch time and memory of build/Pi.app (else TEST_RUNNER_PI_APP=<app>)
+xcodebuild test -scheme Pi -testPlan Performance -derivedDataPath build/apptests   # launch time and memory of build/Pi Roam.app (else TEST_RUNNER_PI_APP=<app>)
 ```
 
-It needs `build/Pi.app` (`scripts/package-app.sh`) or the app `TEST_RUNNER_PI_APP` names, and an idle Mac. The plan
+It needs `build/Pi Roam.app` (`scripts/package-app.sh`) or the app `TEST_RUNNER_PI_APP` names, and an idle Mac. The plan
 runs only `testLaunchPerformance()` of `AppTests/LaunchTests.swift`, which says how it runs; the `PackagedApp` plan
-runs only the start test beside it. XCTest prints each metric's average, relative standard deviation and values over 5
+runs the two start tests beside it. XCTest prints each metric's average, relative standard deviation and values over 5
 launches that attach to a running Pi: `Duration (ApplicationFirstFramePresentationResponsive)` ends when the app
 answers events, before the page is shown; `Memory Physical` and `Memory Peak Physical` (kB) are the app's process
 alone, read as the page is first shown, not once settled. The page's memory (WebKit's processes) is not measured here.
@@ -138,8 +151,8 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 ## Package
 
 ```sh
-scripts/package-app.sh       # build/Pi.app as it ships: p4's build, payload, unsigned app, signature, smoke test
-scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 150 MB
+scripts/package-app.sh             # build/Pi Roam.app as it ships: build, payload, unsigned app, signed, smoke test
+scripts/dmg.sh "build/Pi Roam.app"  # build/dist/Pi-Roam.dmg of the signed app (volume "Pi Roam"), at most 150 MB
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
@@ -159,7 +172,7 @@ and a developer puts into `apps/p4-mac/.env` (git ignores it; the environment wi
 ad hoc), exactly so:
 
 ```sh
-DEVELOPMENT_TEAM=ZRL6J4P42H
+DEVELOPMENT_TEAM=6R72WLY85S
 CODE_SIGN_IDENTITY="Developer ID Application"
 ```
 
@@ -175,17 +188,17 @@ the system attributes to the app (their usage strings are in `Config/App.xcconfi
 update channel in the environment, `PI_FEED_URL` and `PI_SPARKLE_PUBLIC_KEY`, for the build, which puts them into the
 app, and for the signature, which checks them ("Updates").
 
-The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` builds
-this commit's p4, then runs four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp` test plan
-("Starting the Pi", below):
+The app carries its own Node and this commit's Pi Roam (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh`
+builds this commit's Pi Roam, then runs four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp`
+test plan ("Starting the Pi", below):
 
-- `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds p4 as CI's `p4-build` job does, into a
+- `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds Pi Roam as CI's `p4-build` job does, into a
   temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
-  pieces"), the p4 piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the smoke
-  test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
+  pieces"), the Pi Roam piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the
+  smoke test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
-  v26.13.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the p4
-  piece's `node_modules` (p4, its dependencies, esbuild) with its links replaced by what they name, every pi-env
+  v26.13.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
+  piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
@@ -198,65 +211,86 @@ this commit's p4, then runs four scripts, one per step of CI's jobs (ERNDL-1089)
   the payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: each signature and its entitlements (with
   `DEVELOPMENT_TEAM`, CI's, that they are that team's Developer ID with the hardened runtime and a secure timestamp),
-  the payload copied with the app's own code and checked against every hash, that p4 started in a bare environment and
-  p4's release test run against it. It runs the checkout's probe and release test, so the checkout must be the app's
-  commit (checked). Its header lists every step.
+  the payload copied with the app's own code and checked against every hash, that Pi Roam started in a bare environment
+  and Pi Roam's release test run against it. It runs the checkout's probe and release test, so the checkout must be the
+  app's commit (checked). Its header lists every step.
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
 manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
 Apple's placement rules (code in `Contents/MacOS` or `Contents/Helpers`), each signed one by one and never by `--deep`
 (owner, ERNDL-1326 decision 5). Notarization accepts them there; should it stop, moving them to `Contents/Helpers/` is
-the fallback. A Debug build carries no payload and shows the checkout's p4, as before.
+the fallback. A Debug build carries no payload and shows the checkout's Pi Roam, as before.
 
 ## Starting the Pi
 
-The packaged app starts the default Pi when none runs (named Pis listed, never started), as an explicit table of its own
-(`LocalPiState.swift`, run by `LocalPi.swift`) beside the window's, which it leaves as it is: that table is shared with
-the Windows app, and a start is the Pi's, which all its windows share.
+The packaged app starts the default Pi when none runs (unless the person switched it off), and any other Pi of this
+Mac when the person asks for it (owner, ERNDL-1220, reversing "named Pis listed, never started"), and stops one they
+switch off (the menu bar item's switches, "The menu bar item"): one start per Pi, an explicit table of its own
+(`LocalPiState.swift`, run by `LocalPi.swift`, one per Pi of This Mac by its identity: `LocalPis.swift`) beside the
+window's, which it leaves as it is: that table is shared with the Windows app, and a start is the Pi's, which all its
+windows share. A Pi of the Radius account is never started by the app; a Debug build starts none (its covers say how to
+start one with `pi-roam`).
 
 - **Where the app runs** is the app's own step at launch, before the start (`AppMove.swift`, `AppLocation.swift`,
   `Relaunch.swift`). From a read-only volume (its mounted disk image, or a path macOS translocated it to) it first
-  offers to move itself to Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner,
-  2026-12-05): from the DMG the runtime is copied across volumes, file by file with every hash checked, where from
-  Applications it is one APFS clone (the figures: `AppLocation.swift`). The move copies the app with `ditto`, takes the
-  quarantine off every file (else macOS translocates it again), renames it into place (a copy of itself there, the
-  same bundle id, goes to the Trash unless it runs; any other app there, as p2's `Pi.app`, is left as it is and stops
-  the move, the alert naming it as the Finder does and saying to move it to the Trash or rename it, then open Pi
-  again (owner, 2026-12-15); both asked again once the copy is ready), starts it once this one quit and ejects the
-  disk image; an app still running a minute after it was to quit is neither relaunched nor ejected. Not Now, or a move
-  that failed or stopped, goes on with the start from where the app is; so does a moved app that could not be set to
-  start from Applications, which the alert says apart.
-- **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
-  2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop). One at a time.
+  offers to move itself to Applications (`/Applications/Pi Roam.app`, else `~/Applications/Pi Roam.app`) and relaunch
+  from there (owner, 2026-12-05): from the DMG the runtime is copied across volumes, file by file with every hash
+  checked, where from Applications it is one APFS clone (the figures: `AppLocation.swift`). The move copies the app with
+  `ditto`, takes the quarantine off every file (else macOS translocates it again), renames it into place (a copy of
+  itself there, the same bundle id, goes to the Trash unless it runs; any other app there, another bundle id under the
+  name `Pi Roam.app`, is left as it is and stops the move, the alert naming it as the Finder does and saying to move it
+  to the Trash or rename it, then open Pi Roam again (owner, 2026-12-15); both asked again once the copy is ready),
+  starts it once this one quit and ejects the disk image; an app still running a minute after it was to quit is neither
+  relaunched nor ejected. Not Now, or a move that failed or stopped, goes on with the start from where the app is; so
+  does a moved app that could not be set to start from Applications, which the alert says apart. Once the copy is in
+  place, a `Pi.app` there of this app from before the rename (the same bundle id) goes to the Trash too, unless it runs;
+  p2's `Pi.app` (another bundle id) and anything else of that name are never touched, and a `Pi.app` that could not go
+  stays without stopping anything (`AppLocation.move`).
+- **When.** The default Pi at launch unless the person left it switched off, and every Pi left switched on at a launch
+  at login ("In the background"); any Pi of this Mac when the person asks: a pick of a Pi that does not run (as the
+  directory last saw it) in a menu of Pis (the switcher, the Dock's menu, the menu bar item), whose window opens at once
+  and shows the start's progress, its switch turned on, or the cover's Start Pi or Try Again. Never by itself later
+  (owner, 2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop): a window restored on a
+  stopped Pi offers Start Pi. One at a time per Pi.
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
   `~/Library/Application Support/Pi/runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
   are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
-  and runs the copy's `p4 start` for the default Pi, as a person's `p4` starts it. It runs in the login shell's
-  environment (`LoginEnvironment.swift`: the agent's tools find what the person's Terminal finds), read while the
-  runtime is copied, with the app's home folder as `HOME`, from the home folder; its output, which carries an owner
-  link, is never read. The copy is made once per run and shared with the p4 that lists this Mac's Pis
-  (`RuntimeCopies.swift`). `p4 start` waits for a Pi that is starting and leaves a supervisor that runs in charge. The
-  supervisor has a session of its own, so the Pi outlives the app's quit. Every program it runs is bounded, in a process
-  group of its own that a deadline ends whole (`ChildProcess.swift`).
+  and runs the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi), as a person's `pi-roam` starts it.
+  All of a run's starts share the one copy. It runs in the login shell's environment (`LoginEnvironment.swift`: the
+  agent's tools find what the person's Terminal finds), read while the runtime is copied, with the app's home folder as
+  `HOME`, from the home folder; its output, which carries an owner link, is never read. The copy is made once per run
+  and shared with the `pi-roam` that lists this Mac's Pis (`RuntimeCopies.swift`). `pi-roam start` waits for a Pi that
+  is starting and leaves a supervisor that runs in charge. The supervisor has a session of its own, so the Pi outlives
+  the app's quit; the app stops a Pi when the person switches it off or answers Stop as the app quits (`pi-roam [--pi
+  <name>] stop`, at most 30 s; "In the background", below). Every program it runs is bounded, in a process group of its
+  own that a deadline ends whole (`ChildProcess.swift`).
 - **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
-  start says why (the app's own reasons in its words, details in its log; p4's last line as p4 said it), with Try
-  Again, and Show Log for the log p4's line names (the app hardcodes no path of the Pi's files); a Pi that does not
-  answer gets Start Pi. A start that ended ends the windows' wait for the Pi at once (that wait's second counts no
-  more).
+  start says why (the app's own reasons in its words, details in its log; `pi-roam`'s last line as it said it), with Try
+  Again, and Show Log for the log that line names (the app hardcodes no path of the Pi's files); a Pi that does not
+  answer gets Start Pi. A named Pi's cover, before any start of it, says what the directory says of it (stopped, with
+  Start Pi). A start that ended ends the windows' wait for the Pi at once (that wait's second counts no more).
+- **Pi Roam's own addresses.** The window signs in under Pi Roam's old prefix (`/_p4/signed-in`, a Radius Pi's
+  `/_p4/sign-in/radius/`; an owner link's token goes to the link's own address), which Pi Roam serves beside
+  `/_pi-roam/` until step 3 of the rename and an older Pi serves alone. It takes an owner link under either prefix
+  (`CommandChannel.swift`) and keeps no route under either as the window's (`PageRoute.swift`). In step 2 it asks under
+  `/_pi-roam/` (`apps/p4/docs/install.md`, "Open").
 
 `AppTests/LaunchTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
 `package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own,
 `/private/tmp/p4app-XXXX` (`CFFIXED_USER_HOME`), whose default Pi is the one it starts, the app copies its runtime into
-that home, starts p4 from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log says it
-attached). It prints how long each step took. When the test ends, also when its run is interrupted or killed, a wrapper
-kills that home's own processes (the app, the Pi running from the copy) and removes it
-(`AppTests/Support/PackagedApp.swift`); it keeps the home, and the test fails, when a launch under way never brought its
-app or the lookup of the processes failed, as they may still come or run. It refuses to run while another app with the
-bundle id of the app under test runs (a Debug build, another packaged one): the launch would end it or fail. XCTest
-points the app's `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH` at the test products, which an ad hoc app without the
-hardened runtime honours: the test empties both, and runs in derived data of its own (`build/apptests`), with no Debug
-products. A window off screen (another app in full screen) shows no page, as WebKit draws nothing there: the wait fails,
-with the app's log, the Pi's server log and a screenshot attached.
+that home, starts Pi Roam from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log
+says it attached). It prints how long each step took. A second case starts a named Pi: a Pi `dev` of that home, started
+once and stopped, picked in the menu bar item's menu, opens its window at once, starts from the copy and shows its page
+(it prints how long). Both launch the app with the question whether to keep the Pi servers running stopped
+(`-askToKeepPiRunning NO`, the arguments domain), so ⌘Q quits at once, the Pis kept running, and nothing registers a
+login item. When the test ends, also when its run is interrupted or killed, a wrapper kills that home's own processes
+(the app, the Pi running from the copy) and removes it (`AppTests/Support/PackagedApp.swift`); it keeps the home, and
+the test fails, when a launch under way never brought its app or the lookup of the processes failed, as they may still
+come or run. It refuses to run while another app with the bundle id of the app under test runs (a Debug build, another
+packaged one): the launch would end it or fail. XCTest points the app's `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH` at
+the test products, which an ad hoc app without the hardened runtime honours: the test empties both, and runs in derived
+data of its own (`build/apptests`), with no Debug products. A window off screen (another app in full screen) shows no
+page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi's server log and a screenshot attached.
 
 ## CI
 
@@ -266,22 +300,22 @@ Four workflows (ERNDL-1089) run these scripts in jobs of their own, each job on 
 - `.github/workflows/p4-mac-ci.yml` checks its run's own commit, without any key, environment or secret. `test` lints
   the scripts, runs PiKit's tests, compiles the app, its UI tests and the packaged app's tests without running them,
   checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests. `p4-build` (`p4-build.yml`, below) builds
-  the commit's p4 beside it; `build` waits for `p4-build`; `smoke` waits for `build`, signs that app ad hoc,
+  the commit's Pi Roam beside it; `build` waits for `p4-build`; `smoke` waits for `build`, signs that app ad hoc,
   smoke-tests it without a team and packs it (`dmg.sh`).
-- `.github/workflows/p4-build.yml` builds p4 for a commit: a run's one build, which the app and Pi Roam's command-line
-  install both ship (`apps/p4/docs/install.md`, "The build"; `p4-release.yml` still builds its own for its release
-  test): the pieces and their manifest, tried as installed, as one tar, `p4-build.tar`. No key, no environment.
+- `.github/workflows/p4-build.yml` builds Pi Roam for a commit: a run's one build, which the app and Pi Roam's
+  command-line install both ship (`apps/p4/docs/install.md`, "The build"; `p4-release.yml` still builds its own for its
+  release test): the pieces and their manifest, tried as installed, as one tar, `p4-build.tar`. No key, no environment.
 - `.github/workflows/p4-mac-build.yml` is the app's build both others call (`workflow_call`) on a commit's SHA and that
-  commit's p4 build: `scripts/unpack-build.sh` checks the tar by its sha256 and its names, `payload.sh` assembles the
-  payload from it, then `build-app.sh`, the contents report, and the unsigned app as `scripts/app-zip.sh`'s zip. With a
-  channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the app has an updater, without them
-  none. No secret, no environment.
+  commit's Pi Roam build: `scripts/unpack-build.sh` checks the tar by its sha256 and its names, `payload.sh` assembles
+  the payload from it, then `build-app.sh`, the contents report, and the unsigned app as `scripts/app-zip.sh`'s zip.
+  With a channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the app has an updater, without
+  them none. No secret, no environment.
 - `.github/workflows/p4-mac-release.yml` signs and publishes, on main only. After `pick` (below), `p4-build` builds the
-  commit's p4 and `p4-release` (`p4-release.yml`, p4's release test on the same commit, on its own runners) runs beside
-  it; `build` makes the app of `p4-build`'s tar with the channel's feed and public Sparkle key (the nightly's
-  `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and `p4-release`: it signs the
-  app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`),
-  notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper sees them
+  commit's Pi Roam and `p4-release` (`p4-release.yml`, Pi Roam's release test on the same commit, on its own runners)
+  runs beside it; `build` makes the app of `p4-build`'s tar with the channel's feed and public Sparkle key (the
+  nightly's `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and `p4-release`: it
+  signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed
+  (`dmg.sh`), notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper sees them
   (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for `verify` and puts the DMG
   on its channel ("Publishing an update"). For `nightly`, `publish-roam` publishes the same build's pieces to dl's
   `pi-roam` (`apps/p4/docs/install.md`, "The build"): neither publish waits for the other. `p4-build` and `p4-release`
@@ -337,11 +371,13 @@ of `p4-mac-release.yml` on main in that environment (earendil-pkg's `src/dl/conf
 top-level workflow, so a publish reached from any other workflow is refused.
 
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
-`Pi.app/`) before it is unpacked into a fresh folder; p4's build as `p4-build.tar`, which `build` and `publish-roam`
-check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the signing keychain is
-`scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run), `Pi-unsigned.zip`
-(7 days) and `Pi-contents-build` (90 days); a signed run also `Pi.zip` (the stapled app) and `Pi.dmg` (30 days),
-`Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default retention).
+`Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `p4-build.tar`, which `build` and
+`publish-roam` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
+signing keychain is `scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run),
+`Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi-Roam.zip` (the stapled app)
+and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default
+retention). The files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`),
+and one name serves the build, CI and dl.
 
 ### The contents report
 
@@ -366,7 +402,7 @@ There is no secret scan of the app (owner, 2026-12-10): what it holds comes from
 scanning covers, and from npm, which is public; the build job has no secret.
 
 To compare two releases by hand: `gh run download <run> -n Pi-contents -D <folder>` for each, then
-`node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh build/Pi.app
+`node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh "build/Pi Roam.app"
 <folder> Pi-contents-build` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/pins/pins.env`), and
 so do the scripts' tests (`scripts/test-scripts.sh`).
 
@@ -378,19 +414,27 @@ ERNDL-1608) every 4 hours and at launch when the last check is older, and downlo
 starts once the app stays where it is: after the move to Applications was offered (not from the read-only disk image,
 where Sparkle cannot replace the app, yet a failed check counts as its last).
 
-- **Check for Updates…** follows **About Pi** in the app menu. While a downloaded update waits, **Restart to Update**
-  there installs it and opens Pi again (until the menu bar item offers it, ERNDL-1220); Sparkle checks no more until
-  then.
-- **Quit** installs a waiting update too, but does not open Pi again: the Pi server moves to the new version at the
+- **Check for Updates…** follows **About Pi Roam** in the app menu, and is in the menu bar item's menu too (both places:
+  the item may be hidden; from there the app comes forward first, so Sparkle's window is not behind another app's).
+  While a downloaded update waits, **Restart to Update**, in both menus, installs it and opens Pi Roam again; Sparkle
+  checks no more until then.
+- **Quit** installs a waiting update too, but does not open Pi Roam again: the Pi server moves to the new version at the
   app's next launch (ERNDL-1218).
 - **The reminder:** an update that has waited a week (Sparkle's impatient interval, counted from the moment it became
-  ready) brings an alert, "An update is ready. Restart Pi to update?", with **Restart to Update** (Return) and
-  **Later** (Escape), only while Pi is the active app, never over another app's windows and with no Dock bounce; again
-  a week after each answer, counted from the moment it was given (owner, 2026-12-08). The alert blocks nothing: it is
-  a window of its own over Pi's windows, no modal session, hidden while another app is active, and it goes away, or is
-  never shown, if its update does. Another update replaces the waiting one, its question too, and gets its own week.
-  The week counts while the app runs: Sparkle's installer installs the update whenever the app ends, so no update waits
-  across a launch.
+  ready) brings an alert, "An update is ready. Restart Pi Roam to update?", with **Restart to Update** (Return) and
+  **Later** (Escape), only while Pi Roam is the active app, never over another app's windows and with no Dock bounce;
+  again a week after each answer, counted from the moment it was given (owner, 2026-12-08). The alert blocks nothing:
+  it is a window of its own over Pi Roam's windows, no modal session, hidden while another app is active, and it goes
+  away, or is never shown, if its update does. Another update replaces the waiting one, its question too, and gets its
+  own week. The week counts while the app runs: Sparkle's installer installs the update whenever the app ends, so no
+  update waits across a launch.
+- **An installed `Pi.app` stays `Pi.app`:** an update installs the new build where the app is, under the name it has
+  there (Sparkle finds `Pi Roam.app` in the update by its bundle id, `Autoupdate/SUInstaller.m`). Sparkle's renaming
+  of an installed app (`SPARKLE_NORMALIZE_INSTALLED_APPLICATION_NAME`) is a setting of Sparkle's own build, off in the
+  framework the app embeds, with no Info.plist key, and it would take the installed app's own name, `Pi`. The app's
+  menu bar name and its alerts say Pi Roam all the same; the Finder shows the file's name. Moving the new DMG's app to
+  Applications puts `Pi Roam.app` there and the old `Pi.app` in the Trash, unless it runs ("Starting the Pi", "Where
+  the app runs").
 - **Settings:** Sparkle's keys in `App/Info.plist`. The feed and the key come from the build (`PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY`, Xcode build settings), so a Debug build, or a package built without them, has no updater and
   no such menu items; a feed that is no http(s) URL with a host, or a key Sparkle refuses, leaves the updater
@@ -418,10 +462,13 @@ as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC toke
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older
   macOS's builds as a branch of its own and make their deltas again: raising the deployment target needs its own change
   there); then Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the
-  bundle), a delta from each of the 7 newest older builds (`Pi<new>-<old>.delta`) and the signed feed, which keeps the 7
-  newest versions (owner, 2026-12-08). It checks what that made on its own: the signatures, the other items exactly as
-  listed, each delta applied to its old app gives the new app file for file, exactly one delta from each downloaded
-  build. The sizes go to the job's summary;
+  bundle), a delta from each of the 7 newest older builds and the signed feed, which keeps the 7 newest versions
+  (owner, 2026-12-08). It names a delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so
+  `appcast.sh` renames each `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It
+  checks what that made on its own: the signatures, the other items exactly as listed, each delta applied to its old
+  app gives the new app file for file, exactly one delta from each downloaded build. The sizes go to the job's summary.
+  A build is `Pi-Roam-<version>.dmg` on the channel; the builds from before the rename stay listed as
+  `Pi-<version>.dmg`, holding `Pi.app`, and get deltas to the renamed app as any older build;
 - `scripts/publish.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
   `earendil.com` zone's 100 MB; earendil-pkg's README, "Large files, in parts"), then the feed, which moves the channel
   (each request with its own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves
@@ -446,29 +493,42 @@ Each window shows one Pi and can be switched to another in place:
 
 - **The directory of Pis** (`PiDirectory.swift`, which the app's delegate owns and the windows read from the
   environment): its sources' Pis (`Pi.swift`: an identity, a state, routes best first), merged by identity. Two sources:
-  - This Mac (`ThisMacSource.swift`): `p4 list --json` run by the app's p4 (`P4Command.swift`: a Release app's runtime
-    copy, a Debug build's checkout), its answer read as wire input; the default Pi always listed, the one the app
-    starts. Each Pi says the Radius server id it registered as: a running Pi is asked (the Radius plugin's command
-    `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults
+  - This Mac (`ThisMacSource.swift`): `pi-roam list --json` run by the app's `pi-roam` (`P4Command.swift`: a Release
+    app's runtime copy, a Debug build's checkout), its answer read as wire input; the default Pi always listed, the one
+    the app starts. Each Pi says the Radius server id it registered as: a running Pi is asked (the Radius plugin's
+    command `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults
     (`radiusServers`) for the Pi once it stopped; a Pi that says it has none is forgotten, one that cannot say keeps
-    what was kept. This source keeps them as it alone knows each Pi's data directory and state.
+    what was kept. This source keeps them as it alone knows each Pi's data directory and state. A running Pi is named
+    by the name an owner gave it at Radius (Settings → Radius), from the same answer, else by p4's name: never by the
+    device's host name Radius has while none is given, nor by Radius's copy of the name, which can't tell the two
+    apart. The name is kept in memory while the Pi runs and cannot say, dropped once it stops (a stopped Pi is named
+    by p4's name: it can't be asked whether it was renamed); an older Pi that does not say has none.
   - Radius (`RadiusSource.swift`): the own Pis of the Radius account the default Pi is signed in to, asked of the
     default Pi (`radius-pis`): the app holds no Radius token. Titled by the account's organization, each Pi named by its
     gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30
     days offline: the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge (a
-    p2 Pi) listed but not showable. Signed out, its listing offers the default Pi's sign-in; Radius not offering Pi to
-    the account is a listing of its own, and so is a default Pi without the Radius commands (an older p4). While the
-    default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis in a failed listing.
+    p2 Pi) listed but not showable. The Pis other people share with the account follow, from any organization (a person
+    without Pi of their own at Radius gets these alone): each of its organization (its `Pi.ID.radius` carries that
+    organization), named "<name> · <organization>" (Radius names no owner, only the Pi and its organization), and opened
+    there (`radius-open` with its organization; the account's own open without, as older Pis take none). Signed out, its
+    listing offers the default Pi's sign-in; Radius not offering Pi to the account is a listing of its own, and so is a
+    default Pi without the Radius commands (an older version of Pi Roam). While the default Pi does not run or starts,
+    it stays loading until its first answer, then keeps its Pis in a failed listing.
 
-  A Pi known both on This Mac and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has is left out
-  of the menus (a stale id at worst shows a Pi twice until it runs again), and `pi(id)` of its Radius identity finds the
-  local Pi. A window on that identity (restored, say) takes the local one, its value rewritten, so it opens through the
-  socket and its switcher, start, cover and routes are those of the local Pi. When the directory refreshes is an
-  explicit table (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then
-  every source at once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began
-  tracking), the Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a window
-  whose Pi stopped answering asks once per wait). One run per source at a time, a request meanwhile one more after it;
-  no timer.
+  A Pi listed by several sources is one Pi, shown in the section of the first source that lists it, named as that source
+  says, its routes each source's in turn. Its state is the first source's, unless that source could not tell (unknown,
+  not answering) and another saw it run: then it runs (This Mac could not ask a Pi Radius sees online). A Pi This Mac
+  lists stopped stays stopped while Radius says online: one Pi can't be both, so the link is stale, and This Mac's word
+  holds; Radius offline tells nothing (a Pi runs offline while its remote access is off). A Pi known both on This Mac
+  and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has merges into it, which keeps its name and
+  its switch, its socket its first route and Radius its next, so the Radius section holds only Pis of other machines (a
+  stale id at worst shows a Pi twice until it runs again); `pi(id)` of its Radius identity finds the local Pi. A window
+  on that identity (restored, say) takes the local one, its value rewritten, so it opens through the socket and its
+  switcher, start, cover and routes are those of the local Pi. When the directory refreshes is an explicit table
+  (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then every source at
+  once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began tracking), the
+  Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a window whose Pi
+  stopped answering asks once per wait). One run per source at a time, a request meanwhile one more after it; no timer.
 - **The window** (`PiWindow.swift`): its value, the window's UUID and its Pi's identity, which SwiftUI restores at
   relaunch; the page of its Pi (`PiPage.swift`) made anew for each Pi it switches to, the page before dropped; the route
   it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in the bar. A
@@ -483,54 +543,205 @@ Each window shows one Pi and can be switched to another in place:
   as a tab's own load, for the origin's view cookie (`ViewCookie.swift`: an ephemeral session that keeps no cookie, 204
   with `Set-Cookie`), which the app puts into the Pi's own data store, keyed by its gateway, organization and server id
   (`PiDataStore.swift`); the grant's origin, https (http only on the loopback, for stand-ins), is the Pi's. Its sign-in:
-  p4's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
-  (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi. A Pi offline or unknown, one the account does not
-  list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an older default Pi, the
-  default Pi not running) or a refused exchange is a Pi that does not answer: the window waits, backing off (`PiWait`,
-  the page model's wait: each ask is two requests to Radius), 5 s, then twice as long each time up to a minute, from 5 s
-  again once the Pi answered; it asks nothing while no one can see the window (the app not active, or the window
-  minimized), and asks at once, from 5 s again, as the person turns to it (the window becoming key, the app active, the
-  window back from the Dock). A Pi of this Mac is asked every second, seen or not. For the page's life the view cookie
-  (12 hours) is renewed with a fresh grant every 6 hours, 5 minutes after a failure, on the continuous clock, the page
-  never reloaded; a page whose cookie expired all the same is sent by the origin to the gateway's `/pi/forward`, which
-  the window cancels and takes as its Pi lost (`PiConnection.loss`, `PageNavigation.swift`): it asks for a new grant and
-  signs in again at the route the forward names.
-- **Sign In to Radius…** (the menus, the cover; `BrowserSignIn.swift`) opens no window of the app's, as p2-mac's: the
-  default Pi starts the sign-in the browser's way (`radius-login` with `{"way":"browser"}`, `RadiusCommands.swift`) and
-  answers Radius's authorize address (wire input: https, http only on the loopback), which the app opens in the
-  person's browser; Radius sends the browser back to the Pi's own callback, which finishes the sign-in, and the switcher
-  fills at the directory's next refresh (the app becoming active as the person comes back). A sign-in that could not
-  start (the default Pi not running or starting, an older one that refuses the browser's way or answers a device code)
-  shows an alert saying why. A second pick while one is under way starts another.
+  Pi Roam's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
+  (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi: the owner, or on a Pi shared with the account the
+  person it is shared with, whom the Pi signs in by their Radius identity while they have a role there (checked live
+  with a shared Pi: its grant exchanged, the sign-in's post answered a token). A Pi offline or unknown, one the account
+  does not list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an older default
+  Pi, the default Pi not running) or a refused exchange is a Pi that does not answer: the window waits, backing off
+  (`PiWait`, the page model's wait: each ask is two requests to Radius), 5 s, then twice as long each time up to a
+  minute, from 5 s again once the Pi answered; it asks nothing while no one can see the window (the app not active, or
+  the window minimized), and asks at once, from 5 s again, as the person turns to it (the window becoming key, the app
+  active, the window back from the Dock). A Pi of this Mac is asked every second, seen or not. For the page's life the
+  view cookie (12 hours) is renewed with a fresh grant every 6 hours, 5 minutes after a failure, on the continuous
+  clock, the page never reloaded; a page whose cookie expired all the same is sent by the origin to the gateway's
+  `/pi/forward`, which the window cancels and takes as its Pi lost (`PiConnection.loss`, `PageNavigation.swift`): it
+  asks for a new grant and signs in again at the route the forward names.
+- **Sign In to Radius…** (the menus, the menu bar item, the cover; `BrowserSignIn.swift`) opens no window of the app's,
+  as p2-mac's: the default Pi starts the sign-in the browser's way (`radius-login` with `{"way":"browser"}`,
+  `RadiusCommands.swift`) and answers Radius's authorize address (wire input: https, http only on the loopback), which
+  the app opens in the person's browser; Radius sends the browser back to the Pi's own callback, which finishes the
+  sign-in, and the switcher fills at the directory's next refresh (the app becoming active as the person comes back). A
+  sign-in that could not start (the default Pi not running or starting, an older one that refuses the browser's way or
+  answers a device code) shows an alert saying why. A second pick while one is under way starts another.
 - **The menus**: one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it loads or
-  failed, each Pi's state dot and name; Sign In to Radius… while the account is signed out; no Radius section while
-  Radius does not offer Pi to the account or the default Pi has no Radius commands; a Pi the app cannot show disabled,
-  with a line saying so, its item's subtitle) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window
-  buttons and Back and Forward and Home, the window's Pi checked; the page gets it as the region `pi-switcher`, its
-  titlebar area after it), in File › New Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's
-  Pi) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else
-  opens one). ⌥ held as a Pi is picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`).
-  A Pi's dot (`PiStateDot.swift`) is solid and told by its colour: green while it runs, also while it starts (then
-  pulsing in the switcher, steady with Reduce Motion on and in the menus), amber while it does not answer, grey while it
-  is stopped or unknown; VoiceOver says its state's words, which tell starting from running.
+  failed, each Pi by name and state, the Pis shared with the Radius account in a section of their own after its own,
+  "Shared with you"; Sign In to Radius… while the account is signed out, in the person's browser (above); no Radius
+  section while Radius does not offer Pi to the account or the default Pi has no Radius commands; a Pi the app cannot
+  show disabled, with a line saying so, its item's subtitle) in the switcher (`PiSwitcher.swift`: a toolbar menu after
+  the window buttons and Back and Forward and Home, the window's Pi checked; the page gets it as the region
+  `pi-switcher`, its titlebar area after it) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick brings
+  forward a window showing the Pi, else opens one). ⌥ held as a Pi is picked opens it in a new window, read from the
+  pick's own event (`NSApp.currentEvent`). File › New Window ⌘N (`PiCommands.swift`) opens a window on the front
+  window's Pi. Which menu the view fills is a value of its own (`PiMenuContent.Menu`: the switcher, the Dock), which
+  says how a Pi's state shows (`PiMenuLabel.Look`). The switcher shows each Pi's dot (`PiStateDot.swift`) before its
+  name, solid and told by its colour: green while it runs, also while it starts (then pulsing in the switcher's label,
+  steady with Reduce Motion on and in the menu), amber while it does not answer, grey while it is stopped or unknown;
+  VoiceOver says its state's words, which tell starting from running. From macOS 27 AppKit hides a menu item's image
+  unless the item asks for it (`NSMenuItem.preferredImageVisibility`); the dot asks, through a label styled title and
+  icon (measured: without, no dot in any menu). The Dock's menu draws no item's image at all (measured, also asked for):
+  it shows each Pi's name alone, with its state as a line under it while it does not run ("Starting…", "Not running",
+  "Not answering"; none while it runs or its state is not known, nothing being known to say), and its state's words as
+  the item's help, which VoiceOver reads (a tooltip, also for a running Pi). A Pi the app cannot show runs (Radius knows
+  its page only while it is online): its line is the one saying so. The menu bar item's menu is AppKit's, its Pis rows
+  of their own ("The menu bar item").
 - **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
-  not running with the command that starts it (`p4 --pi dev`) and Copy, not answering, no longer on this Mac; for a
-  Radius Pi, that the default Pi is signed out of Radius, with Sign In to Radius…, that the Pi is offline, "Waiting for
-  <name>…" while Radius does not know its status, or that it isn't in the Radius account (the account answered without
-  it, or no longer has Pi). The default Pi's cover says where the app's start of it is.
+  not running, not answering, no longer on this Mac; for a Radius Pi, that the default Pi is signed out of Radius, with
+  Sign In to Radius… (in the person's browser), that the Pi is offline, "Waiting for <name>…" while Radius does not know
+  its status, or that it isn't in the Radius account (the account answered without it, or no longer has Pi). The default
+  Pi's cover says where the app's start of it is, and so does a named Pi's once a start of it was asked; before, a
+  stopped named Pi's has Start Pi (a Debug build: the command that starts it, `pi-roam --pi dev`, and Copy).
+
+## The menu bar item
+
+AppKit's status item and its menu (`MenuBarItem.swift`, ERNDL-1220), laid out as the Wi-Fi menu (owner, 2026-12-18),
+its button the Pi logo (`pi.logo`, the template symbol of Home in the bar), named "Pi Roam" for VoiceOver:
+
+```
+This Mac
+default                                   [switch]
+dev                                       [switch]
+─────
+Radius
+Signed in to Radius · <organization>     (signed out: Sign In to Radius… alone)
+<the account's Pis>                      (other machines': This Mac's are under This Mac)
+Shared with you                          (while others share Pis with the account)
+<the Pis shared with the account>        (each "<name> · <its organization>"; offline ones disabled, as own ones)
+Sign Out of Radius
+─────
+Check for Updates…                       (with an updater; Restart to Update while an update waits)
+─────
+Quit Pi Roam                    ⌘Q
+```
+
+- **The Pis** are rows (`PiMenuRow.swift`), laid out as Wi-Fi's networks: one height for every row (32 pt, Wi-Fi's), the
+  Pi's name (a running Pi of This Mac's the one an owner gave it at Radius, if any: "Several Pis") where the menu's
+  titles start, using the row's whole width (checked on screen with long names), and at the trailing side, for a Pi of
+  This Mac, a switch, on while the Pi runs, starts or does not answer. No words of the state after the name (owner,
+  2026-12-18): while the app's start or stop runs, the switch is disabled, showing where it goes; the state is the row's
+  VoiceOver value and its help ("Starting", "Stopping", else the state's words). Only a Pi the app cannot show has a
+  line, saying why its row is disabled. A Pi that cannot open is a disabled item, its row greyed in AppKit's colour of a
+  disabled item's title (`disabledControlTextColor`; compared on screen on macOS 27: the same in light mode, within 4 %
+  in dark mode), highlighted and opened by no one and skipped by the arrow keys (measured): a Pi the app cannot show,
+  and a Radius Pi offline (stopped, with no switch), which VoiceOver calls offline. The Dock's menu, which has no
+  switches, keeps its line under the name ("Not running" too). A click on a row (on its name, not the switch's area), or
+  Return while it is highlighted, brings forward the window showing the Pi, else opens one, the app brought forward (a
+  click in the menu bar does not activate it) and back into the Dock from the background; ⌥ opens a new window; a Pi of
+  this Mac that does not run is switched on. The switch on starts the Pi as such a pick does, off stops it (`pi-roam
+  [--pi <name>] stop`), the choice remembered ("In the background"), and does nothing else: no window opens or comes
+  forward, the app is not activated, the Dock stays as it is, and the menu stays open, as Wi-Fi's does after its switch
+  (measured), the switch showing the change in place; a click anywhere else on a row, on another item or outside the
+  menu closes it, as AppKit's menus do. The switch's area, the switch and the space beside it, is no part of the row's
+  click: a click on a disabled switch opens nothing either; while the app's start or stop runs, the switch shows where
+  it goes and is disabled. A Debug build starts and stops no Pi: its switches are disabled, their help the command
+  (`pi-roam --pi dev`, `pi-roam --pi dev stop`). For VoiceOver a row is a button named after the Pi, its state the
+  value, and the switch a switch named after the Pi (`AXSwitch`; measured: a switch with its label hidden is a "toggle
+  button" to accessibility, so the row's is represented by one with its label).
+- **The default Pi's Radius account** (Radius sign-in is per Pi: other Pis sign in from their window's Settings →
+  Radius), read with `radius-status` as the default Pi comes up, as the app becomes active (the person coming back from
+  the browser) and as a menu opens (`RadiusAccountSignIn.swift`, its table `RadiusAccountSignInState.swift`): **Sign In
+  to Radius…** while it is signed out, a sign-in is under way or it must sign in again, else "Signed in to Radius ·
+  <organization>" (disabled; the organization alone, as p2-mac showed it), the account's Pis as rows and **Sign Out of
+  Radius**; Sign In disabled, not hidden, while the default Pi does not answer or has no Radius commands. Sign In is the
+  menus' (`BrowserSignIn.swift`, "Sign In to Radius…" above): the default Pi's sign-in in the person's browser, no
+  window of the app's. Sign Out runs `radius-logout` once confirmed (`SignOutAlert.swift`: it disconnects the Pi's
+  Radius models, machines and remote access).
+- **Check for Updates…** and **Restart to Update** ("Updates"), and **Allow Pi Roam to Open at Login…** while macOS
+  waits for the person's approval of the login item (they turned it off in System Settings › Login Items, which it
+  opens).
+- **Quit Pi Roam** ⌘Q, which asks as the app menu's Quit does ("In the background").
+
+Why AppKit: SwiftUI's menus cannot draw the switches. Measured on macOS 27: `MenuBarExtra` in the menu style and
+`NSHostingMenu` turn a switch-styled `Toggle` into a checked item with no view, and split a row's views into items of
+their own. So the menu is AppKit's, kept to one file that holds no state: it reads the app's models (the directory, the
+starts of this Mac's Pis, the Radius account, the updater, the background) under Observation's tracking and passes the
+person's picks on to them. The rows are SwiftUI views hosted as items' views (`NSMenuItem.view`), kept per Pi while the
+menu is built anew, as it opens (`menuNeedsUpdate`) and again while it is open whenever what it read changed. The other
+items are plain `NSMenuItem`s: `NSHostingMenu` rebuilds all its items on any change of what it shows and drops items it
+did not make (measured), so its items and the rows cannot share one menu. AppKit draws no highlight for a view item but
+tells the menu's delegate which item it highlights, by the pointer or the arrow keys (`menu(_:willHighlight:)`): the row
+draws the highlight itself (`MenuRowHighlight`), as Wi-Fi does: a light rounded fill with the text in its label colour
+(`secondarySystemFill`, the system fill nearest Wi-Fi's, compared on screen in light and dark mode: Wi-Fi's darkens by 6
+% in light mode and lightens by 12 % in dark mode, this one 8 % in both), where the menu's own items keep AppKit's
+accent highlight. AppKit says nothing of its menus' metrics, so the rows' are measured on screen (macOS 27): a standard
+item's title starts 16 pt from the menu's edge, its highlight 5 pt; Wi-Fi's rows are 32 pt high, their highlight's
+corners about 10 pt round. AppKit sends no action for Return on a view item (measured: the menu stays open) but makes
+the highlighted item's view the first responder when it accepts it and passes it the keys (measured), so the row's view
+opens its Pi on Return; the item's action is there for VoiceOver's press (`performActionForItem`). ⌥ is read from the
+pick's event, else from the keys held as it comes: a row's click is the view's, and the event the app sees may be
+another (measured: by the event alone ⌥-click opened no new window). The menu's opening refreshes the directory and
+reads the Radius account, as any menu's does: measured, the status item's menu posts
+`NSMenu.didBeginTrackingNotification` as it opens.
+
+The person decides whether the item is there: a ⌘-drag out of the menu bar removes it (`behavior = .removalAllowed`,
+AppKit then sets `isVisible` to false), **Show in Menu Bar** in the app menu brings it back. Both go through the user
+default `showsMenuBarItem` (on by default), which the item follows; `autosaveName` keeps its place. Every item is also
+elsewhere (HIG: the system may hide the item, people may remove it): the Pis in the switcher and the Dock's menu (a
+pick there switches a Pi on; off is `pi-roam [--pi <name>] stop` in Terminal, or Stop as the app quits), the sign-in in
+the default Pi's Settings → Radius, the rest in the app menu (`AppCommands.swift`, `UpdateCommands.swift`), whose Quit
+Pi Roam is the app's own (SwiftUI's has no Quit and Keep Windows to keep: measured).
+
+## In the background
+
+The Pis run while the person leaves them switched on (the switches of the menu bar item's rows, `LocalPis.swift`), and
+the app's windows closing and its quit leave them running. Each choice is remembered by the Pi's name
+(`pisSwitchedOn`): the default Pi is on until the person switches it off, any other Pi off until they switch it on (a
+pick that starts it switches it on). An explicit table (`BackgroundState.swift`, run by `Background.swift`) says what
+the app does when its last window closes and when the person quits, from whether any Pi of This Mac is on (runs,
+starts or does not answer, as the directory last saw it):
+
+- **None on:** closing the last window quits the app, and a quit just quits.
+- **Some on:** the app asks "Keep Pi servers running?" ("Your agents keep working, and you can reach your Pis from your
+  other devices.", Keep Running or Stop, and AppKit's "Don't ask again" checkbox) when the last window closes and when
+  the person quits (Quit Pi Roam, ⌘Q, in the app menu or in the menu bar item's); never for a quit they did
+  not choose there (the system's at logout, an update's restart, the move to Applications), which leaves the Pis
+  running. **Keep Running** leaves them on: a closed last window leaves the app running with no Dock icon (an
+  accessory app, the menu bar item its face), a quit quits. **Stop** stops every Pi of This Mac that runs (`pi-roam
+  [--pi <name>] stop`, all at once), then the app quits; it changes no switch, so the next launch starts the default Pi
+  again. The checkbox stops the asking (`askToKeepPiRunning`) and remembers the answer (`keepPiServersRunning`), which
+  then applies without asking; with the question stopped and no answer kept, the Pis keep running.
+- **Back from the background:** a window opening from the menu bar item, or the app opened again (the Dock, Finder,
+  Spotlight: `applicationShouldHandleReopen`), brings the Dock icon back first; a reopen with no window is SwiftUI's
+  own, which opens the default window (measured: back in the Dock, a window on the default Pi within 0.3 s). Measured:
+  its menus are in the menu bar again with the window.
+- **The launch** starts the default Pi unless the person left it switched off (its window then says it isn't running,
+  with Start Pi); a launch at login starts every Pi left switched on, opens no window and stays in the background, and
+  quits when no Pi is left switched on. A Debug build starts and stops no Pi.
+- **The login item** (`SMAppService.mainApp`): registered when the person answers Keep Running, unregistered when they
+  answer Stop (owner, 2026-12-17): the question is the consent, and the app never registers it unasked. At login the
+  app launches with no window and no Dock icon; the launch is told by its Apple event (`keyAELaunchedAsLogInItem`).
+  While the item is registered, macOS does not also reopen the app as one that ran at logout
+  (`disableRelaunchOnLogin`), a launch that would open the default window.
+- **The question** is an alert of its own after the window closed, not a sheet with Cancel on the closing window:
+  SwiftUI gives a window no say over its close (its `NSWindow`'s delegate is SwiftUI's own). It has no modal session
+  (`AlertWindow.swift`), so the app's work goes on while it is open.
+- **The launch window** is SwiftUI's own (the default window, or the windows it restored); at a launch by the login
+  item the app closes it as the launch ends and leaves the Dock (`closeWindows`, `.accessory`). Measured on macOS 27,
+  sampling the app's on-screen windows and activation policy every 2 ms from a launch with the login item's Apple event
+  (`NSWorkspace.OpenConfiguration.appleEvent`): no window ever on screen, the app regular (its Dock icon) for about
+  0.2 s; the same launch without the event shows its window from about 0.6 s. The app opening the launch window itself
+  instead (`.defaultLaunchBehavior(.suppressed)` and `openWindow` at the launch's end) cost the window the menus' keys
+  while its page had the focus: ⌘Q and ⌘N did nothing (measured). The menu bar item opens windows through the
+  `openWindow` the scenes hand the delegate as they are made (`WindowOpener`, a scene's `onChange(of:initial:)`, which
+  runs before the launch ends: measured): AppKit's item has no SwiftUI environment.
+
+The tests never register a login item: PiKit's run the table and the model on stand-in actions
+(`StandInBackground.swift`), the UI tests and `LaunchTests` launch the app with the question stopped
+(`-askToKeepPiRunning NO`, the arguments domain), and the one UI test that answers it answers Stop (a Debug build stops
+no Pi) and puts back the user defaults it wrote.
 
 ## History: Back, Forward and Home
 
 The bar's first item, after the window buttons and before Home and the switcher, is Back and Forward, as Finder's and
-Safari's: one group of two buttons (`PageHistory.swift`, with the History menu; its keys and the mouse's side buttons:
-`PageShortcuts.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
-history inside its Pi, the person's Back that a browser's button gives, which p4's page already follows (an open sheet
-closes first): WebKit's back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi on its
-origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which
-never says `ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on another port, or
-a signed-out document that WebKit's back-forward cache would bring back still signed out). Only while the page is shown:
-covered (signing in, signed out, the fallback, a new document loading after a Back across documents) both are disabled.
-A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
+Safari's: one group of two buttons (`PageHistory.swift`, with the History menu; the mouse's side buttons:
+`SideButtons.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
+history inside its Pi, the person's Back that a browser's button gives, which Pi Roam's page already follows (an open
+sheet closes first): WebKit's back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi
+on its origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list,
+which never says `ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on another
+port, or a signed-out document that WebKit's back-forward cache would bring back still signed out). Only while the page
+is shown: covered (signing in, signed out, the fallback, a new document loading after a Back across documents) both are
+disabled. A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
 
 When they change: WebKit's list is read as it is, but `WebPage.backForwardList` tells no change and makes its items anew
 at each read (measured). So the window finds them again at each change of its state (a new document), of the page's
@@ -550,14 +761,18 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   2026-12-16; a fixed `ToolbarSpacer` in the navigation area would not part them anyway: measured).
 - **The History menu**, as Safari's: Home ⇧⌘H, Back ⌘[ and Forward ⌘] for the window in front. Home shows the Pi's home
   (`/`), as a window switched to the Pi shows it, through the bridge's `navigate`: no reload, a new history entry. Its
-  keys are the app's: taken before the web view, which gives the page a key equivalent first, and a page may keep one
-  (after Home, p4's page kept the first ⌘[: measured).
+  keys are the menu's (SwiftUI's `keyboardShortcut`), which a page cannot keep: WebKit gives a key equivalent the main
+  menu has to the menu, never to the page (measured: a page calling `preventDefault` on every Command key never saw
+  ⌘[). Each item reads where the window in front can go as a focused value (`historyMoves(of:)`), not by observing the
+  page: a menu item observes only as its menu opens, and its key would act on the state it had then (⌘[ after Home did
+  nothing until the menu was opened).
 - **The trackpad's swipe** (WebKit's, two fingers) while the page is shown.
 - **The mouse's side buttons** over the window and its full-screen bar, the fourth Back, the fifth Forward; the page no
-  longer gets them as its own mouse events.
+  longer gets them as its own mouse events. SwiftUI has no API for them and no menu item takes them: the app's look at
+  the events does (`SideButtons.swift`).
 - **The page keeps clear** of the group and of Home as of the switcher (`ToolbarControl.swift`): the regions
   `back-forward` and `home`, the titlebar area after the last control.
-- No history menu on a long press yet: p4's documents are all titled "Pi", so a list of them would say nothing.
+- No history menu on a long press yet: Pi Roam's documents are all titled "Pi Roam", so a list of them would say nothing.
 
 ## Reload
 
@@ -575,11 +790,38 @@ new event, so the table shared with the Windows app stays as it is:
   cover offers Sign in, a browser's Reload of a sign-in page does not sign in either, and the table takes no commit
   there (a reload in place would need a new shared row); signing in, the window is already asking.
 
-The route and the sign-in are kept. ⌘R is taken before the web view, with the History menu's keys
-(`PageShortcuts.swift`), so a page cannot keep it; ⇧⌘R and ⌥⌘R pass on to the page (a browser has other commands
-there). The keys are matched by the characters Command types, as the menus match them, so a layout that changes its
-letters with Command (Dvorak – QWERTY ⌘) works. A held ⌘R reloads once: a repeat after the reload's commit would find
-the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
+The route and the sign-in are kept. ⌘R is the menu's, which a page cannot keep, as the History menu's keys; ⇧⌘R and ⌥⌘R
+go to the page (a browser has other commands there). A held ⌘R reloads once (the menu repeats a held key equivalent, and
+Reload skips the repeats): a repeat after the reload's commit would find the page covered and sign in. The Windows app
+needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
+
+## Downloads
+
+The page downloads as a browser does (owner, 2026-12-16), into the person's Downloads folder without asking where, as
+Safari does by default: a link with `download` clicked in a frame on the Pi's origin (also one the page made and never
+put in its document, to a `blob:` or `data:` address: Pi Roam's picture viewers and its keys' export), and a navigation
+to an address of the Pi that answers a file to save (`Content-Disposition: attachment`) or one WebKit cannot show
+(`PageNavigation.swift`). A download another site's frame asks for is none; a file another site answers stays WebKit's.
+
+- **How** (`Downloads.swift`): SwiftUI's `WebPage` has no download API (the macOS 27.2 SDK), and its own navigation
+  delegate takes none of WebKit's downloads, which WebKit then cancels. The app finds the page's `WKWebView` in the
+  window, as it does for the keyboard and drags, and puts a delegate of its own in front of `WebPage`'s
+  (`Downloads.Taker`), which hands every call on to it through the runtime's forwarding and takes the two download
+  calls: WebKit then downloads as Safari does, the name the server, the link's `download` attribute or the address
+  gives, a `blob:` or `data:` link read by WebKit, the file quarantined as downloaded. It is put in front as the decider
+  decides a download (WebKit reads which calls a delegate answers when it is set), again in front of a delegate
+  `WebPage` set anew; with the web view in no window, a download is cancelled. Public API only, but it leans on
+  `WebPage` keeping its own delegate on the web view: once `WebPage` has a download API, it goes.
+- **Where**: one list for every window, newest first. A file goes into the Downloads folder under the name WebKit
+  suggests, made unique as Finder names a second file (`report 2.txt`); a download's progress is published on its file
+  for Finder while it runs, its end bounces the Dock's Downloads stack; what a stopped or failed one wrote is removed.
+- **The button** (`DownloadsList.swift`): at the trailing end of the window's bar, once the app has a download, the
+  page keeping clear of it (the region `downloads`, the titlebar area ending before it). It opens the list in a popover,
+  in one window at a time: a row per download with its icon, name and progress, size or end, Stop while it runs, Show
+  in Finder once it finished, a double click opening it; Clear takes the downloads that ended out of the list, never
+  their files.
+- **View › Show Downloads** (⌥⌘L, Safari's) opens the list in the window in front, and reads Hide Downloads while it is
+  open there. Disabled while the app has no download. A held ⌥⌘L opens or closes it once.
 
 ## Known limits
 
@@ -587,7 +829,17 @@ the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl
   empty page that long; a Pi that answers its socket but not HTTP keeps its small sign-in page's process (about 30 MB)
   that long. One waiting for another window's sign-in goes at once: the windows of a Pi share one sign-in in flight
   (`SignInGroup.swift`); the page that posts it stays until its post ends.
-- The app starts only the default Pi; a stopped named Pi's cover shows the command that starts it.
+- A Pi picked in a menu starts when the directory last saw it stopped, not answering or unknown: one stopped in
+  Terminal since its last refresh opens on a cover with Start Pi. A switch turned off, and the Stop answer, stop the
+  Pi whoever started it (`pi-roam stop`, Terminal's `pi-roam start` too); the Stop answer stops the Pis on as the
+  directory last saw them, so one started in Terminal since its last refresh runs on.
+- The menu bar item's rows are measured to match AppKit's items and Wi-Fi's rows on macOS 27 (title inset, height,
+  highlight); AppKit gives no metrics to follow, so a later macOS that moves its items' titles leaves the rows where
+  they are.
+- The login launch is told by its Apple event (`keyAELaunchedAsLogInItem`), as Electron and Wails read it for
+  `SMAppService.mainApp`; not measured here (it needs a login). A launch at login closes every window SwiftUI opened,
+  also ones it restored from a quit that kept them. The Dock icon shows briefly as the app launches at login (about
+  0.2 s, measured), until the launch's end takes it away.
 - A Radius Pi's cover says only what the directory knew at its last refresh: one that came online shows once the
   window's next ask (within a minute, at once as the person turns to the window) opens it.
 - The directory knows a Pi changed only at its refreshes (the app becoming active, a menu opening, its own start, a
@@ -595,28 +847,31 @@ the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl
   next of them.
 
 - The app reaches a Pi whose socket path (`<data directory>/server.sock`) is at most 252 bytes, the longest a socket
-  address on macOS holds (`LocalSocket.swift`); p4 binds a longer one through a short link, which the app does not
+  address on macOS holds (`LocalSocket.swift`); Pi Roam binds a longer one through a short link, which the app does not
   use (`packages/env/docs/paths.md`, "Short links for long socket paths"), and waits for that Pi as for none. A Pi in
   `/Users/<user>/Library/Application Support/Pi/pis/<name>` stays within it while `<user>` and `<name>` take 197
   bytes or fewer together.
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
   spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
-  page), so the window never shows the page by itself when that never comes: a p4 without the host bridge plugin or with
-  one of another version, a server error page, a page whose bridge plugin was removed. After 8 s the cover offers Reload
-  and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a second
-  failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show anyway
-  over a document of the Pi). Its look and its words are proposals until ERNDL-1213.
+  page), so the window never shows the page by itself when that never comes: a Pi without the host bridge plugin or
+  with one of another version, a server error page, a page whose bridge plugin was removed. After 8 s the cover offers
+  Reload and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a
+  second failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show
+  anyway over a document of the Pi). Its look and its words are proposals until ERNDL-1213.
 - The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
-  `app-region` in Chromium; p4's top bar marks its own) and only once the page answered that there is no control there
-  (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
-  and the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
-  under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
+  `app-region` in Chromium; Pi Roam's top bar marks its own) and only once the page answered that there is no control
+  there (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the
+  page, and the window does not move. The answer is a frame and its way to the app old: a control the page paints in
+  that time under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the
+  window.
 - The trackpad's swipe is WebKit's, offered wherever WebKit's list has an item that way: on the first page after a
   sign-in, where Back is disabled, a swipe back is offered all the same, and the page swipes back to where it was (the
   sign-in's document is refused, `PageNavigation.swift`).
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
-- In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
+- A navigation the page starts right after a download's click (a second download among them) replaces the download
+  if WebKit has not decided it yet, as it replaces any navigation's: a page saves one file per click.
+- In full screen, the bar's window lies over the page's top bar: the app passes its presses
   and scrolls on to the page, but neither the pointer's moves (WebKit drops a move made for its window while another
   window is under the pointer), so the page's top bar shows no hover, tooltip or cursor of its own there, nor gestures
   (a pinch, a rotation, a swipe), which AppKit makes for no window of the app's choosing.
@@ -631,25 +886,25 @@ the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl
   the root. The tests mirror the areas, plus `Support/` (helpers several test files share) and `Scripts/` (tests of
   `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`,
   `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`,
-  `CommandChannel.swift`, `LocalSocket.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `Pi.swift`,
-  `PiConnection.swift`, `PiDataStore.swift`, `PiDirectoryState.swift`, `Quarantine.swift`, `RadiusCommands.swift`,
-  `RadiusConnection.swift`, `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`,
-  `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. Two import
-  no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table run over a `PageView`:
-  what the window does, testable without WebKit) and `SignInGroup.swift` (a Pi's windows signing in); their run's tasks
-  call back into them, which a nonisolated class could not. `PageHost.swift` is the WebKit side of the page (the
-  `WebPage`, its navigations mapped to `PageModel`'s events), and `PiWindowModel.swift` composes the two and follows the
-  window. The window's states (`WindowState.swift`) are ERNDL-1474's "The window's states" with ERNDL-1185's recovery,
-  shared with the Windows app and checked against the traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`;
-  the bridge's wire format is `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance
-  cases from `apps/p4/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its
-  first comment.
+  `CommandChannel.swift`, `LocalSocket.swift`, `LocalPiState.swift`, `RadiusAccountSignInState.swift`,
+  `BackgroundState.swift`, `LoginEnvironment.swift`, `Pi.swift`, `PiConnection.swift`, `PiDataStore.swift`,
+  `PiDirectoryState.swift`, `Quarantine.swift`, `RadiusCommands.swift`, `RadiusConnection.swift`, `Runtime.swift`,
+  `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or
+  Sparkle and stay nonisolated, a rule reviews hold. Two import no UI either but are `@MainActor`, the window's actor:
+  `PageModel.swift` (the window's table run over a `PageView`: what the window does, testable without WebKit) and
+  `SignInGroup.swift` (a Pi's windows signing in); their run's tasks call back into them, which a nonisolated class
+  could not. `PageHost.swift` is the WebKit side of the page (the `WebPage`, its navigations mapped to `PageModel`'s
+  events), and `PiWindowModel.swift` composes the two and follows the window. The window's states (`WindowState.swift`)
+  are ERNDL-1474's "The window's states" with ERNDL-1185's recovery, shared with the Windows app and checked against the
+  traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
+  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance cases from
+  `apps/p4/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its first
+  comment.
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog), the
   UI tests (`UITests/`) and the packaged app's tests (`AppTests/`). Swift Package Manager alone builds no app bundle
   and runs no UI tests. Its build settings are all in `Config/*.xcconfig`, its folders are synchronized with the disk,
   so adding a file never changes the project file.
 - The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
-- **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
-  the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app
-  passes the clicks and scrolls there on to the page; hiding the bar's background is the one use of a macOS internal, a
-  view's class name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).
+- Over a full-screen window the bar with the window buttons stays see-through: the page keeps its top bar in the bar's
+  row, the app passes the clicks and scrolls there on to the page (`FullScreenClickForwarder.swift`); hiding the bar's
+  background is the one use of a macOS internal, a view's class name (`FullScreenBackground.swift`).

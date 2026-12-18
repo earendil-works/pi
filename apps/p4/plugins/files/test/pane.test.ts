@@ -7,18 +7,17 @@
 // on the tab keeps it, and the next file opens as a pending tab beside it, the kept file's flat view colored; the File
 // pane's foot stays in one place from file to file, also while one loads, and as the viewers switch; a text's lines
 // numbered in a gutter that stays, the pane's body scrolling it both ways; a folder an answer names (written without
-// its slash) is a folder's chip that opens the Files pane there; a picture shows as its image, drawn under the page's
+// its slash) gains the slash on a press and opens the Files pane there; a picture shows as its image, drawn under the page's
 // CSP; a sound plays in its element under the CSP, and one its element can't play says so; a PDF shows in the browser's
 // viewer under the CSP, and says it can't where the browser has none; an HTML file shows as its page, its styles drawn
 // and its script not run, its source a tab; the crumbs go up a step; the pieces are `<machine>/<path…>`, so a reload
 // lands on the file and Back returns (a file opened from the tree is that open alone, also while another file is shown
 // and when a link's lookup answers late); a press on a tree row that opens nothing (a folder folded) is that row's act
-// alone, neither the focus nor the history moving; a write tool card's result after the turn's answer, under the
-// results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the conversation
-// (on a phone as a view of its own), Back returning; on a phone the file is a view of its own. Uploads: a file picked
+// alone, neither the focus nor the history moving; a file an answer names is its chip, which opens the file beside the
+// conversation (on a phone as a view of its own), Back returning; on a phone the file is a view of its own. Uploads: a file picked
 // or dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked first;
 // Cancel during the name's check or the upload's address lands nothing. A file's row and a folder's dragged onto the
-// composer's field go in as their chips, the drop zone saying "Drop to mention", and so does a written file's chip, its
+// composer's field go in as their chips, the drop zone saying "Drop to mention", and so does an answer's file chip, its
 // path the text for other targets; in an app that takes files (the host bridge's `fileDrag`), a dragged file's row
 // offers the file and answers its single-use address, a folder's none, and the drag the app carries over the page and
 // drops on the field goes in as its chip. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a
@@ -106,36 +105,32 @@ async function framedPage(w: FilesWorld, name: string): Promise<string | undefin
 	return targetInfos.find((target) => target.type === "iframe" && shows(target.url))?.url;
 }
 
-/** The second written file: its name as the tool's call wrote it (in the address, percent-encoded). */
-const MEMO = "@会議\u3000メモ.md";
+/** The second file an answer names: its name as written (in the address, percent-encoded). */
+const MEMO = "会議メモ.md";
 
-/**
- * A turn that wrote two files, `notes.md` and `MEMO` (`@会議　メモ.md`: a leading `@` and U+3000, which the tools keep
- * in the name), each made here (a write's file exists), then answered.
- */
-async function written(w: FilesWorld): Promise<void> {
+/** An answer naming two files by their paths, `notes.md` and `MEMO`, one per list item, each made here. */
+async function named(w: FilesWorld): Promise<void> {
 	await writeFile(join(w.dir, "notes.md"), "# Notes");
 	await writeFile(join(w.dir, MEMO), "memo line");
 	await w.page.server.host.root(async (ctx) => {
 		const answer = await ctx.get(TranscriptAnswer, { session: w.session });
-		await answer.call({ tool: "write", what: "notes", path: "notes.md", result: "Wrote notes.md" }, ctx);
-		await answer.call({ tool: "write", what: "memo", path: MEMO, result: `Wrote ${MEMO}` }, ctx);
-		await answer.answer({ text: "Done." }, ctx);
+		const text = `Done:\n\n- \`${join(w.dir, "notes.md")}\`\n- \`${join(w.dir, MEMO)}\`\n`;
+		await answer.answer({ text }, ctx);
 	}, context);
 }
 
-/** The results after the answer once both files' chips show: the heading's words, then each chip's said text. */
-async function results(w: FilesWorld): Promise<string[]> {
+/** The answer's file chips once both show: each chip's said text (`@` and the path). */
+async function chips(w: FilesWorld): Promise<string[]> {
 	await w.page.browser.wait(
-		`document.querySelectorAll('[data-transcript-results] [data-mention-open="pi.files.file"]').length === 2`,
+		`document.querySelectorAll('[data-transcript-markdown] [data-mention-open="pi.files.file"]').length === 2`,
 	);
 	return w.page.browser.evaluate<string[]>(
-		`[...document.querySelectorAll('[data-transcript-results] :is([data-transcript-results-heading], [data-mention-open] [data-file-chip="said"])')].map((each) => each.textContent)`,
+		`[...document.querySelectorAll('[data-transcript-markdown] [data-mention-open] [data-file-chip="said"]')].map((each) => each.textContent)`,
 	);
 }
 
-/** The second written file's chip, `MEMO` (the heading comes first). */
-const SECOND_CHIP = `[data-transcript-results] > :nth-child(3) [data-mention-open="pi.files.file"]`;
+/** The second file's chip, `MEMO`. */
+const SECOND_CHIP = `[data-transcript-markdown] li:nth-child(2) [data-mention-open="pi.files.file"]`;
 
 /** The said text of the file chip `chip` selects: its `@<label>`. */
 const said = (chip: string) => `${chip} [data-file-chip="said"]`;
@@ -323,14 +318,14 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			}, context);
 			await page.open(address(w.path));
 			const chip = `[data-transcript-markdown] [data-mention-open="pi.files.file"]`;
-			await page.browser.wait(
-				`document.querySelector(${JSON.stringify(said(chip))})?.textContent.endsWith("src/") === true`,
-			);
+			await page.browser.wait(`document.querySelector(${JSON.stringify(said(chip))}) !== null`);
 			await settledArea(page);
+			assert.equal(await page.browser.text(said(chip)), `@${folder}`, "as written until pressed");
 			await page.browser.click(chip);
 			await at(page, address(w.path, piece(w, folder)));
 			await showing(w, folder);
 			await lists(w, "app.ts");
+			assert.equal(await page.browser.text(said(chip)), `@${folder}/`, "the machine found a folder");
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -651,15 +646,15 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a written file beside the conversation from its chip after the answer, under the results' heading", async () => {
+	it("opens a file an answer names beside the conversation from its chip", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await written(w);
+			await named(w);
 			await page.open(address(w.path));
-			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", `@${MEMO}`]);
-			await page.browser.settled("[data-transcript-results]");
-			await page.browser.screenshot(join(SHOTS, "files-results.png"));
+			assert.deepEqual(await chips(w), [`@${join(w.dir, "notes.md")}`, `@${join(w.dir, MEMO)}`]);
+			await settledArea(page);
+			await page.browser.screenshot(join(SHOTS, "files-answer-chips.png"));
 			await page.browser.click(SECOND_CHIP);
 			await at(page, address(w.path, piece(w, join(w.dir, MEMO), FILE).map(encodeURIComponent)));
 			await rendered(w, "memo line");
@@ -726,13 +721,13 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("drags a written file's chip from the results onto the composer's field as its chip, its path the text", async () => {
+	it("drags an answer's file chip onto the composer's field as its chip, its path the text", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await written(w);
+			await named(w);
 			await page.open(address(w.path));
-			await results(w);
+			await chips(w);
 			const field = "[data-coding-session] [data-message]";
 			await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
 			const text = await page.browser.evaluate<string>(`(() => {
@@ -747,7 +742,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			assert.equal(text, join(w.dir, MEMO), "the full path for other targets");
 			const chip = `${field} [data-mention-type="pi.files.file"]`;
 			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
-			assert.equal(await page.browser.text(said(chip)), `@${MEMO}`);
+			assert.equal(await page.browser.text(said(chip)), `@${join(w.dir, MEMO)}`);
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -935,15 +930,15 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a written file from its chip after the answer as a view of its own, Back landing on the conversation", async () => {
+	it("opens a file an answer names from its chip as a view of its own, Back landing on the conversation", async () => {
 		const w = await filesWorld(PHONE);
 		try {
 			const { page } = w;
-			await written(w);
+			await named(w);
 			await page.open(address(w.path));
-			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", `@${MEMO}`]);
-			await page.browser.settled("[data-transcript-results]");
-			await page.browser.screenshot(join(SHOTS, "files-results-phone.png"));
+			assert.deepEqual(await chips(w), [`@${join(w.dir, "notes.md")}`, `@${join(w.dir, MEMO)}`]);
+			await settledArea(page);
+			await page.browser.screenshot(join(SHOTS, "files-answer-chips-phone.png"));
 			await page.browser.click(SECOND_CHIP);
 			await at(page, address(w.path, piece(w, join(w.dir, MEMO), FILE).map(encodeURIComponent)));
 			await rendered(w, "memo line");

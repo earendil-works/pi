@@ -1,10 +1,11 @@
 // The hot-swap probe's tour (`probe.ts`): what a person can reach on the page, in the one document the run keeps
-// (in-page moves only: the router follows `history.pushState` as it follows the page's own links, and home's app tiles
-// are clicked; never a navigation, which would start every generation over). Home and every app its tiles list; for each
+// (in-page moves only: the router follows `history.pushState` as it follows the page's own links, and the map's app tiles
+// are clicked; never a navigation, which would start every generation over). Home and every other listed app; for each
 // target, every view its Opens with offers and its Settings face (as the probe's map app reads them, `plugin/web.tsx`);
 // in the session, an agent turn, a draft, and every side entry its "+" menu adds (open from then on).
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { HomeApp } from "@earendil-works/p4/v1/home";
 import type { OpenedPage } from "../open-page.ts";
 import type { HotSwapMap } from "./plugin/web.tsx";
 
@@ -56,12 +57,20 @@ export async function tour(world: TourWorld, turn: number, step: (where: string)
 	await page.browser.wait(present(start));
 	await page.browser.type(start, "a draft");
 	await at("start screen, a draft");
-	// Home, then every app its tiles list, picked there.
-	for (const app of await homeApps(page, at)) {
-		await move(page, "/");
-		await page.browser.click(`${TILES} [data-app-tile=${JSON.stringify(app)}]`);
+	// Home's Coding and Craft buttons aren't an app list. The map draws the chrome's links to every listed app.
+	const launcher = `/?app=${MAP_APP}`;
+	await move(page, launcher);
+	await page.browser.wait(present("[data-hot-swap-apps] [data-app-tile]"));
+	const apps = await page.browser.evaluate<string[]>(
+		`[...document.querySelectorAll("[data-hot-swap-apps] [data-app-tile]")].map((tile) => tile.dataset.appTile)`,
+	);
+	for (const [index, app] of apps.entries()) {
+		if (index > 0) await move(page, launcher);
+		await page.browser.click(`[data-hot-swap-apps] [data-app-tile=${JSON.stringify(app)}]`);
 		await page.browser.wait(`new URLSearchParams(location.search).get("app") === ${JSON.stringify(app)}`);
-		await at(`app ${app}`);
+		// The probe made a model provider, so Home draws the returning screen, not the first run.
+		if (app === HomeApp) await page.browser.wait(present("[data-home-back] [data-app-tile]"));
+		await at(app === HomeApp ? "home" : `app ${app}`);
 	}
 	// Each target's views and Settings.
 	const targets = [
@@ -129,19 +138,6 @@ async function offered(page: OpenedPage, part: string): Promise<boolean> {
 /** The "+" menu's item adding `part`. */
 function addItem(part: string): string {
 	return `[data-coding-add-menu] [data-coding-add-item=${JSON.stringify(part)}]`;
-}
-
-/** Home's app tiles: every app but home, each a link to it. */
-const TILES = "[data-app-tiles]";
-
-/** Home, visited (`at`), and the apps its tiles list. */
-async function homeApps(page: OpenedPage, at: (where: string) => Promise<void>): Promise<readonly string[]> {
-	await move(page, "/");
-	await page.browser.wait(present(`${TILES} [data-app-tile]`));
-	await at("home");
-	return page.browser.evaluate<string[]>(
-		`[...document.querySelectorAll(${JSON.stringify(`${TILES} [data-app-tile]`)})].map((each) => each.getAttribute("data-app-tile"))`,
-	);
 }
 
 /** Moves the document to `address` as the page's own links do: a new history entry the router follows, no load. */

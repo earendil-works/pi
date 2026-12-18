@@ -20,7 +20,7 @@ export const SSHD_SKIP: string | false =
 	SSHD === undefined
 		? "no sshd on this machine"
 		: piEnvDaemons().local === undefined
-			? "no pi-env daemon for this machine (npm run build:daemon in packages/env, or P4_PI_ENV_DAEMONS)"
+			? "no pi-env daemon for this machine (npm run build:daemon in packages/env, or PI_ROAM_PI_ENV_DAEMONS)"
 			: false;
 
 /** A running sshd: its port, its folder and home, its host key's `<type> <key>`, and its end. */

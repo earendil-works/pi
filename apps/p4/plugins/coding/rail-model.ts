@@ -33,7 +33,7 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
+import type { CodingRailRow, CodingRailSection, RailAction, RailRow, RowPresence } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
@@ -162,8 +162,11 @@ export function isSelected(row: RailRow, selection: RailSelection | undefined): 
 export type RailActs = {
 	readonly setSwitches: (switches: RailSwitches) => void;
 	readonly toggle: (workspace: WorkspaceId, open: boolean) => void;
-	/** Copies a link's `href` as a full address. */
-	readonly copyLink: (href: string) => Promise<void>;
+	/**
+	 * Copies a link's `href` as a full address; `undefined` until the Pi's public origin is known (`usePublicHref`): no
+	 * Copy link item meanwhile.
+	 */
+	readonly copyLink: ((href: string) => Promise<void>) | undefined;
 	/**
 	 * Leaving `session` before it is archived or deleted: where the main area shows it (or a thing in it), opens session
 	 * `next` in its place (no history step, so Back never returns to it); elsewhere nothing.
@@ -197,6 +200,11 @@ export type RailInputs = {
 	readonly links: Links;
 	readonly source: LevelSource;
 	readonly act: RailActs;
+	/**
+	 * A link's `href` as the full address a drag of its row carries: at the Pi's public origin once the page knows it
+	 * (`usePublicHref`), the page's own meanwhile (a drag is never held back); one function while the origin stays.
+	 */
+	readonly address: (href: string) => string;
 	/** The rows' menus over these inputs (`railMenusOf`). */
 	readonly menus: RailMenus;
 };
@@ -231,6 +239,8 @@ export type RailModel = {
 	look(row: RailRow): RowLook;
 	/** The row's link's `href` (see the file's head). */
 	linkOf(row: RailRow): string;
+	/** A link's `href` as the full address a drag carries (`RailInputs.address`): one function while it stays. */
+	readonly addressOf: (href: string) => string;
 	/**
 	 * The mention a drag of the row carries, labelled by its name: a place's workspace mention, a session's session
 	 * mention, a thing's its kind's; `undefined` where that type is not on the page (a kind no plugin made mentionable)
@@ -447,6 +457,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		holdsOwn,
 		look: (row) => lookOf(row, inputs),
 		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),
+		addressOf: inputs.address,
 		mentionOf: (row) => {
 			const part = row.name === "" ? undefined : partOf(row);
 			return part !== undefined && inputs.mentionTypes?.has(part.type) ? part : undefined;
@@ -520,7 +531,7 @@ function levelModel(held: HeldLevel): LevelModel {
 }
 
 /** Whether the reader's own mark pins this session. */
-export function isPinned(row: Pick<ChildRow, "presence">): boolean {
+export function isPinned(row: { readonly presence: RowPresence }): boolean {
 	return row.presence.kind === "present" && row.presence.marks[Pinned.name] === true;
 }
 
@@ -540,6 +551,7 @@ function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 		name: child.name,
 		path: [...path, child.workspace],
 		presence: child.presence,
+		access: child.presence.kind === "present" ? child.presence.access : undefined,
 	};
 	childRows.set(child, row);
 	return row;
@@ -858,17 +870,19 @@ function workspaceItems(
 	// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
 	if (rename !== undefined && row.workspaceKind !== Pi.name)
 		items.push(renameItem(row, (name, ctx) => rename.setName({ name }, ctx)));
-	items.push({
-		order: SLOT.copyLink,
-		item: {
-			id: "pi.coding.copy-link",
-			title: m("copyLink"),
-			icon: "link",
-			danger: false,
-			kind: "run",
-			run: () => act.copyLink(inputs.links.href(target)),
-		},
-	});
+	const copyLink = act.copyLink;
+	if (copyLink !== undefined)
+		items.push({
+			order: SLOT.copyLink,
+			item: {
+				id: "pi.coding.copy-link",
+				title: m("copyLink"),
+				icon: "link",
+				danger: false,
+				kind: "run",
+				run: () => copyLink(inputs.links.href(target)),
+			},
+		});
 	const isRoot = row.workspace === root;
 	if (!isRoot && own.may.share)
 		items.push({

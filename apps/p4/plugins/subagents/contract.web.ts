@@ -1,54 +1,52 @@
 // The subagents plugin's contract for web facets (`@earendil-works/p4/v1/web/subagents`): tokens a host places.
-// Tokens only, so the subagents' look stays this plugin's and a host only decides where it goes.
+// The subagents' look stays this plugin's; a host decides where it goes and which message to reveal.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { plugin } from "@earendil-works/p4/v1/web";
+import { namedContext, plugin } from "@earendil-works/p4/v1/web";
+import type { EntryId } from "@earendil-works/pi-durable";
 
 /** The plugin's names on the page: its component tokens. */
 const subagentsWeb = plugin("pi.subagents");
 
 /**
- * The bar above the composer of the conversation shown (`conversation`, the main one's or a subagent's) while the
- * session has subagents not archived: "Main", then a pill per subagent (working first, its status mark and name), the
- * shown conversation's pill selected; a press opens it. "+N" for those that don't fit opens their list in a popover
- * (Main, each subagent's state, model, fork and last activity, Archive, the archived ones behind a fold). A pill or a
- * row opens its transcript through the host's `useOpenConversation`. Nothing while there are none.
+ * The summary above the session's composer while the session has subagents not archived: one chip saying what they do;
+ * its press opens their list in a popover (each subagent's state, model, fork and last activity, Archive, the archived
+ * ones behind a fold). A row opens the subagent's tab through the host's `useOpenConversation`. Nothing while there
+ * are none, or in a host with no opener.
  */
-export const SubagentsBar = subagentsWeb.component<{
-	readonly session: SessionId;
-	readonly conversation: ConversationKey;
-}>("bar");
+export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId }>("bar");
 
 /**
  * A subagent's tab in a session's area, a side entry of `SessionParts` at its conversation (`~side/pi.subagents.pane/
  * <conversation>`): its transcript and composer beside the conversation the area shows, a tab per subagent, named by
- * the subagent's name. The summary's list, a call's chip and a report's sender line open it (`OpenConversation`'s
- * `"beside"`); its full view is the session view bound to it (`~c/`).
+ * the subagent's name. The summary's list, a call's chip, a report's sender line and the command menu open it (the
+ * host's `OpenConversation`): the one way a subagent is viewed.
  */
 export const SubagentPane = subagentsWeb.sidePart<ConversationKey>("pane");
 
-/**
- * The title of a session view bound to a subagent's conversation, a breadcrumb: back to the main conversation (the
- * host's `useOpenConversation`), then the session's name (which goes back too) and the subagent's (not editable here).
- * The host places it where its header names what it shows.
- */
-export const SubagentTitle = subagentsWeb.component<{
-	readonly session: SessionId;
-	readonly conversation: ConversationKey;
-}>("title");
+/** The exact message a tab reveals for hosts that hand it over via a page slot, scoped to a history entry. */
+export const SubagentReveal = subagentsWeb.pageSlot<{ readonly entry: EntryId; readonly screen: string } | undefined>(
+	"reveal",
+	{ initial: undefined },
+);
 
-/** What `ConversationCommands` takes: the session, and the conversation its host shows. */
-export type ConversationCommandsProps = {
-	readonly session: SessionId;
-	/** The conversation shown: a subagent's, or the main one (`undefined` while the host doesn't know it yet). */
-	readonly conversation: ConversationKey | undefined;
-};
+/** The part of `SubagentReveal` for a session's conversation. */
+export function revealKey(session: SessionId, conversation: ConversationKey): string {
+	return `${session}:${conversation}`;
+}
+
+/** The exact message the host addresses in this area, or null if unaddressed. Without a provider, use the page slot. */
+export const SubagentAddress = namedContext<
+	{ readonly conversation: ConversationKey; readonly entry: EntryId } | null | undefined
+>(subagentsWeb.id("address"), undefined);
+
+/** What `ConversationCommands` takes: the session. */
+export type ConversationCommandsProps = { readonly session: SessionId };
 
 /**
- * The command menu's conversation commands of a view showing a session's conversations (target §21, "Commands and
- * keys"), handled in the command scope the host renders it in: Switch conversation… while the session has subagents,
- * Back to main conversation and Archive subagent while a subagent's is shown. They go through the host's
- * `useOpenConversation`, so the host renders it inside its opener. Draws nothing.
+ * The command menu's subagent command of a view showing a session (target §21, "Commands and keys"), handled in the
+ * command scope the host renders it in: Open subagent… while the session has subagents, opening the pick's tab through
+ * the host's `useOpenConversation`, so the host renders it inside its opener. Draws nothing.
  */
 export const ConversationCommands = subagentsWeb.component<ConversationCommandsProps>("conversation-commands");

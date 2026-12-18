@@ -30,10 +30,11 @@ import {
 import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { AskRole } from "../../src/things/request-role.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { FILE, KEEPER, RUNTIME_WITH_CONFIG as RUNTIME, resetKept } from "./kept-kinds.ts";
-import { BOARD, Board, SPACES, TestArea } from "./kinds.ts";
+import { BOARD, Board, SPACES, TestArea, TestSession } from "./kinds.ts";
 import { assertPlans, first, pages, type Read, recorded } from "./plans.ts";
 import { THINGS } from "./world.ts";
 
@@ -68,7 +69,7 @@ const RUNS = {
 describe("the plans of the things store's queries", () => {
 	it("search their index or the key, and never sort", async () => {
 		const recording = recorded(/things\.store:/);
-		const { database, ever, plan, plansOf, runs, unrecorded } = recording;
+		const { database, ever, plan, plansOf, reads, runs, unrecorded } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
@@ -208,6 +209,55 @@ describe("the plans of the things store's queries", () => {
 				],
 			];
 			await assertPlans(recording, cases);
+			const askingSession = sessionOf(
+				await things.makeWorkspace(
+					{
+						kind: TestSession.name,
+						workspace: team,
+						name: "Asking session",
+						input: {},
+						by,
+					},
+					context,
+				),
+			);
+			for (const [index, closed] of [true, true, false, false].entries()) {
+				const raised = await things.raise(
+					{
+						...requestFields,
+						by: { kind: "agent", session: askingSession },
+						key: `session-plan-${index}`,
+					},
+					context,
+				);
+				if (closed)
+					await things.answerRequest({ request: raised.request, person: ann, answer: { text: "Yes" } }, context);
+			}
+			const sessionPage = (closed: boolean, after?: string) =>
+				things.sessionRequestPage(
+					{ session: askingSession, page: { closed, limit: 1, ...(after === undefined ? {} : { after }) } },
+					context,
+				);
+			for (const closed of [false, true]) {
+				let after: string | undefined;
+				for (const firstPage of [true, false]) {
+					reads.clear();
+					const page = await sessionPage(closed, after);
+					if (firstPage) assert.ok(page.next);
+					after = page.next;
+					// The deadline job can read the requests' deadline and retention heads in the same interval.
+					const statements = [...reads].filter(
+						(sql) => sql.includes(`"${T}.requests"`) && sql.includes('t."session" = ?'),
+					);
+					assert.equal(statements.length, 1, "one bounded read for a page of session requests");
+					const steps = plan(statements[0]!);
+					assert.ok(
+						steps.some((step) => step.includes(`${T}.requests:by_session`)),
+						steps.join(" | "),
+					);
+					assert.ok(!steps.some((step) => step.includes("TEMP B-TREE")), steps.join(" | "));
+				}
+			}
 			// The deadline loop reads both heads as the store goes live, before any requests are raised.
 			for (const [order, index] of [
 				["expiresAt", "by_deadline"],
@@ -232,6 +282,34 @@ describe("the plans of the things store's queries", () => {
 						!steps.some((step) => step.includes("TEMP B-TREE")),
 				),
 				retryPlans.flat().join(" | "),
+			);
+			const roleAsk = {
+				session: askingSession,
+				ask: {
+					type: AskRole.name,
+					workspace: team,
+					input: { role: "editor" },
+					why: "Review",
+					origin: { conversation: "1", toolCall: "role" },
+					invocation: "1",
+				},
+			};
+			await things.raiseSessionRequest(roleAsk, context);
+			const retryRole = await plansOf(() => things.raiseSessionRequest(roleAsk, context));
+			assert.ok(
+				retryRole.flat().some((step) => step.includes(`${T}.role-request-invocations USING PRIMARY KEY`)),
+				retryRole.flat().join(" | "),
+			);
+			const joinRole = await plansOf(() =>
+				things.raiseSessionRequest({ ...roleAsk, ask: { ...roleAsk.ask, invocation: "2" } }, context),
+			);
+			assert.ok(
+				joinRole.some(
+					(steps) =>
+						steps.some((step) => step.includes(`${T}.requests:by_open_key`)) &&
+						!steps.some((step) => step.includes("TEMP B-TREE")),
+				),
+				joinRole.flat().join(" | "),
 			);
 			// The activation pass's page of a kind's rows not settled (`runs-pass.ts`), read as the store went live:
 			// index `pending_runs` (the state and the kind equalities, then the id in its order), never a sort.

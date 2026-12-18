@@ -11,8 +11,8 @@
 // first (the thing closed for everyone), written only while the policy at its commit lets the new transport be
 // written (`writeBlock`), then settled with what committed, whatever happened to the write. Every write of a server's
 // document runs on that server's line (`KeyedLine`), so the mark, the write and the settle of one change are never
-// interleaved with another's. A settle that fails leaves the thing closed and its id in `pendingSettles`, which a
-// routine recovers (`recover`: a healthy row left alone, else marked and settled from the document). A document's
+// interleaved with another's. A settle that fails leaves the thing closed and its id pending (`pending-settles.ts`),
+// which a routine recovers (`recover`: a healthy row left alone, else marked and settled from the document). A document's
 // `life` is fresh at each make, so a source request bound to the document it read never writes into one made again
 // under the same id.
 
@@ -42,6 +42,7 @@ import {
 import {
 	type Current,
 	configFile,
+	type JudgedRow,
 	policyNow,
 	policyRefusal,
 	policySnapshot,
@@ -59,6 +60,7 @@ import { McpServerId, McpServerKind, McpTransport } from "./contract.ts";
 import { KeyedLine } from "./keyed-line.ts";
 import { McpFile } from "./own.server.ts";
 import { runsOfTransport, sameTransport } from "./own.ts";
+import { PendingSettles } from "./pending-settles.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /**
@@ -229,23 +231,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			if (live === undefined) throw new Error("mcp: the store isn't live yet");
 			return storeWork(ctx, live);
 		};
-		/**
-		 * The servers whose settle failed: closed until a recovery settles them. The routine below takes them out as a
-		 * batch at each wake (`recoveries`), so what is pended meanwhile waits for the next.
-		 */
-		const pendingSettles = new Set<McpServerId>();
+		// The servers whose settle failed: closed until a recovery settles them, a batch per round of the routine below.
 		const recoveries = self.writable(0);
-		const pend = (server: McpServerId) => {
-			pendingSettles.add(server);
-			recoveries.set(recoveries.value + 1);
-		};
+		const pending: PendingSettles<McpServerId> = new PendingSettles({
+			recover: (server, ctx) => line.run(server, ctx, () => recoverOn(server, workOf(ctx))),
+			pause: (ctx) => sleep(RECOVERY_PAUSE_MS, ctx),
+			wake: () => recoveries.set(recoveries.value + 1),
+			report: (server, error, ctx) => reportError(`mcp: what ${server} runs couldn't be recovered`, error, ctx),
+		});
+		const pend = (server: McpServerId) => pending.pend(server);
 		const write = async (server: McpServerId, change: (draft: StoredServer) => void, ctx: Ctx<P4Principal>) =>
 			line.run(server, ctx, async () => {
 				await servers.change(server, change, ctx);
 				return null;
 			});
 		/** Throws (`forbidden`, the policy's reason) unless device policy now lets `writer` write `runs` over `row`. */
-		const judgeWrite = (row: Parameters<typeof writeBlock>[2], runs: ThingRuns, writer: McpWriter) => {
+		const judgeWrite = (row: JudgedRow, runs: ThingRuns, writer: McpWriter) => {
 			const facts = kinds.value.get(McpServerKind.name)?.value.policy;
 			// Its plugin reloading: no registration to judge by, so nothing is written.
 			if (facts === undefined) throw policyRefusal(McpServerKind.name, { reason: "unregistered" });
@@ -279,25 +280,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await things.settleRuns({ thing: server, token, current }, work);
 			return current.kind === "known";
 		};
-		// The settles that failed, recovered on their lines, a batch at a time: those still failing go back in, tried
-		// again after a pause; an id leaves once settled or gone.
 		self.on(recoveries, async (_wake, ctx) => {
-			if (pendingSettles.size === 0 || live === undefined) return;
-			const batch = [...pendingSettles];
-			pendingSettles.clear();
-			const failed: McpServerId[] = [];
-			for (const server of batch) {
-				try {
-					if (!(await line.run(server, ctx, () => recoverOn(server, workOf(ctx))))) failed.push(server);
-				} catch (error) {
-					ctx.abortSignal?.throwIfAborted();
-					reportError(`mcp: what ${server} runs couldn't be recovered`, error, ctx);
-					failed.push(server);
-				}
-			}
-			if (failed.length === 0) return;
-			await sleep(RECOVERY_PAUSE_MS, ctx);
-			for (const server of failed) pend(server);
+			if (live !== undefined) await pending.round(ctx);
 		});
 		return {
 			servers,
@@ -418,7 +402,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 }
 
 /** How long recovery waits before trying the servers whose settle failed again. */
-export const RECOVERY_PAUSE_MS = 5000;
+const RECOVERY_PAUSE_MS = 5000;
 
 /** `Things.judgedRow`'s `runsState` of a row closed by a mark (the wire's value: unjudged 0, set 1, changing 2). */
 const CHANGING = 2;

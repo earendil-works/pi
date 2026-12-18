@@ -18,10 +18,6 @@ export const messages = canvasPlugin.messages({
 		fullText: (max: number) =>
 			`This board holds no more text: its texts have ${max.toLocaleString("en")} characters at most together. Shorten or erase some texts first.`,
 		textTooLong: (max: number) => `A text holds ${max.toLocaleString("en")} characters at most.`,
-		fullSnapshotBytes: (mib: number) =>
-			`This snapshot doesn't fit: a board's snapshots take ${mib} MB at most together. Remove an older snapshot first.`,
-		fullSnapshots: (max: number) => `This board keeps ${max} snapshots at most. Remove an older snapshot first.`,
-		noSnapshot: "This snapshot is no longer kept.",
 		notText: "Only a text's words can be changed.",
 		view: "Board",
 		board: "Board",
@@ -72,10 +68,11 @@ export const messages = canvasPlugin.messages({
 		cardChanging: "Changing the board",
 		cardErased: "Erased from the board",
 		cardErasing: "Erasing from the board",
-		cardSnapshots: "Listed the board's snapshots",
 		cardItems: (count: number) => (count === 1 ? "1 item" : `${count} items`),
 		cardBoardSteps: (count: number) => (count === 1 ? "1 board step" : `${count} board steps`),
-		cardOpen: "Open board",
+		/** A make's item card: what the call did, and its title for a reader not let in on the board. */
+		itemMade: "Made",
+		cardMadeSomething: "Made something",
 		clearTitle: "Clear this board?",
 		clearText: "Every item on it goes, for everyone.",
 		clearAct: "Clear",
@@ -83,6 +80,5 @@ export const messages = canvasPlugin.messages({
 		viewOnly: "You can look at this board, not draw on it.",
 		noSession: "A board's selection goes to the agent of the session the board is in: this one is in none.",
 		mayNotSend: "You may not send messages to this session's agent.",
-		itemsGone: "The items you selected are no longer on the board.",
 	},
 });

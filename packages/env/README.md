@@ -38,7 +38,10 @@ does without following symbolic links: files, directories and links as relative 
 inside work trees, bounded by `maxEntries`, `maxBytes` and `timeoutMs` with a `truncated` flag, and stopped by aborting
 the context. It is Durable's optional `ExecutionEnv.listFiles`. A daemon released before it reports `not_supported`
 (`hello.features` lacks `listFiles`), and callers fall back to their own walk. For local sessions,
-`LocalExecutionEnv` is `NodeExecutionEnv` plus `listFiles` through a daemon on the same machine:
+`LocalExecutionEnv` is `NodeExecutionEnv` plus `listFiles` and `openFileSearch` through a daemon on the same machine.
+`DaemonCommandsExecutionEnv`, with the same options, runs its `exec` in the daemon too, which ends everything a command
+started on a timeout, an abort or `cleanup()` also on Windows (a job object per command), where Node's `taskkill /T`
+misses processes whose parent exited; its files stay Node's:
 
 ```ts
 const local = new Connection({ command: [localDaemon()] }); // owned by the caller; close() it at shutdown

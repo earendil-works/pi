@@ -2,10 +2,11 @@
 // stored, in the stored format a version before wrote (a Radius Pi's added beside it); a Radius Pi is named by its
 // server id's first group where no source names it, has no command and is reached through Radius by the default
 // Pi; p4's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
-// the command that starts it is `p4` or `p4 --pi <name>`, none for a name p4 does not take. The Pis folder: the Pis'
-// data directories lie where the shared fixture of every Pi tool's paths (`packages/env/docs/platform-paths.json`) puts
-// them on macOS, also when it sets the `XDG_*` variables, which macOS reads none of; the default Pi is the one named
-// `default` under the home folder the app sees. Nothing here reads or makes the Mac's own folders.
+// the command that starts it is `pi-roam` or `pi-roam --pi <name>`, none for a name p4 does not take. The Pis folder:
+// the Pis' data directories lie where the shared fixture of every Pi tool's paths
+// (`packages/env/docs/platform-paths.json`) puts them on macOS, also when it sets the `XDG_*` variables, which macOS
+// reads none of; the default Pi is the one named `default` under the home folder the app sees. Nothing here reads or
+// makes the Mac's own folders.
 
 import Foundation
 import Testing
@@ -42,7 +43,7 @@ import Testing
 			Self.radius.presumedRoute(home: home)
 				== .radius(
 					gateway: "https://radius.pi.dev", organization: "org",
-					server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5",
+					server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5", shared: false,
 					via: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/default/")))
 	}
 
@@ -68,9 +69,9 @@ import Testing
 	}
 
 	@Test func theCommandThatStartsItIsP4ByName() {
-		#expect(Pi.ID.defaultPi.command == "p4")
-		#expect(Pi.ID.local(name: "dev").command == "p4 --pi dev")
-		#expect(Pi.ID.local(name: "a-1_b").command == "p4 --pi a-1_b")
+		#expect(Pi.ID.defaultPi.command == "pi-roam")
+		#expect(Pi.ID.local(name: "dev").command == "pi-roam --pi dev")
+		#expect(Pi.ID.local(name: "a-1_b").command == "pi-roam --pi a-1_b")
 		// A name p4 does not take (a restored value) makes no command.
 		for name in ["_x", "-x", "x; rm -rf ~", String(repeating: "a", count: 33), ""] {
 			#expect(Pi.ID.local(name: name).command == nil, "\(name)")

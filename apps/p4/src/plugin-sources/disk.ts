@@ -70,6 +70,18 @@ export async function copyState(copies: string, id: string): Promise<CopyState> 
 		: { kind: "incomplete" };
 }
 
+/** Every complete copy in `copies` with its record (an incomplete one, or a folder not p4's, is none). */
+export async function completeCopies(
+	copies: string,
+): Promise<readonly { readonly id: string; readonly record: CopyRecord }[]> {
+	const found: { id: string; record: CopyRecord }[] = [];
+	for (const id of await listed(copies)) {
+		const state = await copyState(copies, id);
+		if (state.kind === "complete") found.push({ id, record: state.record });
+	}
+	return found;
+}
+
 /**
  * Whether copy `id` holds exactly `artifact` of `source`, whole, its dependencies installed: what a record may run or
  * link (a copy from another source, of another artifact, or never finished is no copy of it).
@@ -149,7 +161,7 @@ export async function linkTarget(root: string, name: string): Promise<string | u
 /** What publishing a link over something that is no link is refused with: p4 replaces only its own links. */
 export class LinkOccupied extends Error {
 	constructor(path: string) {
-		super(`${path} is no link of p4's: move it away`);
+		super(`${path} is no link of Pi Roam's: move it away`);
 		this.name = "LinkOccupied";
 	}
 }

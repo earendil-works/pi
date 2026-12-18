@@ -1,6 +1,6 @@
 // The canvas store over a store its version 1 wrote (data.md, "The test every change needs"): a board's row of
 // `pi.canvas.boards` version 1 reads at version 2 with no characters and no snapshot bytes counted, and the board
-// takes items, texts and snapshots from there.
+// takes items and texts from there (a version 4 board counts no snapshots).
 
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -79,7 +79,6 @@ describe("a version 1 store", () => {
 				await store.add({ board, items: [text], author: { kind: "server" } }, context);
 				const [added] = (await store.items.ofBoard.page({ board }, 10, context)).items;
 				assert.equal(added?.z, 7, "the stacking order goes on from version 1's row");
-				await store.takeSnapshot({ board, name: "kept", by: { kind: "server" } }, context);
 			},
 		);
 	});

@@ -1,7 +1,7 @@
-// The Pi the app shows (PiChoice.cs): p4's `--pi <name>` and `--dir <path>` (also with `=`), the last one given, p4's
-// refusals (both together, a name p4 refuses, no value or an empty one), other arguments left alone, no response file;
-// paths full, their environment variables expanded; the data directory each names; and the arguments Restart to Update
-// names the same Pi with again.
+// The Pi the app shows (PiChoice.cs): pi-roam's `--pi <name>` and `--dir <path>` (also with `=`), the last one given,
+// pi-roam's refusals (both together, a name pi-roam refuses, no value or an empty one), other arguments left alone, no
+// response file; paths full, their environment variables expanded; the data directory each names; and the arguments
+// Restart to Update names the same Pi with again.
 using System.Runtime.InteropServices;
 using Pi.Core;
 
@@ -31,7 +31,7 @@ public sealed class PiChoiceTests
 	public void OtherArgumentsAreLeftAlone()
 	{
 		Assert.AreEqual(new PiChoice.Named("dev"), Of("--updated", "--pi", "dev"), "Windows' own");
-		Assert.AreEqual(new PiChoice.DefaultPi(), Of("--PI", "dev"), "p4's options are in lower case");
+		Assert.AreEqual(new PiChoice.DefaultPi(), Of("--PI", "dev"), "pi-roam's options are in lower case");
 		Assert.AreEqual(new PiChoice.DefaultPi(), Of("-PiDataDirectory", @"C:\Pis\dev"), "the macOS app's spelling");
 		Assert.AreEqual(new PiChoice.DefaultPi(), Of("@C:\args.rsp"), "no response file");
 		Assert.AreEqual(new PiChoice.Named("dev"), Of("--pi", "dev", "extra"), "one value after each");

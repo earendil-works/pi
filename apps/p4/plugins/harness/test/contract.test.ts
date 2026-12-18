@@ -3,7 +3,7 @@
 // checks; an input by an author is its sender block, its said text and its mentions' expansions, placed as a
 // pi.harness.input entry with the mentions' places and block counts; the sender block escapes every value and orders
 // its attributes per kind; readers take the author and the mentions from the entry and drop the block and the
-// expansions by position.
+// expansions by position; a chat digest stands right after the sender block, counted in the entry, and is dropped too.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -18,6 +18,7 @@ import {
 	INPUT_ENTRY,
 	InputAuthor,
 	inputAuthor,
+	inputChat,
 	inputDraft,
 	inputMentions,
 	Location,
@@ -251,5 +252,25 @@ describe("reading an input", () => {
 		);
 		assert.deepEqual(inputMentions({ kind: "pi.user" }), [], "none for another entry");
 		assert.deepEqual(inputMentions(inputDraft(author, "hi", []).entry), [], "none for an input without any");
+	});
+
+	it("places a chat digest right after the sender block, counts it in the entry, and drops it from the said text", () => {
+		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
+		const chat = { text: "<chat>\nBen: lunch?\n</chat>", messages: 1 };
+		const { content, entry } = inputDraft(author, "@Ideas please", [LEO], undefined, chat);
+		assert.deepEqual(
+			content.slice(0, 3),
+			[
+				{ type: "text", text: senderText(author) },
+				{ type: "text", text: chat.text },
+				{ type: "text", text: "@Ideas please" },
+			],
+			"the sender block, the digest, the said text, then the expansions",
+		);
+		assert.deepEqual(inputChat(entry), { messages: 1 });
+		assert.deepEqual(saidParts(content, entry), [{ type: "text", text: "@Ideas please" }], "only the said text");
+		assert.equal(inputChat(inputDraft(author, "hi", []).entry), undefined, "none for an input without one");
+		const drawn = inputDraft(author, "{}", [], { kind: "acme.send", data: {} }, chat);
+		assert.equal(drawn.content.length, 2, "a drawn input carries no digest");
 	});
 });

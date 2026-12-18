@@ -1,6 +1,7 @@
-// The port forwards' Settings part (`ForwardsSettings`): the forwards of every machine the reader sees at the place.
-// A kind carrying no forwards (an SSH host) isn't shown. In a session's Settings it lists only what that session's
-// agents opened. One column on a phone and a desktop alike.
+// The port forwards' Settings part (`ForwardsSettings`): the forwards of every machine the reader sees at the place,
+// then the agents' port forward tools' switches under their own heading (`tool-switches.tsx`). A kind carrying no
+// forwards (an SSH host) isn't shown. In a session's Settings it lists only what that session's agents opened. One
+// column on a phone and a desktop alike.
 
 import type { PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -30,6 +31,7 @@ import { ForwardSheet } from "./forward-sheet.tsx";
 import { messages } from "./messages.ts";
 import { OpenSheet } from "./open-sheet.tsx";
 import styles from "./ports.module.css";
+import { ToolSwitches } from "./tool-switches.tsx";
 
 /** Port forwards as Manage gives them. */
 export type Managed = Access<typeof PortsKind.contract, "manage">;
@@ -61,6 +63,7 @@ export function ForwardsSettings({ workspace, thing, held, readOnly }: ThingSett
 					workspace={workspace}
 				/>
 			))}
+			<ToolSwitches held={held} readOnly={readOnly} />
 		</div>
 	);
 }

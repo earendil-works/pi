@@ -27,7 +27,7 @@ import styles from "./keys-editor.module.css";
 import { messages } from "./messages.ts";
 
 /** The schema a file names (`keybindings.json`'s and an export's). */
-const SCHEMA = "https://pi.dev/schemas/p4-keys.json";
+const SCHEMA = "https://pi.dev/schemas/pi-roam-keys.schema.json";
 
 /** The tools' menu, the failure of a read or a copy, and their sheets while open. */
 export function KeysJson({

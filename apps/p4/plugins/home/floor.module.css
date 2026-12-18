@@ -1,0 +1,15 @@
+/* The first run's floor (floor.tsx): square cells across the map's column, six or seven (`--columns`), 0.375rem apart
+ * (the design's gap). */
+
+.floor {
+	display: grid;
+	grid-template-columns: repeat(var(--columns, 6), minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-padding-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.floor > li {
+	aspect-ratio: 1;
+}

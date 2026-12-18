@@ -28,21 +28,31 @@ import {
 	type SentMention,
 	saidParts,
 } from "@earendil-works/p4/v1/harness";
-import { type ConversationId, defineDoc, InboxDoc } from "@earendil-works/p4/v1/worker";
+import {
+	type ConversationId,
+	defineDoc,
+	InboxDoc,
+	LiveDoc,
+	type SubmissionId,
+	type TaskId,
+} from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { Observation, Observer } from "@earendil-works/pi-durable";
 import { sessionsPlugin } from "./plugin.ts";
 
-/** How many times p4 stopped a conversation (each a commit before its abort). A fork starts with none. */
-export const StopsDoc = defineDoc<{ count: number }>({
+/** Each p4 Stop is counted before its abort, with the run it stopped if one ran or failed. */
+export const StopsDoc = defineDoc<{
+	count: number;
+	run?: { kind: "submission"; id: SubmissionId } | { kind: "task"; id: TaskId };
+}>({
 	kind: sessionsPlugin.id("stops"),
 	version: 1,
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
 	initial: () => ({ count: 0 }),
-	// One number, rewritten whole.
+	// Each Stop replaces the previous marker.
 	checkpointWhen: () => true,
 });
 
@@ -108,7 +118,15 @@ export function stopConversation(open: OpenHarness, conversation: ConversationKe
 /** `stopConversation`'s work on conversation `id`, under the stop's own `context`. */
 async function stopped(open: OpenHarness, id: ConversationId, context: Context): Promise<void> {
 	await open.durable.commit(async (tx) => {
-		(await tx.doc(StopsDoc, id)).count++;
+		const live = await tx.doc(LiveDoc, id);
+		const stops = await tx.doc(StopsDoc, id);
+		stops.count++;
+		const run = live.run ?? live.runFailure;
+		const submission = run?.inputs[0];
+		// Generation tasks change during tool rounds. The run's first submission stays with it.
+		if (submission !== undefined) stops.run = { kind: "submission", id: submission };
+		else if (run !== undefined) stops.run = { kind: "task", id: run.taskId };
+		else delete stops.run;
 	}, context);
 	const { withdrawn } = await (await open.durable.conversation(id, context))!.abort(context);
 	const returned = withdrawn.flatMap((item): ReturnRow[] => {

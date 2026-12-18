@@ -1,6 +1,6 @@
 // The fixed things' page fixtures (test code, `plugins/things/test/settings-view.test.ts`): a crew, a workspace made
-// with a fixed badge whose page words its fixed things' line, and a bare one made with a fixed badge whose page words
-// none (the things layer's generic line).
+// with a fixed badge whose page words its fixed things' line, a bare one made with a fixed badge whose page words
+// none (the things layer's generic line), and helpers seeded in Pi that only agents are let in on.
 
 import { obj } from "@earendil-works/p4/v1";
 import { fixedProbePlugin } from "./plugin.ts";
@@ -12,6 +12,13 @@ export const label = (key: string) => ({ namespace: fixedProbePlugin.name, key, 
 export const BadgeKind = fixedProbePlugin.thing("badge", {
 	version: 1,
 	ticks: { use: { label: label("use"), atLeast: "viewer" } },
+});
+
+/** Helpers: seeded in Pi (fixed there), an agents' tick alone, so no person is let in on them. */
+export const HelpersKind = fixedProbePlugin.thing("helpers", {
+	version: 1,
+	ticks: { assist: { label: label("assist"), for: "agents", atLeast: "viewer" } },
+	seed: { name: "Helpers", input: {} },
 });
 
 /** A crew: holds workspaces, made with its fixed badge; its page words the line. */

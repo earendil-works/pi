@@ -133,9 +133,10 @@ extension AppMove.Failure {
 	/// The heading of the alert that says the failure.
 	var title: String {
 		switch self {
-		case .move: String(localized: "Pi couldn't be moved to Applications.", bundle: .module)
+		case .move: String(localized: "Pi Roam couldn't be moved to Applications.", bundle: .module)
 		case .relaunch:
-			String(localized: "Pi was moved to Applications, but couldn't reopen automatically.", bundle: .module)
+			String(
+				localized: "Pi Roam was moved to Applications, but couldn't reopen automatically.", bundle: .module)
 		}
 	}
 
@@ -145,7 +146,7 @@ extension AppMove.Failure {
 		case .move(let reason): reason
 		case .relaunch:
 			String(
-				localized: "Pi keeps running from where it is now. Next time, open Pi from Applications.",
+				localized: "Pi Roam keeps running from where it is now. Next time, open Pi Roam from Applications.",
 				bundle: .module)
 		}
 	}
@@ -156,11 +157,11 @@ extension AppMove.Actions {
 	static let app = AppMove.Actions(
 		offer: {
 			let alert = NSAlert()
-			alert.messageText = String(localized: "Move Pi to Applications?", bundle: .module)
+			alert.messageText = String(localized: "Move Pi Roam to Applications?", bundle: .module)
 			// Over 120 columns: the literal is the string catalog's key, kept whole.
 			alert.informativeText = String(
 				localized:
-					"Pi is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.",
+					"Pi Roam is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.",
 				bundle: .module)
 			alert.addButton(withTitle: String(localized: "Move to Applications", bundle: .module))
 			alert.addButton(withTitle: String(localized: "Not Now", bundle: .module))

@@ -1,6 +1,6 @@
 // The invite sheet (`invite-dialog.tsx`, target §10, §18) and Share's open links (`link-rows.tsx`) on page stand-ins
 // (`things-stand-ins.tsx`: the things probe's `share`), each link's preview (`InvitePreview`) the case's, by the link as
-// it stands: the preview held again for each rung and group chosen, drawn per thing the reader's list shows (one from
+// it stands: the preview folded as the sheet opens, held again for each rung and group chosen, drawn per thing the reader's list shows (one from
 // above too), its ticks lowest rung first; the link asked for as chosen (note, Admin of one thing, three uses, an hour,
 // a group), Make waiting for a number, the warning of an Admin link of more than one use, the link shown once (an
 // absolute one as the server made it, a relative one completed with the page's origin, which is no loopback address
@@ -194,6 +194,10 @@ async function inviteSheet(
 	);
 	await page.user.click(await present("[data-things-share-actions] [data-things-invite-open]"));
 	await present("[data-things-invite]");
+	// What they will see, folded as the sheet opens: no line drawn until it is unfolded.
+	const fold = await present('[data-things-invite-preview-fold="folded"]');
+	assert.ok(document.querySelector("[data-things-invite-preview-lines]") === null, "folded as it opens");
+	await page.user.click(fold);
 	return page;
 }
 
@@ -238,11 +242,12 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 	it("completes a relative link with the page's origin, with no note on a page that is no loopback address", async () => {
 		await inviteSheet(tree([]), {
 			facets: [{ name: "test-offer", facet: offer }],
-			answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite/#i1.secret", invite: "i1" } : undefined),
+			answers: ({ method }) =>
+				method === "invite" ? { url: "/_pi-roam/invite/#i1.secret", invite: "i1" } : undefined,
 		});
 		await page!.user.click(await present("[data-things-invite-go]:not([disabled])"));
 		const url = ((await present("[data-things-invite-url]")) as HTMLInputElement).value;
-		assert.equal(url, new URL("/_p4/invite/#i1.secret", location.origin).href);
+		assert.equal(url, new URL("/_pi-roam/invite/#i1.secret", location.origin).href);
 		assert.ok(document.querySelector("[data-things-invite-local]") === null, "no note");
 		assert.ok(document.querySelector("[data-test-offer]") === null, "no offer");
 	});
@@ -308,7 +313,8 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 			table: {
 				[key("admin", plan)]: [{ thing: plan, ticks: ["read", "write"] }],
 			},
-			answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite/#i1.secret", invite: "i1" } : undefined),
+			answers: ({ method }) =>
+				method === "invite" ? { url: "/_pi-roam/invite/#i1.secret", invite: "i1" } : undefined,
 		});
 		await page!.user.type(await present("[data-things-invite-note]"), "for Kim");
 		await pick("[data-things-invite-role]", "admin");
@@ -326,7 +332,7 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 		await page!.user.click(await present("[data-things-invite-go]:not([disabled])"));
 		const url = await present("[data-things-invite-url]");
 		assert.equal(document.querySelector("[data-things-invite-for]")?.textContent, "The invite link (for Kim)");
-		assert.equal((url as HTMLInputElement).value, new URL("/_p4/invite/#i1.secret", location.origin).href);
+		assert.equal((url as HTMLInputElement).value, new URL("/_pi-roam/invite/#i1.secret", location.origin).href);
 		assert.deepEqual(
 			page!.log.calls.map(({ method, params, args }) => ({ method, params, args })),
 			[

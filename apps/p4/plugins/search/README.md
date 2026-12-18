@@ -1,3 +1,51 @@
 # Session search
 
-Search over the sessions' transcripts, from an index kept beside the Pi's data.
+Search over what was said in the sessions: people find messages across every session they may read, and a session's
+worker searches its own conversations' earlier messages for the context tools (`pi.context`). Both read one index of
+committed user and assistant text, kept beside the Pi's data.
+
+## What it adds
+
+- **Session search** (`SessionSearch`, `@earendil-works/p4/v1/search`): a person's search of message text across the
+  sessions they may read, served by the server without opening a session's worker. The coding app's rail uses it.
+- **History search** (`SearchHistory`, `@earendil-works/p4/v1/search`): a session's worker's search of one of its
+  own conversations, which the context tools' `search` (`pi.context`) answers from.
+- **The index** (`server/search.sqlite` in the Pi's data folder): committed user and assistant text, written by each
+  session's worker while it is open and read only by this plugin's server code.
+
+## For agents
+
+The agents search their own conversation's earlier messages through the context tools (`pi.context`):
+`pi__context__tools__search` searches this index, and `__read` reads the entries it finds from the conversation itself.
+
+## For people
+
+In the coding app, the rail's Search sessions finds sessions by title and, under Messages, messages by their text.
+A message result names its session and the session's place, and opens the transcript at that message.
+
+## Rules
+
+- A person sees a match only in a session where they have Read; access and the session's name and path are read anew
+  at each search and checked again for the sessions in the results. Only people may hold `SessionSearch`.
+- A session's worker reports and searches only its own session (`SearchHistory` admits a worker alone, for its own
+  session); the index is never served raw to a person or a worker.
+- Indexing runs only while a session's worker is open: it never starts a worker or restores a session, so messages
+  not indexed before the worker closed show up once the session opens again. A conversation another made (a
+  subagent's) is indexed once it has a name or is archived; the main conversation always.
+- Text is searched, not titles; a forked conversation's inherited messages are indexed once, in the conversation they
+  were said in.
+- Archiving a session keeps its indexed text; removing it for good purges it.
+- The person's search contract (`/v1/search`) is proposed under
+  [ERNDL-1634 Session search](https://linear.app/earendil/issue/ERNDL-1634/session-search).
+
+## Configuration
+
+- The index is derived data in `server/search.sqlite`, outside Radius backups. A plugin apply can reopen a compatible
+  index; a missing or incompatible one needs a server restart.
+- A Pi without this plugin doesn't clean up its index. Before installing it again, if sessions may have been removed
+  for good in the meantime, stop the server and delete `server/search.sqlite` and its SQLite sidecar files.
+
+## More
+
+`pi:sessions` ("Searching transcripts", "The search index"); related plugins: `pi.context` (the agents' history
+tools), `pi.coding` (the rail's search), `pi.transcript`, `pi.sessions`.

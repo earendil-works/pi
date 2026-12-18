@@ -4,6 +4,7 @@
 // the page's) by the names of the plugins the installed discovery excluded.
 
 import type { HostError, PluginName, PluginRow } from "@earendil-works/p4/v1";
+import { switchedOff } from "./api/v1/shared/plugin-state.ts";
 
 /**
  * Whether `error` is about a name of a plugin in `excluded`: a registry no plugin serves (`registry_undeclared`) or a
@@ -29,15 +30,8 @@ export function aboutExcluded(error: HostError, excluded: ReadonlySet<PluginName
  */
 export function excludedNames(rows: readonly PluginRow[]): PluginName[] {
 	const off: PluginName[] = [];
-	// Not required and not on (`selected`'s rule, here without the switches' module: every host imports this file).
 	for (const row of rows)
-		if (
-			row.verdict.kind === "chosen" &&
-			row.manifest !== null &&
-			row.switch !== null &&
-			row.switch.kind !== "required" &&
-			!row.switch.on
-		)
+		if (row.verdict.kind === "chosen" && row.manifest !== null && switchedOff(row.switch))
 			off.push(row.manifest.name);
 	return off.sort();
 }

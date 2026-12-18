@@ -12,6 +12,7 @@ import { serveOwnAgent } from "./own-agent.ts";
 import { servePresence } from "./presence.ts";
 import { serveRecentFolders } from "./recent.ts";
 import { serveReferences } from "./references.ts";
+import { serveRequestDeliveryBridge } from "./request-delivery-server.ts";
 import { serveSessionWorkspace } from "./session.ts";
 import { serveSessionAccess } from "./session-access.ts";
 import { serveStartPass } from "./start-pass.ts";
@@ -32,4 +33,5 @@ export default defineFacet((host) => {
 	serveRecentFolders(host);
 	servePresence(host);
 	serveConversationChoice(host);
+	serveRequestDeliveryBridge(host);
 });

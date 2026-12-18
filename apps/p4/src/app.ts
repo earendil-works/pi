@@ -116,23 +116,40 @@ export function forgetSignIn(token: string): void {
 	if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
 }
 
-/** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
+/**
+ * The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). The
+ * server answers whichever name a link offers first, `pi-roam` too; the page offers `p4` only so that the name changes
+ * with step 2 of the rename (`docs/install.md`, "Open").
+ */
 export const LINK_PROTOCOL = "p4";
 
 /** The prefix of the subprotocol that carries a page's token: `pi.token.<token>`. */
 export const TOKEN_PROTOCOL = "pi.token.";
 
 /**
+ * Where the base's own routes live (the page's sign-in check, signing in and out, the invite page): `/_pi-roam/` and
+ * below. Plugins' routes live under `/x/<plugin>/`.
+ */
+export const BASE_PREFIX = "/_pi-roam/";
+
+/**
+ * The base routes' old prefix, served too (`baseRoutes`): the owner link points there and a relay's shell opens its
+ * sign-in there until step 2 of the rename, the desktop apps of step 1 ask there, and invite links made and pages
+ * loaded before the upgrade ask there. It goes in step 3 (`docs/install.md`, "Open").
+ */
+export const OLD_BASE_PREFIX = "/_p4/";
+
+/**
  * Where an invite link points (`Workspace.invite` answers it, the secret after `#`): the base's address of an invite;
  * the sign-in plugin serves the page behind it and the redemption it posts.
  */
-export const INVITE_PATH = "/_p4/invite/";
+export const INVITE_PATH = `${BASE_PREFIX}invite/`;
 
 /** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
-export const SIGNED_IN_PATH = "/_p4/signed-in";
+export const SIGNED_IN_PATH = `${BASE_PREFIX}signed-in`;
 
 /**
  * The sign-in plugin's route a page signs out at: it ends the sign-in the request is authenticated as (204), so the
  * answer arrives over HTTP while that sign-in's links close.
  */
-export const SIGN_OUT_PATH = "/_p4/sign-out";
+export const SIGN_OUT_PATH = `${BASE_PREFIX}sign-out`;

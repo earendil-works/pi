@@ -1,9 +1,10 @@
-// The owner's restore card (`restore-card.tsx`) in a browser, on the home app of a fresh Pi with every built-in
-// plugin: the owner of a new Pi sees it first on Home, with its machines (This device alone: the line pointing at Add a
-// machine) and Add a machine, which opens the add sheet; while the Pi is not signed in to Radius the card offers only a
-// folder, no Radius button (it shows once the Pi is signed in); a member present in Pi gets no card, nor does the owner
-// once a session exists (the Pi is in use). The owner's card on a phone, the cards not shown on a desktop (one run
-// each: they assert the same at both widths). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The owner's restore card (`restore-card.tsx`) in a browser, in the home app of a fresh Pi with every built-in
+// plugin: the owner of a new Pi opens it from Home's "Restore it from a backup" (past the intro), with its machines
+// (This device alone: the line pointing at Add a machine) and Add a machine, which opens the add sheet; while the Pi is
+// not signed in to Radius the card offers only a folder, no Radius button (it shows once the Pi is signed in); a member
+// present in Pi gets no card, and once a session exists (the Pi is in use) Home offers no restore. The owner's card on
+// a phone, the cards not shown on a desktop (one run each: they assert the same at both widths). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -65,12 +66,25 @@ function present(selector: string): string {
 	return `document.querySelector(${JSON.stringify(selector)}) !== null`;
 }
 
+/** Opens `/`, past the intro when it plays (a key skips it). */
+async function openHome(page: OpenedPage): Promise<void> {
+	const { browser } = page;
+	await page.open("/");
+	await browser.wait(`${present("[data-home-intro]")} || ${present("[data-home-view='skip']")}`);
+	if (await browser.evaluate<boolean>(present("[data-home-intro]")))
+		await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+	await browser.wait(`!${present("[data-home-intro]")}`);
+}
+
 describe("the restore card", { skip: BROWSER_SKIP }, () => {
 	it("shows a new Pi's owner where a backup may be, a folder only while the Pi is signed out of Radius (phone)", async () => {
 		const { page } = await freshPi(PHONE, "owner");
 		try {
 			const { browser } = page;
-			await page.open("/");
+			await openHome(page);
+			await browser.wait(present("[data-restore-offer] button"));
+			// Pressed in the page: the offer still rises into place, where a press at its place would miss.
+			await browser.evaluate(`document.querySelector("[data-restore-offer] button").click()`);
 			await browser.wait(present("[data-backup-restore-machine]"));
 			assert.equal(
 				await browser.evaluate(`document.querySelectorAll("[data-backup-restore-machine]").length`),
@@ -81,12 +95,15 @@ describe("the restore card", { skip: BROWSER_SKIP }, () => {
 				String(await browser.evaluate(`document.querySelector("[data-backup-restore-machines-line]").innerText`)),
 				/Only this device is connected/,
 			);
-			await browser.click("[data-backup-restore-add-machine]");
-			await browser.wait(present("[role=dialog]"));
+			// The restore act is a sheet of its own on a phone: the add sheet is one more dialog.
+			const dialogs = await browser.evaluate<number>(`document.querySelectorAll("[role=dialog]").length`);
+			// Pressed in the page: the sheet may still be sliding up, where a press at its place would miss.
+			await browser.evaluate(`document.querySelector("[data-backup-restore-add-machine]").click()`);
+			await browser.wait(`document.querySelectorAll("[role=dialog]").length === ${dialogs + 1}`);
 			await browser.evaluate(
 				`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
 			);
-			await browser.wait(`document.querySelector("[role=dialog]") === null`);
+			await browser.wait(`document.querySelectorAll("[role=dialog]").length === ${dialogs}`);
 			assert.equal(await browser.evaluate(present("[data-backup-restore-radius]")), false, "no Radius signed out");
 			assert.deepEqual(page.server.errors, []);
 		} finally {
@@ -106,10 +123,12 @@ describe("the restore card", { skip: BROWSER_SKIP }, () => {
 		const owner = await freshPi(DESKTOP, "owner");
 		try {
 			await aSession(owner.page.server, owner.pi);
-			await owner.page.open("/");
-			// The card draws nothing before and after its `isNew` answers, so nothing on the page marks the answer: read it
-			// once Home drew its app tiles, its last section, whose holds load beside the card's.
-			await owner.page.browser.wait(present("[data-home-app] [data-app-tiles] [data-app-tile]"));
+			await openHome(owner.page);
+			await owner.page.browser.wait(present("[data-app-tile='coding']"));
+			// The offer draws nothing until `isNew` answers, so nothing on the page marks the answer: a second is many
+			// round trips on the test server (the new Pi's offer shows well within it in the case above).
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			assert.equal(await owner.page.browser.evaluate(present("[data-restore-offer]")), false, "no offer in use");
 			assert.equal(await owner.page.browser.evaluate(present("[data-backup-restore]")), false, "in use");
 		} finally {
 			await owner.page.close(context);

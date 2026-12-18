@@ -157,8 +157,8 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 		// A copy of the coding plugin whose first send pauses right before it asks for the upload, until the page says.
 		const coding = join(root, "coding");
 		await cp("plugins/coding", coding, { recursive: true });
-		const start = join(coding, "start-composer.tsx");
-		const at = "const parts =\n\t\t\t\tfiles === undefined";
+		const start = join(coding, "first-sends.tsx");
+		const at = "const parts =\n\t\t\t\tpayload.files === undefined";
 		const source = await readFile(start, "utf8");
 		assert.ok(source.includes(at), "the pause's place in the copy");
 		await writeFile(start, source.replace(at, `await new Promise((go) => { window.goUpload = go; });\n${at}`));

@@ -8,10 +8,12 @@
 // beside the destination, takes the quarantine off every file of the copy (it would have macOS translocate the copy
 // again: the person did not move it in the Finder; `ditto --noqtn` keeps it, measured on macOS 27.2), then renames it
 // into place: no half-copied app is ever there. A copy of this app already there (the same bundle id) goes to the Trash
-// first, unless it runs; any other app there is never touched, and stops the move: p2's `Pi.app` (`com.earendil.pi`)
-// has this app's name. Both are asked again once the copy is ready (the copy takes half a minute, in which the person
-// may open or replace what is there). Then the moved app is started once this one quit, and the disk image is ejected
-// (Relaunch.swift); a translocated original stays where it is (finding it needs a private Security call).
+// first, unless it runs; any other app there (another bundle id under this app's name) is never touched, and stops the
+// move. Both are asked again once the copy is ready (the copy takes half a minute, in which the person may open or
+// replace what is there). Once the copy is in place, a copy of this app there under its name from before the rename
+// to Pi Roam, `Pi.app`, goes to the Trash too, unless it runs; any other `Pi.app` (p2's, another bundle id) is left as
+// it is, and so is one that could not go. Then the moved app is started once this one quit, and the disk image is
+// ejected (Relaunch.swift); a translocated original stays where it is (finding it needs a private Security call).
 
 import Darwin
 import Foundation
@@ -22,8 +24,6 @@ enum AppMoveError: Error, Equatable {
 	case running(URL)
 	/// Another app is at the destination (another bundle id, or none: no app this one may replace): it is left as it
 	/// is.
-	///
-	/// p2's `Pi.app` (`com.earendil.pi`) is one, at the same path as this app's.
 	case otherApp(URL, bundleID: String?)
 	/// `ditto` did not copy the app: its last line, or how it ended.
 	case copyFailed(String)
@@ -37,14 +37,14 @@ extension AppMoveError: LocalizedError {
 		switch self {
 		case .running(let app):
 			String(
-				localized: "Quit the Pi in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
+				localized: "Quit the Pi Roam app in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
 				bundle: .module)
 		case .otherApp(let app, _):
-			// What to do, with the app and its folder named as the Finder shows them (owner, 2026-12-15): p2's
-			// `Pi.app` is "Pi" in "Applications". Over 120 columns: the literal is the string catalog's key, kept whole.
+			// What to do, with the app and its folder named as the Finder shows them (owner, 2026-12-15): `Pi Roam.app`
+			// is "Pi Roam" in "Applications". Over 120 columns: the literal is the string catalog's key, kept whole.
 			String(
 				localized:
-					"Another app named “\(Self.finderName(of: app))” is already in \(Self.finderName(of: app.deletingLastPathComponent())). Move it to the Trash or rename it, then open Pi again.",
+					"Another app named “\(Self.finderName(of: app))” is already in \(Self.finderName(of: app.deletingLastPathComponent())). Move it to the Trash or rename it, then open Pi Roam again.",
 				bundle: .module)
 		case .copyFailed(let line), .quarantineKept(let line): line
 		}
@@ -91,13 +91,39 @@ enum AppLocation {
 	/// How long the move's copy may take: 25 to 27 s out of the mounted DMG on an M2.
 	static let copyDeadline = Duration.seconds(600)
 
+	/// The app's name before the rename to Pi Roam: a copy of it there under that name goes once the move is done.
+	static let formerName = "Pi.app"
+
+	/// What is at a path the move may replace.
+	private enum Occupant: Equatable {
+		/// Nothing.
+		case none
+		/// An app of another bundle id, or no app (no bundle id): never replaced.
+		case other(bundleID: String?)
+		/// A copy of this app (the same bundle id) that runs.
+		case running
+		/// A copy of this app that does not run: it may go to the Trash.
+		case copy
+	}
+
+	/// What is at `path`, for an app of the bundle id `own` (nil: none, so nothing is its copy); `isRunning` says
+	/// whether an app runs from a path.
+	private static func occupant(of path: URL, own: String?, isRunning: (URL) -> Bool) -> Occupant {
+		guard FileManager.default.fileExists(atPath: path.path(percentEncoded: false)) else { return .none }
+		let there = bundleID(of: path)
+		guard let own, there == own else { return .other(bundleID: there) }
+		return isRunning(path) ? .running : .copy
+	}
+
 	/// Copies the app at `bundle` into `folder`, under its name, without its quarantine: a staging copy first, then a
-	/// copy of itself already there (if any) to the Trash, then the rename.
+	/// copy of itself already there (if any) to the Trash, then the rename, then a copy of itself under `formerName`
+	/// there (if any) to the Trash.
 	///
 	/// Only a copy of itself is replaced, an app of the same bundle id, and not while it runs (`isRunning` says whether
-	/// an app runs from a path); anything else there stops the move, untouched (`otherApp`). `trash` puts what is at a
-	/// path in the Trash. Off the caller's actor (`@concurrent`): the walk that takes the quarantine off, the trash and
-	/// the rename block their thread.
+	/// an app runs from a path); anything else there stops the move, untouched (`otherApp`). Under `formerName` anything
+	/// but such a copy stays, and the move is done whether it went or not. `trash` puts what is at a path in the Trash.
+	/// Off the caller's actor (`@concurrent`): the walk that takes the quarantine off, the trash and the rename block
+	/// their thread.
 	@concurrent static func move(
 		_ bundle: URL, into folder: URL, isRunning: (URL) -> Bool,
 		trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
@@ -106,11 +132,12 @@ enum AppLocation {
 		let own = bundleID(of: bundle)
 		// Whether something is at the destination, once it is shown to be a copy of this app that does not run.
 		func replaceable() throws -> Bool {
-			guard FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) else { return false }
-			let there = bundleID(of: destination)
-			guard let own, there == own else { throw AppMoveError.otherApp(destination, bundleID: there) }
-			if isRunning(destination) { throw AppMoveError.running(destination) }
-			return true
+			switch occupant(of: destination, own: own, isRunning: isRunning) {
+			case .none: return false
+			case .other(let there): throw AppMoveError.otherApp(destination, bundleID: there)
+			case .running: throw AppMoveError.running(destination)
+			case .copy: return true
+			}
 		}
 		// Asked before the copy too: what stops the move stops it before half a minute is spent on it.
 		_ = try replaceable()
@@ -131,6 +158,14 @@ enum AppLocation {
 		} catch {
 			try? FileManager.default.removeItem(at: staging)
 			throw error
+		}
+		let former = folder.appending(path: formerName, directoryHint: .isDirectory)
+		// The move is done: a copy under the former name that could not go stays, as one that runs does. The names
+		// compared as the file system would: on a case-insensitive volume a moved `pi.app` is the former name's file.
+		if bundle.lastPathComponent.lowercased() != formerName.lowercased(),
+			occupant(of: former, own: own, isRunning: isRunning) == .copy
+		{
+			try? trash(former)
 		}
 		return destination
 	}

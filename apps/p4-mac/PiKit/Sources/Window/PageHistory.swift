@@ -22,9 +22,7 @@
 // - The History menu (`HistoryCommands`), as Safari's: Home (⇧⌘H) takes the page to the Pi's home, as a window
 //   switched to the Pi shows it (`PiWindowModel.goHome`); Back (⌘[) and Forward (⌘]) as the bar's buttons, disabled as
 //   they are. All three act on the window in front, which tells the menu bar its page (`windowPage`, PiWindow.swift).
-// - The keys and the mouse's side buttons over the window (`PageShortcuts`, PageShortcuts.swift): ⇧⌘H, ⌘[ and ⌘]
-//   taken before the web view, so the History menu's keys are the app's whatever the page does with keys; the fourth
-//   button Back, the fifth Forward.
+// - The mouse's side buttons over the window (SideButtons.swift): the fourth Back, the fifth Forward.
 
 import SwiftUI
 
@@ -99,13 +97,13 @@ public struct HistoryCommands: Commands {
 		CommandMenu(LocalizedStringResource("History", bundle: #bundle)) {
 			// The actions find the page as they run: a menu item kept past a switch holds no page before.
 			Button(LocalizedStringResource("Home", bundle: #bundle)) { windowPage?.model?.goHome() }
-				.keyboardShortcut(.home)
+				.keyboardShortcut("h", modifiers: [.command, .shift])
 				.disabled(moves?.home != true)
 			Button(LocalizedStringResource("Back", bundle: #bundle)) { windowPage?.model?.go(.back) }
-				.keyboardShortcut(.back)
+				.keyboardShortcut("[")
 				.disabled(moves?.back != true)
 			Button(LocalizedStringResource("Forward", bundle: #bundle)) { windowPage?.model?.go(.forward) }
-				.keyboardShortcut(.forward)
+				.keyboardShortcut("]")
 				.disabled(moves?.forward != true)
 		}
 	}

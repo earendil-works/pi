@@ -48,7 +48,7 @@ describe("the plugins' judgement on a server", () => {
 		});
 		await assert.rejects(
 			testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context),
-			/p4: the plugins could not be read: EMFILE: too many open files/,
+			/pi-roam: the plugins could not be read: EMFILE: too many open files/,
 			"the start says the plugins could not be read, and why",
 		);
 	});
@@ -89,7 +89,7 @@ describe("the plugins' judgement on a server", () => {
 			// The selection's hook refuses the discovery: Chord installs nothing and the apply ships nothing.
 			await assert.rejects(
 				server.apply(context),
-				/p4: the plugins could not be read: EMFILE/,
+				/pi-roam: the plugins could not be read: EMFILE/,
 				"nothing ships of an unjudged discovery",
 			);
 			assert.equal(applied(), "acme.x", "nothing recorded under another name");
@@ -119,7 +119,7 @@ describe("the plugins' judgement on a server", () => {
 				},
 				{ times: 1 },
 			);
-			await assert.rejects(server.apply(context), /p4: the plugins could not be read: EMFILE/);
+			await assert.rejects(server.apply(context), /pi-roam: the plugins could not be read: EMFILE/);
 			const scripts = await runtime.workerScripts(context);
 			assert.equal(scripts.find((s) => s.plugin.name === "example")?.built.kind, "script");
 			assert.equal((await server.apply(context)).record.stopped, null);

@@ -5,6 +5,7 @@
 // (`undo.ts`), kept on the device. Two fingers, the wheel, Space or the middle button pan, a pinch or Ctrl/⌘ and the
 // wheel zoom; the camera is kept per person and board (`camera.ts`), fitted to the board once when there is none.
 
+import { uuidv7 } from "@earendil-works/p4/v1";
 import {
 	type Access,
 	ConfirmSheet,
@@ -15,9 +16,10 @@ import {
 	useMessages,
 	usePageSlot,
 } from "@earendil-works/p4/v1/web";
-import { type CSSProperties, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./board.module.css";
 import { BoardCamera, type Camera, fitted, ZOOM_MAX, ZOOM_MIN, zoomedAt } from "./camera.ts";
+import { boardPointOf } from "./caret.ts";
 import {
 	FitCommand,
 	RedoCommand,
@@ -47,6 +49,7 @@ import { ItemSvg, STROKE_WIDTH } from "./items-svg.tsx";
 import { type Other, useLive } from "./live.ts";
 import { messages } from "./messages.ts";
 import { SendToAgent } from "./send.tsx";
+import { SharedTextEditor } from "./shared-text.tsx";
 import { type Editing, TextEditor, type Written } from "./text-editor.tsx";
 import { Bar } from "./toolbar.tsx";
 import {
@@ -112,6 +115,8 @@ function Board(props: {
 	const [stacks, setStacks] = usePageSlot(BoardUndo, board);
 	const [tool, setTool] = useState<Tool>("pen");
 	const [asking, setAsking] = useState(false);
+	// The text item whose shared editor is open (its id): its row follows the board, so the editor moves with it.
+	const [sharing, setSharing] = useState<ItemId | undefined>(undefined);
 	// Whose view this one follows (their key): the camera shows what theirs does, until this person moves it.
 	const [following, setFollowing] = useState<string | undefined>(undefined);
 	// Where the pointer is on the board (`null`: off it), for the view's look.
@@ -127,9 +132,7 @@ function Board(props: {
 	});
 	const [style, setStyle] = useState<ItemStyle>(FIRST_STYLE);
 	const [adding, setAdding] = useState<readonly NewItem[]>([]);
-	const [editing, setEditing] = useState<
-		(Editing & { readonly item: Item | undefined; readonly color: ItemStyle["color"] }) | undefined
-	>(undefined);
+	const [editing, setEditing] = useState<Writing | undefined>(undefined);
 	const action = useAction(draw);
 	const undoer = useMemo(() => (draw === undefined ? undefined : undoerOf(draw)), [draw]);
 	/** Does `entry` through the board, and keeps it as the person's last gesture once it applied. */
@@ -178,18 +181,21 @@ function Board(props: {
 	const onText = useCallback(
 		(at: BoardPoint, item: Item | undefined) => {
 			if (draw === undefined) return;
-			setEditing(
-				item === undefined || item.body.kind !== "text"
-					? { at, size: TEXT_SIZE, text: "", width: undefined, item: undefined, color: style.color }
-					: {
-							at: [item.x, item.y],
-							size: item.body.size,
-							text: item.body.text,
-							width: item.w,
-							item,
-							color: item.style.color,
-						},
-			);
+			// An existing text opens its shared editor (everyone's typing merged live); a new one is written alone first.
+			if (item !== undefined && item.body.kind === "text") {
+				setSharing(item.id);
+				return;
+			}
+			// Minted now: the others see the text written under the id its row will have.
+			setEditing({
+				at,
+				size: TEXT_SIZE,
+				text: "",
+				width: undefined,
+				item: undefined,
+				color: style.color,
+				id: uuidv7() as ItemId,
+			});
 		},
 		[draw, style.color],
 	);
@@ -200,16 +206,12 @@ function Board(props: {
 		if (now === undefined) return;
 		const { item } = now;
 		if (item === undefined) {
-			if (written.text === "") return;
-			const made = newItemOf({
-				kind: "text",
-				x: now.at[0],
-				y: now.at[1],
-				text: written.text,
-				size: now.size,
-				color: now.color,
-			});
-			apply({ kind: "add", items: [{ ...made, w: written.w, h: written.h }] });
+			if (written.text === "") {
+				live.strokeDone(now.id, "cancel");
+				return;
+			}
+			apply({ kind: "add", items: [{ ...typedItem(now, written), id: now.id }] });
+			live.strokeDone(now.id, "end");
 			return;
 		}
 		if (item.body.kind !== "text" || written.text === item.body.text) return;
@@ -223,6 +225,41 @@ function Board(props: {
 			after: [{ item: item.id, text: written.text, h: written.h }],
 		});
 	};
+	/** The text being written as it stands, shown to the others as it is typed. */
+	const onTyped = useCallback(
+		(written: Written) => {
+			if (editing === undefined || written.text === "") return;
+			live.shapeTo({ ...typedItem(editing, written), id: editing.id });
+		},
+		[editing, live.shapeTo],
+	);
+	// The shared editor's item as the board has it now; gone (erased by someone), the editor closes.
+	const sharedItem = sharing === undefined ? undefined : items.find(({ id }) => id === sharing);
+	const closeSharing = useCallback(() => setSharing(undefined), []);
+	// The shared text's words as they change, shown to the others who don't have it open; done as it closes.
+	const sharedTyped = useCallback(
+		(text: string) => {
+			if (sharedItem === undefined || sharedItem.body.kind !== "text" || text === "") return;
+			live.shapeTo({ ...asNew(sharedItem), body: { ...sharedItem.body, text } });
+		},
+		[sharedItem, live.shapeTo],
+	);
+	const sharedOpen = sharing;
+	useEffect(() => {
+		if (sharedOpen === undefined) return;
+		return () => live.strokeDone(sharedOpen, "end");
+	}, [sharedOpen, live.strokeDone]);
+	// The caret of the text being written, as the person's cursor: the others see it at the character typed at.
+	const onCaret = useCallback(
+		(at: { readonly x: number; readonly y: number }) => {
+			const paper = element.current?.getBoundingClientRect();
+			if (paper === undefined) return;
+			const point = boardPointOf(at, paper, latestCamera.current);
+			pointer.current = point;
+			live.pointAt(point);
+		},
+		[live.pointAt],
+	);
 	const panning = useSpaceHeld();
 	const { state, handlers, onWheel } = useGestures({
 		tool,
@@ -234,7 +271,7 @@ function Board(props: {
 		panning,
 		onDone: apply,
 		onText,
-		writing: editing !== undefined,
+		writing: editing !== undefined || sharing !== undefined,
 		onPoint: (at) => {
 			pointer.current = at;
 			live.pointAt(at);
@@ -299,11 +336,16 @@ function Board(props: {
 	useCommand(ZoomInCommand, () => zoomBy(1.25));
 	useCommand(ZoomOutCommand, () => zoomBy(1 / 1.25));
 	useCommand(ZoomResetCommand, () => zoomBy(1 / camera.zoom));
-	// A text being written shows in its field alone.
-	const editedId = editing?.item?.id;
+	// A text being written shows in its field alone (a shared one in its editor); one another writes shows as they type
+	// it, in place of its row.
+	const editedId = editing?.item?.id ?? sharing;
+	const typedIds = useMemo(
+		() => new Set(live.others.flatMap((other) => other.shapes.filter(isText).map(({ id }) => id))),
+		[live.others],
+	);
 	const shown = useMemo(
-		() => (editedId === undefined ? items : items.filter(({ id }) => id !== editedId)),
-		[items, editedId],
+		() => items.filter(({ id }) => id !== editedId && !typedIds.has(id)),
+		[items, editedId, typedIds],
 	);
 	// The board's items drawn once per change of them: the others' cursors and strokes move often, the items seldom.
 	const erasing = state.erasing;
@@ -346,8 +388,9 @@ function Board(props: {
 					role="img"
 					{...handlers}
 					onPointerDown={(event) => {
-						// A press of the person's own takes the camera back.
+						// A press of the person's own takes the camera back, and closes a shared text's editor.
 						setFollowing(undefined);
+						setSharing(undefined);
 						handlers.onPointerDown(event);
 					}}
 				>
@@ -360,15 +403,36 @@ function Board(props: {
 							<OthersStrokes key={other.key} onBoard={onBoard} other={other} />
 						))}
 						{live.others.flatMap((other) =>
-							other.shapes.map((item) => <ItemSvg faded item={item} key={item.id} />),
+							other.shapes
+								.filter(({ id }) => id !== editedId)
+								.map((item) => <ItemSvg faded={!isText(item)} item={item} key={item.id} />),
 						)}
 					</g>
 				</svg>
 				{live.others.map((other) =>
 					other.cursor === undefined ? null : <Cursor camera={camera} key={other.key} other={other} />,
 				)}
+				{sharedItem === undefined ? null : (
+					<SharedTextEditor
+						board={board}
+						camera={camera}
+						item={sharedItem}
+						onCaret={onCaret}
+						onClose={closeSharing}
+						onTyped={sharedTyped}
+						workspace={props.workspace}
+						writable={draw !== undefined}
+					/>
+				)}
 				{editing === undefined ? null : (
-					<TextEditor camera={camera} color={editing.color} editing={editing} onDone={onWritten} />
+					<TextEditor
+						camera={camera}
+						color={editing.color}
+						editing={editing}
+						onCaret={onCaret}
+						onDone={onWritten}
+						onTyped={onTyped}
+					/>
 				)}
 				{rows.length === 0 && adding.length === 0 ? (
 					<p className={styles.note}>{draw === undefined ? t("viewOnly") : t("empty")}</p>
@@ -532,6 +596,27 @@ function useCameraOf(
 		[setStored],
 	);
 	return [camera, set];
+}
+
+/** A new text being written: where, its size and words, its colour, and the id its row will have. */
+type Writing = Editing & { readonly item: Item | undefined; readonly color: ItemStyle["color"]; readonly id: ItemId };
+
+/** Whether `item` is a text (one written shows as typed, not faded as a shape being drawn is). */
+function isText(item: NewItem): boolean {
+	return item.body.kind === "text";
+}
+
+/** The text item `editing` makes of `written`: at its place, in its size and colour (its id the caller's). */
+function typedItem(editing: Writing, written: Written): NewItem {
+	const made = newItemOf({
+		kind: "text",
+		x: editing.at[0],
+		y: editing.at[1],
+		text: written.text,
+		size: editing.size,
+		color: editing.color,
+	});
+	return { ...made, w: written.w, h: written.h };
 }
 
 /** The centre of `element` in its own pixels (the view's centre, for the camera's zoom keys and buttons). */

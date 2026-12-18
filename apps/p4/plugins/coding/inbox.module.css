@@ -1,0 +1,187 @@
+/* The Coding Inbox's reading column, shared by its sheet and route. */
+.route {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large);
+}
+
+.body {
+	max-inline-size: 40rem;
+	margin-inline: auto;
+	overflow-wrap: anywhere;
+}
+
+.routeTitle {
+	margin-block-end: var(--semantic-dimension-space-gap-large);
+}
+
+/* Keep the space between labels inside the tabs so Elanor’s hover and selection lines meet. */
+.tabs {
+	gap: 0;
+}
+
+.tabs [role="tab"],
+.tabs [role="tab"]:focus-visible {
+	margin-inline: 0;
+	padding-inline: calc(var(--semantic-dimension-space-control-gap-x-large) / 2);
+}
+
+.tabs [role="tab"]:first-child {
+	padding-inline-start: 0;
+}
+
+.list,
+.detail {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.waiting,
+.requester {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.list {
+	min-inline-size: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+}
+
+.feedback {
+	inline-size: 100%;
+}
+
+.list .emptyCopy {
+	justify-self: center;
+	text-align: center;
+}
+
+.list .emptyTitle {
+	font: var(--semantic-typography-ui-primary);
+	letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
+}
+
+.list > button,
+.back {
+	justify-self: start;
+}
+
+.rows {
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rows > li:not(:last-child) {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.place {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: start;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: inherit;
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+}
+
+.agentIcon {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.agentIcon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.back:dir(rtl) svg {
+	transform: scaleX(-1);
+}
+
+.askerCopy {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.row .askerCopy {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.row .summary {
+	display: -webkit-box;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+.contextLine {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.preview,
+.requestContext,
+.age {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.preview,
+.row .requestContext {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.row .requestContext {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.row .requestContext > span + span::before {
+	content: " · ";
+}
+
+.age {
+	font: var(--semantic-typography-ui-tertiary);
+	max-inline-size: 10ch;
+	text-align: end;
+}

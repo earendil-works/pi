@@ -1,5 +1,6 @@
 // The mcp plugin on a session's worker: the MCP servers' tools in code mode, from the MCP server things the agents hold
-// and from the servers of `mcp.json` files, in one naming.
+// and from the servers of `mcp.json` files, in one naming; and the kinds' own tools (`agent-tools.ts`,
+// `files-agent-tools.ts`).
 //
 // Tools are named as pi names MCP tools (`mcp__<server>__<tool>`), the one exception to the harness's naming rule
 // (names.md); a thing's `<server>` is its alias (its name unless set). Of servers whose aliases give the same, the
@@ -35,13 +36,16 @@ import {
 	type OpenHarness,
 	SessionHarness,
 	thingHarness,
+	thingTools,
 } from "@earendil-works/p4/v1/worker/harness";
+import { AGENT_TOOLS } from "./agent-tools.ts";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
 import { McpServerKind, type McpTool } from "./contract.ts";
 import { McpFileAuth } from "./file-auth.ts";
 import { serveFileReport } from "./file-report.ts";
 import { FileServers } from "./file-servers.ts";
 import { fileTools, type ToolEntry } from "./file-tools.ts";
+import { FILES_TOOLS } from "./files-agent-tools.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { firstConnect } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
@@ -104,6 +108,10 @@ export default defineFacet((host, self) => {
 		const namespaces = [...servers.flatMap(pendingNamespace), ...fromFiles.pending];
 		return { tools, namespaces, again, ready: (context) => files.ready(context) };
 	});
+	// The kinds' own tools: the server's (make, read, configure, reconnect, ask_sign_in) beside its servers' tools, the
+	// mcp.json switches' (make, read, set).
+	thingTools(self, McpServerKind, AGENT_TOOLS);
+	thingTools(self, McpFilesKind, FILES_TOOLS);
 	thingHarness(self, McpFilesKind, (things) => {
 		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't.
 		const nearest = things.at(-1);

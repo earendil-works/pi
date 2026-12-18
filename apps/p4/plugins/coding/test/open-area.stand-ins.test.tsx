@@ -2,9 +2,9 @@
 // width and a desktop's, the session's conversation Durable's own (`test/conversation-stand-in.ts`): a script's `open`
 // for the reader, written as Durable writes it and shown as the tool shows it (`ShownThings`' event), opens every
 // thing it showed without the focus (no history move), whether the page saw its calls only ended or only in the
-// script's result; a page showing a subagent's transcript gets what the agents show too (it reaches every page viewing
-// the session); on a phone Things · N's row tap opens a thing as a view, focused (a step), its ⋯ the row's one sheet
-// (a desktop's coding app has no Things · N: a placed frame's header has). The open as the call ends, its unseen chip
+// script's result; on a phone the flat list of unopened things opens a view, focused
+// (a step), and disappears until it closes. A placed frame still opens a row from its header without navigating.
+// The open as the call ends, its unseen tab
 // or its pane shown at once, and the card's Open in a browser: `open-area.test.ts` (ERNDL-1768).
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -14,8 +14,10 @@ import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
+import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 
 /** The reader, Anna, as a turn's author. */
 const ANNA = { kind: "person", person: ids.person("anna"), name: "Anna" } as const;
@@ -54,24 +56,19 @@ function cards(names: readonly string[]) {
 	}));
 }
 
-/**
- * Deploy fix's page at `viewport` with `things` in it, its conversation's `open` cards drawn; with `subagent`, showing
- * a subagent's conversation (a branch of the session's tree) instead of the main one.
- */
+/** Deploy fix's page at `viewport` with `things` in it, its conversation's `open` cards drawn. */
 async function deployFix(
 	viewport: typeof PHONE,
 	things: ReturnType<typeof cards>,
 	conversation: boolean,
-	subagent?: "subagent",
 ): Promise<PageStandIns> {
 	if (conversation) conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
-	const key = subagent === undefined ? undefined : await conversations!.writes.branch({}, context);
 	const path = at([PI, P3, DEPLOY_FIX]);
 	page = await codingStandIns(
 		{
-			address: key === undefined ? path : path.replace("?", `/-/~c/${key}?`),
+			address: path,
 			viewport,
-			...(conversations === undefined ? {} : { conversations: [conversations] }),
+			conversations: conversations === undefined ? undefined : [conversations],
 			facets: [{ name: "chrome-kinds", facet: chromeKinds }],
 			// Viewed as the server registers it: a row's tap picks its view.
 			kinds: [CardKind],
@@ -85,10 +82,36 @@ async function deployFix(
 	return page;
 }
 
+it("opens a thing from a placed frame's Things list without navigating the host app", async () => {
+	const notes = cards(["Plan"]);
+	const thing = notes[0]!.thing;
+	const host = pathTo([PI, P3], "?app=p4-coding-frame-probe.app");
+	page = await codingStandIns(
+		{
+			address: host,
+			viewport: PHONE,
+			facets: [
+				{ name: "coding-frame-probe", facet: codingFrameProbe },
+				{ name: "chrome-kinds", facet: chromeKinds },
+			],
+			kinds: [CardKind],
+			serve: [standIn(CardKind, () => ({ size: constant("big") }))],
+			thingsInDeployFix: notes,
+		},
+		context,
+	);
+	await page.user.click(await present("[data-coding-session-header] [data-coding-things]"));
+	await page.user.click(await present(`[data-coding-things-list] [data-things-row='${thing}']`));
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-things-list]") === null));
+	assert.ok(document.querySelector(`[data-coding-view='thing:${thing}']`) !== null, "opened in the placed frame");
+	assert.equal(page.history.url, host);
+	assert.deepEqual(page.errors, []);
+});
+
 for (const viewport of [PHONE, DESKTOP]) {
 	const form = viewport.phone ? "phone" : "desktop";
 
-	/** Whether every one of `things` has its tab in the session's area (a phone's chip, a desktop's pane tab). */
+	/** Whether every one of `things` has its tab in the session's area (a phone's strip tab, a desktop's pane tab). */
 	const tabs = (things: readonly ThingId[]) =>
 		things.every(
 			(thing) =>
@@ -125,46 +148,31 @@ for (const viewport of [PHONE, DESKTOP]) {
 			assert.deepEqual(page!.errors, []);
 		});
 
-		// Mario: the agents' open reaches every page viewing the session, not only those showing the call's conversation.
-		it(`opens what the agents show on a page showing a subagent's transcript (${form})`, async () => {
-			const notes = cards(["Plan"]);
-			await deployFix(viewport, notes, true, "subagent");
-			await present("[data-transcript]");
-			// The page holds what the agents show (an event reaches the holders there when it is emitted).
-			await waitFor(() => assert.equal(conversations!.showing(), 1, "held"));
-			const moves = page!.log.moves.length;
-			conversations!.show(notes[0]!.thing);
-			await waitFor(() => assert.ok(tabs([notes[0]!.thing]), "opened beside the subagent's transcript"));
-			assert.equal(page!.log.moves.length, moves, "no focus taken: no history move");
-			assert.deepEqual(page!.errors, []);
-		});
-
-		// Things · N is the view strip's on a phone; the coding app's desktop has none.
 		if (viewport.phone)
-			it(`opens a thing from Things · N as a view, focused (${form})`, async () => {
-				const [plan] = cards(["Plan"]);
-				await deployFix(viewport, [plan!], false);
-				const thing = plan!.thing;
-				await page!.user.click(await present("[data-coding-things]"));
-				// The row's tap opens the thing in the area: a step.
-				const moves = page!.log.moves.length;
-				await page!.user.click(await present(`[data-coding-things-list] [data-things-row='${thing}']`));
-				await waitFor(() => assert.ok(page!.history.url.includes(`/-/~thing/${thing}`), page!.history.url));
+			it("opens a thing directly from the phone's recall sheet, one step from Chat", async () => {
+				const notes = cards(["Plan"]);
+				const page = await deployFix(viewport, notes, false);
+				const thing = notes[0]!.thing;
+				const start = page.history.index;
+				const recall = "[data-coding-recall]";
+				const item = `[data-coding-recall-menu] [data-coding-recall-item='${thing}']`;
+				await page.user.click(await present(recall));
+				await present(item);
+				assert.equal(page.history.index, start + 1);
+				page.back();
+				await waitFor(() => assert.ok(document.querySelector(item) === null));
+				assert.equal(page.history.index, start);
+				await page.user.click(await present(recall));
+				await page.user.click(await present(item));
+				await waitFor(() => assert.ok(page.history.url.includes(`/-/~thing/${thing}`), page.history.url));
 				await present(`[data-coding-view='thing:${thing}']`);
-				// A step (the sheet closing first: back over its entry).
-				assert.deepEqual(
-					page!.log.moves.slice(moves),
-					[
-						{ kind: "traverse", to: at([PI, P3, DEPLOY_FIX]) },
-						{ kind: "push", to: page!.history.url },
-					],
-					"a step",
-				);
-				// The row's ⋯ opens its one sheet (Settings' Here's).
-				await page!.user.click(await present("[data-coding-things]"));
-				await page!.user.click(await present(`[data-things-row-more='${thing}']`));
-				await present(`[data-things-thing-sheet='${thing}']`);
-				assert.deepEqual(page!.errors, []);
+				assert.equal(page.history.index, start + 1, "no sheet left behind");
+				assert.ok(document.querySelector(recall) === null, "nothing to recall");
+				await page.user.click(await present(`[data-coding-chip-close='thing:${thing}']`));
+				await present(recall);
+				await waitFor(() => assert.equal(page.history.index, start));
+				assert.equal(page.history.url, at([PI, P3, DEPLOY_FIX]));
+				assert.deepEqual(page.errors, []);
 			});
 	});
 }

@@ -6,9 +6,10 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { invalid, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { HistoryMatches } from "./contract.ts";
 import { historyMatch } from "./history-query.ts";
 import type { Batch, Candidate, HistoryQuery, MatchQuery, Trim, VisibleMatchQuery } from "./own.server.ts";
-import type { Bookmark, HistoryMatches } from "./own.ts";
+import type { Bookmark } from "./own.ts";
 
 type OpenPhase = "startup" | "running";
 

@@ -1,5 +1,5 @@
 // What's new in a plugin since a version: the entries of its CHANGELOG above that version's `## [x.y.z]` heading
-// (the heading rule `p4 plugin check` holds a plugin's CHANGELOG to). Page-safe: no semver, plain text.
+// (the heading rule `pi-roam plugin check` holds a plugin's CHANGELOG to). Page-safe: no semver, plain text.
 
 /**
  * The part of `changelog` above its `## [<version>]` heading, from the first `## ` heading on: the entries newer than

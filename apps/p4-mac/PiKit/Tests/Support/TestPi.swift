@@ -6,14 +6,17 @@
 // read at its start (`window.signInAtStart`, as p4's page head reads it); and (`/cut`: the start of one, then the
 // connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the
 // rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a
-// document that alerts as it starts), recording each document's path and each sign-in it was asked about. Its answers
-// can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional; `holdSignInDocument`,
-// that one alone; `holdRedeems`, the owner links' posts, the first ones let through by `letRedeemsThrough`;
-// `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the channel's owner links), its pages made unreachable
-// (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's (`answerStarting`, which
-// answers its commands so too). Its
-// channel answers other server commands, as the Radius plugin's, with what the test gives (`answer(_:with:)`), else as
-// p4 answers a command it does not have (`unknown`).
+// document that alerts as it starts; `/attachment`: a file to save, `report.txt`; `/binary`: bytes no browser shows;
+// `/download-link`: a document that clicks a link to its own `/attachment` with `download` as it starts), recording
+// each document's path and each sign-in it was asked about. Its answers can be held back (`hold`, all but the sign-in's
+// document, to keep a navigation provisional; `holdSignInDocument`, that one alone; `holdRedeems`, the owner links'
+// posts, the first ones let through by `letRedeemsThrough`; `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the
+// channel's owner links), its pages made unreachable (`resetPages`, all but the sign-in's document), and its status
+// said as a starting Pi's (`answerStarting`, which answers its commands so too). Its channel answers other server
+// commands, as the Radius plugin's, with what the test gives (`answer(_:with:)`), else as p4 answers a command it does
+// not have (`unknown`). Once it acts as a Pi with the Radius plugin (`actAsRadiusPi`), it answers the sign-in's
+// commands as the plugin does: `radius-status` its sign-in, signed out until the test signs it in
+// (`approveRadiusSignIn`), as Radius would; `radius-logout` signed out.
 
 import AppKit
 import Darwin
@@ -81,11 +84,12 @@ final class TestPi: Sendable {
 				guard request != #"{"kind":"status"}"# else {
 					if answers.starting.withLock({ $0 }) { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
 					return
-						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
+						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1,"failing":[]}"#
 				}
 				// A command asked while the plugins load is answered with the status, as p4 does.
 				if answers.starting.withLock({ $0 }) { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
 				let name = TestPi.commandName(request)
+				if let name, let radius = answers.radiusAnswer(to: name) { return radius }
 				if name != "owner-link" {
 					return answers.commands.withLock { $0[name ?? ""] }
 						?? #"{"kind":"unknown","name":"\#(name ?? "")"}"#
@@ -110,6 +114,19 @@ final class TestPi: Sendable {
 	func answer(_ name: String, with answer: String?) {
 		answers.commands.withLock { $0[name] = answer }
 	}
+
+	/// Acts as a Pi with the Radius plugin, signed out: it answers the sign-in's commands as the plugin does.
+	func actAsRadiusPi() {
+		answers.radius.withLock { $0 = .signedOut }
+	}
+
+	/// Radius approved a sign-in: the Pi is signed in to `organization`.
+	func approveRadiusSignIn(organization: String = "Earendil") {
+		answers.radius.withLock { $0 = .signedIn(organization: organization) }
+	}
+
+	/// How many sign-outs were asked for (`radius-logout`).
+	var radiusLogouts: Int { answers.radiusLogouts.withLock { $0 } }
 
 	/// The answer of a command that answered `value` (a JSON value).
 	static func answered(_ value: String) -> String {
@@ -199,6 +216,21 @@ final class TestPi: Sendable {
 				response = Data(
 					"HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 						.utf8)
+			} else if path == "/attachment" {
+				let body = Data("the report".utf8)
+				let head =
+					"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+					+ "Content-Disposition: attachment; filename=\"report.txt\"\r\n"
+					+ "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+				response = Data(head.utf8) + body
+			} else if path == "/binary" {
+				response = Self.ok("application/octet-stream", Data([0, 1, 2, 3]))
+			} else if path == "/download-link" {
+				response = Self.ok(
+					"text/html",
+					Data(
+						#"<!doctype html><a download href="/attachment">x</a><script>document.querySelector('a').click()</script>"#
+							.utf8))
 			} else if path == "/alert" {
 				response = Self.ok(
 					"text/html",
@@ -325,7 +357,7 @@ final class TestPi: Sendable {
 		answers.silent.withLock { $0 += 1 }
 	}
 
-	/// Uses up the next owner link right after handing it out, as another `p4` asking for one would.
+	/// Uses up the next owner link right after handing it out, as another `pi-roam` asking for one would.
 	func useUpNextLink() {
 		links.useUpNext()
 	}
@@ -418,6 +450,41 @@ private final class ChannelAnswers: Sendable {
 	let holdingLinks = Mutex(false)
 	/// The lines other server commands are answered with, by name.
 	let commands = Mutex<[String: String]>([:])
+	/// The Radius sign-in it acts out, if it acts as a Pi with the Radius plugin.
+	let radius = Mutex<RadiusAct?>(nil)
+	/// How many sign-outs were asked for.
+	let radiusLogouts = Mutex(0)
+
+	/// A Radius sign-in as the stand-in acts it out.
+	enum RadiusAct {
+		/// Signed out.
+		case signedOut
+		/// Signed in.
+		case signedIn(organization: String)
+	}
+
+	/// The answer to the sign-in's command `name`, as the Radius plugin gives it (`commands.ts`), while it acts one
+	/// out; none for another command.
+	func radiusAnswer(to name: String) -> String? {
+		radius.withLock { act -> String? in
+			guard act != nil else { return nil }
+			switch name {
+			case "radius-status": break
+			case "radius-logout":
+				act = .signedOut
+				radiusLogouts.withLock { $0 += 1 }
+			default: return nil
+			}
+			let state: String =
+				switch act {
+				case .signedOut, nil: #""status":"signedOut","problem":null"#
+				case .signedIn(let organization):
+					#""status":"signedIn","gateway":"https://radius.pi.dev","organization":"\#(organization)","#
+						+ #""user":"Ada Lovelace""#
+				}
+			return TestPi.answered(#"{\#(state),"server":null,"name":null,"settings":"/at/w/1/t/2/settings"}"#)
+		}
+	}
 
 	init(port: Int) {
 		self.port = Mutex(port)
@@ -454,7 +521,7 @@ private final class Links: Sendable {
 	func next() -> String {
 		state.withLock { state in
 			let given = state.issue(prefix: prefix)
-			// Another `p4` asking for a link right after the app: the app's is used up before it posts it.
+			// Another `pi-roam` asking for a link right after the app: the app's is used up before it posts it.
 			if state.toUseUp > 0 {
 				state.toUseUp -= 1
 				_ = state.issue(prefix: prefix)

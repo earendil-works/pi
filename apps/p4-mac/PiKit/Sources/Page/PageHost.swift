@@ -1,10 +1,12 @@
 // The window's page in WebKit: the web page of one Pi, on the Pi's own data store (PiDataStore.swift), with the host
-// bridge (HostBridge.swift), the navigation decider (PageNavigation.swift) and the page's dialogs (PageDialogs.swift).
-// It asks the window's model whether a load of the main frame loses the Pi (the decider's `losesThePi`), and tells it
-// (PageModel.swift) what WebKit says of the page: its navigations and their failures, each as the model takes it,
-// followed for the page's life, not a run's (the page and its navigations outlive a run, and a run started again misses
-// none), and the page's address as it changes (also within a document: WebPage's navigation events come after the
-// address moved, so the model reads the address as it changes, not there).
+// bridge (HostBridge.swift), the navigation decider (PageNavigation.swift), the page's dialogs (PageDialogs.swift) and
+// the taker of its downloads (Downloads.swift), which it puts in front of the web view's navigation delegate as the
+// decider decides a download, the web view found in the window by the window's model (`webView`). It asks the window's
+// model whether a load of the main frame loses the Pi (the decider's `losesThePi`), and tells it (PageModel.swift) what
+// WebKit says of the page: its navigations and their failures, each as the model takes it, followed for the page's
+// life, not a run's (the page and its navigations outlive a run, and a run started again misses none), and the page's
+// address as it changes (also within a document: WebPage's navigation events come after the address moved, so the
+// model reads the address as it changes, not there).
 
 import Foundation
 import Observation
@@ -19,6 +21,12 @@ final class PageHost {
 	let bridge: HostBridge
 	private let navigation: PageNavigation
 	let dialogs = PageDialogs()
+	/// The app's downloads, which the page's go to; none: the page downloads nothing.
+	private let downloads: Downloads?
+	/// The page's web view, as the window's model finds it in the window; none while it is in none.
+	var webView: @MainActor () -> WKWebView? = { nil }
+	/// The taker of the page's downloads, once one was asked for: the web view holds its delegate weakly.
+	private var taker: Downloads.Taker?
 	/// The model told what happens to the page, held strongly: it holds nothing of the host, and lives as long as the
 	/// page.
 	private var model: PageModel?
@@ -29,11 +37,13 @@ final class PageHost {
 		follower?.cancel()
 	}
 
-	/// The page of the Pi whose data store is `storeID`, a link to another site going to `open`.
-	init(storeID: UUID, open: @escaping @MainActor (URL) -> Void) {
+	/// The page of the Pi whose data store is `storeID`, a link to another site going to `open`, its downloads to
+	/// `downloads`.
+	init(storeID: UUID, downloads: Downloads?, open: @escaping @MainActor (URL) -> Void) {
 		var configuration = WebPage.Configuration()
 		store = WKWebsiteDataStore(forIdentifier: storeID)
 		configuration.websiteDataStore = store
+		self.downloads = downloads
 		bridge = HostBridge(configuration: &configuration)
 		navigation = PageNavigation(open: open)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
@@ -41,6 +51,15 @@ final class PageHost {
 		// its build configuration (ERNDL-1087).
 		page.isInspectable = true
 		bridge.outbox.page = page
+		navigation.takesDownloads = { [weak self] in self?.takesDownloads() ?? false }
+	}
+
+	/// Whether the page's next download comes to the app's downloads: the taker in front of the web view's delegate,
+	/// put there now if it is not (also in front of a delegate `WebPage` set anew).
+	private func takesDownloads() -> Bool {
+		guard let downloads, let view = webView() else { return false }
+		taker = Downloads.Taker.put(in: view, for: downloads, unless: taker)
+		return taker != nil
 	}
 
 	/// Tells `model` what happens to the page from now on, for the page's life: its bridge's messages, its navigations

@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/elanor-react";
 import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
+import type { SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { useAction, useKeyMatch, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
@@ -34,6 +34,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Attachers, PARTS_LOADING, type PartsReport, useAttachParts } from "./attachers.tsx";
+import { ChatToggle } from "./chat-toggle.tsx";
 import { useChipScopes } from "./chip-scopes.ts";
 import {
 	ChipPlaceContext,
@@ -52,10 +53,11 @@ import {
 } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
-import { Queue, Send, Stop } from "./composer-keys.ts";
-import { type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
+import { ChatMode, Queue, Send, SendOther, Stop } from "./composer-keys.ts";
+import { type ComposerChat, type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { useFilesAtSend } from "./files-at-send.tsx";
+import { useKeyboardUp } from "./keyboard.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
@@ -67,7 +69,7 @@ import { UploadNotices } from "./upload-notices.tsx";
 import { type AttachPartNow, type DraftUploads, useDraftUploads } from "./uploads.ts";
 
 /** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
-const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions", "attach"];
+const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below", "suggestions", "attach"];
 
 /** Where no `attach` part is (the slot dropped): no part attaches. */
 const NOWHERE: AttachPartNow = () => undefined;
@@ -89,6 +91,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// overlap, never busy); their refusals in the reader's words go to the draft.
 	const { overlap } = useAction();
 	const touch = useTouch();
+	// The footer hides only while the keyboard is up, not whenever the field has the focus (`keyboard.ts`).
+	const keyboardUp = useKeyboardUp(touch);
 	const store = useDraftStore(props.person, props.draft);
 	const uploads = useDraftUploads(props.person, props.draft, store);
 	// While the composer shows: an upload whose chip left the draft is cancelled, a landed one becomes its mention.
@@ -108,18 +112,22 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			if (result.kind === "failed") store.failed(result.error);
 		});
 	}, [store]);
-	// Where the sends holding files upload them: the `attach` parts rendered at each one's session until it settles.
-	const { filesAt, targets } = useFilesAtSend();
+	// Where the sends holding files upload them: the `attach` parts at each one's session, rendered by the page until it
+	// settles, so a send goes on when the composer goes.
+	const filesAt = useFilesAtSend();
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
-	// How a send goes while Send's menu submits it (`sendAs`); else the keys say.
-	const picked = useRef<WhenBusy | undefined>(undefined);
+	// How a send goes while Send's menu or a key submits it (`sendAs`); else a press of Send steers, to whom chat mode
+	// says.
+	const picked = useRef<{ readonly whenBusy: WhenBusy; readonly to: SendTo | undefined } | undefined>(undefined);
 	const onSubmit = useCallback(
 		(value: Message, details: ComposerSubmitDetails) => {
 			const at = named.current;
 			named.current = undefined;
-			// Elanor sends on no key of its own (`onPromptKey`): a press of Send and a form's submit steer.
-			const whenBusy = picked.current ?? "steer";
+			// Elanor sends on no key of its own (`onPromptKey`): a press of Send and a form's submit steer, to whom chat mode
+			// says.
+			const whenBusy = picked.current?.whenBusy ?? "steer";
+			const how = { whenBusy, to: picked.current?.to ?? modeTo(latest.current.props.chat) };
 			const message = (at === undefined ? undefined : withChipAt(value, at.at, at.chip)) ?? value;
 			// Enter submits even when the send button is disabled: drop an empty message here. A file is something sent,
 			// whatever its name (its chip reads as its name until it lands).
@@ -140,7 +148,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			uploads.dismissLeftOut();
 			const send = (sent: Message, sentParts: readonly SendPart[]) => {
 				const { props, overlap } = latest.current;
-				void overlap((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
+				void overlap((ctx) => props.send(sentParts, how, ctx)).then((result) => {
 					if (result.kind === "failed") store.refused(sent, result.error, sendNumber);
 				});
 			};
@@ -161,7 +169,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					const deferred = sending.files;
 					const { props, overlap } = latest.current;
 					const files = filesAt(deferred, t("filesNotUploaded"));
-					void overlap((ctx) => props.send(parts, whenBusy, ctx, files)).then((result) => {
+					void overlap((ctx) => props.send(parts, how, ctx, files)).then((result) => {
 						files.end();
 						if (result.kind !== "failed") return deferred.settle("sent");
 						deferred.settle("back");
@@ -174,9 +182,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		},
 		[store, uploads, touch, t, filesAt],
 	);
-	// Elanor's `submit` calls `onSubmit` at once, or not at all.
-	const sendAs = useCallback((whenBusy: WhenBusy) => {
-		picked.current = whenBusy;
+	// Elanor's `submit` calls `onSubmit` at once, or not at all. `to` left out: to whom chat mode says.
+	const sendAs = useCallback((whenBusy: WhenBusy, to?: SendTo) => {
+		picked.current = { whenBusy, to };
 		try {
 			actions.current?.submit();
 		} finally {
@@ -185,23 +193,35 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	}, []);
 	const isSend = useKeyMatch(Send);
 	const isQueue = useKeyMatch(Queue);
+	const isSendOther = useKeyMatch(SendOther);
+	const isChatMode = useKeyMatch(ChatMode);
 	// The field's own keys, the person's to change: Queue queues, Send steers (not on a touch screen, where Enter adds a
-	// line and only the send button sends). Elanor's own key (`submitShortcut`, mod+Enter) is held back when it is
-	// neither, so only the person's keys send; any other key goes on to Elanor's editor (a line, a chip's Backspace).
+	// line and only the send button sends); with chat mode, Send other sends the other way (to Pi while it is on, to
+	// the people while it is off) and Chat mode switches it. Elanor's own key (`submitShortcut`, mod+Enter) is held
+	// back when it is none of them, so only the person's keys send; any other key goes on to Elanor's editor (a line, a
+	// chip's Backspace).
 	const onPromptKey = useCallback(
 		(event: KeyboardEvent<HTMLDivElement>) => {
 			const native = event.nativeEvent;
 			// An input method's keys are its own, and an open list at the caret takes Enter first.
 			if (native.isComposing || event.defaultPrevented || event.currentTarget.hasAttribute("data-popup-open"))
 				return;
+			const chat = latest.current.props.chat;
 			const queue = isQueue(native);
+			// Send and Queue first: a person who moved Send onto Send other's key sends with it.
 			if (queue || (!touch && isSend(native))) {
 				event.preventDefault();
 				sendAs(queue ? "followUp" : "steer");
+			} else if (chat !== undefined && isChatMode(native)) {
+				event.preventDefault();
+				chat.toggle();
+			} else if (chat !== undefined && isSendOther(native)) {
+				event.preventDefault();
+				sendAs("steer", otherTo(chat.on));
 			} else if (native.key === "Enter" && !native.shiftKey && (native.metaKey || native.ctrlKey))
 				event.preventDefault();
 		},
-		[isSend, isQueue, touch, sendAs],
+		[isSend, isQueue, isSendOther, isChatMode, touch, sendAs],
 	);
 	// Not on a touch screen: the focus would raise the keyboard unasked.
 	const focusText = useCallback(() => {
@@ -248,8 +268,14 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				const content = typeof value === "string" ? value : [...value];
 				if (actions.current?.insert(content, { space: true })) focusText();
 			},
+			fill: (text) => {
+				// The draft's whole value: an empty text is no segment (a value holds no empty strings).
+				store.edit(text === "" ? [] : [text]);
+				// As a message taken back: the caret at the end, but no focus on a touch screen (no keyboard unasked).
+				if (!touch) actions.current?.focus({ at: "end" });
+			},
 		}),
-		[attachable, focusText],
+		[attachable, focusText, store, touch],
 	);
 	// A queued message taken back to edit: the focus to the field's end, on a touch screen too, as the person asked to
 	// edit. The focus given back by a control of the transcript that went (a compaction's Cancel): at the caret, not on
@@ -272,15 +298,24 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	}, [focusText]);
 	const controls = slots.includes("controls");
 	const footers = slots.includes("footer");
+	const belows = slots.includes("below");
 	const suggesting = slots.includes("suggestions");
 	// Steering or queueing means something only to a session's agent.
 	const menu = where.session === undefined ? undefined : sendAs;
+	const { chat } = props;
+	const chatOn = chat?.on;
+	const chatToggle = chat?.toggle;
 	const parts = useRegistry(ComposerParts);
 	// The row below the field shows only with something in it.
 	const footed = useMemo(
 		() =>
 			footer !== undefined || (footers && [...(parts?.values() ?? [])].some(({ value }) => value.slot === "footer")),
 		[footer, footers, parts],
+	);
+	// The row under the frame shows only with a part of its slot registered.
+	const below = useMemo(
+		() => belows && [...(parts?.values() ?? [])].some(({ value }) => value.slot === "below"),
+		[belows, parts],
 	);
 	const field = useMemo(
 		() => (
@@ -300,12 +335,19 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 							multiple
 						/>
 					) : null}
+					{chatOn === undefined || chatToggle === undefined ? null : (
+						<ChatToggle on={chatOn} toggle={chatToggle} />
+					)}
 					{controls ? <ComposerButtons slot="controls" where={where} /> : null}
-					<SendOrStop sendAs={menu} stop={stoppable ? stop : undefined} />
+					<SendOrStop
+						other={chatOn === undefined ? undefined : otherTo(chatOn)}
+						sendAs={menu}
+						stop={stoppable ? stop : undefined}
+					/>
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls, placeholder, attachable, menu, onPromptKey],
+		[t, stoppable, stop, where, controls, placeholder, attachable, menu, onPromptKey, chatOn, chatToggle],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const { location } = props;
@@ -331,7 +373,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const content = useMemo(
 		() => (
 			<>
-				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
+				<StoppingPanel keyboardUp={keyboardUp} stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
 					{/* A press on a notice's ×, Retry or action keeps the focus in the text: a phone's keyboard stays up, and
 					    nothing moves under the tap. */}
 					<Composer.Header className={styles.notices} onMouseDown={keepFocusOnControls}>
@@ -348,6 +390,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 						</Composer.Footer>
 					) : null}
 				</StoppingPanel>
+				{below ? (
+					<div className={styles.below} data-composer-below="">
+						<ComposerButtons slot="below" where={where} />
+					</div>
+				) : null}
 				{suggestions}
 				{attaching && !holding ? <Attachers onReport={onReport} where={where} /> : null}
 			</>
@@ -357,6 +404,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			footer,
 			footed,
 			footers,
+			below,
 			header,
 			noticeText,
 			closeNotice,
@@ -364,6 +412,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			store,
 			stoppable,
 			stop,
+			keyboardUp,
 			onClose,
 			focusText,
 			where,
@@ -375,22 +424,19 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		],
 	);
 	return (
-		<>
-			<DraftRoot
-				actions={actions}
-				draft={props.draft}
-				marks={marks}
-				onAttach={attachable ? onAttach : undefined}
-				onSubmit={onSubmit}
-				store={store}
-				touch={touch}
-				uploads={uploads}
-				where={where}
-			>
-				{content}
-			</DraftRoot>
-			{targets}
-		</>
+		<DraftRoot
+			actions={actions}
+			draft={props.draft}
+			marks={marks}
+			onAttach={attachable ? onAttach : undefined}
+			onSubmit={onSubmit}
+			store={store}
+			touch={touch}
+			uploads={uploads}
+			where={where}
+		>
+			{content}
+		</DraftRoot>
 	);
 }
 
@@ -478,10 +524,13 @@ const DraftRoot = memo(function DraftRoot(props: {
  */
 function StoppingPanel({
 	stop,
+	keyboardUp,
 	onFocus,
 	children,
 }: {
 	readonly stop: (() => void) | undefined;
+	/** Whether an on-screen keyboard takes room from the page: `data-keyboard-up`, read with the field's focus by CSS. */
+	readonly keyboardUp: boolean;
 	readonly onFocus: () => void;
 	readonly children: ReactNode;
 }) {
@@ -491,6 +540,7 @@ function StoppingPanel({
 		<Composer.Panel
 			className={styles.panel}
 			data-composer=""
+			data-keyboard-up={keyboardUp ? "" : undefined}
 			onFocus={(event) => {
 				// Focus moving inside the panel (a button, the field) is no new visit: only one from outside asks again.
 				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();
@@ -514,9 +564,12 @@ function StoppingPanel({
 function SendOrStop({
 	stop,
 	sendAs,
+	other,
 }: {
 	readonly stop: (() => void) | undefined;
-	readonly sendAs: ((whenBusy: WhenBusy) => void) | undefined;
+	readonly sendAs: ((whenBusy: WhenBusy, to?: SendTo) => void) | undefined;
+	/** Whom Send's menu offers to send to the other way, with chat mode (`ComposerProps.chat`). */
+	readonly other: SendTo | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const { empty } = Composer.useStatus();
@@ -525,7 +578,7 @@ function SendOrStop({
 	return sendAs === undefined ? (
 		<Composer.Submit aria-label={t("send")} data-composer-send="" disabled={empty} key="send" />
 	) : (
-		<SendMenu disabled={empty} key="send" sendAs={sendAs} />
+		<SendMenu disabled={empty} key="send" other={other} sendAs={sendAs} />
 	);
 }
 
@@ -557,6 +610,16 @@ function EventNotice({ text, onClose }: { readonly text: string; readonly onClos
 			<Notice.Close aria-label={t("close")} />
 		</Notice.Root>
 	);
+}
+
+/** Whom a send goes to as chat mode says: the people while it is on, else (none given too) the agent. */
+function modeTo(chat: ComposerChat | undefined): SendTo {
+	return chat?.on === true ? "people" : "agent";
+}
+
+/** Whom Send other sends to, chat mode on or off (`on`): the other way from the mode's. */
+function otherTo(on: boolean): SendTo {
+	return on ? "agent" : "people";
 }
 
 /** Upload chips as they go in together: in their order, a space between them. */

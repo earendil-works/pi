@@ -5,18 +5,70 @@
 // session's things"). A pick opens the thing from that group, focused. With nothing to offer there is no button. The menu is `/v1/web`'s: it closes when the page traverses, and keys pressed in it never reach
 // the view under it.
 
-import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
-import { LayersIcon, Menu, useKindIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, LayersIcon, Menu, useKindIcon, useMessages } from "@earendil-works/p4/v1/web";
 import type { PaneGroupId } from "@earendil-works/p4/v1/web/layout";
 import type { AddPick } from "./area-moves.ts";
 import { messages } from "./messages.ts";
 import type { SessionThingRows } from "./session-things.tsx";
+import styles from "./strip-picker.module.css";
+import { StripPicker } from "./strip-picker.tsx";
 
 /** Of the session's `things`, those to offer now: each not in `open` (a failed listing as it is). */
 export function recallable(things: SessionThingRows, open: ReadonlySet<ThingId>): SessionThingRows {
 	if (things.kind === "failed") return things;
 	return { kind: "ready", rows: things.rows.filter((row) => !open.has(row.thing)) };
+}
+
+/** The phone's Layers button: things not already open, or why they couldn't be listed. */
+export function RecallThingsPicker({
+	things,
+	onAdd,
+}: {
+	readonly things: SessionThingRows;
+	readonly onAdd: (pick: AddPick) => void;
+}) {
+	const { t } = useMessages(messages);
+	const iconOf = useKindIcon();
+	const label = things.kind === "ready" ? t("thingsNotShown", things.rows.length) : t("sessionThingsTitle");
+	return (
+		<StripPicker
+			title={label}
+			trigger={
+				<IconButton data-coding-recall="">
+					<LayersIcon />
+				</IconButton>
+			}
+			onAdd={onAdd}
+		>
+			{(choose) => (
+				<div data-coding-recall-menu="">
+					{things.kind === "failed" ? (
+						<div data-coding-recall-failed="">
+							<ErrorLine text={`${t("thingsFailed")} ${things.error}`} />
+						</div>
+					) : (
+						things.rows.map(({ thing, kind, name }) => {
+							const Icon = iconOf(kind);
+							return (
+								<Button
+									className={styles.item}
+									data-coding-recall-item={thing}
+									hierarchy="tertiary"
+									iconStart={<Icon />}
+									key={thing}
+									onClick={() => choose({ kind: "thing", thing })}
+								>
+									{name}
+								</Button>
+							);
+						})
+					)}
+				</div>
+			)}
+		</StripPicker>
+	);
 }
 
 /** The button at group `group`'s end listing `things` (none to offer: no button), a pick opened from that group. */

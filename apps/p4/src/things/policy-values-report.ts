@@ -26,9 +26,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { type ConfigLayer, ConfigLayer as ConfigLayerSchema } from "../api/v1/shared/config-layer.ts";
 import type { ConfigEntryReport } from "../config/config-file.ts";
-import { shownValue } from "../config/display.ts";
+import { pointerOf, shownValue } from "../config/display.ts";
 import type { KindHook, RegisteredKind } from "./contract.server.ts";
 import { pluginOfName } from "./contract.ts";
+import type { ReasonMessages } from "./hooks.ts";
 import { messages } from "./messages.ts";
 import type { PolicyNow } from "./policy.ts";
 import type { CompiledPolicy, LayerInput } from "./policy-compile.ts";
@@ -46,7 +47,7 @@ export const FieldStateSchema = union([
 export type PushReport = {
 	readonly generation: number;
 	readonly fields: Readonly<Record<string, { readonly state: FieldState; readonly effective?: JsonValue }>>;
-	readonly why: string;
+	readonly why: MessageData;
 };
 
 /** How a field the files set stands (see the schema). */
@@ -55,7 +56,10 @@ export type FieldState = Static<typeof FieldStateSchema>;
 /** A JSON value (a shown value, a field's stored one): any value; a JSON one on the wire. */
 export const JsonValueSchema = unknown() as Schema<JsonValue>;
 
-/** A field's state as owners read it: a pusher's, or being applied, or waiting for a plugin. */
+/**
+ * A field's state as owners read it: a pusher's, or being applied, or waiting (for a plugin, or a seeded thing by its
+ * name).
+ */
 const ValueState = union([
 	obj({ kind: lit("pushed") }),
 	obj({ kind: lit("due") }),
@@ -68,8 +72,8 @@ const ValueState = union([
 const LockState = union([
 	obj({ kind: lit("inForce"), fields: arr(str()) }),
 	obj({ kind: lit("applying") }),
-	obj({ kind: lit("heldClosed"), why: str() }),
-	obj({ kind: lit("released"), why: str() }),
+	obj({ kind: lit("heldClosed"), why: MessageSchema }),
+	obj({ kind: lit("released"), why: MessageSchema }),
 	obj({ kind: lit("leftOut"), why: MessageSchema }),
 	obj({ kind: lit("waiting"), for: str() }),
 ]);
@@ -102,6 +106,8 @@ export type ValuesInputs = {
 	readonly layers: readonly { readonly input: LayerInput; readonly sources: readonly string[] }[];
 	readonly now: PolicyNow;
 	readonly kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>;
+	/** The workspace kinds registered now: their entries take no values. */
+	readonly workspaceKinds: ReadonlyMap<KindName, unknown>;
 	readonly hooks: ReadonlyMap<KindName, TableItem<KindHook>>;
 	readonly requests: ReadonlyMap<KindName, LockRequest>;
 	readonly pushes: ReadonlyMap<KindName, PushReport>;
@@ -118,8 +124,11 @@ export function policyValuesOf(inputs: ValuesInputs): PolicyValues {
 			const fields = Object.keys(entry.value ?? {});
 			const registered = inputs.kinds.get(key as KindName)?.value;
 			if (registered === undefined) {
-				// An interface's key takes no values; another name waits for its plugin.
-				const waiting = interfaces.has(key as KindName) ? undefined : pluginOfName(key as KindName);
+				// An interface's key or a workspace kind takes no values; another name waits for its plugin.
+				const waiting =
+					interfaces.has(key as KindName) || inputs.workspaceKinds.has(key as KindName)
+						? undefined
+						: pluginOfName(key as KindName);
 				const state =
 					waiting === undefined
 						? { kind: "leftOut" as const, why: messages.message("policyValueNotSeeded") }
@@ -165,7 +174,7 @@ function fieldOf(
 		return { field, known: false, state: { kind: "leftOut", why: messages.message("policyValueNotSeeded") } };
 	const known = Object.hasOwn(facts.values, field);
 	const policy = compiled.of(facts);
-	const at = `/kinds/${registered.name}/value/${field}`;
+	const at = pointerOf(["kinds", registered.name, "value", field]);
 	const problem = policy?.problems.find((one) => one.layer === layer && one.at === at);
 	if (problem !== undefined) return { field, known, state: { kind: "leftOut", why: problem.why } };
 	const set = policy?.values.get(field);
@@ -173,13 +182,18 @@ function fieldOf(
 		return { field, known, state: { kind: "leftOut", why: messages.message("policyFieldOverridden", set.by) } };
 	const push = inputs.pushes.get(registered.name);
 	const reported = push?.generation === compiled.generation ? push.fields[field] : undefined;
-	const stored = inputs.hooks.get(registered.name)?.value.policy?.value?.fields[field];
+	const fields = inputs.hooks.get(registered.name)?.value.policy?.value?.fields;
+	const stored = fields !== undefined && Object.hasOwn(fields, field) ? fields[field] : undefined;
 	const effective =
 		reported?.effective === undefined || stored === undefined ? undefined : shownValue(reported.effective, stored);
 	const shown = effective === undefined ? {} : { effective };
 	if (reported === undefined) return { field, known, state: DUE, ...shown };
 	const { state } = reported;
-	if (state.kind === "waiting") return { field, known, state: { kind: "waiting", for: state.on }, ...shown };
+	if (state.kind === "waiting") {
+		// Named as the seed is ("This device"), the kind's name while that kind isn't registered.
+		const seed = inputs.kinds.get(state.on)?.value.seed?.name ?? state.on;
+		return { field, known, state: { kind: "waiting", for: seed }, ...shown };
+	}
 	return { field, known, state, ...shown };
 }
 
@@ -193,7 +207,7 @@ function lockOf(
 	registered: RegisteredKind,
 	layer: ConfigLayer,
 ): NonNullable<PolicyValues["entries"][number]["lock"]> {
-	const at = `/kinds/${registered.name}/lock`;
+	const at = pointerOf(["kinds", registered.name, "lock"]);
 	const policy = compiled.of(registered.policy);
 	const problem = policy?.problems.find((one) => one.layer === layer && one.at === at);
 	if (problem !== undefined) return { kind: "leftOut", why: problem.why };
@@ -205,44 +219,52 @@ function lockOf(
 	if (gate?.kind === "applying") return { kind: "applying" };
 	if (gate?.kind === "heldClosed") return { kind: "heldClosed", why: gate.why };
 	if (inputs.requests.has(name))
-		return { kind: "released", why: inputs.pushes.get(name)?.why ?? "it couldn't be applied" };
+		return { kind: "released", why: inputs.pushes.get(name)?.why ?? messages.message("policyLockFailed") };
 	return { kind: "waiting", for: pluginOfName(name) };
 }
 
-/** `values` as `pi.json`'s report's entries (see the file's head). */
-export function valuesEntries(values: PolicyValues): ConfigEntryReport[] {
+/**
+ * `values` as `pi.json`'s report's entries (see the file's head), a kind plugin's reasons in English by the messages
+ * its value hook hands over (`hooks`).
+ */
+export function valuesEntries(
+	values: PolicyValues,
+	hooks: ReadonlyMap<KindName, TableItem<KindHook>>,
+): ConfigEntryReport[] {
+	const english = englishIn(hooks);
 	const entries: ConfigEntryReport[] = [];
 	for (const { layer, key, waiting, fields, lock } of values.entries) {
 		// A kind no plugin registers: one entry at its key, its fields and lock waiting with it.
 		if (waiting !== undefined) {
-			entries.push({ at: `/kinds/${escaped(key)}`, layer, status: "waiting", text: `waiting for ${waiting}` });
+			entries.push({ at: pointerOf(["kinds", key]), layer, status: "waiting", text: `waiting for ${waiting}` });
 			continue;
 		}
 		for (const row of fields) {
 			entries.push({
-				at: `/kinds/${escaped(key)}/value/${escaped(row.field)}`,
+				at: pointerOf(["kinds", key, "value", row.field]),
 				layer,
 				rule: "strongest",
 				// A key the kind doesn't have is never echoed in the text (the pointer is the file's own).
-				...fieldOutcome(row.known ? row.field : "this field", row.state),
+				...fieldOutcome(row.known ? row.field : "this field", row.state, english),
 				...(row.effective === undefined ? {} : { effective: row.effective as ConfigEntryReport["effective"] }),
 			});
 		}
 		if (lock !== null)
-			entries.push({ at: `/kinds/${escaped(key)}/lock`, layer, rule: "strongest", ...lockOutcome(lock) });
+			entries.push({
+				at: pointerOf(["kinds", key, "lock"]),
+				layer,
+				rule: "strongest",
+				...lockOutcome(lock, english),
+			});
 	}
 	return entries;
-}
-
-/** A key as a JSON pointer segment. */
-function escaped(key: string): string {
-	return key.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
 /** A field's status and text, the field named `name` (value-free). */
 function fieldOutcome(
 	name: string,
 	state: PolicyValues["entries"][number]["fields"][number]["state"],
+	english: (why: MessageData) => string,
 ): Pick<ConfigEntryReport, "status" | "text"> {
 	switch (state.kind) {
 		case "pushed":
@@ -252,15 +274,16 @@ function fieldOutcome(
 		case "waiting":
 			return { status: "waiting", text: `${name}: waiting for ${state.for}` };
 		case "failed":
-			return { status: "not-applied", text: `${name}: couldn't be applied (${englishOf(state.why)})` };
+			return { status: "not-applied", text: `${name}: couldn't be applied (${english(state.why)})` };
 		case "leftOut":
-			return { status: "not-applied", text: `${name}: ${englishOf(state.why)}` };
+			return { status: "not-applied", text: `${name}: ${english(state.why)}` };
 	}
 }
 
 /** A lock's status and text. */
 function lockOutcome(
 	lock: NonNullable<PolicyValues["entries"][number]["lock"]>,
+	english: (why: MessageData) => string,
 ): Pick<ConfigEntryReport, "status" | "text"> {
 	switch (lock.kind) {
 		case "inForce":
@@ -270,18 +293,23 @@ function lockOutcome(
 		case "waiting":
 			return { status: "waiting", text: `waiting for ${lock.for}` };
 		case "heldClosed":
-			return { status: "not-applied", text: `device policy can't be applied: ${lock.why}` };
+			return { status: "not-applied", text: `device policy can't be applied: ${english(lock.why)}` };
 		case "released":
-			return { status: "not-applied", text: `not in force: ${lock.why}` };
+			return { status: "not-applied", text: `not in force: ${english(lock.why)}` };
 		case "leftOut":
-			return { status: "not-applied", text: englishOf(lock.why) };
+			return { status: "not-applied", text: english(lock.why) };
 	}
 }
 
 /**
- * Message `why` in English for the report: the things layer's own rendered from its first catalog; another plugin's
- * (a hook's failure) by its key alone, as its catalog isn't the things layer's to read.
+ * A message in English for the report: the things layer's own, or a kind plugin's by the messages its value hook hands
+ * over (`policy.value.messages`), each from its first catalog; any other by its key alone.
  */
-function englishOf(why: MessageData): string {
-	return why.namespace === messages.namespace ? messages.in(undefined).render(why) : why.key;
+function englishIn(hooks: ReadonlyMap<KindName, TableItem<KindHook>>): (why: MessageData) => string {
+	const byNamespace = new Map<string, ReasonMessages>([[messages.namespace, messages]]);
+	for (const { value } of hooks.values()) {
+		const own = value.policy?.value?.messages;
+		if (own !== undefined) byNamespace.set(own.namespace, own);
+	}
+	return (why) => byNamespace.get(why.namespace)?.in(undefined).render(why) ?? why.key;
 }

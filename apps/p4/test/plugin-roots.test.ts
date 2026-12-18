@@ -1,6 +1,7 @@
-// The plugin roots `p4 plugin new` never writes in (`src/plugin-kit/roots.ts`): the shipped root, the device policy's
-// folders, and the selected Pi's owner roots and sources root, each as the disk spells it, also when not made yet (its
-// nearest existing folder's real path and the names below it) and when the device policy turned the owner roots off.
+// The plugin roots `pi-roam plugin new` never writes in (`src/plugin-kit/roots.ts`): the shipped root, the device
+// policy's folders, and the selected Pi's owner roots and sources root, each as the disk spells it, also when not made
+// yet (its nearest existing folder's real path and the names below it) and when the device policy turned the owner
+// roots off.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";

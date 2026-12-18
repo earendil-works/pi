@@ -1,7 +1,9 @@
 // German catalog for pi.coding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/coding";
+
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 export const catalog = {
 	namespace: "pi.coding",
@@ -50,6 +52,34 @@ export const catalog = {
 		expandRail: "Seitenleiste ausklappen",
 		resizeRail: "Größe der Seitenleiste ändern",
 		settings: "Einstellungen",
+		inbox: "Posteingang",
+		inboxCount: (count: string, single: boolean) =>
+			single ? `Posteingang, ${count} offene Anfrage` : `Posteingang, ${count} offene Anfragen`,
+		inboxBadgeOverflow: "99+",
+		inboxWaiting: "Warten auf mich",
+		inboxHistory: "Verlauf",
+		inboxAnswered: "Du hast geantwortet",
+		inboxAnsweredBy: (name: string) => `Beantwortet von ${name}`,
+		inboxResolved: "Erledigt",
+		inboxDeclined: "Abgelehnt",
+		inboxYouDeclined: "Du hast abgelehnt",
+		inboxDeclinedBy: (name: string) => `Abgelehnt von ${name}`,
+		inboxExpired: "Abgelaufen",
+		inboxWithdrawn: "Zurückgezogen",
+		inboxClosed: "Geschlossen",
+		inboxTime: (at: number) => formatTime(at, WHEN),
+		inboxClosedAt: (at: number) => `Abgeschlossen am ${formatTime(at, WHEN)}`,
+		inboxResponses: (count: number, total: number) => `${formatNumber(count)} von ${formatNumber(total)} Antworten`,
+		inboxEmpty: "Keine Anfrage wartet auf deine Antwort.",
+		inboxUnavailable: "Der Posteingang ist nicht verfügbar.",
+		inboxLoadFailed: "Der Posteingang konnte nicht geladen werden.",
+		inboxCountFailed: "Die Anzahl der Anfragen konnte nicht geladen werden.",
+		inboxRetry: "Erneut versuchen",
+		inboxMore: "Mehr laden",
+		inboxBack: "Zurück zum Posteingang",
+		requestOpenConversation: "Unterhaltung öffnen",
+		requestUnavailable: "Diese Anfrage ist nicht verfügbar.",
+		requestLoadFailed: "Die Anfrage konnte nicht geladen werden.",
 		new: "Neu",
 		searchSessions: "Sitzungen suchen",
 		closeSearch: "Suche schließen",
@@ -71,6 +101,7 @@ export const catalog = {
 		nothingHere: "Noch nichts hier.",
 		inPinned: (count: number) => (count === 1 ? "1 Sitzung ist angeheftet" : `${count} Sitzungen sind angeheftet`),
 		restore: "Wiederherstellen",
+		restoreAndOpen: "Wird wiederhergestellt und geöffnet",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `${name} löschen`,
 		things: "Dinge",
@@ -140,6 +171,12 @@ export const catalog = {
 		thingsNotShown: (count: number) => (count === 1 ? "1 Ding nicht angezeigt" : `${count} Dinge nicht angezeigt`),
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} ist hier` : `${names} sind hier`),
 		hereMore: (count: number) => `${count} weitere`,
+		hereRest: (count: number) => `+${count} weitere`,
+		accessCount: (count: number) => `${count} mit Zugriff`,
+		accessPrivate: "Privat",
+		accessShared: (count: number) =>
+			count === 1 ? "Geteilt mit 1 Person oder Gruppe" : `Geteilt mit ${count} Personen oder Gruppen`,
 		hereShare: "Teilen",
+		hereShareSession: "Personen zu dieser Sitzung einladen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

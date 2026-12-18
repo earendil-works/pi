@@ -1,9 +1,9 @@
 // What a terminal tool's card reads from a call: its short line ("send 1: C-c") and the terminal it used.
-// Both are a model's or a stored result's data: read field by field.
+// Both are a model's or a stored result's data: checked before they are read.
 
 import { checkValue, type JsonObject, type JsonValue } from "@earendil-works/p4/v1";
 import type { CardArgs } from "@earendil-works/p4/v1/web/transcript";
-import { TerminalId } from "./contract.ts";
+import { TerminalSubject } from "./contract.ts";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 
 /** A call's line from its arguments. */
@@ -24,16 +24,12 @@ export function callLine(line: LineOf, args: CardArgs): string {
 	return line(args.kind === "object" ? args.value : (parsedCut(args.text) ?? {}));
 }
 
-/** The terminal a call used, by its id and window number. */
-export type UsedTerminal = { readonly terminal: TerminalId; readonly window: number };
-
-/** The terminal a call's `details` name, if they name one. */
-export function usedTerminal(details: JsonValue | undefined): UsedTerminal | undefined {
-	if (typeof details !== "object" || details === null || Array.isArray(details)) return undefined;
-	const { terminal, window } = details;
-	if (typeof window !== "number" || checkValue(TerminalId, terminal) !== undefined) return undefined;
-	// Checked against the brand's schema just above.
-	return { terminal: terminal as TerminalId, window };
+/**
+ * The terminal a call's details or subject name (a stored result's or a model's data: checked against
+ * `TerminalSubject`), if they name one.
+ */
+export function usedTerminal(value: JsonValue | undefined): TerminalSubject | undefined {
+	return checkValue(TerminalSubject, value) === undefined ? (value as TerminalSubject) : undefined;
 }
 
 /** A cut argument text as an object, when the cut left it whole JSON. */

@@ -43,6 +43,7 @@ import {
 import { pluginIcon, usePluginWords } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { type ChromeWords, messages } from "./messages.ts";
+import { PluginSwitchFacts } from "./plugin-switch.tsx";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 import { holdsName, idOfRow, type PluginId, type PluginsRoute, pluginsPath, rowOf } from "./plugins-route.ts";
@@ -94,12 +95,16 @@ function FoundPlugin({
 	const loadMore = useEffectEvent(() => void more.run((ctx) => held.plain.more(ctx)));
 	// The prefix of rows the next ones were last asked after: once per prefix (a mount's replay asks nothing more).
 	const askedAfter = useRef<readonly PluginEntry[]>(undefined);
-	// Not among the rows loaded so far: the next ones, until it is or none are left (each new prefix looks again).
+	// Retry's presses after a failed ask: each one asks again after the same prefix.
+	const [tries, setTries] = useState(0);
+	// Not among the rows loaded so far: the next ones, until it is or none are left (each new prefix looks again, once
+	// the ask out answered: a prefix is marked only for an ask that runs).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `tries` counts Retry's presses, each one asks again.
 	useEffect(() => {
-		if (!missing || !plugins.moreAfter || askedAfter.current === plugins.rows) return;
+		if (!missing || !plugins.moreAfter || more.pending || askedAfter.current === plugins.rows) return;
 		askedAfter.current = plugins.rows;
 		loadMore();
-	}, [missing, plugins.moreAfter, plugins.rows]);
+	}, [missing, plugins.moreAfter, plugins.rows, more.pending, tries]);
 	// A folder whose row holds a name now (its manifest fixed, Check again) is that name's: its address in place.
 	const named = row === undefined || id.kind === "plugin" || !holdsName(row) ? undefined : row.manifest?.name;
 	useEffect(() => {
@@ -108,7 +113,18 @@ function FoundPlugin({
 		route.replace(topic === undefined ? { kind: "view", id: to } : { kind: "topic", id: to, topic });
 	}, [named, topic, route]);
 	if (row === undefined) {
-		if (plugins.moreAfter || more.pending) return <ErrorLine text={more.error} />;
+		// A failed ask only while rows are left: once the list ends (the row removed meanwhile), it is gone.
+		if (plugins.moreAfter && more.error !== undefined && !more.pending)
+			return (
+				<Failure
+					error={more.error}
+					retry={() => {
+						askedAfter.current = undefined;
+						setTries((n) => n + 1);
+					}}
+				/>
+			);
+		if (plugins.moreAfter || more.pending) return null;
 		return (
 			<div className={styles.page} data-chrome-plugin-gone="">
 				<Text>{t("pluginGone")}</Text>
@@ -191,6 +207,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 					{description === "" ? null : <Text className={styles.status}>{description}</Text>}
 				</div>
 			</div>
+			<PluginSwitchFacts description={description} held={held} row={row} title={title} />
 			<RowList data={{ "data-chrome-plugin-facts": "" }}>
 				<ValueRow label={t("pluginState")} value={<StateWord state={row.state} />} />
 				{row.manifest === null ? null : <ValueRow label={t("pluginVersion")} value={row.manifest.version} />}
@@ -343,22 +360,32 @@ function useRead<T, P extends string | undefined>(
 ): Read<T> {
 	const action = useAction(held);
 	const [asks, setAsks] = useState(0);
-	const [got, setGot] = useState<{ readonly row: PluginEntry; readonly topic: P; readonly value: T }>();
+	// The latest ask's outcome, for the row and topic it was asked for: a superseded ask's (aborted on purpose) never.
+	const [got, setGot] = useState<{
+		readonly row: PluginEntry;
+		readonly topic: P;
+		readonly outcome:
+			| { readonly kind: "done"; readonly value: T }
+			| { readonly kind: "failed"; readonly error: string };
+	}>();
 	const ask = useEffectEvent(action.overlap);
 	const take = useEffectEvent((ctx: Context) => read(held, row, topic, ctx));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `asks` counts Retry's presses, each one asks again.
 	useEffect(() => {
 		const aborted = new AbortController();
 		void ask((ctx) => take(withAbortSignal(aborted.signal, ctx))).then((result) => {
-			if (aborted.signal.aborted || result.kind !== "done") return;
-			setGot({ row, topic, value: result.value });
+			if (aborted.signal.aborted) return;
+			setGot({ row, topic, outcome: result });
 		});
 		return () => aborted.abort();
 	}, [row, topic, asks]);
-	const same = got !== undefined && got.row.root === row.root && got.row.plugin === row.plugin;
+	const outcome =
+		got !== undefined && got.row.root === row.root && got.row.plugin === row.plugin && got.topic === topic
+			? got.outcome
+			: undefined;
 	return {
-		value: same && got.topic === topic ? got.value : undefined,
-		error: action.error,
+		value: outcome?.kind === "done" ? outcome.value : undefined,
+		error: outcome?.kind === "failed" ? outcome.error : undefined,
 		retry: () => setAsks((n) => n + 1),
 	};
 }
@@ -566,17 +593,24 @@ function unshownWords(
 	bytes: number | null,
 	t: ChromeWords,
 ): string {
-	const said =
-		why === "too_large"
-			? t("unshownTooLarge")
-			: why === "not_utf8"
-				? t("unshownNotText")
-				: why === "not_a_file"
-					? t("unshownNotAFile")
-					: why === "outside"
-						? t("unshownOutside")
-						: t("unshownUnreadable");
+	const said = unshownWhy(why, t);
 	return bytes === null ? said : t("unshownSized", said, formatBytes(bytes));
+}
+
+/** Why a text isn't shown, in a few words. */
+function unshownWhy(why: Extract<PluginText, { kind: "unshown" }>["why"], t: ChromeWords): string {
+	switch (why) {
+		case "too_large":
+			return t("unshownTooLarge");
+		case "not_utf8":
+			return t("unshownNotText");
+		case "not_a_file":
+			return t("unshownNotAFile");
+		case "outside":
+			return t("unshownOutside");
+		case "unreadable":
+			return t("unshownUnreadable");
+	}
 }
 
 /** Where a plugin comes from, in words. */

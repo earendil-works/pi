@@ -98,15 +98,34 @@ export async function readPluginFile(
 	);
 }
 
+/** A file's whole text, and the checked real path it was read at when it was read (server-side only). */
+export type PluginTextAt = { readonly text: PluginText; readonly path: string | undefined };
+
+/**
+ * `file`'s whole text within its bound and the path it was read at, from one open descriptor: for a caller showing
+ * both (the docs plugin, a path only under Work), without opening the file a second time for its path.
+ */
+export async function readPluginFileAt(
+	location: PluginLocation,
+	file: PluginFile,
+	context: Context,
+): Promise<PluginTextAt> {
+	const found = await checkedPath(location, file);
+	if (found.kind !== "path") return { text: found, path: undefined };
+	const text = await opened(found.path, context, (handle, stats) => wholeText(handle, stats, boundOf(file), context));
+	return { text, path: text.kind === "text" ? found.path : undefined };
+}
+
 /**
  * One of p4's own package files (`folderLocation` of p4's folder, never a plugin's) whole, as large as its descriptor
  * says when opened: p4 ships it, so no plugin text's bound applies; its reader bounds what it answers instead (the
  * shipped docs read by section, `shipped-docs.ts`). Grown past that size while read: `too_large`.
  */
-export async function readOwnFile(location: PluginLocation, file: PluginFile, context: Context): Promise<PluginText> {
+export async function readOwnFile(location: PluginLocation, file: PluginFile, context: Context): Promise<PluginTextAt> {
 	const found = await checkedPath(location, file);
-	if (found.kind !== "path") return found;
-	return opened(found.path, context, (handle, stats) => wholeText(handle, stats, stats.size, context));
+	if (found.kind !== "path") return { text: found, path: undefined };
+	const text = await opened(found.path, context, (handle, stats) => wholeText(handle, stats, stats.size, context));
+	return { text, path: text.kind === "text" ? found.path : undefined };
 }
 
 /** The topics of the plugin's `docs/`, by name, each with its `statPluginFile` outcome; a bad entry never fails it. */

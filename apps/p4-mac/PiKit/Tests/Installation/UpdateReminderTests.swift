@@ -13,7 +13,7 @@ extension OnScreen {
 	@Suite @MainActor struct ReminderAlertTests {
 		@Test func theAlertOffersRestartToUpdateOnReturnAndLaterOnEscape() {
 			let alert = ReminderAlert.alert()
-			#expect(alert.messageText == "An update is ready. Restart Pi to update?")
+			#expect(alert.messageText == "An update is ready. Restart Pi Roam to update?")
 			#expect(alert.buttons.map(\.title) == ["Restart to Update", "Later"])
 			#expect(alert.buttons.map(\.keyEquivalent) == ["\r", "\u{1b}"])
 			#expect(ReminderAnswer(.alertFirstButtonReturn) == .restart)

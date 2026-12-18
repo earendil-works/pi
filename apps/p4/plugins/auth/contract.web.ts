@@ -1,11 +1,19 @@
-// Auth's page contract (`@earendil-works/p4/v1/web/auth`): the sign-in form component token.
+// Auth's page contract (`@earendil-works/p4/v1/web/auth`): the sign-in form and sign-in press component tokens, and
+// which attempts a sign-in form can resume.
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
-import { plugin } from "@earendil-works/p4/v1/web";
+import { namedContext, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode } from "react";
 import type { AttemptId, FlowName } from "./contract.ts";
 
 const authWeb = plugin("pi.auth");
+
+/**
+ * How a `SignInForm` resumes attempts: `matching` (the default) resumes the person's matching attempt;
+ * `started-here` only shows and hands on an attempt explicitly started in this mounted form. Use the latter
+ * around a Make request's kind form, where a matching sign-in from another operation carries no consent.
+ */
+export const SignInResume = namedContext<"matching" | "started-here">(authWeb.id("sign-in-resume"), "matching");
 
 /**
  * What the sign-in form takes: the flow, the name its address step opens (a provider's, a server's), the methods it
@@ -49,8 +57,50 @@ export type SignInForThing = {
  * The sign-in form (`sign-in-form.tsx`): one flow's sign-in on the person's own page, as rows (the method, the address
  * to open, a question, progress). Nothing starts until the person presses Sign in, which starts their attempt over the
  * page's link (the server reads the page's origin from Chord's admission of it, so a browser sign-in can come back to
- * Pi itself) and, for a browser method, opens the provider's page in a new tab; it resumes their running one of the
- * flow, thing and target; leaving it while the attempt runs cancels it. It hands the finished attempt's id to
- * `onDone`, for a make or a sign-in again (the credential stays on the server).
+ * Pi itself) and, for a browser method, opens the provider's page in a new tab. `SignInResume` controls which matching
+ * attempts are shown. Leaving the form while it shows a running attempt cancels that attempt. The form hands the
+ * finished attempt's id to `onDone`, for a make or a sign-in again (the credential stays on the server).
  */
 export const SignInForm = authWeb.component<SignInFormProps>("sign-in-form");
+
+/**
+ * How a sign-in press stands, for the drawer of its card: loading (the person's sign-ins not in yet), none (no sign-in
+ * here, `why` said), at rest (`start` begins it, in the press itself, so a browser method's tab opens; with several
+ * methods it opens them instead; `pending` while a call is out), choosing (the methods open, the first focused, a pick
+ * starting one; `cancel` folds them, back to rest), waiting for the person (`cancel` ends it; `asksHere` while a step
+ * under the card asks them, a key or a device code, so the card need not say it waits) or done (the finished attempt
+ * handed to `onDone`). At rest and choosing, `options` is the methods to pick from (none with one method): the card
+ * holds them in a part of its own, open while choosing, folded (and inert) at rest, so it can grow and fold smoothly.
+ */
+export type SignInPressState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "none"; readonly why: string }
+	| { readonly kind: "rest"; readonly start: () => void; readonly pending: boolean; readonly options: ReactNode }
+	| { readonly kind: "choosing"; readonly options: ReactNode; readonly cancel: () => void }
+	| { readonly kind: "waiting"; readonly cancel: () => void; readonly asksHere: boolean }
+	| { readonly kind: "done" };
+
+/**
+ * What the sign-in press takes: the flow, the name its steps say (a provider's), the methods it offers (omitted: every
+ * method of the flow; with one, its press starts it, with several the person picks one), where a finished attempt goes,
+ * and the card it draws for each state.
+ */
+export type SignInPressProps = {
+	readonly flow: FlowName;
+	readonly name: string;
+	readonly methods?: readonly string[];
+	readonly onDone: (attempt: AttemptId) => void;
+	readonly children: (press: SignInPressState) => ReactNode;
+};
+
+/**
+ * The sign-in press (`sign-in-press.tsx`): one flow's sign-in whose press the caller draws (a card that is the button
+ * at rest, opening to the methods inside it when there are several; its waiting state with Cancel; its done state), as
+ * the sign-in form's attempt (`useSignInAttempt`): nothing starts until `start` (with several methods, until the person
+ * picks one of the rows Auth draws with the methods' labels, the state's `options`; Escape among them or the card's own
+ * press folds them); leaving it while the attempt runs cancels it. Under the card Auth draws the attempt's steps when
+ * it needs the person there (a question such as a key, a device code, a failure with Try again); a sign-in waiting
+ * on the provider's page in the tab it opened shows none, only the sign-in form's "Doesn't work?" where the flow leaves
+ * a way out (the address the browser ended on, pasted; another way).
+ */
+export const SignInPress = authWeb.component<SignInPressProps>("sign-in-press");

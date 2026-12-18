@@ -1,5 +1,5 @@
-// The `subagent` tool (target §9, "Subagents"): one direct tool, six actions, in every conversation of the session.
-// Each action checks who calls it: the main agent or a subagent.
+// The subagent tools (target §9, "Subagents"): one tool per action behind code mode, in the subagent tools kind's
+// namespace (`pi__subagents__tools`), in every conversation of the session; spawn, configure and stop the main agent's.
 //
 // Spawn, in order: one Durable commit makes the anchor, its idle conversation and the anchor's carrier, which waits;
 // then the row on A with its first choices, in one write (a refusal aborts the anchor, its carrier with it); once the
@@ -8,9 +8,9 @@
 // ends it unsent and reports why, as after a restart. A crash before A's row leaves an anchor with no row, which the
 // worker ends when it opens; after it, the carrier submits the task when the harness opens again.
 //
-// An answer a script's call with `wait` takes is marked delivered, so the main agent hears nothing of it. `once`
-// archives the subagent once it answered, freeing its name (unique among the subagents not archived), whether or not
-// the script still waits.
+// Called without `wait`, a subagent's answer comes to its sender as a message. An answer a call with `wait` takes is
+// marked delivered, so the main agent hears nothing of it. `once` archives the subagent once it answered, freeing its
+// name (unique among the subagents not archived), whether or not the script still waits.
 
 import {
 	AssistantEntry,
@@ -20,6 +20,7 @@ import {
 	described,
 	forbidden,
 	invalid,
+	type JsonObject,
 	type JsonValue,
 	lit,
 	map,
@@ -39,6 +40,7 @@ import {
 	conversationId,
 	conversationKey,
 	type InputAuthor,
+	Location,
 	ModelChoice,
 	ToolsAllowlist,
 } from "@earendil-works/p4/v1/harness";
@@ -51,19 +53,19 @@ import {
 	namespacesOf,
 	type TaskId,
 	type ToolExecutionApi,
+	type ToolOutcome,
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
 	defineTool,
-	type HarnessTool,
 	type KnownSettings,
 	type OpenHarness,
 	type SessionObjects,
 	topLevel,
 } from "@earendil-works/p4/v1/worker/harness";
 import { PlaceInput, placeOf } from "@earendil-works/p4/v1/worker/sessions";
-import { MAIN_NAME, REPLY_TOOL, SUBAGENT_TOOL } from "./names.ts";
+import { MAIN_NAME, REPLY_TOOL, SUBAGENTS_NAMESPACE, subagentTool } from "./names.ts";
 import { answeredAt, ended, type Outcome } from "./outcome.ts";
 import {
 	Anchor,
@@ -77,151 +79,210 @@ import {
 	type SubagentSources,
 } from "./tasks.ts";
 
-/** The tool's arguments: the action and the fields it takes, each described as the model reads it. */
-const Args = obj({
-	action: oneOf("spawn", "send", "answer", "configure", "stop", "list"),
-	name: opt(described(str({ min: 1, max: 200 }), "The subagent's name (spawn, answer, configure, stop)")),
-	task: opt(described(str({ min: 1 }), "spawn: its first message, everything it needs to know")),
+/** A subagent's name, as the tools take it. */
+const Name = described(
+	str({ min: 1, max: 200 }),
+	"The subagent's name: unique among the session's subagents not archived",
+);
+
+/** A spawn's or configure's model: `null` (or left out) the caller's. */
+const Model = described(union([ModelChoice, nul()]), "Its model; left out or null: yours");
+
+/** Where a subagent works: `null` (or left out) the caller's folder on the caller's machine. */
+const Where = described(
+	PlaceInput,
+	"Where it works: a full folder path and a machine by id or name (machine left out: yours); left out or null: your folder on your machine",
+);
+
+/** The tools a subagent is given: `null` (or left out) the caller's. */
+const Tools = described(
+	union([ToolsAllowlist, nul()]),
+	"An allowlist from list's tools: direct tools, codemode, and whole code-mode namespaces (all their tools). Left " +
+		"out or null: all of yours; []: none, it can only answer and use these subagent tools",
+);
+
+/** `spawn`'s arguments. */
+const SpawnArgs = obj({
+	name: Name,
+	task: described(str({ min: 1 }), "Its first message, with everything it needs to know"),
 	context: opt(
 		described(
 			oneOf("fresh", "fork"),
-			"spawn: fresh (default) starts with the task alone; fork starts from your conversation as it was before this " +
-				"turn (it knows what you discussed, and still works in your folder unless location says otherwise)",
+			"fresh (default) starts with the task alone; fork starts from your conversation as it was before this turn " +
+				"(it knows what you discussed)",
 		),
 	),
-	model: opt(described(union([ModelChoice, nul()]), "spawn, configure: its model; left out or null: yours")),
-	location: opt(
-		described(
-			PlaceInput,
-			"spawn, configure: where it works, a full folder path and a machine by id or name (machine left out: yours); " +
-				"left out or null: your folder on your machine",
-		),
-	),
-	tools: opt(
-		described(
-			union([ToolsAllowlist, nul()]),
-			"spawn, configure: an allowlist from list's tools: direct tools, codemode, and whole code-mode namespaces (a " +
-				"namespace gives all its tools, writing ones too, and brings codemode; without the namespace a subagent " +
-				"can't use any of its tools, reading ones included; single tools inside a namespace can't be named). Left " +
-				"out or null: all of yours; []: only subagent: it can talk, not act, not even read a file",
-		),
-	),
+	model: opt(Model),
+	location: opt(Where),
+	tools: opt(Tools),
 	wait: opt(
 		described(
 			bool(),
-			"spawn, send, scripts only: the call resolves with its answer, { text } (a spawn with a schema: { result }) " +
-				"or { error }; nothing is reported to you",
+			"Resolve with its answer, { text } ({ result } with a schema) or { error }; nothing is reported to you",
 		),
 	),
-	once: opt(described(bool(), "spawn, scripts only: wait, then archive it once it answered")),
+	once: opt(described(bool(), "wait, then archive it once it answered")),
 	schema: opt(
 		described(
 			map(unknown()),
-			"spawn, with wait or once: a JSON Schema of an object; it answers through its reply tool and you get { result }",
+			"With wait or once: a JSON Schema of an object; it answers through its reply tool and you get { result }",
 		),
 	),
-	to: opt(described(str({ min: 1, max: 200 }), "send: a subagent's name, or main")),
-	message: opt(described(str({ min: 1 }), "send: the message")),
-	archive: opt(described(bool(), "stop: also archive it (a send restores it)")),
-	archived: opt(described(bool(), "list: include archived subagents")),
 });
 
-/** The tool's arguments (see `Args`). */
-type Args = Static<typeof Args>;
+/** `send`'s arguments. */
+const SendArgs = obj({
+	to: described(str({ min: 1, max: 200 }), "A subagent's name, or main"),
+	message: described(str({ min: 1 }), "The message"),
+	wait: opt(described(bool(), "Resolve with its answer, { text } or { error }; nothing is reported to you")),
+});
 
-/** The description the model reads (when to spawn, end the turn, never poll, scripts). */
-const DESCRIPTION = [
-	"Subagents: other agents of this session, each in a conversation of its own beside you. Spawn them only when the " +
-		"person asks or the work clearly splits. A subagent starts working at once, in your folder on your machine unless " +
-		"`location` says otherwise; parallel subagents in one folder can edit the same files.",
-	"Called directly, this tool gives you kept subagents. Their answers come to you as messages, also in the middle of " +
-		"your turn: keep working, and when you have nothing left, end your turn (answer without a tool call). Never poll " +
-		"with answer or list.\n" +
-		'  {"action":"spawn","name":"docs","task":"Document the new CLI flags in README.md.","tools":["read","edit"]}\n' +
-		'  {"action":"send","to":"docs","message":"Also add an example for --watch."}',
-	"In a codemode script, when its next step needs the answer (to fan work out with Promise.all, wait on a kept " +
-		"subagent, merge the answers before it returns): `wait: true` on spawn or send makes the call resolve " +
-		"with it, `{ text }` (`{ result }` with a schema, `{ error }` if it failed), and nothing is reported to you; the " +
-		"subagent stays for more. The script, and you with it, waits until then: to hand a kept subagent work and carry " +
-		"on, send directly instead. `once: true` on spawn waits the same and archives it once it answered: for fan-out. " +
-		"`schema` (a JSON Schema of an object, on spawn with wait or once) makes it answer through its `reply` tool. " +
-		"wait, once and schema are refused in a direct call.\n" +
-		'  const r = await tools.subagent({ action: "send", to: "critic", message: "Does this plan hold?\\n" + plan, wait: true }); // r.text\n' +
-		'  const all = await Promise.all(["src", "test"].map((dir) => tools.subagent({ action: "spawn", name: "dead-" + dir, task: `List dead code in $' +
-		'{dir}/.`, tools: ["read"], once: true, schema: { type: "object", properties: { items: { type: "array", items: { type: "string" } } }, required: ["items"] } })));\n' +
-		"  return all.map((a) => a.result?.items ?? a.error);",
-	"Actions (spawn, configure and stop are the main agent's; a subagent may send, answer and list):\n" +
-		"- spawn {name, task, context, model, location, tools, wait | once, schema}: answers its name and exactly the " +
-		"tools it got. Names are unique among the session's subagents that aren't archived; a one-shot frees its name " +
-		"once it answered.\n" +
-		"- send {to, message, wait}: reaches the receiver at its next step, also mid-turn; its answer comes back to " +
-		"whoever sent the message; restores an archived subagent.\n" +
-		"- answer {name}: its latest answer now, never waiting: {state: working|idle|failed|stopped, text, result}.\n" +
-		"- configure {name, model, location, tools}: null goes back to yours.\n" +
-		"- stop {name, archive}: stops its work; archive also puts it away.\n" +
-		"- list {archived}: the subagents, and for the main agent the tools it may give.",
-].join("\n\n");
+/** `configure`'s arguments: each field given changes, `null` drops the subagent's own. */
+const ConfigureArgs = obj({ name: Name, model: opt(Model), location: opt(Where), tools: opt(Tools) });
+
+/** `stop`'s arguments. */
+const StopArgs = obj({ name: Name, archive: opt(described(bool(), "Also archive it (a send restores it)")) });
+
+/** `list`'s arguments. */
+const ListArgs = obj({ archived: opt(described(bool(), "Include archived subagents")) });
 
 /** A run's state as `answer` and `list` say it. */
 const State = oneOf("working", "idle", "failed", "stopped");
 
-/** What each action answers (scripts read it typed): a waited answer first, then spawn, send, answer, configure, stop, list. */
-const Output = union([
-	obj({ text: opt(str()), result: opt(unknown()), error: opt(str()) }),
+/** What a waiting call resolves with (a script's `wait` or `once`). */
+const WaitedOutput = obj({ text: opt(str()), result: opt(unknown()), error: opt(str()) });
+
+/** What a spawn answers: its name, conversation and the tools it got; with wait or once, its answer. */
+const SpawnOutput = union([
+	WaitedOutput,
 	obj({ name: str(), conversation: str(), tools: arr(str()), note: opt(str()) }),
-	obj({ sent: lit(true) }),
-	obj({ state: State, text: opt(str()), result: opt(unknown()) }),
-	obj({ configured: lit(true), tools: opt(arr(str())), note: str() }),
-	obj({ stopped: lit(true) }),
-	obj({
-		agents: arr(
-			obj({
-				name: str(),
-				conversation: str(),
-				state: State,
-				model: opt(unknown()),
-				location: opt(unknown()),
-				tools: union([arr(str()), nul()]),
-				archived: bool(),
-			}),
-		),
-		tools: opt(arr(obj({ name: str(), about: str() }))),
-	}),
 ]);
 
-/** The `subagent` tool for the session's `objects`, over `sources`, its carriers `Carrier`'s. */
-export function subagentTool(
-	objects: SessionObjects,
-	sources: SubagentSources,
-	Carrier: ReturnType<typeof carrier>,
-): HarnessTool {
-	return defineTool({
-		name: SUBAGENT_TOOL,
-		description: DESCRIPTION,
-		direct: true,
-		parameters: Args,
-		structuredOutputSchema: Output,
-		execute: async (args, api, context) => {
-			const call = { args, api, objects, sources, Carrier, context };
-			if (args.once === true && args.action !== "spawn") throw invalid("args", "subagents: once is for spawn");
-			if (args.action === "list") return answered(await list(call));
-			// The conversation the action resolved, kept with the call (its details, never the model's): its card opens
-			// it, whoever has the name later.
-			const { value, conversation } = await ACTIONS[args.action](call);
-			return { ...answered(value), details: { conversation } };
-		},
-	});
+/** What a send answers: sent; with wait, the answer. */
+const SendOutput = union([WaitedOutput, obj({ sent: lit(true) })]);
+
+/** What `list` answers: the subagents, and for the main agent the tools it may give. */
+const ListOutput = obj({
+	agents: arr(
+		obj({
+			name: str(),
+			conversation: str(),
+			state: State,
+			model: union([ModelChoice, nul()]),
+			location: union([Location, nul()]),
+			tools: union([arr(str()), nul()]),
+			archived: bool(),
+		}),
+	),
+	tools: opt(arr(obj({ name: str(), about: str() }))),
+});
+
+/**
+ * The subagent tools for the session's `objects`, over `sources`, their carriers `Carrier`'s: behind code mode, each
+ * named under the kind's namespace (`subagentTool`); spawn, configure and stop the main agent's (`scope: "main"`).
+ */
+export function subagentTools(objects: SessionObjects, sources: SubagentSources, Carrier: ReturnType<typeof carrier>) {
+	const at = (api: ToolExecutionApi, context: Context): Call => ({ api, objects, sources, Carrier, context });
+	return [
+		defineTool({
+			name: subagentTool("spawn"),
+			description:
+				"Starts a subagent on `task` at once, in your folder unless `location` says otherwise (parallel ones can " +
+				"edit the same files). Answers `{ name, conversation, tools, note? }`, or with wait or once its answer.\n" +
+				'const all = await Promise.all(dirs.map((d) => tools.pi__subagents__tools__spawn({ name: "dead-" + d, task: `List dead code in $' +
+				'{d}/.`, tools: ["read"], once: true })));',
+			scope: "main",
+			parameters: SpawnArgs,
+			structuredOutputSchema: SpawnOutput,
+			subject: spawned,
+			execute: async (args, api, context) => {
+				const { value, conversation } = await spawn(at(api, context), args);
+				return resolved(value, conversation);
+			},
+		}),
+		defineTool({
+			name: subagentTool("send"),
+			description:
+				"Messages a subagent, or `main`, at its next step (also mid-turn). The main agent's send restores an archived " +
+				"subagent; a subagent's send to an archived one is refused.",
+			parameters: SendArgs,
+			structuredOutputSchema: SendOutput,
+			execute: async (args, api, context) => {
+				const { value, conversation } = await send(at(api, context), args);
+				return resolved(value, conversation);
+			},
+		}),
+		defineTool({
+			name: subagentTool("answer"),
+			description:
+				"A subagent's latest answer now, never waiting: { state: working | idle | failed | stopped, text?, result? }.",
+			parameters: obj({ name: Name }),
+			structuredOutputSchema: obj({ state: State, text: opt(str()), result: opt(unknown()) }),
+			replay: "safe",
+			execute: async (args, api, context) => {
+				const { value, conversation } = await answer(at(api, context), args.name);
+				return resolved(value, conversation);
+			},
+		}),
+		defineTool({
+			name: subagentTool("configure"),
+			description: "Changes a subagent's model, location or tools; null goes back to yours.",
+			scope: "main",
+			parameters: ConfigureArgs,
+			structuredOutputSchema: obj({ configured: lit(true), tools: opt(arr(str())), note: str() }),
+			execute: async (args, api, context) => {
+				const { value, conversation } = await configureAgent(at(api, context), args);
+				return resolved(value, conversation);
+			},
+		}),
+		defineTool({
+			name: subagentTool("stop"),
+			description: "Stops a subagent's work; archive also puts it away.",
+			scope: "main",
+			parameters: StopArgs,
+			structuredOutputSchema: obj({ stopped: lit(true) }),
+			execute: async (args, api, context) => {
+				const { value, conversation } = await stop(at(api, context), args);
+				return resolved(value, conversation);
+			},
+		}),
+		defineTool({
+			name: subagentTool("list"),
+			description: "The session's subagents, and the tools you may give them.",
+			parameters: ListArgs,
+			structuredOutputSchema: ListOutput,
+			replay: "safe",
+			execute: async (args, api, context) => answered(await list(at(api, context), args)),
+		}),
+	];
+}
+
+/**
+ * An action's answer with the conversation it resolved, kept with the call (its details, never the model's): its card
+ * opens it, whoever has the name later.
+ */
+function resolved<const T extends JsonValue>(value: T, conversation: ConversationKey) {
+	return { ...answered(value), details: { conversation } };
+}
+
+/**
+ * A spawn's subject, for a script's list of its calls: the conversation it started (its details'), so its card opens
+ * that one after the script settled (a settled script keeps no details), whoever has the name then; none for a spawn
+ * that failed or was stopped.
+ */
+function spawned(_args: object, outcome: ToolOutcome | undefined): JsonObject {
+	const details = outcome?.details;
+	// The tool's own details (`{ conversation }`), as Durable kept them.
+	const conversation =
+		details !== null && typeof details === "object" && !Array.isArray(details) ? details.conversation : undefined;
+	return typeof conversation === "string" ? { conversation } : {};
 }
 
 /** What an action naming one conversation answers, and that conversation. */
 type Resolved<T> = { readonly value: T; readonly conversation: ConversationKey };
 
-/** The actions that resolve one conversation (a subagent, or main for a subagent's send), by name. */
-const ACTIONS = { spawn, send, answer, configure: configureAgent, stop };
-
-/** One call of the tool: its arguments and what it acts through. */
+/** One call of a tool: what it acts through. */
 type Call = {
-	readonly args: Args;
 	readonly api: ToolExecutionApi;
 	readonly objects: SessionObjects;
 	readonly sources: SubagentSources;
@@ -260,16 +321,10 @@ function registryOf({ conversations }: KnownSettings): ReadonlyMap<string, Conve
 }
 
 /** Subagent `name`'s conversation; refused when no subagent has that name. */
-function agentNamed(settings: KnownSettings, name: string | undefined): ConversationKey {
-	if (name === undefined) throw invalid("args", "subagents: give the subagent's `name`");
+function agentNamed(settings: KnownSettings, name: string): ConversationKey {
 	const key = registryOf(settings).get(name);
 	if (key === undefined) throw invalid("args", `subagents: no subagent is named ${name} (see list)`);
 	return key;
-}
-
-/** Refuses a call from a subagent: what only the main agent does (spawn, configure, stop). */
-async function mainOnly({ api, context }: Call, action: string): Promise<void> {
-	if (!(await topLevel(api, context))) throw forbidden(`subagents: ${action} is the main agent's; a subagent can't`);
 }
 
 /** The agent thing narrowed to `tick` as the session's agents hold it (they are Editor of their session). */
@@ -286,14 +341,11 @@ function missing(tick: string): never {
  * Spawns a subagent (see the file's head): answers its name, conversation and the tools it got; with `wait` or `once`
  * (a script's), what its task came to.
  */
-async function spawn(call: Call) {
-	const { args, api, sources, context } = call;
-	await mainOnly(call, "spawn");
+async function spawn(call: Call, args: Static<typeof SpawnArgs>) {
+	const { api, sources, context } = call;
 	const { name, task, model, location, tools, wait, once, schema } = args;
-	if (name === undefined || task === undefined) throw invalid("args", "subagents: spawn takes a `name` and a `task`");
 	const waits = wait === true || once === true;
-	if (waits) scriptOnly(api);
-	if (schema !== undefined && !waits) throw invalid("args", "subagents: schema needs wait or once (from a script)");
+	if (schema !== undefined && !waits) throw invalid("args", "subagents: schema needs wait or once");
 	if (schema !== undefined && schema.type !== "object")
 		throw invalid("args", 'subagents: `schema` is a JSON Schema of an object (`type: "object"`)');
 	// `main` names the main agent in a send: no subagent takes it.
@@ -304,7 +356,7 @@ async function spawn(call: Call) {
 	if (holder !== undefined && settings.conversations.get(holder)?.archived !== true)
 		throw invalid("args", `subagents: ${name} exists already: send to it`);
 	const fork = args.context === "fork";
-	// Where it works, resolved as session__edit resolves it (its machine left out: the caller's).
+	// Where it works, resolved as pi__sessions__session__configure resolves it (its machine left out: the caller's).
 	const place =
 		location === undefined || location === null
 			? undefined
@@ -397,15 +449,6 @@ async function spawn(call: Call) {
 	return { value, conversation: key };
 }
 
-/** Refuses a direct call's wait, once or schema: they are a script's. */
-function scriptOnly(api: ToolExecutionApi): void {
-	if (!fromScript(api))
-		throw invalid(
-			"args",
-			"subagents: wait, once and schema are for scripts; called directly, end your turn: the answer comes to you as a message",
-		);
-}
-
 /** What a waiting call resolves with: the answer's text, a schema's `result`, or what ended the run. */
 type Waited = { readonly text: string } | { readonly result: JsonValue } | { readonly error: string };
 
@@ -484,13 +527,9 @@ async function startCarrier(
  * by a carrier: its answer comes back to whoever sent it as a report; with `wait` (a script's), the call resolves with
  * what it came to.
  */
-async function send(call: Call) {
-	const { args, api, context } = call;
-	const { to, message } = args;
-	if (to === undefined || message === undefined) throw invalid("args", "subagents: send takes `to` and a `message`");
-	if (args.schema !== undefined) throw invalid("args", "subagents: schema is for spawn");
-	const waits = args.wait === true;
-	if (waits) scriptOnly(api);
+async function send(call: Call, { to, message, wait }: Static<typeof SendArgs>) {
+	const { api, context } = call;
+	const waits = wait === true;
 	if (waits && to === MAIN_NAME) throw invalid("args", "subagents: wait is for a subagent's answer, not main's");
 	const settings = await settingsOf(call, context);
 	// The caller's name when it is a subagent; else the main agent (or another top-level conversation).
@@ -513,7 +552,7 @@ async function send(call: Call) {
 		const main = (await api.conversation(conversationId(key), context))!;
 		await main.submit(messageDraft(message, author, `subagent:${api.taskId}`), context);
 	} else await startCarrier(call, conversationId(key), to, message, author, from);
-	return { value: { sent: true }, conversation: key };
+	return { value: { sent: true as const }, conversation: key };
 }
 
 /** A send's waiting carrier: no reply schema, nothing archived. */
@@ -527,21 +566,13 @@ type Answer = {
 };
 
 /**
- * Whether the call is a code-mode script's (a nested call): its id is `<callId>/<key>` (Durable spec §7.3, nested
- * calls), a model's own has no `/`. Waiting for an answer, one-shots and schemas are a script's.
- */
-function fromScript(api: Call["api"]): boolean {
-	return api.callId.includes("/");
-}
-
-/**
  * Subagent `name`'s latest answer, now: working while a run is under way, else the newest run's end (its failure or
  * Stop, or its final answer), read in the commit that finds it idle (a run's tool step is never its answer).
  */
-async function answer(call: Call): Promise<Resolved<Answer>> {
-	const { args, api, context } = call;
+async function answer(call: Call, name: string): Promise<Resolved<Answer>> {
+	const { api, context } = call;
 	const settings = await settingsOf(call, context);
-	const key = agentNamed(settings, args.name);
+	const key = agentNamed(settings, name);
 	const conversation = conversationId(key);
 	const value = await api.commit(async (tx): Promise<Answer> => {
 		const live = await tx.doc(LiveDoc, conversation);
@@ -592,9 +623,8 @@ async function lastAnswer(tx: Tx, conversation: ConversationId): Promise<Answer>
 const PAGE = 20;
 
 /** Changes a subagent's model, location or tools (each `null`: its own dropped, inherited again). */
-async function configureAgent(call: Call) {
-	const { args, api, context } = call;
-	await mainOnly(call, "configure");
+async function configureAgent(call: Call, args: Static<typeof ConfigureArgs>) {
+	const { api, context } = call;
 	const settings = await settingsOf(call, context);
 	const conversation = agentNamed(settings, args.name);
 	const reply = settings.conversations.get(conversation)?.reply !== undefined;
@@ -604,7 +634,8 @@ async function configureAgent(call: Call) {
 	const configure = agentWith(call, "configure");
 	await chord(async (ctx) => {
 		if (args.model !== undefined) await configure.setModel({ conversation, model: args.model }, ctx);
-		// `null`: its own dropped (it follows its owner again); else resolved as session__edit resolves it.
+		// `null`: its own dropped (it follows its owner again); else resolved as
+		// pi__sessions__session__configure resolves it.
 		if (args.location !== undefined) {
 			const now = (await open(call).location(conversation, ctx)) ?? null;
 			const location =
@@ -614,7 +645,7 @@ async function configureAgent(call: Call) {
 		if (tools !== undefined) await agentWith(call, "spawn").setTools({ conversation, tools }, ctx);
 	}, context);
 	const value = {
-		configured: true,
+		configured: true as const,
 		...(tools === undefined ? {} : { tools: granted(tools, offers!, reply) }),
 		note: "A model or location applies from its next tool call or request.",
 	};
@@ -622,9 +653,8 @@ async function configureAgent(call: Call) {
 }
 
 /** Stops a subagent's work (no report: the main agent knows), and archives it when asked. */
-async function stop(call: Call) {
-	const { args, api, context } = call;
-	await mainOnly(call, "stop");
+async function stop(call: Call, args: Static<typeof StopArgs>) {
+	const { api, context } = call;
 	const settings = await settingsOf(call, context);
 	const key = agentNamed(settings, args.name);
 	const conversation = conversationId(key);
@@ -634,15 +664,15 @@ async function stop(call: Call) {
 		await api.commit((tx) => tx.signal(carrier, Quiet, QUIET, {}), context);
 	await (await api.conversation(conversation, context))!.abort(context);
 	if (args.archive === true) await archiveAgent(call, key, true);
-	return { value: { stopped: true }, conversation: key };
+	return { value: { stopped: true as const }, conversation: key };
 }
 
 /**
  * The subagents (archived ones too with `archived`), each with its conversation, state, model, location and tools;
  * for the main agent, the tools it may give: its direct tools and code-mode namespaces, one line each.
  */
-async function list(call: Call): Promise<JsonValue> {
-	const { args, api, objects, context } = call;
+async function list(call: Call, args: Static<typeof ListArgs>): Promise<Static<typeof ListOutput>> {
+	const { api, objects, context } = call;
 	const settings = await settingsOf(call, context);
 	const read = objects.agent;
 	// What each subagent got is told from the main agent's tools; a subagent asking sees the allowlists as given
@@ -661,7 +691,7 @@ async function list(call: Call): Promise<JsonValue> {
 			{
 				name: row.name,
 				conversation: row.conversation,
-				state: row.run.kind === "busy" ? "working" : row.run.kind,
+				state: row.run.kind === "busy" ? ("working" as const) : row.run.kind,
 				model: row.model,
 				location: row.location,
 				tools:
@@ -669,21 +699,27 @@ async function list(call: Call): Promise<JsonValue> {
 						? granted(own.tools ?? null, tools, own.reply !== undefined)
 						: own.tools === undefined || own.tools === null
 							? null
-							: [...own.tools, SUBAGENT_TOOL, ...(own.reply === undefined ? [] : [REPLY_TOOL])],
+							: [...own.tools, ...KEPT, ...(own.reply === undefined ? [] : [REPLY_TOOL])],
 				archived: own.archived === true,
 			},
 		];
 	});
-	if (tools === undefined) return { agents } satisfies JsonValue;
-	return { agents, tools: [...tools.direct, ...tools.codemode, ...tools.namespaces] } satisfies JsonValue;
+	if (tools === undefined) return { agents };
+	return { agents, tools: [...tools.direct, ...tools.codemode, ...tools.namespaces] };
 }
+
+/**
+ * What every subagent keeps whatever its allowlist (`plugins/harness/tool-allowlist.ts`): code mode with the subagent
+ * tools it may call.
+ */
+const KEPT = [CODEMODE_TOOL_NAME, subagentTool("send"), subagentTool("answer"), subagentTool("list")];
 
 /** A tool the main agent may give, as `list` shows it: its name and its description's first sentence. */
 type Offered = { readonly name: string; readonly about: string };
 
 /**
- * The tools the main agent may give (`subagent` it never gives: every subagent keeps it): its direct tools, code mode
- * (`codemode`, its own tool, when it has it) and its code-mode namespaces, one line each.
+ * The tools the main agent may give (the subagent tools' namespace it never gives: every subagent keeps it): its direct
+ * tools, code mode (`codemode`, its own tool) and its code-mode namespaces, one line each.
  */
 async function offered(
 	api: ToolExecutionApi,
@@ -692,15 +728,13 @@ async function offered(
 	const agent = await api.agent(context);
 	const direct: Offered[] = [];
 	const codemode: Offered[] = [];
-	for (const { name, description } of agent.tools) {
-		if (name === SUBAGENT_TOOL) continue;
+	for (const { name, description } of agent.tools)
 		(name === CODEMODE_TOOL_NAME ? codemode : direct).push({ name, about: firstSentence(description) });
-	}
 	const namespaces = new Map<string, string>();
 	const of = namespacesOf(agent.extensions);
 	for (const { name } of agent.callable) {
 		const namespace = of.get(name);
-		if (namespace !== undefined && !namespaces.has(namespace.name))
+		if (namespace !== undefined && namespace.name !== SUBAGENTS_NAMESPACE && !namespaces.has(namespace.name))
 			namespaces.set(namespace.name, firstSentence(namespace.description));
 	}
 	return { direct, codemode, namespaces: [...namespaces].map(([name, about]) => ({ name, about })) };
@@ -708,8 +742,8 @@ async function offered(
 
 /**
  * What a subagent with allowlist `allowed` gets of the `tools` the main agent offers, by name, as the harness makes its
- * filter (`plugins/harness/tool-allowlist.ts`): `null` everything; else the names it gives that are offered, code mode
- * when it names it or a namespace, and `subagent` always (with a one-shot's `reply`).
+ * filter (`plugins/harness/tool-allowlist.ts`): `null` everything; else the names it gives that are offered, and code
+ * mode with the subagent tools always (with a one-shot's `reply`).
  */
 function granted(
 	allowed: readonly string[] | null,
@@ -720,16 +754,7 @@ function granted(
 		allowed === null
 			? names.map(({ name }) => name)
 			: names.flatMap(({ name }) => (allowed.includes(name) ? [name] : []));
-	const namespaces = given(tools.namespaces);
-	const codemode =
-		tools.codemode.length > 0 && (allowed === null || allowed.includes(CODEMODE_TOOL_NAME) || namespaces.length > 0);
-	return [
-		...given(tools.direct),
-		...(codemode ? [CODEMODE_TOOL_NAME] : []),
-		...namespaces,
-		SUBAGENT_TOOL,
-		...(reply ? [REPLY_TOOL] : []),
-	];
+	return [...given(tools.direct), ...KEPT, ...given(tools.namespaces), ...(reply ? [REPLY_TOOL] : [])];
 }
 
 /** The selectors of allowlist `allowed` that name a tool, code mode or a namespace of the main agent's `tools`. */

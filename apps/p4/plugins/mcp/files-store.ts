@@ -113,7 +113,7 @@ export function serveFilesStore(host: FacetHost<P4Principal>): void {
 						changes.push({ field, from: draft[field], to });
 						draft[field] = to;
 					}
-					tx.check(() => checkLocks(policy, McpFilesKind.name, thing, changes));
+					tx.check(() => checkLocks(policy, McpFilesKind.name, thing, changes, ctx));
 					return null;
 				}, ctx),
 			signIns,

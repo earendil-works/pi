@@ -1,0 +1,86 @@
+/* The first run's hero (hero.tsx): the Pi ROAM lockup on its unit `--lock` (set by the first run's column,
+ * first-run.module.css: 1.25rem on a desktop, as large as a phone's column allows; or by the hero's `unit`; else
+ * 1.25rem, narrower where the view is), the symbol's 4 x 4 cells beside the wordmark, the tagline
+ * under both (its size and start set by the fit). The wordmark's height and lift are the lettering's own proportions
+ * (591.4 and 14.5 units for the symbol's 560). Elanor's tokens, the logo's among them. */
+
+.hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-padding-large);
+	text-align: center;
+}
+
+.line {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	margin: 0;
+	font: inherit;
+}
+
+.lockup {
+	/* Without a unit from the container (`--lock`) or the `unit` prop: 1.25rem, as narrow as a phone's view needs. */
+	--s: var(--lock, min(1.25rem, calc((100vw - 2rem) / 22.4)));
+	display: grid;
+	grid-template-columns: auto auto;
+	column-gap: calc(var(--s) * 1.25);
+	row-gap: calc(var(--s) * 0.7);
+	align-items: start;
+}
+
+.symbol {
+	grid-area: 1 / 1;
+	display: grid;
+	grid-template-columns: repeat(4, var(--s));
+	grid-template-rows: repeat(4, var(--s));
+}
+
+.symbol i {
+	display: block;
+}
+
+.symbol [data-color="coral"] {
+	background: var(--semantic-color-logo-symbol-2);
+}
+
+.symbol [data-color="blue"] {
+	background: var(--semantic-color-logo-symbol-1);
+}
+
+.symbol [data-color="yellow"] {
+	background: var(--semantic-color-logo-symbol-3);
+}
+
+.wordmark {
+	grid-area: 1 / 2;
+	display: block;
+	block-size: calc(var(--s) * 4 * 591.4 / 560);
+	margin-block-start: calc(var(--s) * 4 * -14.5 / 560);
+	fill: var(--semantic-color-logo-wordmark);
+}
+
+/* Takes no width of its own: the lockup sets the columns, the tagline is fitted to them. */
+.tagline {
+	grid-column: 1 / -1;
+	justify-self: start;
+	inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: calc(var(--s) * 1.07);
+	font-weight: 500;
+	line-height: 1.25;
+	white-space: nowrap;
+	text-align: start;
+}
+
+.tagline[data-wrap="true"] {
+	white-space: normal;
+	text-wrap: balance;
+}
+
+/* Phrases rise as units, and the line breaks only between them. */
+.phrase {
+	display: inline-block;
+}

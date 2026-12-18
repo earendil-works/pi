@@ -1,9 +1,13 @@
 // The app's directory of Pis (PiDirectory.swift), on stand-in sources: its Pis are its sources' merged by identity in
-// their order, a Pi found by its identity; a Radius Pi another source's Pi registered as is left out of its Pis and its
-// source's, and its identity (a restored window's) finds that Pi; nothing refreshes before the launch's end, which refreshes every source;
-// once ready, the app becoming active, any menu beginning to track, the Dock's menu opening, an ask
-// (`RefreshPisAction`) and the end of its own start of the default Pi refresh every source; a request during a run is
-// one more run after it, one at a time. The table's every row is PiDirectoryStateTests'.
+// their order, each in the section of the source that lists it first, a Pi found by its identity; a Radius Pi another
+// source's Pi registered as is that Pi, named as that source says, its Radius route after its own, shown in that
+// source's section only, and its identity (a restored window's) finds that Pi; a merged Pi is in its first source's
+// state unless that source could not tell (unknown, not answering) and another saw it run, then running (a Pi stopped
+// here and online at Radius stopped, offline at Radius telling nothing); nothing refreshes before the launch's end,
+// which refreshes every source; once ready, the app becoming active, any menu beginning to track, the Dock's menu
+// opening, an ask (`RefreshPisAction`) and the end of each of its own starts (the default Pi's, a named Pi's made
+// later) refresh every source; a request during a run is one more run after it, one at a time. The table's every row is
+// PiDirectoryStateTests'.
 
 import AppKit
 import Foundation
@@ -34,9 +38,11 @@ extension OnScreen {
 			#expect(dev.state == .running, "named and in the state its first source says")
 			#expect(dev.routes == Pi.standIn("dev").routes + elsewhere.routes, "its routes each source's in turn")
 			#expect(directory.pi(.local(name: "test")) == nil)
+			#expect(directory.pis(of: first).map(\.name) == ["default", "dev"])
+			#expect(directory.pis(of: second).map(\.name) == ["remote"], "in the section of its first source only")
 		}
 
-		@Test func aRadiusPiAnotherSourcesPiRegisteredAsIsLeftOutOfTheListsItsIdentityFindingThatPi() throws {
+		@Test func aRadiusPiAnotherSourcesPiRegisteredAsIsThatPiItsIdentityFindingIt() throws {
 			let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 			let radius = { (server: String, name: String) in
 				let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
@@ -52,13 +58,41 @@ extension OnScreen {
 			#expect(directory.pis(of: account).map(\.name) == ["studio"])
 			#expect(directory.pis(of: thisMac).map(\.name) == ["default", "dev"])
 			let restored = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
-			#expect(directory.pi(restored) == dev, "found as This Mac's Pi")
+			let one = try #require(directory.pi(.local(name: "dev")))
+			#expect(one.state == .stopped, "named and in the state This Mac says")
+			#expect(one.routes == dev.routes + [restored.presumedRoute()], "its socket first, then Radius")
+			#expect(one.radiusServer == server)
+			#expect(directory.pi(restored) == one, "its Radius identity finds it")
 			let studio = Pi.ID.radius(
 				gateway: "https://radius.pi.dev", organization: "org", server: "1c6a3d4f-2b3c-4d4e-9fa0-b1c2d3e4f5a6")
 			#expect(directory.pi(studio)?.name == "studio", "one This Mac does not list is the Radius Pi")
 			dev.radiusServer = nil
 			thisMac.listing = .loaded([.standIn("default"), dev])
 			#expect(directory.pis(of: account).map(\.name) == ["dev at Radius", "studio"], "listed once more")
+		}
+
+		@Test func aMergedPiIsInTheStateTheSourcesKnowBest() {
+			let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
+			let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
+			// This Mac's state, Radius's (online running, offline stopped), the merged Pi's.
+			let table: [(Pi.State, Pi.State, Pi.State)] = [
+				(.running, .stopped, .running),
+				(.unknown, .running, .running),
+				(.notAnswering, .running, .running),
+				(.stopped, .running, .stopped),
+				(.unknown, .stopped, .unknown),
+				(.notAnswering, .stopped, .notAnswering),
+				(.starting, .running, .starting),
+			]
+			for (here, radius, merged) in table {
+				var dev = Pi.standIn("dev", here)
+				dev.radiusServer = server
+				let directory = PiDirectory(sources: [
+					StandInSource(.loaded([dev])),
+					StandInSource(.loaded([Pi(id: id, name: "dev", state: radius, routes: [id.presumedRoute()])])),
+				])
+				#expect(directory.pi(.local(name: "dev"))?.state == merged, "This Mac \(here), Radius \(radius)")
+			}
 		}
 
 		@Test func nothingRefreshesBeforeTheLaunchsEndWhichRefreshesEverySource() async throws {
@@ -88,17 +122,22 @@ extension OnScreen {
 			try await until("an ask refreshed") { sources.map(\.ended) == [5, 5] }
 		}
 
-		@Test func theEndOfItsOwnStartOfTheDefaultPiRefreshesEverySource() async throws {
+		@Test func theEndOfEachOfItsOwnStartsRefreshesEverySource() async throws {
 			let fixture = try StandInRuntime()
 			defer { fixture.done() }
-			let localPi = fixture.localPi()
+			let localPis = fixture.localPis()
 			let source = StandInSource()
-			let directory = PiDirectory(sources: [source], localPi: localPi)
+			let directory = PiDirectory(sources: [source], localPis: localPis)
 			directory.launched()
 			try await until("the first refresh ended") { directory.machine.phase == .ready }
-			localPi.startAsked()
-			try await until("the start ended") { localPi.state == .started }
+			localPis.defaultPi.startAsked()
+			try await until("the start ended") { localPis.defaultPi.state == .started }
 			try await until("its end refreshed") { source.ended == 2 }
+			// A named Pi's start, made after the directory began following.
+			let dev = try #require(localPis.start(of: .local(name: "dev")))
+			dev.startAsked()
+			try await until("dev's start ended") { dev.state == .started }
+			try await until("its end refreshed") { source.ended == 3 }
 		}
 
 		@Test func aRequestDuringARunIsOneMoreRunAfterItOneAtATime() async throws {

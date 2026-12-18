@@ -76,7 +76,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   root's stack), as the plugins component does with its own. Each `Plugin` records its `root`, its `repo`, whether that
   root is `required` and its `package` (`dir`, `top`, `dependencies`, `external`, and `hash`: of the bytes an install
   reads, its own with its install top's when that is another `package.json`).
-- `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
+- `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath?, hostExports? }, ctx)`: one esbuild
+  build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
   repository's `shared/`, another repository's, also one linked into the root, which `plugins` tells: the discovery's
   plugins that own paths, the shadowed ones too, `[...found.plugins, ...found.shadowed.map(({ plugin }) => plugin)]`
@@ -104,7 +105,12 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   root it lies in; it counts as that version's import, and its own bare imports must be host packages. A plugin's root may lie under a `node_modules` (an app
   installed from npm with its plugins): only the path below the root counts. A single-file plugin imports host packages
   only (and the API's published files, whose own relative imports are the API's). External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
-  builtins (Node builds; a browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a
+  builtins (Node builds; a browser build refuses both). With `hostExports` (`HostExports`, `host-exports.ts`: an app's
+  host packages read where its hosts load them, `{ dir, conditions }`, as the page's base build resolves; CommonJS, an
+  `export *` of CommonJS and a package that doesn't bundle unknown), an ES import of a host package whose names are
+  known goes through a stub re-exporting them, so an import of a name it lacks fails the build (`No matching export in
+  "<package>" for import "<name>"`); a named import stays a property read of the package's `require`, a `require(…)`
+  stays plain. Without it no host package is checked. Browser builds collect CSS into one stylesheet (`css`; a
   `*.module.css` file scoped to its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import
   esbuild's mapping, `composes` and escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an
   `@import`ed file plain CSS) and assets (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files
@@ -147,17 +153,17 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   than an hour (a crashed install's) are removed at the next one. A caller serializes an install into a root with that
   root's applies: an apply during it sees the claimed, still empty directory as a broken folder, which in a stacked
   root claims the name.
-- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache? }, ctx)` (`testing.ts`): the
-  plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
-  listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
-  folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't be read fails
-  the test), built as production builds it (`kinds` by default `[kind]`; `api` required when `modules` hold versioned
-  API modules) and evaluated with `modules`,
-  loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no provider after
-  the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its entries).
-  `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal })` runs as
-  any principal, `t.errors` holds what the host reported, `t.close(ctx)`. With `cache` (a `FacetCache`) the facet is
-  taken from it while a kept one fits.
+- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache?, hostExports? }, ctx)`
+  (`testing.ts`): the plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest
+  repository above it listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as
+  the root; the folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't
+  be read fails the test), built as production builds it (`kinds` by default `[kind]`; `api` required when `modules`
+  hold versioned API modules) and evaluated with `modules`, loaded on a new host with a `:memory:` store beside `stubs`;
+  every registry with contributions and no provider after the load is served by a collecting facet, again until no new
+  one appears (`t.contributions(R)`: its entries). `t.unserved()` lists the names requests wait for unbound that nobody
+  serves, `t.root(fn, ctx, { principal })` runs as any principal, `t.errors` holds what the host reported,
+  `t.close(ctx)`. With `cache` (a `FacetCache`) the facet is taken from it while a kept one fits; with `hostExports` its
+  build checks its ES imports of host packages, as `createPlugins`' do.
 - `FacetCache` (`facet-cache.ts`, a test harness's; decision "A facet build cache for test harnesses"): `new
   FacetCache({ dir, under })` over the test run's own directory and the directories the run never changes (a
   checkout), `facet(plugin, kind, options, ctx)` gives the facet `buildFacet` makes: for a plugin whose root, folder,
@@ -190,7 +196,9 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   Chord infers this from no path, and every other root is source; roots of one `stack` shadow by specificity (as
   `discoverPlugins`). A record that changed under a name (another copy wins it) drops the name's builds at that
   discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin runtime.
-  A test harness passes `cache` (`FacetCache`): every facet build goes through it. **`select(found, ctx)`**
+  A test harness passes `cache` (`FacetCache`): every facet build goes through it. With `hostExports`, builds check ES
+  imports against the names the app's host packages export; a harness may share one `HostExports` across its process's
+  components. **`select(found, ctx)`**
   (ERNDL-1839), optional: after every discovery (each build, the first use, an install's) the app chooses among
   `found.plugins` (the merged discovery, read-only: `shadowed` and `problems` with `root`, `entry` and `claim` beside
   them), answering per Chord name `{ kind: "load", required }` or `{ kind: "exclude", reason }`; one it does not name

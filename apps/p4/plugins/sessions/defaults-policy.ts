@@ -18,15 +18,17 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
-import { MODEL_CHOICE_REST } from "@earendil-works/p4/v1/harness";
-import { ProviderId } from "@earendil-works/p4/v1/providers";
+import { MODEL_CHOICE_FIELDS } from "@earendil-works/p4/v1/harness";
 import { type Converted, type FieldInput, type FieldValues, Things, thingNamed } from "@earendil-works/p4/v1/server";
 import { placedLocation } from "@earendil-works/p4/v1/server/environments";
 import type { LocationChoiceOrNull, ModelChoiceOrNull, SESSION_DEFAULTS_FIELDS } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** A model choice as a file writes it: its provider by id or by key. */
-const FileModelChoice = union([nul(), obj({ provider: union([ProviderId, ThingByKey]), ...MODEL_CHOICE_REST })]);
+/** A model choice as a file writes it: its provider by id (within a choice's bound) or by key. */
+const FileModelChoice = union([
+	nul(),
+	obj({ ...MODEL_CHOICE_FIELDS, provider: union([MODEL_CHOICE_FIELDS.provider, ThingByKey]) }),
+]);
 
 /** A machine as a file names it: by id or by key. */
 const FileMachine = union([MachineId, ThingByKey]);
@@ -112,6 +114,8 @@ async function locationOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Conv
 		const location = await placedLocation(pi, { machine: id, folder: choice.location.folder }, ctx);
 		return { kind: "converted", value: { kind: "folder", location } };
 	} catch {
+		// A step cancelled meanwhile (a newer one runs) is no answer about the folder.
+		ctx.abortSignal?.throwIfAborted();
 		return { kind: "leftOut", why: NOT_PLACED };
 	}
 }

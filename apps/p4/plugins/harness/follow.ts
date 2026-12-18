@@ -25,7 +25,7 @@ export function follow<T>(source: NativeWatchable<T>, changed: (value: T) => voi
 			}
 		},
 		(error: unknown) => {
-			if (!stopped()) reportError("p4 harness: a follow", error, BACKGROUND_CONTEXT);
+			if (!stopped()) reportError("pi-roam harness: a follow", error, BACKGROUND_CONTEXT);
 		},
 	);
 	return () => cancel("the follow stopped");

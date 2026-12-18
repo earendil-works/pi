@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
@@ -135,15 +136,18 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await w.recordFrames();
 				await w.probe("add-closed", { w: inner });
 				await w.shows('[data-open-dialog="add"]');
+				const tools = `[data-things-interface="${AgentToolsV1.name}"]`;
 				await gateFrames(w.page, "pi.things.things-list");
 				try {
 					await browser.click('[data-open-dialog="add"]');
 					await gatedFrames(w.page);
-					// While the list is out, the coding tools are no plain offer: nothing to pick yet.
+					// Until the list answers neither the group nor a plain offer may be picked.
+					assert.ok(await w.gone(tools));
 					assert.ok(await w.gone(`[data-things-make="${CodingToolsKind.name}"]:not([data-things-overriding])`));
 				} finally {
 					await releaseFrames(w.page);
 				}
+				await browser.click(tools);
 				await browser.click(`[data-things-make="${CodingToolsKind.name}"][data-things-overriding]`);
 				await w.shows('[data-tools-switch="bash"]');
 				assert.equal(

@@ -159,7 +159,7 @@ import Testing
 	func encode(with coder: NSCoder) {
 		coder.encode(version, forKey: "versionString")
 		coder.encode([String: String](), forKey: "propertiesDictionary")
-		coder.encode(URL(string: "https://dl.earendil.com/pi-mac-dev/test/Pi.dmg")!, forKey: "fileURL")
+		coder.encode(URL(string: "https://dl.earendil.com/pi-mac-dev/test/Pi-Roam.dmg")!, forKey: "fileURL")
 		coder.encode("application", forKey: "SUAppcastItemInstallationType")
 	}
 }

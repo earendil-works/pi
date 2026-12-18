@@ -3,8 +3,8 @@
 // trailing commas taken, a half-written save waited out. Each layer applies apart, the device policy's below the Pi's,
 // never a deep merge of the two: each layer's entries are checked on their own (`entriesOf`), a bad one skipped. A layer
 // that can't be read applies its last good changes since the server's start (`held`), else none. A host-lifetime object
-// reports the skipped entries of every generation (`p4 config check` waits for it), also while no page holds the keys;
-// the pages follow the changes (`PiKeys`, every person signed in), owners how each layer stands (`PiKeysFile`).
+// reports the skipped entries of every generation (`pi-roam config check` waits for it), also while no page holds the
+// keys; the pages follow the changes (`PiKeys`, every person signed in), owners how each layer stands (`PiKeysFile`).
 
 import {
 	type Admission,

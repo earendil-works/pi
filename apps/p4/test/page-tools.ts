@@ -3,15 +3,18 @@
 // target's address and the wait for it, Pi's Settings face (a page that passes through) and the person's own modal
 // route over a page, a click on what is drawn for good, a pick from a session area's "+" menu, the looks a page can be
 // drawn in, a component's browser runs on the things probe (`onPages`), and picks in the folder picker's location page
-// (its machine's home, a folder under Browse…).
+// (its machine's home, a folder under Browse…); an edit of a plugin copy's component applied, its element marked so
+// that only the new code draws the mark (`applyMarked`).
 
 import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, until } from "@earendil-works/p4/v1";
 import {
 	type Browser,
 	DESKTOP,
+	ids,
 	type OpenedPage,
 	type PageWorld,
 	type PageWorldAs,
@@ -20,6 +23,7 @@ import {
 	SHOTS,
 	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import type { Paged } from "../src/api/v1/testing/frames.ts";
 import { HELD_LINGER_CAP } from "../src/api/v1/web/held-store.ts";
@@ -283,4 +287,30 @@ export async function browseTo(
 	await listed?.();
 	await browser.click(commandRow(folder));
 	await menuClosed(browser);
+}
+
+/**
+ * Edits file `file` of the plugin copy `copy` (its folder `folder`, Chord's name of it too) where `find` declares an
+ * element's data (`data={{ ... }}`, once in the file), adding `data-reloaded="1"` to it, and applies the edit on
+ * `page`'s server: an element carrying the mark is drawn by the new code only.
+ */
+export async function applyMarked(
+	page: OpenedPage,
+	copy: string,
+	folder: string,
+	file: string,
+	find: string,
+): Promise<void> {
+	const path = join(copy, file);
+	const source = await readFile(path, "utf8");
+	assert.equal(source.split(find).length, 2, `${file} declares ${find} once`);
+	assert.ok(find.endsWith(" }}"), "the find ends the element's data");
+	await writeFile(path, source.replace(find, `${find.slice(0, -3)}, "data-reloaded": "1" }}`));
+	await until(
+		page.server.plugins,
+		(marks) => marks.dirty.includes(ids.pluginPath(folder)),
+		within("the copy marked changed", BACKGROUND_CONTEXT),
+	);
+	const applied = await page.server.apply(BACKGROUND_CONTEXT);
+	assert.equal(applied.stopped, undefined, "the apply went through");
 }

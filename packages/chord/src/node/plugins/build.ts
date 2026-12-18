@@ -4,24 +4,26 @@
 // from") and npm packages are inlined: a bare import from a file resolves the Node way and is checked against the
 // dependencies of that file's nearest `package.json` inside its repository, its files inside a `node_modules` at or
 // above it up to its install top. Host packages, this component, the plugin's `chord.external` packages and Node
-// builtins stay external, answered at evaluation by the `require` the script takes; another path of a host package's
-// package (`react-dom/client` beside `react-dom`) is refused, never bundled as a second copy. The app's API is imported
-// only at a listed version the kind provides, one version per facet, never Chord directly; an API subpath that is none
-// of the API's own modules (a plugin's contract the app publishes) is a file of the API package, inlined as a copy and
-// recorded as one. The result is plain data, the same value a worker or a page evaluates where it runs; a failed build
-// is a result, never a throw.
+// builtins stay external, answered at evaluation by the `require` the script takes; an ES import of a host package
+// whose names the app gives (`host-exports.ts`) goes through a stub re-exporting them, so an import of a name it lacks
+// fails the build, naming the file and the name; another path of a host package's package (`react-dom/client` beside
+// `react-dom`) is refused, never bundled as a second copy. The app's API is imported only at a listed version the kind
+// provides, one version per facet, never Chord directly; an API subpath that is none of the API's own modules (a
+// plugin's contract the app publishes) is a file of the API package, inlined as a copy and recorded as one. The result
+// is plain data, the same value a worker or a page evaluates where it runs; a failed build is a result, never a throw.
 
 import { createHash } from "node:crypto";
 import { lstat, readFile, readlink, realpath } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResult } from "esbuild";
+import type { BuildFailure, Plugin as EsbuildPlugin, ImportKind, Loader, Message, OnLoadResult } from "esbuild";
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { MAX_LINK_HOPS } from "../files/file-targets.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
 import { inside, type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
+import type { HostExports } from "./host-exports.ts";
 import { type PublishedExports, publishedExports } from "./published-exports.ts";
 import { inlineSourceMap } from "./stack.ts";
 
@@ -69,6 +71,11 @@ export type BuildOptions = {
 	readonly plugins?: readonly Plugin[];
 	/** Where the app serves a browser build's assets: the URL prefix their imports evaluate to (`/` by default). */
 	readonly publicPath?: string;
+	/**
+	 * The host packages' names as the app's hosts load them (`HostExports`, shared by the builds of a plugins component or
+	 * a test process): an ES import of a name a host package lacks fails the build. Without, no host package is checked.
+	 */
+	readonly hostExports?: HostExports;
 };
 
 /** A file a build read, with the hash of the bytes it handed esbuild (the watcher's inputs). */
@@ -230,6 +237,12 @@ export async function buildFacet(
 	};
 }
 
+/** The stub of host package `specifier`: a module re-exporting each of its `names` from the package. */
+function stubSource(specifier: string, names: ReadonlySet<string>): string {
+	const list = [...names].map((name) => JSON.stringify(name)).join(", ");
+	return `export { ${list} } from ${JSON.stringify(specifier)};`;
+}
+
 /** Where a build error points for what a plugin script cannot have. */
 const PLUGIN_FILE_HINT = `a file of the plugin is read through pluginFile(path) from "${PLUGINS_SPECIFIER}"`;
 
@@ -325,6 +338,12 @@ const LOADERS: Readonly<Record<string, Loader>> = {
 	".wasm": "file",
 };
 
+/**
+ * The namespace of a host package's stub: the module re-exporting the package's names (its load), its own import of the
+ * package external.
+ */
+const HOST_STUB = "chord-host";
+
 /** What an asset import's resolution carries to its load (the `file` loader whatever its extension). */
 const ASSET = Symbol("chord.plugins.asset");
 
@@ -398,12 +417,14 @@ class ImportRules {
 					// of honouring the `__esModule` an ESM namespace is wrapped with (§3).
 					if (args.kind === "entry-point") return { path: this.#entry };
 					if (args.pluginData === RESOLVING) return undefined;
+					// A stub's import of its host package: the package itself, external.
+					if (args.namespace === HOST_STUB) return { path: args.path, external: true };
 					// A scoped stylesheet is named relative to the plugin (its map's name): its imports resolve from its
 					// file, by its absolute path.
 					const importer = args.namespace === SCOPED_CSS ? resolve(this.#own.dir, args.importer) : args.importer;
 					const resolved = await this.#resolve(args.path, importer, args.kind);
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
-					if (resolved.kind === "external") return { path: args.path, external: true };
+					if (resolved.kind === "external") return this.#external(args.path, args.kind);
 					if (resolved.kind === "api-file") return this.#publishedFile(args.path, resolved);
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
 						kind: args.kind,
@@ -456,6 +477,8 @@ class ImportRules {
 					return { path, pluginData: resolved.asset ? ASSET : undefined };
 				});
 				builder.onLoad({ filter: /.*/ }, async (args) => {
+					if (args.namespace === HOST_STUB)
+						return { contents: stubSource(args.path, args.pluginData), loader: "js" };
 					if (args.namespace === SCOPED_CSS) {
 						// Its `url()` and `@import` resolve relative to the module file.
 						const resolveDir = dirname(resolve(this.#own.dir, args.path));
@@ -475,6 +498,21 @@ class ImportRules {
 				});
 			},
 		};
+	}
+
+	/**
+	 * An external import of `specifier` (esbuild's import `kind`): an ES import of a host package whose names the app's
+	 * `hostExports` knows resolves to its stub, which esbuild checks every named import against; anything else (a
+	 * `require`, which must answer the host's own module, a package no names are known of) stays external as it is.
+	 */
+	async #external(specifier: string, kind: ImportKind) {
+		const { hostExports, platform } = this.#options;
+		const names =
+			kind === "import-statement" && hostExports !== undefined && this.#hostPackages.has(specifier)
+				? await hostExports.names(specifier, platform)
+				: undefined;
+		if (names === undefined) return { path: specifier, external: true };
+		return { path: specifier, namespace: HOST_STUB, pluginData: names };
 	}
 
 	/**
@@ -867,6 +905,9 @@ function describe(plugin: Plugin, message: Message): string {
 		text = NO_MODULE_IDENTITY;
 	} else if (text.startsWith("Top-level await")) {
 		text = "a plugin script has no top-level await (a facet declares synchronously)";
+	} else {
+		// A name a host package lacks: the package by its specifier, not its stub's namespace.
+		text = text.replaceAll(`"${HOST_STUB}:`, '"');
 	}
 	const location = message.location;
 	if (location === null || location === undefined) return text;

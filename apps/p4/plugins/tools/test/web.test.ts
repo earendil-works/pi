@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import {
 	gatedFrames,
@@ -90,6 +91,7 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 					await store.set({ codingTools: await seeded(w), disabled: ["bash"] }, context);
 					// The sheet's list, no Override here start: the offer carries Pi's, the one in effect above.
 					await w.probe("add");
+					await w.page.browser.click(`[data-things-interface="${AgentToolsV1.name}"]`);
 					await w.page.browser.click(`[data-things-make="${CodingToolsKind.name}"]`);
 					await switchesShown(w, true, ["bash"]);
 					await w.page.browser.click('[data-tools-switch="write"]');

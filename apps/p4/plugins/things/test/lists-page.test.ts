@@ -521,7 +521,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				const token = await page.browser.evaluate<string>(
 					`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`,
 				);
-				await other.open(`${page.origin}/_p4/signed-in`);
+				await other.open(`${page.origin}/_pi-roam/signed-in`);
 				await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
 				await recordFrames({ browser: other });
 				await other.open(`${page.origin}/w/${w.team}?probe=archived&w=${w.team}`);

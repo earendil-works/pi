@@ -1,16 +1,16 @@
 #!/bin/bash
-# Sparkle's code in a signed Pi.app, checked as smoke-app.sh checks the payload's (ERNDL-1383), architecture by
+# Sparkle's code in a signed Pi Roam.app, checked as smoke-app.sh checks the payload's (ERNDL-1383), architecture by
 # architecture: Sparkle's executables are universal, exactly arm64 and x86_64, and codesign shows the native slice only
 # unless asked for another. Every Mach-O file of the framework, found by content (scripts/mach-o-files.sh);
 # sign-app.sh's pins allow none but Sparkle's. Each architecture of each: a valid signature, the app's Team ID, never
 # the linker's signature alone, the hardened runtime when the app has a team, and with DEVELOPMENT_TEAM (a release,
 # scripts/release-env.sh) that team's Developer ID Application certificate and a secure timestamp; no entitlements.
 #
-#   ./scripts/sparkle-signatures.sh <Pi.app>
+#   ./scripts/sparkle-signatures.sh <Pi Roam.app>
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: sparkle-signatures.sh <Pi.app>" >&2
+	echo "usage: sparkle-signatures.sh <Pi Roam.app>" >&2
 	exit 1
 }
 app="$(cd "$1" && pwd -P)"

@@ -6,7 +6,7 @@
 // another name is a compatible endpoint with its models, its key a literal or a variable of the login shell. The
 // administrator's entry wins over the Pi's of the same name. An entry turned invalid is pending: its models gone, no
 // request; valid again, it is the same thing. A comment-only edit moves no revision. Removed, the thing goes; added
-// again, it has the same id. The keeper reports every generation, so `p4 config check` completes, an empty file
+// again, it has the same id. The keeper reports every generation, so `pi-roam config check` completes, an empty file
 // included; a report shows only that an entry is set. One server for the Pi's file (each case writes it whole), one
 // for the administrator's.
 
@@ -16,14 +16,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import {
+	configReportLines,
 	BACKGROUND_CONTEXT as context,
+	namedThing,
 	type P4Principal,
 	type Reference,
 	type ThingId,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import { flowOf } from "@earendil-works/p4/v1/auth";
+import { keyedThingId, ServerRuntime, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { owner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { signInBuiltIns } from "../../../test/support.ts";
 import {
@@ -32,10 +35,12 @@ import {
 	CompatibleKind,
 	type ConfigRevision,
 	type ModelId,
+	NO_CONFIG,
 	type ProviderId,
 	type ProviderTypeId,
 } from "../contract.ts";
 import { type EffectiveSetup, ModelProviderAccount, ModelProviderStore, ProviderSetup } from "../own.server.ts";
+import { holdProviderSignIn } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 const SONNET = "claude-sonnet-4-6" as ModelId;
@@ -92,7 +97,7 @@ async function keyOf(
 	bound: { readonly revision: string; readonly setup: ConfigRevision },
 ) {
 	const store = await t.host.get(ModelProviderStore, {}, context);
-	const args = { provider: provider as ProviderId, model, revision: bound.setup, modelRevision: bound.revision };
+	const args = { provider: provider as ProviderId, model, modelRevision: bound.revision };
 	return (await store.request(args, context)).auth.apiKey;
 }
 
@@ -307,6 +312,74 @@ describe("the administrator's file", () => {
 		assert.equal(now.kind === "file" ? now.layer : undefined, "admin");
 		assert.equal(now.kind === "file" ? now.route.baseUrl : undefined, "https://admin.example");
 		assert.deepEqual(a.errors, []);
+	});
+
+	it("holds its things while it can't be read at a restart", async () => {
+		const piHere = await (await a.host.get(Things, {}, context)).pi({}, context);
+		const thing = thingIdFor(piHere, Anthropic, "anthropic");
+		await writeFile(join(admin, "models.json"), "{ not json", { mode: 0o644 });
+		a = await a.restart(context);
+		assert.ok((await (await a.host.registry(ServerRuntime, context)).value.config.check(context)).checked);
+		const things = await a.host.get(Things, {}, context);
+		assert.deepEqual(await things.keptOf({ thing }, context), {
+			keeper: "pi.providers",
+			layer: "admin",
+			file: "models.json",
+		});
+		const report = (await (await a.host.registry(ServerRuntime, context)).value.config.reports(context)).find(
+			({ name }) => name === "models.json",
+		);
+		assert.equal(report?.entries.find(({ at }) => at === "/providers/anthropic")?.status, "held");
+		assert.deepEqual(a.errors, []);
+	});
+});
+
+describe("a kept provider named and signed in", () => {
+	it("is the thing its key names, as a configuration names it (pi.providers.anthropic:anthropic)", async () => {
+		await writeModels(JSON.stringify({ providers: { anthropic: { baseUrl: "https://proxy.example/named" } } }));
+		const named = namedThing({ thing: "pi.providers.anthropic:anthropic" });
+		assert.ok(named.kind === "keyed");
+		const thing = keyedThingId(pi, named);
+		assert.equal(thing, thingIdFor(pi, Anthropic, "anthropic"));
+		await setupOf(thing, (now) => now.kind === "file");
+		assert.notEqual(await (await t.host.get(Things, {}, context)).keptOf({ thing }, context), null);
+	});
+
+	it("drops a credential signed in for its address when the file moves it, under the same id", async () => {
+		await writeModels(JSON.stringify({ providers: { anthropic: { baseUrl: "https://proxy.example/a" } } }));
+		const thing = thingIdFor(pi, Anthropic, "anthropic") as ProviderId;
+		const setup = await setupOf(
+			thing,
+			(now) => now.kind === "file" && now.route.baseUrl === "https://proxy.example/a",
+		);
+		const store = await t.host.get(ModelProviderStore, {}, context);
+		const signIn = await holdProviderSignIn(
+			t.host,
+			{
+				provider: thing,
+				providerType: ANTHROPIC_TYPE,
+				flow: flowOf(Anthropic),
+				credential: { type: "api_key", key: "sk-a" },
+			},
+			context,
+		);
+		await store.signInAt({ signIn, revision: setup.kind === "file" ? setup.revision : NO_CONFIG }, context);
+		const rowOf = async () => (await store.rows.one.page({ provider: thing }, 1, context)).items[0];
+		assert.equal((await rowOf())?.keyFrom, "secret");
+		await writeModels(JSON.stringify({ providers: { anthropic: { baseUrl: "https://proxy.example/b" } } }));
+		await setupOf(thing, (now) => now.kind === "file" && now.route.baseUrl === "https://proxy.example/b");
+		assert.equal((await rowOf())?.keyFrom, "none", "the credential for the former address dropped");
+		assert.equal(thingIdFor(pi, Anthropic, "anthropic"), thing);
+		assert.deepEqual(t.errors, []);
+	});
+
+	it("shows only that its entry is set in the lines pi-roam config and the agents print", async () => {
+		await writeModels(
+			JSON.stringify({ providers: { anthropic: { baseUrl: "https://x.example", apiKey: "sk-LINE-SENTINEL" } } }),
+		);
+		const lines = configReportLines(await (await reader()).reports(context)).join("\n");
+		assert.match(lines, /providers\/anthropic.*\(set\)/);
+		assert.equal(lines.includes("SENTINEL") || lines.includes("x.example"), false, "no value of the entry");
 	});
 });
 

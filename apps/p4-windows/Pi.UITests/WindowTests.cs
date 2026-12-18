@@ -686,7 +686,8 @@ public sealed class WindowTests
 		again.DevTools.Evaluate("localStorage.setItem('pi.sign-in', 'never-given')");
 		Assert.AreEqual("\"refused\"", InTheSignInsDocument(again, PageSignIn.Check(pi)));
 		Assert.AreEqual("null", again.SignIn, "forgotten");
-		Assert.AreEqual("\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "no-link")));
+		Assert.AreEqual(
+			"\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_p4/sign-in/owner/", "no-link")));
 		// The stand-in's sign out ends only the sign-in its request names (Astra, signed-out review round 2): none, or
 		// one it never gave, 401; the first sign-in ends, the one kept now stays valid.
 		string first = signIn.Trim('"');
@@ -699,6 +700,11 @@ public sealed class WindowTests
 		Assert.AreEqual("204", Status("/_p4/sign-out", "POST", first));
 		Assert.AreEqual("401", Status("/_p4/signed-in", "GET", first), "ended");
 		Assert.AreEqual("200", Status("/_p4/signed-in", "GET", kept), "the other stays");
+		// Under Pi Roam's own prefix too, as Pi Roam serves both until step 3 of the rename.
+		Assert.AreEqual("200", Status("/_pi-roam/signed-in", "GET", kept), "under /_pi-roam/");
+		Assert.AreEqual("401", Status("/_pi-roam/sign-out", "POST", "never-given"), "under /_pi-roam/");
+		Assert.AreEqual(
+			"\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_pi-roam/sign-in/owner/", "no-link")));
 		Assert.AreEqual("\"Pi stand-in\"", again.DevTools.Evaluate(
 			"fetch('/', { cache: 'no-store' }).then((r) => r.text()).then((page) => " +
 			"new DOMParser().parseFromString(page, 'text/html').title)"), "the page, a sign-in still on");
@@ -708,7 +714,9 @@ public sealed class WindowTests
 		{
 			string fake = $"window.fetch = async () => new Response({System.Text.Json.JsonSerializer.Serialize(answer)});";
 			Assert.AreEqual(
-				"\"failed\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "no-link"), fake), answer);
+				"\"failed\"",
+				InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_p4/sign-in/owner/", "no-link"), fake),
+				answer);
 			Assert.AreEqual("null", again.SignIn, answer);
 		}
 		// In any other document of the Pi (the root here) they fail before any request, the storage as it was (Astra,
@@ -717,7 +725,8 @@ public sealed class WindowTests
 			"const realFetch = window.fetch; " +
 			"window.fetch = (...args) => { window.piFetches++; return realFetch(...args); }");
 		Assert.AreEqual("\"failed\"", again.DevTools.Evaluate(PageSignIn.Check(pi)));
-		Assert.AreEqual("\"failed\"", again.DevTools.Evaluate(PageSignIn.Redeem(pi, "no-link")));
+		Assert.AreEqual(
+			"\"failed\"", again.DevTools.Evaluate(PageSignIn.Redeem(pi, "/_p4/sign-in/owner/", "no-link")));
 		Assert.AreEqual("0", again.DevTools.Evaluate("window.piFetches"));
 		Assert.AreEqual("\"kept\"", again.SignIn);
 		// Only a GET checks a sign-in: anything else there is no page's 200 (Astra, sign-in review round 4).

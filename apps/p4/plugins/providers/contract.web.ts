@@ -1,9 +1,10 @@
 // The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18).
 // Its tokens' components are the web facet's, so a live apply changes them on every open page. `useSessionModels`
 // holds each provider's `ModelProviderModels` once for the page, shared across sessions and components, and answers a
-// hold's states, so a reader says a refusal or a failure instead of waiting for good.
+// hold's states, so a reader says a refusal or a failure instead of waiting for good. `firstOffered` is the one rule for
+// the model a new session uses while Session defaults name none.
 
-import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import {
 	type CommandResult,
@@ -27,6 +28,9 @@ import {
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
 import { ModelProviderModels } from "./own.ts";
+
+/** The model a new session uses while Session defaults name none: the first offered, at the medium level. */
+export { firstOffered } from "./first-offered.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("pi.providers");
@@ -87,6 +91,29 @@ export type ModelPickerHandle = {
  * and never makes a field's one control; in a toolbar (`"ghost"`), the toolbar's own parts (see `variant`).
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
+
+/**
+ * What `ProviderMark` takes: the provider thing's kind (whose mark it draws), its name (its first letter is the mark of a
+ * kind with no logo or icon of its own; omitted: the built-in kind's name), whether the mark is read out under that
+ * name, and its size.
+ */
+export type ProviderMarkProps = {
+	readonly kind: KindName;
+	readonly name?: string;
+	/** Read out as an image named `name`; omitted, the mark is hidden from assistive tech (its name stands beside it). */
+	readonly labelled?: boolean;
+	/** A CSS length, its width and height; omitted, the place's `--provider-mark-size`, else the icon size. */
+	readonly size?: string;
+};
+
+/**
+ * A model provider's mark by its kind (`provider-marks.tsx`): a built-in kind's logo, single-colour in the text colour
+ * where it stands (models.dev's logos, vendored), OpenRouter's glyph in its grape (its cloud colourway on dark), the
+ * built-in `radius` type Radius's symbol as the Radius plugin offers it (`RadiusMark`, `/v1/web/radius`); another
+ * plugin's kind the icon its plugin registered for it (the Radius plugin's models provider: Radius's symbol); else the
+ * first letter of its name, in the same box.
+ */
+export const ProviderMark = providersWeb.component<ProviderMarkProps>("provider-mark");
 
 /**
  * What `ModelCommands` takes: the choice its holder can change (`value`), the models (`undefined` while loading), and

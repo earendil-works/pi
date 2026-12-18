@@ -1,23 +1,24 @@
 // A seeded kind's lock as the things store keeps it (target §4, "Policy"): the requests the compile makes and their
 // states in the installed snapshot (`PolicyNow.gates`, `.locked`). A request gates the kind from the install that makes
-// it (`applying`, every locked field frozen, the seed bound once known), at every install that could change what the
-// store holds (a new registration, a compile changing the lock or its values, a restore's end); the kind's pusher binds
-// the converted values (`bind`), pushes, reads, and settles it: in force once the read matches, else released (the
-// Pi's own lock) or held closed (device policy's or the organization's). Each request has a serial: a pusher's bind or
-// settle for an older one is refused (the registration and generation fence). Never inferred from a record or an
-// earlier state: only a verified settle puts a lock in force. Synchronous, in memory: the store installs the result.
+// it (`applying`, every locked field frozen, bound to the seeded thing the store has, or to the one made later), at
+// every install that could change what the store holds (a new registration, a compile changing the lock or its values,
+// a restore's end); the kind's pusher binds the converted values (`bind`), pushes, reads, and settles it: in force once
+// the read matches the bound values, else released (the Pi's own lock) or held closed (device policy's or the
+// organization's). Each request has a serial: a pusher's bind or settle for an older one is refused (the registration
+// and generation fence). Each attempt has its own deadline: a released request bound again starts a new attempt, so a
+// settle never puts a lock in force on a read made before its release. Never inferred from a record or an earlier
+// state: only a verified read puts a lock in force. Synchronous, in memory: the store installs the result.
 
-import type { JsonValue, KindName, TableItem, ThingId } from "@earendil-works/p4/v1";
+import type { JsonValue, KindName, MessageData, TableItem, ThingId } from "@earendil-works/p4/v1";
 import type { RegisteredKind } from "./contract.server.ts";
+import { messages } from "./messages.ts";
 import type { LockEntry, LockedField, LockGate, PolicyNow } from "./policy.ts";
-import type { CompiledPolicy, KindPolicy } from "./policy-compile.ts";
+import { type CompiledPolicy, type KindPolicy, sameMessage } from "./policy-compile.ts";
 import { sameValue } from "./world-rows.ts";
 
-/** A kind's lock request: its serial (a pusher's fence), when it was made, and what it was made for. */
+/** A kind's lock request: its serial (a pusher's fence) and what it was made for. */
 export type LockRequest = {
 	readonly serial: number;
-	/** When the request was installed (`Date.now()`): the deadline counts from it. */
-	readonly at: number;
 	/** The compile's policy it came from: a new object is a new request. */
 	readonly policy: KindPolicy;
 	/** Its lock: who requests it, the fields it names. */
@@ -31,17 +32,28 @@ export type Locks = Pick<PolicyNow, "gates" | "locked">;
 /** No locks. */
 export const NO_LOCKS: Locks = { gates: new Map(), locked: new Map() };
 
-/** How a pusher settles a request: verified (each locked field as read), or failed with a value-free reason. */
+/**
+ * How a pusher settles a request: by what it read of each locked field (in force when every bound field reads its value,
+ * a frozen one held at the value read), or failed with a value-free reason.
+ */
 export type LockOutcome =
-	| { readonly kind: "verified"; readonly read: ReadonlyMap<string, JsonValue> }
-	| { readonly kind: "failed"; readonly why: string };
+	| { readonly kind: "read"; readonly read: ReadonlyMap<string, JsonValue> }
+	| { readonly kind: "failed"; readonly why: MessageData };
+
+/**
+ * What a settle did: `locks`, the locks to install (`undefined`: nothing changed); `taken`, whether the outcome was judged
+ * against the request's current attempt. A read is not taken when the request isn't being applied any more (its
+ * deadline released it or held it closed while the pusher read): the pusher gates it again and reads afresh.
+ */
+export type Settled = { readonly locks: Locks | undefined; readonly taken: boolean };
+
+/** Why a lock whose store doesn't read its bound value failed. */
+export const NOT_HELD: MessageData = messages.message("policyLockNotHeld");
 
 /** The lock requests of one store attempt and their states (see the file's head). */
 export class LockRequests {
 	#requests: ReadonlyMap<KindName, LockRequest> = new Map();
 	#serial = 0;
-	/** Each kind's seeded thing as last bound: a request gated again binds it from the start. */
-	readonly #seeds = new Map<KindName, ThingId>();
 
 	/** The requests now, by kind. */
 	get requests(): ReadonlyMap<KindName, LockRequest> {
@@ -50,16 +62,17 @@ export class LockRequests {
 
 	/**
 	 * The locks of an install of `compiled` over the kinds registered now `kinds`, `before` the snapshot installed: an
-	 * unchanged request keeps its state, a new one (a new registration, a changed lock or values) is gated; `anew`: every
-	 * request is new and binds no seed yet (a restore's end: what the store holds changed).
+	 * unchanged request keeps its state, a new one (a new registration, a changed lock or values) is gated, bound to the
+	 * kind's seeded thing when the store has it (`seedOf`); `anew`: every request is new (a restore's end: what the store
+	 * holds changed).
 	 */
 	install(
 		before: Locks | undefined,
 		compiled: CompiledPolicy,
 		kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>,
 		anew: boolean,
+		seedOf: (kind: KindName) => ThingId | undefined,
 	): Locks {
-		if (anew) this.#seeds.clear();
 		const requests = new Map<KindName, LockRequest>();
 		const gates = new Map<KindName, LockGate>();
 		const locked = new Map<KindName, LockEntry>();
@@ -76,19 +89,29 @@ export class LockRequests {
 				if (held !== undefined) locked.set(name, held);
 				continue;
 			}
-			const request = { serial: ++this.#serial, at: Date.now(), policy, lock: policy.lock, registration: value };
+			const request = { serial: ++this.#serial, policy, lock: policy.lock, registration: value };
 			requests.set(name, request);
-			// The seed doesn't change with a new registration or values; after a restore it is bound again.
-			gates.set(name, applying(request, this.#seeds.get(name) ?? ""));
+			gates.set(name, applying(request, seedOf(name) ?? ""));
 		}
 		this.#requests = requests;
 		return { gates, locked };
 	}
 
 	/**
+	 * `now`'s locks with kind `kind`'s seeded thing `seed`, just made, bound into its gate where none was bound yet (from
+	 * then on only that thing is frozen); `undefined` when there is nothing to change.
+	 */
+	seedMade(now: Locks, kind: KindName, seed: ThingId): Locks | undefined {
+		const gate = now.gates.get(kind);
+		if (gate === undefined || gate.seed !== "") return undefined;
+		return { gates: replaced(now.gates, kind, { ...gate, seed }), locked: now.locked };
+	}
+
+	/**
 	 * `now`'s locks with request `serial` of kind `kind` bound to its seeded thing `seed` and the converted values
-	 * `values` (a locked field without one stays frozen); `undefined` when there is nothing to change: an older request,
-	 * one not gated (in force or released), or the same binding.
+	 * `values` (a locked field without one stays frozen). A request released or held closed is gated again first, its
+	 * attempt starting now (a later success never activates directly: it is read again under the new gate). `undefined`
+	 * when there is nothing to change: an older request, one in force, or the same binding.
 	 */
 	bind(
 		now: Locks,
@@ -98,54 +121,50 @@ export class LockRequests {
 		values: ReadonlyMap<string, JsonValue>,
 	): Locks | undefined {
 		const request = this.#current(kind, serial);
-		const gate = now.gates.get(kind);
-		if (request === undefined || gate === undefined) return undefined;
+		if (request === undefined || now.locked.has(kind)) return undefined;
+		const was = now.gates.get(kind);
+		const gate = was?.kind === "applying" ? was : applying(request, seed);
 		const fields = new Map<string, LockedField>();
 		for (const field of request.lock.fields) {
 			const value = values.get(field);
 			fields.set(field, value === undefined ? FROZEN : { kind: "value", value });
 		}
-		this.#seeds.set(kind, seed);
-		if (gate.seed === seed && sameFields(gate.fields, fields)) return undefined;
+		if (gate === was && gate.seed === seed && sameFields(gate.fields, fields)) return undefined;
 		return { gates: replaced(now.gates, kind, { ...gate, seed, fields }), locked: now.locked };
 	}
 
 	/**
-	 * `now`'s locks with gated request `serial` of kind `kind` settled by `outcome`: verified, in force (each frozen field
-	 * holding the value read); failed, the Pi's own lock released and a stronger layer's held closed with the reason.
-	 * `undefined` when there is nothing to change (an older request, one not gated, held closed for the same reason).
+	 * `now`'s locks with request `serial` of kind `kind` settled by `outcome` (see `Settled`). A read settles only a
+	 * request being applied: in force when every bound field reads its value (each frozen field holding the value read),
+	 * else failed. Failed: the Pi's own lock released, a stronger layer's held closed with the reason.
 	 */
-	settle(now: Locks, kind: KindName, serial: number, outcome: LockOutcome): Locks | undefined {
+	settle(now: Locks, kind: KindName, serial: number, outcome: LockOutcome): Settled {
 		const request = this.#current(kind, serial);
 		const gate = now.gates.get(kind);
-		if (request === undefined || gate === undefined) return undefined;
-		if (outcome.kind === "verified") {
-			const fields = new Map<string, LockedField>();
-			for (const [field, locked] of gate.fields) {
-				const read = outcome.read.get(field);
-				fields.set(field, locked.kind === "value" || read === undefined ? locked : { kind: "value", value: read });
-			}
-			const entry: LockEntry = { by: gate.by, seed: gate.seed, registration: gate.registration, fields };
-			return { gates: without(now.gates, kind), locked: replaced(now.locked, kind, entry) };
+		if (request === undefined || now.locked.has(kind)) return UNCHANGED;
+		if (outcome.kind === "failed")
+			return { locks: gate === undefined ? undefined : failed(now, kind, request, gate, outcome.why), taken: true };
+		if (gate?.kind !== "applying") return NOT_TAKEN;
+		const fields = new Map<string, LockedField>();
+		for (const [field, locked] of gate.fields) {
+			const read = outcome.read.get(field);
+			if (locked.kind === "value" && (read === undefined || !sameValue(read, locked.value)))
+				return { locks: failed(now, kind, request, gate, NOT_HELD), taken: true };
+			fields.set(field, locked.kind === "value" || read === undefined ? locked : { kind: "value", value: read });
 		}
-		if (request.lock.by === "pi") return { gates: without(now.gates, kind), locked: now.locked };
-		if (gate.kind === "heldClosed" && gate.why === outcome.why) return undefined;
-		return {
-			gates: replaced(now.gates, kind, { ...gate, kind: "heldClosed", why: outcome.why }),
-			locked: now.locked,
-		};
+		const entry: LockEntry = { by: gate.by, seed: gate.seed, registration: gate.registration, fields };
+		return { locks: { gates: without(now.gates, kind), locked: replaced(now.locked, kind, entry) }, taken: true };
 	}
 
 	/**
-	 * `now`'s locks with request `serial` of kind `kind` gated again (`applying`, its fields frozen, its seed kept) before
-	 * a retry: one released or held closed. `undefined`: an older request, or one applying or in force.
+	 * `now`'s locks with request `serial` of kind `kind` failed for `why` at its deadline: only while it is being applied
+	 * in the attempt begun at `since` (a request gated again has a deadline of its own); else `undefined`.
 	 */
-	regate(now: Locks, kind: KindName, serial: number): Locks | undefined {
+	expire(now: Locks, kind: KindName, serial: number, since: number, why: MessageData): Locks | undefined {
 		const request = this.#current(kind, serial);
 		const gate = now.gates.get(kind);
-		if (request === undefined || gate?.kind === "applying" || now.locked.has(kind)) return undefined;
-		const seed = gate?.seed ?? this.#seeds.get(kind) ?? "";
-		return { gates: replaced(now.gates, kind, applying(request, seed)), locked: now.locked };
+		if (request === undefined || gate?.kind !== "applying" || gate.since !== since) return undefined;
+		return failed(now, kind, request, gate, why);
 	}
 
 	/** Kind `kind`'s request when it is `serial` (the fence). */
@@ -155,13 +174,34 @@ export class LockRequests {
 	}
 }
 
+/** Nothing changed, the outcome taken (an older request, or one in force). */
+const UNCHANGED: Settled = { locks: undefined, taken: true };
+
+/** Nothing changed, the read not taken: the request isn't being applied now. */
+const NOT_TAKEN: Settled = { locks: undefined, taken: false };
+
+/**
+ * `now`'s locks with request `request`'s gate `gate` failed for `why`: the Pi's own lock released, a stronger layer's
+ * held closed; `undefined` when held closed for the same reason already.
+ */
+function failed(now: Locks, kind: KindName, request: LockRequest, gate: LockGate, why: MessageData): Locks | undefined {
+	if (request.lock.by === "pi") return { gates: without(now.gates, kind), locked: now.locked };
+	if (gate.kind === "heldClosed" && sameMessage(gate.why, why)) return undefined;
+	const { by, seed, registration, fields } = gate;
+	return {
+		gates: replaced(now.gates, kind, { kind: "heldClosed", why, by, seed, registration, fields }),
+		locked: now.locked,
+	};
+}
+
 /** A frozen locked field: only unchanged writes pass. */
 const FROZEN: LockedField = { kind: "frozen" };
 
-/** Request `request` gated as `applying`, its fields frozen, bound to `seed` (`""`: none yet). */
+/** Request `request` gated as `applying` from now (a new attempt), its fields frozen, bound to `seed` (`""`: none yet). */
 function applying(request: LockRequest, seed: ThingId | ""): LockGate {
 	return {
 		kind: "applying",
+		since: Date.now(),
 		by: request.lock.by,
 		seed,
 		registration: request.registration,
@@ -229,5 +269,5 @@ export function lockChange(
 function sameState(a: LockGate | undefined, b: LockGate | undefined): boolean {
 	if (a === undefined || b === undefined) return a === b;
 	if (a.kind === "applying" || b.kind === "applying") return a.kind === b.kind;
-	return a.why === b.why;
+	return sameMessage(a.why, b.why);
 }

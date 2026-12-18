@@ -1,11 +1,12 @@
 // How the harness installs a tool, a kind part's or an always-installed extension's (target §6).
 // Behind code mode (Durable's `deferred` and `callers: ["tools"]`) unless it says `direct`.
 // A `scope: "main"` tool is refused in a subagent's conversation whoever calls it: a script's nested call runs in its
-// caller's conversation. The harness owns `deferred` and `callers` for every tool, so a direct tool given either (one
-// made without `defineTool`) loses it and is offered to the model.
+// caller's conversation. The harness owns `deferred` for every tool, and `callers` for a tool behind code mode; a direct
+// tool keeps its own `callers` (`["model"]`: the model alone calls it, never a script, as `handoff`), and loses a
+// `deferred` it was given (one made without `defineTool`): it is offered to the model.
 
 import { forbidden } from "@earendil-works/p4/v1";
-import type { Extension } from "@earendil-works/p4/v1/worker";
+import { type Extension, withRequestInvocation } from "@earendil-works/p4/v1/worker";
 import { topLevel } from "./contract.worker.ts";
 
 /** A tool as Durable's registry takes it. */
@@ -19,8 +20,13 @@ type Given = Installed & { readonly direct?: true; readonly scope?: "main" };
 
 /** `tool` as the harness installs it. */
 export function installedTool(tool: Given): Installed {
-	const { deferred: _deferred, callers: _callers, ...given } = tool.scope === "main" ? mainOnly(tool) : tool;
-	return tool.direct === true ? given : { ...given, deferred: true, callers: ["tools"] };
+	const { deferred: _deferred, callers, ...given } = tool.scope === "main" ? mainOnly(tool) : tool;
+	const bound: Installed = {
+		...given,
+		execute: (args, api, context) => given.execute(args, api, withRequestInvocation(api, context)),
+	};
+	if (tool.direct !== true) return { ...bound, deferred: true, callers: ["tools"] };
+	return callers === undefined ? bound : { ...bound, callers };
 }
 
 /** `tool`, refusing a call in a conversation a task owns (a subagent's). */

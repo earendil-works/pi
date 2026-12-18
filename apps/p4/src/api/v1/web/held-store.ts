@@ -31,9 +31,12 @@ export const HELD_LINGER_MS = 30_000;
 /**
  * At most this many references no component uses linger after each synchronous burst: one queued microtask releases
  * the oldest still unused first. Kept once per burst, not per give, so a burst that gives references back and takes
- * them again (StrictMode's replayed mount, a list swapped in one commit) takes them from the linger.
+ * them again (StrictMode's replayed mount, a list swapped in one commit) takes them from the linger. A session's screen
+ * alone gives back a few dozen (its conversation, agent thing, model choice, panes, a provider's models each, a card's
+ * thing each): room for the screens of several sessions left within the linger, so a switch back among them sends
+ * nothing.
  */
-export const HELD_LINGER_CAP = 32;
+export const HELD_LINGER_CAP = 256;
 
 /** Followed members of `C` by name: what a take follows. */
 export type Follow<C extends Contract> = readonly FollowedName<C>[];

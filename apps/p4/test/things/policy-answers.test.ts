@@ -6,8 +6,10 @@
 // of it, an open invite preview, an open move preview) follows its judgement: withdrawn while it is blocked, back once
 // it is let in. A make refusal changing asks again only each workspace's own offer and the role places asking for that
 // kind. A registration change (a kind uninstalled, or reloaded to take restrictions) is judged at once, also while
-// another kind's seeding holds the kinds' seeding open. The judgements' memo lets a superseded snapshot go while the
-// rows it judged live.
+// another kind's seeding holds the kinds' seeding open; a workspace make requiring an answer on a thing whose kind
+// unregisters while its `making` awaits is refused at the commit, the thing still recorded. A policy change routes each
+// changed Global row once to each view below it, unrelated answers kept as they were. The judgements' memo lets a
+// superseded snapshot go while the rows it judged live.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -49,9 +51,10 @@ import type { PolicyReport } from "../../src/things/policy-report.ts";
 import { ROLE_PLACES_LINES } from "../../src/things/role-places.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { Answers } from "../../src/things/world.ts";
+import { WORLD_REJUDGE_ROUTED } from "../../src/things/world.ts";
 import { recording } from "../observer.ts";
 import { collected, eventually } from "../until.ts";
-import { BOARD_PATH, Board, TestArea } from "./kinds.ts";
+import { BOARD_PATH, Board, FIXED, FIXED_FACET, resetFixed, TestArea, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
@@ -485,6 +488,112 @@ describe("a policy change", () => {
 		);
 		gives.release();
 		other.release();
+	});
+
+	it("routes each changed Global row to each view below it once, unrelated answers kept as they were", async () => {
+		const ada = await person("viewer");
+		const key = callerKeyOf({ kind: "person", person: ada });
+		const servers = [await server(), await server(), await server()];
+		const boards: ThingId[] = [];
+		for (let n = 0; n < 20; n++)
+			boards.push(await store.make({ kind: Board.name, name: `b${n}`, workspace: pi, input: {}, by: BY }, context));
+		const area = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "area", input: {}, by: BY },
+			context,
+		);
+		// Pi's view and its child's, each answering the Global rows: three servers among twenty boards.
+		const views = [
+			await w.host.get(Gives, { workspace: pi, callerKey: key }, context),
+			await w.host.get(Gives, { workspace: area, callerKey: key }, context),
+		];
+		for (const view of views)
+			await until(
+				view.answers,
+				(answers) => [...servers, ...boards].every((thing) => answers[thing] !== undefined),
+				within("answered", context),
+			);
+		const before = views.map((view) => view.answers.value);
+		const [asks, rejudged, routed] = [
+			w.count(thingsPlugin.id("world-asks")),
+			w.count(thingsPlugin.id("world-rejudged")),
+			w.count(WORLD_REJUDGE_ROUTED),
+		];
+		await policy({ [Server.name]: { allow: [{ url: "https://elsewhere.test/" }] } });
+		for (const view of views)
+			await until(
+				view.answers,
+				(answers) => servers.every((thing) => answers[thing] === undefined),
+				within("withdrawn", context),
+			);
+		assert.equal(w.count(thingsPlugin.id("world-asks")) - asks, 0, "no view asked whole");
+		assert.equal(w.count(thingsPlugin.id("world-rejudged")) - rejudged, 2, "each view re-answered once");
+		assert.equal(
+			w.count(WORLD_REJUDGE_ROUTED) - routed,
+			6,
+			"three changed rows, two views: six pairs routed, no board",
+		);
+		views.forEach((view, at) => {
+			for (const board of boards)
+				assert.equal(view.answers.value[board], before[at]![board], "an unrelated answer kept as it was");
+		});
+		for (const view of views) view.release();
+	});
+});
+
+describe("a workspace make's requirement", () => {
+	beforeEach(async () => {
+		// This describe's own world: the fixed things' plugin beside the server kind's, for a room whose `making` waits.
+		await w.close(context);
+		w = await world(context, [SERVER, FIXED_FACET], { admin: { folder: admin } });
+		store = await w.host.get(ThingsStore, {}, context);
+		things = await w.host.get(Things, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		resetFixed();
+	});
+
+	it("on a thing whose kind unregisters while `making` awaits is refused at the commit, the thing still recorded", async () => {
+		await policy({ [Server.name]: { allow: [{ url: A.url }] } });
+		await until(
+			store.policyReport,
+			(report) => report?.kinds.some(({ name }) => name === Server.name) === true,
+			within("the restriction installed", context),
+		);
+		const thing = await server();
+		const ed = await person("editor");
+		FIXED.requires = [{ kind: "answer", workspace: pi, thing, caller: { kind: "person", person: ed } }];
+		const gate = Promise.withResolvers<void>();
+		FIXED.gate = gate.promise;
+		const room = {
+			kind: TestRoom.name,
+			name: "Room",
+			workspace: pi,
+			input: {},
+			by: { kind: "person" as const, person: ed },
+		};
+		const made = store.makeWorkspace(room, context).then(
+			() => "made",
+			(error: Error & { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+				error.details?.message?.key ?? error.message,
+		);
+		await eventually(
+			() => FIXED.making.length,
+			(making) => making > 0,
+		);
+		// Its kind's plugin reloaded without it while the room's `making` waits: judged unregistered.
+		const blocks = await w.host.get(ThingBlocks, { thing, kind: Server.name }, context);
+		await w.reload(
+			SERVER.name,
+			context,
+			defineFacet(() => {}),
+		);
+		await until(blocks.judged, ({ block }) => block?.reason === "unregistered", within("unregistered", context));
+		gate.resolve();
+		assert.equal(await made, "requirementLost", "refused at the commit: a version-0 answer is no leave");
+		assert.ok(
+			w.rows("things").some((row) => row.thing === thing),
+			"the thing still recorded (its listing as unavailable: the uninstalled kind's case above)",
+		);
+		blocks.release();
 	});
 });
 

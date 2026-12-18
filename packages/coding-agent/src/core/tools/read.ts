@@ -287,11 +287,13 @@ export function createReadToolDefinition(
 									autoResizeImages,
 									resizeOptions: ctx?.model?.inputLimits?.images?.resize ?? fallbackResizeOptions,
 								});
+								// Name the file: after several reads the model cannot otherwise tell which image is which.
+								const shown = lookup.candidate.spelling;
 								if (!processed.ok) {
-									const textNote = `Read image file [${mimeType}]\n${processed.message}`;
+									const textNote = `Read image file ${shown} [${mimeType}]\n${processed.message}`;
 									content = [{ type: "text", text: textNote }];
 								} else {
-									let textNote = `Read image file [${processed.mimeType}]`;
+									let textNote = `Read image file ${shown} [${processed.mimeType}]`;
 									if (processed.hints.length > 0) textNote += `\n${processed.hints.join("\n")}`;
 									content = [
 										{ type: "text", text: textNote },

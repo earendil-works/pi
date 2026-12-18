@@ -70,7 +70,7 @@ async function sqlitePath(): Promise<string> {
  * - `hold` (replay-safe) waits for `holds.gate` while `holds.block` is set, then returns `held <id>`;
  * - `slow` returns `slow <id>` once `slows.release(id)` was called.
  */
-function codemodeChat(globals: CodemodeGlobal[] = []) {
+function codemodeChat(globals: CodemodeGlobal[] = [], maxOutputTokens?: number) {
 	const setup = chatSetup();
 	const sandbox = new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 });
 	const vm: { starts: number; onStart?: (run: CodemodeRun) => void } = { starts: 0 };
@@ -81,7 +81,10 @@ function codemodeChat(globals: CodemodeGlobal[] = []) {
 		vm.onStart?.(run);
 		return run;
 	};
-	addTool(setup.registry, createCodemodeTool({ sandbox, globals }));
+	addTool(
+		setup.registry,
+		createCodemodeTool({ sandbox, globals, ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }) }),
+	);
 	const echo = new Map<string, number>();
 	addTool(
 		setup.registry,
@@ -1124,6 +1127,19 @@ describe("durable code mode output and tool search", () => {
 		const path = message.details?.fullOutputPath;
 		expect(text).toContain(`[Full output: ${path}`);
 		expect(await readFile(path!, "utf8")).toBe(`BEGIN${"x".repeat(1000)}END`);
+	});
+
+	it("takes the tool's own default token budget for a script that sets none, a script's own winning", async () => {
+		const cut = await runScript(`text("BEGIN" + "x".repeat(1000) + "END");`, codemodeChat([], 20));
+		expect(cut.text).toContain("Warning: truncated output");
+		expect(cut.message.details?.fullOutputPath).toBeDefined();
+		const own = await runScript(
+			`// @options: {"max_output_tokens": 2000}
+			text("BEGIN" + "x".repeat(1000) + "END");`,
+			codemodeChat([], 20),
+		);
+		expect(own.text).not.toContain("Warning: truncated output");
+		expect(own.text).toContain(`BEGIN${"x".repeat(1000)}END`);
 	});
 
 	it("keeps a result inside the tool's output limits whatever max_output_tokens says, spilling the rest", async () => {

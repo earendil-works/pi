@@ -1,13 +1,15 @@
-// The sign-in providers' registry (`SignInProviders`) and their routes, served under `/_p4/sign-in/<name>/`, with the
-// relays' sign-in routes (`RelayedIdentities`, `relayed.ts`) first. The routes are public (whoever signs in is no one
-// yet) and read from the registries at each request, so a provider's routes come and go with it. A removed provider's
-// sign-ins stay until revoked.
+// The sign-in providers' registry (`SignInProviders`) and their routes, served under `/_pi-roam/sign-in/<name>/` (and
+// under the old prefix until step 3 of the rename, `baseRoutes`: the owner link points there and a relay's shell opens
+// its sign-in there until step 2), with the relays' sign-in routes (`RelayedIdentities`, `relayed.ts`) first. The
+// routes are public (whoever signs in is no one yet) and read from the registries at each request, so a provider's
+// routes come and go with it. A removed provider's sign-ins stay until revoked.
 
 import { contribute, type FacetHost, keyedEntries, type P4Principal } from "@earendil-works/p4/v1";
 import { Http, type HttpRoute } from "@earendil-works/p4/v1/server";
+import { asRequested, baseRoutes } from "./base-routes.ts";
 import { RelayedIdentities, SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
-import { relayedRoute } from "./relayed.ts";
+import { RELAYED_PAGE_CSP, relayedRoute } from "./relayed.ts";
 
 /** The methods a provider's routes may answer. */
 const METHODS = ["GET", "POST"] as const;
@@ -24,24 +26,34 @@ export function serveProviders(host: FacetHost<P4Principal>): void {
 		const providers = self.registry(SignInProviders);
 		const relays = self.registry(RelayedIdentities);
 		// One route per method under the prefix, dispatched at each request to the relay or provider registered now: a
-		// provider's routes come and go with it, and a name none contributes gets 404.
+		// provider's routes come and go with it, and a name none contributes gets 404. A relay's page posts back under
+		// the prefix it was asked at.
 		const dispatch =
 			(method: string): HttpRoute =>
 			(request, ctx) => {
-				const rest = request.params["*"] ?? "";
-				const slash = rest.indexOf("/");
-				const name = slash === -1 ? rest : rest.slice(0, slash);
-				const key = `${method} /${slash === -1 ? "" : rest.slice(slash + 1)}`;
-				const route = relayedRoute(relays.value, name, key) ?? providers.value.get(name)?.routes[key];
+				const { name, key } = routeKey(method, request.params["*"]);
+				const at = asRequested(`${SIGN_IN_PREFIX}${name}/`, request.path);
+				const route = relayedRoute(relays.value, name, key, at) ?? providers.value.get(name)?.routes[key];
 				return route === undefined ? Promise.resolve({ kind: "error", status: 404 }) : route(request, ctx);
 			};
 		self.contribute(Http, {
-			routes: Object.fromEntries(
-				METHODS.map((method) => [
-					`${method} ${SIGN_IN_PREFIX}*`,
-					{ public: true as const, handler: dispatch(method) },
-				]),
+			// The relays' sign-in page's inline stylesheet, by its hash.
+			csp: RELAYED_PAGE_CSP,
+			routes: baseRoutes(
+				Object.fromEntries(
+					METHODS.map((method) => [
+						`${method} ${SIGN_IN_PREFIX}*`,
+						{ public: true as const, handler: dispatch(method) },
+					]),
+				),
 			),
 		});
 	});
+}
+
+/** The name and the route key (`GET /path`) of the path `rest` after a prefix, `<name>/<path>`, for `method`. */
+function routeKey(method: string, rest = ""): { readonly name: string; readonly key: string } {
+	const slash = rest.indexOf("/");
+	const name = slash === -1 ? rest : rest.slice(0, slash);
+	return { name, key: `${method} /${slash === -1 ? "" : rest.slice(slash + 1)}` };
 }

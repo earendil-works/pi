@@ -1,5 +1,6 @@
 // What p4's bases are (the page's bundle, the session workers' base, the server's own code), recorded so an apply names
-// the base files that changed: a base change is never applied live (things-decisions 174); `p4 restart` applies it.
+// the base files that changed: a base change is never applied live (things-decisions 174); `pi-roam restart` applies
+// it.
 //
 // Recorded at the first apply or once the owner holds `ControlPlugins`: a server nobody applies on or opens as the
 // owner pays nothing. The page's build goes first, as its reads would contend with the scans; the surface builds once,
@@ -19,7 +20,7 @@
 // its web step publishes nothing then (`applying.ts`).
 //
 // An installed release records nothing: its code changes only by an upgrade, which restarts. The supervisor is in none
-// of the bases: `p4 restart` starts a new one.
+// of the bases: `pi-roam restart` starts a new one.
 
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";

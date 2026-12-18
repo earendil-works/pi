@@ -29,8 +29,8 @@ export async function signOut(context: Context): Promise<void> {
 			headers: { Authorization: `Bearer ${token}` },
 			signal: context.abortSignal,
 		});
-		if (response.status === 403) throw forbidden("p4: the server can't end this sign-in");
-		if (!response.ok && response.status !== 401) throw new Error(`p4: signing out failed (${response.status})`);
+		if (response.status === 403) throw forbidden("pi-roam: the server can't end this sign-in");
+		if (!response.ok && response.status !== 401) throw new Error(`pi-roam: signing out failed (${response.status})`);
 		if (response.status === 200) leave = leaveOf(await response.json().catch(() => undefined));
 		forgetSignIn(token);
 	}

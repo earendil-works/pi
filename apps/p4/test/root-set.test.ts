@@ -1,7 +1,9 @@
 // The plugin roots of one start (`src/root-set.ts`): shipped first (required), the admin's folders of repositories
 // (required), the sources root (per plugin), a test's own roots (required), then both owner roots as one stack, left
 // out under `ownFolder: false`; each plugin's and each discovery problem's source by its root and, in the sources root,
-// by its link as the sources' list names it now (also after a flip), never by a path.
+// by its link as the sources' list names it now (also after a flip), never by a path; a discovery listed under a root
+// that moved before its judgement is refused; a root that is the same folder as an earlier one of another sort is
+// refused, naming both, the owner's two roots at one folder being one stack's.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, unlink } from "node:fs/promises";
@@ -11,9 +13,16 @@ import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 // `/v1` first: the base's modules import it, and it re-exports the things layer's (import order).
 import "@earendil-works/p4/v1";
-import { type ConfigSource, BACKGROUND_CONTEXT as context, type PluginName } from "@earendil-works/p4/v1";
+import {
+	type ConfigSource,
+	BACKGROUND_CONTEXT as context,
+	type PluginName,
+	type PluginSourceKey,
+} from "@earendil-works/p4/v1";
+import { UntrustedFolder } from "../src/files.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
-import { type LinkedSource, type LinkedSources, type RootSetInput, rootSetOf } from "../src/root-set.ts";
+import { type LinkedSource, type LinkedSources, RootMoved, type RootSetInput, rootSetOf } from "../src/root-set.ts";
+import { collected } from "./until.ts";
 
 const ADMIN_FILE: ConfigSource = { kind: "file", path: "/etc/pi/pi.json" };
 
@@ -36,7 +45,7 @@ const ACME: PluginPolicy = {
 		],
 		origin: ADMIN_FILE,
 	},
-	required: new Map([["acme.tools" as PluginName, ADMIN_FILE]]),
+	required: { names: new Set(["acme.tools" as PluginName]), origin: ADMIN_FILE },
 };
 
 /** A sources' list whose entries can change, as the base's does after a flip. */
@@ -49,7 +58,7 @@ function sourcesList(entries: LinkedSource[]): { list: () => LinkedSources; entr
 }
 
 function entry(link: string, layer: LinkedSource["layer"], origin: LinkedSource["origin"]): LinkedSource {
-	return { link, label: `label of ${link}`, layer, origin };
+	return { link, source: `npm:${link}` as PluginSourceKey, label: `label of ${link}`, layer, origin, admitted: true };
 }
 
 function input(policy: PluginPolicy, links: () => LinkedSources, overrides: Partial<RootSetInput> = {}): RootSetInput {
@@ -263,5 +272,104 @@ describe("resolve", () => {
 		await set.resolve(context);
 		assert.deepEqual(set.sourceOf(plugin(join(own, "new"), "mine")), { kind: "own_folder", root });
 		assert.throws(() => set.sourceOf(plugin(join(own, "old"), "mine")), /no plugin root of this start/);
+	});
+
+	// Astra, carry-over recheck 4: a worker's discovery judged while an Apply's waited to be adopted took its place;
+	// recheck 5: adopting the earlier one dropped the later judgement's roots, which it still judged by.
+	it("adopts an installed discovery by its own roots, the one judged since keeping its own", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		for (const name of ["boot", "applied", "later"]) await mkdir(join(own, name));
+		const root = join(own, "plugins");
+		const pointAt = async (name: string) => {
+			await unlink(root).catch(() => {});
+			await symlink(join(own, name), root);
+		};
+		await pointAt("boot");
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list, { ownRoots: [root] }));
+		await set.resolve(context);
+		const listing = (name: string) => ({ plugins: [plugin(join(own, name), "mine")], shadowed: [], problems: [] });
+		await pointAt("applied");
+		const applied = listing("applied");
+		await set.judging(applied, context);
+		await pointAt("later");
+		await set.judging(listing("later"), context);
+		set.adopt(applied);
+		assert.doesNotThrow(() => set.sourceOf(plugin(join(own, "applied"), "mine")), "the adopted discovery's roots");
+		assert.doesNotThrow(() => set.sourceOf(plugin(join(own, "later"), "mine")), "the later judgement's roots");
+		assert.throws(() => set.sourceOf(plugin(join(own, "boot"), "mine")), /no plugin root of this start/);
+	});
+
+	// Rule 8: the root set keeps a judged discovery's roots by the discovery, weakly.
+	it("keeps no judged discovery alive", async () => {
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list));
+		const judged = (() => {
+			const discovery = { plugins: [], shadowed: [], problems: [] };
+			return { discovery: new WeakRef(discovery), judging: set.judging(discovery, context) };
+		})();
+		await judged.judging;
+		assert.ok(await collected([judged.discovery]), "the discovery is dropped with its roots");
+		// The root set, the cache's owner, still in use after the collection.
+		assert.equal(set.sourceOf(plugin("/p4/plugins", "notes")).kind, "shipped");
+	});
+
+	// Astra, carry-over review: a root moved after its listing judged its plugins under no root, with no layer.
+	it("refuses a discovery listed under a root that moved before its judgement", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		for (const name of ["old", "new"]) await mkdir(join(own, name));
+		const root = join(own, "plugins");
+		await symlink(join(own, "old"), root);
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list, { ownRoots: [root] }));
+		const listed = { plugins: [plugin(join(own, "old"), "mine")], shadowed: [], problems: [] };
+		// Listed and judged under the same root: judged.
+		await set.judging(listed, context);
+		await unlink(root);
+		await symlink(join(own, "new"), root);
+		await assert.rejects(set.judging(listed, context), RootMoved, "a moved root refuses the discovery");
+	});
+
+	it("refuses a root that is the same folder as an earlier root of another sort, naming both", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		const acme = join(own, "acme");
+		await mkdir(acme);
+		const root = join(own, "plugins");
+		await symlink(acme, root);
+		const { list } = sourcesList([]);
+		const admin: PluginPolicy = {
+			...NO_PLUGIN_POLICY,
+			sources: {
+				specs: [{ spec: { kind: "dir", path: acme }, request: `dir:${acme}`, label: acme, folder: "repositories" }],
+				origin: ADMIN_FILE,
+			},
+		};
+		const set = rootSetOf(input(admin, list, { ownRoots: [root] }));
+		await assert.rejects(
+			set.resolve(context),
+			(error: unknown) => {
+				assert.ok(error instanceof UntrustedFolder);
+				assert.equal(error.path, root);
+				assert.match(error.reason, new RegExp(`same folder as the plugin root ${acme}`));
+				return true;
+			},
+			"a root at another root's folder refused",
+		);
+	});
+
+	it("takes the owner's two roots at one folder as one stack's, the Pi's own first", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		const shared = join(own, "shared");
+		await mkdir(shared);
+		const root = join(own, "plugins");
+		await symlink(shared, root);
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list, { ownRoots: [root, shared] }));
+		await set.resolve(context);
+		assert.deepEqual(set.sourceOf(plugin(shared, "mine")), { kind: "own_folder", root });
 	});
 });

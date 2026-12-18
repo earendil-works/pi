@@ -75,6 +75,24 @@ describe("fuzzyMatch", () => {
 		const result = fuzzyMatch("codex52", "gpt-5.2-codex");
 		assert.strictEqual(result.matches, true);
 	});
+
+	// Greedy alignment took o, p from "anthropic" and u from "claude", so Sonnet ranked above Opus
+	it("aligns a word followed by a version at that word", () => {
+		const opus = "anthropic anthropic/claude-opus-5-5 anthropic claude-opus-5-5 Claude Opus 5.5";
+		const sonnet = "anthropic anthropic/claude-sonnet-5-5 anthropic claude-sonnet-5-5 Claude Sonnet 5.5";
+
+		for (const query of ["opus55", "opus5"]) {
+			assert.ok(fuzzyMatch(query, opus).score < fuzzyMatch(query, sonnet).score, query);
+		}
+	});
+
+	it("uses the swapped query when it scores better, not only when the query does not match", () => {
+		const opus = "anthropic anthropic/claude-opus-5-5 anthropic claude-opus-5-5 Claude Opus 5.5";
+		const sonnet = "anthropic anthropic/claude-sonnet-5-5 anthropic claude-sonnet-5-5 Claude Sonnet 5.5";
+
+		assert.ok(fuzzyMatch("55opus", opus).score < fuzzyMatch("55opus", sonnet).score);
+		assert.strictEqual(fuzzyMatch("55opus", opus).score, fuzzyMatch("opus55", opus).score + 5);
+	});
 });
 
 describe("fuzzyFilter", () => {

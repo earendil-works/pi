@@ -19,6 +19,7 @@ import { type ComponentType, type DragEvent, memo, type ReactNode, useMemo, useR
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
+import { RailAccess } from "./rail-access.tsx";
 import { RowActions } from "./rail-menu.tsx";
 import type { LevelSource, RailMenus, RailModel, RowLook } from "./rail-model.ts";
 import { useFailure } from "./session-rows.tsx";
@@ -38,6 +39,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 			Mark={look.mark}
 			appIcon={opens?.icon}
 			appTitle={opens?.title}
+			address={model.addressOf}
 			href={model.linkOf(row)}
 			// The look's parts, not the look object (new per call): the line stays memoized.
 			kindIcon={look.icon.kind === "kind" ? look.icon.component : undefined}
@@ -59,6 +61,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 const RowLine = memo(function RowLine({
 	row,
 	href,
+	address,
 	rowIcon,
 	kindIcon,
 	Line,
@@ -75,6 +78,7 @@ const RowLine = memo(function RowLine({
 }: {
 	readonly row: RailRow;
 	readonly href: string;
+	readonly address: RailModel["addressOf"];
 	readonly mention: MentionPart | undefined;
 	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
 	readonly kindIcon: ComponentType | undefined;
@@ -131,7 +135,7 @@ const RowLine = memo(function RowLine({
 				ref={link}
 				className={styles.link}
 				href={href}
-				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, href)}
+				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
 				// The mark's span is hidden from assistive technology: the link says where it opens.
 				aria-description={description}
 				iconEnd={
@@ -139,8 +143,12 @@ const RowLine = memo(function RowLine({
 				}
 				{...marker}
 			>
-				<span className={styles.name} data-coding-row-name="">
-					{row.name}
+				{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
+				<span className={styles.nameLine}>
+					<span className={styles.name} data-coding-row-name="">
+						{row.name}
+					</span>
+					{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
 				</span>
 			</SideNavigation.Link>
 		</RowActions>
@@ -179,10 +187,9 @@ function leadOf(
 
 /**
  * Puts `row`'s mention on a drag of its link starting (target §18, "Mentions on a drag"): a conversation's view takes it
- * as a chip; any other target its full address, as text and as a link.
+ * as a chip; any other target its full `address` (`RailModel.addressOf`), as text and as a link.
  */
-function dragRow(event: DragEvent, row: RailRow, mention: MentionPart, href: string): void {
-	const address = new URL(href, location.href).href;
+function dragRow(event: DragEvent, row: RailRow, mention: MentionPart, address: string): void {
 	dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);
 	event.dataTransfer.setData("text/uri-list", address);
 }

@@ -3,8 +3,9 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, LocaleChoice } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, isChordError, LocaleChoice } from "@earendil-works/p4/v1";
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
+import { PageHeadScripts } from "@earendil-works/p4/v1/server";
 import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { world } from "../../../test/things/world.ts";
 import { Language } from "../language-preference.ts";
@@ -14,6 +15,8 @@ const LEO = { kind: "person", person: ids.person("leo"), name: "Leo" } as const;
 const PAT = { kind: "person", person: ids.person("pat"), name: "Pat" } as const;
 
 const facets = [
+	// The things host serves no HTML, but chrome still contributes its theme script to the server's registry.
+	{ name: "test-head-scripts", facet: defineFacet((host) => host.serve(PageHeadScripts, { compose: () => "" })) },
 	{ name: "pi.chrome", facet: chrome },
 	await pluginFacet(builtInPlugin("preferences"), "server", context),
 ];

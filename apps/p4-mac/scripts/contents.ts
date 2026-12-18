@@ -1,7 +1,7 @@
-// The contents report of a packaged Pi.app and its diff against an earlier one (ERNDL-1089): what a build holds, file
-// by file, checked against the release's rules, and what changed since the signed build before it.
+// The contents report of a packaged Pi Roam.app and its diff against an earlier one (ERNDL-1089): what a build holds,
+// file by file, checked against the release's rules, and what changed since the signed build before it.
 //
-//   node scripts/contents.ts report <Pi.app> <out> [--dmg <Pi.dmg>] [--zip <Pi.zip>] [--lock <file>]
+//   node scripts/contents.ts report <Pi Roam.app> <out> [--dmg <Pi-Roam.dmg>] [--zip <Pi-Roam.zip>] [--lock <file>]
 //   node scripts/contents.ts diff <previous out> <out>
 //
 // `report` writes into <out>, which must not exist:
@@ -148,7 +148,7 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
 const RUNTIME = "Contents/Resources/runtime/";
 
-const NODE_MODULES = `${RUNTIME}p4/node_modules/`;
+const NODE_MODULES = `${RUNTIME}pi-roam/node_modules/`;
 
 const PI_ENV = `${NODE_MODULES}@earendil-works/pi-env/`;
 
@@ -209,7 +209,7 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	const result: Report = {
 		format: FORMAT,
 		build: await buildOf(app, entries),
-		team: natives.find(({ path }) => path === "Contents/MacOS/Pi")?.team ?? "-",
+		team: natives.find(({ path }) => path === "Contents/MacOS/Pi Roam")?.team ?? "-",
 		dmgBytes: options.dmg === undefined ? null : (await stat(options.dmg)).size,
 		zipBytes: options.zip === undefined ? null : (await stat(options.zip)).size,
 		total,
@@ -223,8 +223,9 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	await writeFile(join(out, "native.tsv"), tsv(natives, NATIVE_COLUMNS));
 	await writeFile(join(out, "report.json"), `${JSON.stringify(result, null, "\t")}\n`);
 	await writeFile(join(out, "summary.md"), summary(result, entries, packages, natives, drift));
-	for (const failure of failures) console.log(`::error title=Pi.app's contents::${failure}`);
-	for (const notice of notices) console.log(`::notice title=Pi.app's contents::${notice} (summary.md lists them)`);
+	for (const failure of failures) console.log(`::error title=Pi Roam.app's contents::${failure}`);
+	for (const notice of notices)
+		console.log(`::notice title=Pi Roam.app's contents::${notice} (summary.md lists them)`);
 	console.log(`contents: ${total.files} files, ${mb(total.bytes)}; ${failures.length} failures`);
 	return failures.length > 0 ? 1 : 0;
 }
@@ -249,7 +250,7 @@ function byBytes(a: string, b: string): number {
 
 /** The paths in the app of the native code the release's lists pin. */
 async function pinnedNatives(): Promise<Set<string>> {
-	const pinned = new Set(["Contents/MacOS/Pi"]);
+	const pinned = new Set(["Contents/MacOS/Pi Roam"]);
 	for (const line of await listLines("payload-code.txt")) pinned.add(RUNTIME + line.split("\t")[0]);
 	// `<sha256> <mode> <path>` for files; `folder …`, `link …` and `version …` lines name none.
 	for (const [list, prefix] of [
@@ -588,10 +589,10 @@ function summary(
 	natives: readonly NativeCode[],
 	drift: readonly Package[],
 ): string {
-	const lines = [`## Pi.app ${result.build.commit}`, ""];
+	const lines = [`## Pi Roam.app ${result.build.commit}`, ""];
 	const sizes = [`${result.total.files} files`, `${mb(result.total.bytes)} uncompressed`];
-	if (result.dmgBytes !== null) sizes.push(`Pi.dmg ${mb(result.dmgBytes)}`);
-	if (result.zipBytes !== null) sizes.push(`Pi.zip ${mb(result.zipBytes)}`);
+	if (result.dmgBytes !== null) sizes.push(`Pi-Roam.dmg ${mb(result.dmgBytes)}`);
+	if (result.zipBytes !== null) sizes.push(`Pi-Roam.zip ${mb(result.zipBytes)}`);
 	lines.push(`${sizes.join(", ")}; signed by team ${result.team}; Node ${result.build.node}.`, "");
 	if (result.failures.length > 0) {
 		lines.push("**Failed:**", "", ...result.failures.map((failure) => `- ${failure}`), "");
@@ -703,8 +704,8 @@ async function diff(previous: string, current: string): Promise<void> {
 	}
 	table.push(row("total", before.report.total, after.report.total));
 	for (const [name, was, now] of [
-		["Pi.dmg", before.report.dmgBytes, after.report.dmgBytes],
-		["Pi.zip", before.report.zipBytes, after.report.zipBytes],
+		["Pi-Roam.dmg", before.report.dmgBytes, after.report.dmgBytes],
+		["Pi-Roam.zip", before.report.zipBytes, after.report.zipBytes],
 	] as const) {
 		if (was !== null && now !== null) table.push(`| ${name} | ${mb(was)} | ${mb(now)} | ${deltaMb(now - was)} |`);
 	}
@@ -737,7 +738,8 @@ async function diff(previous: string, current: string): Promise<void> {
 		...sections,
 	];
 	await writeFile(join(current, "diff.md"), `${text.join("\n")}\n`);
-	for (const warning of ordered) console.log(`::warning title=Pi.app changed since ${from.slice(0, 9)}::${warning}`);
+	for (const warning of ordered)
+		console.log(`::warning title=Pi Roam.app changed since ${from.slice(0, 9)}::${warning}`);
 	console.log(`contents: diff against ${from.slice(0, 9)}: ${ordered.length} warnings`);
 }
 
@@ -987,7 +989,7 @@ try {
 		await diff(first, second);
 	} else {
 		console.error(
-			"usage: contents.ts report <Pi.app> <out> [--dmg <file>] [--zip <file>] [--lock <file>]\n" +
+			"usage: contents.ts report <Pi Roam.app> <out> [--dmg <file>] [--zip <file>] [--lock <file>]\n" +
 				"       contents.ts diff <previous out> <out>",
 		);
 		process.exitCode = 2;
@@ -996,6 +998,8 @@ try {
 	// One line: a message may quote a path, and a line break in it would start a workflow command of its own. A report
 	// that cannot be made fails the job; a diff that cannot be made is contents.sh's warning.
 	const message = oneLine(error instanceof Error ? error.message : String(error));
-	console.log(command === "report" ? `::error title=Pi.app's contents::contents: ${message}` : `contents: ${message}`);
+	console.log(
+		command === "report" ? `::error title=Pi Roam.app's contents::contents: ${message}` : `contents: ${message}`,
+	);
 	process.exitCode = 1;
 }

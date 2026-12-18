@@ -106,7 +106,7 @@ async function edit(): Promise<void> {
 }
 
 /**
- * An apply over `dataDir`'s socket, as `p4 apply` asks it, and its time; throws unless no step stopped, every host
+ * An apply over `dataDir`'s socket, as `pi-roam apply` asks it, and its time; throws unless no step stopped, every host
  * reloaded with no plugin failed, and it named exactly `restartNeeded` and compared every base.
  */
 async function applied(dataDir: string, restartNeeded: readonly string[]): Promise<{ readonly ms: number }> {

@@ -8,7 +8,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | File | What |
 | --- | --- |
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
-| `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`); once the plugins loaded and none fills it (the chrome's web facet failed to build, threw in this browser, or isn't installed), a notice (`no-root.tsx`) with the command line's repair (`p4 status`, the server's log, `p4 apply`, reload) instead of a blank page |
+| `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`); once the plugins loaded and none fills it (the chrome's web facet failed to build, threw in this browser, or isn't installed), a notice (`no-root.tsx`) with the command line's repair (`pi-roam status`, the server's log, `pi-roam apply`, reload) instead of a blank page |
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
 | `src/things/modal-routes.ts`, `modal-route-view.ts` | modal routes (`modalRouteView`, the `ModalRoutes` registry) and what the page draws over its main area (`useModalRouteView`); the chrome's `modal-route-host.tsx` draws it |
 | `src/api/v1/web/{held,held-store,access,action,read-tracker,page-slot,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds and the page's store of references, their snapshots (`read`, `can`, `plain`), actions on a hold (`useAction`), the read-but-never-used check, page slots, the address, the link base and the links' listener, sheets, history, menus, the phone form |
@@ -138,7 +138,9 @@ changed) declares `keepMounted: true` among its `views`. A pane grid unmounts a 
 group (on a phone, another view) shows, and mounts it anew when it is back; a kept view is drawn hidden instead, as long
 as its pane is open, and comes back as it was (a hidden frame keeps its document). It costs what the view costs while
 hidden: its holds, its effects, its frame's document and scripts, per open pane. Leave it out for every other view:
-state worth keeping across a switch is a page slot or the view's piece of the address. A known limit: moving the pane to
+state worth keeping across a switch is a page slot or the view's piece of the address. A session's side entry declares
+it the same way (`sidePart`'s `keepMounted`) where drawing it again costs a round of reads (the Changes pane: the
+repository and its patches). A known limit: moving the pane to
 another group (a drag, a split's collapse) moves its element, and a browser reloads an iframe that moves, so a kept
 frame starts over then.
 
@@ -199,7 +201,7 @@ switch (hold.kind) {
   `held.can.write`), not a wider hold. Each hook call records which members of `held.data` are got (in render, in an
   effect or a handler, in a child given `held` or `held.data`), and at its component's unmount, or when the page
   hides, each member read and never got is reported once (`reportWarning`, `/v1`):
-  `p4: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
+  `pi-roam: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
   component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a page
   stand-in the component's function and file; in the browser its minified name and its line and column in the
   combined plugins file, which carries no source map (the code around that column names the plugin and the component;
@@ -269,8 +271,9 @@ const action = useAction(held);
 <ErrorLine text={action.error} />
 ```
 
-- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 32
-  linger after each synchronous burst: one queued microtask releases the oldest still unused first, so a burst that
+- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 256
+  linger after each synchronous burst (a session's screen alone gives back a few dozen: room for several sessions
+  left within the linger): one queued microtask releases the oldest still unused first, so a burst that
   gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
   `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`). A call out on a reference (`useAction`'s) counts as a user
   until it settles (`HeldStore.keep`), so neither releases it.
@@ -302,7 +305,9 @@ list of places is counted separately: nothing drawn waits for its answer.
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
   The things plugin holds `PublicOrigin` this way: Copy link in a view or the coding rail reads the same live
-  reference through `usePublicHref()` without fetching it on each open.
+  reference through `usePublicHref()` without fetching it on each open. The hook answers `undefined` until that
+  answer is in, and Copy link is offered only then (the command menu, open meanwhile, offers it once it is); a drag
+  carrying a link (a rail row, a sent chip) uses the page's own address until then, never held back.
 - A hold whose params come from another answer is a wave later: hold side by side what needs no answer. A workspace's
   Settings face asks for its lists, the kinds that group them and the file policy that decides Hide in one wave.
 - **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page
@@ -363,9 +368,10 @@ const remove = (note: NoteId) =>
 `run` takes one call at a time. A second call while one is out (a double press, two presses in one turn) answers
 `{ kind: "busy" }` at once and runs nothing. Disabling a control on `action.pending` is for looks only; correctness
 doesn't depend on it. A busy answer is reported once per visit (`reportWarning`, as a member read and never used is),
-naming where `run` was called: `p4: <caller>: run answered busy: a call of this visit was still out. A call meant to
-overlap uses action.overlap.` A deliberate single write pressed twice says it once; a call meant to overlap written
-with `run` shows at its first refusal. Tests fail on it unless they allow the page's warnings ([testing.md](testing.md)).
+naming where `run` was called: `pi-roam: <caller>: run answered busy: a call of this visit was still out. A call meant
+to overlap uses action.overlap.` A deliberate single write pressed twice says it once; a call meant to overlap written
+with `run` shows at its first refusal. Tests fail on it unless they allow the page's warnings
+([testing.md](testing.md)).
 
 - **`run`, for a deliberate single write:** Save, Delete, Archive, Make, Remove, Sign out, Test. Pressed twice, it
   writes once.
@@ -556,7 +562,7 @@ and its `held` are new when its state, its grant or a member it reads changes, a
 counts by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts,
 `params` and `read` count by value.
 
-- **How p4 keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
+- **How Pi Roam keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
   shared by every reader: `answerCache` (`src/api/v1/web/answer-cache.ts`, the base's) builds a list's
   `{ kind: "ready", rows }` once per value the list tells, `held.ts` a `Held` once per reference, grant, read set and
   read values (`access.ts`). A hook composing several answers, or a component's own state, memoizes over them
@@ -704,9 +710,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   The bar is on the page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's
   own frame around its content (the coding app's rail) is `canvas` too, parted from the content by hairlines, as
   Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's ghost fills (the rail's selected row). A
-  band of tabs is a code editor's: on `surface`, its tab in use on the content's `canvas`, framed in the band holding
-  the focus: a `fill-selected` hairline along its top, `border-secondary` ones along its sides (except at the group's
-  edge; the sides in a band without the focus too where other tabs stand beside it).
+  band of tabs sits on `surface`. Each tab has a `border-secondary` hairline at its end, even when inactive or alone.
+  The group divider marks the start. The tab in use takes the content's `canvas`; only in the focused group does it
+  have a `fill-selected` top hairline.
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
@@ -769,7 +775,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   its content grows, by the main area's rules above (500 ms of quiet, the person's act or another scroll ends it). So
   draw the same tree at the same entry: a scroller whose ancestors' classes changed (a state class on a wrapper) or that
   sits among a varying number of like siblings is not found and starts at its start. Keep state in data attributes, not
-  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then. A
+  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then; one that follows its end itself (a transcript) marks itself `data-follows-end`, and is only told so for a frame (`data-restoring="end"`): it owns its position and puts itself there, unless a message it reveals for this visit takes the place (followed by the chrome as its content grows, a running turn would keep it restoring). A
   scroller in a sheet or a popup (a portal outside the main area) is not kept: Back closes it.
 - **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
   again (a virtual list's rows, estimated until drawn; rows loaded anew) carry `data-scroll-anchor="<a key stable for
@@ -827,7 +833,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   owns the row and names what stands at its end: a preference's component draws only its control, given the ids of
   the row's label and line (`PreferenceControlProps`: `aria-labelledby`, `aria-describedby`), and a choice among values
   is `PreferenceChoice` (Elanor's `Dropdown`, `/v1/web/preferences`); the profile's name is an Elanor `Input` there,
-  saved as it is left. An editor too big for a row is a section of its own (`preferenceSection`, the keys editor's):
+  saved as it is left; a row a plugin adds to the profile (`profileRow`, `/v1/web/preferences`: a linked account's)
+  draws itself with `ProfileValueRow`, the profile's own read-only row, or nothing. An editor too big for a row is a section of its own (`preferenceSection`, the keys editor's):
   target §16.
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
   (`parsePaneTree` reads it back). Hand the layout your whole tree and the panes you have (it hides the rest, never
@@ -874,7 +881,7 @@ stylesheets and fonts the page links outside the bundle. What it keeps, by reque
 | a top-level navigation to an app address: `/`, `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them (paths only: a modal route rides in the query) | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
 | `/tokens.css`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
-| everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
+| everything else: `/_pi-roam/…` (and the old `/_p4/…`), a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
 A plugin's web script and assets, and a lazy chunk of the base, are kept as the page loads them (content-named): a
@@ -916,7 +923,7 @@ const sheet = useSheet();
   shown `<a href={modalRouteHref(id, piece)}>` (`useModalRouteHref()`, "Modal routes" below); any `href` on
   Elanor's link parts, without an `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
   link under the host's link base too; a click with a modifier key or another button, a link with a `target` or
-  `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
+  `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_pi-roam/…`) stay the browser's.
   Add `data-p4-reactivate=""` to a link that should start a fresh screen visit when picked again (a search result).
   With the page's screen shown, an exact address or an arrival with the same target, explicit app or view, and piece
   renews the current entry and closes any sheets over it. The link still names its ordinary address.

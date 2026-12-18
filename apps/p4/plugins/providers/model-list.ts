@@ -1,14 +1,13 @@
 // The model picker's list: the models grouped by model provider, or ranked by how well each matches while searching.
 // A group is headed by its provider's own name (its row's `name`: "Personal Radius" and "Radius" apart, though both
-// are Radius). The words and the match are the server's `SessionModels.list` rule (`search.ts`), folded once per change
-// of the rows. Plain TypeScript, so tests import it.
+// are Radius). The picker and Change model… score each field separately, folded once per change of the rows.
 
 import type { ModelInfo, ProviderId, ProviderRows } from "./contract.ts";
-import { matches, providerWords, searchWords, startsOne } from "./search.ts";
+import { searchWords } from "./search.ts";
 
 /**
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
- * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
+ * row's `name`), the model, its folded name and id, and `key`, the provider and the
  * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
  * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row
  * renders only for its own change.
@@ -18,8 +17,8 @@ export type ListedModel = {
 	readonly provider: ProviderId;
 	readonly providerLabel: string;
 	readonly info: ModelInfo;
-	readonly nameWords: readonly string[];
-	readonly idWords: readonly string[];
+	readonly nameText: string;
+	readonly idText: string;
 };
 
 /**
@@ -29,7 +28,8 @@ export type ListedModel = {
 export type ModelGroup = {
 	readonly provider: ProviderId;
 	readonly providerLabel: string;
-	readonly providerWords: readonly string[];
+	readonly accountText: string;
+	readonly providerText: string;
 	readonly models: readonly ListedModel[];
 };
 
@@ -62,11 +62,13 @@ export function listedProviders(
 					provider,
 					providerLabel,
 					info,
-					nameWords: searchWords(info.name),
-					idWords: searchWords(info.model),
+					nameText: folded(info.name),
+					idText: folded(info.model),
 				};
 			});
-		groups.push({ provider, providerLabel, providerWords: providerWords(row), models });
+		const accountText = folded(providerLabel);
+		const providerText = providerLabel === row.providerName ? accountText : folded(row.providerName);
+		groups.push({ provider, providerLabel, accountText, providerText, models });
 	}
 	return groups;
 }
@@ -100,31 +102,107 @@ export function groupedModels(
 		});
 }
 
+/** Fold accents as the server does and treat separators alike: "GPT-5.2" and "GPT 5-2" become "gpt 5 2". */
+function folded(text: string): string {
+	return searchWords(text).join(" ");
+}
+
 /**
- * The models of `groups` that match the words `typed` (folded by `searchWords`), best first: every word typed starts a
- * word of the model's name, id or provider (`search.ts`'s `matches`: "opus 4" finds "Claude Opus 4.1"; letters are not
- * matched apart from their words). Best: the name starting with what is typed, word by word; then every word typed
- * starting a word of the name; then one starting the provider's name; then the rest (by the id). Among equal matches,
- * the groups' order, then the name: the order the groups are walked in, so each rank is a list kept in that order.
+ * The picker's ranked results, or undefined for the grouped list. Each term must match in one field: a match
+ * starting in a provider and finishing in a model could find "opus" in "OpenRouter" and "Claude Sonnet".
+ * Spaces and slashes separate terms, not dots: the two digits in "5.5" cannot both match the 5 in "4.5".
  */
-export function rankedModels(groups: readonly ModelGroup[], typed: readonly string[]): readonly ListedModel[] {
-	const lastTyped = typed.length - 1;
-	// Word by word, the last typed word a prefix: "claude-opus" and "opus  4" rank as "claude opus" and "opus 4" do.
-	const nameStarts = (name: readonly string[]): boolean =>
-		typed.every((word, at) => (at === lastTyped ? name[at]?.startsWith(word) : name[at] === word));
-	const ranks: [ListedModel[], ListedModel[], ListedModel[], ListedModel[]] = [[], [], [], []];
+export function rankedModels(groups: readonly ModelGroup[], query: string): readonly ListedModel[] | undefined {
+	const words = query
+		.split(/[\s/]+/)
+		.map(folded)
+		.filter(Boolean);
+	if (words.length === 0) return undefined;
+	const phrase = words.join(" ");
+	const terms = words.map(searchTerm);
+	const found: { model: ListedModel; rank: number; score: number }[] = [];
 	for (const group of groups) {
+		const provider = terms.map(({ word }) => {
+			const account = scoreOf(word, group.accountText);
+			return group.accountText === group.providerText
+				? account
+				: Math.min(account, scoreOf(word, group.providerText));
+		});
+		// A named provider competes with a proxy whose displayed model name starts with that provider.
+		const named = words.includes(group.accountText) || words.includes(group.providerText);
 		for (const model of group.models) {
-			if (!matches(typed, group.providerWords, model.nameWords, model.idWords)) continue;
-			const rank = nameStarts(model.nameWords)
-				? 0
-				: typed.every((word) => startsOne(word, model.nameWords))
-					? 1
-					: typed.some((word) => startsOne(word, group.providerWords))
-						? 2
-						: 3;
-			ranks[rank].push(model);
+			let score = 0;
+			for (let i = 0; i < terms.length; i++) {
+				const { word, swapped } = terms[i]!;
+				let best = Math.min(provider[i]!, scoreOf(word, model.nameText), scoreOf(word, model.idText));
+				if (best === Infinity && swapped !== undefined)
+					best = 5 + Math.min(scoreOf(swapped, model.nameText), scoreOf(swapped, model.idText));
+				score += best;
+				if (score === Infinity) break;
+			}
+			if (score === Infinity) continue;
+			const rank = model.nameText.startsWith(phrase) || named ? 0 : 1;
+			found.push({ model, rank, score });
 		}
 	}
-	return ranks.flat();
+	// The stable sort keeps provider order, then model name, for ties.
+	found.sort((a, b) => a.rank - b.rank || a.score - b.score);
+	return found.map(({ model }) => model);
+}
+
+type SearchWord = { readonly text: string; readonly stem?: string };
+
+/** The version may come first in the model id: "codex52" for "gpt-5.2-codex", or the reverse. */
+function searchTerm(text: string): { word: SearchWord; swapped?: SearchWord } {
+	const forward = /^([a-z]+)([0-9]+)$/.exec(text);
+	const parts = forward ?? /^([0-9]+)([a-z]+)$/.exec(text);
+	if (!parts) return { word: { text } };
+	const swapped = parts[2]! + parts[1]!;
+	return forward
+		? { word: { text, stem: parts[1]! }, swapped: { text: swapped } }
+		: { word: { text }, swapped: { text: swapped, stem: parts[2]! } };
+}
+
+/**
+ * Adapted from packages/tui/src/fuzzy.ts (lower is better). Start at a literal match when possible: a namespace
+ * early in an id can draw letters away from the actual model name. Prefer a word start to an embedded match.
+ */
+function scoreOf({ text: word, stem }: SearchWord, text: string): number {
+	if (word.length > text.length) return Infinity;
+	const literal = text.indexOf(word);
+	if (literal === -1) {
+		// For "opus46", try the whole "opus" as well as a greedy match starting at "op" in "Anthropic".
+		const greedy = scoreFrom(word, text, 0);
+		if (stem === undefined || greedy === Infinity) return greedy;
+		const start = text.indexOf(stem);
+		return start > 0 ? Math.min(greedy, scoreFrom(word, text, start)) : greedy;
+	}
+	let from = literal;
+	if (literal > 0 && text[literal - 1] !== " ") {
+		const boundary = text.indexOf(` ${word}`, literal);
+		if (boundary !== -1) from = boundary + 1;
+	}
+	// A literal like "3b" should outrank the same characters scattered over "5.3:batch".
+	return scoreFrom(word, text, from, text === word ? -100 : -20);
+}
+
+function scoreFrom(word: string, text: string, from: number, score = 0): number {
+	let previous = -1;
+	let consecutive = 0;
+	for (const char of word) {
+		const at = text.indexOf(char, from);
+		if (at === -1) return Infinity;
+		if (at === previous + 1) {
+			consecutive++;
+			score -= consecutive * 5;
+		} else {
+			consecutive = 0;
+			if (previous >= 0) score += (at - previous - 1) * 2;
+		}
+		if (at === 0 || text[at - 1] === " ") score -= 10;
+		score += at * 0.1;
+		from = at + char.length;
+		previous = from - 1;
+	}
+	return score;
 }

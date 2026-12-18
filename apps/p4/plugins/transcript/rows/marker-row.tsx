@@ -5,7 +5,7 @@
 // had goes back to the composer (Elanor's Marker leaves that to us); one that ends while Cancel is pressed shows
 // "Context compacted" as any other.
 
-import { Marker, Text } from "@earendil-works/elanor-react";
+import { Marker } from "@earendil-works/elanor-react";
 import type { PersonId } from "@earendil-works/p4/v1";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
@@ -23,7 +23,6 @@ import { conversationDraft, useDraftStore } from "../draft.ts";
 import { messages } from "../messages.ts";
 import type { MarkerKind } from "../rows.ts";
 import { useTranscript } from "../transcript-context.ts";
-import styles from "./marker-row.module.css";
 
 /** Each mark's icon (its words are the message of its name). */
 const ICONS: Record<MarkerKind, ComponentType> = {
@@ -33,25 +32,14 @@ const ICONS: Record<MarkerKind, ComponentType> = {
 	stopped: StopCircleIcon,
 };
 
-/**
- * A marker of `marks`, with the note below it for a handoff; `running` the Durable task of the compaction running, which
- * its Cancel names (`undefined`: none runs).
- */
-export function MarkerRow({
-	marks,
-	running,
-	text,
-}: {
-	readonly marks: MarkerKind;
-	readonly running: number | undefined;
-	readonly text?: string | undefined;
-}) {
+/** A marker of `marks`; `running` names the compaction task its Cancel stops, if any. */
+export function MarkerRow({ marks, running }: { readonly marks: MarkerKind; readonly running: number | undefined }) {
 	const { t } = useMessages(messages);
 	const Icon = ICONS[marks];
 	const active = running !== undefined;
 	// Cancel keyed by its task: a later task in this same marker (keyed by the row before it) gets a Cancel of its own,
 	// whose press is never `busy` from the earlier task's call still out.
-	const marker = (
+	return (
 		<Marker.Root data-transcript-marker={marks} placement={marks === "stopped" ? "start" : "center"} active={active}>
 			<Marker.Label>
 				<Icon />
@@ -59,15 +47,6 @@ export function MarkerRow({
 			</Marker.Label>
 			{running === undefined ? null : <CancelCompaction key={running} task={running} />}
 		</Marker.Root>
-	);
-	if (text === undefined || text === "") return marker;
-	return (
-		<div>
-			{marker}
-			<Text className={styles.handoff} data-transcript-handoff-text="">
-				{text}
-			</Text>
-		</div>
 	);
 }
 

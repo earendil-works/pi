@@ -1,5 +1,5 @@
 // The reader of a plugin's manifest (`plugin.json`) and of the name its maker (`plugin.ts`) declares, the rules both
-// are judged by (plugins.md §1, "The manifest"): what the selection, the scaffold and `p4 plugin check` share. The
+// are judged by (plugins.md §1, "The manifest"): what the selection, the scaffold and `pi-roam plugin check` share. The
 // files' bytes come from the shared reader (`plugin-files.ts`), bounded there; this module judges their text.
 
 import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigin } from "@earendil-works/p4/v1";
@@ -111,11 +111,11 @@ type Field<T> = { readonly kind: "value"; readonly value: T } | { readonly kind:
 /** The version: required outside the shipped plugins (at most 256 characters), p4's in them (a written one warns). */
 function versionOf(value: unknown, origin: PluginOrigin, p4Version: string, warnings: string[]): Field<string> {
 	if (origin === "earendil") {
-		if (value !== undefined) warnings.push("version: a shipped plugin's version is p4's; leave it out");
+		if (value !== undefined) warnings.push("version: a shipped plugin's version is Pi Roam's; leave it out");
 		return { kind: "value", value: p4Version };
 	}
 	if (value === undefined)
-		return { kind: "refused", error: "version: missing (every plugin outside Pi's own has one)" };
+		return { kind: "refused", error: "version: missing (every plugin outside Pi Roam's own has one)" };
 	return boundedText(value, "version", MANIFEST_BOUNDS.version);
 }
 
@@ -143,7 +143,7 @@ function iconOf(value: unknown, warnings: string[]): Field<string | null> {
 	if (value === undefined) return { kind: "value", value: null };
 	if (typeof value !== "string") return { kind: "refused", error: "icon: not a string" };
 	if (PLUGIN_ICONS.has(value)) return { kind: "value", value };
-	warnings.push(`icon: ${quoted(value)} is no icon of p4's set; the default icon shows`);
+	warnings.push(`icon: ${quoted(value)} is no icon of Pi Roam's set; the default icon shows`);
 	return { kind: "value", value: null };
 }
 
@@ -288,7 +288,7 @@ function declaredAt(tokens: readonly Token[], at: number): string | undefined {
 	return NAME_STRING.exec(tokens[at + 6]!.text)?.[1];
 }
 
-/** Whether `name` is reserved for Pi's shipped plugins: `earendil`, or under `pi` or `earendil`. */
+/** Whether `name` is reserved for Pi Roam's shipped plugins: `earendil`, or under `pi` or `earendil`. */
 export function reservedName(name: PluginName): boolean {
 	const first = name.split(".")[0];
 	return first === "pi" || first === "earendil";
@@ -338,8 +338,12 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"history",
 	"home",
 	"how_to_vote",
+	"image",
+	"inbox",
 	"info",
 	"ink_eraser",
+	"keep",
+	"keep_off",
 	"keyboard_arrow_down",
 	"keyboard",
 	"key",
@@ -348,15 +352,20 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"link",
 	"lock",
 	"logout",
+	"memory",
+	"menu_book",
 	"menu",
+	"monitoring",
 	"more_horiz",
 	"move_up",
 	"neurology",
 	"open_in_full",
+	"open_in_new",
 	"person_add",
 	"person",
 	"person_remove",
 	"plug_connect",
+	"public",
 	"redo",
 	"refresh",
 	"reply",
@@ -364,17 +373,19 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"search",
 	"settings_ethernet",
 	"settings",
-	"settings_ethernet",
 	"shapes",
 	"smart_toy",
 	"steps",
 	"stop_circle",
 	"subdirectory_arrow_right",
+	"task_alt",
 	"terminal",
 	"title",
 	"unarchive",
 	"undo",
 	"upload_file",
+	"view_agenda",
+	"view_column_2",
 	"visibility",
 	"visibility_off",
 	"warning",
@@ -390,8 +401,8 @@ function textField(max: number, description: string): Schema<string> {
 
 /**
  * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
- * `p4-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
- * can't say, since it doesn't know where the file sits: `version` is required outside Pi's shipped plugins and left out
+ * `pi-roam-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
+ * can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins and left out
  * in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound the file's
  * bytes (`MANIFEST_BOUNDS.file`).
  */
@@ -402,11 +413,14 @@ export const PluginManifestFile = obj({
 		description: "The plugin's name: its identity, which every name it makes starts with (acme.polls).",
 	}),
 	version: opt(
-		textField(MANIFEST_BOUNDS.version, "Required outside Pi's shipped plugins; a shipped plugin's version is p4's."),
+		textField(
+			MANIFEST_BOUNDS.version,
+			"Required outside Pi Roam's shipped plugins; a shipped plugin's version is Pi Roam's.",
+		),
 	),
 	title: textField(MANIFEST_BOUNDS.title, "The plugin's title, as the Plugins page shows it."),
 	description: textField(MANIFEST_BOUNDS.description, "One or two sentences: the plugin's summary."),
-	icon: opt(oneOf([...PLUGIN_ICONS].sort(), { description: "A Material name of p4's icon set." })),
+	icon: opt(oneOf([...PLUGIN_ICONS].sort(), { description: "A Material name of Pi Roam's icon set." })),
 	requires: opt(
 		arr(str({ maxLength: MANIFEST_BOUNDS.name, pattern: NAME_PATTERN }), {
 			uniqueItems: true,

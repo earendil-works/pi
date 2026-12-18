@@ -70,6 +70,7 @@ export type SourceCall = { readonly method: string; readonly args: unknown };
 /** What the case answers each source method with. */
 export type SourceAnswers = {
 	lookUp: (args: { readonly source: string }) => Promise<SourcePreview>;
+	cancel: (args: { readonly ticket: string }) => Promise<Record<string, never>>;
 	install: (args: { readonly ticket: string; readonly turnOn: readonly string[] }) => Promise<InstallAnswer>;
 	removeSource: () => Promise<SourcesChanged>;
 	update: () => Promise<SourcesChanged>;
@@ -126,6 +127,7 @@ export function sourcesStandIn() {
 	const changelogs = new Map<string, PluginText>();
 	const answers: SourceAnswers = {
 		lookUp: async () => ({ kind: "refused", why: "no answer set" }),
+		cancel: async () => ({}),
 		install: async () => ({ kind: "refused", why: "no answer set" }),
 		removeSource: async () => NOTHING_CHANGED,
 		update: async () => NOTHING_CHANGED,
@@ -165,6 +167,7 @@ export function sourcesStandIn() {
 						file.kind === "changelog" ? (changelogs.get(plugin) ?? { kind: "none" }) : { kind: "none" },
 					topics: async () => ({ topics: [], more: false }),
 					lookUp: recorded("lookUp", (args) => answers.lookUp(args)),
+					cancel: recorded("cancel", (args: { readonly ticket: string }) => answers.cancel(args)),
 					install: recorded("install", (args) => answers.install(args)),
 					removeSource: recorded("removeSource", () => answers.removeSource()),
 					update: recorded("update", () => answers.update()),

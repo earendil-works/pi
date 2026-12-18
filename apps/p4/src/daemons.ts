@@ -1,10 +1,10 @@
 // pi-env's daemons as p4 finds them (`piEnvDaemons`): a directory laid out as pi-env's `bin/`.
-// `P4_PI_ENV_DAEMONS` (the gates, a developer), when set, is the only place; set but naming no directory throws, empty
-// too. Without it, this machine's daemon is a checkout's cargo build, so a developer's change to the daemon runs, else
-// the installed pi-env package's own `bin/` (pi-env's code is bundled into p4's, so its own `packagedDaemon` would look
-// in p4's folder). Another system's daemon never comes from a checkout's build, which is this machine's only.
+// `PI_ROAM_PI_ENV_DAEMONS` (the gates, a developer), when set, is the only place; set but naming no directory throws,
+// empty too. Without it, this machine's daemon is a checkout's cargo build, so a developer's change to the daemon runs,
+// else the installed pi-env package's own `bin/` (pi-env's code is bundled into p4's, so its own `packagedDaemon` would
+// look in p4's folder). Another system's daemon never comes from a checkout's build, which is this machine's only.
 // Resolved at each call: a facet's setup calls it (a registry is no setup's to read), so the environments plugin can
-// refuse the start under `P4_LOCAL_PI_ENV=1` with no daemon.
+// refuse the start under `PI_ROAM_LOCAL_PI_ENV=1` with no daemon.
 
 import { realpathSync, type Stats, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,13 +34,13 @@ export type DaemonPlaces = {
 };
 
 /**
- * pi-env's daemons now: only `P4_PI_ENV_DAEMONS`'s directory when it is set (set but no directory throws), else a
+ * pi-env's daemons now: only `PI_ROAM_PI_ENV_DAEMONS`'s directory when it is set (set but no directory throws), else a
  * checkout's cargo build, then the installed pi-env's `bin/`.
  */
 export function piEnvDaemons(): PiEnvDaemons {
 	const env = packageRoot();
 	return daemonsOf({
-		named: process.env.P4_PI_ENV_DAEMONS,
+		named: process.env.PI_ROAM_PI_ENV_DAEMONS,
 		// Only a checkout's package has its daemon's sources beside it (a published one ships `dist/`, `bin/`, `docs/`).
 		checkout: env === undefined ? undefined : join(env, "daemon", "target"),
 		installed: env === undefined ? undefined : join(env, "bin"),
@@ -85,7 +85,7 @@ export function systemOf(platform: NodeJS.Platform, arch: NodeJS.Architecture): 
 /** The variable's directory through links: a trust boundary (the environment), refused loudly when it is none. */
 function namedDirectory(named: string): string {
 	if (named === "" || statOf(named)?.isDirectory() !== true) {
-		throw new Error(`p4: P4_PI_ENV_DAEMONS names no directory: "${named}"`);
+		throw new Error(`pi-roam: PI_ROAM_PI_ENV_DAEMONS names no directory: "${named}"`);
 	}
 	return realpathSync(named);
 }

@@ -1,13 +1,13 @@
 #!/bin/bash
-# Checks that a packaged Pi.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env -i`: no
-# Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the builder's.
-# CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from DEVELOPMENT_TEAM
-# (scripts/release-env.sh: the environment, else apps/p4-mac/.env). It needs `swiftc`, perl and the checkout of the
-# app's own commit, installed and built (`npm ci --ignore-scripts`, `npm run hydrate:model-data`, `npm run build`): the
-# probe, p4's socket client and the release test come from the checkout, so a checkout of another commit (by
-# build.json) is refused, and for a release (a team) also one with changes, or an app built with them; the release test
-# reaches pi-ai's built `dist/utils/` through Durable, which has no source export (the release build of p4's build,
-# `pieces:p4:local`, leaves it behind locally, a fresh checkout lacks it).
+# Checks that a packaged Pi Roam.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env
+# -i`: no Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the
+# builder's. CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from
+# DEVELOPMENT_TEAM (scripts/release-env.sh: the environment, else apps/p4-mac/.env). It needs `swiftc`, perl and the
+# checkout of the app's own commit, installed and built (`npm ci --ignore-scripts`, `npm run hydrate:model-data`, `npm
+# run build`): the probe, p4's socket client and the release test come from the checkout, so a checkout of another
+# commit (by build.json) is refused, and for a release (a team) also one with changes, or an app built with them; the
+# release test reaches pi-ai's built `dist/utils/` through Durable, which has no source export (the release build of
+# p4's build, `pieces:p4:local`, leaves it behind locally, a fresh checkout lacks it).
 #
 #   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
 #      (scripts/pins/payload-code.txt's, each there and of its one architecture) is valid, with sign-app.sh's identifier
@@ -19,20 +19,21 @@
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
 #      the copy is checked against every hash of its manifest;
 #   2. the copy's Node starts the copy's p4 in the background on a throwaway data directory, twice (cold and warm):
-#      `p4 status` says its server and its supervisor run on the copy's Node, the owner link p4 prints signs in, the
-#      page answers, `p4 stop` stops it;
+#      `pi-roam status` says its server and its supervisor run on the copy's Node, the owner link p4 prints signs in,
+#      the page answers, `pi-roam stop` stops it;
 #   3. a session's worker of that p4 (p4's test probe, a plugin of the Pi's user root) runs the release's worker bundle
 #      on the copy's Node, fits an image and runs a code-mode script;
 #   4. p4's release test (apps/p4/test/release) runs against the copy's p4, on the copy's Node.
 #
-#   ./scripts/smoke-app.sh build/Pi.app   DEVELOPMENT_TEAM: the Team ID a release must be signed by (CI: ZRL6J4P42H)
+#   ./scripts/smoke-app.sh "build/Pi Roam.app"   DEVELOPMENT_TEAM: the Team ID a release must be signed by
+#                                               (CI: 6R72WLY85S)
 #
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: smoke-app.sh <Pi.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
+	echo "usage: smoke-app.sh <Pi Roam.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
 	exit 1
 }
 app="$(cd "$1" && pwd -P)"
@@ -73,15 +74,15 @@ fail() {
 # What runs p4, its processes or the network has a hard deadline: a hang fails the test (scripts/bounded; curl's own
 # --max-time). The local checks of steps 0 and 1 (codesign, shasum) have none.
 bounded() { "$scripts/bounded" "$@"; }
-# The copy's p4, in the bare environment, bounded.
-p4() { bounded 120 "${bare[@]}" "$node" "$p4js" "$@"; }
+# The copy's pi-roam command, in the bare environment, bounded.
+pi_roam() { bounded 120 "${bare[@]}" "$node" "$pi_roam_js" "$@"; }
 # The Pis this run started, stopped on every way out (`killed`: stopped by force, and gone). A Pi that does not stop
 # keeps the work folder (its sockets and logs), so it can still be stopped and read.
-node="" p4js="" started=()
+node="" pi_roam_js="" started=()
 cleanup() {
 	local kept=""
 	for dir in ${started[@]+"${started[@]}"}; do
-		case "$(p4 stop --dir "$dir" 2>&1)" in
+		case "$(pi_roam stop --dir "$dir" 2>&1)" in
 			stopped | killed | "not running") ;;
 			*) kept=yes && echo "smoke: the Pi on $dir did not stop; $work is kept" >&2 ;;
 		esac
@@ -178,30 +179,31 @@ copy="${copy%/}"
 # MANIFEST's lines are `<sha256> <size> <path>`; shasum reads `<sha256>  <path>`.
 (cd "$copy" && awk '{ path = $0; sub(/^[^ ]+ [^ ]+ /, "", path); print $1 "  " path }' MANIFEST |
 	shasum -a 256 -c --quiet -)
-# Only a copy that passed every check runs, the cleanup's `p4 stop` included.
+# Only a copy that passed every check runs, the cleanup's `pi-roam stop` included.
 node="$copy/node/bin/node"
-p4js="$copy/p4/node_modules/@earendil-works/p4/dist/p4.js"
+pi_roam_js="$copy/pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js"
 echo "smoke: copied as the app copies in $(echo "$copied" | sed -n 3p) ms, every hash checked" \
 	"($(echo "$copied" | head -1))"
 
 # 2. The copy's p4, started twice: the first start after the copy is the cold one.
 milliseconds() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
-# The server and its supervisor (`p4 start` runs one) of the Pi on $1 each run on the copy's Node, never the bundle's
-# or one on a PATH.
+# The server and its supervisor (`pi-roam start` runs one) of the Pi on $1 each run on the copy's Node, never the
+# bundle's or one on a PATH.
 on_the_copy() {
 	local status pid pids="" runs
-	status="$(p4 status --dir "$1")"
-	grep -q '^running' <<<"$status" || fail "p4 status: $status"
+	status="$(pi_roam status --dir "$1")"
+	grep -q '^running' <<<"$status" || fail "pi-roam status: $status"
 	for role in pid supervisor; do
 		pid="$(echo "$status" | awk -v role="$role" '$1 == role { print $2 }')"
-		case "$pid" in '' | *[!0-9]*) fail "p4 status names no $role: $status" ;; esac
+		case "$pid" in '' | *[!0-9]*) fail "pi-roam status names no $role: $status" ;; esac
 		case " $pids " in *" $pid "*) fail "the server and its supervisor are one process: $status" ;; esac
 		pids="$pids $pid"
 		runs="$(realpath "$(ps -o comm= -p "$pid")")"
 		[ "$runs" = "$(realpath "$node")" ] || fail "the $role ($pid) runs $runs"
 	done
 }
-# The status of `/_p4/signed-in` on the port $port with the sign-in token $1.
+# The status of `/_p4/signed-in` (the app still asks under the old prefix, which Pi Roam serves too until step 3 of the
+# rename) on the port $port with the sign-in token $1.
 signed_in() {
 	local_curl -o /dev/null -w '%{http_code}' -H "authorization: Bearer $1" "http://127.0.0.1:$port/_p4/signed-in"
 }
@@ -209,10 +211,10 @@ data="$work/pi"
 started+=("$data")
 for start in cold warm; do
 	begun="$(milliseconds)"
-	out="$(p4 start --dir "$data")"
+	out="$(pi_roam start --dir "$data")"
 	took=$(($(milliseconds) - begun))
 	port="$(echo "$out" | sed -n 's/.*port \([0-9][0-9]*\)\..*/\1/p' | head -1)"
-	[ -n "$port" ] || fail "p4 start printed no port"
+	[ -n "$port" ] || fail "pi-roam start printed no port"
 	on_the_copy "$data"
 	# The owner link as p4 printed it (the app asks the command channel for one like it): on this Pi's own origin, its
 	# token in the fragment.
@@ -220,11 +222,11 @@ for start in cold warm; do
 	page="${link%%#*}"
 	token="${link#*#}"
 	[ "$page" = "http://127.0.0.1:$port/_p4/sign-in/owner/" ] && [ -n "$token" ] && [ "$token" != "$link" ] ||
-		fail "p4 start printed no owner link on 127.0.0.1:$port"
+		fail "pi-roam start printed no owner link on 127.0.0.1:$port"
 	# It signs in as the app's web view does, in effect: the token is posted to the link's address and the answer holds
 	# the sign-in token (the app posts it from a script in `/_p4/signed-in`; here the link's page is fetched first to
-	# check that it answers). The sign-in is live (`/_p4/signed-in` answers 200 with it, 401 with
-	# a token nobody issued), the page answers, and a sign-out ends it.
+	# check that it answers). The sign-in is live (`/_p4/signed-in` answers 200 with it, 401 with a token nobody
+	# issued), the page answers, and a sign-out ends it.
 	local_curl -f -o /dev/null "$page"
 	signin="$(local_curl -f -H 'content-type: application/json' -d "{\"token\":\"$token\"}" "$page" |
 		sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
@@ -233,14 +235,14 @@ for start in cold warm; do
 	[ "$(signed_in "x$signin")" = 401 ] || fail "a token nobody issued is signed in"
 	local_curl -f -o /dev/null "http://127.0.0.1:$port/"
 	[ "$(local_curl -o /dev/null -w '%{http_code}' -X POST -H "authorization: Bearer $signin" \
-		"http://127.0.0.1:$port/_p4/sign-out")" = 204 ] || fail "the sign-out failed"
+		"http://127.0.0.1:$port/_pi-roam/sign-out")" = 204 ] || fail "the sign-out failed"
 	[ "$(signed_in "$signin")" = 401 ] || fail "the sign-in outlived its sign-out"
-	[ "$(p4 stop --dir "$data")" = stopped ] || fail "p4 stop did not stop it"
+	[ "$(pi_roam stop --dir "$data")" = stopped ] || fail "pi-roam stop did not stop it"
 	echo "smoke: p4 started ($start) in $took ms on port $port, on the copy's Node; signed in with its owner link; stopped"
 done
 
 # 3. A session's worker, through p4's test probe (apps/p4/test/plugins/probe) in a second Pi's user root, asked over
-# the Pi's socket as `p4` asks it: `probe.start` makes a session and holds its worker, which must run the release's
+# the Pi's socket as `pi-roam` asks it: `probe.start` makes a session and holds its worker, which must run the release's
 # worker bundle on the copy's Node; `probe.image` and `probe.script` have that worker fit an image (pi-images' wasm,
 # found from the bundle) and run a code-mode script (quickjs-wasi's wasm, in a thread of the shipped
 # `codemode-worker.js`), under the hardened runtime and Node's entitlements of a release. The release test's own case
@@ -249,7 +251,7 @@ probed="$work/pw"
 mkdir -m 700 "$probed"
 ditto "$p4_dir/test/plugins/probe" "$probed/plugins/probe"
 started+=("$probed")
-p4 start --dir "$probed" >/dev/null
+pi_roam start --dir "$probed" >/dev/null
 on_the_copy "$probed"
 # Asks the command $1 over the Pi's socket with p4's own client (`askServer`, the checkout's) and prints its answer's
 # value; with $2, fails unless the value equals that JSON.
@@ -275,11 +277,11 @@ worker="$(ask probe.start | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')"
 [ -n "$worker" ] || fail "probe.start named no worker"
 [ "$(realpath "$(ps -o comm= -p "$worker")")" = "$(realpath "$node")" ] || fail "the worker ($worker) runs another Node"
 worker_args="$(ps -o args= -p "$worker")" || fail "the worker ($worker) is gone"
-grep -qF -- "$copy/p4/node_modules/@earendil-works/p4/dist/worker.js" <<<"$worker_args" ||
+grep -qF -- "$copy/pi-roam/node_modules/@earendil-works/p4/dist/worker.js" <<<"$worker_args" ||
 	fail "the worker ($worker) runs no worker bundle of the copy: $worker_args"
 ask probe.image '{"width":1,"height":1,"collected":true}' >/dev/null
 ask probe.script '{"ok":true,"text":"2,4,6"}' >/dev/null
-[ "$(p4 stop --dir "$probed")" = stopped ] || fail "p4 stop did not stop the probed Pi"
+[ "$(pi_roam stop --dir "$probed")" = stopped ] || fail "pi-roam stop did not stop the probed Pi"
 echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted an image and ran a script"
 
 # 4. The release test, from the checkout (it reads the checkout's test support and tsc), against the copy, on its
@@ -291,12 +293,12 @@ echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted
 # - "under a nested install too" installs the release again from its tarballs with npm: a test of npm's layouts, not
 #   of this install. Neither is here: the tarballs are removed after the build (install-pieces.ts), and the bare PATH
 #   has no npm.
-# - "`p4 plugin new --p4`" makes a plugin against a local release's tarballs and installs it with npm: none here
+# - "`pi-roam plugin new --p4`" makes a plugin against a local release's tarballs and installs it with npm: none here
 #   either (`--p4` reads `install/package.json` of a `release:p4:local` folder).
 (cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" \
-	TMPDIR="$work/tmp" P4_RELEASE="$copy/p4" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
+	TMPDIR="$work/tmp" P4_RELEASE="$copy/pi-roam" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
 	--test-concurrency=1 --test-timeout=900000 --test-force-exit \
 	--test-skip-pattern="forks a session's worker" --test-skip-pattern="under a nested install too" \
-	--test-skip-pattern="own \`p4 plugin new --p4\`" \
+	--test-skip-pattern="own \`pi-roam plugin new --p4\`" \
 	"test/release/release.test.ts")
 echo "smoke: the release test passed against the copy"

@@ -11,6 +11,8 @@ import type { SessionStatus } from "./status.ts";
 
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
 export { useConversationLocation } from "./conversation-location.ts";
+/** A session's default folder, offered as a preset when choosing its current location. */
+export { useSessionPreset } from "./location-preset.ts";
 /** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
 export { type NearestDefaults, useNearestDefaults } from "./nearest-defaults.ts";
 /** What the reader may do to a place from the command menu (`place-acts.ts`). */
@@ -45,13 +47,10 @@ export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark
 /**
  * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, a notice with Sign
  * in (the add sheet over the kinds implementing `ModelProviderV5`; a subscription or an API key, chosen in the
- * provider's form), gone once one does; with `keep` (Home) "Models" as a card, which once one does lists the providers
- * reaching them, each with Disconnect, and Sign in to add more under a line. Wherever a session is about to be made:
+ * provider's form), gone once one does. Wherever a session is about to be made:
  * Home, a project's view, and the coding app's start, which shows it once a Send finds no model.
  */
-export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId; readonly keep?: boolean }>(
-	"first-login",
-);
+export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId }>("first-login");
 
 /**
  * A place's own location, offered first on the location page as the way back to it (the start screen's project

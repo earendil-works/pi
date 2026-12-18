@@ -38,7 +38,6 @@ import {
 	frames,
 	leaveTheEnd,
 	loadAll,
-	NO_OVERFLOW_ANCHOR,
 	rest,
 	type Scrolled,
 	scrolled,
@@ -58,6 +57,21 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; read
 	{ name: "phone", viewport: PHONE, scheme: "light" },
 	{ name: "desktop", viewport: DESKTOP, scheme: "dark" },
 ];
+
+/** A subagent reporting to the main agent (its report drawn as one, Show more and all). */
+const REPORTER: InputAuthor = {
+	kind: "subagent",
+	conversation: ids.conversation("19974"),
+	name: "review-step4-opus",
+	outcome: "answered",
+};
+
+/** A subagent's long report: Markdown with headings, lists and code, as a reviewer's. */
+const REPORT = Array.from(
+	{ length: 6 },
+	(_, i) =>
+		`## Finding ${i}\n\nThe list moved the reader's row when a row above it changed height.\n\n- First, the trace.\n- Then the fix.\n\n\`\`\`ts\nif (reader && s.owner.kind === "end" && !atEnd) own(PLACE);\n\`\`\`\n`,
+).join("\n");
 
 /** A long answer: a few kilobytes of Markdown in paragraphs. */
 const LONG = Array.from(
@@ -104,28 +118,8 @@ async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld>
 	};
 }
 
-/** The end's held room below the rows. */
-const ROOM = `document.querySelector("[data-transcript-room]")`;
-
 /** Evaluates `expression` in the page. */
 const read = <T>(w: SessionWorld, expression: string) => w.page.browser.evaluate<T>(expression);
-
-/** Narrows the probe's page, and with it the list, to half its width (the rows wrap anew), or widens it back. */
-async function narrowed(w: SessionWorld, narrow: boolean): Promise<void> {
-	const page = `document.querySelector("[data-probe-page]")`;
-	await read(w, `(${page}.style.width = ${narrow ? `(${page}.offsetWidth / 2) + "px"` : `""`}, true)`);
-	await frames(w.page.browser, 4);
-}
-
-/** Leaves the end, draws the rows at the list's top (measured at the width then), and comes back to the end. */
-async function upAndBack(w: SessionWorld): Promise<void> {
-	await leaveTheEnd(w.page.browser);
-	await read(w, `(document.querySelector("[data-transcript-scroller]").scrollTop = 0, true)`);
-	await rest(w.page.browser);
-	await frames(w.page.browser, 4);
-	await backToTheEnd(w.page.browser);
-	await frames(w.page.browser, 4);
-}
 
 /** The scroller's state once it rests (a wheel turn scrolls smoothly over several frames). */
 async function rested(w: SessionWorld): Promise<Scrolled> {
@@ -162,6 +156,40 @@ const PAINTED_GAPS = `(() => {
 				window.paintedTops.push(now.scrollTop);
 			}).observe(probe);
 		}
+		probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+	};
+	requestAnimationFrame(frame);
+})()`;
+
+/**
+ * Records, for each painted frame from now on, how far the rows in the viewport moved since the frame before (the
+ * first row in both, relative to the scroller's top), in `window.paintedMoves`, and the frames with no row in the
+ * viewport, in `window.paintedBlank`. Read right before the paint, as `PAINTED_GAPS` reads.
+ */
+const PAINTED_MOVES = `(() => {
+	window.paintedMoves = [];
+	window.paintedBlank = 0;
+	const s = document.querySelector("[data-transcript-scroller]");
+	const probe = document.createElement("div");
+	probe.style.cssText = "position: fixed; left: 0; top: 0; height: 1px; width: 1px; pointer-events: none;";
+	document.body.append(probe);
+	let last;
+	new ResizeObserver(() => {
+		const box = s.getBoundingClientRect();
+		const now = new Map();
+		for (const row of s.querySelectorAll("[data-row-key]")) {
+			const r = row.getBoundingClientRect();
+			if (r.bottom > box.top && r.top < box.bottom) now.set(row.dataset.rowKey, r.top - box.top);
+		}
+		if (now.size === 0) window.paintedBlank += 1;
+		if (last !== undefined) {
+			const key = [...now.keys()].find((key) => last.has(key));
+			if (key !== undefined) window.paintedMoves.push(Math.round(now.get(key) - last.get(key)));
+		}
+		last = now;
+	}).observe(probe);
+	const frame = () => {
+		requestAnimationFrame(frame);
 		probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
 	};
 	requestAnimationFrame(frame);
@@ -422,14 +450,22 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await b.evaluate<string>(`document.querySelector("[data-message]").innerText`), "my draft");
 			});
 
-			// The phone's answer foot: Copy and Quote drawn over each other (the touch rules assumed larger buttons).
+			// The phone's answer foot: Copy and Quote drawn over each other once (the touch rules assumed larger buttons);
+			// then 48px squares with 20px icons, too big (Mario): Elanor's size, the finger's target unseen around each.
 			it(
 				"on a touch screen the answer's Copy and Quote stand side by side, each a finger's target, on top",
 				{ skip: look.viewport.phone ? false : "a touch screen's rule" },
 				async () => {
 					await w.show(deploy);
 					await w.shows('[data-transcript-answer="final"] [data-transcript-quote]');
-					const foot = await read<{ label: string | null; box: number[]; hit: string | null | undefined }[]>(
+					const foot = await read<
+						{
+							label: string | null;
+							box: number[];
+							hit: string | null | undefined;
+							reach: (string | null | undefined)[];
+						}[]
+					>(
 						w,
 						// The foot's buttons, not a code block's Copy in the answer above it.
 						`[...[...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1).querySelectorAll("button")]
@@ -437,9 +473,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 							.map((button) => {
 								button.scrollIntoView({ block: "center" });
 								const r = button.getBoundingClientRect();
-								const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button");
+								const at = (dy) => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)?.closest("button")?.getAttribute("aria-label");
 								return { label: button.getAttribute("aria-label"), box: [r.x, r.y, r.width, r.height],
-									hit: hit?.getAttribute("aria-label") };
+									hit: at(0), reach: [at(-22), at(22)] };
 							})`,
 					);
 					const [copy, quote] = foot;
@@ -452,8 +488,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						`Copy and Quote overlap: ${JSON.stringify(foot)}`,
 					);
 					for (const each of foot) {
-						assert.ok(each.box[2]! >= 44 && each.box[3]! >= 44, `a finger's target: ${JSON.stringify(each)}`);
+						assert.ok(each.box[2]! < 44, `Elanor's size, not a finger's square: ${JSON.stringify(each)}`);
 						assert.equal(each.hit, each.label, `a tap at its middle lands on it: ${JSON.stringify(each)}`);
+						assert.deepEqual(
+							each.reach,
+							[each.label, each.label],
+							`a finger's target, 44px tall at least: ${JSON.stringify(each)}`,
+						);
 					}
 				},
 			);
@@ -813,7 +854,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(run, (probe) => probe.busy({ on: false }, context));
 			});
 
-			it("follows the end; scrolled away it stays; the to-end button glides it back; the end holds its room", async () => {
+			it("follows the end; scrolled away it stays; the to-end button glides it back; a shorter row brings the end down", async () => {
 				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
 				await w.show(deploy);
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 20 }, context));
@@ -857,8 +898,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					-1,
 					"out of the tab order once hidden",
 				);
-				// While the agent writes, a row replaced by a shorter one leaves its room, up to a quarter of the viewport
-				// (the rows come down by the rest: no screen of blank below them for the rest of the turn).
+				// While the agent writes, a row replaced by a shorter one brings the end down: no blank below the rows.
 				await w.writer(deploy, (probe) =>
 					probe.stream({ text: `${LONG}\n\nHeld long.`, deltas: 4, commit: false }, context),
 				);
@@ -868,12 +908,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(`!document.body.textContent.includes("Held long.")`);
 				await frames(w.page.browser);
 				const short = await scrolled(w.page.browser);
-				const room = await read<number>(w, `${ROOM}.offsetHeight`);
-				assert.ok(
-					room > 0 && Math.abs(room - short.client / 4) <= 1,
-					`the room held a quarter of the viewport: ${room} of ${short.client}`,
-				);
-				// While the held room fills, no painted frame moves the rows down (the end stays where it was).
+				assert.equal(short.atEnd, true, "at the end, no blank below the rows");
+				// While the answer grows again, no painted frame moves the rows down (the end follows it).
 				await read(w, "(window.paintedGaps = [], window.paintedHeights = [], window.paintedTops = [])");
 				const filling = `Short now.\n\n${LONG.replaceAll("Paragraph", "Filling paragraph").split("\n\n").slice(0, 10).join("\n\n")}`;
 				await w.writer(deploy, (probe) =>
@@ -883,103 +919,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await frames(w.page.browser, 4);
 				const tops = await read<number[]>(w, "window.paintedTops");
 				const down = tops.flatMap((top, i) => (i > 0 && top < tops[i - 1]! - 1 ? [tops[i - 1]! - top] : []));
-				assert.deepEqual(down, [], "the held room fills: frames moving the rows down (px)");
+				assert.deepEqual(down, [], "the answer grows: frames moving the rows down (px)");
 				await w.writer(deploy, (probe) => probe.busy({ on: false }, context));
 				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
 
-			// Seen live: a side view opened and closed beside the chat mid-turn left a screen of empty room below the rows
-			// until the turn was over. Narrower, the rows wrap taller; wider again, shorter: no row replaced by a shorter one.
-			it("a width change while the turn goes on holds no room: narrowed, then widened again", async () => {
-				const session = await w.session("Narrowed");
-				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-				await w.show(session);
-				const browser = w.page.browser;
-				await w.writer(session, (probe) => probe.stream({ text: LONG, deltas: 4, commit: false }, context));
-				await browser.wait(`document.body.textContent.includes("Paragraph 23")`);
-				await frames(browser, 4);
-				assert.equal(await read(w, `${ROOM}.offsetHeight`), 0, "no room while the answer only grew");
-				const wide = (await scrolled(browser)).height;
-				await narrowed(w, true);
-				assert.ok((await scrolled(browser)).height > wide, "the rows wrapped taller");
-				await narrowed(w, false);
-				assert.equal(await read(w, `${ROOM}.dataset.closing === undefined`), true, "the turn still goes on");
-				assert.equal(await read(w, `${ROOM}.offsetHeight`), 0, "no room once wide again");
-				assert.equal((await scrolled(browser)).atEnd, true, "still at the end");
-				await w.writer(session, (probe) => probe.busy({ on: false }, context));
-			});
-
-			// Rows scrolled out of the band keep the heights they were measured at; measured again at another width, they
-			// wrap shorter: that is no row replaced by a shorter one either.
-			it("rows measured at another width hold no room once measured again", async () => {
-				const session = await w.session("Measured narrow");
-				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-				await w.show(session);
-				const browser = w.page.browser;
-				await w.writer(session, (probe) => probe.stream({ text: LONG, deltas: 4, commit: false }, context));
-				await browser.wait(`document.body.textContent.includes("Paragraph 23")`);
-				await frames(browser, 4);
-				await narrowed(w, true);
-				await upAndBack(w);
-				await narrowed(w, false);
-				await upAndBack(w);
-				assert.equal(await read(w, `${ROOM}.dataset.closing === undefined`), true, "the turn still goes on");
-				assert.equal(await read(w, `${ROOM}.offsetHeight`), 0, "no room after the rows above were measured again");
-				await w.writer(session, (probe) => probe.busy({ on: false }, context));
-			});
-
-			// The room a shorter thought left stays through a width change, in whatever order the rows are measured anew:
-			// those drawn at once, those scrolled into view later.
-			it("a width change while the turn goes on keeps the room the turn held", async () => {
-				const session = await w.session("Room kept");
-				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-				await w.show(session);
-				const browser = w.page.browser;
-				// Every row measured first: a row measured for the first time fills the room, whatever the width.
-				await upAndBack(w);
-				await w.writer(session, async (probe) => {
-					await probe.say({ from: w.reader, text: "think long" }, context);
-					await probe.call({ tool: "bash", what: "pwd", result: "/home" }, context);
-				});
-				const thought = `document.querySelector("[data-transcript-thought]")`;
-				const at = ids.epochMs(Date.now() + 2_000_000);
-				const long = Array.from({ length: 5 }, (_, i) => `Line ${i} of a long thought about the theme.`).join("\n");
-				await w.writer(session, (probe) =>
-					probe.stream({ text: "", thinking: long, deltas: 1, commit: false, startedAt: at }, context),
-				);
-				await browser.wait(`${thought}?.textContent.includes("Line 4") === true`);
-				await browser.wait(
-					`![...(CSS.highlights.get("elanor-reveal-hidden") ?? [])].some((range) => !range.collapsed)`,
-				);
-				await frames(browser, 4);
-				await w.writer(session, (probe) =>
-					probe.stream(
-						{ text: "", thinking: "Short now.", deltas: 1, commit: false, startedAt: ids.epochMs(at + 1) },
-						context,
-					),
-				);
-				await browser.wait(`${thought}?.textContent === "Short now."`);
-				await frames(browser, 4);
-				const room = await read<number>(w, `${ROOM}.offsetHeight`);
-				assert.ok(room > 0, "room below the turn");
-				/** The room now, as far from what the turn held as a rounding goes. */
-				const kept = async (step: string) => {
-					const now = await read<number>(w, `${ROOM}.offsetHeight`);
-					assert.ok(Math.abs(now - room) <= 1, `${step}: ${now} kept ${room}`);
-				};
-				await narrowed(w, true);
-				await kept("narrowed");
-				await upAndBack(w);
-				await kept("the rows above measured narrow");
-				await narrowed(w, false);
-				await kept("widened");
-				await upAndBack(w);
-				await kept("the rows above measured wide again");
-				assert.equal((await scrolled(browser)).atEnd, true, "at the end");
-				await w.writer(session, (probe) => probe.busy({ on: false }, context));
-			});
-
-			it("keeps the end's room when a streamed answer commits at the same measured height", async () => {
+			it("stays at the end when a streamed answer commits at the same measured height", async () => {
 				const session = await w.session("Streamed note");
 				await w.show(session);
 				const browser = w.page.browser;
@@ -988,7 +933,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					probe.stream({ text: LONG, deltas: 1, commit: false, startedAt }, context),
 				);
 				const row = `document.querySelector('[data-row-key="a:700"]')`;
-				const room = `document.querySelector('[data-transcript-room]')`;
 				await browser.wait(`${row}?.textContent.includes("Paragraph 23")`);
 				await browser.wait(
 					`![...(CSS.highlights.get("elanor-reveal-hidden") ?? [])].some(range => !range.collapsed)`,
@@ -1002,7 +946,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				})()`);
 				assert.ok(measured > 100, "the streamed text has a measured height");
 				await frames(browser);
-				const roomBefore = await browser.evaluate<number>(`${room}.offsetHeight`);
 				await w.writer(session, (probe) =>
 					probe.slot(
 						{ tool: "lookup", what: "pwd", status: "running", output: "", text: LONG, startedAt },
@@ -1012,12 +955,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`${row}?.dataset.scrollAnchor.startsWith("entry:")`);
 				await frames(browser, 4);
 				assert.equal(await browser.evaluate<number>(`${row}.getBoundingClientRect().height`), measured);
-				const after = await scrolled(browser);
-				assert.ok(
-					(await browser.evaluate<number>(`${room}.offsetHeight`)) <= roomBefore,
-					"the answer holds its room once",
-				);
-				assert.equal(after.atEnd, true, "still at the end");
+				assert.equal((await scrolled(browser)).atEnd, true, "still at the end");
 			});
 
 			// Seen under load: the list pinned the end, the reader's wheel event came, then the pin's scroll and its end,
@@ -1055,6 +993,215 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal(await read(w, TO_END_SHOWN), true, "the reader's late wheel turn left the end");
 			});
+
+			// Seen in the macOS app: the foot of the last answer cut off, the list following the end, no to-end button. A
+			// flick down at the end bounces (Safari's rubber band); the answer's foot arrived meanwhile and the list pinned
+			// the new end, then the bounce settled at the end it started from: a scroll neither the reader's (their move had
+			// ended) nor the list's, which the list let stand, as nothing grew after it. Here the bounce's scroll is a
+			// script's, after a growth the list pinned.
+			it("a scroll neither the reader's nor its own, off the end it follows, is pinned back", async () => {
+				const bounce = await w.session("Bounce");
+				await w.writer(bounce, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(bounce);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				await read(
+					w,
+					`(() => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						const rows = s.querySelectorAll("[data-row-key]");
+						const last = rows[rows.length - 1];
+						window.oldEnd = s.scrollHeight - s.clientHeight;
+						const foot = document.createElement("div");
+						foot.style.blockSize = "48px";
+						last.append(foot);
+					})()`,
+				);
+				await frames(w.page.browser);
+				assert.equal((await scrolled(w.page.browser)).atEnd, true, "the growth followed");
+				await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = window.oldEnd`);
+				const after = await rested(w);
+				assert.equal(await read(w, TO_END_SHOWN), false, "still following the end");
+				assert.equal(after.atEnd, true, `back at the end (${after.height - after.client - after.top} px short)`);
+			});
+
+			// Seen in the macOS app: a slow scroll up from just short of the end jittered. The wheel event left the end, the
+			// scroll it made still read as at the end (within 4 px), so the list followed the end again and pinned it, under
+			// the reader's move; every step of the move did both.
+			it("a reader's small move up near the end leaves the end", async () => {
+				const small = await w.session("Small move up");
+				await w.writer(small, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(small);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				const top = await read<number>(
+					w,
+					`(() => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						s.dispatchEvent(new WheelEvent("wheel", { deltaY: -2 }));
+						s.scrollTop -= 2;
+						return s.scrollTop;
+					})()`,
+				);
+				await frames(w.page.browser, 3);
+				assert.equal((await scrolled(w.page.browser)).top, top, "the list stayed where the reader moved it");
+				assert.equal(await read(w, TO_END_SHOWN), true, "away from the end");
+			});
+
+			// Opus, step 4 review (must 1): any scroll of the reader's short of the end left it, a scroll down too, and the
+			// end held back under the gesture grew away from small momentum steps: the list stopped following.
+			it("a wheel turned down short of an end that grows meanwhile keeps following it", async () => {
+				const down = await w.session("Wheel down");
+				await w.writer(down, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(down);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				const grow = `(() => { const page = document.querySelector("[data-probe-page]"); const last = [...document.querySelectorAll("[data-transcript-scroller] [data-row-key]")].at(-1); last.style.paddingBottom = (Number.parseFloat(last.style.paddingBottom || "0") + 30) + "px"; return true; })()`;
+				for (let i = 0; i < 8; i++) {
+					await read(w, grow);
+					await wheel(w.page.browser, 3);
+					await frames(w.page.browser, 1);
+				}
+				// The pin waits for the wheel's scroll to settle, then the end is followed again.
+				await w.page.browser.wait(
+					`(() => { const s = document.querySelector("[data-transcript-scroller]"); return s.scrollHeight - s.clientHeight - s.scrollTop <= 4; })()`,
+				);
+				assert.equal(await read(w, TO_END_SHOWN), false, "no to-end button");
+			});
+
+			// Opus, step 4 review (should 5): a scroll up of no input of the reader's (find in page, a focused row brought
+			// into view) was undone by the next pin.
+			it("a scroll up without the reader's input (a row brought into view) leaves the end", async () => {
+				const into = await w.session("Into view");
+				await w.writer(into, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(into);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				await read(
+					w,
+					`(document.querySelectorAll("[data-transcript-scroller] [data-row-key]")[1].scrollIntoView(), true)`,
+				);
+				await w.page.browser.wait(TO_END_SHOWN);
+				await read(
+					w,
+					`([...document.querySelectorAll("[data-transcript-scroller] [data-row-key]")].at(-1).style.paddingBottom = "200px", true)`,
+				);
+				const after = await rested(w);
+				assert.equal(after.atEnd, false, "stayed where the row was brought into view");
+			});
+
+			// Opus, step 4 review (should 6): a jump drew its rows a frame late (the range's render ran after the paint),
+			// painting a viewport of blank.
+			it("a jump far from the drawn rows draws them in the frame of its scroll", async () => {
+				const jump = await w.session("Jump drawn");
+				await w.writer(jump, (probe) => probe.seed({ from: w.reader, count: 120 }, context));
+				await w.show(jump);
+				await w.shows("[data-composer]");
+				await rested(w);
+				const drawn = await read<number>(
+					w,
+					`new Promise((resolve) => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						s.addEventListener("scroll", () => requestAnimationFrame(() => {
+							const box = s.getBoundingClientRect();
+							resolve([...s.querySelectorAll("[data-row-key]")].filter((row) => { const r = row.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom; }).length);
+						}), { once: true });
+						s.dispatchEvent(new KeyboardEvent("keydown", { key: "Home" }));
+						s.scrollTop = Math.round(s.scrollHeight / 3);
+					})`,
+				);
+				assert.ok(drawn > 0, "rows in the viewport in the frame of the jump");
+			});
+
+			// Mario, on Android Chrome (2026-12-17): scrolling up slowly from the end past a subagent's report, the transcript
+			// flickered for a frame (a run going on or not); and again as the keyboard went down there. Long messages and
+			// reports fold under Show more: drawn above the reader, a row is measured whole, then folded. Every painted frame
+			// the rows move by the scroll's step at most, and none is blank; the keyboard going down moves no row (the
+			// viewport grows below them). Not yet seen here: Chromium's touch scrolling on a phone isn't this one's.
+			for (const streaming of [false, true])
+				it(
+					`a slow scroll up past folded messages and reports${streaming ? " while an answer streams" : ""}, and the keyboard going down, move the rows only by the scroll`,
+					{ skip: !look.viewport.phone },
+					async () => {
+						const folded = await w.session(`Folded${streaming ? ", streaming" : ""}`);
+						const long = Array.from({ length: 40 }, (_, i) => `Line ${i} of a long message about the list.`).join(
+							"\n",
+						);
+						await w.writer(folded, async (probe) => {
+							for (let i = 0; i < 6; i++) {
+								await probe.seed({ from: w.reader, count: 8 }, context);
+								await probe.say({ from: w.reader, text: `${long}\n(${i})` }, context);
+								await probe.seed({ from: w.reader, count: 4 }, context);
+								await probe.say({ from: REPORTER, text: `${REPORT}\n(${i})` }, context);
+							}
+							await probe.seed({ from: w.reader, count: 8 }, context);
+						});
+						await w.show(folded);
+						await w.shows("[data-composer]");
+						await rested(w);
+						// An answer streams in at the end meanwhile (the reader scrolls while a turn runs).
+						const streamed = streaming
+							? w.writer(folded, (probe) =>
+									probe.stream(
+										{ text: LONG, deltas: 300, every: 40, commit: false, startedAt: ids.epochMs(Date.now()) },
+										context,
+									),
+								)
+							: Promise.resolve();
+						if (streaming) await w.shows("[data-transcript-answer]");
+						try {
+							await frames(w.page.browser, 3);
+							await read(w, PAINTED_MOVES);
+							const top = (): Promise<number> =>
+								read<number>(w, `document.querySelector("[data-transcript-scroller]").scrollTop`);
+							const before = await top();
+							// Slowly up past them, a small step a frame (a wheel: Chromium here scrolls no synthesized touch).
+							for (let i = 0; i < 40; i++) {
+								await wheel(w.page.browser, -15);
+								await frames(w.page.browser, 1);
+							}
+							assert.ok(before - (await top()) >= 400, `the list scrolled up: ${before} to ${await top()}`);
+							await rested(w);
+							const scrolling = await read<number[]>(w, "window.paintedMoves");
+							assert.equal(await read<number>(w, "window.paintedBlank"), 0, "no blank frame while scrolling");
+							assert.ok(
+								scrolling.every((move) => move >= -1 && move <= 24),
+								`the rows moved by the scroll only: ${JSON.stringify(scrolling.filter((move) => move < -1 || move > 24))}`,
+							);
+							// The keyboard up there, brought up by a tap on the composer (a touch with no scroll), then going down as a
+							// phone's does, over a few frames: the viewport grows below the rows.
+							const field = await w.page.browser.box("[data-composer] [contenteditable]");
+							const tapped = { x: field.x + field.width / 2, y: field.y + field.height / 2 };
+							await w.page.browser.call("Input.dispatchTouchEvent", {
+								type: "touchStart",
+								touchPoints: [tapped],
+							});
+							await w.page.browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+							await w.page.browser.size({ ...look.viewport, height: 480 });
+							await w.page.browser.wait("visualViewport.height === 480");
+							await rested(w);
+							await read(w, "(window.paintedMoves = [], window.paintedBlank = 0)");
+							for (const height of [540, 600, 660, 720, 780, look.viewport.height]) {
+								await w.page.browser.size({ ...look.viewport, height });
+								await frames(w.page.browser, 1);
+							}
+							await w.page.browser.wait(`visualViewport.height === ${look.viewport.height}`);
+							await rested(w);
+							const closing = await read<number[]>(w, "window.paintedMoves");
+							assert.equal(
+								await read<number>(w, "window.paintedBlank"),
+								0,
+								"no blank frame as the keyboard went down",
+							);
+							assert.ok(
+								closing.every((move) => Math.abs(move) <= 1),
+								`no row moved as the keyboard went down: ${JSON.stringify(closing)}`,
+							);
+						} finally {
+							await streamed;
+						}
+					},
+				);
 
 			// Page audit round 2 (transcript-a P10): with no scroll of the list's own outstanding (-1), a jump to 0 read as
 			// one of its own (|0 - -1| <= 1): the list went on following and the next layout pinned the end again.
@@ -1137,13 +1284,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const state = await scrolled(w.page.browser);
 				const spacers = await read<{ top: number; bottom: number }>(
 					w,
-					// The bottom spacer and the end's held room below it.
-					`(() => { const at = (end) => document.querySelector('[data-transcript-spacer="' + end + '"]').offsetHeight; return { top: at("top"), bottom: at("bottom") + document.querySelector("[data-transcript-room]").offsetHeight }; })()`,
+					// The spacers above and below the rows drawn.
+					`(() => { const at = (end) => document.querySelector('[data-transcript-spacer="' + end + '"]').offsetHeight; return { top: at("top"), bottom: at("bottom") }; })()`,
 				);
 				const rows = state.rows.reduce((sum, row) => sum + row.height, 0);
 				assert.ok(
 					spacers.bottom <= 1,
-					`no room held below the rows: scrollHeight ${state.height}, rows ${rows}, spacers ${spacers.top} and ${spacers.bottom}`,
+					`no blank below the rows: scrollHeight ${state.height}, rows ${rows}, spacers ${spacers.top} and ${spacers.bottom}`,
 				);
 				assert.equal(state.atEnd, true, "following the end");
 				assert.equal(await read(w, `!(${TO_END_SHOWN})`), true, "no to-end button");
@@ -1249,7 +1396,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			// Max's Ticker spec, "A shorter thought after a longer one" and "The turn is over".
-			it("keeps a longer thought's room below the turn until it is over, then closes it, the end coming down", async () => {
+			it("keeps a longer thought's room in its line until the run is over, then the end comes down", async () => {
 				const kept = await w.session("Kept");
 				await w.show(kept);
 				await w.writer(kept, async (probe) => {
@@ -1257,7 +1404,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await probe.call({ tool: "bash", what: "pwd", result: "/home" }, context);
 				});
 				const thought = `document.querySelector("[data-transcript-thought]")`;
-				const room = `document.querySelector("[data-transcript-room]")`;
 				const line = `document.querySelector("[data-transcript-activity]")`;
 				const at = ids.epochMs(Date.now() + 2_000_000);
 				const long = Array.from({ length: 5 }, (_, i) => `Line ${i} of a long thought about the theme.`).join("\n");
@@ -1272,7 +1418,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await frames(w.page.browser, 4);
 				const tall = await scrolled(w.page.browser);
 				const lineTop = await read<number>(w, `${line}.getBoundingClientRect().top`);
-				// A shorter thought (the next answer's) takes its place: its room stays, nothing moves.
+				// A shorter thought (the next answer's) takes its place: the thought keeps its room, nothing moves.
 				await w.writer(kept, (probe) =>
 					probe.stream(
 						{ text: "", thinking: "Short now.", deltas: 1, commit: false, startedAt: ids.epochMs(at + 1) },
@@ -1283,15 +1429,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await frames(w.page.browser, 4);
 				const short = await scrolled(w.page.browser);
 				assert.ok(short.height >= tall.height, `the room held: ${short.height} >= ${tall.height}`);
-				assert.ok((await read<number>(w, `${room}.offsetHeight`)) > 0, "room below the turn");
 				assert.ok(
 					Math.abs((await read<number>(w, `${line}.getBoundingClientRect().top`)) - lineTop) <= 1,
 					"the line stays",
 				);
 				assert.equal(short.atEnd, true);
-				// The turn is over: the room closes as a disclosure does, the end coming down with it.
+				// The run is over: the thought goes with its room, the end coming down with it.
 				await w.writer(kept, (probe) => probe.busy({ on: false }, context));
-				await w.page.browser.wait(`${room}.dataset.closing !== undefined && ${room}.offsetHeight === 0`);
+				await w.page.browser.wait(`${thought} === null`);
 				await frames(w.page.browser, 4);
 				assert.equal((await scrolled(w.page.browser)).atEnd, true, "at the end once closed");
 			});
@@ -1391,127 +1536,164 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			for (const anchoring of ["the browser's", "by hand (Safari)"]) {
-				it(`keeps the first visible row in place as an earlier page arrives (${anchoring})`, async () => {
-					const id =
-						anchoring === "the browser's" ? undefined : await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
-					const long = await w.session(`Anchored ${anchoring}`);
-					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
-					await w.show(long);
-					await frames(w.page.browser, 3);
-					// The earlier page's call is held until the rows' places are read (its arguments name the order).
-					await gateFrames(w.page, '"descending"');
-					// Up into the history the window holds, within 3 viewports of its start: an earlier page is asked for.
-					for (let i = 0; i < 40; i++) {
-						const edge = await read<string>(
-							w,
-							`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge ?? "none"`,
-						);
-						if (edge === "loading") break;
-						await wheel(w.page.browser, -400);
-						await frames(w.page.browser);
-					}
-					const before = (await rested(w)).rows.find((row) => row.top + row.height > 0)!;
-					await releaseFrames(w.page);
-					await w.page.browser.wait(
-						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
+			it(`keeps the first visible row in place as an earlier page arrives`, async () => {
+				const long = await w.session(`Anchored`);
+				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+				await w.show(long);
+				await frames(w.page.browser, 3);
+				// The earlier page's call is held until the rows' places are read (its arguments name the order).
+				await gateFrames(w.page, '"descending"');
+				// Up into the history the window holds, within 3 viewports of its start: an earlier page is asked for.
+				for (let i = 0; i < 40; i++) {
+					const edge = await read<string>(
+						w,
+						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge ?? "none"`,
 					);
-					await frames(w.page.browser, 3);
-					const after = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
-					assert.ok(
-						after !== undefined && Math.abs(after.top - before.top) <= 1,
-						`the first visible row kept its place (${before.top} px, then ${after?.top ?? "not drawn"})`,
-					);
-					// At rest the rows drawn stay as they are (no oscillation at an edge).
-					const settled = (await scrolled(w.page.browser)).rows.map((row) => row.key).join();
-					await frames(w.page.browser, 2);
-					assert.equal((await scrolled(w.page.browser)).rows.map((row) => row.key).join(), settled);
-					if (id !== undefined)
-						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
-				});
-			}
+					if (edge === "loading") break;
+					await wheel(w.page.browser, -400);
+					await frames(w.page.browser);
+				}
+				const before = (await rested(w)).rows.find((row) => row.top + row.height > 0)!;
+				await releaseFrames(w.page);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
+				);
+				await frames(w.page.browser, 3);
+				const after = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
+				assert.ok(
+					after !== undefined && Math.abs(after.top - before.top) <= 1,
+					`the first visible row kept its place (${before.top} px, then ${after?.top ?? "not drawn"})`,
+				);
+				// At rest the rows drawn stay as they are (no oscillation at an edge).
+				const settled = (await scrolled(w.page.browser)).rows.map((row) => row.key).join();
+				await frames(w.page.browser, 2);
+				assert.equal((await scrolled(w.page.browser)).rows.map((row) => row.key).join(), settled);
+			});
 
 			// Seen live: a flick to the top of the loaded rows ran on to the conversation's start, page after page. The edge row
 			// was the row kept in place (it stays first as an earlier page arrives below it), and Chromium keeps no anchor at
 			// the first pixel: the reader stayed at the top of each new page, which asked for the next one.
-			for (const anchoring of ["the browser's", "by hand (Safari)"]) {
-				it(`a reader at the top of the loaded rows keeps their place as an earlier page arrives (${anchoring})`, async () => {
-					const id =
-						anchoring === "the browser's" ? undefined : await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
-					const long = await w.session(`At the top ${anchoring}`);
-					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
-					await w.show(long);
-					await frames(w.page.browser, 3);
-					await gateFrames(w.page, '"descending"');
-					await wheel(w.page.browser, -100_000);
-					await w.page.browser.wait(
-						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "loading"`,
-					);
-					const before = await rested(w);
-					assert.ok(before.top < before.client, `at the top: ${before.top} px`);
-					const first = before.rows.find((row) => row.key !== "edge" && row.top >= 0)!;
-					await releaseFrames(w.page);
-					await w.page.browser.wait(
-						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
-					);
-					// By hand, the wheel's correction is written once its scroll rests.
-					await new Promise((resolve) => setTimeout(resolve, 300));
-					const after = await rested(w);
-					const kept = after.rows.find((row) => row.key === first.key);
-					assert.ok(
-						kept !== undefined && Math.abs(kept.top - first.top) <= 1,
-						`the first visible row kept its place (${first.top} px, then ${kept?.top ?? "not drawn"})`,
-					);
-					assert.ok(after.top > after.client, `scrolled down by the page that arrived: ${after.top} px`);
-					if (id !== undefined)
-						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
-				});
-			}
+			it(`a reader at the top of the loaded rows keeps their place as an earlier page arrives`, async () => {
+				const long = await w.session(`At the top`);
+				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+				await w.show(long);
+				await frames(w.page.browser, 3);
+				await gateFrames(w.page, '"descending"');
+				await wheel(w.page.browser, -100_000);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "loading"`,
+				);
+				const before = await rested(w);
+				assert.ok(before.top < before.client, `at the top: ${before.top} px`);
+				const first = before.rows.find((row) => row.key !== "edge" && row.top >= 0)!;
+				await releaseFrames(w.page);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
+				);
+				// The wheel's correction is written once its scroll settles.
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.transform === ""`,
+				);
+				const after = await rested(w);
+				const kept = after.rows.find((row) => row.key === first.key);
+				assert.ok(
+					kept !== undefined && Math.abs(kept.top - first.top) <= 1,
+					`the first visible row kept its place (${first.top} px, then ${kept?.top ?? "not drawn"})`,
+				);
+				assert.ok(after.top > after.client, `scrolled down by the page that arrived: ${after.top} px`);
+			});
+
+			// The list review (Astra's probe): a jump from the end lands in rows not drawn yet, in a spacer, where Chromium's
+			// own anchoring finds no row to keep, so an earlier page arriving moved the reader to another row; and the page,
+			// remapped by key, drew every row it brought in one commit. The list keeps the reader's row itself, and draws the
+			// rows around it.
+			it("a jump into rows not drawn keeps its first row as an earlier page arrives, drawing a viewport of it", async () => {
+				const long = await w.session("Jumped");
+				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+				await w.show(long);
+				await w.shows("[data-composer]");
+				await rested(w);
+				await gateFrames(w.page, '"descending"');
+				// A reader's jump (a key, as Home or a scroll bar's), a viewport and a half below the loaded start.
+				await read(
+					w,
+					`(() => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						s.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }));
+						s.scrollTop = Math.round(s.clientHeight * 1.5);
+						return true;
+					})()`,
+				);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "loading"`,
+				);
+				const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+				await read(
+					w,
+					`(() => {
+						window.addedRows = 0;
+						window.addedRowsObserver = new MutationObserver((changes) => {
+							for (const change of changes)
+								for (const node of change.addedNodes) if (node.dataset?.rowKey !== undefined) window.addedRows += 1;
+						});
+						window.addedRowsObserver.observe(document.querySelector("[data-transcript-scroller] [data-selectable]"), { childList: true });
+						return true;
+					})()`,
+				);
+				await releaseFrames(w.page);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
+				);
+				const after = await rested(w);
+				const kept = after.rows.find((row) => row.key === before.key);
+				assert.ok(
+					kept !== undefined && Math.abs(kept.top - before.top) <= 1,
+					`the first visible row kept its place (${before.top} px, then ${kept?.top ?? "not drawn"})`,
+				);
+				const added = await read<number>(w, "(window.addedRowsObserver.disconnect(), window.addedRows)");
+				assert.ok(
+					added <= after.rows.length,
+					`the page drew the rows around the reader: ${added} rows added, ${after.rows.length} drawn`,
+				);
+			});
 
 			// Mario, on the live site: scrolling up to the top stopped the view with React's "Maximum update depth
 			// exceeded". An answer far taller than its estimate (many short paragraphs) came into the range above the
 			// viewport: the browser's anchor moved the scroll position by the difference, so the range placed against the
 			// estimate dropped the row, whose leaving moved the position back, and so on within one commit. A row is
 			// measured in the commit that draws it.
-			for (const anchoring of ["the browser's", "by hand (Safari)"]) {
-				it(`scrolling up past a row far taller than its estimate draws each step and reaches the top (${anchoring})`, async () => {
-					const id =
-						anchoring === "the browser's" ? undefined : await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
-					const tall = await w.session(`Tall answer, ${anchoring}`);
-					await w.writer(tall, async (probe) => {
-						await probe.seed({ from: w.reader, count: 10 }, context);
-						const paragraphs = Array.from({ length: 300 }, (_, i) => `Line ${i}.`).join("\n\n");
-						await probe.stream({ text: paragraphs, deltas: 1 }, context);
-						await probe.seed({ from: w.reader, count: 60 }, context);
-					});
-					await w.show(tall);
-					await settled(w);
-					await leaveTheEnd(w.page.browser);
-					// Up 300 px a step; 120 steps cover this content, the tall answer's height included.
-					let tallDrawn = false;
-					let at = await scrolled(w.page.browser);
-					for (let step = 0; step < 120 && at.top > 0; step++) {
-						await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop -= 300`);
-						await frames(w.page.browser);
-						at = await scrolled(w.page.browser);
-						assert.ok(
-							at.rows.some((row) => row.top < at.client && row.top + row.height > 0),
-							`a row drawn in the viewport at ${at.top}`,
-						);
-						tallDrawn ||= await read<boolean>(w, `document.body.textContent.includes("Line 299.")`);
-					}
-					assert.equal(at.top, 0, "the top reached");
-					assert.ok(tallDrawn, "the tall answer drawn on the way");
-					assert.deepEqual(w.page.browser.errors, []);
-					if (id !== undefined)
-						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
+			it(`scrolling up past a row far taller than its estimate draws each step and reaches the top`, async () => {
+				const tall = await w.session(`Tall answer,`);
+				await w.writer(tall, async (probe) => {
+					await probe.seed({ from: w.reader, count: 10 }, context);
+					const paragraphs = Array.from({ length: 300 }, (_, i) => `Line ${i}.`).join("\n\n");
+					await probe.stream({ text: paragraphs, deltas: 1 }, context);
+					await probe.seed({ from: w.reader, count: 60 }, context);
 				});
-			}
+				await w.show(tall);
+				await settled(w);
+				await leaveTheEnd(w.page.browser);
+				// Up 300 px a step; 120 steps cover this content, the tall answer's height included.
+				let tallDrawn = false;
+				let at = await scrolled(w.page.browser);
+				for (let step = 0; step < 120 && at.top > 0; step++) {
+					await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop -= 300`);
+					await frames(w.page.browser);
+					at = await scrolled(w.page.browser);
+					assert.ok(
+						at.rows.some((row) => row.top < at.client && row.top + row.height > 0),
+						`a row drawn in the viewport at ${at.top}`,
+					);
+					tallDrawn ||= await read<boolean>(w, `document.body.textContent.includes("Line 299.")`);
+				}
+				assert.equal(at.top, 0, "the top reached");
+				assert.ok(tallDrawn, "the tall answer drawn on the way");
+				assert.deepEqual(w.page.browser.errors, []);
+			});
 
 			// Astra, round 1 (must 2): with a finger down, the held correction was left out of the row's place.
 			it("keeps the first visible row in place by hand while a finger is down, and after it lifts", async () => {
-				const id = await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
-				const long = await w.session("Anchored by hand, touched");
+				const long = await w.session("Anchored, touched");
 				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
 				await w.show(long);
 				await frames(w.page.browser, 3);
@@ -1540,19 +1722,50 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					held !== undefined && Math.abs(held.top - before.top) <= 1,
 					`the first visible row kept its place with a finger down (${before.top} px, then ${held?.top ?? "not drawn"})`,
 				);
-				await read(
-					w,
-					`(() => { const s = document.querySelector("[data-transcript-scroller]");
-						s.dispatchEvent(new Event("touchend")); s.dispatchEvent(new Event("scrollend")); })()`,
+				// Lifted without a scroll (no `scrollend` comes): the held correction is written once the gesture settles.
+				await read(w, `document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("touchend"))`);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.transform === ""`,
 				);
-				await frames(w.page.browser, 3);
 				const lifted = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
 				assert.ok(
 					lifted !== undefined && Math.abs(lifted.top - before.top) <= 1,
 					`the first visible row kept its place once the finger lifted (${before.top} px, then ${lifted?.top ?? "not drawn"})`,
 				);
-				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
+
+			// Astra, step 4 review (must 1): a swipe that takes the touched row out of the DOM takes the finger's events with
+			// it: the lift went to the detached row, never the list, and a correction held meanwhile stayed a transform.
+			it(
+				"a finger lifted after its row left the DOM writes the correction held meanwhile",
+				{ skip: !look.viewport.phone },
+				async () => {
+					const long = await w.session("Touched, row gone");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await rested(w);
+					await gateFrames(w.page, '"descending"');
+					const list = await w.page.browser.box("[data-transcript-scroller]");
+					const point = { x: list.x + list.width / 2, y: list.y + list.height / 2 };
+					await w.page.browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+					// The list far up under the finger (as a fling takes it): the touched row leaves the DOM, an earlier page
+					// is asked for, and arrives while the finger is still down.
+					await read(w, `(document.querySelector("[data-transcript-scroller]").scrollTop = 200, true)`);
+					await w.page.browser.wait(
+						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "loading"`,
+					);
+					await releaseFrames(w.page);
+					await w.page.browser.wait(
+						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
+					);
+					await frames(w.page.browser, 3);
+					const rows = `document.querySelector("[data-transcript-scroller] [data-selectable]")`;
+					assert.notEqual(await read<string>(w, `${rows}.style.transform`), "", "held while the finger is down");
+					await w.page.browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+					await w.page.browser.wait(`${rows}.style.transform === ""`);
+				},
+			);
 
 			it(
 				"lets go of the rows scrolled out of the DOM (collected)",
@@ -1589,8 +1802,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await probe.seed({ from: w.reader, count: 301, callsPerTurn: 300 }, context);
 				});
 				await w.show(tools);
-				// One activity row of 300 calls is under a viewport: earlier pages load until the people's messages show.
-				await w.page.browser.wait(`document.body.textContent.includes("earlier message 29")`);
+				// The newest page is one activity row of 300 calls, under a viewport: earlier pages load while following until
+				// a viewport of rows is above the end (the seed's answers before it), or the conversation's start.
+				await w.page.browser.wait(
+					`(() => { const list = document.querySelector("[data-transcript-scroller]"); return list.scrollTop >= list.clientHeight || document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "start"; })()`,
+				);
 				await loadAll(w.page.browser);
 				const heights = await read<number[]>(
 					w,

@@ -5,9 +5,9 @@
 // finished sign-in through Auth before the make commits.
 //
 // A request is authorized for the model and the revision of its definition it was built from (`ModelProviderV5`): the
-// account's current revision of the model is checked before the store resolves the key under the configuration
-// revision the model was composed from, and again after, so a request never pairs one configuration's definition with
-// another's auth. A holder of version 4 (`authorize({})`) is answered only while the provider has no configuration:
+// store checks the model's revision in the provider's turn and resolves the key and headers from the configuration
+// then (once more when it moved meanwhile), and the kind checks the model's revision again once the auth is out, so a
+// request never pairs one definition with auth for another. A holder of version 4 (`authorize({})`) is answered only while the provider has no configuration:
 // exactly today's request. A provider whose key or a header is an owner's value takes owners' configuration changes
 // only (`OwnerAccess`, checked again by the store).
 
@@ -23,7 +23,6 @@ import {
 	type PersonId,
 	PluginError,
 	type Self,
-	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { type AttemptId, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
@@ -65,7 +64,6 @@ import {
 	type StoredConfig,
 } from "./own.server.ts";
 import { type BuiltInModelProvider, NOT_OFFERED } from "./own.ts";
-import { providersPlugin } from "./plugin.ts";
 import { entryOf, fileKeyOf, sameRoute, setupConfig, setupRevision, setupRoute } from "./provider-config.ts";
 import { refusal } from "./provider-request.ts";
 
@@ -190,22 +188,9 @@ function providerMembers(
 			if (model === undefined || revision === undefined) {
 				throw invalid("args", `providers: ${provider}: a request names its model and its revision, or neither`);
 			}
-			const before = checked(await account.bound({ model }, ctx), provider, model, revision);
-			// The configuration the definition was composed from binds the key's resolution.
-			try {
-				const auth = await store.request({ provider, model, revision: before.setup, modelRevision: revision }, ctx);
-				checked(await account.bound({ model }, ctx), provider, model, revision);
-				return auth;
-			} catch (error) {
-				if (!isStale(error)) throw error;
-			}
-			// The configuration moved during the resolution (a new key, a header): a model whose definition is still the
-			// one the request was built from is resolved once more from the configuration now; one whose definition moved
-			// (in the configuration or its catalog alone) is `stale` (the worker takes the new definition).
-			checked(await account.bound({ model }, ctx), provider, model, revision);
-			await until(setup, (now) => setupRevision(now) !== before.setup, ctx);
-			const now = checked(await account.bound({ model }, ctx), provider, model, revision);
-			const auth = await store.request({ provider, model, revision: now.setup, modelRevision: revision }, ctx);
+			// The store checks the model's revision in its turn and resolves from the configuration now (once more when it
+			// moved meanwhile); a model whose definition moved by the time the auth is out is refused here too.
+			const auth = await store.request({ provider, model, modelRevision: revision }, ctx);
 			checked(await account.bound({ model }, ctx), provider, model, revision);
 			return auth;
 		},
@@ -345,14 +330,6 @@ function checked(now: BoundDefinition | null, provider: ProviderId, model: Model
 	if (now.revision !== revision) throw refusal("stale", provider, messages.message("configStale"));
 	return now;
 }
-
-/** Whether `error` is the store's refusal of a configuration revision it no longer is at. */
-function isStale(error: unknown): boolean {
-	return error instanceof PluginError && error.code === STALE;
-}
-
-/** The store's refusal of a stale configuration revision (`pi.providers.stale`). */
-const STALE = providersPlugin.id("stale");
 
 /** The refusal of a model the provider doesn't offer now. */
 function notOffered(provider: ProviderId, model: ModelId): PluginError {

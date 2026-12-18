@@ -601,6 +601,7 @@ describe("the rail model's menus", () => {
 			name: "Global",
 			path: [RAIL.pi],
 			presence: { kind: "present", touchedAt: 0 as never, attention: "none", summary: null, marks: {} },
+			access: undefined,
 		};
 		assert.deepEqual(model.menus.levelsOf(root), { own: RAIL.pi, parent: undefined, sessions: undefined });
 		assert.deepEqual(menuOf(model, fixture.levels, root), [

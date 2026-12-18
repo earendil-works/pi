@@ -25,8 +25,11 @@ import { type HttpRequest, type HttpResponse, PluginRosterScope } from "@earendi
 import { PersonSignIns } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
 
-/** Where every provider's routes live: `/_p4/sign-in/<name>/` and below, public. */
-export const SIGN_IN_PREFIX = "/_p4/sign-in/";
+/**
+ * Where every provider's routes live: `/_pi-roam/sign-in/<name>/` and below, public; served under the base routes' old
+ * prefix too until step 3 of the rename (`baseRoutes`).
+ */
+export const SIGN_IN_PREFIX = "/_pi-roam/sign-in/";
 
 /** A person's id, as `SignIns` selects by it: never empty. */
 const SignedInPerson = str<PersonId>({ min: 1 });
@@ -137,13 +140,18 @@ const Completed = union([
  * `revokeIdentity` ends every sign-in of an identity; `identities` lists them.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities` and `personOf`.
-	version: 3,
+	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities` and `personOf`. 4:
+	// `identities.ofPerson`.
+	version: 4,
 	params: {},
 	members: {
-		/** The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key). */
+		/**
+		 * The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key);
+		 * `ofPerson`, one person's, by provider, then subject (index `by_person`).
+		 */
 		identities: queries(obj({ provider: str(), subject: str(), person: PersonId }), {
 			ofProvider: obj({ provider: str() }),
+			ofPerson: obj({ person: PersonId }),
 		}),
 		complete: method(
 			obj({
@@ -173,8 +181,8 @@ export const SignInFlow = signInPlugin.local("flow", {
 });
 
 /**
- * A provider's route, under `/_p4/sign-in/<name>/`: public (whoever signs in is no one yet), answered by `handler`.
- * Keyed `"<METHOD> <path>"`, the path relative to the provider's prefix (`"GET /"`, `"POST /token"`).
+ * A provider's route, under `/_pi-roam/sign-in/<name>/`: public (whoever signs in is no one yet), answered by
+ * `handler`. Keyed `"<METHOD> <path>"`, the path relative to the provider's prefix (`"GET /"`, `"POST /token"`).
  */
 export type SignInRoute = (request: HttpRequest, ctx: Ctx) => Promise<HttpResponse>;
 
@@ -205,7 +213,7 @@ export type RelayedIdentity =
 
 /**
  * One relay's identities: the relay (Chord's provenance name of the requests it verified), the name of its sign-in
- * route (`/_p4/sign-in/<route>/`, where a page signs in the person behind its request), the path on the request's
+ * route (`/_pi-roam/sign-in/<route>/`, where a page signs in the person behind its request), the path on the request's
  * origin a page signed out goes to (`leave`), who stands behind a request it verified (`undefined`: no one), and
  * `joined`, told once an invite was redeemed for a joining identity it named, before the answer goes: the relay may
  * hold the answer until its own side caught up (it bounds the wait itself and reports its own failures).

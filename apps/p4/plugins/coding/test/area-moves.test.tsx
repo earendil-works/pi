@@ -42,6 +42,7 @@ function entry(part: string, placement: SidePart["placement"], tabs: SidePart["t
 		placement,
 		opens: "menu",
 		tabs,
+		keepMounted: false,
 		tabTitle: () => undefined,
 	};
 	return made as SidePart;
@@ -78,7 +79,7 @@ function Area({ start }: { readonly start: AreaGrid }) {
 		stored = next;
 		setGrid(next);
 	};
-	const moves = useAreaMoves(route, null, ENTRIES, [grid, set]);
+	const moves = useAreaMoves(route, ENTRIES, [grid, set]);
 	return <Shown act={moves.act} pane={paneOfView(X)} />;
 }
 
@@ -107,7 +108,7 @@ describe("the area's moves", () => {
 			address = piece;
 			const route = useHostedRoute(codingRoute, piece, setPiece);
 			const [grid, setGrid] = useState(FRESH_AREA);
-			const moves = useAreaMoves(route, null, ENTRIES, [
+			const moves = useAreaMoves(route, ENTRIES, [
 				grid,
 				(next) => {
 					stored = next;
@@ -140,7 +141,7 @@ describe("the area's moves", () => {
 				setPiece(next);
 			});
 			const [grid, setGrid] = useState(FRESH_AREA);
-			const moves = useAreaMoves(route, null, ENTRIES, [
+			const moves = useAreaMoves(route, ENTRIES, [
 				grid,
 				(next) => {
 					stored = next;
@@ -189,7 +190,7 @@ describe("the area's moves", () => {
 				setPiece(next);
 			});
 			const [grid, setGrid] = useState(FRESH_AREA);
-			const moves = useAreaMoves(route, null, ENTRIES, [
+			const moves = useAreaMoves(route, ENTRIES, [
 				grid,
 				(next) => {
 					stored = next;

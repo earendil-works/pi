@@ -2,9 +2,10 @@
 // plugin's commands as p4 does: loading until its first answer, titled "Radius"; signed in, its Pis each named by its
 // gateway, organization and server id, by the name it reported else its server id's first group, online running,
 // offline stopped, unknown unknown, an online Pi without the host bridge not showable, titled by the organization's
-// name; signed out, its sign-in the default Pi's, asking nothing more; not enabled; unavailable on a default Pi without
-// the Radius commands. While the default Pi does not run or starts, a source that never answered keeps loading; once it
-// answered, that and any other failure keep its Pis before in a failed listing.
+// name; a Pi shared with the account in its own organization, named by it too and opened there; signed out, its sign-in
+// the default Pi's, asking nothing more; not enabled; unavailable on a default Pi without the Radius commands. While
+// the default Pi does not run or starts, a source that never answered keeps loading; once it answered, that and any
+// other failure keep its Pis before in a failed listing.
 
 import Foundation
 import Testing
@@ -59,7 +60,7 @@ import Testing
 		await source.refresh()
 		let route = { (server: String) in
 			Pi.Route.radius(
-				gateway: "https://radius.pi.dev", organization: "org", server: server,
+				gateway: "https://radius.pi.dev", organization: "org", server: server, shared: false,
 				via: pi.dataDirectory)
 		}
 		#expect(
@@ -76,6 +77,37 @@ import Testing
 				]))
 		#expect(source.title == "Earendil")
 		#expect(pi.channel.requests == [#"{"kind":"command","name":"radius-pis"}"#])
+	}
+
+	@Test func aPiSharedWithTheAccountIsOfItsOrganizationNamedByItAndOpenedThere() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.answer(
+			"radius-pis",
+			with: Self.pis(
+				#"{"server":"\#(Self.studio)","name":"saratoga","status":"online","hostBridge":true,"shared":true,"#
+					+ #""organization":{"id":"org-2","name":"Beta"}}"#,
+				#"{"server":"\#(Self.laptop)","status":"offline","hostBridge":false,"shared":true,"#
+					+ #""organization":{"id":"org","name":"Earendil"}}"#
+			))
+		let source = Self.source(pi)
+		await source.refresh()
+		let shared = { (organization: String, server: String) in
+			Pi.Route.radius(
+				gateway: "https://radius.pi.dev", organization: organization, server: server, shared: true,
+				via: pi.dataDirectory)
+		}
+		let saratoga = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org-2", server: Self.studio)
+		#expect(
+			source.listing
+				== .loaded([
+					Pi(
+						id: saratoga, name: "saratoga · Beta", state: .running,
+						routes: [shared("org-2", Self.studio)], shared: true),
+					Pi(
+						id: Self.id(Self.laptop), name: "1c6a3d4f · Earendil", state: .stopped,
+						routes: [shared("org", Self.laptop)], shared: true),
+				]))
 	}
 
 	@Test func signedOutItSaysWhereTheDefaultPiSignsInTitledRadius() async throws {

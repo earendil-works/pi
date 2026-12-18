@@ -31,10 +31,10 @@ export const AppliedHost = union([
 /** What one host of an apply did (see `AppliedHost`). */
 export type AppliedHost = Static<typeof AppliedHost>;
 
-/** p4's bases: the page's base bundle, the server's own code, the session workers' base. */
+/** Pi Roam's bases: the page's base bundle, the server's own code, the session workers' base. */
 export const ServerBase = oneOf("web", "server", "worker");
 
-/** p4's bases (see `ServerBase`). */
+/** Pi Roam's bases (see `ServerBase`). */
 export type ServerBase = Static<typeof ServerBase>;
 
 /**
@@ -73,8 +73,8 @@ export const ApplyScope = union([
 export type ApplyScope = Static<typeof ApplyScope>;
 
 /**
- * One settled apply, as the base's one apply path records it (the Apply button, `p4 apply`, an agent's shell alike):
- * its number (rising across restarts), when it settled, each step's hosts (the server, each worker, the page's
+ * One settled apply, as the base's one apply path records it (the Apply button, `pi-roam apply`, an agent's shell
+ * alike): its number (rising across restarts), when it settled, each step's hosts (the server, each worker, the page's
  * publish), the step that stopped it, the base files that need a restart, whether every base was compared, and what it
  * rolled out when it was targeted (`scope`; absent: Apply, every pending edit; a record from before scopes reads so).
  */
@@ -158,6 +158,14 @@ export const PluginSwitch = union([
 export type PluginSwitch = Static<typeof PluginSwitch>;
 
 /**
+ * Whether `current` turns its plugin off: free or locked, and not on. A required plugin has none to turn, a row with
+ * nothing to switch (`null`: a refused or shadowed folder) none at all.
+ */
+export function switchedOff(current: PluginSwitch | null): boolean {
+	return current !== null && current.kind !== "required" && !current.on;
+}
+
+/**
  * What a shadowed folder is shadowed by: the Pi's own copy of its name as a row (its Chord name and root), or the more
  * specific copy's discovery problem (its path: a broken repository, nothing to link).
  */
@@ -168,6 +176,15 @@ export const ShadowedBy = union([
 
 /** What a shadowed folder is shadowed by (see `ShadowedBy`). */
 export type ShadowedBy = Static<typeof ShadowedBy>;
+
+/**
+ * Whether folder `plugin` (a Chord name), shadowed `by`, is shadowed by Chord's stack (the same Chord name in the more
+ * specific root: a row of that name, or a broken folder that is no row), not by a copy of its manifest's name in a
+ * folder of another name (the manifest's rule): the one reading of a `ShadowedBy`'s cause.
+ */
+export function shadowedInStack(plugin: PluginPath, by: ShadowedBy): boolean {
+	return by.kind === "problem" || by.plugin === plugin;
+}
 
 /**
  * The selection's verdict on a folder's files: chosen; shadowed by the Pi's own copy of its name (a copy in the shared
@@ -327,7 +344,8 @@ export function shownVersion(artifact: Artifact): string {
 
 /**
  * What a plugin source's last update check found: nothing newer, an update (and a newer version beside it that this
- * p4 can't run), only a newer version this p4 can't run (`needs`: the p4 version range it asks for), or a failed check.
+ * Pi can't run), only a newer version this Pi can't run (`needs`: the Pi Roam version range it asks for), or a failed
+ * check.
  */
 export const UpdateCheck = union([
 	obj({ kind: lit("current") }),

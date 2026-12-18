@@ -12,12 +12,6 @@
 	 * one icon and its gap per level, so a child's lead or name starts under its parent's name. Resolved on each row
 	 * (`:is(.line, .quiet)` below): `--rail-depth` is its block's (rail-sections.tsx `Nested`). */
 	--rail-step: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-control-gap-large));
-	/* A row's own padding inside its fill. "+ New", the search icon and the results use the same content column. */
-	--rail-row-start: calc(
-		var(--semantic-dimension-space-control-padding-inline-small) +
-		var(--semantic-dimension-space-padding-small)
-	);
-	--rail-row-end: var(--semantic-dimension-space-control-padding-inline-small);
 	/* Space separating a labelled group (Pinned, Global) from the tree's rows. */
 	--rail-group-gap: calc(var(--semantic-dimension-space-gap-small) + var(--semantic-dimension-space-gap-x-small));
 	display: flex;
@@ -94,10 +88,10 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* A hit's title and excerpt already limit their own lines. Let the rail link's only label fit both. */
-/* Elanor's two-line clamp clips one-line names in WebKit. Drop the .link selector once its label lets children fit. */
-.match > :only-child,
-.line .link > :has(> .name) {
+/* Rail names and search results limit their own lines. Elanor's two-line label clamp hides the ellipsis in
+ * WebKit. Match the label by its content, regardless of wrappers around the name or icons beside the label. */
+.link > :has(.name),
+.match > :has(.matchBody) {
 	-webkit-line-clamp: unset;
 	line-clamp: none;
 }
@@ -158,13 +152,22 @@
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
+/* On a desktop its ⋯ (`.more`) ends where a row's ⋯ ends: a row's end padding in. On a phone both reach the edge. */
+@media (width >= 48rem) {
+	.top {
+		padding-inline-end: var(--rail-row-end);
+	}
+}
+
 @media (hover: hover) {
-	.top:hover {
+	.top:hover,
+	.inboxRow:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 }
 
-.top:has(> .plainRow:focus-visible) {
+.top:has(> .plainRow:focus-visible),
+.inboxRow:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: 0;
 }
@@ -188,7 +191,7 @@
  * a time, where an inherited thing comes from, a count, or a session's status mark in their place; on a desktop ⋯ in
  * the same cell). A row
  * with no lead (a session's) starts with its name, where a lead would stand. A lead and a gap as Elanor's side
- * navigation link has them; its padding `.rail`'s `--rail-row-start` and `--rail-row-end`, so a name starts under
+ * navigation link has them; its padding `--rail-row-start` and `--rail-row-end`, so a name starts under
  * "+ New"'s glyph. 32 px tall on a desktop, 40 px on a phone. */
 .line {
 	position: relative;
@@ -224,12 +227,13 @@
 }
 
 /* The whole line is the selected row's, not only its name. */
-.line:has([data-active]) {
+.line:has([data-active]),
+.inboxRow[aria-current="page"] {
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 /* The keyboard's focus on a row's link rings the whole line, as its hover and selection fill it. */
-.line:has(> .link:focus-visible) {
+.line:has(> :is(.link, .restoreLine):focus-visible) {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: 0;
 }
@@ -245,11 +249,21 @@
 	background: transparent;
 }
 
-.line .link:focus-visible {
+.line .link,
+.archivedText,
+.inert {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.line .link[aria-current="page"] {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.line :is(.link, .restoreLine):focus-visible {
 	outline: none;
 }
 
-.line .link::after {
+.line :is(.link, .restoreLine)::after {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -258,7 +272,7 @@
 
 /* The line's controls, a link in its end and the link's own parts above its click area: a hit on the fold or ⋯ finds
  * them. Of the status marks only a failed one, whose reason is its tooltip; a click on any other mark opens the row. */
-.line :is(button, input, [role="button"], .status:has([data-session-mark="failed"]), .end a),
+.line :is(button:not(.restoreLine), input, [role="button"], .status:has([data-session-mark="failed"]), .end a),
 .line .link > * {
 	position: relative;
 	z-index: 1;
@@ -389,15 +403,16 @@
 	max-inline-size: 100%;
 	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--semantic-typography-ui-tertiary);
 	font-variant-numeric: tabular-nums;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 /* The words a mark shows in place of: out of the layout and out of sight, still read by assistive technology (the row
- * says how long ago it was active). */
-.cell:has(> .status:not(:empty)) > .meta {
+ * says how long ago it was active). A sibling rule, not `.cell:has(> .status:not(:empty))`: WebKit doesn't match that
+ * again when the mark is drawn into a status already laid out (an idle row starting to work), so both showed. */
+.status:not(:empty) + .meta {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;
@@ -496,7 +511,7 @@
 	color: var(--rail-text-muted);
 }
 
-.muted .line :is(.lead, .chevron, .more, .touch, .opensIn) {
+.muted .line :is(.lead, .chevron, .more, .touch, .opensIn, .access) {
 	color: var(--rail-icon-muted);
 }
 
@@ -505,7 +520,7 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-.muted .line:is(:focus-within, :has([data-active])) :is(.lead, .chevron, .more, .touch, .opensIn),
+.muted .line:is(:focus-within, :has([data-active])) :is(.lead, .chevron, .more, .touch, .opensIn, .access),
 .muted .foldLine:is(:focus-visible, :active) :is(.lead, .chevron) {
 	color: var(--semantic-color-icon-secondary);
 }
@@ -516,7 +531,7 @@
 		color: var(--semantic-color-text-secondary);
 	}
 
-	.muted .line:hover :is(.lead, .chevron, .more, .touch, .opensIn) {
+	.muted .line:hover :is(.lead, .chevron, .more, .touch, .opensIn, .access) {
 		color: var(--semantic-color-icon-secondary);
 	}
 }
@@ -547,8 +562,7 @@
 	padding-inline: var(--rail-row-start) var(--rail-row-end);
 }
 
-/* A rail row that is no place, thing or fold ("+ New"): the side navigation link's box (its padding, gap and icon
- * size), so its icon and name stand in the same columns as every row's; its row (`.top`) draws its hover and focus. */
+/* New and Inbox share the side navigation link's padding, gap and icon size. */
 .plainRow {
 	display: flex;
 	flex: 1;
@@ -556,7 +570,7 @@
 	gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
 	padding-block: var(--semantic-dimension-space-control-padding-block-small);
-	padding-inline: var(--rail-row-start) var(--semantic-dimension-space-control-padding-inline-small);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-ghost-neutral);
@@ -566,12 +580,22 @@
 	cursor: pointer;
 }
 
-.plainRow:focus-visible {
+.top > .plainRow:focus-visible {
 	outline: none;
 }
 
 .plainRow[data-narrow] {
 	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.inboxRow {
+	flex: none;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.inboxRow[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
 .plainRow > svg {
@@ -582,6 +606,14 @@
 }
 
 /* One line, ending in an ellipsis when longer than its room; the row's menu and Settings name it whole. */
+/* A row's name and its access mark, the mark after the name and the name giving way. */
+.nameLine {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
 .name {
 	display: block;
 	min-inline-size: 0;
@@ -591,13 +623,25 @@
 }
 
 /* An archived row's name and where it is ("Fix · in Mono"), greyed: each ends in an ellipsis when longer than its
- * room, the place giving way first. Not a link: it opens nothing. */
+ * room, the place giving way first. Where it can be restored, a button restoring and opening it (`.restoreLine`). */
 .archivedText {
 	display: flex;
 	align-items: baseline;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 	color: var(--semantic-color-text-secondary);
+}
+
+/* An archived row's button (see `.archivedText`): no look of its own; as a live row's link, its click area is the line's
+ * (`.line .link` above), under the line's own controls. */
+.restoreLine {
+	position: static;
+	justify-self: stretch;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	text-align: start;
+	cursor: pointer;
 }
 
 .archivedName,
@@ -639,16 +683,35 @@
 	block-size: 100%;
 }
 
+/* A place's own access (rail-access.tsx): a lock or a people icon, small and muted as "Opens in", after the name. */
+.access {
+	display: inline-flex;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.access > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
 /* A place the reader isn't present at: its name greyed, nothing to open. */
 .inert {
 	color: var(--semantic-color-text-secondary);
 }
 
-/* A row's ⋯ (a desktop's): its box past the row's padding by the half its glyph leaves, so its glyph ends where the
- * row's words end. */
+/* A row's ⋯ (a desktop's): its box past the row's padding by the room its dots leave, so the dots end where the
+ * row's words end: the button's padding around its icon, and a fifth of the icon on each side of the dots. */
 .more {
 	flex: none;
-	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+	margin-inline-end: calc(
+		(var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) /
+		2 -
+		var(--semantic-dimension-size-icon) /
+		5
+	);
 }
 
 .foldButton {

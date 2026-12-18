@@ -155,6 +155,12 @@ export const messages = thingsPlugin.messages({
 					? "Set by your organization's policy instead."
 					: "Set in pi.json instead.",
 		policyPushUnanswered: "The push didn't finish.",
+		policyPushFailed: "The push failed. It is tried again.",
+		// Why a lock from the files isn't in force (`policy-push.ts`, `policy-locks.ts`), value-free.
+		policyLockWaiting: (seed: string): string => `Waiting for ${seed}`,
+		policyLockFieldFailed: (field: string): string => `${field} can't be applied`,
+		policyLockNotHeld: "The store doesn't hold the locked value.",
+		policyLockFailed: "It couldn't be applied.",
 		policyNeedsRuns: (field: string): string =>
 			`This kind can only be kept from being made: nothing to ${field === "deny" ? "deny" : "allow"}, so it isn't available.`,
 		policyKept: (by: string): string =>

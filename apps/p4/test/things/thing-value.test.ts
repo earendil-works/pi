@@ -11,6 +11,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type IdOf,
 	int,
 	isChordError,
 	method,
@@ -161,6 +162,17 @@ describe("a value's reads and updates", () => {
 			await ref.setNote!({ note: "two" }, ctx);
 			await until(ref.count!, (count) => count === 2, within("the count", ctx));
 			await until(ref.note!, (note) => note === "two", within("the note", ctx));
+		});
+	});
+
+	it("starts at the value written with `start` (a kind's `making` from its input), updated from there", async () => {
+		const thing = await tallyOfAnn();
+		// A tally's id: the kind's things are its own.
+		await k.host.root(async (ctx) => Count.start(thing as IdOf<typeof Tally>, 7, ctx), context);
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			assert.equal(ref.count!.value, 7);
+			await ref.increment!(ctx);
+			await until(ref.count!, (n) => n === 8, within("the count", ctx));
 		});
 	});
 

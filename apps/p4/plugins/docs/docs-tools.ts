@@ -1,4 +1,4 @@
-// The agents' docs tools (`docs__list`, `docs__read`), behind code mode in the namespace `docs`: each call holds the
+// The agents' docs tools (`pi__docs__tools__list`, `pi__docs__tools__read`), behind code mode in the namespace `pi__docs__tools`: each call holds the
 // server's `Docs` for its call scope (`chord`). Both are reads, so a restart runs them again.
 
 import { bool, described, int, invalid, obj, opt, str, union } from "@earendil-works/p4/v1";
@@ -10,13 +10,15 @@ import { DOCS_LIST, DOCS_READ } from "./tool-names.ts";
 /** The namespace's one line in every request's `codemode` section. */
 export const DOCS_DESCRIPTION = "Pi Roam's documentation and every plugin's: how Pi Roam works, how to build a plugin.";
 
-/** How to use the docs, on demand (`api("docs")`): under code mode's 400 characters, past which it drops them. */
+/**
+ * What every docs tool needs, on demand (`api("pi__docs__tools")`): the docs' ids, which `list` answers and `read`
+ * takes. A tool's own rules are in its description, gone with it while its switch is off. Under code mode's 400
+ * characters, past which it drops them.
+ */
 export const DOCS_INSTRUCTIONS =
-	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins); a plugin's " +
+	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; writing a plugin: pi:writing-plugins); a plugin's " +
 	"README is its name (pi.markdown-documents), its other docs <name>:<topic>. A kind " +
-	"pi.markdown-documents.document is plugin pi.markdown-documents's. A script's answer is cut past " +
-	"40,000 characters: return a part's .text or what you searched out, not whole docs. Outline: outline: " +
-	"true.";
+	"pi.markdown-documents.document is plugin pi.markdown-documents's.";
 
 /** The docs tools. */
 export function docsTools() {
@@ -45,7 +47,7 @@ function listTool() {
 	});
 }
 
-/** What `docs__read` answers: a doc's text (or a section's, or a part), or a page of its outline. */
+/** What `pi__docs__tools__read` answers: a doc's text (or a section's, or a part), or a page of its outline. */
 const ReadAnswer = union([DocText, DocOutline]);
 
 function readTool() {
@@ -54,13 +56,15 @@ function readTool() {
 		description:
 			"Reads a doc (or a `section`: an outline key or a heading) as Markdown text, whole within the script; `part` " +
 			"gives the n-th of `parts` pieces of at most 30,000 characters to return to yourself; `outline: true` lists " +
-			"the headings with their keys and sizes, by `page`.",
+			"the headings with their keys and sizes, by `page`. A script's answer is cut past 40,000 characters: return " +
+			"a part's .text or what you searched out, not whole docs. pi:target-api, pi:things and pi:sessions are read by " +
+			"`section` only.",
 		parameters: obj({
 			doc: described(str<DocId>({ min: 1, max: DOC_ID_MAX }), `The doc's id, from ${DOCS_LIST} (a row's \`doc\`).`),
 			section: opt(
 				described(
 					str({ min: 1, max: SECTION_ARG_MAX }),
-					"A key from the outline (h1, h2, ...) or a heading's exact text: only that section.",
+					"A key from the outline (h0, h1, ...) or a heading's exact text: only that section.",
 				),
 			),
 			part: opt(described(int({ min: 1 }), "Only this piece (1 to `parts`) of the text.")),

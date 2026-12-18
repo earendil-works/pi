@@ -17,7 +17,7 @@ import { partyKey } from "@earendil-works/p4/v1";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
-import { holder, makeLink, openInvite, pick } from "./share-page.ts";
+import { holder, makeLink, openInvite, pick, unfoldPreview } from "./share-page.ts";
 
 /** The preview's lines, each its text. */
 function previewLines(w: PageWorld): Promise<readonly string[]> {
@@ -62,6 +62,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 			await w.probe("share");
 			await holder(w);
 			await openInvite(w);
+			await unfoldPreview(w);
 			await w.shows("[data-things-invite-preview-line]");
 			// Participant (the sheet's first rung): documents Read, Write; Defaults Read (Edit is Editor's).
 			await w.page.browser.wait(
@@ -93,6 +94,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 			await w.probe("share");
 			await holder(w);
 			await openInvite(w);
+			await unfoldPreview(w);
 			await w.page.browser.type("[data-things-invite-note]", "for Kim");
 			await pick(w, "[data-things-invite-role]", "admin");
 			await choose(w, "target", plan);
@@ -115,6 +117,8 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-for]").textContent`),
 				"The invite link (for Kim)",
 			);
+			// The link's QR code, always shown beside it.
+			await w.shows("[data-things-invite-qr] path");
 			// The open links under Share show it as made (the sheet closed first): its row, then its sheet.
 			await press(w, "[data-sheet-frame] [data-sheet-close]");
 			await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
@@ -217,6 +221,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 			await w.probe("share");
 			await holder(w);
 			await openInvite(w);
+			await unfoldPreview(w);
 			await pick(w, "[data-things-invite-role]", "viewer");
 			const line = `document.querySelector('[data-things-invite-preview-line="${plan}"]')?.textContent`;
 			await w.page.browser.wait(`${line} === "Plan: Read"`);

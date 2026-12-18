@@ -1,10 +1,11 @@
-// The published schemas of p4's own files (target §28; `npm run generate:schemas`): `p4.schema.json` for a Pi's own
-// `pi.json`, `p4-admin.schema.json` for the device policy's, generated from the schemas the config reader checks with,
-// `p4-keys.schema.json` for a `keybindings.json` of either layer, from the commands plugin's strict shape of its
-// entries (the reader takes the entries raw and the plugin checks each, so one bad entry never drops the file), and
-// `p4-plugin.schema.json` for a plugin's `plugin.json` (the manifest as written, `src/plugin-manifest.ts`), as pi's own
-// (`packages/coding-agent/scripts/generate-schemas.ts`): draft 2020-12, `$id` on pi.dev, a "generated" comment.
-// Committed in `schemas/` and shipped in the package; `test/schemas.test.ts` keeps them equal to what this renders.
+// The published schemas of p4's own files (target §28; `npm run generate:schemas`): `pi-roam.schema.json` for a Pi's
+// own `pi.json`, `pi-roam-admin.schema.json` for the device policy's, generated from the schemas the config reader
+// checks with, `pi-roam-keys.schema.json` for a `keybindings.json` of either layer, from the commands plugin's strict
+// shape of its entries (the reader takes the entries raw and the plugin checks each, so one bad entry never drops the
+// file), and `pi-roam-plugin.schema.json` for a plugin's `plugin.json` (the manifest as written,
+// `src/plugin-manifest.ts`), as pi's own (`packages/coding-agent/scripts/generate-schemas.ts`): draft 2020-12, `$id` on
+// pi.dev, a "generated" comment. Committed in `schemas/` and shipped in the package; `test/schemas.test.ts` keeps them
+// equal to what this renders.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,10 +25,10 @@ const GENERATED =
  * policy's `radius` is left out: the reader declares it only to refuse it with its own text.
  */
 const SCHEMAS: Readonly<Record<string, Schema>> = {
-	"p4.schema.json": withSchemaKey(PiConfig),
-	"p4-admin.schema.json": withSchemaKey(withoutProperty(AdminPiConfig, "radius")),
-	"p4-plugin.schema.json": withSchemaKey(PluginManifestFile),
-	"p4-keys.schema.json": withSchemaKey(StoredChangesSchema),
+	"pi-roam.schema.json": withSchemaKey(PiConfig),
+	"pi-roam-admin.schema.json": withSchemaKey(withoutProperty(AdminPiConfig, "radius")),
+	"pi-roam-plugin.schema.json": withSchemaKey(PluginManifestFile),
+	"pi-roam-keys.schema.json": withSchemaKey(StoredChangesSchema),
 };
 
 /** The schemas' files, by name, as this script writes them. */

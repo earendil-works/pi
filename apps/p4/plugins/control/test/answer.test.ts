@@ -1,16 +1,23 @@
-// The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `p4 apply` prints from
-// it: one per host, each failure's lines indented under its host, the step that stopped the apply, the base files that
-// need a restart and a base not compared; and the restart tool's text, with the starts that died before the new server
-// served; a plugin source answer's lines and whether it failed (`sourceAnswer`: a refusal, a failure, a pending outcome,
-// an owed rollout, a failing host or a stopped step fail, and an install's requirement switch refused or owed; listed
-// already doesn't).
+// The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `pi-roam apply`
+// prints from it: one per host (each failed plugin as the server names it, `name (path)`), each failure's lines
+// indented under its host, the step that stopped the apply, the base files that need a restart and a base not compared;
+// and the restart tool's text, with the starts that died before the new server served; a plugin source answer's lines
+// and whether it failed (`sourceAnswer`: a refusal, a failure, a pending outcome, an owed rollout, a failing host or a
+// stopped step fail, and an install's requirement switch refused or owed; listed already doesn't, nor a host that
+// stopped during the rollout: `recordFailed` and `outcomeUnsettled`, the contract's one rule the page reads too).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ApplyRecord, ChangeAnswer, PluginSourceKey } from "@earendil-works/p4/v1";
+import type { ApplyRecord, ChangeAnswer, PluginSourceKey, SourceOutcome } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { applyAnswer, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
-import type { InstallAnswer, SourceRow, SourcesChanged } from "../contract.ts";
+import {
+	type InstallAnswer,
+	outcomeUnsettled,
+	recordFailed,
+	type SourceRow,
+	type SourcesChanged,
+} from "../contract.ts";
 
 /** A record with `fields` over one that rolled out nothing and needs nothing. */
 function recordWith(fields: Partial<ApplyRecord>): ApplyRecord {
@@ -50,7 +57,7 @@ describe("the apply's answer", () => {
 				},
 			],
 		});
-		assert.deepEqual(applyAnswer(record, "p4 restart"), {
+		assert.deepEqual(applyAnswer(record, "pi-roam restart"), {
 			...record,
 			lines: [
 				"server  server  reloaded",
@@ -65,10 +72,32 @@ describe("the apply's answer", () => {
 		});
 	});
 
+	it("names each failed plugin as the server names it: its manifest's name beside its Chord name", () => {
+		const record = recordWith({
+			steps: [
+				{
+					name: "server",
+					hosts: [
+						{
+							kind: "reloaded",
+							host: "server",
+							failed: [{ plugin: ids.pluginPath("probe"), lines: ["broken"] }],
+						},
+					],
+				},
+			],
+		});
+		const named = (plugin: string) => `acme.${plugin} (${plugin})`;
+		assert.deepEqual(applyAnswer(record, "pi-roam restart", named).lines, [
+			"server  server  failed: acme.probe (probe)",
+			"    broken",
+		]);
+	});
+
 	it("names the step that stopped the apply, with its error's lines", () => {
 		const answer = applyAnswer(
 			recordWith({ stopped: { step: "web", lines: ["aborted", "the page build waited"] } }),
-			"p4 restart",
+			"pi-roam restart",
 		);
 		assert.deepEqual(answer.stopped, { step: "web", lines: ["aborted", "the page build waited"] });
 		assert.deepEqual(answer.lines, ["stopped at its web step", "    aborted", "    the page build waited"]);
@@ -80,10 +109,10 @@ describe("the apply's answer", () => {
 				restartNeeded: ["/p4/src/api/v1/index.ts", "/p4/src/api/v1/worker.ts"],
 				comparison: { kind: "not_compared", failed: [{ base: "server", error: "Error: a syntax error" }] },
 			}),
-			"p4 restart",
+			"pi-roam restart",
 		);
 		assert.deepEqual(answer.lines, [
-			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (p4 restart applies it once the checkout is installed and built)",
+			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (pi-roam restart applies it once the checkout is installed and built)",
 			"base not compared: server: Error: a syntax error",
 		]);
 		// The agents' apply tool names its restart tool instead.
@@ -134,7 +163,7 @@ describe("a plugin source answer", () => {
 			switched: null,
 			restartNeeded: false,
 		};
-		assert.deepEqual(sourceAnswer(answer, "p4 restart"), {
+		assert.deepEqual(sourceAnswer(answer, "pi-roam restart"), {
 			lines: ["installed npm:@acme/polls 1.2.0", "server  server  reloaded"],
 			failed: false,
 		});
@@ -154,15 +183,37 @@ describe("a plugin source answer", () => {
 					restartNeeded: false,
 					...fields,
 				},
-				"p4 restart",
+				"pi-roam restart",
 			).failed;
-		assert.equal(sourceAnswer({ kind: "refused", why: "no" }, "p4 restart").failed, true);
-		assert.equal(sourceAnswer({ kind: "failed", why: "offline" }, "p4 restart").failed, true);
-		assert.equal(sourceAnswer({ kind: "listed", source }, "p4 restart").failed, false);
+		assert.equal(sourceAnswer({ kind: "refused", why: "no" }, "pi-roam restart").failed, true);
+		assert.equal(sourceAnswer({ kind: "failed", why: "offline" }, "pi-roam restart").failed, true);
+		assert.equal(sourceAnswer({ kind: "listed", source }, "pi-roam restart").failed, false);
 		assert.equal(of({}), false, "a removal rolled out");
 		assert.equal(of({ sources: [{ source, label: "x", outcome: { kind: "pending", why: "restart" } }] }), true);
 		assert.equal(of({ rollout: { kind: "owed", record: null, why: "a host failed" } }), true);
 		assert.equal(of({ rollout: { kind: "applied", record: failedHost } }), true);
+	});
+
+	// Opus, ERNDL-1737 final review (should): the page counted a stopped host as failed, the command and tools didn't.
+	it("passes a rollout one of whose hosts stopped during it: the one rule every surface reads", () => {
+		const stopped = recordWith({
+			steps: [{ name: "workers", hosts: [{ kind: "stopped", host: "session:1" }] }],
+		});
+		assert.equal(recordFailed(stopped), false);
+		const answer: SourcesChanged = {
+			kind: "changed",
+			sources: [{ source, label: "npm:@acme/polls", outcome: { kind: "removed" } }],
+			neededBy: [],
+			rollout: { kind: "applied", record: stopped },
+			restartNeeded: false,
+		};
+		assert.equal(sourceAnswer(answer, "pi-roam restart").failed, false);
+		assert.deepEqual(
+			(["installed", "updated", "removed", "retried", "pending", "refused", "failed"] as const).filter((kind) =>
+				outcomeUnsettled({ kind, why: "x", artifact: v12, from: v12, to: v12 } as SourceOutcome),
+			),
+			["pending", "refused", "failed"],
+		);
 	});
 
 	// Opus, ERNDL-1737 5a/5b review (M2): a refused requirement switch passed as success.
@@ -179,7 +230,7 @@ describe("a plugin source answer", () => {
 					switched,
 					restartNeeded: false,
 				},
-				"p4 restart",
+				"pi-roam restart",
 			);
 		assert.deepEqual(
 			installed({ kind: "refused", refusals: [{ kind: "also", off: [], on: [ids.plugin("pi.files")] }] }),
@@ -209,7 +260,7 @@ describe("a plugin source answer", () => {
 	it("says an update that found nothing newer changed nothing, and doesn't fail", () => {
 		const answer = sourceAnswer(
 			{ kind: "changed", sources: [], neededBy: [], rollout: { kind: "none" }, restartNeeded: false },
-			"p4 restart",
+			"pi-roam restart",
 		);
 		assert.deepEqual(answer, { lines: ["nothing to update"], failed: false });
 	});
@@ -223,7 +274,7 @@ describe("a plugin source answer", () => {
 				rollout: { kind: "none" },
 				restartNeeded: false,
 			},
-			"p4 restart",
+			"pi-roam restart",
 		);
 		assert.deepEqual(answer.lines, ["removed npm:@acme/polls", "ana.mine needs acme.polls, which is gone"]);
 	});
@@ -257,7 +308,7 @@ describe("the sources' lines", () => {
 			]),
 			[
 				"npm:@acme/polls            1.2.0         update available: 1.3.0",
-				"git:github.com/acme/tools  —             couldn't install: offline (p4 plugin retry git:github.com/acme/tools)",
+				"git:github.com/acme/tools  —             couldn't install: offline (pi-roam plugin retry git:github.com/acme/tools)",
 				"npm:@acme/pinned           2.0.0         pinned",
 			],
 		);

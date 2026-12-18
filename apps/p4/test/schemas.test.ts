@@ -35,11 +35,11 @@ describe("the published schemas", () => {
 	});
 
 	it("take a Pi's own pi.json with $schema, and refuse in device policy what the reader refuses there", async () => {
-		const own = compile(await published("p4.schema.json"));
+		const own = compile(await published("pi-roam.schema.json"));
 		assert.ok(
-			own.check({ $schema: "https://pi.dev/schemas/p4.schema.json", port: 9000, plugins: { off: ["pi.ssh"] } }),
+			own.check({ $schema: "https://pi.dev/schemas/pi-roam.schema.json", port: 9000, plugins: { off: ["pi.ssh"] } }),
 		);
-		const admin = compile(await published("p4-admin.schema.json"));
+		const admin = compile(await published("pi-roam-admin.schema.json"));
 		assert.ok(admin.check({ $schema: "x", kinds: { "pi.mcp.server": { allow: [{ url: "https://mcp.acme/" }] } } }));
 		const plugins = {
 			ownFolder: false,
@@ -59,10 +59,10 @@ describe("the published schemas", () => {
 	});
 
 	it("flag in a plugin.json what the manifest's reader refuses or warns on, where the file sits aside", async () => {
-		const plugin = compile(await published("p4-plugin.schema.json"));
+		const plugin = compile(await published("pi-roam-plugin.schema.json"));
 		const base = { name: "acme.polls", version: "1.2.0", title: "Polls", description: "Polls and votes." };
 		const samples: readonly Record<string, unknown>[] = [
-			{ ...base, $schema: "https://pi.dev/schemas/p4-plugin.schema.json" },
+			{ ...base, $schema: "https://pi.dev/schemas/pi-roam-plugin.schema.json" },
 			{ ...base, icon: "how_to_vote", requires: ["pi.notes", "acme.votes"], default: "off" },
 			...["Acme", "pi", "mcp", "mcp.tools", "acme..polls", "acme.-polls", "a".repeat(129)].map((name) => ({
 				...base,
@@ -107,9 +107,9 @@ describe("the published schemas", () => {
 	});
 
 	it("take a keybindings.json with $schema, and flag an entry the commands plugin skips", async () => {
-		const keys = compile(await published("p4-keys.schema.json"));
+		const keys = compile(await published("pi-roam-keys.schema.json"));
 		const entry = { add: ["mod+k", { key: "mod+j", args: { session: "s1" } }], remove: ["mod+t"] };
-		assert.ok(keys.check({ $schema: "https://pi.dev/schemas/p4-keys.schema.json", "pi.commands.open": entry }));
+		assert.ok(keys.check({ $schema: "https://pi.dev/schemas/pi-roam-keys.schema.json", "pi.commands.open": entry }));
 		for (const skipped of [
 			{ "a.b": ["mod+k"] },
 			{ "a.b": { add: "mod+k" } },

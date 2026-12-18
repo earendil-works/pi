@@ -70,7 +70,7 @@ describe("read of images, without an image processor", () => {
 		const png = encode(8, 6, "png");
 		const result = await read("a.png", png);
 		expect(result.output).toEqual([{ type: "image", data: toBase64(png), mimeType: "image/png" }]);
-		expect(messages(result)).toEqual(["Read image file [image/png]."]);
+		expect(messages(result)).toEqual(["Read image file a.png [image/png]."]);
 		const tiny = await read("a.gif", gif());
 		expect(onlyImage(tiny)).toEqual({ type: "image", data: toBase64(gif()), mimeType: "image/gif" });
 	});
@@ -107,7 +107,7 @@ describe("read of images, without an image processor", () => {
 		// The result is replayed after a switch to a vision model, so it keeps the image and no note that the model
 		// cannot see it; pi-ai replaces the image per request instead (#12131).
 		expect(onlyImage(result).mimeType).toBe("image/png");
-		expect(messages(result)).toEqual(["Read image file [image/png]."]);
+		expect(messages(result)).toEqual(["Read image file a.png [image/png]."]);
 		expect(result.details).toEqual({ imageUnsupportedByModel: "test" });
 		const vision = await read("a.png", encode(4, 4, "png"));
 		expect(vision.details).toBeUndefined();

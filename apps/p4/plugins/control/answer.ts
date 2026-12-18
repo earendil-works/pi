@@ -1,9 +1,9 @@
 // The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
-// one text (what `p4 apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `p4 plugin
-// on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config` and
-// `config-check` (the report, or a failure's own words: no error's text crosses the socket); the agents' restart
+// one text (what `pi-roam apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `pi-roam
+// plugin on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config`
+// and `config-check` (the report, or a failure's own words: no error's text crosses the socket); the agents' restart
 // tool's text; and a plugin source change's lines and whether it failed (`sourceAnswer`: the tools, their cards and
-// `p4 plugin`).
+// `pi-roam plugin`).
 
 import {
 	type AppliedHost,
@@ -17,7 +17,6 @@ import {
 	type Rollout,
 	reportError,
 	type SourceOutcome,
-	type Static,
 	type SwitchLock,
 	type SwitchRefusal,
 	type SwitchRequest,
@@ -25,22 +24,41 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
-import type { InstallAnswer, PluginEntryStateKind, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
+import {
+	type InstallAnswer,
+	outcomeUnsettled,
+	type PluginEntryStateKind,
+	recordFailed,
+	type SourceRow,
+	type SourcesChanged,
+	type SwitchedAnswer,
+} from "./contract.ts";
 
-/** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
-const RESTART_READY = "once the checkout is installed and built";
+/**
+ * How a report names a plugin the record names by its Chord name: `name (path)` where the server knows its manifest's
+ * name (`namedBy`, server side), else the Chord name alone (`AS_RECORDED`: what a record says, as stored).
+ */
+export type Named = (plugin: string) => string;
 
-/** `record` with its lines, a restart needed naming `restartBy` as what applies it (`p4 restart`, a tool's name). */
-export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer {
+/** Each plugin by its Chord name, as the record has it. */
+export const AS_RECORDED: Named = (plugin) => plugin;
+
+/**
+ * `record` with its lines, a restart needed naming `restartBy` as what applies it (`pi-roam restart`, a tool's name),
+ * each plugin as `named` names it.
+ */
+export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named = AS_RECORDED): ApplyAnswer {
 	const { comparison, restartNeeded, stopped } = record;
 	return {
 		...record,
 		lines: [
-			...record.steps.flatMap(({ name, hosts }) => hosts.flatMap((host) => linesOf(name, host))),
+			...record.steps.flatMap(({ name, hosts }) => hosts.flatMap((host) => linesOf(name, host, named))),
 			...(stopped === null ? [] : [`stopped at its ${stopped.step} step`, ...indented(stopped.lines)]),
 			...(restartNeeded.length === 0
 				? []
-				: [`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it ${RESTART_READY})`]),
+				: [
+						`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it once the checkout is installed and built)`,
+					]),
 			...(comparison.kind === "compared"
 				? []
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
@@ -50,12 +68,14 @@ export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer
 
 /**
  * What an answer says to send instead of a refused switch (the named plugins with `more` too, the named plugins alone),
- * and what applies a restart its rollout needs (`p4 restart`, a tool's name).
+ * and what applies a restart its rollout needs (`pi-roam restart`, a tool's name).
  */
 export type SwitchHints = {
 	also(named: readonly string[], more: readonly string[]): string;
 	readonly alone: string;
 	readonly restartBy: string;
+	/** How the rollout's lines name each plugin (`AS_RECORDED` where the caller can't say more). */
+	readonly named: Named;
 };
 
 /**
@@ -75,7 +95,7 @@ export function switchAnswer(request: SwitchRequest, answer: SwitchedAnswer, hin
 			const said = state === undefined || state === "off" || state === "loaded" ? "" : `  ${STATE_WORDS[state]}`;
 			return `${plugin}  ${on ? "on" : "off"}${said}`;
 		}),
-		...(answer.record === null ? [] : applyAnswer(answer.record, hints.restartBy).lines),
+		...(answer.record === null ? [] : applyAnswer(answer.record, hints.restartBy, hints.named).lines),
 	];
 	if (answer.kind === "delivered") return { ok: true, lines };
 	return {
@@ -84,8 +104,8 @@ export function switchAnswer(request: SwitchRequest, answer: SwitchedAnswer, hin
 	};
 }
 
-/** A plugin's state after a switch, in a few words. */
-const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
+/** A plugin's state in a few words: after a switch, and in `pi-roam plugin list`'s notes. */
+export const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
 	refused: "refused",
 	refused_running: "refused, still running",
 	shadowed: "shadowed",
@@ -163,14 +183,14 @@ function blockerText(reason: Blocker): string {
 	}
 }
 
-/** One host's lines: `<step>  <host>  <outcome>`, then what failed there, indented. */
-function linesOf(step: string, host: AppliedHost): string[] {
+/** One host's lines: `<step>  <host>  <outcome>` (each failed plugin as `named` names it), then why, indented. */
+function linesOf(step: string, host: AppliedHost, named: Named): string[] {
 	const first = `${step}  ${host.host}`;
 	switch (host.kind) {
 		case "reloaded":
 			if (host.failed.length === 0) return [`${first}  reloaded`];
 			return [
-				`${first}  failed: ${host.failed.map(({ plugin }) => plugin).join(", ")}`,
+				`${first}  failed: ${host.failed.map(({ plugin }) => named(plugin)).join(", ")}`,
 				...host.failed.flatMap(({ lines }) => indented(lines)),
 			];
 		case "stopped":
@@ -189,7 +209,7 @@ function indented(lines: readonly string[]): string[] {
  * What the restart tool answers once the server restarted: so, and the starts that died before it served (`failed`,
  * which its supervisor followed with another), with the server's `log` that says why.
  */
-export function restartedText(failed: readonly Static<typeof FailedStart>[], log: string): string {
+export function restartedText(failed: readonly FailedStart[], log: string): string {
 	if (failed.length === 0) return "The server restarted; your run goes on.";
 	const starts = failed.length === 1 ? "1 start" : `${failed.length} starts`;
 	const exits = failed.map(({ at, exit }) => `${exit} at ${new Date(at).toISOString()}`).join(", ");
@@ -236,7 +256,7 @@ export function sourceAnswer(
 			const switched = switchedLines(answer.switched);
 			return {
 				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...switched.lines, ...restart],
-				failed: rollout.failed || unsettled(answer.outcome) || switched.failed,
+				failed: rollout.failed || outcomeUnsettled(answer.outcome) || switched.failed,
 			};
 		}
 		case "changed": {
@@ -252,7 +272,7 @@ export function sourceAnswer(
 					...rollout.lines,
 					...restart,
 				],
-				failed: rollout.failed || answer.sources.some(({ outcome }) => unsettled(outcome)),
+				failed: rollout.failed || answer.sources.some(({ outcome }) => outcomeUnsettled(outcome)),
 			};
 		}
 	}
@@ -284,11 +304,6 @@ function switchedLines(switched: ChangeAnswer | null): { readonly lines: string[
 				failed: true,
 			};
 	}
-}
-
-/** Whether `outcome` leaves its source other than asked: refused, failed, or committed but not on disk yet. */
-function unsettled(outcome: SourceOutcome): boolean {
-	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
 }
 
 /** One source's outcome as a line, its label first. */
@@ -330,16 +345,6 @@ function rolloutLines(rollout: Rollout, restartBy: string): { readonly lines: st
 	}
 }
 
-/** Whether `record` failed somewhere: the apply stopped, a host failed, or a plugin failed on one. */
-export function recordFailed(record: ApplyRecord): boolean {
-	return (
-		record.stopped !== null ||
-		record.steps.some(({ hosts }) =>
-			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
-		)
-	);
-}
-
 /** Every source's line: its label, its version running, and its state, its last check or that it's pinned. */
 export function sourceRowLines(rows: readonly SourceRow[]): string[] {
 	const width = Math.max(0, ...rows.map(({ label }) => label.length));
@@ -354,7 +359,7 @@ function rowState(row: SourceRow): string {
 	const { state } = row;
 	switch (state.kind) {
 		case "failed":
-			return `couldn't install: ${state.why} (p4 plugin retry ${row.source})`;
+			return `couldn't install: ${state.why} (pi-roam plugin retry ${row.source})`;
 		case "working":
 			return `${state.step}…`;
 		case "pending":
@@ -364,7 +369,7 @@ function rowState(row: SourceRow): string {
 		case "refused":
 			return `refused: ${state.why}`;
 		case "needs_p4":
-			return `needs p4 ${state.range}`;
+			return `needs Pi Roam ${state.range} (this is ${state.runs})`;
 		case "deps_changed":
 			return "dependencies changed: run npm install in its folder, then restart this Pi";
 		case "ready":
@@ -375,7 +380,7 @@ function rowState(row: SourceRow): string {
 		case "available":
 			return `update available: ${shownVersion(result.to)}`;
 		case "blocked":
-			return `${shownVersion(result.to)} needs p4 ${result.needs}`;
+			return `${shownVersion(result.to)} needs Pi Roam ${result.needs}`;
 		case "failed":
 			return `couldn't check: ${result.why}`;
 		default:

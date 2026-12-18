@@ -1,5 +1,6 @@
 // The control plugin's contract (`@earendil-works/p4/v1/control`): the owner's live view of plugins and Apply.
-// Data only: each plugin's state and the chip's status are worked out on the server by the one rule (refused and
+// Data, and the one pass/fail rule of a rollout and a source change every surface shares (the page, the command, the
+// agents' tools): each plugin's state and the chip's status are worked out on the server by the one rule (refused and
 // shadowed folders first; failed wins over changed; a failure counts only while it is a running host's current one).
 // Every field of a row is bounded: a plugin's warnings, requirements, files and topics come per plugin on demand.
 
@@ -49,6 +50,7 @@ import {
 	UpdateCheck,
 	union,
 } from "@earendil-works/p4/v1";
+import { toolSwitches } from "@earendil-works/p4/v1/harness";
 import { controlPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -108,7 +110,7 @@ export const PluginEntry = obj({
 	switch: union([nul(), PluginSwitch]),
 });
 
-/** A plugin's state's kind (see `PluginEntryState`): what a switch's answer and `p4 plugin list` say of it. */
+/** A plugin's state's kind (see `PluginEntryState`): what a switch's answer and `pi-roam plugin list` say of it. */
 export const PluginEntryStateKind = oneOf(
 	"refused",
 	"refused_running",
@@ -240,10 +242,10 @@ export type SourceListing = Static<typeof SourceListing>;
 /**
  * How a plugin source stands on the page: ready; being looked up, fetched, installed, published or removed; committed
  * but not on disk yet (`pending`: a link that failed to change, a change Windows makes at the next start); its last
- * attempt failed; its folder gone; refused by device policy; its copy asking for another p4; a folder source whose
+ * attempt failed; its folder gone; refused by device policy; its copy asking for another Pi Roam version; a folder source whose
  * dependencies changed (run npm install there, then restart).
  */
-export const SourceState = union([
+const SourceStateV1 = union([
 	obj({ kind: lit("ready") }),
 	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
 	obj({ kind: lit("pending"), pending: oneOf("install", "remove"), why: str() }),
@@ -251,6 +253,18 @@ export const SourceState = union([
 	obj({ kind: lit("missing") }),
 	obj({ kind: lit("refused"), why: str() }),
 	obj({ kind: lit("needs_p4"), range: str() }),
+	obj({ kind: lit("deps_changed") }),
+]);
+
+/** How a plugin source stands (see `SourceStateV1`); `needs_p4` says the p4 that runs (`runs`) beside the range. */
+export const SourceState = union([
+	obj({ kind: lit("ready") }),
+	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
+	obj({ kind: lit("pending"), pending: oneOf("install", "remove"), why: str() }),
+	obj({ kind: lit("failed"), why: str(), at: EpochMs }),
+	obj({ kind: lit("missing") }),
+	obj({ kind: lit("refused"), why: str() }),
+	obj({ kind: lit("needs_p4"), range: str(), runs: str() }),
 	obj({ kind: lit("deps_changed") }),
 ]);
 
@@ -263,6 +277,21 @@ export type SourceState = Static<typeof SourceState>;
  * under it (declared names), What's new's boundary per plugin, its state, and its last update check (while it judged
  * what is listed now).
  */
+export const SourceRowV1 = obj({
+	source: PluginSourceKey,
+	label: str(),
+	listing: SourceListing,
+	pinned: bool(),
+	running: union([nul(), Artifact]),
+	wanted: union([nul(), Artifact]),
+	repository: str(),
+	plugins: arr(PluginName),
+	boundary: arr(obj({ plugin: PluginName, version: str() })),
+	state: SourceStateV1,
+	update: union([nul(), obj({ checkedAt: EpochMs, result: UpdateCheck })]),
+});
+
+/** One plugin source (see `SourceRowV1`), its state `SourceState`. */
 export const SourceRow = obj({
 	source: PluginSourceKey,
 	label: str(),
@@ -379,6 +408,8 @@ export const SOURCE_TEXT = str({ max: SOURCE_TEXT_MAX });
 export const SOURCE_METHODS = {
 	/** Looks a source up: the inert preview and its ticket (an hour), or why not. A relative folder needs `base`. */
 	lookUp: method(obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) }), SourcePreview),
+	/** Drops a looked-up source's ticket the person declined: its staged copy is deleted at once (none waiting: nothing). */
+	cancel: method(obj({ ticket: str({ max: 64 }) }), obj({})),
 	/** Installs a looked-up source by its ticket, turning on `turnOn` (within its preview's `offered`). */
 	install: method(obj({ ticket: str({ max: 64 }), turnOn: arr(PluginName) }), InstallAnswer),
 	/** Removes an app source: its plugins stop, their data stays. */
@@ -421,7 +452,7 @@ const ControlPluginsV4 = controlPlugin.remote("plugins", {
 		supervised: bool(),
 	},
 	methods: {
-		/** Builds the changed plugins and rolls them out, as `p4 apply` does: the record's number. */
+		/** Builds the changed plugins and rolls them out, as `pi-roam apply` does: the record's number. */
 		apply: method(obj({}), obj({ seq: int() })),
 		restart: method(obj({}), obj({})),
 		/** Loads the next window of `plugins`. */
@@ -453,14 +484,14 @@ const ControlPluginsV6 = evolve(ControlPluginsV5, (e) => e.addMethod("switch", S
  */
 const ControlPluginsV7 = evolve(ControlPluginsV6, (e) =>
 	e
-		.addState("sources", listOf(SourceRow))
+		.addState("sources", listOf(SourceRowV1))
 		.addState("updates", UpdatesState)
 		.addMethod("lookUp", SOURCE_METHODS.lookUp.args, SOURCE_METHODS.lookUp.result)
 		.addMethod("install", SOURCE_METHODS.install.args, SOURCE_METHODS.install.result)
 		.addMethod("removeSource", SOURCE_METHODS.removeSource.args, SOURCE_METHODS.removeSource.result)
 		.addMethod("update", SOURCE_METHODS.update.args, SOURCE_METHODS.update.result)
 		.addMethod("retrySource", SOURCE_METHODS.retrySource.args, SOURCE_METHODS.retrySource.result)
-		.addMethod("checkUpdates", SOURCE_METHODS.checkUpdates.args, SOURCE_METHODS.checkUpdates.result)
+		.addMethod("checkUpdates", SOURCE_METHODS.checkUpdates.args, arr(SourceRowV1))
 		.addMethod("setAutomatic", SOURCE_METHODS.setAutomatic.args, SOURCE_METHODS.setAutomatic.result),
 );
 
@@ -477,4 +508,57 @@ const ControlPluginsV8 = evolve(ControlPluginsV7, (e) =>
  * Version 9 adds `recheck`: Check again on one plugin folder (`ServerRuntime.plugins.recheck`), a targeted apply of it
  * and the folders claiming its name, answered applied or refused with why (`RecheckAnswer`: nothing built).
  */
-export const ControlPlugins = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", PluginRowKey, RecheckAnswer));
+const ControlPluginsV9 = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", PluginRowKey, RecheckAnswer));
+
+/**
+ * Version 10: `cancel` drops a declined preview's ticket (its copy deleted at once, not at its hour), and a source's
+ * `needs_p4` state says the p4 that runs beside the range it asks for (`SourceRow`'s `SourceState`).
+ */
+export const ControlPlugins = evolve(ControlPluginsV9, (e) =>
+	e
+		.state("sources", listOf(SourceRow))
+		.result("checkUpdates", arr(SourceRow))
+		.addMethod("cancel", SOURCE_METHODS.cancel.args, SOURCE_METHODS.cancel.result),
+);
+
+/**
+ * Whether an apply's record failed somewhere: it stopped, a host failed, or a plugin failed on one (a host that stopped
+ * during it, a session's worker ending, did not fail).
+ */
+export function recordFailed(record: ApplyRecord): boolean {
+	return (
+		record.stopped !== null ||
+		record.steps.some(({ hosts }) =>
+			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
+		)
+	);
+}
+
+/** Whether a source change's `outcome` leaves its source other than asked: refused, failed, or not on disk yet. */
+export function outcomeUnsettled(
+	outcome: SourceOutcome,
+): outcome is Extract<SourceOutcome, { kind: "refused" | "failed" | "pending" }> {
+	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
+}
+
+/** The plugin tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const PLUGIN_SWITCHES = [
+	"apply",
+	"restart",
+	"config",
+	"list",
+	"switch",
+	"sources",
+	"check_updates",
+	"install",
+	"remove",
+	"update",
+	"retry",
+	"new",
+] as const;
+
+/**
+ * The plugin tools (`pi.control.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents
+ * those switched on (`toolSwitches`). Each call still needs Work on This device.
+ */
+export const PluginToolsKind = controlPlugin.thing("tools", toolSwitches(PLUGIN_SWITCHES, "Plugin tools"));

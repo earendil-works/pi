@@ -62,7 +62,8 @@ export function kindValuesOf(
 	for (const entry of own) {
 		for (const [field, value] of Object.entries(entry.value ?? {})) {
 			const at = pointerOf(["kinds", entry.key, "value", field]);
-			const schema = fields[field];
+			// Only the kind's own fields: a file's key such as `toString` is no field of it.
+			const schema = Object.hasOwn(fields, field) ? fields[field] : undefined;
 			if (schema === undefined) {
 				problems.push({ layer: entry.layer, at, why: messages.message("policyNoSuchField") });
 				continue;

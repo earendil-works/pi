@@ -4,16 +4,16 @@
 // panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
 // (`add-view.tsx`) and a button bringing back one of the session's things there (`recall-things.tsx`); in the coding
 // app's own session screen it draws in the window's title row (`titleRow`). On a phone one view shows at a time under
-// the session's strip (`session-strip.tsx`), its views followed by a "+" chip. A side entry
+// the session's strip (`session-strip.tsx`), with the same two choices. A side entry
 // renders over its piece; a thing is shown where it lives where the reader is let in there, else seen from the session
 // (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view, else its Settings face), "Not
 // available" (naming nothing) while the reader may not see it. A view's title is its entry's name for it from what the
 // page holds (its `tabName`: a subagent's name) once reported, else its entry's own for its piece (an open file's
 // name), else its entry's, or the thing's name (its path rows' last); its tab's icon the transcript's, an entry's own,
 // none for a thing (a pending tab, the tree's, the layout draws in italics and keeps by itself); a view shown to the
-// person counts as seen. A thing whose view keeps mounted (its kind's view declares `keepMounted`) is kept mounted,
-// hidden, while another view shows, from its first drawing on: its view tells the area once the order picked it
-// (`Pane.keepMounted`).
+// person counts as seen. A side entry declaring `keepMounted` (the Changes pane), and a thing whose view keeps mounted
+// (its kind's view declares `keepMounted`), is kept mounted, hidden, while another view shows (`Pane.keepMounted`); a
+// thing's from its first drawing on: its view tells the area once the order picked it.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
@@ -33,7 +33,7 @@ import {
 import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { type Pane, type PaneGroupId, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { AddViewButton, AddViewChip, addable } from "./add-view.tsx";
+import { AddViewButton, addable } from "./add-view.tsx";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
@@ -48,9 +48,8 @@ import { useThingPlace } from "./thing-place.ts";
 /**
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
  * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things` its
- * groups' recall buttons offer on a desktop, `transcript` the transcript with its composer, and `stripEnd` what the
- * phone's strip ends with (Things · N), and `titleRow` set where the grid draws in the window's title row (the
- * coding app's own session screen).
+ * recall buttons offer, and `transcript` the transcript with its composer. `titleRow` is set where the grid draws in
+ * the window's title row (the coding app's own session screen).
  */
 export const SessionArea = memo(function SessionArea({
 	session,
@@ -60,7 +59,6 @@ export const SessionArea = memo(function SessionArea({
 	menu,
 	things,
 	transcript,
-	stripEnd,
 	titleRow,
 }: {
 	readonly session: SessionId;
@@ -70,7 +68,6 @@ export const SessionArea = memo(function SessionArea({
 	readonly menu: readonly SidePart[];
 	readonly things: SessionThingRows;
 	readonly transcript: ReactNode;
-	readonly stripEnd?: ReactNode;
 	readonly titleRow?: true;
 }) {
 	const { t } = useMessages(messages);
@@ -109,7 +106,7 @@ export const SessionArea = memo(function SessionArea({
 					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
-					keepMounted: kept.of.get(pane) === true,
+					keepMounted: entry === undefined ? kept.of.get(pane) === true : entry.keepMounted,
 					content: (
 						<ViewContent
 							act={act}
@@ -146,10 +143,10 @@ export const SessionArea = memo(function SessionArea({
 			{moves.narrow ? (
 				<SessionStrip
 					act={act}
-					add={offered.length === 0 ? undefined : <AddViewChip entries={offered} onAdd={act.add} />}
-					end={stripEnd}
+					entries={offered}
 					focused={focused}
 					panes={panes}
+					things={recalled}
 					tree={grid.tree}
 				/>
 			) : (
@@ -172,10 +169,7 @@ export const SessionArea = memo(function SessionArea({
  * What the views' own components report by pane (a thing's name, from its `ThingName`; whether a thing's view keeps
  * mounted, from its `PlacedThing`); `undefined` drops a pane's, as its view goes.
  */
-function useReported<T>(): {
-	readonly of: ReadonlyMap<PaneId, T>;
-	readonly set: (pane: PaneId, value: T | undefined) => void;
-} {
+function useReported<T>() {
 	const [of, setOf] = useState<ReadonlyMap<PaneId, T>>(new Map());
 	const set = useCallback(
 		(pane: PaneId, value: T | undefined) =>

@@ -1,4 +1,4 @@
-// Failures as `pi.control.plugins`, `p4 apply` and the server's log show them (`src/failure-lines.ts`): an error's
+// Failures as `pi.control.plugins`, `pi-roam apply` and the server's log show them (`src/failure-lines.ts`): an error's
 // message a line each, as Chord formats it, nothing parsed out; a Chord error with its code; a thrown value that can't
 // be shown named by its type, never a throw (a page's report of its plugins formats what plugin code threw).
 
@@ -39,15 +39,18 @@ describe("failure lines", () => {
 				throw new Error("no text");
 			},
 		};
-		const throwingTag = Object.create(null, {
+		// An ordinary object: `String` reaches `Object.prototype.toString`, which reads the tag.
+		const throwingTag = Object.create(Object.prototype, {
 			[Symbol.toStringTag]: {
 				get: () => {
 					throw new Error("no tag");
 				},
 			},
 		});
-		for (const value of [Object.create(null), getter, throwingString, throwingTag])
+		for (const value of [Object.create(null), getter, throwingString, throwingTag]) {
+			assert.doesNotThrow(() => failureLines(value), "printing a failure never throws");
 			assert.deepEqual(failureLines(value), ["[an unprintable object]"]);
+		}
 		assert.deepEqual(
 			failedPlugins([
 				{ plugin: "a", error: Object.create(null) },

@@ -1,0 +1,39 @@
+/* The first run's moves across the page (flight.ts): a copy fixed above everything, taking no pointer; the flight's
+ * four nested layers fill its box, the mark centred in the last one at the size of where it lands; the surface an app
+ * grows from is the canvas with a hairline edge while it is still a tile's size. Elanor's tokens. */
+
+.flight {
+	position: fixed;
+	z-index: 60;
+	pointer-events: none;
+	color: var(--semantic-color-text-primary);
+}
+
+.layer {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.face {
+	display: grid;
+	place-items: center;
+}
+
+.face > *,
+.face svg {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.grow {
+	position: fixed;
+	z-index: 50;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-secondary);
+	pointer-events: none;
+}
+
+.growGlyph {
+	position: absolute;
+}

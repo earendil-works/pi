@@ -4,7 +4,8 @@
 // else 400), put in as the link says and signed in (a token the page keeps, no cookie), the link spent; a browser
 // signed in as a person who exists is put in as that person and keeps its sign-in (no token answered, no new
 // sign-in); either opens the workspace at its full path from Pi; a one-use link whose new person's sign-in was not
-// issued yet signs that same person in on the next post; a refused link answers 403 and writes nothing.
+// issued yet signs that same person in on the next post; a refused link answers 403 and writes nothing. The page and
+// its post are served under the base routes' old prefix too, the page naming its addresses there.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -46,6 +47,9 @@ beforeEach(async () => {
 });
 
 afterEach(() => w.close(context));
+
+/** The invite address under the base routes' old prefix, served too until step 3 of the rename. */
+const OLD_INVITE_PATH = "/_p4/invite/";
 
 /** A trigger failing every new sign-in's row: a sign-in that can't be issued (a full disk, say). */
 const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "pi.sign-in.sign-ins:pi.sign-in.sign-ins"
@@ -105,6 +109,17 @@ describe("the invite link's page", () => {
 		assert.equal(sheet.status, 200);
 		assert.equal(sheet.headers.get("content-type"), "text/css; charset=utf-8");
 		assert.ok((await sheet.text()).includes("var(--semantic-color-background-canvas)"));
+	});
+
+	// Served until step 3 of the rename, for invite links made and invite pages loaded before the upgrade.
+	it("is served under the old prefix too, naming its post, its token's path and its stylesheets there", async () => {
+		const html = await (await w.fetch(request(`${OLD_INVITE_PATH}inv1.s3cret`))).text();
+		assert.ok(html.includes(`location.pathname.slice(${JSON.stringify(OLD_INVITE_PATH)}.length)`));
+		assert.ok(html.includes(`fetch(${JSON.stringify(OLD_INVITE_PATH)}, { method: 'POST'`));
+		assert.ok(html.includes(`<link rel="stylesheet" href="${OLD_INVITE_PATH}tokens.css">`));
+		assert.equal((await w.fetch(request(`${OLD_INVITE_PATH}link.css`))).status, 200);
+		const posted = await w.fetch(request(OLD_INVITE_PATH, { method: "POST", body: { token: await link() } }));
+		assert.deepEqual(await posted.json(), { ask: { note: "for Leo" } });
 	});
 });
 

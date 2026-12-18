@@ -60,7 +60,7 @@ export function workerMessage(message: ToWorker | FromWorker): { readonly p4: To
 	return { p4: message };
 }
 
-/** The control message in an IPC message, or `undefined` for a link frame. Both ends are p4's own processes. */
+/** The control message in an IPC message, or `undefined` for a link frame. Both ends are Pi Roam's own processes. */
 export function workerControl<M extends ToWorker | FromWorker>(message: unknown): M | undefined {
 	return typeof message === "object" && message !== null && "p4" in message ? (message as { p4: M }).p4 : undefined;
 }

@@ -1,7 +1,7 @@
-// Where `p4 plugin new` never writes: every plugin root a Pi of this machine has or would have (writing-plugins.md,
-// step 9). A folder inside one is a plugin of that root, so a source on top of it would load it twice. The roots are
-// the configured ones, not the active ones: a root that isn't made yet, a Pi that isn't running and owner roots the
-// device policy turned off (`ownFolder: false`) are avoided alike.
+// Where `pi-roam plugin new` never writes: every plugin root a Pi of this machine has or would have
+// (writing-plugins.md, step 9). A folder inside one is a plugin of that root, so a source on top of it would load it
+// twice. The roots are the configured ones, not the active ones: a root that isn't made yet, a Pi that isn't running
+// and owner roots the device policy turned off (`ownFolder: false`) are avoided alike.
 
 import { realpath } from "node:fs/promises";
 import type { Context } from "@earendil-works/chord/context";

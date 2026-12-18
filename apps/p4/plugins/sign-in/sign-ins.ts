@@ -82,7 +82,7 @@ export const URL_TOKEN_MS: Readonly<Record<UrlTokenLasts, number>> = {
 };
 
 /** The query parameter a URL token rides in. */
-export const URL_TOKEN_PARAM = "p4-token";
+export const URL_TOKEN_PARAM = "pi-roam-token";
 
 /**
  * One row per sign-in: its secret's hash, provider, label, kind and principal (with its `signIn`), when it was made and

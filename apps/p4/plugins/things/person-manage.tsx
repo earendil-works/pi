@@ -5,8 +5,8 @@
 // (`Person.groups`, held likewise), each opening the group's page; their sign-ins in a few words (`PeopleSignIns`);
 // then the acts, each through a question saying what it does: Make owner or Remove as owner (`OwnerAct`, `AllPeople`'s
 // `setOwner`; Share's person sheet has it too), then for a person who is no owner End sign-ins (`PeopleSignIns`'
-// method) and Remove from this Pi last in the danger colour (`AllPeople`'s method: a call over the person's own
-// `Person` could not answer once the removal ends every hold of them). No act on the reader's own row; the machine's
+// method) and Remove from this Pi last in the danger colour (`RemovePersonAct`, `AllPeople`'s method: a call over the
+// person's own `Person` could not answer once the removal ends every hold of them; Share's person sheet has it too). No act on the reader's own row; the machine's
 // owner's a line saying they stay one; another owner's a line saying they are removed as owner first.
 
 import { AllPeople, type PersonId, type PersonRoleRow, PI_WORKSPACE, type PiPersonRow } from "@earendil-works/p4/v1";
@@ -167,9 +167,8 @@ type PeopleActs = Held<typeof AllPeople>["plain"];
  */
 export function PersonActs({ row, signIns }: PersonPartProps) {
 	const { t } = useMessages(page);
-	const roster = row.roster?.plugin;
-	const texts = usePeopleTexts(useMemo(() => (roster === undefined ? [] : [roster]), [roster]));
-	const [asking, setAsking] = useState<"end" | "remove" | undefined>(undefined);
+	const provider = useRosterTitle(row);
+	const [asking, setAsking] = useState(false);
 	const acts = usePeopleActs();
 	const signInsHold = useHeld(PeopleSignIns, {}, NO_READ);
 	const peopleSignIns = signInsHold.kind === "ready" ? signInsHold.held.plain : undefined;
@@ -177,9 +176,6 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 	const own = me?.kind === "person" && me.person === row.person;
 	const people = own ? undefined : acts;
 	const manage = row.owner ? undefined : people;
-	const provider = row.roster === undefined ? undefined : texts.pluginTitle(row.roster.plugin);
-	const canRemove = manage !== undefined && (row.roster === undefined || row.roster.hasDirectGrants);
-	const person = { person: row.person };
 	return (
 		<>
 			<RowList>
@@ -201,21 +197,10 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 					<ActionRow
 						data={{ "data-things-person-end": row.person }}
 						label={`${t("endSignIns")}…`}
-						onChoose={() => setAsking("end")}
+						onChoose={() => setAsking(true)}
 					/>
 				)}
-				{canRemove ? (
-					<ActionRow
-						danger
-						data={
-							provider === undefined
-								? { "data-things-person-remove": row.person }
-								: { "data-things-person-revoke": row.person }
-						}
-						label={`${t(provider === undefined ? "removeFromPi" : "revokeDirectAccess")}…`}
-						onChoose={() => setAsking("remove")}
-					/>
-				) : null}
+				{people === undefined ? null : <RemovePersonAct people={people} row={row} />}
 			</RowList>
 			{provider === undefined ? null : <RowNote>{t("managedRosterPerson", provider)}</RowNote>}
 			{own || !row.owner ? null : row.machineOwner ? (
@@ -223,17 +208,52 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 			) : (
 				<RowNote>{t("ownerNotManaged")}</RowNote>
 			)}
-			{asking === "end" && manage !== undefined && peopleSignIns !== undefined ? (
+			{asking && manage !== undefined && peopleSignIns !== undefined ? (
 				<ConfirmSheet
 					act={t("endSignInsAct")}
 					data={{ "data-things-end-sign-ins": row.person }}
-					onClose={() => setAsking(undefined)}
-					onConfirm={(ctx) => peopleSignIns.endSignIns(person, ctx)}
+					onClose={() => setAsking(false)}
+					onConfirm={(ctx) => peopleSignIns.endSignIns({ person: row.person }, ctx)}
 					text={t("endSignInsText", row.name)}
 					title={t("endSignInsTitle", row.name)}
 				/>
 			) : null}
-			{asking === "remove" && manage !== undefined ? (
+		</>
+	);
+}
+
+/** The title of the plugin whose roster manages `row`'s person, `undefined` for a person no roster manages. */
+function useRosterTitle(row: PiPersonRow): string | undefined {
+	const roster = row.roster?.plugin;
+	const texts = usePeopleTexts(useMemo(() => (roster === undefined ? [] : [roster]), [roster]));
+	return roster === undefined ? undefined : texts.pluginTitle(roster);
+}
+
+/**
+ * Remove from this Pi on `row`'s person (the danger colour), a row of its caller's `RowList`, through its question
+ * (`people.removePerson`); for a person a roster manages, Revoke direct access instead (`people.revokeDirectAccess`,
+ * only while they have roles of their own). Nothing for an owner. Its callers offer it to an owner, never on their own
+ * row.
+ */
+export function RemovePersonAct({ row, people }: { readonly row: PiPersonRow; readonly people: PeopleActs }) {
+	const { t } = useMessages(page);
+	const provider = useRosterTitle(row);
+	const [asking, setAsking] = useState(false);
+	if (row.owner || (row.roster !== undefined && !row.roster.hasDirectGrants)) return null;
+	const person = { person: row.person };
+	return (
+		<>
+			<ActionRow
+				danger
+				data={
+					provider === undefined
+						? { "data-things-person-remove": row.person }
+						: { "data-things-person-revoke": row.person }
+				}
+				label={`${t(provider === undefined ? "removeFromPi" : "revokeDirectAccess")}…`}
+				onChoose={() => setAsking(true)}
+			/>
+			{asking ? (
 				<ConfirmSheet
 					act={t(provider === undefined ? "removeAct" : "revokeDirectAccess")}
 					data={
@@ -241,9 +261,9 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 							? { "data-things-remove-person": row.person }
 							: { "data-things-revoke-person-access": row.person }
 					}
-					onClose={() => setAsking(undefined)}
+					onClose={() => setAsking(false)}
 					onConfirm={(ctx) =>
-						provider === undefined ? manage.removePerson(person, ctx) : manage.revokeDirectAccess(person, ctx)
+						provider === undefined ? people.removePerson(person, ctx) : people.revokeDirectAccess(person, ctx)
 					}
 					text={provider === undefined ? t("removeFromPiText", row.name) : t("revokeDirectAccessText", provider)}
 					title={t(provider === undefined ? "removeFromPiTitle" : "revokeDirectAccessTitle", row.name)}

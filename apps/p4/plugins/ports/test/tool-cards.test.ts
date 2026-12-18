@@ -56,7 +56,9 @@ describe("the forward tools' cards", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector('${line}')?.checkVisibility() === true`);
 			assert.match(await browser.evaluate<string>(`document.querySelector('${line}').textContent`), /^Web/);
 			assert.equal(
-				await browser.evaluate(`document.querySelector('${line} [data-ports-card-open]').getAttribute("href")`),
+				await browser.evaluate(
+					`document.querySelector('${line} [data-ports-card-open]').getAttribute("data-ports-card-open")`,
+				),
 				forward.url,
 			);
 			await browser.screenshot(join(SHOTS, `ports-card-${look}.png`));

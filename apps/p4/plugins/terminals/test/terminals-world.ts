@@ -140,7 +140,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 				context,
 			);
 			// Storage is the origin's: one document of the next origin keeps the token, as `openPage` signs in.
-			await page.browser.open(`${origin}/_p4/signed-in`);
+			await page.browser.open(`${origin}/_pi-roam/signed-in`);
 			await page.browser.evaluate(
 				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`,
 			);

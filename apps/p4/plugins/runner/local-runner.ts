@@ -236,7 +236,7 @@ export class LocalRunner implements WorkerRunner {
 			if (queue.worker === worker) queue.worker = undefined;
 			if (exit.kind === "crash") {
 				queue.failed = exit.reason;
-				reportError(`p4 runner: ${session}: worker`, exit.reason, context);
+				reportError(`pi-roam runner: ${session}: worker`, exit.reason, context);
 			} else if (exit.kind === "lost") this.#lost(queue, exit.reason, context);
 			this.#forget(queue);
 		});
@@ -255,7 +255,7 @@ export class LocalRunner implements WorkerRunner {
 		const now = performance.now();
 		if (queue.recovered !== undefined && now - queue.recovered.at < RECOVERY_MS) {
 			queue.failed = `${lost} again within ${RECOVERY_MS / 1000} s of the last`;
-			reportError(`p4 runner: ${queue.session}: worker`, queue.failed, context);
+			reportError(`pi-roam runner: ${queue.session}: worker`, queue.failed, context);
 			return;
 		}
 		clearTimeout(queue.recovered?.clear);
@@ -266,7 +266,7 @@ export class LocalRunner implements WorkerRunner {
 		// It keeps nothing alive: a closing server does not wait for it.
 		clear.unref();
 		queue.recovered = { at: now, clear };
-		reportError(`p4 runner: ${queue.session}: worker`, `${lost}; its next start forks again`, context);
+		reportError(`pi-roam runner: ${queue.session}: worker`, `${lost}; its next start forks again`, context);
 	}
 
 	/**

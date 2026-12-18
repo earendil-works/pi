@@ -5,7 +5,10 @@
 // other machines (an offline one shown, not picked), a pick handing the holder the
 // location; Backspace taking the machine's chip away (the machines, This device first, a pick of one its folders);
 // words searching the machine's folders (`Files.search`, folders alone), a found one placed first; a typed path from
-// `~` listing its folder's subfolders (`Files.complete`) under "Use", placed by the machine first; Browse… going into
+// `~` listing its folder's subfolders (`Files.complete`) under "Use", placed by the machine first; the base folder a
+// search runs below and a relative path is read in (the folder it works in, the place's own, a start holder's `preset`,
+// for a subfolder of it; never a scratch folder), a chip after the machine's that Backspace takes away (the home then);
+// Browse… going into
 // the current folder (its path typed; Tab on a folder is the browser test's, `location-picker.test.ts`); a
 // conversation's holder (kind `conversation`): offered only with Configure on
 // the session's agent thing, a pick moving the conversation through `moveLocation`; the place's own folder (the nearest
@@ -98,7 +101,11 @@ const SERVED: StandIn = (() => {
 				(params) =>
 					({
 						...Object.fromEntries(memberNames(Files).methods.map((each) => [each, refused])),
-						home: constant({ kind: "found", home: `/home/${name(params.machine)}` }),
+						home: constant({
+							kind: "found",
+							home: `/home/${name(params.machine)}`,
+							scratch: `/data/${name(params.machine)}/scratch`,
+						}),
 						// Placed: as typed, recorded; the searches and listings answered by the case's `answers`.
 						folder: (args: { readonly path: string }, ctx: never) =>
 							calls.answer({ contract: Files.name, params, method: "folder", args }, ctx),
@@ -428,6 +435,97 @@ describe("Change location… on the start screen", () => {
 		await waitFor(menuClosed);
 		assert.deepEqual(presetPicks, [1], "the holder went back to its own");
 		assert.deepEqual(picked, [], "no choice handed over");
+	});
+
+	// In a project the person points the session at one of its subfolders: a search of the whole home missed them.
+	it("searches below the place's own folder, its chip after the machine's; a relative path is read in it", async () => {
+		page = await opened();
+		page.render(<Start preset={folderOn(box, "/home/box/proj")} value={folderOn(box, "/home/box/proj")} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:proj"]));
+		await page.user.type(field(), "dev");
+		await waitFor(() => assert.deepEqual(rows(), ["dev/proj"], "said below the place's folder"));
+		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box/proj", query: "dev", only: "folders" });
+		await page.user.clear(field());
+		await page.user.type(field(), "dev/c");
+		await waitFor(() => assert.deepEqual(rows(), ["Use dev/c", "dev/code"]));
+		assert.deepEqual(asked(page, "complete").at(-1), { folder: "/home/box/proj/dev", prefix: "c" });
+		await pick(page, "dev/code");
+		await waitFor(menuClosed);
+		await waitFor(() => assert.deepEqual(picked, [folderOn(box, "/home/box/proj/dev/code")]));
+		assert.deepEqual(asked(page, "folder"), [{ path: "/home/box/proj/dev/code" }], "placed by the machine");
+	});
+
+	it("searches the home once Backspace took the place's folder's chip away, the machine's kept", async () => {
+		page = await opened();
+		page.render(<Start preset={folderOn(box, "/home/box/proj")} value={folderOn(box, "/home/box/proj")} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:proj"]));
+		await page.user.click(field());
+		await page.user.keyboard("{Backspace}");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box"]));
+		await page.user.type(field(), "dev");
+		await waitFor(() => assert.deepEqual(rows(), ["~/dev/proj"]));
+		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box", query: "dev", only: "folders" });
+	});
+
+	it("shows no folder chip for a place's own folder on another machine than the one shown", async () => {
+		page = await opened();
+		page.render(<Start preset={folderOn(box, "/home/box/proj")} value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:this"]));
+		await page.user.type(field(), "dev");
+		await waitFor(() => assert.deepEqual(rows(), ["~/dev/proj"]));
+		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/this", query: "dev", only: "folders" });
+	});
+
+	it("searches below the folder it works in outside the place's own (a worktree), below the place's for a subfolder of it", async () => {
+		page = await opened();
+		page.render(<Start preset={folderOn(box, "/home/box/proj")} value={folderOn(box, "/home/box/proj-wt")} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:proj-wt"]));
+		await page.user.type(field(), "dev");
+		await waitFor(() => assert.deepEqual(rows(), ["dev/proj"]));
+		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box/proj-wt", query: "dev", only: "folders" });
+		await page.close(context);
+		page = await opened();
+		page.render(<Start preset={folderOn(box, "/home/box/proj")} value={folderOn(box, "/home/box/proj/dev")} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:proj"]));
+	});
+
+	it("searches below the folder it works in without a place's own, never below a scratch folder", async () => {
+		page = await opened();
+		page.render(<Start value={folderOn(box, "/home/box/code")} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:code"]));
+		await page.close(context);
+		page = await opened();
+		page.render(<Start value={folderOn(box, "/data/box/scratch/deploy-fix")} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.ok(rows().includes("Home"), rows().join(", ")));
+		assert.deepEqual(chips(), ["page:Change location", "own:box"], "a scratch folder is no base");
+		await page.user.type(field(), "dev");
+		await waitFor(() => assert.deepEqual(rows(), ["~/dev/proj"]));
+		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box", query: "dev", only: "folders" });
+	});
+
+	it("says a path typed from ~ by its home's words below the base folder too", async () => {
+		page = await opened();
+		page.render(<Start preset={folderOn(box, "/home/box/proj")} value={folderOn(box, "/home/box/proj")} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:proj"]));
+		await page.user.type(field(), "~/proj/c");
+		await waitFor(() => assert.deepEqual(rows(), ["Use ~/proj/c", "~/proj/code"]));
+		assert.deepEqual(asked(page, "complete").at(-1), { folder: "/home/box/proj", prefix: "c" });
 	});
 
 	it("lists the current folder's subfolders at Browse…, its path typed", async () => {

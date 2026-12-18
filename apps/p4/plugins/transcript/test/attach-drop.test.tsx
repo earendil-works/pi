@@ -41,7 +41,9 @@ describe("the view's drop zone", () => {
 
 	beforeEach(async () => {
 		inserted = [];
-		handle = { current: { quote: NOTHING, attach: NOTHING, insert: (value) => void inserted.push(value) } };
+		handle = {
+			current: { quote: NOTHING, attach: NOTHING, insert: (value) => void inserted.push(value), fill: NOTHING },
+		};
 		page = await pageStandIns({}, context);
 	});
 
@@ -99,14 +101,14 @@ describe("the view's drop zone", () => {
 		const { zone } = await drawn();
 		dragFiles(zone);
 		await waitFor(() => assert.equal(scrim(), "files"));
-		handle.current = { quote: NOTHING, attach: undefined, insert: NOTHING };
+		handle.current = { quote: NOTHING, attach: undefined, insert: NOTHING, fill: NOTHING };
 		dragFiles(zone);
 		await waitFor(() => assert.equal(scrim(), undefined));
 	});
 
 	it("shows the mentions' scrim while mentions are dragged over, also where the composer can't attach", async () => {
 		const { zone } = await drawn();
-		handle.current = { quote: NOTHING, attach: undefined, insert: NOTHING };
+		handle.current = { quote: NOTHING, attach: undefined, insert: NOTHING, fill: NOTHING };
 		fireEvent.dragOver(zone, { dataTransfer: carrying(FILE) });
 		await waitFor(() => assert.equal(scrim(), "mentions"));
 		assert.match(zone.textContent ?? "", /Drop to mention/);

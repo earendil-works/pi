@@ -11,8 +11,8 @@ import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/en
 export { type EntryInputs, entryState } from "./plugin-states.ts";
 
 /**
- * Whether `session`'s agents hold Work on This device (the power of a shell there: `p4 apply`, `p4 restart`, its
- * files' paths), asked now: a role taken back answers no at the next call.
+ * Whether `session`'s agents hold Work on This device (the power of a shell there: `pi-roam apply`, `pi-roam restart`,
+ * its files' paths), asked now: a role taken back answers no at the next call.
  */
 export async function agentsHoldWork(session: SessionId, ctx: Ctx<P4Principal>): Promise<boolean> {
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;

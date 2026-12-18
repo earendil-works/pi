@@ -6,12 +6,15 @@
 // any value or command text.
 
 import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
 	type Context,
 	type MessageData,
 	PluginError,
 	type Provider,
 	type Reference,
 	type ThingId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { mergeHeaders } from "@earendil-works/p4/v1/server";
 import { parseConfigValue, resolveTemplate, variablesOf } from "./config-value.ts";
@@ -104,8 +107,11 @@ export async function keyAuth(thing: ThingId, pi: Provider, key: string, signal:
 	if (resolve === undefined) return { auth: { apiKey: key }, source: "configured key" };
 	let result: Awaited<ReturnType<typeof resolve>>;
 	try {
-		result = await resolve({ ctx: NO_AMBIENT, credential: { type: "api_key", key }, signal });
+		// The caller waits within `signal` (the request's budget), whether or not the resolver heeds it: its turn is freed.
+		const resolving = resolve({ ctx: NO_AMBIENT, credential: { type: "api_key", key }, signal });
+		result = await awaitWithContext(resolving, withAbortSignal(signal, BACKGROUND_CONTEXT));
 	} catch (error) {
+		signal.throwIfAborted();
 		// Nothing of the thrown value but pi-ai's error code: a provider's may carry the key.
 		throw new PluginError(
 			providersPlugin.id("auth-failed"),

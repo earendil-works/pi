@@ -144,6 +144,11 @@ export type PolicyHooks<
 			value: Partial<FieldValues<F>>,
 			ctx: Ctx<P4Principal>,
 		) => Promise<{ readonly [K in keyof F]?: Applied }>;
+		/**
+		 * The kind's plugin's own `messages`: the things store renders this plugin's reasons (`leftOut`, `failed`) with
+		 * them in English in `pi.json`'s report (`pi-roam config`, agents); without, such a reason shows its key there.
+		 */
+		readonly messages?: ReasonMessages;
 	};
 	/**
 	 * Present, the kind takes a lock (only with `value`); `withholds` the ticks taken out of every rung's set while it is
@@ -152,6 +157,12 @@ export type PolicyHooks<
 	readonly lock?: { readonly withholds: readonly string[] };
 	/** F3: the kind may be restricted (`make` applies; with `runs`, also what its things run). */
 	readonly restrict?: { readonly runs?: RunsHooks<I, T, P> };
+};
+
+/** A plugin's messages as a value hook hands them over (`defineMessages`' answer): what renders its reasons. */
+export type ReasonMessages = {
+	readonly namespace: string;
+	in(language: undefined): { render(message: MessageData): string };
 };
 
 /**
@@ -290,6 +301,8 @@ export type MakeProps<Input> = {
 	readonly workspace: WorkspaceId;
 	/** Override here: the thing from above this one overrides; the form starts from its values. */
 	readonly overrides?: ThingId;
+	/** Editable suggestions from a Make request. Initialize visible fields only. The form supplies the final input. */
+	readonly prefill?: Partial<Input>;
 	readonly blocked: boolean;
 	readonly onState: (state: MakeState<Input>) => void;
 };

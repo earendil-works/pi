@@ -4,7 +4,7 @@
 // on that socket (the control plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the
 // user's root reported, the runner it uses (the one runner, a second reported and not used, the wraps composed over it
 // once) and the route's start of a worker (while no runner is contributed; a refused start told on the runner's own
-// object). A page with no sign-in's scripts follow an apply (the rest: `test/signed-out-page-scripts.test.ts`).
+// object). A page with no sign-in's scripts follow an apply (the rest: `test/page-head-scripts.test.ts`).
 // Each case closes its server, changes its facets or applies. Keep just the plugins it exercises, except for the
 // check that none of the old routes is served. Runner cases use real worker processes with a shared compile cache.
 
@@ -103,8 +103,8 @@ describe("the base's registries", () => {
 		}
 		assert.deepEqual(seen, ["c opened", "a ended", "d ended"]);
 		assert.equal(reported.length, 2);
-		assert.match(reported[0]!, /p4: b's link hook: Error: b's hook/);
-		assert.match(reported[1]!, /p4: c's link hook: Error: c's disposer/);
+		assert.match(reported[0]!, /pi-roam: b's link hook: Error: b's hook/);
+		assert.match(reported[1]!, /pi-roam: c's link hook: Error: c's disposer/);
 	});
 
 	// Opus S3 and Fable S2, ERNDL-1295 review round 1: `disposerOf` is made apart from `linkOpened` so an open link's
@@ -298,7 +298,7 @@ describe("the server", () => {
 		assert.equal(applied.value.stopped, null);
 		// Nothing changed: the server's own host reloaded, no worker runs, the page's first set was published.
 		assert.deepEqual(applied.value.lines, ["server  server  reloaded", "web  web  reloaded"]);
-		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link"]) {
+		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link", "/_pi-roam/stop", "/_pi-roam/apply"]) {
 			const answer = await fetch(`http://127.0.0.1:${running.port}${path}`, { method: "POST" });
 			assert.equal(answer.status, 404, path);
 		}
@@ -314,7 +314,7 @@ describe("the server", () => {
 	});
 
 	// Astra, review round 4 (open point b of round 3): a command while the plugins load answers `starting`, the answer
-	// `p4 stop` asks again on; only a stand-in pinned that side.
+	// `pi-roam stop` asks again on; only a stand-in pinned that side.
 	it("answers a command while its plugins load with `starting`, and runs it once they did", async (t) => {
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
@@ -353,8 +353,14 @@ describe("the server", () => {
 			"syntax/plugin.json": manifestOf("syntax"),
 			"syntax/server.ts": "export default ((\n",
 		});
-		const failed = errors.flatMap((error) => (error.kind === "plugin_failed" ? [error.error.plugin] : []));
-		assert.deepEqual(failed.sort(), ["broken", "syntax"]);
+		const failed = errors.flatMap((error) =>
+			error.kind === "plugin_failed" ? [[error.host, error.plugin, error.path]] : [],
+		);
+		// Each told once, on the server, by its manifest's name and its Chord name.
+		assert.deepEqual(failed.sort(), [
+			["server", "broken", "broken"],
+			["server", "syntax", "syntax"],
+		]);
 	});
 });
 
@@ -858,8 +864,8 @@ describe("the runner the server uses", () => {
 		const second = defineFacet((_host, self) => self.contribute(WorkerRunners, refusing));
 		const { running, errors } = await workerServer(t, [{ name: "test.runner", facet: second }]);
 		await startOne(running);
-		const conflicts = errors.flatMap(({ kind, error }) =>
-			kind === "host" && error.kind === "registry_conflict" ? [error] : [],
+		const conflicts = errors.flatMap((each) =>
+			each.kind === "host" && each.error.kind === "registry_conflict" ? [each.error] : [],
 		);
 		assert.equal(conflicts.length, 1);
 		assert.equal(conflicts[0]?.registry, WorkerRunners.name);

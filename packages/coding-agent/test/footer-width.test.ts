@@ -1,6 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.ts";
+import { handleBillingResponse } from "../src/core/billing.ts";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.ts";
 import { FooterComponent, formatCwdForFooter } from "../src/modes/interactive/components/footer.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -64,14 +65,16 @@ function createSession(options: {
 		});
 	}
 
+	const model = {
+		api: options.provider === "radius" ? "pi-messages" : "test",
+		id: options.modelId ?? "test-model",
+		provider: options.provider ?? "test",
+		contextWindow: 200_000,
+		reasoning: options.reasoning ?? false,
+	};
 	const session = {
 		state: {
-			model: {
-				id: options.modelId ?? "test-model",
-				provider: options.provider ?? "test",
-				contextWindow: 200_000,
-				reasoning: options.reasoning ?? false,
-			},
+			model,
 			thinkingLevel: options.thinkingLevel ?? "off",
 		},
 		sessionManager: {
@@ -252,6 +255,71 @@ describe("FooterComponent width handling", () => {
 		const footer = new FooterComponent(session, createFooterData(1));
 
 		expect(stripAnsi(footer.render(120)[1])).toContain("$1.234 (sub)");
+	});
+
+	it("does not infer billing from Radius membership eligibility", () => {
+		const session = createSession({ sessionName: "", provider: "radius" });
+		Object.assign(session.state.model, { creditPool: "plan" });
+		const footer = new FooterComponent(session, createFooterData(1));
+		const stats = () => stripAnsi(footer.render(120)[1]);
+		expect(stats()).not.toMatch(/\((sub|payg)\)/);
+		handleBillingResponse(session, session.state.model, { status: 200, headers: {} });
+		expect(stats()).not.toMatch(/\((sub|payg)\)/);
+	});
+
+	it("clears the PAYG marker when the same Radius model switches to BYOK", () => {
+		const session = createSession({ sessionName: "", provider: "radius" });
+		const footer = new FooterComponent(session, createFooterData(1));
+		const model = session.state.model;
+		handleBillingResponse(session, model, { status: 200, headers: { "x-radius-credit-pool": "payg" } });
+		expect(stripAnsi(footer.render(120)[1])).toContain("(payg)");
+		handleBillingResponse(session, model, { status: 200, headers: {} });
+		expect(stripAnsi(footer.render(120)[1])).not.toMatch(/\((sub|payg)\)/);
+	});
+
+	it("keeps the last Radius response local to its session", () => {
+		const first = createSession({ sessionName: "", provider: "radius" });
+		const second = createSession({ sessionName: "", provider: "radius" });
+		handleBillingResponse(first, first.state.model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
+		const footer = new FooterComponent(second, createFooterData(1));
+		expect(stripAnsi(footer.render(120)[1])).not.toContain("(sub)");
+	});
+
+	it("forgets the previous Radius label after a response from another model or provider", () => {
+		const session = createSession({ sessionName: "", provider: "radius" });
+		const model = session.state.model;
+		const footer = new FooterComponent(session, createFooterData(1));
+		const plan = { status: 200, headers: { "x-radius-credit-pool": "plan" } };
+		for (const other of [
+			{ ...model, id: "other-model" },
+			{ ...model, provider: "radius-dev" },
+			{ ...model, api: "openai-responses" },
+		]) {
+			handleBillingResponse(session, model, plan);
+			expect(stripAnsi(footer.render(120)[1])).toContain("(sub)");
+			handleBillingResponse(session, other, plan);
+			expect(stripAnsi(footer.render(120)[1])).not.toMatch(/\((sub|payg)\)/);
+		}
+	});
+
+	it("follows Radius overflow and replenishment without changing session cost", () => {
+		const session = createSession({
+			sessionName: "",
+			provider: "radius",
+			usage: { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, cost: { total: 0.5 } },
+		});
+		const footer = new FooterComponent(session, createFooterData(1));
+		const stats = () => stripAnsi(footer.render(120)[1]);
+		const model = session.state.model;
+		const payg = { status: 200, headers: { "x-radius-credit-pool": "payg" } };
+		handleBillingResponse(session, model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
+		expect(stats()).toContain("$0.500 (sub)");
+		handleBillingResponse(session, model, payg);
+		expect(stats()).toContain("$0.500 (payg)");
+		handleBillingResponse(session, model, { status: 502, headers: {} });
+		expect(stats()).toContain("$0.500 (payg)");
+		handleBillingResponse(session, model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
+		expect(stats()).toContain("$0.500 (sub)");
 	});
 
 	it("marks explicitly identified subscription auth", () => {

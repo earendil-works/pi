@@ -1,13 +1,20 @@
 /*
  * The steps view's layout (the timeline's look is its stand-in's, a step's code `step-code.module.css`'s): the run's
- * steps with room around them in the pane, a thought's text as written, quiet notes (a call's description opened,
- * no output) wrapped anywhere, a call's file chip on a line of its own, how a call failed in the negative colour.
- * Elanor's tokens only.
+ * steps with room around them in the pane (less at its sides on a phone), a thought's text as written, quiet notes (a
+ * call's description opened, no output) wrapped anywhere, a call's file chip on a line of its own, how a call failed in
+ * the negative colour. Elanor's tokens only.
  */
 
 .steps {
 	padding: var(--semantic-dimension-space-padding-medium);
 	min-inline-size: 0;
+}
+
+/* On a phone the pane's edge is the screen's: room enough at its sides is less. */
+@media (width < 48rem) {
+	.steps {
+		padding-inline: var(--semantic-dimension-space-padding-small);
+	}
 }
 
 /* What the view says instead of steps (none, loading, no Read, a failure with Retry), in its middle. */

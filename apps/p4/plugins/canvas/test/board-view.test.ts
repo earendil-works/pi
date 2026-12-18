@@ -123,6 +123,13 @@ async function drawn(w: HooksWorld, at: string, phone: boolean): Promise<void> {
 	await w.page.browser.call("Input.insertText", { text: "Kickoff" });
 	await w.page.browser.escape();
 	await w.page.browser.wait(`[...document.querySelectorAll("[data-item]")].some((e) => e.textContent === "Kickoff")`);
+	// A text's lines are never cut at its box: its frame draws what overflows.
+	assert.equal(
+		await w.value<string>(
+			`getComputedStyle([...document.querySelectorAll("foreignObject[data-item]")].find((e) => e.textContent === "Kickoff")).overflow`,
+		),
+		"visible",
+	);
 	// Undo takes back the person's own work, the newest first, down to the board as the agent left it.
 	const count = `document.querySelectorAll("[data-canvas-surface] [data-item]").length`;
 	const drawnNow = await w.value<number>(count);

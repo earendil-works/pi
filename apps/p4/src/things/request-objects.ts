@@ -1,4 +1,4 @@
-// A signed-in person's Inbox and individual requests. Opening an asking conversation is a separate permission.
+// A person's Inbox and individual requests, and a worker's session-scoped request status.
 
 import {
 	allow,
@@ -8,20 +8,32 @@ import {
 	type FacetHost,
 	forbidden,
 	isChordError,
+	type JsonValue,
 	type P4Principal,
 	type SessionId,
+	type Static,
 	type TickName,
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { AccessHandles, ThingsStore } from "./contract.server.ts";
-import { sourceKey } from "./contract.ts";
+import { AccessHandles, ThingInterfaces, ThingKinds, ThingsStore } from "./contract.server.ts";
+import { NO_WORKSPACE, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Request, RequestInbox, type RequestView, type StoredRequestView } from "./request-contract.ts";
+import {
+	Request,
+	RequestInbox,
+	type RequestView,
+	SessionRequests,
+	SessionRequestWrites,
+	type StoredRequestPage,
+	type StoredRequestView,
+} from "./request-contract.ts";
+import { Question } from "./request-question.ts";
+import { thingRequestKinds } from "./request-thing.ts";
 
 const NOT_GIVEN = messages.message("notGiven");
 const DENIED = deny("things: the request is not given to this caller", NOT_GIVEN);
 
-/** Serves a person's requests and Inbox, binding every response to their authenticated person. */
+/** Serves each request view under the caller's authenticated person or session. */
 export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 	host.serve(
 		Request,
@@ -30,10 +42,18 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 			const { person } = principal;
 			const store = self.get(ThingsStore, {});
 			return {
-				read: async (_args, ctx) =>
-					projectRequest(await store.readRequest({ request, person }, ctx), (session) =>
-						mayReadTranscript(session, principal, ctx),
-					),
+				read: async ({ at }, ctx) => {
+					const view = await projectRequest(
+						await store.readRequest({ request, person, ...(at === undefined ? {} : { at }) }, ctx),
+						(session) => mayReadTranscript(session, principal, ctx),
+					);
+					if (at !== undefined) {
+						const origin = view.conversation;
+						if (origin?.session !== at.session || origin.key !== at.conversation || origin.entry !== at.entry)
+							throw forbidden("things: the request card is not given to this caller", { message: NOT_GIVEN });
+					}
+					return view;
+				},
 				answer: ({ answer }, ctx) => store.answerRequest({ request, person, answer }, ctx),
 				decline: ({ why }, ctx) =>
 					store.declineRequest({ request, person, ...(why === undefined ? {} : { why }) }, ctx),
@@ -41,6 +61,7 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 			};
 		},
 		{
+			accepts: { 1: { methods: { read: { args: (old) => old } } } },
 			admit: ({ request }, principal, self) => {
 				if (principal.kind !== "person") return constant(DENIED);
 				const { person } = principal;
@@ -54,7 +75,7 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 					const eligible = member.rows[0];
 					if (row === undefined || eligible === undefined) return DENIED;
 					const granted: TickName<typeof Request>[] = ["view"];
-					if (eligible && handle?.mayRespondToRequest(row.workspace, row.atLeast, person)) granted.push("respond");
+					if (eligible && handle?.mayRespondToRequest(row, person)) granted.push("respond");
 					if (row.byKey === asker) granted.push("ask");
 					return allow({ granted });
 				});
@@ -74,23 +95,74 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 					return newest === undefined ? "" : `${newest}:${access}`;
 				}),
 				count: (_args, ctx) => store.inboxCount({ person }, ctx),
-				page: async (args, ctx) => {
-					const { rows, ...page } = await store.inboxPage({ ...args, person }, ctx);
-					const bySession = new Map<SessionId, Promise<boolean>>();
-					const mayRead = (session: SessionId) => {
-						let reading = bySession.get(session);
-						if (reading === undefined) {
-							reading = mayReadTranscript(session, principal, ctx);
-							bySession.set(session, reading);
-						}
-						return reading;
-					};
-					return { ...page, rows: await Promise.all(rows.map((row) => projectRequest(row, mayRead))) };
-				},
+				page: async (args, ctx) => projectPage(await store.inboxPage({ ...args, person }, ctx), principal, ctx),
+				actionablePage: async (args, ctx) =>
+					projectPage(await store.inboxActionablePage({ ...args, person }, ctx), principal, ctx),
 			};
 		},
-		{ admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : DENIED) },
+		{ accepts: { 1: {} }, admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : DENIED) },
 	);
+	host.serve(
+		SessionRequests,
+		({ session }, _principal, _admitted, self) => {
+			const store = self.get(ThingsStore, {});
+			const kinds = self.registry(ThingKinds);
+			const interfaces = self.registry(ThingInterfaces);
+			const targets = thingRequestKinds(
+				() => kinds.value,
+				() => interfaces.value,
+			);
+			return {
+				page: (page, ctx) => store.sessionRequestPage({ session, page }, ctx),
+				read: ({ request }, ctx) => store.readSessionRequest({ session, request }, ctx),
+				// Chord schemas are JSON Schema objects.
+				requestSchema: async ({ kind }) => targets.target(kind).schema as Record<string, JsonValue>,
+			};
+		},
+		{ accepts: { 1: {} }, admit: admitSessionWorker },
+	);
+	host.serve(
+		SessionRequestWrites,
+		(_params, principal, _admitted, self) => {
+			if (principal.kind !== "worker")
+				throw forbidden("things: only workers raise as agents", { message: NOT_GIVEN });
+			const { session } = principal;
+			const store = self.get(ThingsStore, {});
+			return {
+				// The harness binds the invocation inside the worker. Admission binds only the session.
+				raise: (ask, ctx) => store.raiseSessionRequest({ session, ask }, ctx),
+				withdraw: ({ request }, ctx) => store.withdrawSessionRequest({ session, request }, ctx),
+			};
+		},
+		{
+			// Version 1 raises Questions at the default workspace, the worker's own session.
+			accepts: { 1: { methods: { raise: { args: (ask) => ({ ...ask, type: Question.name }) } } } },
+			admit: admitSessionWorker,
+		},
+	);
+}
+
+function admitSessionWorker({ session }: { session: SessionId }, principal: P4Principal) {
+	return constant(
+		session !== NO_WORKSPACE && principal.kind === "worker" && principal.session === session ? allow({}) : DENIED,
+	);
+}
+
+async function projectPage(
+	{ rows, ...page }: Static<typeof StoredRequestPage>,
+	principal: P4Principal,
+	ctx: Ctx<P4Principal>,
+) {
+	const bySession = new Map<SessionId, Promise<boolean>>();
+	const mayRead = (session: SessionId) => {
+		let reading = bySession.get(session);
+		if (reading === undefined) {
+			reading = mayReadTranscript(session, principal, ctx);
+			bySession.set(session, reading);
+		}
+		return reading;
+	};
+	return { ...page, rows: await Promise.all(rows.map((row) => projectRequest(row, mayRead))) };
 }
 
 async function projectRequest(

@@ -4,7 +4,7 @@
 // others; changed by an item of a listing's "…" menu (`ShowHiddenItem`: the Files pane's folder menu on a desktop;
 // `HiddenMenu` on a phone, where "Upload here…" is a row, and in the pickers).
 
-import { IconButton } from "@earendil-works/elanor-react";
+import { IconButton, type IconButtonDensity } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
 import {
 	Menu,
@@ -37,7 +37,13 @@ export function ShowHiddenItem() {
 }
 
 /** A "…" menu holding only `ShowHiddenItem`, beside the crumbs of folder `name`. */
-export function HiddenMenu({ name }: { readonly name: string }) {
+export function HiddenMenu({
+	density = "compact",
+	name,
+}: {
+	readonly density?: IconButtonDensity;
+	readonly name: string;
+}) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (
@@ -47,7 +53,7 @@ export function HiddenMenu({ name }: { readonly name: string }) {
 					<IconButton
 						aria-label={t("folderMenu", name)}
 						data-files-listing-menu=""
-						density="compact"
+						density={density}
 						hierarchy="tertiary"
 					/>
 				}

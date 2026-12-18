@@ -45,8 +45,9 @@ export type FileLinksProps = { readonly session: SessionId; readonly children: R
 /**
  * Gives what it holds links to session `session`'s files (`useFileLink`): a path as a tool names it (full, or relative
  * to the session's location, a relative one in its location's folder; a tool's spelling) placed on the session's start
- * machine, and asked of the machine once per path while it holds it; a link opens the file in the File pane's pending tab of the
- * session's area, at a line when given (its text shown, the line in sight and marked). Its children as they are, with
+ * machine and linked from its form alone, asking nothing while it draws; a press asks the machine what it names and
+ * opens the file in the File pane's pending tab of the session's area, at a line when given (its text shown, the line
+ * in sight and marked); a path a press found naming no file stops linking. Its children as they are, with
  * no links, where the session has no files the reader may use, where it shows without an area, and while no page facet
  * implements `FileLinksProvider` (the files plugin's not loaded): what it holds never goes with the links.
  */
@@ -60,11 +61,11 @@ export const FileLinksProvider = filesWeb.component<FileLinksProps>("file-links"
 
 /** The links `FileLinks` gives what it holds: what a path names, followed, and its file's opening. */
 export type FileLinking = {
-	/** Whether `path` names a file now (`undefined` while it is asked: a follow asks it). */
+	/** Whether `path` links: placed from its form, until a press found it names no file. Asks nothing. */
 	readonly named: (path: string) => boolean | undefined;
-	/** Calls `changed` when what `path` names changes, until the returned function is called; asks for it if unknown. */
+	/** Calls `changed` when whether `path` links changes, until the returned function is called. Asks nothing. */
 	readonly follow: (path: string, changed: () => void) => () => void;
-	/** Opens the file `path` names in the File pane's pending tab at `line` (1-based; none: where it was). */
+	/** Asks what `path` names, then opens that file in the File pane's pending tab at `line` (1-based; none: kept). */
 	readonly open: (path: string, line: number | undefined) => void;
 };
 
@@ -72,8 +73,8 @@ export type FileLinking = {
 export const FileLinkingContext = namedContext<FileLinking | undefined>(filesPlugin.id("file-linking"), undefined);
 
 /**
- * The link to the file `path` names (as a tool names it), inside `FileLinks`: its opening, at `line` when given, once
- * the machine said it names a file; `undefined` while it is asked, where it names none, and outside `FileLinks`.
+ * The link to the file `path` names (as a tool names it), inside `FileLinks`: its opening, at `line` when given;
+ * `undefined` where it can't be placed, once a press found it names no file, and outside `FileLinks`.
  */
 export function useFileLink(path: string): ((line?: number) => void) | undefined {
 	const linking = useContext(FileLinkingContext);

@@ -32,7 +32,7 @@ import {
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
-import { standaloneTools } from "./cards.ts";
+import { type Standalone, standaloneTools } from "./cards.ts";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
@@ -78,7 +78,7 @@ export type TranscriptParts = {
 	readonly models: ConversationModels;
 	readonly heights: KeptHeights;
 	readonly estimator: RowEstimator;
-	readonly visits: Map<string, "pending" | "placed">;
+	readonly visits: Map<string, RevealVisit>;
 };
 
 /** The transcript of a session's conversation (see the file's head). */
@@ -115,6 +115,11 @@ type HeldProps = TranscriptProps & {
 	readonly model: ConversationModel;
 };
 
+type RevealVisit = {
+	readonly placement: NonNullable<TranscriptProps["revealPlacement"]>;
+	readonly kind: "pending" | "placed";
+};
+
 type MessageRequest = {
 	readonly entry: EntryId;
 	readonly attempt: number;
@@ -137,6 +142,7 @@ function HeldConversation(props: HeldProps) {
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const {
 		revealEntry,
+		revealPlacement: placement = "main",
 		session,
 		conversation,
 		parts: { visits },
@@ -144,29 +150,31 @@ function HeldConversation(props: HeldProps) {
 	const screen = useScreenId();
 	const visitKey = revealEntry === undefined ? undefined : `${screen}/${session}/${conversation}/${revealEntry}`;
 	const [attempt, retry] = useState(0);
-	const request = useMemo<MessageRequest | undefined>(
-		() =>
-			visitKey === undefined || revealEntry === undefined
-				? undefined
-				: {
-						entry: revealEntry,
-						attempt,
-						resume: visits.get(visitKey) === "pending",
-						isPlaced: () => visits.get(visitKey) === "placed",
-						placed: () => {
-							visits.set(visitKey, "placed");
-						},
-					},
-		[revealEntry, visitKey, visits, attempt],
-	);
-	// This survives a remount of the same screen. Back to a pending visit still owes its message a placement.
+	const request = useMemo<MessageRequest | undefined>(() => {
+		if (visitKey === undefined || revealEntry === undefined) return undefined;
+		const previous = visits.get(visitKey);
+		return {
+			entry: revealEntry,
+			attempt,
+			resume: previous !== undefined && (previous.kind === "pending" || previous.placement !== placement),
+			isPlaced: () => {
+				const visit = visits.get(visitKey);
+				return visit?.kind === "placed" && visit.placement === placement;
+			},
+			placed: () => {
+				visits.set(visitKey, { placement, kind: "placed" });
+			},
+		};
+	}, [revealEntry, visitKey, visits, placement, attempt]);
+	// Back to a pending visit still owes a jump. Switching the conversation between main and side takes the same
+	// visit to a different scroller, so the old scroller's placement does not count there.
 	useLayoutEffect(() => {
 		if (visitKey === undefined) return;
 		const previous = visits.get(visitKey);
 		visits.delete(visitKey);
-		visits.set(visitKey, previous ?? "pending");
+		visits.set(visitKey, previous?.placement === placement ? previous : { placement, kind: "pending" });
 		if (visits.size > KEPT_VISITS) visits.delete(visits.keys().next().value!);
-	}, [visitKey, visits]);
+	}, [visitKey, visits, placement]);
 	const run = useEffectEvent(overlap);
 	const [reveal, setReveal] = useState<{
 		readonly model: ConversationModel;
@@ -333,8 +341,6 @@ function Conversation(
 	const [waiting] = useState(() => new WaitingLines());
 	// Before the rows render: an answer added at the end since the last render is written in.
 	reveals.arrived(committed);
-	// While a text on screen is still written in, the turn is not over for the reader: the list holds its end.
-	const writing = useSyncExternalStore(reveals.subscribe, reveals.anyWriting);
 	const keys = useMemo(() => {
 		const held = new Set(committed.map((row) => row.key));
 		for (const row of committed) {
@@ -489,14 +495,13 @@ function Conversation(
 									anchorAliasOf={scrollAnchorAlias}
 									restoreAnchor={restoreAnchor}
 									reveal={reveal}
-									holding={busy || writing}
 									deferEarlier={deferEarlier}
 									onEarlier={onEarlier}
 									toEndLabel={t("toEnd")}
 									scrollerRef={(element) => {
 										scroller.current = element;
 										shown.root(element);
-										if (element !== null) estimator.resize(element.clientWidth);
+										if (element !== null) estimator.resize(columnText(element));
 									}}
 								/>
 							</section>
@@ -570,7 +575,7 @@ function useTail(
 	live: LiveStore,
 	committed: ReadonlySet<string>,
 	last: Row,
-	standalone: ReadonlySet<string>,
+	standalone: Standalone,
 	detail: Detail,
 ): readonly TailRow[] {
 	const previous = useRef<readonly TailRow[]>([]);
@@ -619,12 +624,6 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 			const content = contentOf(row.entry);
 			return { kind: row.kind, chars: textOf(content).length, images: imagesOf(content) };
 		}
-		case "marker":
-			return {
-				kind: row.marks === "handoff" ? "handoff" : row.kind,
-				chars: row.handoffText?.length ?? 0,
-				images: [],
-			};
 		case "answer":
 			return { kind: row.kind, chars: answerOf(row.entry.model![0] as AssistantMessage).text.length, images: [] };
 		case "streaming": {
@@ -641,4 +640,15 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 		default:
 			return { kind: row.kind, chars: 0, images: [] };
 	}
+}
+
+/**
+ * The width of the text in `scroller`'s column (the rows' content box, `column.module.css`: capped, with its keylines'
+ * padding), what the estimator lays a row's text out in; the scroller's own while the column isn't there.
+ */
+function columnText(scroller: HTMLElement): number {
+	const column = scroller.querySelector<HTMLElement>("[data-selectable]");
+	if (column === null) return scroller.clientWidth;
+	const style = getComputedStyle(column);
+	return column.clientWidth - Number.parseFloat(style.paddingInlineStart) - Number.parseFloat(style.paddingInlineEnd);
 }

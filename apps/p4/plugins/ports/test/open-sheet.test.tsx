@@ -4,18 +4,21 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { PortsKind } from "../contract.ts";
+import { PortsKind, type PortsSwitch } from "../contract.ts";
 import { OpenSheet } from "../open-sheet.tsx";
 
 const pi = ids.workspace("pi");
 const forwards = ids.thing("forwards", PortsKind);
 const machine = "machine-1" as MachineId;
+
+/** The tools' switches off: none. */
+const ALL_ON: PortsSwitch[] = [];
 
 /** The sheet over the forwards thing, as its Settings part opens it for an owner. */
 function Sheet() {
@@ -58,6 +61,8 @@ describe("Forward a port's Enter", () => {
 						forwardsOn: (args, ctx) => answer("forwardsOn", args, ctx),
 						forwardPort: (args, ctx) => answer("forwardPort", args, ctx),
 						closePort: (args, ctx) => answer("closePort", args, ctx),
+						disabled: () => constant(ALL_ON),
+						switchTool: (args, ctx) => answer("switchTool", args, ctx),
 					})),
 				],
 				answers: async (call) => {

@@ -115,6 +115,7 @@ export {
 	type ConnectionFetch,
 	closeTerminal,
 	connectionFetch,
+	DaemonCommandsExecutionEnv,
 	envPathsOn,
 	forgetHostKey,
 	type KeptTerminal,
@@ -175,6 +176,9 @@ export {
 	startMcpSignIn,
 	waitForLoopbackSignIn,
 } from "@earendil-works/pi-mcp/oauth";
+// Marked, the Markdown reader the page's Markdown is built on, for server code reading Markdown's blocks as the page
+// does (the docs plugin's headings): a parser of its own (`new Marked()`) and its token shapes.
+export { Marked, type Tokens } from "marked";
 // `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the
 // response's status): a Radius machine's channel.
 export { WebSocket } from "ws";
@@ -212,8 +216,10 @@ export {
 	listPluginTopics,
 	type PluginFile,
 	type PluginLocation,
+	type PluginTextAt,
 	pluginTopicNames,
 	readPluginFile,
+	readPluginFileAt,
 	statPluginFile,
 	type TopicEntry,
 } from "../../plugin-files.ts";
@@ -225,7 +231,13 @@ export type { PluginSources, RequestRead, Submitted } from "../../plugin-sources
 export type { SourceChange } from "../../plugin-sources/publication.ts";
 export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 // The base's docs agents read (`pi:<topic>`), for the docs plugin.
-export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
+export {
+	readShippedDoc,
+	readShippedDocAt,
+	SHIPPED_DOCS,
+	type ShippedDoc,
+	statShippedDoc,
+} from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
 export type { Block } from "../../things/block.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
@@ -252,6 +264,7 @@ export {
 	RefusalReason,
 	RestoreId,
 	RolePersons,
+	SessionDeliveries,
 	Spent,
 	ThingBlocks,
 	type ThingCleanup,
@@ -300,6 +313,9 @@ export {
 	bindsServer,
 	blockMessage,
 	checkLocks,
+	isKeptRefusal,
+	isLockRefusal,
+	type JudgedRow,
 	type LockedKeep,
 	type PolicyNow,
 	type PolicySlice,
@@ -356,7 +372,7 @@ export { SessionAccess } from "./shared/session-access.ts";
 export type ServerRuntime = {
 	/**
 	 * The config files (target §28): `pi.json`'s state, a declared file's state and follow by its definition, the fence
-	 * and reports by its name, reconciliation, `check` and the reports `p4 config` shows.
+	 * and reports by its name, reconciliation, `check` and the reports `pi-roam config` shows.
 	 */
 	readonly config: ServerConfig;
 	/** The Pi's data directory (a real path, private): its stores, sign-ins and sockets. */
@@ -366,9 +382,9 @@ export type ServerRuntime = {
 	/** The Pi's cache directory (a real path, private): what can be made again, such as Node's compile cache. */
 	readonly cacheDir: string;
 	/**
-	 * Where the server fetches live model catalogs (an origin: pi.dev unless `P4_MODEL_CATALOG` names another); `null`:
-	 * it fetches none (a test's server, or a bad `P4_MODEL_CATALOG`), its models the shipped ones and the saved
-	 * catalogs.
+	 * Where the server fetches live model catalogs (an origin: pi.dev unless `PI_ROAM_MODEL_CATALOG` names another);
+	 * `null`: it fetches none (a test's server, or a bad `PI_ROAM_MODEL_CATALOG`), its models the shipped ones and the
+	 * saved catalogs.
 	 */
 	readonly modelCatalogOrigin: string | null;
 	/**
@@ -460,23 +476,25 @@ export type ServerRuntime = {
 	 */
 	runner(context: Context): Promise<WorkerRunner | undefined>;
 	/**
-	 * Whether a supervisor runs the server (`p4 start`): only then does `restart()` start it again; a foreground server
-	 * (`p4 server`) only stops. The owner's Plugins page offers Restart only while it is true.
+	 * Whether a supervisor runs the server (`pi-roam start`): only then does `restart()` start it again; a foreground
+	 * server (`pi-roam server`) only stops. The owner's Plugins page offers Restart only while it is true.
 	 */
 	readonly supervised: boolean;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
 	/**
 	 * Stops the server and has its supervisor start it again at once; that start takes the data staged to replace the
-	 * Pi's (`stagedDir`, `completeStaged`: a restore's). A server without a supervisor (`p4 server`) only stops. Code
-	 * restarting for a base change asks `startCheck` first.
+	 * Pi's (`stagedDir`, `completeStaged`: a restore's). A server without a supervisor (`pi-roam server`) only stops.
+	 * Code restarting for a base change asks `startCheck` first.
 	 */
 	restart(): void;
 	/**
 	 * Whether a restart would start (base.md, "Apply and restart"): in a checkout, its packages installed as its
-	 * lockfile says, the built files its bases load not older than their sources, and the server's and the workers'
-	 * code loading in a child process; else not, each problem saying what to run (`npm ci --ignore-scripts`, `npm run
-	 * build`). A release is always ready. Takes seconds (two scans and two loads).
+	 * lockfile says, the built files its bases load not older than their sources, the server's and the workers' code
+	 * loading in a child process, and no input written or removed during the check. Each problem says what to run
+	 * (`npm ci --ignore-scripts`, `npm run build`, or try again). A release skips the checkout check. Both refuse a
+	 * device policy over plugins that would block the start (`policy`, each problem with its file and place), even one
+	 * that changed during the check. Takes seconds (two scans and two loads); rejects once `context` ends.
 	 */
 	startCheck(context: Context): Promise<StartCheck>;
 	/**
@@ -484,10 +502,10 @@ export type ServerRuntime = {
 	 * served at once. `log` has why.
 	 */
 	readonly failedStarts: readonly FailedStart[];
-	/** The background server's log file: its output and its supervisor's lines (`p4 paths`' `log`). */
+	/** The background server's log file: its output and its supervisor's lines (`pi-roam paths`' `log`). */
 	readonly log: string;
 	/**
-	 * Writes a plugin repository on the server's machine against this p4 (`p4 plugin new`'s scaffold, the control
+	 * Writes a plugin repository on the server's machine against this p4 (`pi-roam plugin new`'s scaffold, the control
 	 * plugin's `plugin-new` and the agents' `new`): its folder new, outside every plugin root of every Pi of this machine
 	 * (`~/…` read in `home`), its name no plugin's of this Pi. Refused (`invalid`) as the scaffold refuses, all or
 	 * nothing; answers the folder's real path and the files written.
@@ -524,8 +542,8 @@ export type PluginsView = {
 	readonly owed: FollowAttach<OwedState>;
 	/**
 	 * Each listed plugin's switch as the committed switches and the Pi's `pi.json` set it now, whatever is owed or
-	 * delivered (`SwitchProjection`): what the Plugins page, `p4 plugin list` and the agents' list show, published at
-	 * each commit (also one that rolls nothing out) and each installed discovery.
+	 * delivered (`SwitchProjection`): what the Plugins page, `pi-roam plugin list` and the agents' list show, published
+	 * at each commit (also one that rolls nothing out) and each installed discovery.
 	 */
 	readonly projection: FollowAttach<SwitchProjection>;
 	/**
@@ -543,7 +561,7 @@ export type PluginsView = {
 /**
  * An apply's result: the rollout as Chord gave it (each host's report, the errors), the base files changed since the
  * start (`restartNeeded`, sorted: the page's, the workers' and the server's base; a restart applies them), whether
- * every base was compared, and the apply's record (`ControlPlugins`' `lastApply`, what `p4 apply` prints).
+ * every base was compared, and the apply's record (`ControlPlugins`' `lastApply`, what `pi-roam apply` prints).
  */
 export type ApplyResult = RolloutResult & {
 	readonly restartNeeded: readonly string[];
@@ -623,8 +641,10 @@ export type WorkerPluginsReport =
 // Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
 // config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
-// `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 15 });
+// `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`; version 16: `startCheck` may answer
+// `policy` (a reader of the older union would take it for ready and restart into a refused start); version 17: a listed
+// source's `needs_p4` state says the p4 that runs (`runs`).
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 17 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that
@@ -667,7 +687,7 @@ export type WorkerRunner = {
 	state(): Readonly<Record<SessionId, WorkerState>>;
 	/**
 	 * The process ids of every worker process it started that has not exited yet (starting, running, stopping, one that
-	 * said it leaves), also while it closes: what `p4 stop` kills when the server does not stop.
+	 * said it leaves), also while it closes: what `pi-roam stop` kills when the server does not stop.
 	 */
 	pids(): readonly number[];
 	/**
@@ -709,7 +729,7 @@ export type WorkerRunnerWrap = (inner: WorkerRunner) => WorkerRunner;
 
 /**
  * The wraps of the one runner, in plugin order: the first wraps the runner, the next wraps that. The route, the
- * status's pids (`p4 stop`) and the apply's workers step use the composed runner.
+ * status's pids (`pi-roam stop`) and the apply's workers step use the composed runner.
  */
 export const WorkerRunnerWraps = defineRegistry<WorkerRunnerWrap, readonly WorkerRunnerWrap[]>(
 	"pi.worker-runner-wraps",
@@ -727,28 +747,28 @@ export type LinkOpenedHook = (request: HttpRequest, close: () => void) => (() =>
 export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("pi.link-opened", { version: 1 });
 
 /**
- * Plain script a page runs while it holds no sign-in, where no plugin runs (the host bridge's, so the page's host
- * learns it is signed out): the base puts each into every page, in its head before the base's own scripts, each as a
- * script element of its own, its source verbatim, run only when the head read no sign-in (the page then shows itself
- * signed out). Each is a classic script sharing the page's globals: wrap it (an IIFE), so its names meet no other's. It
- * runs for whoever reaches the page, with no principal and no link: no data or secret goes there.
+ * Plain script a page runs in its head, before the base's own scripts and before its first paint: `always`, on every
+ * page (the chrome's theme as this browser last saw it, so the first frame isn't the device's); `signedOut`, only while
+ * the page holds no sign-in, where no plugin runs (the host bridge's, so the page's host learns it is signed out; the
+ * page then shows itself signed out). The base puts each into every page as a script element of its own, its source
+ * verbatim, every `always` one first. Each is a classic script sharing the page's globals: wrap it (an IIFE), so its
+ * names meet no other's. It runs for whoever reaches the page, with no principal and no link: no data or secret goes
+ * there.
  */
-export type SignedOutPageScript = { readonly source: string };
+export type PageHeadScript = { readonly source: string; readonly when: "always" | "signedOut" };
 
 /**
- * The scripts of a page with no sign-in, in plugin order, composed into the body of the inline script the base puts
- * into every page's head (`src/server.ts`): once when the contributions change.
+ * The scripts of the page's head, in plugin order, composed into the body of the inline script the base puts into every
+ * page's head (`src/server.ts`): once when the contributions change.
  */
-export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, string>("pi.signed-out-page-scripts", {
-	version: 1,
-});
+export const PageHeadScripts = defineRegistry<PageHeadScript, string>("pi.page-head-scripts", { version: 1 });
 
 /**
- * A command the owner's `p4` runs on the server over the data directory's socket (`server.sock`: the control plugin's
- * `stop` and `apply`, the sign-in plugin's `owner-link`). Only the owner's OS user can reach that socket (the directory
- * is private; POSIX only): a command runs for the owner, without a sign-in, for every process of
- * that user (an agent's tools included). `args` are what the command line passed, as JSON (wire input: a command
- * checks them); its answer is sent as JSON.
+ * A command the owner's `pi-roam` runs on the server over the data directory's socket (`server.sock`: the control
+ * plugin's `stop` and `apply`, the sign-in plugin's `owner-link`). Only the owner's OS user can reach that socket (the
+ * directory is private; POSIX only): a command runs for the owner, without a sign-in, for every process of that user
+ * (an agent's tools included). `args` are what the command line passed, as JSON (wire input: a command checks them);
+ * its answer is sent as JSON.
  */
 export type ServerCommand = {
 	readonly name: string;
@@ -761,19 +781,19 @@ export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, 
 });
 
 /**
- * The control plugin's answer to the command `apply`: the apply's record and the lines `p4 apply` prints as they are.
- * JSON as it crosses the data directory's socket.
+ * The control plugin's answer to the command `apply`: the apply's record and the lines `pi-roam apply` prints as they
+ * are. JSON as it crosses the data directory's socket.
  */
 export type ApplyAnswer = ApplyRecord & { lines: string[] };
 
 /**
- * The control plugin's answer to the command `plugin-switch` (`p4 plugin on|off`): what it prints, a line each, and
- * whether the switch was delivered (`ok`; refused or owed: exit 1). JSON as it crosses the socket.
+ * The control plugin's answer to the command `plugin-switch` (`pi-roam plugin on|off`): what it prints, a line each,
+ * and whether the switch was delivered (`ok`; refused or owed: exit 1). JSON as it crosses the socket.
  */
 export type SwitchAnswer = { readonly ok: boolean; readonly lines: string[] };
 
 /**
- * One plugin as `p4 plugin list` lists it (and the agents' `list` tool): its name, title and description, where it
+ * One plugin as `pi-roam plugin list` lists it (and the agents' `list` tool): its name, title and description, where it
  * comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins it
  * requires and those of them that are off.
  */

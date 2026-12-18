@@ -1,8 +1,9 @@
 // A seeded kind's row of what the config files fix on it, on the page (`FilePolicy`, target §4 "Device policy: a
 // seeded kind's values and locks"): its seed, its lock and its defaults from the files.
 
-import type { KindName } from "@earendil-works/p4/v1";
+import type { ConfigLayer, KindName, ThingId } from "@earendil-works/p4/v1";
 import { useHeld } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { FilePolicy, type FilePolicyRow } from "./file-policy.ts";
 
 /**
@@ -17,3 +18,19 @@ export function useFilePolicy(kind: KindName): FilePolicyRow | null | "loading" 
 
 /** What the hook reads of the remote. */
 const KINDS = ["kinds"] as const;
+
+/** The fields a lock (requested or in force) fixes on a kind's seed, and the layer that locks them. */
+export type LockedFields = { readonly by: ConfigLayer; readonly fields: ReadonlySet<string> };
+
+/**
+ * The fields a lock fixes on `thing` when it is kind `kind`'s seed (`null`: none, or another thing), or `"loading"`
+ * until known: a part draws each locked field's control read only, and offers no field's change while loading.
+ */
+export function useLockedFields(kind: KindName, thing: ThingId): LockedFields | null | "loading" {
+	const row = useFilePolicy(kind);
+	return useMemo(() => {
+		if (row === "loading") return "loading";
+		if (row === null || row.seed !== thing || row.lock === null) return null;
+		return { by: row.lock.by, fields: new Set(row.lock.fields) };
+	}, [row, thing]);
+}

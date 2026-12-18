@@ -139,6 +139,7 @@ export type MakesMemo = { makes: MakesBasis | undefined };
  */
 export type Asks = {
 	readonly reads: Reads;
+	catalog(): MakeCatalog;
 	who(caller: Caller): Who;
 	roleAt(who: Who, workspace: WorkspaceId): RoleAnswer;
 	roleOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere): RoleAnswer;

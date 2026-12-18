@@ -1,7 +1,19 @@
 // The radius plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import { listOf, method, nul, obj, Server, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	listOf,
+	lit,
+	method,
+	nul,
+	obj,
+	Server,
+	type Static,
+	str,
+	union,
+	WorkspaceId,
+	whileFollowed,
+} from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { Listing, RadiusAccount, RadiusMachineId, RadiusMachineRow, RadiusServerId } from "./contract.ts";
@@ -62,3 +74,26 @@ export const LOGIN_FLOW = flowOf(RadiusAccount);
 
 /** The Settings face, as a view host takes it. */
 export const SETTINGS = { kind: "settings" } as const;
+
+/**
+ * The caller's own link to Radius: none, or linked (one of their identities is a Radius account at this Pi's gateway)
+ * with the address of that account's settings at Radius (`null` where the Pi knows no Radius shell of its gateway).
+ */
+export const RadiusLink = union([
+	obj({ kind: lit("none") }),
+	obj({ kind: lit("linked"), account: union([str(), nul()]) }),
+]);
+
+/** The caller's own link to Radius (see `RadiusLink`). */
+export type RadiusLink = Static<typeof RadiusLink>;
+
+/**
+ * A person's own link to Radius, for their profile (`link`, live while followed). One object per person, whichever
+ * device holds it. A person's only: a worker or the server is refused.
+ */
+export const MyRadiusLink = radiusPlugin.remote("my-link", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	state: { link: whileFollowed(RadiusLink) },
+});

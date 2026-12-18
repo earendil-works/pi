@@ -56,7 +56,6 @@ import { providersPlugin } from "./plugin.ts";
 import { apisOf } from "./provider-apis.ts";
 
 /**
-/**
  * A model's definition as the worker holds it (a chat model, or an image or classifier one fetched for a call): of this
  * plugin's kinds (`bound`) pi-ai's model without headers, the revision a request of it is authorized for and its
  * catalog headers; of another plugin's kind (`plain`) its model, whose requests aren't bound.
@@ -289,19 +288,31 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source
 /**
  * The key and header values a bound request carries (`options`, its auth laid over), checked sendable first: a value
  * with a control character (a line break a key command printed) is refused with a fixed text before any request code
- * sees it, since a transport's own error would quote it.
+ * sees it, since a transport's own error would quote it. Each value is taken out of an error's text as given and as
+ * HTTP sends it (trimmed); a value too short to take out safely withholds the error's text whole (`unsafe`).
  */
-function secretsOf(options: AuthOptions): string[] {
-	const values = [
+function secretsOf(options: AuthOptions): Secrets {
+	const given = [
 		...(options.apiKey === undefined ? [] : [options.apiKey]),
 		...Object.values(options.headers ?? {}).filter((value): value is string => typeof value === "string"),
 	];
-	for (const value of values) {
+	for (const value of given) {
 		if (UNSENDABLE.test(value)) throw new Error(UNSENDABLE_TEXT);
 	}
-	// A value this short says nothing of a secret, and taking it out of a text would cut ordinary words.
-	return values.filter((value) => value.length >= SECRET_MIN);
+	const values = new Set<string>();
+	let unsafe = false;
+	for (const value of given) {
+		for (const form of [value, value.trim()]) {
+			// Too short to cut out of a text without cutting ordinary words: the text isn't forwarded at all.
+			if (form.length < SECRET_MIN) unsafe = true;
+			else values.add(form);
+		}
+	}
+	return { values: [...values].sort((a, b) => b.length - a.length), unsafe };
 }
+
+/** A bound request's secrets as its errors are cleaned of them (see `secretsOf`). */
+type Secrets = { readonly values: readonly string[]; readonly unsafe: boolean };
 
 /** A character no header can carry: a control character other than a tab, or one outside Latin-1. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it finds.
@@ -319,11 +330,11 @@ const SECRET_MIN = 4;
  */
 async function* withoutSecrets(
 	events: AsyncIterable<AssistantMessageEvent>,
-	secrets: readonly string[],
+	secrets: Secrets,
 ): AsyncGenerator<AssistantMessageEvent> {
 	for await (const event of events) {
 		const text = event.type === "error" ? event.error.errorMessage : undefined;
-		if (event.type !== "error" || text === undefined || secrets.length === 0) {
+		if (event.type !== "error" || text === undefined) {
 			yield event;
 			continue;
 		}
@@ -332,12 +343,18 @@ async function* withoutSecrets(
 	}
 }
 
-/** `text` with every value of `secrets` taken out. */
-function redacted(text: string, secrets: readonly string[]): string {
+/** `text` with every value of `secrets` taken out, or withheld whole where one is too short to take out. */
+function redacted(text: string, secrets: Secrets): string {
+	if (secrets.unsafe) return WITHHELD_TEXT;
 	let clean = text;
-	for (const secret of secrets) clean = clean.replaceAll(secret, "[redacted]");
+	// Longest first: a value inside another is taken out with it.
+	for (const secret of secrets.values) clean = clean.replaceAll(secret, "[redacted]");
 	return clean;
 }
+
+/** An error's text withheld: it could quote a configured value too short to take out of it. */
+const WITHHELD_TEXT =
+	"The provider refused the request. Its answer isn't shown: it could quote a configured key or header.";
 
 /** The options a request's auth sets: its key, headers and provider settings (of a chat, image or classifier request). */
 type AuthOptions = Pick<StreamOptions, "apiKey" | "headers" | "env" | "signal">;

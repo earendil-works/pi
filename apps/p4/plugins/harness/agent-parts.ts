@@ -551,7 +551,12 @@ export class AgentParts {
 		}
 		const { result } = given;
 		const refused = new Map<string, unknown>();
-		given.partTools = this.#named(result.tools ?? NO_TOOLS, { kind: "under", name }, refused);
+		const naming = {
+			kind: "under" as const,
+			name,
+			...(result.ownNamespace === undefined ? {} : { own: result.ownNamespace }),
+		};
+		given.partTools = this.#named(result.tools ?? NO_TOOLS, naming, refused);
 		this.#reports.refused(kind, "tools", refused);
 		const effect = this.#running.get(kind);
 		const fresh = effect?.part !== part || effect.objects !== objects;
@@ -614,18 +619,24 @@ export class AgentParts {
 
 	/**
 	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built
-	 * once per declaration and objects), its hooks.
+	 * once per declaration and objects, unless the part withholds them), its hooks; no namespace once the part withholds
+	 * the kind's tools and gives none in it.
 	 */
 	#built(kind: string, given: Given, entry: KindToolsEntry | undefined, namespace: Extension["namespace"]): Built {
 		const { result, things, partTools } = given;
-		const kindTools = entry === undefined ? NO_TOOLS : this.#kindToolsOf(kind, entry, given.objects);
+		const kindTools =
+			entry === undefined || result.kindTools === "withheld"
+				? NO_TOOLS
+				: this.#kindToolsOf(kind, entry, given.objects);
 		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
 		const partHooks = things.length > 0 ? result.hooks : undefined;
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
 		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
 		const codeMode = tools.some((tool) => tool.direct !== true && tool.namespace === undefined);
 		return {
-			namespace,
+			// Every switch off (the kind's own tools withheld, none of the part's left): no line for nothing to call. A
+			// kind with nothing held keeps its line, its own tools there to make one.
+			namespace: result.kindTools === "withheld" && !codeMode ? undefined : namespace,
 			namespaces: result.namespaces,
 			tools,
 			hooks,

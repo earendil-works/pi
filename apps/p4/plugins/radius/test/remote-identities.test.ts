@@ -1,6 +1,7 @@
 // The host link's relayed identities (`remote-identities.ts`, over `remote-mark.ts`) on p4's real server against a
-// fake relay (`remote-world.ts`), through the sign-in plugin's route for them (`/_p4/sign-in/radius/`): a relayed
-// visit signs the owner in (its page, then its post); a Radius user signs in as the person with their roster identity
+// fake relay (`remote-world.ts`), through the sign-in plugin's route for them (`/_pi-roam/sign-in/radius/`): a relayed
+// visit signs the owner in (its page, then its post), also at the route's old address Radius's shell still opens
+// (`/_p4/sign-in/radius/`); a Radius user signs in as the person with their roster identity
 // when that person has a role, else is told whom to ask; a request not relayed is refused, also one carrying marks or
 // forwarded without the secret. A token is honoured only under the identity it was issued to (Rule 2), and signing out
 // through the relay names where the page leaves to. Signing in as the owner does not take over a roster member's
@@ -39,7 +40,7 @@ import { eventually } from "../../../test/until.ts";
 import { messages } from "../messages.ts";
 import { rosterProvider } from "../remote-identities.ts";
 import { type HttpAnswer, type HttpOptions, named, OWNER, PUBLIC_ORIGIN, SHELL } from "./fake-relay.ts";
-import { type RemoteWorld, remoteWorld, SIGN_IN_ROUTE } from "./remote-world.ts";
+import { OLD_SIGN_IN_ROUTE, type RemoteWorld, remoteWorld, SIGN_IN_ROUTE } from "./remote-world.ts";
 
 let w: RemoteWorld;
 
@@ -119,12 +120,12 @@ describe("the sign-in through Radius", () => {
 			options,
 		);
 
-	/** The route's page, served through the relay on a channel `options` opens. */
-	async function signInPage(options?: HttpOptions): Promise<string> {
+	/** The route's page at `route`, served through the relay on a channel `options` opens. */
+	async function signInPage(options?: HttpOptions, route = SIGN_IN_ROUTE): Promise<string> {
 		const visit = await w.relay.http(
 			{
 				method: "GET",
-				path: SIGN_IN_ROUTE,
+				path: route,
 				headers: [
 					["Accept", "text/html"],
 					["X-Radius-Shell-Origin", SHELL],
@@ -144,14 +145,15 @@ describe("the sign-in through Radius", () => {
 	}
 
 	/**
-	 * Runs the served page with a browser's fragment and the post's answer (`status`, `answer`): where it goes after
-	 * keeping the token, and the status it shows.
+	 * Runs the served page with a browser's fragment and the post's answer (`status`, `answer`), the page posting to
+	 * `route`: where it goes after keeping the token, and the status it shows.
 	 */
 	async function open(
 		script: string,
 		hash: string,
 		answer: unknown,
 		answered = 200,
+		route = SIGN_IN_ROUTE,
 	): Promise<{ loads: string[]; shown: string | undefined }> {
 		const storage = new Map<string, string>();
 		const loads: string[] = [];
@@ -170,7 +172,7 @@ describe("the sign-in through Radius", () => {
 				},
 			},
 			fetch: async (path: string, init: RequestInit) => {
-				assert.equal(path, SIGN_IN_ROUTE);
+				assert.equal(path, route);
 				assert.equal(init.method, "POST");
 				return Response.json(answer, { status: answered });
 			},
@@ -180,12 +182,12 @@ describe("the sign-in through Radius", () => {
 		return { loads, shown: shown.textContent };
 	}
 
-	/** The page's post on a channel `options` opens. */
-	const post = (options?: HttpOptions) =>
+	/** The page's post to `route` on a channel `options` opens. */
+	const post = (options?: HttpOptions, route = SIGN_IN_ROUTE) =>
 		w.relay.http(
 			{
 				method: "POST",
-				path: SIGN_IN_ROUTE,
+				path: route,
 				headers: [
 					["Origin", PUBLIC_ORIGIN],
 					["User-Agent", USER_AGENT],
@@ -194,13 +196,15 @@ describe("the sign-in through Radius", () => {
 			options,
 		);
 
-	/** Signs in as the page does on channels `options` opens: its visit, then its post; the token it keeps. */
-	async function relayedSignIn(options?: HttpOptions): Promise<string> {
-		const script = await signInPage(options);
-		const posted = await post(options);
+	/**
+	 * Signs in as the page at `route` does on channels `options` opens: its visit, then its post; the token it keeps.
+	 */
+	async function relayedSignIn(options?: HttpOptions, route = SIGN_IN_ROUTE): Promise<string> {
+		const script = await signInPage(options, route);
+		const posted = await post(options, route);
 		assert.equal(status(posted), 200);
 		const answer = json(posted) as { readonly token: string; readonly open: string };
-		assert.deepEqual((await open(script, "", answer)).loads, [`${PUBLIC_ORIGIN}/`]);
+		assert.deepEqual((await open(script, "", answer, 200, route)).loads, [`${PUBLIC_ORIGIN}/`]);
 		return answer.token;
 	}
 
@@ -238,6 +242,14 @@ describe("the sign-in through Radius", () => {
 			context,
 			{ principal: owner },
 		);
+	});
+
+	// Radius's shell still opens the old address until it signs in at the new one.
+	it("signs in at the old address Radius's shell opens, its page posting back there", async () => {
+		const person = await enrollUser(true);
+		await w.online();
+		const token = await relayedSignIn(AS_USER, OLD_SIGN_IN_ROUTE);
+		assert.equal((json(await principal(token, AS_USER)) as { person: string }).person, person);
 	});
 
 	it("signs a Radius user with a role in as the person with their roster identity", async () => {

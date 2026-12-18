@@ -17,8 +17,8 @@ export type ConfigGeneration = number;
 export const CONFIG_LAYERS: readonly ConfigLayer[] = ["admin", "organization", "pi"];
 
 /**
- * Where a layer's value came from: a file (its path as found: `p4 config` shows where its chain of links ends), macOS's
- * managed preferences, or Windows' registry.
+ * Where a layer's value came from: a file (its path as found: `pi-roam config` shows where its chain of links ends),
+ * macOS's managed preferences, or Windows' registry.
  */
 export const ConfigSource = union([
 	obj({ kind: lit("file"), path: str() }),

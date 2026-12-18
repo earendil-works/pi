@@ -108,14 +108,14 @@ describe("the rules, in order", () => {
 	it("reads a copied built-in as reserved before its missing version, a renamed one as the maker's mismatch", () => {
 		const copied = { name: "pi.notes", title: "Notes", description: "Notebooks." };
 		assert.deepEqual(verdicts([candidate("my-notes", { manifest: copied, maker: "pi.notes" })]), [
-			`refused: plugin.json: "pi.notes" is reserved for Pi's shipped plugins: name it after yourself (acme.notes)`,
+			`refused: plugin.json: "pi.notes" is reserved for Pi Roam's shipped plugins: name it after yourself (acme.notes)`,
 		]);
 		const renamed = { ...copied, name: "ana.notes" };
 		assert.deepEqual(verdicts([candidate("my-notes", { manifest: renamed, maker: "pi.notes" })]), [
 			'refused: plugin.ts names "pi.notes", plugin.json "ana.notes": make them the same',
 		]);
 		assert.deepEqual(verdicts([candidate("my-notes", { manifest: renamed, maker: "ana.notes" })]), [
-			"refused: plugin.json: version: missing (every plugin outside Pi's own has one)",
+			"refused: plugin.json: version: missing (every plugin outside Pi Roam's own has one)",
 		]);
 		assert.deepEqual(
 			verdicts([candidate("my-notes", { manifest: { ...renamed, version: "0.1.0" }, maker: "ana.notes" })]),
@@ -201,7 +201,7 @@ describe("duplicates", () => {
 			]),
 			[
 				"chosen",
-				`refused: plugin.json: "pi.notes" is reserved for Pi's shipped plugins: name it after yourself (acme.notes)`,
+				`refused: plugin.json: "pi.notes" is reserved for Pi Roam's shipped plugins: name it after yourself (acme.notes)`,
 			],
 		);
 	});

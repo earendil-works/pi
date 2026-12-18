@@ -2,7 +2,8 @@
 // told that only the owner signs in, and sees the machines (one in Pi, one deleted there) and the switches, offering
 // none of them; seen from Team, a place below Pi, the things plugin's Settings face draws it read only for the owner
 // too (the sign-in, the machines, the switches; no sign-out, sign-in, owner's note, Add a machine or Add to Pi), and
-// "Edit where it lives" links to it in Pi. The owner's sign-in and sign-out, the switches, the machines and
+// "Edit where it lives" links to it in Pi. A switch a lock from the config files fixes is read only for the owner too,
+// with the lock's words; the others stay offered. The owner's sign-in and sign-out, the switches, the machines and
 // the linked provider on the real server: `web.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -43,6 +44,23 @@ function bothMachines(): Promise<void> {
 	});
 }
 
+describe("Global → Radius under a lock from the config files", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("draws the switch a lock fixes read only for the owner, with the lock's words; the others stay offered", async () => {
+		page = await accountPage({ owner: true, locked: ["models"] });
+		page.render(<AccountPart />);
+		await waitFor(() => assert.ok(document.querySelector("[data-radius-locked]") !== null, "the lock's words"));
+		assert.equal(document.querySelector("[data-radius-locked]")?.textContent, "Set by device policy");
+		assert.deepEqual(
+			["[data-radius-models]", "[data-radius-tools]", "[data-radius-sync]", "[data-radius-remote]"].map(readOnly),
+			[true, false, false, false],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("Global → Radius, read only", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
@@ -79,7 +97,11 @@ describe("Global → Radius, read only", () => {
 			);
 			await waitFor(() => assert.ok(document.querySelector('[data-radius-account="signedIn"]') !== null));
 			assert.equal(document.querySelector("[data-radius-signed-in]")?.textContent, "owner@example.com (Example)");
-			assert.match(document.querySelector("[data-radius-account]")?.textContent ?? "", /https:\/\/radius\.example/);
+			assert.doesNotMatch(
+				document.querySelector("[data-radius-account]")?.textContent ?? "",
+				/https:\/\/radius\.example/,
+				"no gateway URL",
+			);
 			await bothMachines();
 			for (const each of SWITCHES) assert.ok(readOnly(each), `${each} read only`);
 			for (const absent of [

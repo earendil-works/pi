@@ -492,6 +492,23 @@ describe("the agents' picker", () => {
 			assert.equal(reads() - before, 60);
 		});
 	});
+
+	it("counts each agent's session line once, however many of its rows are on the caller's paths", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		await give(team, ann.party, "admin");
+		for (let i = 0; i < 10; i++) {
+			const at = await session(team, `S${i}`, i);
+			// A second row of the agent's on Ann's path: at Team.
+			await give(team, { kind: "agent", session: sessionOf(at) }, "viewer");
+		}
+		const reads = () => w.count(thingsPlugin.id("picker-reads"));
+		const before = reads();
+		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
+			assert.equal(held.rows().length, 10);
+			assert.equal(reads() - before, 10, "one session line each");
+		});
+	});
 });
 
 describe("what an agents offer costs", () => {

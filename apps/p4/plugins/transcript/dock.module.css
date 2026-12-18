@@ -42,10 +42,11 @@
  * condition as the keyboard-up rule of `composer.module.css`, which hides the composer's footer then: CSS names no
  * media query, so each file writes it out). The field stands on the keyboard, 6px above it (the composer's own; the
  * spec's "Phone, keyboard up"; the page's viewport ends at the keyboard where the browser resizes it for one,
- * `interactive-widget=resizes-content`). The room comes back with the footer, at once when the field lost the focus.
+ * `interactive-widget=resizes-content`). The room comes back with the footer, at once when the field lost the focus or
+ * the keyboard went down (`data-keyboard-up` gone, `keyboard.ts`).
  */
 @media (pointer: coarse) and (not (any-pointer: fine)) {
-	.dock:has([data-composer-field]:focus-within) {
+	.dock:has([data-composer][data-keyboard-up] [data-composer-field]:focus-within) {
 		padding-block-end: 0;
 	}
 }

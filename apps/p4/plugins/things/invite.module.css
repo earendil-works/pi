@@ -1,5 +1,5 @@
-/* The invite sheet (invite-dialog.tsx): its rows, What they will see as a muted block, one full-width Create link.
- * Elanor's tokens only. */
+/* The invite sheet (invite-dialog.tsx): its rows, What they will see folded (a muted block unfolded), one full-width
+ * Create link. Elanor's tokens only. */
 
 .sheet {
 	display: flex;
@@ -7,7 +7,30 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-/* What they will see: muted lines at the rows' inset, a soft panel. */
+/* The place invited to, under the title "Invite to": smaller than the title, wrapping when long. */
+.place {
+	margin: 0 0 var(--semantic-dimension-space-gap-medium);
+	font: var(--semantic-typography-heading-app-6);
+	overflow-wrap: anywhere;
+}
+
+/* The note: its field without the rows' lines, its line under it, then space before the rows. */
+.note {
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+}
+
+.note :is(ul, li) {
+	border-block: 0;
+}
+
+/* What they will see: its fold row, its reads' failures, and unfolded its lines. */
+.preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* What they will see unfolded: muted lines at the rows' inset, a soft panel. */
 .summary {
 	display: flex;
 	flex-direction: column;
@@ -27,6 +50,20 @@
 .create {
 	align-self: stretch;
 	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+/*
+ * The link's QR code, centred below the link's notes: black on white in every theme, so a phone's camera reads it; big
+ * enough to scan off a screen.
+ */
+.qr {
+	align-self: center;
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+	inline-size: 12rem;
+	block-size: 12rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--primitive-color-white);
+	fill: var(--primitive-color-black);
 }
 
 .muted {

@@ -112,15 +112,13 @@ describe("defineTool", () => {
 		assert.equal(direct.structuredOutputSchema, undefined);
 	});
 
-	it("takes neither `deferred` nor `callers`: `direct` decides them", () => {
-		// Opus S2, review round 1: a direct tool for scripts only was offered to no one.
+	it("takes no `deferred`: `direct` decides it; a direct tool keeps its own `callers`", () => {
 		defineTool({
-			name: "read",
-			description: "Reads.",
+			name: "handoff",
+			description: "Hands off.",
 			parameters: obj({}),
-			// @ts-expect-error the harness gives `callers` (no overload takes a direct tool with them).
 			direct: true,
-			callers: ["tools"],
+			callers: ["model"],
 			execute: async () => answer(""),
 		});
 		defineTool({

@@ -80,6 +80,9 @@ type Done = {
  */
 const SUPERSEDED = new Error("superseded: the settings or the models changed during the follow");
 
+/** A registry state's base selections: with code mode, and without. */
+type Selections = { readonly on: readonly Extension[]; readonly off: readonly Extension[] };
+
 /** No conversation entries (no settings, or none given). */
 const NO_ENTRIES: KnownSettings["conversations"] = new Map();
 
@@ -102,10 +105,11 @@ export class ConversationSettings {
 	/** The conversations' entries the reply extensions were last installed from. */
 	#repliesFrom: KnownSettings["conversations"] | undefined;
 	/**
-	 * The base selection made from each registry state, while that state lives: one kept past the registry's next
-	 * state would keep its extensions, also those replaced since (a plugin's old code, after an apply of it).
+	 * The base selections made from each registry state, with code mode and without, while that state lives: one kept
+	 * past the registry's next state would keep its extensions, also those replaced since (a plugin's old code, after an
+	 * apply of it).
 	 */
-	readonly #selected = new WeakMap<RegistrySnapshot, readonly Extension[]>();
+	readonly #selected = new WeakMap<RegistrySnapshot, Selections>();
 
 	/** The settings of `sources`. */
 	constructor(sources: SettingsSources) {
@@ -315,15 +319,19 @@ export class ConversationSettings {
 
 	/**
 	 * The extensions every conversation selects by default (Durable's base selection): every installed one but the
-	 * conversations' own reply extensions, which only their conversation adds. The same array while `installed` is.
+	 * conversations' own reply extensions, which only their conversation adds, and code mode's while it is off
+	 * (`codemode`): then no conversation has it, a subagent whose allowlist names it neither (its edit of the selection
+	 * only removes). The same array while `installed` and `codemode` are.
 	 */
-	selection(installed: RegistrySnapshot): readonly Extension[] {
-		let extensions = this.#selected.get(installed);
-		if (extensions === undefined) {
-			extensions = installed.installed().filter(({ name }) => !isReplyExtension(name));
-			this.#selected.set(installed, extensions);
+	selection(installed: RegistrySnapshot, codemode: boolean): readonly Extension[] {
+		let selections = this.#selected.get(installed);
+		if (selections === undefined) {
+			const all = installed.installed().filter(({ name }) => !isReplyExtension(name));
+			const name = this.#sources.codemode().name;
+			selections = { on: all, off: all.filter((extension) => extension.name !== name) };
+			this.#selected.set(installed, selections);
 		}
-		return extensions;
+		return codemode ? selections.on : selections.off;
 	}
 
 	/**

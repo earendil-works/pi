@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.html-widgets",
 	"title": "HTML widgets",
 	"description": "HTML widgets the agents write, every version kept, each shown in a sandboxed frame of its own.",

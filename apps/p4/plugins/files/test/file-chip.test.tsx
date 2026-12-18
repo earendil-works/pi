@@ -1,7 +1,7 @@
 // A file mention's chip (`file-chip.tsx`) on page stand-ins, in the files plugin's composer world
 // (`composer-stand-ins.tsx`): its place reads "Upload" for a file right in a place's uploads folder (a Windows
 // machine's too; another place's, as a start screen's upload is in the session made from it; shown outside a session),
-// and for no other path: that folder itself, a folder in it, a file deeper in it. What the chip draws, is read aloud
+// and for no other path: that folder itself, a folder in it, a file deeper in it, each its path alone, no machine. What the chip draws, is read aloud
 // and gives a copy is the browser's (`file-mention-web.test.ts`, the transcript's `attach.test.ts`).
 
 import assert from "node:assert/strict";
@@ -119,7 +119,14 @@ describe("a file mention's chip", () => {
 		await waitFor(() => assert.equal(placeOf("upload"), "Upload", "a landed upload's place"));
 		for (const name of ["windows", "macos", "other", "outside"])
 			assert.equal(placeOf(name), "Upload", `${name}: an upload`);
-		for (const name of ["folder", "inner", "deeper"]) assert.notEqual(placeOf(name), "Upload", `${name}: no upload`);
+		for (const name of ["folder", "inner", "deeper"]) assert.equal(placeOf(name), undefined, `${name}: no place`);
+		assert.deepEqual(
+			["inner", "deeper"].map(
+				(name) => document.querySelector(`[data-case="${name}"] [data-file-chip="name"]`)?.textContent,
+			),
+			["logs/", "logs/a.log"],
+			"any other chip reads its path as its label says it, no machine",
+		);
 		assert.equal(
 			document.querySelector('[data-case="upload"] [data-file-chip="name"]')?.textContent,
 			"crash.log",

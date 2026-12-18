@@ -41,6 +41,23 @@ function scorePositions(textLower: string, positions: readonly number[]): number
 	return score;
 }
 
+/**
+ * Greedy alignment from `start`: each query character at its first occurrence after the previous one.
+ * Fills `positions` and returns false when a character is missing.
+ */
+function alignFrom(normalizedQuery: string, textLower: string, start: number, positions: number[]): boolean {
+	let next = start;
+	for (const char of normalizedQuery) {
+		const i = textLower.indexOf(char, next);
+		if (i === -1) {
+			return false;
+		}
+		positions.push(i);
+		next = i + 1;
+	}
+	return true;
+}
+
 function matchQuery(normalizedQuery: string, textLower: string): FuzzyMatch {
 	if (normalizedQuery.length === 0) {
 		return { matches: true, score: 0 };
@@ -50,31 +67,27 @@ function matchQuery(normalizedQuery: string, textLower: string): FuzzyMatch {
 		return { matches: false, score: 0 };
 	}
 
-	// Greedy alignment: each query character at its first occurrence after the previous one.
 	const positions: number[] = [];
-	let lastMatchIndex = -1;
-	for (let queryIndex = 0; queryIndex < normalizedQuery.length; queryIndex++) {
-		const i = textLower.indexOf(normalizedQuery[queryIndex]!, lastMatchIndex + 1);
-		if (i === -1) {
-			return { matches: false, score: 0 };
-		}
-		positions.push(i);
-		lastMatchIndex = i;
+	if (!alignFrom(normalizedQuery, textLower, 0, positions)) {
+		return { matches: false, score: 0 };
 	}
 
 	let score = scorePositions(textLower, positions);
 
-	// The greedy alignment can scatter the query over an earlier, unrelated part of the text,
-	// e.g. "opus" in "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter".
-	// Also score every contiguous occurrence and keep the best alignment.
+	// The greedy alignment can scatter the query over an earlier, unrelated part of the text:
+	// "opus" in "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter", and
+	// "opus55" in "anthropic anthropic/claude-opus-5-5" takes o, p from "anthropic" and u from "claude".
+	// Also align from every occurrence of an anchor and keep the best score. The anchor is the query's
+	// leading run of at least two letters or digits ("opus" for "opus55"), else the whole query.
+	// Every contiguous occurrence of the query starts with the anchor, so it is among these alignments.
+	const anchor = normalizedQuery.match(/^(?:[a-z]{2,}|[0-9]{2,})/)?.[0] ?? normalizedQuery;
 	for (
-		let start = textLower.indexOf(normalizedQuery);
+		let start = textLower.indexOf(anchor, positions[0]! + 1);
 		start !== -1;
-		start = textLower.indexOf(normalizedQuery, start + 1)
+		start = textLower.indexOf(anchor, start + 1)
 	) {
-		for (let k = 0; k < positions.length; k++) {
-			positions[k] = start + k;
-		}
+		positions.length = 0;
+		if (!alignFrom(normalizedQuery, textLower, start, positions)) break;
 		score = Math.min(score, scorePositions(textLower, positions));
 	}
 
@@ -90,28 +103,24 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch {
 	const textLower = text.toLowerCase();
 
 	const primaryMatch = matchQuery(queryLower, textLower);
-	if (primaryMatch.matches) {
+
+	// Also try the swapped query when the query matches: in a long text it nearly always matches
+	// somewhere, e.g. "55opus" takes 5, 5 from "sonnet-5-5" and o, p, u, s from the words after it.
+	const parts = queryLower.match(/^([a-z]+)([0-9]+)$/) ?? queryLower.match(/^([0-9]+)([a-z]+)$/);
+	if (!parts) {
 		return primaryMatch;
 	}
 
-	const alphaNumericMatch = queryLower.match(/^(?<letters>[a-z]+)(?<digits>[0-9]+)$/);
-	const numericAlphaMatch = queryLower.match(/^(?<digits>[0-9]+)(?<letters>[a-z]+)$/);
-	const swappedQuery = alphaNumericMatch
-		? `${alphaNumericMatch.groups?.digits ?? ""}${alphaNumericMatch.groups?.letters ?? ""}`
-		: numericAlphaMatch
-			? `${numericAlphaMatch.groups?.letters ?? ""}${numericAlphaMatch.groups?.digits ?? ""}`
-			: "";
-
-	if (!swappedQuery) {
-		return primaryMatch;
-	}
-
-	const swappedMatch = matchQuery(swappedQuery, textLower);
+	const swappedMatch = matchQuery(`${parts[2]}${parts[1]}`, textLower);
 	if (!swappedMatch.matches) {
 		return primaryMatch;
 	}
 
-	return { matches: true, score: swappedMatch.score + 5 };
+	const swappedScore = swappedMatch.score + 5;
+	if (primaryMatch.matches && primaryMatch.score <= swappedScore) {
+		return primaryMatch;
+	}
+	return { matches: true, score: swappedScore };
 }
 
 /**

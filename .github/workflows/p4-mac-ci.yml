@@ -177,7 +177,7 @@ jobs:
         run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app"
 
       - name: Sign the app ad hoc
-        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
+        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
 
       - name: Read the payload's Node version
         id: node
@@ -201,7 +201,7 @@ jobs:
           npm run build:offline
 
       - name: Run the app's Pi
-        run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
+        run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
 
       - name: Make the DMG
-        run: ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi.app"
+        run: ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi Roam.app"

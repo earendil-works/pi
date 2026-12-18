@@ -1,6 +1,5 @@
 // Searching models by name: each word of the query a prefix of a word of the provider's names, the model's name or id.
-// Plain functions: every host imports them (the server, the model picker, the Settings part); the model picker ranks on
-// top of the same rule (`model-list.ts`).
+// The server and Settings filter by prefixes. The model picker shares their folding, not their ranking (`model-list.ts`).
 
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 
@@ -26,7 +25,7 @@ export function filtered<
 }
 
 /** The words of a provider's names, its own and its pi-ai provider's (each once), as `searchWords` folds them. */
-export function providerWords(row: Pick<ProviderRows, "name" | "providerName">): string[] {
+function providerWords(row: Pick<ProviderRows, "name" | "providerName">): string[] {
 	if (row.name === row.providerName) return searchWords(row.name);
 	return [...new Set([...searchWords(row.name), ...searchWords(row.providerName)])];
 }
@@ -54,7 +53,7 @@ export function modelSearch(
  * Whether every one of `typed` prefixes a word of the provider's name (`provider`), the model's name (`name`) or its
  * id (`id`), each given as `searchWords` folds it.
  */
-export function matches(
+function matches(
 	typed: readonly string[],
 	provider: readonly string[],
 	name: readonly string[],
@@ -64,7 +63,7 @@ export function matches(
 }
 
 /** Whether `word` prefixes one of `words`. */
-export function startsOne(word: string, words: readonly string[]): boolean {
+function startsOne(word: string, words: readonly string[]): boolean {
 	return words.some((each) => each.startsWith(word));
 }
 

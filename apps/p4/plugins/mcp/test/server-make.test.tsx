@@ -16,6 +16,24 @@ describe("the MCP server's make form", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
+	it("starts with a suggested address and reports only the visible transport", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const transport = { kind: "http", url: "https://mcp.acme.dev/mcp" } as const;
+		const states: MakeState<McpServerInput>[] = [];
+		page.render(
+			<McpServerMake
+				blocked={false}
+				onState={(state) => states.push(state)}
+				prefill={{ transport, source: "internal" }}
+				workspace={ids.workspace("pi")}
+			/>,
+		);
+		await waitFor(() =>
+			assert.equal(document.querySelector<HTMLInputElement>("[data-mcp-url]")?.value, transport.url),
+		);
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { transport }, name: "acme" });
+	});
+
 	it("proposes the address's host as the name once the fields give a transport", async () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		const states: MakeState<McpServerInput>[] = [];

@@ -1,15 +1,14 @@
 // The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the sidebar's collapse control (a desktop's),
-// the things switch and ⚙ (named Settings). ⚙ opens Pi's Settings face with no read: Pi is on every path the app shows;
-// its You group leads on to the person's own modal route, so the one gear reaches both. The collapsed sidebar has no
-// things switch: the list it would fill is hidden; its ⚙ moves above the control, so the control stays where it was,
-// at the foot's bottom start.
+// the things switch and Settings. The gear opens Pi's Settings face, whose You group leads to the person's
+// settings. In the compact rail, Inbox and Settings sit above the expand control. The control keeps its JSX slot.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
-import { LayersIcon, SettingsIcon, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { InboxIcon, LayersIcon, SettingsIcon, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { useRailInbox } from "./rail-inbox.tsx";
 
 /** What the foot gets: where it is drawn, and the Global settings' Close and the rail model's things switch. */
 export type RailFootProps = {
@@ -49,9 +48,10 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 				<SettingsIcon />
 			</FootToggle>
 		) : null;
-	// The collapse control keeps its slot (the second child) in both states, so React keeps the element and its focus.
+	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
 	return (
 		<div className={styles.railFoot} data-coding-rail-foot="">
+			{compact ? <CompactInbox /> : null}
 			{compact ? settings : null}
 			{frame.kind === "sidebar" ? frame.collapse : null}
 			{compact ? null : (
@@ -67,6 +67,25 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 			)}
 			{compact ? null : settings}
 		</div>
+	);
+}
+
+/** Inbox moves here when the desktop rail collapses. */
+function CompactInbox() {
+	const inbox = useRailInbox();
+	if (inbox === undefined) return null;
+	return (
+		<FootToggle
+			className={styles.inboxEntry}
+			compact
+			current={inbox.current}
+			label={inbox.label}
+			mark={{ "data-coding-inbox-entry": "" }}
+			onToggle={inbox.open}
+		>
+			<InboxIcon />
+			{inbox.badge}
+		</FootToggle>
 	);
 }
 
@@ -86,13 +105,17 @@ function FootToggle({
 	mark,
 	onToggle,
 	children,
+	current,
+	className = styles.gear,
 }: {
 	readonly label: string;
-	readonly pressed: boolean;
+	readonly pressed?: boolean;
 	readonly compact: boolean;
 	readonly mark: { readonly [attribute: `data-${string}`]: string };
 	readonly onToggle: () => void;
 	readonly children: ReactNode;
+	readonly current?: boolean;
+	readonly className?: string;
 }) {
 	return (
 		<Tooltip.Root>
@@ -100,9 +123,10 @@ function FootToggle({
 				render={
 					<IconButton
 						{...mark}
+						aria-current={current ? "page" : undefined}
 						aria-label={label}
 						aria-pressed={pressed}
-						className={styles.gear}
+						className={className}
 						hierarchy="tertiary"
 						onClick={onToggle}
 					/>

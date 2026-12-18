@@ -10,13 +10,14 @@
 import {
 	bool,
 	type Ctx,
+	checkValue,
 	isChordError,
 	type JsonValue,
 	type MessageData,
 	nul,
 	type P4Principal,
 	type Reference,
-	type ThingByKey,
+	ThingByKey,
 	union,
 	until,
 } from "@earendil-works/p4/v1";
@@ -89,6 +90,9 @@ async function targetOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Conver
 	if (choice.type === "radius" && typeof settings.organization !== "string")
 		return { kind: "leftOut", why: messages.message("policyNameOrganization") };
 	if (choice.type === "folder" && typeof settings.machine === "object" && settings.machine !== null) {
+		// A file's reference: only a well-formed one is resolved, any other leaves the target out, never its siblings.
+		if (checkValue(ThingByKey, settings.machine) !== undefined)
+			return { kind: "leftOut", why: messages.message("policyMachineByKey") };
 		const machine = await thingNamed(settings.machine as ThingByKey, ctx);
 		if (machine.kind !== "converted") return machine;
 		return { kind: "converted", value: { type: choice.type, settings: { ...settings, machine: machine.value } } };

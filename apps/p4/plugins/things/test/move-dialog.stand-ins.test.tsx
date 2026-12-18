@@ -2,8 +2,8 @@
 // (`test/plugins/move-probe`), the move's report (`MovePreview`) served by the case and its Move answered: the
 // destination picked level by level (Up, a workspace holding others gone into, "Move to" the level itself), the moved
 // workspace never a destination nor entered; the report names what stops coming; Move calls the parent's
-// `moveWorkspace` and the sheet closes; where the workspace is now is never a destination; a leaf is drawn disabled
-// with no hold to decide it. In a browser (`move-dialog.test.ts`): the desktop's move, stored (ERNDL-1768).
+// `moveWorkspace` and the sheet closes; where the workspace is now is never a destination; a leaf is not listed, and
+// no hold decides it. In a browser (`move-dialog.test.ts`): the desktop's move, stored (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -80,7 +80,7 @@ async function opened(
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree,
 			workspaceKinds: [Place, SessionWorkspace],
-			builtIns: ["things"],
+			builtIns: ["things", "transcript", "preferences"],
 			facets: [{ name: "move-probe", facet: moveProbe }],
 			serve: [PREVIEW],
 			answers: ({ method }) => (method === "moveWorkspace" ? { roles: 0, invites: 0 } : undefined),
@@ -167,7 +167,7 @@ describe("MoveDialog on stand-ins", () => {
 	});
 
 	// Astra, ERNDL-1343 round 1: one hold per leaf to draw it disabled.
-	it("holds no Workspace for a leaf of a level: a leaf is disabled whatever its Move", async () => {
+	it("lists no leaf of a level and holds no Workspace for one", async () => {
 		const leaves = Array.from({ length: 8 }, (_, at) => ids.workspace(`leaf${at}`));
 		const box = ids.workspace("box");
 		await opened(
@@ -177,14 +177,15 @@ describe("MoveDialog on stand-ins", () => {
 			]),
 			{ w: TEAM, ws: b },
 		);
-		// The level drawn whole: the container a way in (no hold either), every leaf drawn disabled.
+		// The container a way in (no hold either); no leaf listed: a workspace never goes into one.
 		await present(`[data-things-move-into="${box}"]`);
-		for (const leaf of leaves) await present(`[data-things-move-destination="${leaf}"][disabled]`);
+		for (const leaf of leaves)
+			assert.ok(document.querySelector(`[data-things-move-destination="${leaf}"]`) === null, "no leaf listed");
 		const leafHolds = page!.frames
 			.holds()
 			.filter(
 				({ contract, params }) => contract === "pi.things.workspace" && leaves.some((id) => params.includes(id)),
 			);
-		assert.equal(leafHolds.length, 0, "a leaf is disabled whatever its Move: no hold to decide");
+		assert.equal(leafHolds.length, 0, "no hold for a leaf");
 	});
 });

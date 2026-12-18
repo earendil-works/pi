@@ -5,8 +5,8 @@
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
 // does not. `restart` restarts the session's worker with the server and the run goes on after; a rerun of the call
 // after it (replay safe) finds a server started later than the one it memoized before asking, and answers without
-// asking again. A restart onto a checkout the server would not start on (not installed or built as it is now) is
-// refused with each problem and what to run, and the server keeps running. A switch cut off (its worker reloaded or
+// asking again. A restart onto a checkout the server would not start on (not installed or built as it is now), or while
+// the device policy has a problem the start would refuse, is refused with each problem, and the server keeps running. A switch cut off (its worker reloaded or
 // stopped, as turning off a plugin the session runs on does) is never run again and claims nothing: the change goes on
 // in the server, and the list says where it stands.
 
@@ -35,8 +35,8 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
+import { chord, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { answered, defineTool, switchedTools, switchesTools } from "@earendil-works/p4/v1/worker/harness";
 import {
 	type AgentApplied,
 	AgentConfig,
@@ -46,15 +46,24 @@ import {
 	NewPluginAnswer,
 } from "./agent-contract.ts";
 import {
+	AS_RECORDED,
 	applyAnswer,
-	recordFailed,
 	restartedText,
 	type SwitchHints,
 	sourceAnswer,
 	sourceRowLines,
 	switchAnswer,
 } from "./answer.ts";
-import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
+import {
+	InstallAnswer,
+	PLUGIN_SWITCHES,
+	PluginToolsKind,
+	recordFailed,
+	SOURCE_TEXT,
+	SourceRow,
+	SourcesChanged,
+	SwitchedAnswer,
+} from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import {
 	APPLY_TOOL,
@@ -96,41 +105,45 @@ const REPLACED =
 	"The control object was replaced before this call returned. A rollout that already started continues; check the " +
 	"Plugins page for the latest record and pending changes.";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	switchesTools(self, PluginToolsKind, {
+		description: `Plugin tools: which of the plugin tools (\`${CONTROL_TOOLS}\`) the agents at and below their place get.`,
+		names: PLUGIN_SWITCHES,
+		seed: "Plugin tools",
+	});
 	contribute(host, controlPlugin.id("agent"), (self) => {
 		const session = self.registry(WorkerRuntime).value.session;
-		self.contribute(HarnessPlugins, [
-			defineExtension({
-				name: controlPlugin.id("agent"),
-				namespace: {
-					name: CONTROL_TOOLS,
-					description:
-						"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
-						"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
-						"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
-						"folder), and make a new plugin; each needs Work on This device.",
-				},
-				tools: [
-					applyTool(session),
-					restartTool(session),
-					configTool(session),
-					listTool(session),
-					switchTool(session),
-					...sourceTools(session),
-					newTool(session),
-				],
-			}),
-		]);
+		switchedTools(
+			self,
+			PluginToolsKind,
+			[
+				applyTool(session),
+				restartTool(session),
+				configTool(session),
+				listTool(session),
+				switchTool(session),
+				...sourceTools(session),
+				newTool(session),
+			],
+			{
+				name: CONTROL_TOOLS,
+				description:
+					"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
+					"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
+					"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
+					"folder), and make a new plugin; each needs Work on This device.",
+			},
+		);
 	});
 });
 
-/** `apply`: the base's one apply path, as `p4 apply` runs it; the record as the answer. */
+/** `apply`: the base's one apply path, as `pi-roam apply` runs it; the record as the answer. */
 function applyTool(session: SessionId) {
 	return defineTool({
 		name: APPLY_TOOL,
 		description:
 			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
-			"one too), as `p4 apply` does; the pages get the new web scripts published and load them after this call " +
+			"one too), as `pi-roam apply` does; the pages get the new web scripts published and load them after this call " +
 			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
 			"the Plugins page and in the server log). While a file of the page's base code changed the web step " +
 			"publishes nothing and fails `base code changed: restart first` with those files: restart " +
@@ -187,11 +200,13 @@ function restartTool(session: SessionId) {
 			"checks that the server would start on the checkout as it is now: its packages installed as " +
 			"package-lock.json says, its built files (`dist/`) not older than their sources, its code loading. If not, " +
 			"the restart is refused, the server keeps running, and the error says each problem and what to run " +
-			"(`npm ci --ignore-scripts`, `npm run build` at the checkout's root); run it, then restart again. Else the " +
+			"(`npm ci --ignore-scripts`, `npm run build` at the checkout's root); run it, then restart again. It is " +
+			"refused too while the machine's device policy has a problem the start would refuse (its file and place " +
+			"said): only the machine's admin fixes that. Else the " +
 			"server stops and starts again at once, this session's worker with it; your run continues after the " +
 			"restart, and this call answers then (`{ restarted: true }`). Should a start still die before it serves, " +
 			"its supervisor starts it again a few times (about 30 s); the answer then says how many starts failed and " +
-			"where the log is. Only where a supervisor runs the server (`p4 start`): refused otherwise, with why. " +
+			"where the log is. Only where a supervisor runs the server (`pi-roam start`): refused otherwise, with why. " +
 			"Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ restarted: lit(true) }),
@@ -203,8 +218,7 @@ function restartTool(session: SessionId) {
 				const ref = await ctx.get(AgentPlugins, { session });
 				const now = ref.started.value;
 				// Kept before the ask: a rerun after the restart meets a server started later and asks no second restart.
-				if ((await api.memo(RESTART_FROM, now, context)) !== now)
-					return { failedStarts: ref.failedStarts.value, log: ref.log.value };
+				if ((await api.memo(RESTART_FROM, now, context)) !== now) return ref.howStarted({}, ctx);
 				await ref.restart({}, ctx);
 				return undefined;
 			}, context);
@@ -223,19 +237,20 @@ function restartTool(session: SessionId) {
 }
 
 /**
- * `config`: the server's config files as `p4 config` prints them: each layer's sources (the device policy's, the Pi's
- * own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and the
- * owners' reports waited for. Nothing of a credential is in it.
+ * `config`: the server's config files as `pi-roam config` prints them: each layer's sources (the device policy's, the
+ * Pi's own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and
+ * the owners' reports waited for. Nothing of a credential is in it.
  */
 function configTool(session: SessionId) {
 	return defineTool({
 		name: CONFIG_TOOL,
 		description:
 			"Reads the server's config files (pi.json, mcp.json, models.json, keybindings.json and the plugins' own), as " +
-			"`p4 config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
+			"`pi-roam config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
 			"ends, the values its file lets show (others as `(set)`), its problems (a file that doesn't parse, an owner " +
 			"or mode refused), and each owner's entries (applied, not applied, waiting, held, next start) with why. " +
-			"Answers why a setting is what it is (`bash` off: the coding tools' entry). `check: true` reads every file " +
+			"Answers why a setting is what it is (for example why `bash` is off: the coding tools' entry says). `check: " +
+			"true` reads every file " +
 			"again first and waits for every owner's report (`checked` false when one didn't come). Values that may be " +
 			"secret are never shown. Needs Work on This device.",
 		parameters: obj({ check: opt(bool()) }),
@@ -254,17 +269,17 @@ function configTool(session: SessionId) {
 	});
 }
 
-/** `list`: every listed plugin as `p4 plugin list --json` prints it. */
+/** `list`: every listed plugin as `pi-roam plugin list --json` prints it. */
 function listTool(session: SessionId) {
 	return defineTool({
 		name: LIST_TOOL,
 		description:
-			"Lists Pi's plugins as `p4 plugin list --json` prints them: per plugin its `name`, `title`, `description`, " +
+			"Lists Pi's plugins as `pi-roam plugin list --json` prints them: per plugin its `name`, `title`, `description`, " +
 			"`origin` (earendil, installed, yours), its `switch` (`required`; `free` with `on` and whether the app or the " +
 			"manifest's default set it; `locked` with `on` and what locks it: pi.json, the device policy, or the base; " +
 			"`null` for a refused or shadowed folder), its `state` (off, off_pending: off but not removed everywhere " +
 			"yet, on_pending: on but not running everywhere yet, loaded, changed, failed, needs_install, refused, " +
-			"shadowed), the plugins it `requires` and those of them that are off (`needs`). Needs Work on This device.",
+			"refused_running: refused but its old code still runs until an apply, shadowed), the plugins it `requires` and those of them that are off (`needs`). Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: AgentPluginList,
 		execute: async (_args, _api, context) => {
@@ -279,6 +294,8 @@ const TOOL_HINTS: SwitchHints = {
 	also: (named, more) => `send plugins: ${JSON.stringify([...named, ...more])}`,
 	alone: 'send others: "leave"',
 	restartBy: RESTART_TOOL,
+	// A worker has no rows: the record's Chord names, as stored.
+	named: AS_RECORDED,
 };
 
 /**
@@ -290,7 +307,7 @@ function switchTool(session: SessionId) {
 	return defineTool({
 		name: SWITCH_TOOL,
 		description:
-			"Turns plugins on or off (`on`), as the Plugins page's switch and `p4 plugin on|off` do: written, then " +
+			"Turns plugins on or off (`on`), as the Plugins page's switch and `pi-roam plugin on|off` do: written, then " +
 			"rolled out to the server, every session's worker and the pages. The switch is checked whole first: a " +
 			"plugin required, locked (pi.json, the device policy, the base) or unknown refuses it, and so does a " +
 			"plugin other plugins need (turning off) or one needing plugins that are off (turning on): name them too, " +
@@ -299,7 +316,9 @@ function switchTool(session: SessionId) {
 			'written) and `{ kind: "owed", …, why }` ' +
 			"(written, not on or off on every host yet: apply, or the same switch again, retries) are error results. " +
 			"Turning off a plugin this session runs on (sessions, the harness) ends this run: the call is cut off and " +
-			`never run again; ${LIST_TOOL} says where the change stands. Needs Work on This device.`,
+			`never run again; ${LIST_TOOL} says where the change stands. \`plugins\`: plugin names; \`on\`: true turns ` +
+			'them on; `others`: `"ask"` (default: refuse when other plugins must follow) or `"leave"`. Also refused: a ' +
+			"plugin the device policy denies, or a name two plugins claim. Needs Work on This device.",
 		parameters: SwitchRequest,
 		structuredOutputSchema: SwitchedAnswer,
 		execute: async (request, _api, context) => {
@@ -372,9 +391,10 @@ function sourceTools(session: SessionId) {
 				"Installs a plugin source and rolls its plugins out: `npm:<package>[@<version|range|tag>]`, " +
 				"`git:<host>/<path>[@<ref>]`, a git URL, or an absolute folder (or ~/…). Its server code runs on the " +
 				"server's machine with access to all of this Pi's data: install only what the person asked for. Answers " +
-				'`{ kind: "installed", outcome, plugins, rollout, restartNeeded }`, `listed` (a source already), or ' +
-				"`refused`/`failed` with why (an error result, as a pending outcome or an owed rollout). Needs Work on " +
-				"This device.",
+				'`{ kind: "installed", source, label, outcome, plugins, rollout, switched, restartNeeded }`, `listed` (a ' +
+				"source already), or `refused`/`failed` with why (an error result, as a pending outcome or an owed " +
+				"rollout). `turnOn`: plugins the source's plugins require that are off, turned on after the install " +
+				"(`switched`: that switch's answer); any other name refuses the install. Needs Work on This device.",
 			parameters: obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }),
 			structuredOutputSchema: InstallAnswer,
 			execute: async (args, _api, context) => changed(await agents((ref, ctx) => ref.install(args, ctx), context)),
@@ -428,8 +448,8 @@ type NewToolAnswer = Static<typeof NewToolAnswer>;
 /** What the new plugin tool says after the made folder: the commands to run there, and the guide. */
 const NEXT_STEPS =
 	"Next, in a shell in that folder: npm install --ignore-scripts, npm run format, npm run check, npm test, npm run " +
-	'test:page. Read the guide: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
-	`p4's folder). Edit, then ${APPLY_TOOL}.`;
+	'test:page. Read the guide: pi__docs__tools__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+	`Pi Roam's folder). Edit, then ${APPLY_TOOL}.`;
 
 /**
  * `new`: a plugin repository in a new folder on the server's machine (`ServerRuntime.newPlugin`), added as a folder
@@ -440,10 +460,11 @@ function newTool(session: SessionId) {
 	return defineTool({
 		name: NEW_TOOL,
 		description:
-			"Creates a new Pi plugin in a new folder on the server's machine and installs it as a plugin source: " +
+			"Creates a new Pi Roam plugin in a new folder on the server's machine and installs it as a plugin source: " +
 			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config. " +
-			'Read the guide first: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
-			"p4's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test. " +
+			'Read the guide first: pi__docs__tools__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+			"Pi Roam's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test, " +
+			"npm run test:page. " +
 			"`folder` is a full path or ~/…, new and outside every plugin root; `name` dot-separated kebab-case parts " +
 			'(acme.reading-list). Answers `{ kind: "made", folder, files, install, lines, failed }`: the folder always, ' +
 			"the install as the plugin sources answered it (an error result when it failed or isn't known). Needs Work " +

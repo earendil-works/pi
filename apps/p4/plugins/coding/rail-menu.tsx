@@ -317,12 +317,13 @@ export function LineEnd({
 	return (
 		<span className={styles.end}>
 			<span className={styles.cell}>
-				<span className={styles.meta}>{words}</span>
+				{/* The mark before the words: the rule hiding the words while a mark shows is a sibling rule (rail.module.css). */}
 				{status === undefined ? null : (
 					<span className={styles.status} data-coding-status="">
 						{status}
 					</span>
 				)}
+				<span className={styles.meta}>{words}</span>
 				{children === undefined ? null : <span className={styles.reveal}>{children}</span>}
 			</span>
 			{after}

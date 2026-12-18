@@ -67,7 +67,7 @@ let pi: WorkspaceId;
 /** Starts the stand-in Radius and a Pi that uses it. */
 async function start(...beside: string[]): Promise<void> {
 	radius = await startOAuthRadius();
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	t = await testServer({ leaveOut: onlyBuiltIns(...RADIUS_BUILT_INS, ...beside) }, context);
 	owner = await machineOwner(t, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -80,7 +80,7 @@ async function close(): Promise<void> {
 	const errors = [...(t?.errors ?? [])];
 	await t?.close(context);
 	await radius?.close();
-	delete process.env.P4_RADIUS_GATEWAY;
+	delete process.env.PI_ROAM_RADIUS_GATEWAY;
 	assert.deepEqual(errors, []);
 }
 
@@ -230,6 +230,30 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.ok(!places.some((place) => place.kind === RadiusModels.name), "no model provider made");
 	});
 
+	it("names nobody where Radius has no name for its member, never showing the user's id", async () => {
+		radius.oauth.user = "";
+		await signIn();
+		const shown = await accountUntil((now) => now.status === "signedIn", "signed in");
+		assert.deepEqual(shown, {
+			status: "signedIn",
+			gateway: radius.gateway,
+			organization: ORGANIZATION_NAME,
+			user: null,
+		});
+	});
+
+	it("names a sign-in that names nobody (as one from before names were looked up) with its next verified bearer", async () => {
+		radius.oauth.user = "";
+		// Access tokens that expire at once: every token asked for is a new bearer, verified again.
+		radius.oauth.expiresIn = 0;
+		const access = await signIn();
+		await accountUntil((now) => now.status === "signedIn" && now.user === null, "signed in, unnamed");
+		radius.oauth.user = USER;
+		await access.token(context);
+		const shown = await accountUntil((now) => now.status === "signedIn" && now.user !== null, "named");
+		assert.equal(shown.status === "signedIn" && shown.user, USER);
+	});
+
 	for (const method of ["oauth", "api_key"] as const) {
 		it(`refuses a Radius login's ${method} sign-in and leaves it for the login`, async () => {
 			const attempt = await finishedSignIn(method, owner, flowOf(RadiusLogin));
@@ -346,7 +370,7 @@ describe("the Pi's sign-in to Radius", () => {
 		await signIn();
 		const other = await startOAuthRadius();
 		try {
-			process.env.P4_RADIUS_GATEWAY = other.gateway;
+			process.env.PI_ROAM_RADIUS_GATEWAY = other.gateway;
 			t = await t.restart(context);
 			owner = await machineOwner(t, context);
 			const again = await accountUntil((now) => now.status === "signInAgain", "to sign in again");
@@ -364,9 +388,9 @@ describe("the Pi's sign-in to Radius", () => {
 		try {
 			// Pi pins the destination at startup. pi-ai reads the environment again at login and at adoption.
 			for (const atAdoption of [radius.gateway, other.gateway]) {
-				process.env.P4_RADIUS_GATEWAY = other.gateway;
+				process.env.PI_ROAM_RADIUS_GATEWAY = other.gateway;
 				const attempt = await finishedSignIn("oauth");
-				process.env.P4_RADIUS_GATEWAY = atAdoption;
+				process.env.PI_ROAM_RADIUS_GATEWAY = atAdoption;
 				await assert.rejects(
 					asManager((account, ctx) => account.signIn({ attempt }, ctx)),
 					saying("accountFailed"),
@@ -380,7 +404,7 @@ describe("the Pi's sign-in to Radius", () => {
 				"nothing sent to this Pi's gateway",
 			);
 		} finally {
-			process.env.P4_RADIUS_GATEWAY = radius.gateway;
+			process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 			await other.close();
 		}
 	});
@@ -691,12 +715,12 @@ describe("a reload of the Radius plugin", () => {
 	// The case's own Pi is the reload's (kindE2E): only the stand-in Radius it signs in to.
 	beforeEach(async () => {
 		radius = await startOAuthRadius();
-		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+		process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	});
 
 	afterEach(async () => {
 		await radius?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
 	});
 
 	it("keeps the sign-in and its access", async () => {
@@ -725,11 +749,13 @@ describe("a reload of the Radius plugin", () => {
 function signInOf(answer: unknown): { status: string; way?: string; code?: string; url?: string; problem?: unknown } {
 	const {
 		server: _server,
+		name: _name,
 		settings: _settings,
 		...signIn
 	} = answer as {
 		status: string;
 		server: unknown;
+		name: unknown;
 		settings: unknown;
 	};
 	return signIn;

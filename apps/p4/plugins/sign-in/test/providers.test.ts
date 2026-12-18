@@ -1,4 +1,5 @@
-// The providers (`providers.ts`): a provider's routes answer under `/_p4/sign-in/<name>/`, public; a name
+// The providers (`providers.ts`): a provider's routes answer under `/_pi-roam/sign-in/<name>/` (and under the base
+// routes' old prefix, `/_p4/sign-in/<name>/`), public; a name
 // no provider contributes gets 404, also once its plugin is gone, whose sign-ins still revoke; a second provider of one
 // name is reported and the first by plugin name kept.
 
@@ -39,25 +40,38 @@ const provider = (plugin: string, name = "idp"): PluginFacet<P4Principal> => ({
 describe("a provider's routes", () => {
 	it("answer under its prefix, public; an unknown name and a removed provider's get 404, its sign-ins still revoke", async () => {
 		w = await signInWorld(context, [provider("test-idp")]);
-		const page = await w.fetch(request("/_p4/sign-in/idp/"));
+		const page = await w.fetch(request("/_pi-roam/sign-in/idp/"));
 		assert.deepEqual([page.status, await page.json()], [200, "test-idp"]);
-		const token = (await (await w.fetch(request("/_p4/sign-in/idp/token", { method: "POST" }))).json()) as string;
-		assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 200);
-		assert.equal((await w.fetch(request("/_p4/sign-in/nobody/"))).status, 404);
+		const token = (await (
+			await w.fetch(request("/_pi-roam/sign-in/idp/token", { method: "POST" }))
+		).json()) as string;
+		assert.equal((await w.fetch(request("/_pi-roam/signed-in", { token }))).status, 200);
+		assert.equal((await w.fetch(request("/_pi-roam/sign-in/nobody/"))).status, 404);
 		await w.reload(
 			"test-idp",
 			context,
 			defineFacet(() => {}),
 		);
-		assert.equal((await w.fetch(request("/_p4/sign-in/idp/"))).status, 404);
-		assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 200, "its sign-in stays");
+		assert.equal((await w.fetch(request("/_pi-roam/sign-in/idp/"))).status, 404);
+		assert.equal((await w.fetch(request("/_pi-roam/signed-in", { token }))).status, 200, "its sign-in stays");
 		await (await w.host.get(SignInFlow, {}, context)).revokeIdentity({ provider: "idp", subject: "ada" }, context);
-		assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 401);
+		assert.equal((await w.fetch(request("/_pi-roam/signed-in", { token }))).status, 401);
+	});
+
+	// Served until step 3 of the rename: the owner link points there and Radius's shell opens its sign-in there until
+	// step 2.
+	it("answer under the base routes' old prefix too", async () => {
+		w = await signInWorld(context, [provider("test-idp")]);
+		const page = await w.fetch(request("/_p4/sign-in/idp/"));
+		assert.deepEqual([page.status, await page.json()], [200, "test-idp"]);
+		const token = (await (await w.fetch(request("/_p4/sign-in/idp/token", { method: "POST" }))).json()) as string;
+		assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 200);
+		assert.equal((await w.fetch(request("/_p4/sign-in/nobody/"))).status, 404);
 	});
 
 	it("of a second provider of one name are not served: reported, the first by plugin name kept", async () => {
 		w = await signInWorld(context, [provider("test-b"), provider("test-a")]);
-		const page = await w.fetch(request("/_p4/sign-in/idp/"));
+		const page = await w.fetch(request("/_pi-roam/sign-in/idp/"));
 		assert.equal(await page.json(), "test-a");
 		assert.ok(JSON.stringify(w.errors).includes('\\"idp\\" is contributed twice'), JSON.stringify(w.errors));
 	});

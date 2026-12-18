@@ -64,12 +64,19 @@ function sessionPage(serve: readonly StandIn[] = [], agentTicks: readonly string
 					},
 				],
 			},
-			// `ErrorLine`, the things plugin's; the transcript's own catalogs, which a host's words may come from.
-			builtIns: ["things", "transcript"],
+			// `ErrorLine`, the transcript's catalogs for a host's words, and the registry its detail picker joins.
+			builtIns: ["things", "transcript", "preferences"],
 			serve,
 		},
 		context,
 	);
+}
+
+/** The refusal belongs on the screen, never in the page's error reports. */
+async function closeChecked(page: PageStandIns | undefined): Promise<void> {
+	if (page === undefined) return;
+	await page.close(context);
+	assert.deepEqual(page.errors, []);
 }
 
 /** The transcript's parts, as its page facet makes them. */
@@ -87,7 +94,7 @@ describe("a conversation's hold that failed", () => {
 		page = await sessionPage();
 	});
 
-	afterEach(() => page.close(context));
+	afterEach(() => closeChecked(page));
 
 	it("the transcript says why, not that the reader can't read it", async () => {
 		const parts = transcriptParts();
@@ -147,7 +154,7 @@ describe("a conversation's hold refused with words", () => {
 		page = await sessionPage([feed(() => constant(deny("no access to this conversation", words)))]);
 	});
 
-	afterEach(() => page.close(context));
+	afterEach(() => closeChecked(page));
 
 	it("the transcript says the host's words", async () => {
 		page.render(
@@ -180,7 +187,7 @@ const AGENT_READ = ["settings", "model", "main"] as const;
 describe("the session's composer: Send on the feed, the agent thing held", () => {
 	let page: PageStandIns | undefined;
 
-	afterEach(() => page?.close(context));
+	afterEach(() => closeChecked(page));
 
 	/** The composer of the conversation, the agent thing let in with `agentTicks`. */
 	async function composer(agentTicks: readonly string[], failing?: string) {

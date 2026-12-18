@@ -3,8 +3,10 @@
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { TerminalIcon } from "@earendil-works/p4/v1/web";
 import { MachineSettingsParts } from "@earendil-works/p4/v1/web/environments";
+import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { terminalsCommands } from "./commands.ts";
+import { TERMINAL_SWITCHES, TerminalToolsKind } from "./contract.ts";
 import { TerminalsPane } from "./contract.web.ts";
 import { MachineTerminalsPart } from "./machine-terminals-part.tsx";
 import { messages } from "./messages.ts";
@@ -34,4 +36,19 @@ export default defineFacet((_host, self) => {
 	terminalToolCards(self);
 	terminalsCommands(self);
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, TerminalToolsKind, {
+		title: messages.message("toolsTitle"),
+		icon: TerminalIcon,
+		switches: TERMINAL_SWITCHES,
+		note: messages.message("toolsNote"),
+		hiddenLine: messages.message("toolsHidden"),
+		labels: {
+			open: { label: messages.message("toolOpen"), line: messages.message("toolOpenLine") },
+			send: { label: messages.message("toolSend"), line: messages.message("toolSendLine") },
+			read: { label: messages.message("toolRead") },
+			capture: { label: messages.message("toolCapture") },
+			list: { label: messages.message("toolList") },
+			close: { label: messages.message("toolClose"), line: messages.message("toolCloseLine") },
+		},
+	});
 });

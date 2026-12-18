@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Pi.app as it ships, unsigned (ERNDL-1375): a Release build without code signing, with the payload
+# Builds Pi Roam.app as it ships, unsigned (ERNDL-1375): a Release build without code signing, with the payload
 # (scripts/payload.sh, which runs first: Node and this commit's p4) in Contents/Resources/runtime. This is CI's build
 # job, which holds no key (ERNDL-1089); scripts/sign-app.sh signs the result. The artifact travels as an archive that
 # keeps file modes (`ditto -c -k --keepParent`), not as loose files.
@@ -10,7 +10,7 @@
 #
 # The version is the commit's (scripts/build-version.sh): CFBundleVersion its UTC minute, the short version its day.
 #
-#   ./scripts/build-app.sh   → build/Pi.app, unsigned (build/runtime must exist)
+#   ./scripts/build-app.sh   → build/Pi Roam.app, unsigned (build/runtime must exist)
 set -euo pipefail
 unset CDPATH
 cd "$(dirname "$0")/.."
@@ -27,8 +27,8 @@ read -r version short_version <<<"$versions"
 xcodebuild -quiet -scheme Pi -configuration Release -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
 	PI_FEED_URL="${PI_FEED_URL:-}" PI_SPARKLE_PUBLIC_KEY="${PI_SPARKLE_PUBLIC_KEY:-}" \
 	CURRENT_PROJECT_VERSION="$version" MARKETING_VERSION="$short_version" build
-app=build/Pi.app
+app="build/Pi Roam.app"
 rm -rf "$app"
-ditto build/dd/Build/Products/Release/Pi.app "$app"
+ditto "build/dd/Build/Products/Release/Pi Roam.app" "$app"
 ditto build/runtime "$app/Contents/Resources/runtime"
 echo "$app"

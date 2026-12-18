@@ -1,9 +1,10 @@
 // The MCP server's contract (`@earendil-works/p4/v1/mcp`): the kind `pi.mcp.server`, an MCP server Pi's server reaches.
-// A stdio one is made only while the maker may use This device: it runs code there. Its alias names its tools (its name
-// unless set). A make hands over the transport, never a secret. No view: opened anywhere, its Settings face shows its
-// Settings part.
+// People make one at Editor, agents at Admin; a stdio one only while the maker may use This device (a person's Use, the
+// agents' Work): it runs code there. Agents never sign in. Its alias names its tools (its name unless set). A make
+// hands over the transport, never a secret. No view: opened anywhere, its Settings face shows its Settings part.
 
 import {
+	admin,
 	arr,
 	type Brand,
 	bool,
@@ -170,7 +171,7 @@ const McpServerV4 = McpServerV3.evolve(
 export const McpAlias = str({ max: 100, pattern: "^[^\\x00-\\x1f\\x7f]*$" });
 
 /**
- * An MCP server (see the file's head): version 5. Its state: how it is reached (`transport`, Edit's), the connection's
+ * Version 5 of the MCP server. Its state: how it is reached (`transport`, Edit's), the connection's
  * `status` and the tools the server listed last (`tools`, kept while it reconnects, emptied by a new transport;
  * Read's), the sign-in source it reaches its address with (`source`: what it is signed in through, `null`: none;
  * Read's), their input and output JSON Schemas by tool name and what the server says of itself and its tools
@@ -182,7 +183,7 @@ export const McpAlias = str({ max: 100, pattern: "^[^\\x00-\\x1f\\x7f]*$" });
  * Version 5 added the `alias` (Read's: `""` follows the thing's name) and `setAlias` (Edit's): it names the tools only,
  * the sign-in stays the thing's.
  */
-export const McpServerKind = McpServerV4.evolve((e) =>
+const McpServerV5 = McpServerV4.evolve((e) =>
 	e
 		.addState("alias", McpAlias)
 		.addMethod("setAlias", obj({ alias: McpAlias }), nul())
@@ -200,6 +201,28 @@ export const McpServerKind = McpServerV4.evolve((e) =>
 				"signOut",
 			],
 		}),
+);
+
+/**
+ * An MCP server (see the file's head): version 6, version 5's state and methods (above) under these ticks: Read
+ * (Viewer) gives `status`, `tools`, `source` and `alias`; Use (agents, Viewer) gives `inputSchemas`, `outputSchemas`,
+ * `instructions` and `call`; Configure (people at Editor, agents at Admin) gives `transport`, `setTransport`,
+ * `setAlias` and `reconnect`; Edit (people at Editor) gives Configure, `signedIn` and the sign-in (`startSignIn`,
+ * `signIn`, `signOut`). Agents make one at Admin of the place (people at Editor), a stdio one under the machine rule
+ * (an agent needs Work on This device); they never sign in, they ask a person to (`McpSignInRequest`).
+ */
+export const McpServerKind = McpServerV5.evolve(
+	(e) =>
+		e
+			.addTick("configure", {
+				label: messages.message("tickConfigure"),
+				gives: ["read", "transport", "setTransport", "setAlias", "reconnect"],
+			})
+			.changeTick("edit", { gives: ["configure", "signedIn", "startSignIn", "signIn", "signOut"] }),
+	{
+		make: { atLeast: { people: editor, agents: admin } },
+		atLeast: { configure: { people: editor, agents: admin } },
+	},
 );
 
 /** An MCP server's id. */

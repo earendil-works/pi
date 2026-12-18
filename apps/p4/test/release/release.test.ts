@@ -1,18 +1,18 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds (the test model provider `/v1/testing` names among it), the command, this machine's
-// pi-env daemon found in the installed pi-env's `bin/` (a start under `P4_LOCAL_PI_ENV=1` needs it), a session's worker
-// forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
-// running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
-// under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from the
-// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a launched
-// server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and the fonts
-// it links served from the installed packages, an apply that compares no base (a release's shipped files are not
-// scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
+// pi-env daemon found in the installed pi-env's `bin/` (a start under `PI_ROAM_LOCAL_PI_ENV=1` needs it), a session's
+// worker forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it,
+// and running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both
+// also under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from
+// the bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a
+// launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
+// the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
+// not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
 // installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
 // a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; a
-// plugin made by the installed `p4 plugin new --p4 <release>`, installed from the release's tarballs, formatted,
+// plugin made by the installed `pi-roam plugin new --p4 <release>`, installed from the release's tarballs, formatted,
 // checked and tested as an author does after a publish, a test of it importing another package's contract from npm; a
 // third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
 // declarations alone, an icon outside the set refused; and, where the runner may write /etc/pi as root, a start refused
@@ -52,7 +52,7 @@ const MODULES = join(P4_RELEASE, "node_modules");
 const PACKAGE = join(MODULES, "@earendil-works", "p4");
 
 /** Node's arguments that run the installed command. */
-const P4 = [join(PACKAGE, "dist", "p4.js")];
+const P4 = [join(PACKAGE, "dist", "pi-roam.js")];
 
 /** The repository's TypeScript: a plugin author's own would do the same. */
 const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc", import.meta.url));
@@ -107,7 +107,14 @@ const START_TIMEOUT_MS = 120_000;
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
-		for (const file of ["p4.js", "main.js", "worker.js", "codemode-worker.js", "supervisor.js", "minimum-node.js"]) {
+		for (const file of [
+			"pi-roam.js",
+			"main.js",
+			"worker.js",
+			"codemode-worker.js",
+			"supervisor.js",
+			"minimum-node.js",
+		]) {
 			assert.ok(dist.includes(file), file);
 		}
 		// The worker prepares images on its own thread: no image thread's bundle ships.
@@ -162,7 +169,7 @@ describe("the installed release", () => {
 			// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
 			assert.match(
 				started.stdout,
-				/^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m,
+				/^Pi Roam on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m,
 			);
 			assert.match((await p4("status")).stdout, /running/);
 			assert.equal((await p4("stop")).stdout.trim(), "stopped");
@@ -211,7 +218,7 @@ describe("the installed release", () => {
 	);
 
 	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async (t) => {
-		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
+		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, PI_ROAM_PI_ENV_DAEMONS: undefined };
 		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env release it was built for. Not
 		// necessarily the installed pi-env's: the macOS app ships a pinned release's daemons with the checkout's pi-env,
 		// whose version every release bumps first (apps/p4-mac/scripts/pins/pi-env-daemons.txt).
@@ -228,8 +235,10 @@ describe("the installed release", () => {
 		// Its sockets' paths may be too long on macOS: the short link they were bound through goes with the case.
 		t.after(() => removeShortLink(piDirsIn(home).data));
 		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], { env: withoutXdg({ ...env, HOME: home, P4_LOCAL_PI_ENV: "1" }) });
-		assert.match((await p4("--port", "0")).stdout, /^p4 on /m);
+			run(process.execPath, [...P4, ...args], {
+				env: withoutXdg({ ...env, HOME: home, PI_ROAM_LOCAL_PI_ENV: "1" }),
+			});
+		assert.match((await p4("--port", "0")).stdout, /^Pi Roam on /m);
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
 
@@ -288,7 +297,7 @@ describe("the installed release", () => {
 		const dataDir = join(root, "nested-data");
 		await mkdir(dataDir, { mode: 0o700 });
 		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
-		const server = await launch([join(installed, "dist", "p4.js")], dataDir, await homeEnv(t));
+		const server = await launch([join(installed, "dist", "pi-roam.js")], dataDir, await homeEnv(t));
 		try {
 			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
 			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
@@ -416,10 +425,10 @@ describe("the installed release", () => {
 	// Network: the repository's tools (TypeScript, Biome, jsdom, Testing Library) come from the registry, p4 and its
 	// workspace packages from the release's tarballs: `P4_RELEASE` is `release:p4:local`'s `install/`, its folder the
 	// release `--p4` takes (the pieces' trial and the Mac app's smoke have neither, and skip it).
-	it("makes a plugin with the release's own `p4 plugin new --p4`, which installs, formats, checks and tests as after a publish", async (t) => {
+	it("makes a plugin with the release's own `pi-roam plugin new --p4`, which installs, formats, checks and tests as after a publish", async (t) => {
 		const dir = join(root, "scaffolded");
 		await mkdir(dir);
-		const env = { ...envWithHome(await temporaryHome("p4-release-new-")), NODE_TEST_CONTEXT: undefined };
+		const env = { ...(await homeEnv(t)), NODE_TEST_CONTEXT: undefined };
 		const release = join(P4_RELEASE!, "..");
 		const made = await run(
 			process.execPath,
@@ -435,7 +444,7 @@ describe("the installed release", () => {
 				"--p4",
 				release,
 			],
-			{ env },
+			{ env, timeout: 60_000 },
 		);
 		const plugin = join(dir, "hello");
 		assert.match(made.stdout, new RegExp(`^made ${await realpath(plugin)}$`, "m"));
@@ -452,7 +461,11 @@ describe("the installed release", () => {
 			}),
 		);
 		await writeFile(join(greeting, "contract.ts"), 'export const greeting: string = "hello";\n');
-		const packed = await run("npm", ["pack", "--json", "--pack-destination", dir], { cwd: greeting, env });
+		const packed = await run("npm", ["pack", "--json", "--pack-destination", dir], {
+			cwd: greeting,
+			env,
+			timeout: 120_000,
+		});
 		const [{ filename }] = JSON.parse(packed.stdout) as [{ filename: string }];
 		const manifest = JSON.parse(await readFile(join(plugin, "package.json"), "utf8"));
 		manifest.devDependencies["@someone/greeting"] = `file:${join(dir, filename)}`;
@@ -474,9 +487,7 @@ describe("the installed release", () => {
 		const listed = await run(
 			process.execPath,
 			[join(plugin, "node_modules", "typescript", "bin", "tsc"), "-p", plugin, "--listFiles"],
-			{
-				cwd: plugin,
-			},
+			{ cwd: plugin, timeout: 120_000 },
 		);
 		const real = await realpath(plugin);
 		assert.deepEqual(
@@ -485,7 +496,34 @@ describe("the installed release", () => {
 				.filter((file) => file !== "" && !file.startsWith(`${real}/`) && !TS_LIBRARY.test(file)),
 			[],
 		);
-		t.diagnostic(`scaffolded, installed and tested in ${plugin}`);
+		// Installed as a folder source of the installed Pi, its plugin loaded.
+		const dataDir = join(dir, "pi");
+		const server = await launch(P4, dataDir, env);
+		try {
+			const installed = await askServer(
+				dataDir,
+				{ kind: "command", name: "plugin-install", args: { kind: "source", source: plugin, turnOn: [] } },
+				600_000,
+			);
+			assert.ok(installed.kind === "answered" && installed.answer.kind === "answer", JSON.stringify(installed));
+			const answer = installed.answer.value as { readonly lines: readonly string[]; readonly failed: boolean };
+			assert.equal(answer.failed, false, answer.lines.join("\n"));
+			const listed = await askServer(dataDir, { kind: "command", name: "plugin-list" }, 30_000);
+			assert.ok(listed.kind === "answered" && listed.answer.kind === "answer");
+			const { plugins } = listed.answer.value as { readonly plugins: readonly { readonly name: string }[] };
+			assert.ok(
+				plugins.some(({ name }) => name === "acme.hello"),
+				"the scaffolded plugin loads in the installed Pi",
+			);
+		} finally {
+			await server.stop();
+		}
+		// The shipped example holds to the release's own check.
+		const example = await run(process.execPath, [...P4, "plugin", "check", join(PACKAGE, "examples", "hello")], {
+			env,
+			timeout: 60_000,
+		});
+		assert.match(example.stdout, /: no findings\n$/);
 	});
 
 	it("type-checks a third-party web facet against the installed release alone: JSX, the page's packages, its icons", async () => {

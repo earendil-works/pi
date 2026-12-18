@@ -16,7 +16,6 @@
 // transcript in place; a stored view of such an entry stays stored but isn't shown, so it comes back with its plugin.
 
 import type { ThingId } from "@earendil-works/p4/v1";
-import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SidePartToken, useNarrowViewport, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
 import {
 	groupOf,
@@ -92,17 +91,11 @@ export type AreaActions = {
 	 * one open already is focused where it is.
 	 */
 	add(pick: AddPick, group?: PaneGroupId): void;
-	/** Shows the area of `conversation` (a subagent's; `null`: the main one), its transcript focused. */
-	conversation(conversation: ConversationKey | null): void;
 };
 
-/**
- * The moves of the area of `conversation` (`null`: the main one's) over the app's `route`, the registry's side
- * `entries`, and that area as stored.
- */
+/** The moves of the session's area over the app's `route`, the registry's side `entries`, and the area as stored. */
 export function useAreaMoves(
 	route: ViewRoute<CodingRoute>,
-	conversation: ConversationKey | null,
 	entries: readonly SidePart[],
 	[stored, setStored]: StoredArea,
 ): AreaMoves {
@@ -114,8 +107,8 @@ export function useAreaMoves(
 	const grid = withFocused(stored, focus, placementOf(entries, focus));
 	const focused = focus.kind === "transcript" ? TRANSCRIPT : paneOfView(focus.view);
 	useEffect(() => {
-		if (missing) route.replace(transcriptRoute(conversation));
-	}, [missing, route, conversation]);
+		if (missing) route.replace(MAIN);
+	}, [missing, route]);
 	// What the actions read: set at each commit (never during a render that may be thrown away), before any view's
 	// passive effect, so an action a view takes as it shows (`seen`) composes with the address's grid; the area's changes
 	// made before the next commit compose. A view the actions last moved the focus to stays pending while the route and
@@ -133,7 +126,6 @@ export function useAreaMoves(
 		closed: undefined,
 		route,
 		screen,
-		conversation,
 		setStored,
 		narrow,
 		entries,
@@ -142,7 +134,7 @@ export function useAreaMoves(
 	// newer than this render's grid.
 	const committed = useRef(grid);
 	useLayoutEffect(() => {
-		// A change of main can switch the stored area while its conversation stays on screen.
+		// Another session's area (the frame keyed anew) is another stored area.
 		const sameArea = latest.current.setStored === setStored;
 		const acted = sameArea && latest.current.grid !== committed.current && latest.current.grid !== stored;
 		const kept = latest.current.pending;
@@ -150,7 +142,7 @@ export function useAreaMoves(
 		// The focused view the actions closed, while the address still focuses it: the stored grid without it holds.
 		const closed = sameArea && latest.current.closed === focused ? focused : undefined;
 		const now = acted ? latest.current.grid : closed === undefined ? grid : stored;
-		latest.current = { grid: now, focused, pending, closed, route, screen, conversation, setStored, narrow, entries };
+		latest.current = { grid: now, focused, pending, closed, route, screen, setStored, narrow, entries };
 		committed.current = now;
 		// The focused view's stored state follows the address: written once it differs (a write per change, not per
 		// render), and never over a grid an action changed since, nor with a view the actions closed put back.
@@ -198,8 +190,6 @@ type Latest = {
 	readonly route: ViewRoute<CodingRoute>;
 	/** The history entry's key (`useScreenId`). */
 	readonly screen: string;
-	/** The conversation the area is bound to (`null`: the main one). */
-	readonly conversation: ConversationKey | null;
 	readonly setStored: (grid: AreaGrid) => void;
 	readonly narrow: boolean;
 	readonly entries: readonly SidePart[];
@@ -249,12 +239,6 @@ function areaActions(latest: { current: Latest }): AreaActions {
 		seen: (pane) => write((grid) => seen(grid, pane)),
 		add: (pick, group) =>
 			openIn(latest, pick.kind === "part" ? { ...pick, value: undefined } : pick, undefined, group),
-		conversation: (conversation) => {
-			const { focused, route, conversation: bound } = latest.current;
-			if (focused === TRANSCRIPT && bound === conversation) return;
-			if (conversation === null) route.replace(MAIN);
-			else route.go({ kind: "conversation", conversation });
-		},
 	};
 }
 
@@ -315,9 +299,9 @@ function show(now: Latest, view: AreaView | undefined): void {
  * the route or the history entry changes (`Latest.pending`).
  */
 function moveTo(now: Latest, view: AreaView | undefined, how: "push" | "replace"): void {
-	const { route, screen, conversation } = now;
+	const { route, screen } = now;
 	now.pending = { pane: view === undefined ? TRANSCRIPT : paneOfView(view), route, screen };
-	const value = view === undefined ? transcriptRoute(conversation) : routeOfView(view, conversation);
+	const value = view === undefined ? MAIN : routeOfView(view);
 	if (how === "push") route.go(value, view?.piece);
 	else route.replace(value, view?.piece);
 }
@@ -349,14 +333,7 @@ function placementOf(entries: readonly SidePart[], focus: AreaFocus): SidePlacem
 	return entries.find((entry) => entry.part === part)?.placement;
 }
 
-/** The app's route focusing the transcript of `conversation`'s area (`null`: the main one's). */
-function transcriptRoute(conversation: ConversationKey | null): CodingRoute {
-	return conversation === null ? MAIN : { kind: "conversation", conversation };
-}
-
-/** The app's route naming `view` in `conversation`'s area (`null`: the main one's). */
-function routeOfView(view: AreaView, conversation: ConversationKey | null): CodingRoute {
-	return view.kind === "part"
-		? { kind: "side", part: view.part, conversation }
-		: { kind: "thing", thing: view.thing, conversation };
+/** The app's route naming `view`. */
+function routeOfView(view: AreaView): CodingRoute {
+	return view.kind === "part" ? { kind: "side", part: view.part } : { kind: "thing", thing: view.thing };
 }

@@ -1,6 +1,6 @@
 // Where a value of a config file comes from (target §28): the strongest layer setting a pointer, and the last of its
 // sources that set it (a later source replaces an earlier one's field). What "Set in pi.json", "Set by device policy"
-// and `p4 config` say; base code only (its readers are the base's: the plugins' policy, sources and switches).
+// and `pi-roam config` say; base code only (its readers are the base's: the plugins' policy, sources and switches).
 
 import type { JsonValue } from "@earendil-works/chord/json";
 import { CONFIG_LAYERS, type ConfigLayer, type ConfigSource } from "../api/v1/shared/config-layer.ts";

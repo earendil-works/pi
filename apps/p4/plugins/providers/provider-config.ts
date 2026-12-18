@@ -1,11 +1,11 @@
 // A provider's configuration as pi's entry and as the store keeps an app-made one (pure): the entry made from the
 // stored pieces (the key and the provider's headers left out: they have rows of their own), the pieces made from an
-// entry, the setters' changes of one piece, the setup's configuration, revision and key source, and the route a configuration gives its
+// entry, the setters' changes of one piece, the setup's configuration and revision, and the route a configuration gives its
 // requests (`Route`), compared field by field. A stored credential is used only on the route it was signed in for.
 
 import { type ConfigRevision, type ConnectionPatch, NO_CONFIG, type ProviderId } from "./contract.ts";
 import type { FileProviderValue } from "./models-file-schema.ts";
-import type { EffectiveSetup, KeyFrom, Route, StoredConfig, StoredHeader } from "./own.server.ts";
+import type { EffectiveSetup, Route, StoredConfig, StoredHeader } from "./own.server.ts";
 
 /** A JSON record, as configuration pieces are. */
 type Json = Readonly<Record<string, unknown>>;
@@ -82,25 +82,6 @@ export function fileKeyOf(setup: EffectiveSetup): string | undefined {
 	return setup.kind === "file" ? (setup.entry.apiKey as string | undefined) : undefined;
 }
 
-/**
- * Which key a provider's requests use, as its own catalog is bound to it: where it comes from (`from`: the row's
- * `keyFrom`, or `file` when a kept entry declares one), the stored credential's secret `token`, and the configuration
- * `revision` an owner's key value or a file's key came with (never the key's text: a file's may be a literal); `""`:
- * none. A new key source drops the shown list and fetches again.
- */
-export function keySourceOf(from: KeyFrom | "file", token: string, revision: ConfigRevision): string {
-	switch (from) {
-		case "file":
-			return `file:${revision}`;
-		case "secret":
-			return token;
-		case "config-value":
-			return `value:${revision}`;
-		case "none":
-			return "";
-	}
-}
-
 /** The route setup `setup` gives requests (the default route: none, or a kept entry not in force). */
 export function setupRoute(setup: EffectiveSetup): Route {
 	return setup.kind === "app" || setup.kind === "file" ? setup.route : DEFAULT_ROUTE;
@@ -156,15 +137,21 @@ export function withOverride(
 	return Object.keys(next).length === 0 ? others : { ...others, [model]: next };
 }
 
-/** The route of configuration `entry` (pi's entry, checked): its own `baseUrl` and `api`, and each model's. */
+/**
+ * The route of configuration `entry` (pi's entry, checked): its own `baseUrl` and `api`, and each model's where it
+ * differs from them.
+ */
 export function routeOf(entry: Pick<FileProviderValue, "baseUrl" | "api" | "models">): Route {
 	const models: Route["models"][number][] = [];
 	for (const model of entry.models ?? []) {
-		if (model.baseUrl === undefined && model.api === undefined) continue;
+		// A model's own address or API only where it differs from the provider's: one naming the same goes where it would.
+		const baseUrl = model.baseUrl === entry.baseUrl ? undefined : model.baseUrl;
+		const api = model.api === entry.api ? undefined : model.api;
+		if (baseUrl === undefined && api === undefined) continue;
 		models.push({
 			model: model.id as Route["models"][number]["model"],
-			...(model.baseUrl === undefined ? {} : { baseUrl: model.baseUrl }),
-			...(model.api === undefined ? {} : { api: model.api }),
+			...(baseUrl === undefined ? {} : { baseUrl }),
+			...(api === undefined ? {} : { api }),
 		});
 	}
 	return {
@@ -180,15 +167,32 @@ export function configRoute(config: StoredConfig): Route {
 	return routeOf(entryOf(config) as Pick<FileProviderValue, "baseUrl" | "api" | "models">);
 }
 
-/** Whether routes `a` and `b` (absent: the default route) send requests to the same places, models in any order. */
+/**
+ * Whether routes `a` and `b` (absent: the default route) send requests to the same places, models in any order. A
+ * model's address or API equal to its route's own is no destination of its own, on either side (a route stored before
+ * that rule, or carried by a restore, may still list one).
+ */
 export function sameRoute(a: Route | undefined, b: Route | undefined): boolean {
 	const one = a ?? DEFAULT_ROUTE;
 	const other = b ?? DEFAULT_ROUTE;
-	if (one.baseUrl !== other.baseUrl || one.api !== other.api || one.models.length !== other.models.length)
-		return false;
-	const byModel = new Map(other.models.map((model) => [model.model, model]));
-	return one.models.every((model) => {
-		const found = byModel.get(model.model);
-		return found !== undefined && found.baseUrl === model.baseUrl && found.api === model.api;
-	});
+	if (one.baseUrl !== other.baseUrl || one.api !== other.api) return false;
+	const own = ownModels(one);
+	const theirs = ownModels(other);
+	if (own.size !== theirs.size) return false;
+	for (const [model, at] of own) {
+		const found = theirs.get(model);
+		if (found === undefined || found.baseUrl !== at.baseUrl || found.api !== at.api) return false;
+	}
+	return true;
+}
+
+/** `route`'s models with a destination of their own, by model: each field only where it differs from the route's. */
+function ownModels(route: Route): ReadonlyMap<string, { readonly baseUrl?: string; readonly api?: string }> {
+	const found = new Map<string, { readonly baseUrl?: string; readonly api?: string }>();
+	for (const model of route.models) {
+		const baseUrl = model.baseUrl === route.baseUrl ? undefined : model.baseUrl;
+		const api = model.api === route.api ? undefined : model.api;
+		if (baseUrl !== undefined || api !== undefined) found.set(model.model, { baseUrl, api });
+	}
+	return found;
 }

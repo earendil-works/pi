@@ -1,9 +1,9 @@
 // An answer's Markdown (`answer-markdown.tsx`) on page stand-ins (`transcript-stand-ins.tsx`: the probe's page, its
 // answer written through Durable; the answer paths probe's path reader beside it, `test/plugins/answer-paths`): every
-// part holding text reads its paths (a heading, a paragraph and its emphasis, the inline tags, a tight list's item, a
-// table's cell, a quote), an unknown path and a link's words stay as written; a person's label reads past the name the
-// Markdown reads, also into a paragraph's last two words; a link to a `file://` path is the path's chip, never a link
-// (in HTML too); GitHub's HTML drawn as Elanor's parts, a tag outside its allowlist as written; no picture loads, a
+// part holding text reads the paths of its code spans (a heading, a paragraph and its emphasis, the inline tags, a
+// tight list's item, a table's cell, a quote), a path in prose, an unknown path and a link's words stay as written; a
+// person's label reads past the name the Markdown reads, also into a paragraph's last two words; a link to a `file://`
+// path is its words, neither a link nor a chip (in HTML too); GitHub's HTML drawn as Elanor's parts, a tag outside its allowlist as written; no picture loads, a
 // picture in HTML neither; an answer keeps its elements as it finishes (an open `<details>`, its code block), and
 // Elanor's Markdown warns of nothing. In a browser (`answer-markdown.test.ts`): a wide table's words kept whole as it
 // scrolls under its fade, the answer's Copy giving its text as written, and a code block's scroll kept as it finishes.
@@ -108,15 +108,16 @@ const links = () =>
 	[...document.querySelectorAll(`${FINAL} a`)].map((a) => `${a.textContent} ${a.getAttribute("href") ?? ""}`);
 
 describe("an answer's Markdown on stand-ins", () => {
-	it("reads the paths in every part holding text; an unknown one, a link's words stay as written", async () => {
+	it("reads the paths of code spans in every part holding text; prose, an unknown one, a link's words as written", async () => {
+		const code = (name: string) => `\`/known/${name}.md\``;
 		const parts = {
-			heading: "# See /known/heading.md",
-			paragraph: "In /known/paragraph.md, **/known/strong.md** *~/known/emphasis.md* ~~/known/struck.md~~",
-			tags: ["sub", "sup", "u", "mark", "small"].map((tag) => `<${tag}>/known/${tag}.md</${tag}>`).join(" "),
-			tight: "- /known/item.md\n- two",
-			table: "| Path |\n| --- |\n| /known/cell.md |",
-			quote: "> /known/quote.md",
-			others: "Not /other/x.md, nor [the /known/link-words.md](https://example.com/a).",
+			heading: `# See ${code("heading")}`,
+			paragraph: `In ${code("paragraph")}, **${code("strong")}** *\`~/known/emphasis.md\`* ~~${code("struck")}~~`,
+			tags: ["sub", "sup", "u", "mark", "small"].map((tag) => `<${tag}>${code(tag)}</${tag}>`).join(" "),
+			tight: `- ${code("item")}\n- two`,
+			table: `| Path |\n| --- |\n| ${code("cell")} |`,
+			quote: `> ${code("quote")}`,
+			others: "Not /known/prose.md, nor `/other/x.md`, nor [the `/known/link-words.md`](https://example.com/a).",
 		};
 		await answered(Object.values(parts).join("\n\n"));
 		const expected = [
@@ -136,7 +137,11 @@ describe("an answer's Markdown on stand-ins", () => {
 		].map((name) => `@${name === "emphasis" ? "~" : ""}/known/${name}.md`);
 		await waitFor(() => assert.equal(texts(PATHS).length, expected.length, "every known path a chip"));
 		assert.deepEqual(texts(PATHS), expected, "the paths in every part");
-		assert.match(answerText(), /Not \/other\/x\.md, nor the \/known\/link-words\.md\./, "the others as written");
+		assert.match(
+			answerText(),
+			/Not \/known\/prose\.md, nor \/other\/x\.md, nor the \/known\/link-words\.md\./,
+			"the others as written",
+		);
 	});
 
 	it("reads a label past the name the Markdown reads, also into a paragraph's last two words", async () => {
@@ -150,18 +155,13 @@ describe("an answer's Markdown on stand-ins", () => {
 		);
 	});
 
-	it("draws a link to a file:// path as the path's chip, never as a link", async () => {
+	it("draws a link to a file:// path as its words, neither a link nor a chip", async () => {
 		await answered(
-			'See [the notes](file:///known/notes.md), [![Map](https://pictures.test/m.png)](file:///known/map.md), <a href="file:///known/plan.md">the plan</a> and [that](file:///other/x.md).',
+			'See [the notes](file:///known/notes.md), <a href="file:///known/plan.md">the plan</a> and [that](file:///other/x.md).',
 		);
-		await waitFor(() => assert.equal(texts(PATHS).length, 3, "the known paths' chips"));
-		assert.deepEqual(
-			texts(PATHS),
-			["@the notes", "@Map", "@the plan"],
-			"named by the link's words, a picture's description",
-		);
+		await waitFor(() => assert.match(answerText(), /See the notes, the plan and that\./, "the links' words"));
+		assert.equal(texts(PATHS).length, 0, "no chip");
 		assert.equal(document.querySelectorAll('[data-transcript-answer="final"] a').length, 0, "no link");
-		assert.match(texts('[data-transcript-answer="final"] p').join(""), /and that\.$/, "the unknown one's words");
 	});
 
 	it("draws GitHub's HTML as Elanor's parts; a tag outside its allowlist as written", async () => {

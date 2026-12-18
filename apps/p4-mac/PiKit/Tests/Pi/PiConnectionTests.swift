@@ -12,7 +12,8 @@ import Testing
 @Suite(.timeLimit(.minutes(1))) struct PiConnectionTests {
 	@Test func aSocketRouteAsksTheCommandChannelOfItsDataDirectoryForTheOriginAndTheOwnerLink() async throws {
 		let held = try HeldSocket(
-			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#,
+			status:
+				#"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1,"failing":[]}"#,
 			command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p4/sign-in/owner/#token"}"#)
 		defer { held.close() }
 		let (connection, _) = Pi.Route.socket(dataDirectory: held.directory).connection()
@@ -41,11 +42,16 @@ import Testing
 		let folder = piDataDirectory(try temporaryDirectory())
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let route = { (organization: String, server: String) in
-			Pi.Route.radius(gateway: "https://radius.pi.dev", organization: organization, server: server, via: folder)
+			Pi.Route.radius(
+				gateway: "https://radius.pi.dev", organization: organization, server: server, shared: false, via: folder
+			)
 		}
 		let (connection, store) = route("org", server).connection()
 		let radius = try #require(connection as? RadiusConnection)
-		#expect(radius.channel.dataDirectory == folder && radius.server == server)
+		#expect(radius.channel.dataDirectory == folder && radius.server == server && !radius.shared)
+		let shared = Pi.Route.radius(
+			gateway: "https://radius.pi.dev", organization: "org", server: server, shared: true, via: folder)
+		#expect((shared.connection().connection as? RadiusConnection)?.shared == true, "a shared Pi's says so")
 		#expect(radius.gateway == "https://radius.pi.dev" && radius.organization == "org")
 		#expect((radius.cookies as? DataStoreCookies)?.id == store, "its view cookie goes into the Pi's own store")
 		#expect(store == piDataStoreID(gateway: "https://radius.pi.dev", organization: "org", server: server))

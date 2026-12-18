@@ -4,10 +4,11 @@
 // and ends with the last holder; a tools change the server announces lists them again. A failed connect says why (an
 // address that can't be reached, a program not found, a program that ended, with its error output); a 401 waits for a
 // sign-in until `reconnect` (signing in: `sign-in.test.ts`); a connection the server ended connects again after a
-// pause, its tools kept meanwhile. A new transport starts over without the old tools. Read is everyone's, Edit (the
-// transport, its change, Reconnect, Sign in) people's, Use (`call`) the agents'; a stdio server is refused to a person
-// who may not use This device, in a make and in a change; `call` is refused while not connected. A reload while held
-// connects again; `deleted` drops the stored transport, safe to repeat.
+// pause, its tools kept meanwhile. A new transport starts over without the old tools. Read is everyone's, Edit
+// (Configure: the transport, its change, the alias, Reconnect; and Sign in) people's, Use (`call`) the agents'; agents
+// make one only at Admin of the place, getting Configure but never the sign-in; a stdio server is refused to a person
+// who may not use This device and to agents without Work there, in a make and in a change; `call` is refused while
+// not connected. A reload while held connects again; `deleted` drops the stored transport, safe to repeat.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -23,6 +24,7 @@ import {
 	type PluginFacet,
 	sleep,
 	until,
+	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -445,7 +447,7 @@ describe("changes", () => {
 });
 
 describe("who may", () => {
-	it("gives Read to all, Edit (the transport, its change, the alias, Reconnect, the sign-in) to people, Use (the input schemas, the call) to agents", async () => {
+	it("gives Read to all, Edit (Configure and the sign-in) to people, Use (the input schemas, the call) to agents", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
@@ -455,6 +457,7 @@ describe("who may", () => {
 		assert.deepEqual(await k.granted(leo, here, server), ["alias", "read", "source", "status", "tools"]);
 		assert.deepEqual(await k.granted(ann, here, server), [
 			"alias",
+			"configure",
 			"edit",
 			"read",
 			"reconnect",
@@ -498,6 +501,68 @@ describe("who may", () => {
 		});
 		const ann = await k.person("Ann");
 		await makeAs(ann, stdio());
+	});
+});
+
+describe("agents", () => {
+	it("make one only at Admin of the place, and get Configure on it without the sign-in", async () => {
+		const session = ids.session("s2");
+		const here = await k.workspace(session);
+		const agents = { kind: "worker", session } as const;
+		const party = { kind: "agent", session } as const;
+		const server = await k.host.root(
+			async (ctx) => {
+				const place = await ctx.get(Workspace, { workspace: here });
+				const makes = await until(place.makes!, () => true, within("makes", ctx));
+				assert.ok(!makes.includes(McpServerKind.name), "the session's own agents (Editor) make none");
+				await k.role(here, here, party, "admin");
+				await until(place.makes!, (now) => now.includes(McpServerKind.name), within("Admin makes one", ctx));
+				const transport = { kind: "http", url: http.url } as const;
+				const { thing } = await place.makeThing!(
+					{ kind: McpServerKind.name, name: "Fake", input: { transport } },
+					ctx,
+				);
+				return thing;
+			},
+			context,
+			{ principal: agents },
+		);
+		assert.deepEqual(await k.granted(agents, here, server), [
+			"alias",
+			"call",
+			"configure",
+			"inputSchemas",
+			"instructions",
+			"outputSchemas",
+			"read",
+			"reconnect",
+			"setAlias",
+			"setTransport",
+			"source",
+			"status",
+			"tools",
+			"transport",
+			"use",
+		]);
+	});
+
+	it("refuses agents a stdio server while they have no Work on This device", async () => {
+		const session = ids.session("s3");
+		const here = await k.workspace(session);
+		const party = { kind: "agent", session } as const;
+		await k.role(here, here, party, "admin");
+		const device = await k.host.get(OneThing, { kind: ThisDevice.name }, context);
+		const thisDevice = await until(device.thing, (thing) => thing !== "", within("This device", context));
+		device.release();
+		const make = () =>
+			k.things.make(
+				{ kind: McpServerKind.name, name: "Fake", workspace: here, input: { transport: stdio() }, by: party },
+				context,
+			);
+		await k.role(k.pi, thisDevice, party, "none");
+		await refused(make(), "forbidden", "stdioNeedsDevice");
+		await k.role(k.pi, thisDevice, party, undefined);
+		await make();
 	});
 });
 

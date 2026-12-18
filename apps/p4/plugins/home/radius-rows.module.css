@@ -1,0 +1,44 @@
+/* Radius's rows (radius-rows.tsx): a group 0.75rem under the act's actions, its head Radius's mark with the label, the
+ * why (or whom the Pi is signed in as) under it, then the rows (value-rows.module.css); Turn on a compact secondary
+ * button 2rem tall. The design's sizes; Elanor's tokens. */
+
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-padding-large);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.mark {
+	--provider-mark-size: 1.125rem;
+}
+
+.label {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.5rem;
+}
+
+.why {
+	margin: -0.125rem 0 var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+	text-wrap: pretty;
+}
+
+.turnOn {
+	flex: none;
+	min-block-size: 2rem;
+}

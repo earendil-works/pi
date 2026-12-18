@@ -1,0 +1,435 @@
+/* A square of Global's things (thing-square.tsx), as large as its grid's cell. Its tone settles slowly enough to be
+ * read (400 ms; a muted one 500 ms); its icon arrives with the design's one highlight (opacity, a 4 px blur that clears,
+ * 90 % to full size; nothing but the tone's fade with reduced motion). The ring of the square the act is about is the logo's blue,
+ * the named things' marks its calamine blue, the slot Elanor's primary blue; the lock's flash is the logo's flash yellow (the intro's, no Elanor token).
+ * Its name shows as a tooltip after a short wait. No bottom edge (the person's call): a square at rest is its fill, a
+ * muted one a fainter fill and icon, a landed provider the canvas inside a hairline. A sized square's tile is its size
+ * (small 1.75rem, medium 2.75rem, large 3.75rem) with its icon and mark to match; a captioned one is a column, the
+ * tile over its title (0.75rem, 600) and line (0.6875rem, secondary), each one line, centred, the whole column wide,
+ * the tile marking a pointer or the keyboard on the column. The design's sizes where Elanor has none (in rem);
+ * Elanor's tokens, the logo's among them. */
+
+.square {
+	position: relative;
+	display: grid;
+	place-items: center;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+	transition:
+		background-color 400ms cubic-bezier(0.22, 1, 0.36, 1),
+		color 400ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.face {
+	display: grid;
+	place-items: center;
+}
+
+.face > svg:not([data-provider-mark]) {
+	inline-size: 1.375rem;
+	block-size: 1.375rem;
+	fill: currentColor;
+}
+
+.square[data-light="dim"] {
+	background: color-mix(in oklch, var(--semantic-color-background-fill-secondary) 50%, transparent);
+	color: transparent;
+	box-shadow: none;
+	pointer-events: none;
+}
+
+.square[data-light="arriving"] .face {
+	animation-name: light-up;
+	animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+	animation-fill-mode: backwards;
+}
+
+@keyframes light-up {
+	from {
+		opacity: 0;
+		transform: scale(0.9);
+		filter: blur(4px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.square[data-light="arriving"] .face {
+		animation-name: none;
+	}
+}
+
+.square:focus-visible,
+.cell:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.square:not([data-light="dim"]):is(:hover, :focus-visible),
+.cell:is(:hover, :focus-visible) > .square:not([data-light="dim"]) {
+	background: var(--semantic-color-background-fill-secondary-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.square[data-active] {
+	color: var(--semantic-color-text-link);
+	background: var(--semantic-color-background-fill-secondary);
+	box-shadow:
+		0 0 0 2px var(--semantic-color-background-canvas),
+		0 0 0 3.5px var(--semantic-color-logo-symbol-1),
+		0 8px 16px -8px color-mix(in oklch, var(--semantic-color-logo-symbol-1) 80%, transparent);
+}
+
+/* Not in effect: muted, its name saying why; its tooltip only, nothing to press. */
+.square[data-muted],
+.square[data-muted]:is(:hover, :focus-visible),
+.cell:is(:hover, :focus-visible) > .square[data-muted] {
+	background: color-mix(in oklch, var(--semantic-color-background-fill-secondary) 45%, transparent);
+	color: color-mix(in oklch, var(--semantic-color-text-secondary) 55%, transparent);
+	box-shadow: none;
+	cursor: default;
+	transition-duration: 500ms;
+}
+
+/* A named thing marked with its name in the sentence: the logo's calamine blue (what is there already, apart from the
+ * primary blue of what is being added), quick as hover is. */
+.square[data-named] {
+	transition:
+		background-color 400ms cubic-bezier(0.22, 1, 0.36, 1),
+		color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.square[data-named][data-hot] {
+	color: color-mix(in oklab, var(--semantic-color-logo-symbol-4) 70%, var(--semantic-color-text-primary));
+	box-shadow:
+		inset 0 0 0 2px color-mix(in oklab, var(--semantic-color-logo-symbol-4) 75%, transparent),
+		0 4px 12px -6px color-mix(in oklab, var(--semantic-color-logo-symbol-4) 70%, transparent);
+}
+
+.square[data-named]:focus-visible,
+.cell[data-named]:focus-visible {
+	outline: none;
+}
+
+.tick {
+	position: absolute;
+	inset-block-end: -0.3125rem;
+	inset-inline-end: -0.3125rem;
+	display: grid;
+	place-items: center;
+	inline-size: 1rem;
+	block-size: 1rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-logo-symbol-1);
+	color: var(--semantic-color-background-canvas);
+	box-shadow: 0 0 0 2px var(--semantic-color-background-canvas);
+}
+
+.tick svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	fill: currentColor;
+}
+
+.tip {
+	position: absolute;
+	inset-block-end: calc(100% + 6px);
+	inset-inline-start: 50%;
+	translate: -50% 0;
+	z-index: 5;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.8125rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+	white-space: nowrap;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.square:not([data-light="dim"]):is(:hover, :focus-visible) .tip {
+	opacity: 1;
+	transition-delay: 300ms;
+}
+
+/* A sized tile, its icon and a provider's mark to match (over the group's and the marks' own sizes). */
+.square[data-size] {
+	box-sizing: border-box;
+	inline-size: var(--square-size);
+	block-size: var(--square-size);
+}
+
+.square[data-size="small"] {
+	--square-size: 1.75rem;
+	--square-icon: 1rem;
+}
+
+.square[data-size="medium"] {
+	--square-size: 2.75rem;
+	--square-icon: var(--semantic-dimension-size-icon);
+}
+
+.square[data-size="large"] {
+	--square-size: 3.75rem;
+	--square-icon: 1.75rem;
+}
+
+.square[data-size] .face > svg:not([data-provider-mark]) {
+	inline-size: var(--square-icon);
+	block-size: var(--square-icon);
+}
+
+.provider[data-size="small"][data-mark] {
+	--provider-mark-size: 1rem;
+}
+
+.provider[data-size="medium"][data-mark] {
+	--provider-mark-size: 1.375rem;
+}
+
+.provider[data-size="large"][data-mark] {
+	--provider-mark-size: 2rem;
+}
+
+.square[data-size="small"] .tick {
+	inset-block-end: -0.25rem;
+	inset-inline-end: -0.25rem;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+.square[data-size="small"] .tick svg {
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+}
+
+/* A captioned square: the tile over its caption, the column's width, the press the whole column. */
+.cell {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.caption {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	inline-size: 100%;
+	min-inline-size: 0;
+	text-align: center;
+}
+
+.title,
+.line {
+	max-inline-size: 100%;
+	overflow: hidden;
+	font-family: var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.title {
+	color: var(--semantic-color-text-primary);
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1rem;
+}
+
+.line {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.6875rem;
+	line-height: 0.875rem;
+}
+
+/* A provider landed: its own mark on the canvas. */
+.provider {
+	--provider-mark-size: 1.375rem;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	box-shadow: inset 0 0 0 1px var(--semantic-color-border-secondary);
+}
+
+.provider[data-mark="radius"] {
+	--provider-mark-size: 1.75rem;
+}
+
+.provider[data-mark="openrouter"] {
+	--provider-mark-size: 2rem;
+}
+
+.provider[data-active] {
+	background: var(--semantic-color-background-canvas);
+}
+
+.provider[data-arrival="flight"] {
+	animation: lock 700ms ease-out;
+}
+
+/* Appearing in place (scale, a 6 px blur that clears), then the flash. */
+.provider[data-arrival="appear"] {
+	animation:
+		appear 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards,
+		lock 700ms ease-out 600ms;
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+		transform: scale(0.9);
+		filter: blur(6px);
+	}
+}
+
+@keyframes lock {
+	25% {
+		background-color: #fff5b4;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.provider[data-arrival="flight"] {
+		animation: none;
+	}
+
+	.provider[data-arrival="appear"] {
+		animation: appear-faded 160ms linear backwards;
+	}
+
+	@keyframes appear-faded {
+		from {
+			opacity: 0;
+		}
+	}
+}
+
+.slotCell {
+	display: grid;
+}
+
+/* A sized slot in a wider column (a captioned group's) sits as a captioned tile does: centred, at the top. */
+.slotCell[data-size] {
+	justify-items: center;
+	align-content: start;
+}
+
+.slot {
+	display: grid;
+	place-items: center;
+	border: 1.5px solid var(--semantic-color-text-link);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklch, var(--semantic-color-text-link) 14%, transparent);
+	color: var(--semantic-color-text-link);
+	transition:
+		background-color 300ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slot svg {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	fill: currentColor;
+	transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A sized slot: a square's tile size, its + to match. */
+.slot[data-size] {
+	box-sizing: border-box;
+	inline-size: var(--square-size);
+	block-size: var(--square-size);
+}
+
+.slot[data-size="small"] {
+	--square-size: 1.75rem;
+	--slot-icon: 1rem;
+}
+
+.slot[data-size="medium"] {
+	--square-size: 2.75rem;
+	--slot-icon: 1.5rem;
+}
+
+.slot[data-size="large"] {
+	--square-size: 3.75rem;
+	--slot-icon: 2rem;
+}
+
+.slot[data-size] svg {
+	inline-size: var(--slot-icon);
+	block-size: var(--slot-icon);
+}
+
+.slot[data-receiving] {
+	border-color: var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.slot[data-receiving] svg {
+	opacity: 0;
+}
+
+/* A copy of a thing inherited from above, in a place below Global: lighter (half its fill), inside a dashed hairline
+ * (as Home's other borrowed things: Craft an app, the wires), its icon as legible as its own square's. */
+.square[data-tone="copy"],
+.square[data-tone="disabled"] {
+	background: color-mix(in oklch, var(--semantic-color-background-fill-secondary) 50%, transparent);
+}
+
+.square[data-tone="copy"]::before,
+.square[data-tone="disabled"]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border: 1px dashed var(--semantic-color-border-primary);
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+/* Disabled in this place: the copy struck through corner to corner, its icon faint (its name says "disabled here").
+ * The stroke draws in from the top-left (200 ms); with reduced motion it fades in. */
+.square[data-tone="disabled"] {
+	color: color-mix(in oklch, var(--semantic-color-text-secondary) 55%, transparent);
+}
+
+.square[data-tone="disabled"]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: linear-gradient(
+		to top right,
+		transparent calc(50% - 0.75px),
+		var(--semantic-color-text-secondary) calc(50% - 0.75px),
+		var(--semantic-color-text-secondary) calc(50% + 0.75px),
+		transparent calc(50% + 0.75px)
+	);
+	pointer-events: none;
+	animation: strike 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes strike {
+	from {
+		clip-path: inset(0 100% 100% 0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.square[data-tone="disabled"]::after {
+		animation-name: strike-faded;
+		animation-duration: 160ms;
+	}
+
+	@keyframes strike-faded {
+		from {
+			opacity: 0;
+		}
+	}
+}

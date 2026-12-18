@@ -81,7 +81,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a catalog left behind goes as the store opens",
 		file: `${P}/model-provider-store.ts`,
-		find: "if ((await read(provider, ctx))?.token !== token) stale.push(provider);",
+		find: "if (row === undefined || (!isKeyValueSource(token) && row.token !== token)) stale.push(provider);",
 		replace: "",
 		tests: [`${P}/test/account-catalog.test.ts`],
 		fails: "gone as the store opened",
@@ -690,7 +690,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a search ranks a name starting with the query first",
 		file: `${P}/model-list.ts`,
-		find: "const rank = nameStarts(model.nameWords)",
+		find: "const rank = model.nameText.startsWith(phrase)",
 		replace: "const rank = false",
 		tests: [`${P}/test/model-list.test.ts`],
 		fails: "a name starting with the query first",
@@ -819,16 +819,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a search folds no model's words",
 		file: `${P}/model-list.ts`,
-		find: "if (!matches(typed, group.providerWords, model.nameWords, model.idWords)) continue;",
-		replace: "if (!matches(typed, group.providerWords, searchWords(model.info.name), model.idWords)) continue;",
+		find: "scoreOf(word, model.nameText)",
+		replace: "scoreOf(word, folded(model.info.name))",
 		tests: [`${P}/test/model-list.test.ts`],
 		fails: "a search read no model's name or id",
 	},
 	{
 		rule: "equal ranks keep the groups' order",
 		file: `${P}/model-list.ts`,
-		find: "ranks[rank].push(model);",
-		replace: "ranks[rank].unshift(model);",
+		find: "found.push({ model, rank, score });",
+		replace: "found.unshift({ model, rank, score });",
 		tests: [`${P}/test/model-list.test.ts`],
 		fails: "equal ranks in the groups' order",
 	},
@@ -963,11 +963,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "never on the default route",
 	},
 	{
-		rule: "ERNDL-1422: a request whose configuration moved, its model's definition the same, resolves once more",
-		file: `${P}/model-provider.ts`,
-		find: "if (!isStale(error)) throw error;",
-		replace: "throw error;",
-		tests: [`${P}/test/models-in-use.test.ts`],
+		rule: "ERNDL-1422: a request whose configuration moves while it waits ends that wait and resolves from the newest",
+		file: `${P}/model-provider-store.ts`,
+		find: "() => moved.abort(),",
+		replace: "() => {},",
+		tests: [`${P}/test/store-configuration.test.ts`],
+		fails: "resolved again from the newest, no wait for the withdrawn",
 	},
 	{
 		rule: "ERNDL-1422: the wait for a stored credential's auth ends with the request's budget",
@@ -1003,10 +1004,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a queued request's model revision is checked in its turn, before its key resolves",
 		file: `${P}/model-provider-store.ts`,
-		find: 'if (binding.kind === "revision") await modelAt(before.row, binding, budget, ctx);',
+		find: 'if (binding.kind === "model") await modelAt(before.row, binding, budget, ctx);',
 		replace: "",
 		tests: [`${P}/test/store-configuration.test.ts`],
 		fails: "its command never ran",
+	},
+	{
+		rule: "ERNDL-1422: a key value's own list is kept across a restart while that is still the key",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (row === undefined || (!isKeyValueSource(token) && row.token !== token)) stale.push(provider);",
+		replace: "if (row === undefined || row.token !== token) stale.push(provider);",
+		tests: [`${P}/test/account-catalog.test.ts`],
 	},
 ];
 

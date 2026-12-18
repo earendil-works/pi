@@ -3,9 +3,9 @@
 // applies apart from the Pi's (`admin`, `keys`); an entry that doesn't check is skipped and reported, and `check` waits
 // for that report; an unknown command id is kept; a file that isn't an object is a problem: no changes at a start, the
 // last good ones while running; a layer that can't be read applies its last good changes, reported held; a removed
-// file's changes never come back; `p4 config` shows a key by its text, never its args; how each layer stands is the
-// owners' only (`PiKeysFile`). Each case has its own server with only the commands and preferences plugins: each writes
-// the files every object of the server reads.
+// file's changes never come back; `pi-roam config` shows a key by its text, never its args; how each layer stands is
+// the owners' only (`PiKeysFile`). Each case has its own server with only the commands and preferences plugins: each
+// writes the files every object of the server reads.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
@@ -76,7 +76,7 @@ async function layerIs(
 	return layers[layer];
 }
 
-/** The file as `p4 config check` reports it, the check settled. */
+/** The file as `pi-roam config check` reports it, the check settled. */
 async function checked(): Promise<{ readonly checked: boolean; readonly file: ConfigFileReport | undefined }> {
 	const { config } = (await t.host.registry(ServerRuntime, context)).value;
 	const result = await config.check(within("the check", context));
@@ -99,7 +99,7 @@ describe("keybindings.json through the config reader", () => {
 		const body = JSON.stringify(ANNAS, null, 2).replace(/}\n}$/, "},\n}");
 		await writeFile(
 			join(t.dataDir, FILE),
-			`// Anna's keys\n{ "$schema": "https://pi.dev/schemas/p4-keys.schema.json",\n${body.slice(1)}`,
+			`// Anna's keys\n{ "$schema": "https://pi.dev/schemas/pi-roam-keys.schema.json",\n${body.slice(1)}`,
 		);
 		await keysAre(leo, { keys: ANNAS, admin: {} });
 		assert.deepEqual(t.errors, []);
@@ -203,7 +203,7 @@ describe("keybindings.json through the config reader", () => {
 		assert.deepEqual(t.errors, []);
 	});
 
-	it("shows a key by its text in p4 config, never its args, also in a skipped entry", async () => {
+	it("shows a key by its text in pi-roam config, never its args, also in a skipped entry", async () => {
 		await started();
 		const entries = {
 			"pi.sessions.open": { add: [{ key: "mod+1", args: { token: MARKER } }] },

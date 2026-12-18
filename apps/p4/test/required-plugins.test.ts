@@ -4,14 +4,21 @@
 // naming the source, the closure over `requires` (a cycle ends, reasons flat, the chain rebuilt in the message),
 // promotion over a switch, a denied requirement, a missing name (a refused holder's reason), the shipped root listing
 // none of Pi's plugins, a base job's missing facet, `omitted`, and a targeted apply changing requiredness outside what
-// it takes. A shadowed copy never holds a name (the selection's rule): only the chosen one counts.
+// it takes (also one removed inside its scope). A shadowed copy never holds a name (the selection's rule): only the chosen
+// one counts. The base's six stay closed: the checkout's built-ins with their jobs' facets, requiring only each other;
+// every runtime import of another built-in by one of them is a hard edge (its `requires`) or a soft one (`SOFT`, why).
 
 import assert from "node:assert/strict";
+import { existsSync, globSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 import type { PluginManifest, PluginName, PluginVerdict, RequiredWhy } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { build } from "esbuild";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
+import { PLUGINS } from "../src/install.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import type { FolderVerdict, SelectionSnapshot } from "../src/plugin-selection.ts";
 import {
@@ -23,6 +30,7 @@ import {
 	requiredVerdict,
 } from "../src/required-plugins.ts";
 import type { PluginSource, RootSet } from "../src/root-set.ts";
+import { REQUIRED_BUILT_INS } from "./support.ts";
 
 /** The roots of the cases: Pi's shipped plugins, the sources' links, the owner's folder, a test's own. */
 const SHIPPED = "/opt/pi/plugins";
@@ -167,8 +175,8 @@ function refused(verdict: ReturnType<typeof verdictOf>, why: string): readonly s
 function policy(options: { readonly required?: readonly string[]; readonly deny?: readonly string[] }): PluginPolicy {
 	return {
 		...NO_PLUGIN_POLICY,
-		required: new Map((options.required ?? []).map((name) => [ids.plugin(name), ADMIN])),
-		deny: new Map((options.deny ?? []).map((name) => [ids.plugin(name), ADMIN])),
+		required: { names: new Set((options.required ?? []).map((name) => ids.plugin(name))), origin: ADMIN },
+		deny: { names: new Set((options.deny ?? []).map((name) => ids.plugin(name))), origin: ADMIN },
 	};
 }
 
@@ -256,6 +264,12 @@ describe("the required set's seeds", () => {
 				links: { tools: TOOLS },
 			}),
 		);
+		// An owner's folder of the link's name, in the owner's root or as an owner's link, supplies nothing of the admin's.
+		for (const root of [OWN, LINKS])
+			assert.deepEqual(
+				refused(verdictOf([...base(), folder("tools", "acme.other", { root })], { expected }), "masked"),
+				["npm:@acme/tools, which /etc/pi/pi.json loads, supplied no plugin (its link leads nowhere)"],
+			);
 	});
 });
 
@@ -336,13 +350,14 @@ describe("a targeted apply", () => {
 	/** An admin's required plugin that now requires files, which nothing required before. */
 	const verdicts = [...base(), folder("tools", "acme.tools", { requires: ["pi.files"] }), folder("files", "pi.files")];
 	const tools = policy({ required: ["acme.tools"] });
-	const before = new Map<PluginName, RequiredWhy>([
-		...[...BASE_REQUIRED.keys()].map((name) => [name, BASE] as const),
-		[n("acme.tools"), { kind: "admin", origin: ADMIN }],
+	/** What the running hosts were delivered: the six and tools, each by its Chord name. */
+	const before = new Map<PluginName, string>([
+		...[...BASE_REQUIRED.keys()].map((name) => [name, name.slice("pi.".length)] as const),
+		[n("acme.tools"), "tools"],
 	]);
 
 	it("is refused, needs Apply, when it would make a plugin required outside what it takes", () => {
-		const scope: RequiredScope = { kind: "only", taken: (name) => name === "tools", installed: before };
+		const scope: RequiredScope = { kind: "only", taken: (name) => name === "tools", delivered: before };
 		assert.deepEqual(
 			refused(verdictOf(verdicts, { policy: tools, scope }), "a targeted apply changing requiredness needs Apply"),
 			["needs Apply: pi.files is now required by acme.tools; Apply delivers it"],
@@ -353,11 +368,135 @@ describe("a targeted apply", () => {
 		const both: RequiredScope = {
 			kind: "only",
 			taken: (name) => name === "tools" || name === "files",
-			installed: before,
+			delivered: before,
 		};
 		accepted(verdictOf(verdicts, { policy: tools, scope: both }));
-		const installed = new Map(accepted(verdictOf(verdicts, { policy: tools })));
-		accepted(verdictOf(verdicts, { policy: tools, scope: { kind: "only", taken: () => false, installed } }));
+		const delivered = new Map([...before, [n("pi.files"), "files"]]);
+		accepted(verdictOf(verdicts, { policy: tools, scope: { kind: "only", taken: () => false, delivered } }));
 		accepted(verdictOf(verdicts, { policy: tools, scope: { kind: "all" } }));
+	});
+
+	it("takes a required plugin removed inside its scope by the Chord name it was delivered under", () => {
+		// A test's own plugin, required, gone from its root: no holder now, only the name it ran under.
+		const delivered = new Map([...before, [n("test.gone"), "gone"]]);
+		const plain = [...base(), folder("tools", "acme.tools")];
+		const only = (taken: string): RequiredScope => ({ kind: "only", taken: (name) => name === taken, delivered });
+		accepted(verdictOf(plain, { policy: tools, scope: only("gone") }));
+		assert.deepEqual(refused(verdictOf(plain, { policy: tools, scope: only("tools") }), "outside its scope"), [
+			"needs Apply: test.gone is no longer required; Apply delivers it",
+		]);
+	});
+});
+
+describe("the base's required set, closed", () => {
+	it("names the checkout's built-ins with the facets their jobs need, requiring only each other", async () => {
+		const names: PluginName[] = [];
+		for (const folder of REQUIRED_BUILT_INS) {
+			const manifest = JSON.parse(await readFile(join(PLUGINS, folder, "plugin.json"), "utf8")) as {
+				readonly name: PluginName;
+				readonly requires?: readonly PluginName[];
+			};
+			names.push(manifest.name);
+			const job = BASE_REQUIRED.get(manifest.name);
+			assert.ok(job !== undefined, `${folder}'s ${manifest.name} is a base plugin`);
+			for (const kind of job.facets) {
+				const files = [`${kind}.ts`, `${kind}.tsx`].map((file) => join(PLUGINS, folder, file));
+				assert.ok(
+					files.some((file) => existsSync(file)),
+					`${manifest.name} has its ${kind} facet`,
+				);
+			}
+			for (const requirement of manifest.requires ?? [])
+				assert.ok(BASE_REQUIRED.has(requirement), `${manifest.name} requires only base plugins: ${requirement}`);
+		}
+		assert.deepEqual(names.toSorted(), [...BASE_REQUIRED.keys()].toSorted(), "the test's folders are the six");
+	});
+});
+
+/**
+ * The edges from a base plugin to another built-in that its base job doesn't need, each with why: what is left is a
+ * hard edge, its manifest's `requires`. A pair is one line; one not here and not in `requires` fails "the derived set".
+ */
+const SOFT: ReadonlyMap<string, string> = new Map([
+	["pi.chrome -> pi.preferences", "theme, text size, language: a preference's default while nobody serves it"],
+	[
+		"pi.chrome -> pi.commands",
+		"the command menu's app and target pages: component tokens and a hook, nothing drawn without it",
+	],
+	["pi.chrome -> pi.mentions", "rankLabel, a pure helper bundled into the chrome"],
+	["pi.control -> pi.chrome", "the Plugins app's id, bundled into the tool cards for their link to the Plugins page"],
+	[
+		"pi.control -> pi.environments",
+		"the agents' apply and restart on This device; the owner's object and commands need only the base",
+	],
+	["pi.control -> pi.harness", "the agents' plugin tools on the worker"],
+	["pi.control -> pi.transcript", "the agents' tools' cards on the page"],
+	["pi.host-bridge -> pi.preferences", "the theme after the first frame: the bridge starts with the remembered one"],
+	["pi.host-bridge -> pi.mentions", "a drag's mention files, read by an object of their own (none without Mentions)"],
+	["pi.sign-in -> pi.backup", "the owner's sign-ins carried over a restore: a contribution and bundled helpers"],
+	["pi.things -> pi.auth", "sets SignInResume on Make requests without needing Auth to be loaded"],
+	["pi.things -> pi.environments", "MachineV1's name, data bundled into the invite dialog"],
+	[
+		"pi.things -> pi.commands",
+		"the command menu's target pages: component tokens and a hook, nothing drawn without it",
+	],
+	["pi.things -> pi.mentions", "rankLabel, a pure helper bundled into the things plugin"],
+]);
+
+describe("the derived set", () => {
+	it("classifies every runtime import of another built-in by a base plugin: its requires (hard) or SOFT (with why)", async () => {
+		// The built-ins by folder, and each one's manifest.
+		const manifests = new Map<string, { readonly name: PluginName; readonly requires?: readonly PluginName[] }>();
+		for (const entry of await readdir(PLUGINS, { withFileTypes: true })) {
+			const text = await readFile(join(PLUGINS, entry.name, "plugin.json"), "utf8").catch(() => undefined);
+			if (entry.isDirectory() && text !== undefined) manifests.set(entry.name, JSON.parse(text));
+		}
+		// Every production file of the six (no tests, specs or fixtures). esbuild drops type-only and unused imports, as
+		// at run time: an import left is an edge the code takes when it runs.
+		const entries = REQUIRED_BUILT_INS.flatMap((folder) =>
+			globSync("**/*.{ts,tsx}", { cwd: join(PLUGINS, folder) })
+				.filter((file) => !/(^|\/)(test|spec|fixtures)\//.test(file) && !/\.(test|d)\.tsx?$/.test(file))
+				.map((file) => join(PLUGINS, folder, file)),
+		);
+		const built = await build({
+			entryPoints: entries,
+			bundle: true,
+			write: false,
+			metafile: true,
+			outdir: "/derived",
+			logLevel: "silent",
+			platform: "neutral",
+			// Every import kept as written: the entries' own imports are what the metafile lists.
+			plugins: [
+				{
+					name: "external",
+					setup: (b) =>
+						b.onResolve({ filter: /.*/ }, (args) =>
+							args.kind === "entry-point" ? undefined : { path: args.path, external: true },
+						),
+				},
+			],
+		});
+		const unclassified: string[] = [];
+		const used = new Set<string>();
+		for (const [file, input] of Object.entries(built.metafile.inputs)) {
+			const from = REQUIRED_BUILT_INS.find((folder) => resolve(file).startsWith(join(PLUGINS, folder) + sep));
+			if (from === undefined) continue;
+			const source = manifests.get(from)!;
+			for (const { path } of input.imports) {
+				const to = /^@earendil-works\/p4\/v1\/(?:(?:server|worker|web)\/)?([\w-]+)$/.exec(path)?.[1];
+				const target = to === undefined || to === from ? undefined : manifests.get(to);
+				if (target === undefined || source.requires?.includes(target.name)) continue;
+				const pair = `${source.name} -> ${target.name}`;
+				used.add(pair);
+				if (!SOFT.has(pair)) unclassified.push(`${pair} (${file})`);
+			}
+		}
+		assert.deepEqual([...new Set(unclassified)], [], "every edge out of a base plugin is in its requires or in SOFT");
+		assert.deepEqual(
+			[...SOFT.keys()].filter((pair) => !used.has(pair)),
+			[],
+			"SOFT names only edges the code has",
+		);
 	});
 });

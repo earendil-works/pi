@@ -1,10 +1,9 @@
 /* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
  * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look p4's own: these rules sit outside Elanor's
  * layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's start).
- * The app fills the page's main area, which the chrome leaves at the window's edges below the title bar, so the app
- * insets what it draws: the sidebar, each screen (`.inset`), a session's frame and the start screen on a phone; on a
- * desktop a session's area's tabs run to the edges, and the start's composer stands in the conversation's column, as a
- * session's.
+ * The app fills the page's main area to the window's edges, so the app insets the sidebar and ordinary screens
+ * (`.inset`). Session tabs run to the edges. The conversation's column
+ * sets the side padding of both the start composer and the session's transcript and dock.
  * On a desktop the app shares the window's title row with the chrome (`chrome: "shared"`): the main area starts at the
  * row's top, the chrome lays its items over the row's end and publishes the row's height (`--title-row-block-size`); a
  * session's top bands of tabs go up into the row where it has room, the rail and every other screen keep its room
@@ -18,12 +17,12 @@
 	min-block-size: 0;
 }
 
-/* The rows' fills and the search field stand `--rail-inset` from the sidebar's or the drawer's edges, on both sides
- * alike; a row's content stands the inset and a row's own padding from its edge (rail.module.css's `--rail-row-start`,
- * `--rail-row-end`). The inset is the rail's own padding, inside its scroller, so a focus ring at a row's or the search
- * field's side has room and isn't cut. The foot's controls and the drawer's head stand in the same columns. */
+/* The rows' fills and the search field leave room for focus rings inside the scroller. Their content and the
+ * desktop footer share the same columns, with extra padding at the start. */
 :is(.sidebar, .drawer) {
 	--rail-inset: var(--semantic-dimension-space-padding-medium);
+	--rail-row-end: var(--semantic-dimension-space-control-padding-inline-small);
+	--rail-row-start: calc(var(--rail-row-end) + var(--semantic-dimension-space-padding-small));
 }
 
 .sidebar {
@@ -136,10 +135,15 @@
 	overflow: auto;
 }
 
-/* The rail's foot (rail-foot.tsx): the sidebar's collapse control at the start, the things switch and Pi's ⚙ at the
- * end, over a thin line. Its controls are icon buttons whose glyphs stand where the rows' icon and end do, 16 px from
- * the edge: the rows' inset and a row's padding, less the half of a button's box its glyph leaves. */
+/* Align the glyphs with the rows, discounting the space on either side of an icon inside its button.
+ * The drawer has controls only at the end. */
 .railFoot {
+	--foot-inset: calc(
+		var(--rail-inset) -
+		(var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) /
+		2
+	);
+
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -148,26 +152,59 @@
 	/* Below the controls the sidebar's or the drawer's own bottom padding: the row stands midway between the line
 	 * above it and the bottom edge. */
 	padding-block: var(--semantic-dimension-space-padding-medium) 0;
-	padding-inline: calc(
-		var(--rail-inset, 0px) +
-		var(--semantic-dimension-space-control-padding-inline-small) -
-		(var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) /
-		2
-	);
+	padding-inline: calc(var(--foot-inset) + var(--rail-row-end));
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
 /* The desktop footer's rule spans the rail like the header's; only its controls are inset. As far below the rule as
  * the sidebar's bottom padding below them. */
 .sidebar .railFoot {
+	--foot-start: calc(var(--foot-inset) + var(--rail-row-start));
+
 	padding-block-start: var(--semantic-dimension-space-padding-x-large);
+	padding-inline-start: var(--foot-start);
 }
 
-/* The compact rail's foot: Pi's ⚙ over the expand control, which stays at the foot's bottom start. The foot's insets,
- * equal on both sides, centre the icon column without moving the controls from where they stand in the expanded
- * rail. */
+/* Centre the compact column without moving the toggle when the sidebar collapses. */
 .sidebar[data-collapsed] .railFoot {
 	flex-direction: column;
+	padding-inline-end: var(--foot-start);
+}
+
+.inboxEntry {
+	position: relative;
+}
+
+.inboxEntry[aria-current="page"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.drawer .railFoot > button {
+	min-block-size: 48px;
+	min-inline-size: 48px;
+}
+
+.inboxBadge {
+	flex: none;
+	margin-inline-start: auto;
+	min-inline-size: var(--semantic-dimension-size-icon);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-radius: 1em;
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+	pointer-events: none;
+}
+
+.inboxEntry .inboxBadge {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	min-inline-size: 1.25em;
+	padding-inline: 0.18em;
+	font-size: 0.625rem;
+	line-height: 1.3;
 }
 
 .main {
@@ -214,7 +251,7 @@
 	display: flex;
 	align-items: center;
 	block-size: 100%;
-	padding-inline-start: calc(var(--rail-start) + var(--semantic-dimension-space-control-padding-inline-small));
+	padding-inline-start: calc(var(--rail-inset) + var(--rail-row-start));
 }
 
 .sidebar[data-collapsed] .railMark {
@@ -321,7 +358,7 @@
 	display: flex;
 	flex-direction: column;
 	min-block-size: 0;
-	/* Its header's parts follow its own width (who is here: two initials while it is narrow). */
+	/* Its parts follow its own width (a container query of its own). */
 	container: coding-session / inline-size;
 }
 
@@ -348,9 +385,8 @@
 }
 
 /*
- * The start screen (start.tsx): the main area's height, in it as a session's frame, its sides inset by the frame's rule
- * below (its composer's column pads itself); above and below it the screens' room (`.inset`'s). Its size is what its
- * block's place reads (`.startPlace`, `cqb`).
+ * The start screen (start.tsx): the main area's height, with a screen's room above and below the composer's column.
+ * Its size is what its block's place reads (`.startPlace`, `cqb`).
  */
 .startScreen {
 	flex: 1;
@@ -397,19 +433,13 @@
 }
 
 /*
- * On a phone the frame is inset as every screen is, but at its foot while the transcript's dock shows (not in a strip's
- * hidden view): the dock keeps the room below the composer itself (`data-main-foot`, the transcript's
- * `TranscriptDock`), so the two never add up. The start screen is inset as the frame, so its composer stands where a
- * session's does.
+ * On a phone the session fills the width. A placed header keeps its own side padding. While the transcript's
+ * dock shows, it keeps the room below the composer itself (`data-main-foot`), so the frame adds none.
  */
 @media (width < 48rem) {
 	.frame {
 		gap: var(--semantic-dimension-space-gap-small);
-	}
-
-	.frame,
-	.startScreen {
-		padding: var(--semantic-dimension-space-padding-x-large);
+		padding-block: var(--semantic-dimension-space-padding-x-large);
 	}
 
 	.frame:has([data-main-foot]:not([hidden] *)) {
@@ -417,7 +447,7 @@
 	}
 
 	.frameHead {
-		padding: 0;
+		padding-block: 0;
 	}
 
 	.frameHead > * {
@@ -468,12 +498,17 @@
 	margin-inline-start: auto;
 }
 
+/* Scrolled, Elanor draws a line at the rail's top: it would double the title bar's border right above it. */
+.sidebar [data-overflow-y-start]::before {
+	content: none;
+}
+
 .sidebar:not([data-collapsed]) {
 	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
 	max-inline-size: 50%;
 }
 
-/* The drawer's title, and "New" in a chip of a view new to the person (its dot is decorative): for assistive
+/* The drawer's title, and "New" in a tab of a view new to the person (its dot is decorative): for assistive
  * technology only, the rail's header row names what the drawer shows. */
 .drawerTitle,
 .unseenLabel {
@@ -489,6 +524,40 @@
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
+}
+
+/* Global Settings keeps both faces scrollable on a desktop. The rail can leave the app too narrow for both. */
+.inset:has(> [data-coding-settings-split]) {
+	container: coding-settings / inline-size;
+}
+
+.screen[data-coding-settings-split] {
+	display: grid;
+	flex: 1;
+	gap: var(--semantic-dimension-space-gap-large);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-rows: minmax(0, 1fr);
+	overflow: hidden;
+}
+
+.screen > [data-coding-settings-detail] {
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+}
+
+@container coding-settings (width < 38rem) {
+	.screen[data-coding-settings-split] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.screen[data-coding-settings-split] > :first-child {
+		display: none;
+	}
+
+	.screen > [data-coding-settings-detail] {
+		border-inline-start: 0;
+		padding-inline-start: 0;
+	}
 }
 
 /* A focus's view hosted under the app's header (coding-app.tsx `HostedFocus`): the inset's height, the view's root a
@@ -527,7 +596,7 @@
 
 /* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
  * where its pane's first tab's content does (its icon, else its title: the grid's `--pane-inset`); under a phone's
- * strip, outside any grid, the frame is inset already. */
+ * strip, the view's scroller is inset already. */
 .areaView {
 	display: flex;
 	flex-direction: column;
@@ -537,7 +606,13 @@
 	box-sizing: border-box;
 }
 
-/* The phone's form: the strip of chips, then the one view shown. */
+/* A view that keeps its own room (a conversation, a subagent's tab: its column pads its sides, its dock its foot,
+ * `data-main-foot`) takes none of the area's inset, so it stands as the Chat tab's conversation does. */
+.areaView:has([data-main-foot]) {
+	padding: 0;
+}
+
+/* A phone's session: the same flat band as layout's tab bar, with Chat pinned and full touch targets. */
 .stripForm {
 	flex: 1;
 	display: flex;
@@ -545,57 +620,55 @@
 	min-block-size: 0;
 }
 
+/* Without a placed header the strip meets the window's title bar. */
+.frame:not(:has(> .frameHead)):has(> .area .strip) {
+	padding-block-start: 0;
+}
+
 .strip {
+	--line: var(--semantic-dimension-border-width-default);
+	--edge: var(--semantic-color-border-secondary);
 	display: flex;
 	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	padding-block: var(--semantic-dimension-space-padding-xx-small);
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	position: relative;
+	isolation: isolate;
 }
 
-/* Chat, the views and the "+" after them: the strip's room but for Things · N. */
-.stripTabs {
-	display: flex;
-	flex: 1 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
+/* Under the tabs, so the active one meets its view without a line between them. */
+.strip::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	border-block-end: var(--line) solid var(--edge);
+	z-index: -1;
 }
 
-/* Chat and the views: the strip's tabs, as wide as they are, so the "+" follows the last; Chat keeps its place, the
-   views take the room left. */
 .stripList {
-	display: flex;
-	flex: 0 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	border-block-end: 0;
+	gap: 0;
 	min-inline-size: 0;
 }
 
-.stripList > :first-child {
-	flex: none;
+/* Two placed frames may share a phone. Keep a whole tab beside Chat even when the actions need their own row. */
+@container coding-session (width < 15rem) {
+	.strip {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
+
+	.stripList:has(.stripViews > *) {
+		flex: 1 0 100%;
+	}
 }
 
-/* The "+" adding a view: an icon chip kept in sight after the views. */
-.addChip {
-	flex: none;
-	cursor: pointer;
-}
-
-/* The views between Chat and Things · N: one row scrolling sideways with the platform's momentum, no scrollbar, never
-   handing its overscroll to the page; an edge with chips out of sight beyond it fades (`data-fade-start`,
-   `data-fade-end`, set by the strip), and a chip scrolled into view stops past the fade. */
+/* Only the views scroll. Leave room inside the fades for the entire tab, including its close target. */
 .stripViews {
-	/* The fade's width. */
-	--fade: calc(2 * var(--semantic-dimension-space-padding-large));
+	--fade: var(--semantic-dimension-space-padding-small);
 	--fade-start: #000;
 	--fade-end: #000;
 	display: flex;
-	flex: 1 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 	overflow-x: auto;
 	overscroll-behavior-x: contain;
@@ -622,14 +695,137 @@
 	display: none;
 }
 
-/* A view's chip keeps a readable width however many there are (its name's cut: `.viewChip .chipTab`). */
-.viewChip {
-	flex: none;
-	min-inline-size: 5.5rem;
+.stripTab {
+	display: flex;
+	position: relative;
+	block-size: var(--semantic-dimension-size-x-large);
+	color: var(--semantic-color-text-secondary);
 }
 
-/* The shown view: it scrolls inside the strip's form; its look follows its own width. */
-.stripBody {
+.stripList > .stripTab {
+	flex: none;
+}
+
+/* A single view has no neighbours to fade, so give its title the full available width. */
+.stripViews:has(> :only-child) {
+	--fade: 0px;
+}
+
+.stripViews .stripTab {
+	flex: none;
+	min-inline-size: 6.5rem;
+	max-inline-size: min(12rem, 100% - 2 * var(--fade));
+}
+
+.stripTab[data-active] {
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+}
+
+.stripTab::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-inline-end: var(--line) solid var(--edge);
+}
+
+.stripTab[data-active]::before {
+	border-block-start: var(--line) solid var(--semantic-color-background-fill-selected);
+}
+
+.tabButton {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	margin-inline: 0;
+	padding: 0 var(--semantic-dimension-space-padding-medium);
+	font: var(--semantic-typography-ui-secondary);
+	color: inherit;
+	touch-action: manipulation;
+}
+
+/* Reserve × even on inactive tabs, so switching tabs doesn't move the next one under a second tap. */
+.stripViews .tabButton {
+	padding-inline-end: var(--semantic-dimension-size-x-large);
+}
+
+.stripViews .tabButton:not(:last-child) {
+	padding-inline-end: 0;
+}
+
+.tabButton::after {
+	content: none;
+}
+
+.tabButton:focus-visible,
+.tabClose:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * (var(--semantic-dimension-border-width-focus-ring) + var(--line)));
+	border-radius: 0;
+}
+
+.tabTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.stripTab[data-coding-pending] .tabTitle {
+	font-style: italic;
+}
+
+.tabClose {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+}
+
+.stripTab[data-clipped] .tabClose {
+	visibility: hidden;
+}
+
+.unseen {
+	background: var(--semantic-color-icon-information);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+}
+
+@media (prefers-contrast: more) {
+	.strip {
+		--edge: var(--semantic-color-border-primary);
+	}
+}
+
+@media (forced-colors: active) {
+	.stripTab[data-active]::before {
+		border-block-start-color: Highlight;
+		forced-color-adjust: none;
+	}
+
+	.unseen {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}
+
+/* Only side entries and things need the screen inset. Chat's rows and dock share their own column. */
+.stripView {
+	margin-inline: var(--semantic-dimension-space-padding-x-large);
+}
+
+/* A side entry that is a conversation (a subagent's tab: it keeps its own room, `data-main-foot`) stands as Chat. */
+.stripView:has([data-main-foot]) {
+	margin-inline: 0;
+}
+
+/* The shown view scrolls inside the strip's form; its look follows its own width. */
+.stripChat,
+.stripView {
+	padding-block-start: 0;
 	flex: 1;
 	display: flex;
 	flex-direction: column;
@@ -638,46 +834,14 @@
 	container-type: inline-size;
 }
 
-.stripBody[hidden] {
+.stripChat[hidden],
+.stripView[hidden] {
 	display: none;
 }
 
 /* A view kept mounted while another shows (`Pane.keepMounted`): not drawn, its state kept. */
 .stripKept {
 	display: none;
-}
-
-/* A chip's label is its tab: the chip draws it, the button adds nothing of its own. */
-.chipTab {
-	appearance: none;
-	background: none;
-	border: none;
-	padding: 0;
-	font: inherit;
-	color: inherit;
-	cursor: pointer;
-}
-
-/* A view's chip's name, cut at about twelve characters (the chip's min width keeps it readable). */
-/* The pending view's chip (a preview the next one replaces): its name in italics until the person keeps it. */
-.viewChip[data-coding-pending] {
-	font-style: italic;
-}
-
-.viewChip .chipTab {
-	max-inline-size: 12ch;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* A view new to the person: its chip's dot. */
-.unseen {
-	flex: none;
-	inline-size: 0.5rem;
-	block-size: 0.5rem;
-	border-radius: 50%;
-	background: var(--semantic-color-icon-information);
 }
 
 /*
@@ -864,66 +1028,102 @@
 	padding: var(--semantic-dimension-space-padding-x-small);
 }
 
-/* Who else is here in a session's header (session-here.tsx): their initials overlapping, then "+N". */
-.here {
-	display: inline-flex;
-	flex: none;
+/*
+ * The dock's line above the composer (session-frame.tsx): the subagents' summary at its start, who else is here at its
+ * end. It hangs out of the dock with the composer's field (`--transcript-composer-hang-inset`), so both chips line up
+ * with the field's edges; the subagents' bar hangs itself, so only the end is pulled out here. Gone while it holds
+ * neither chip, so the dock's gap above the composer doesn't stand empty.
+ */
+.dockLine {
+	display: flex;
 	align-items: center;
-	padding: 0;
-	border: none;
-	background: none;
-	cursor: pointer;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
 }
 
-.here:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-	border-radius: var(--semantic-dimension-radius-medium);
-}
-
-.hereInitial {
-	display: inline-flex;
-	border-radius: 50%;
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
-}
-
-.hereInitial + .hereInitial {
-	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-small));
-}
-
-/* A narrow frame (beside other panes): one initial fewer, its "+N" one more. */
-.hereTight {
+.dockLine:not(:has([data-coding-here], [data-subagents-bar])) {
 	display: none;
 }
 
-@container coding-session (width < 40rem) {
-	.hereLast,
-	.hereWide {
-		display: none;
-	}
-
-	.hereTight {
-		display: inline;
-	}
+.dockStart {
+	flex: 1 1 0;
+	min-inline-size: 0;
 }
 
-/* A phone's form: a people icon and the count. */
-.hereCount {
+/*
+ * Who is in the session (session-here.tsx): Elanor's soft chip with the composer's corners, as the subagents' summary
+ * has it; a lock while Private, then its parts after each other: Share's live dot and the names here ("Ann, Kim +2
+ * more"), a people icon and "3 with access", a middle dot between them.
+ */
+.here {
+	margin-inline-end: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.herePart {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-label);
+	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-.hereCount > svg {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
+/* The chip takes the line's room it needs, giving way only to the subagents' summary; then its names give way (an
+ * ellipsis), "+2 more", the dot and the count never. */
+.here {
+	flex: 0 1 auto;
+	min-inline-size: 0;
 }
 
-.hereMore {
-	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+.herePart {
+	min-inline-size: 0;
+}
+
+.hereNames {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.hereRest,
+.herePart[data-coding-here-part="access"] {
+	flex: none;
+}
+
+.herePart + .herePart::before {
+	content: "·" / "";
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-label);
+}
+
+.hereGlyph {
+	display: inline-flex;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.hereGlyph > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* The share stand-in: its glyph alone, in a square (the chip's own padding is wider than tall). */
+.here[data-coding-here-share] {
+	flex: none;
+	justify-content: center;
+	padding: 0;
+	inline-size: calc(var(--semantic-dimension-size-icon-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
+	block-size: calc(var(--semantic-dimension-size-icon-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
+}
+
+/* Live: the dot Share's rows mark the people here now with. */
+.hereLive {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: 50%;
+	background: var(--semantic-color-icon-positive);
 }
 
 /* A session frame's notice (a refused read mark): its words select. */

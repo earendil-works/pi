@@ -106,7 +106,7 @@ const MACHINE: StandIn = {
 			() =>
 				({
 					...Object.fromEntries(memberNames(Files).methods.map((name) => [name, refused])),
-					home: constant({ kind: "found", home: "/home/a" }),
+					home: constant({ kind: "found", home: "/home/a", scratch: "/home/a/.scratch" }),
 				}) as never,
 			{
 				admit: (_params, _principal, self) =>

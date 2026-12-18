@@ -24,8 +24,8 @@ import Foundation
 /// Node's path in a payload.
 private let nodePath = "node/bin/node"
 
-/// The p4 command's path in a payload.
-private let p4Path = "p4/node_modules/@earendil-works/p4/dist/p4.js"
+/// The pi-roam command's path in a payload.
+private let p4Path = "pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js"
 
 /// A copy of the payload, ready to run.
 struct RuntimeCopy: Sendable, Equatable {
@@ -41,7 +41,7 @@ struct RuntimeCopy: Sendable, Equatable {
 	/// The copy's Node.
 	var node: URL { directory.appending(path: nodePath, directoryHint: .notDirectory) }
 
-	/// The copy's p4 command, which the copy's Node runs.
+	/// The copy's pi-roam command, which the copy's Node runs.
 	var p4: URL { directory.appending(path: p4Path, directoryHint: .notDirectory) }
 }
 

@@ -128,12 +128,12 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 			context,
 		);
 		try {
-			// A plugin of the user root whose web facet fails to build: the owner's chip says Apply failed.
+			// A plugin of the user root whose web facet fails to build: the owner's chip says 1 plugin failed.
 			await mkdir(page.server.userRoot, { recursive: true });
 			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await page.server.apply(context);
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-plugins-chip]")?.textContent === "Apply failed"`);
+			await page.browser.wait(`document.querySelector("[data-plugins-chip]")?.textContent === "1 plugin failed"`);
 			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			await failSignOut(page, 403);
 			await page.browser.click("[data-account]");

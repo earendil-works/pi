@@ -30,7 +30,6 @@ import { groupedModels, type ListedModel, listedProviders, rankedModels } from "
 import { modelOffer, offeredModel } from "./model-offer.ts";
 import { DEFAULT_LEVEL, levelsShown, RecentProviders, recentOf } from "./model-picker.tsx";
 import { providersPlugin } from "./plugin.ts";
-import { searchWords } from "./search.ts";
 
 /** Change model…: a page of the models. */
 export const ChangeModel: Command = {
@@ -132,8 +131,7 @@ export function ModelChoicesView({ models, value, onPick }: ModelChoicesProps) {
 	const listed = useMemo(() => listedProviders(models), [models]);
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, order, current), [listed, order, current]);
-	const typed = useMemo(() => searchWords(query), [query]);
-	const found = useMemo(() => (typed.length === 0 ? undefined : rankedModels(groups, typed)), [groups, typed]);
+	const found = useMemo(() => rankedModels(groups, query), [groups, query]);
 	if (modelOffer(models, null) === "none")
 		return <CommandGroup title={messages.message("noModelsHere")}>{null}</CommandGroup>;
 	const item = (each: ListedModel, hint?: string) => {

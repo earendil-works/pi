@@ -1,5 +1,6 @@
-// A path an answer wrote as the file mention it names (`file-path.ts`), over a stand-in `Files`: placed as the tools
-// place it (full; relative in the working folder, else home; `~/…` in home), a subject only once the machine answers;
+// A path an answer wrote as the file mention it names (`file-path.ts`), over a stand-in `Files`: placed from its form
+// alone, asking nothing (a folder's by its slash at its end); checked as the tools place it (full; relative in the
+// working folder, else home; `~/…` in home), a subject only once the machine answers;
 // the machine's "not there" names nothing; any other failure rejects, a machine unreachable for a moment too (page audit
 // P3: it was a miss for good); a path no subject can hold is never asked; a subject is the path the machine answered,
 // none for one no subject can hold. On a Windows machine the same by its rules: `~\…` in home, `\` or `/` between names.
@@ -12,7 +13,7 @@ import { invalid } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { actionOverlap } from "../../../test/action-overlap.ts";
 import type { FileEntry } from "../contract.ts";
-import { filePathRead } from "../file-path.ts";
+import { filePathReading } from "../file-path.ts";
 import { messages } from "../messages.ts";
 
 const MACHINE = "machine-1" as MachineId;
@@ -48,7 +49,12 @@ function files(existing: readonly string[], options: { failing?: unknown } = {})
 	};
 }
 
-/** The subject a read found, without its label. */
+/** The reading's check: what a press asks of the machine. */
+function filePathRead(...args: Parameters<typeof filePathReading>) {
+	return filePathReading(...args).check;
+}
+
+/** The subject a check found, without its label. */
 function subjectOf(found: Awaited<ReturnType<ReturnType<typeof filePathRead>>>) {
 	return found?.subject;
 }
@@ -159,5 +165,19 @@ describe("a written path", () => {
 		assert.deepEqual(subjectOf(folder), { machine: MACHINE, path: "/work/src" });
 		assert.equal(folder?.label("src"), "src/");
 		assert.equal((await read("a.ts"))?.label("a.ts"), "a.ts");
+	});
+
+	it("is placed from its form alone, asking nothing: a file's labelled as written, a folder's by its slash", () => {
+		const held = files([]);
+		const { place } = filePathReading(held, MACHINE, "/work", HOME, RUN);
+		const file = place("src/app.ts");
+		assert.deepEqual(file?.subject, { machine: MACHINE, path: "/work/src/app.ts" });
+		assert.equal(file?.label("src/app.ts"), "src/app.ts");
+		const folder = place("src/lib/");
+		assert.deepEqual(folder?.subject, { machine: MACHINE, path: "/work/src/lib" });
+		assert.equal(folder?.label("src/lib/"), "src/lib/");
+		assert.deepEqual(place("~/notes.md")?.subject, { machine: MACHINE, path: "/home/anna/notes.md" });
+		assert.equal(place("~anna/notes.md"), undefined, "another person's home only the shell knows");
+		assert.deepEqual(held.asked, [], "nothing asked of the machine");
 	});
 });

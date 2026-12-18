@@ -32,7 +32,8 @@ import { KINDS, tempRoot, writePackage, writePlugin } from "./support.ts";
 
 /**
  * The esbuild version the cache reads (the real one unless a case sets another), the facet builds esbuild made (CSS
- * modules' own builds aside), and a gate a case may hold them at.
+ * modules' own builds and the reads of the host packages' names, with a metafile, aside), and a gate a case may hold
+ * them at.
  */
 const esbuild = vi.hoisted(() => ({
 	version: undefined as string | undefined,
@@ -74,7 +75,7 @@ vi.mock("esbuild", async (importOriginal) => {
 			return esbuild.version ?? original.version;
 		},
 		build: async (options: Esbuild.BuildOptions) => {
-			if (options.entryPoints !== undefined) {
+			if (options.entryPoints !== undefined && options.metafile !== true) {
 				esbuild.builds++;
 				await esbuild.gate;
 			}

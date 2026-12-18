@@ -1,11 +1,14 @@
 // What a terminal tool's card reads from a call (`call-line.ts`): each tool's short line from its arguments (send's
 // keys, a text with spaces quoted; a match wait as `until /…/`), from a cut argument text while it is whole JSON, else
-// as with no arguments; and the terminal a call's `details` name, none for details of another shape.
+// as with no arguments; the terminal a call's `details` or subject name, none for a value of another shape; and a
+// terminal tool's subject, the terminal from the call's outcome, empty without one.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { CALL_LINES, callLine, usedTerminal } from "../call-line.ts";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "../tool-names.ts";
+import { terminalTools } from "../tools.ts";
 
 describe("a call's line", () => {
 	it("is each tool's verb, its window and what it does", () => {
@@ -48,5 +51,20 @@ describe("the terminal a call used", () => {
 		assert.equal(usedTerminal({ terminal: "t 1", window: 2 }), undefined);
 		assert.equal(usedTerminal({ terminal: "t1" }), undefined);
 		assert.equal(usedTerminal(["t1", 2]), undefined);
+	});
+});
+
+describe("a terminal tool's subject, for a script's list of its calls", () => {
+	const open = terminalTools(ids.session("s"), async () => undefined).find(({ name }) => name === OPEN_TOOL)!;
+
+	it("is the terminal the call used, from its outcome: what the card links to after the script settled", () => {
+		const outcome = { structuredOutput: undefined, details: { terminal: "t1", window: 2 } };
+		assert.deepEqual(open.subject!({ name: "dev" } as never, outcome), { terminal: "t1", window: 2 });
+		assert.deepEqual(usedTerminal(open.subject!({} as never, outcome)), { terminal: "t1", window: 2 });
+	});
+
+	it("is empty for a call without an outcome (it failed or was stopped): no terminal to link to", () => {
+		assert.deepEqual(open.subject!({ name: "dev" } as never, undefined), {});
+		assert.equal(usedTerminal({}), undefined);
 	});
 });

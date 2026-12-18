@@ -26,7 +26,7 @@ function opened(): Promise<OpenedPage> {
 
 /** The warning the probe's reader gets. */
 const UNUSED =
-	/warning: p4: .+ reads "made" but never uses it: it re-renders on every change to it\. Drop it from read\./;
+	/warning: pi-roam: .+ reads "made" but never uses it: it re-renders on every change to it\. Drop it from read\./;
 
 describe("a member read and never used, in a browser", { skip: BROWSER_SKIP }, () => {
 	it("is reported once when its reader unmounts, an error unless allowed", async () => {

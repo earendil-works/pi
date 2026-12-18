@@ -1,5 +1,5 @@
 // The pieces of the command-line install (`scripts/install-pieces.ts`): the manifest laid out as the `sh` installer
-// reads it, the pins it reads from the Mac app's scripts, and what the p4 piece takes from a release's `node_modules`,
+// reads it, the pins it reads from the Mac app's scripts, and what the Pi Roam piece takes from a release's `node_modules`,
 // leaves out, refuses and adds.
 
 import assert from "node:assert/strict";
@@ -14,9 +14,9 @@ import {
 	manifestText,
 	NODE_PLATFORMS,
 	nodePins,
-	p4Entries,
-	p4FileCheck,
 	pinnedDaemons,
+	piRoamEntries,
+	piRoamFileCheck,
 } from "../scripts/install-pieces.ts";
 import type { TarEntry } from "../scripts/tar-gz.ts";
 
@@ -38,7 +38,7 @@ const MANIFEST: Manifest = {
 	node: "v26.13.1",
 	piEnv: "1.9.0",
 	pieces: {
-		p4: piece("p4-202612140837.tar.gz", 31457280),
+		"pi-roam": piece("pi-roam-202612140837.tar.gz", 31457280),
 		node: {
 			"linux-x64": piece("node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", 2),
 			"darwin-arm64": piece("node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", 1),
@@ -54,13 +54,13 @@ describe("the manifest", () => {
 			manifestText(MANIFEST),
 			[
 				"{",
-				'\t"format": 1,',
+				'\t"format": 2,',
 				'\t"build": "202612140837",',
 				'\t"sha": "0123456789abcdef0123456789abcdef01234567",',
 				'\t"node": "v26.13.1",',
 				'\t"piEnv": "1.9.0",',
 				'\t"pieces": {',
-				`\t\t"p4": { "file": "p4-202612140837.tar.gz", "sha256": "${hash}", "size": 31457280 },`,
+				`\t\t"pi-roam": { "file": "pi-roam-202612140837.tar.gz", "sha256": "${hash}", "size": 31457280 },`,
 				'\t\t"node": {',
 				`\t\t\t"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "${hash}", "size": 1 },`,
 				`\t\t\t"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", "sha256": "${hash}", "size": 2 }`,
@@ -75,8 +75,8 @@ describe("the manifest", () => {
 		);
 	});
 
-	it("parses as JSON to what it was written from, with format 1", () => {
-		assert.deepEqual(JSON.parse(manifestText(MANIFEST)), { format: 1, ...MANIFEST });
+	it("parses as JSON to what it was written from, with format 2", () => {
+		assert.deepEqual(JSON.parse(manifestText(MANIFEST)), { format: 2, ...MANIFEST });
 	});
 });
 
@@ -121,13 +121,13 @@ describe("the pins", () => {
 	});
 });
 
-/** A release's `node_modules` in `dir` with what the p4 piece takes and what it leaves out. */
+/** A release's `node_modules` in `dir` with what the Pi Roam piece takes and what it leaves out. */
 async function nodeModules(dir: string): Promise<string> {
 	const modules = join(dir, "node_modules");
 	const files: Record<string, string> = {
 		".package-lock.json": "{}",
 		"@earendil-works/p4/package.json": "{}",
-		"@earendil-works/p4/dist/p4.js": "#!/usr/bin/env node\n",
+		"@earendil-works/p4/dist/pi-roam.js": "#!/usr/bin/env node\n",
 		"@earendil-works/pi-env/package.json": "{}",
 		"@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env": "\x7fELF",
 		"@esbuild/darwin-arm64/bin/esbuild": "\xcf\xfa\xed\xfe",
@@ -146,12 +146,12 @@ async function nodeModules(dir: string): Promise<string> {
 	return modules;
 }
 
-describe("the p4 piece", () => {
+describe("the Pi Roam piece", () => {
 	it("takes the release's node_modules but npm's links and lock, pi-env's bin/ and @esbuild/, and adds the launcher and the links", async (t) => {
 		const dir = await tempDir(t);
 		const modules = await nodeModules(dir);
 		const esbuild = new Map(NODE_PLATFORMS.map((platform) => [platform, join(dir, "esbuild", platform)] as const));
-		const entries = await p4Entries(modules, join(dir, "launcher"), esbuild);
+		const entries = await piRoamEntries(modules, join(dir, "launcher"), esbuild);
 		const shown = (entry: TarEntry): string => {
 			switch (entry.kind) {
 				case "folder":
@@ -170,12 +170,12 @@ describe("the p4 piece", () => {
 		]);
 		assert.deepEqual(entries.map(shown), [
 			"bin/",
-			`bin/p4 755 ${join(dir, "launcher")}`,
+			`bin/pi-roam 755 ${join(dir, "launcher")}`,
 			"node_modules/",
 			"node_modules/@earendil-works/",
 			"node_modules/@earendil-works/p4/",
 			"node_modules/@earendil-works/p4/dist/",
-			`node_modules/@earendil-works/p4/dist/p4.js 755 ${join(modules, "@earendil-works/p4/dist/p4.js")}`,
+			`node_modules/@earendil-works/p4/dist/pi-roam.js 755 ${join(modules, "@earendil-works/p4/dist/pi-roam.js")}`,
 			`node_modules/@earendil-works/p4/package.json 644 ${join(modules, "@earendil-works/p4/package.json")}`,
 			"node_modules/@earendil-works/pi-env/",
 			`node_modules/@earendil-works/pi-env/package.json 644 ${join(modules, "@earendil-works/pi-env/package.json")}`,
@@ -195,17 +195,17 @@ describe("the p4 piece", () => {
 		const dir = await tempDir(t);
 		const modules = await nodeModules(dir);
 		await symlink("../marked", join(modules, "linked"));
-		await assert.rejects(p4Entries(modules, join(dir, "launcher"), new Map()), /linked is a link/);
+		await assert.rejects(piRoamEntries(modules, join(dir, "launcher"), new Map()), /linked is a link/);
 	});
 
 	it("refuses a native file of any platform and a file naming the release's folder, and takes the rest", () => {
-		const check = p4FileCheck(["/tmp/p4-pieces-x/release"]);
+		const check = piRoamFileCheck(["/tmp/p4-pieces-x/release"]);
 		const file = (path: string): TarEntry => ({ kind: "file", path, source: "", executable: false });
 		const native = ["7f454c46", "cffaedfe", "cafebabe", "4d5a9000"].map((hex) => Buffer.from(hex, "hex"));
 		for (const bytes of native) assert.throws(() => check(file("x"), bytes), /native file/);
 		assert.throws(() => check(file("addon.node"), Buffer.from("text")), /native file/);
 		assert.throws(() => check(file("a.json"), Buffer.from('{"x":"file:/tmp/p4-pieces-x/release/t.tgz"}')), /names/);
-		check(file("p4.js"), Buffer.from("#!/usr/bin/env node\n"));
+		check(file("pi-roam.js"), Buffer.from("#!/usr/bin/env node\n"));
 		check(file("image.wasm"), Buffer.from("\0asm"));
 	});
 });

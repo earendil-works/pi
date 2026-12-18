@@ -1,7 +1,7 @@
 // The release build's guards (`scripts/build-release.ts`), each seen to refuse, and its bundle options keeping what an
-// entry imports lazily out of the entry; and the page's base bundle built from what the package ships (the files
-// `npm pack` lists, with a fresh `dist/`), as an install builds it. The whole build into `dist/`, installed, is tested
-// by `test/release/`.
+// entry imports lazily out of the entry; and the page's base bundle built from what the package ships (the files `npm
+// pack` lists, with a fresh `dist/`), as an install builds it, and a plugin's import checked against the API an
+// install's hosts load. The whole build into `dist/`, installed, is tested by `test/release/`.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -11,6 +11,7 @@ import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { buildFacet, discoverPlugins, HostExports } from "@earendil-works/chord/plugins";
 import { buildBase, WEB_PREFIX } from "@earendil-works/chord/surfaces";
 import { build } from "esbuild";
 import {
@@ -24,6 +25,8 @@ import {
 	checkVersions,
 	P4,
 } from "../scripts/build-release.ts";
+import { API, KINDS } from "../src/app.ts";
+import { filesOf, hostsOf, PLUGIN_API_FILES } from "../src/install.ts";
 
 describe("the build's guards", () => {
 	/** An input importing `paths`, all left external. */
@@ -237,25 +240,33 @@ describe("the API's compile", () => {
 	});
 });
 
+/**
+ * The package as `npm pack` lists it, with a fresh `dist/`, in a new folder inside the checkout (so its dependencies
+ * resolve from the repository's node_modules, as from an install's; the package's own name resolves to itself, its
+ * `package.json`'s exports): the package's folder.
+ */
+async function packed(dir: string): Promise<string> {
+	const pkg = join(dir, "package");
+	await buildRelease(join(pkg, "dist"));
+	const listed = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+		cwd: P4,
+		timeout: 120_000,
+	});
+	const [{ files }] = JSON.parse(listed.stdout) as [{ files: readonly { readonly path: string }[] }];
+	for (const { path } of files) {
+		if (path.split("/")[0] !== "dist") await cp(join(P4, path), join(pkg, path));
+	}
+	return pkg;
+}
+
 describe("the packed release's page", () => {
 	// An install has no TypeScript source of the base's but the API's and the page's folder: the page's entry is the
 	// compiled one, which imports the compiled API modules, so the page holds one history owner and one sheets'
 	// coordinator, and nothing of `src/things`.
 	it("builds from the package's files alone, with one copy of the route's and the sheets' modules", async () => {
-		// Inside the checkout, so the package's dependencies resolve from the repository's node_modules, as from an
-		// install's; the package's own name resolves to itself (its `package.json`'s exports).
 		const dir = await mkdtemp(join(P4, ".packed-page-"));
 		try {
-			const pkg = join(dir, "package");
-			await buildRelease(join(pkg, "dist"));
-			const packed = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
-				cwd: P4,
-				timeout: 120_000,
-			});
-			const [{ files }] = JSON.parse(packed.stdout) as [{ files: readonly { readonly path: string }[] }];
-			for (const { path } of files) {
-				if (path.split("/")[0] !== "dist") await cp(join(P4, path), join(pkg, path));
-			}
+			const pkg = await packed(dir);
 			const base = await buildBase(
 				join(pkg, "dist", "src", "web", "page.js"),
 				"browser",
@@ -275,6 +286,42 @@ describe("the packed release's page", () => {
 				[],
 				"no TypeScript source of the base's in the page",
 			);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the packed release's plugin builds", () => {
+	// An install's hosts load the compiled API (`dist/`, no `source` condition): a plugin's import is checked against
+	// it, so a name `/v1/web` lacks fails the build there as in a checkout.
+	it("refuse an import of a name the installed API's module lacks, naming the file and the name", async () => {
+		// Use the page test's prefix: `copyApp` skips these transient folders when copying the checkout in parallel.
+		const dir = await mkdtemp(join(P4, ".packed-page-"));
+		try {
+			const pkg = await packed(dir);
+			const files = filesOf(join(pkg, "dist", "src", "install.js"));
+			const root = join(dir, "plugins");
+			await mkdir(root);
+			await writeFile(
+				join(root, "fonts.web.tsx"),
+				'import { defineFacet } from "@earendil-works/p4/v1/web";\nexport default defineFacet(() => {});\n',
+			);
+			const { plugins } = await discoverPlugins([root], { kinds: ["web"] }, BACKGROUND_CONTEXT);
+			const built = await buildFacet(
+				plugins[0]!,
+				"web",
+				{
+					...KINDS.web,
+					api: { ...API, files: { ...PLUGIN_API_FILES, dir: files.root } },
+					hostExports: new HostExports(hostsOf(files)),
+				},
+				BACKGROUND_CONTEXT,
+			);
+			assert.deepEqual(built.kind === "failed" ? built.errors : [], [
+				'fonts.web.tsx:1:10: No matching export in "@earendil-works/p4/v1/web" for import "defineFacet"',
+			]);
+			assert.deepEqual(hostsOf(files).conditions, [], "an install's hosts run without `source`");
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}

@@ -96,7 +96,7 @@ export const AdminPiConfig = obj({
 /** The device policy's `pi.json` (see the schema). */
 export type AdminPiConfig = Static<typeof AdminPiConfig>;
 
-/** What `p4 config` shows of `pi.json`; open parts (a kind's `value`, matchers) only as set. */
+/** What `pi-roam config` shows of `pi.json`; open parts (a kind's `value`, matchers) only as set. */
 const PI_DISPLAY: ConfigDisplay = {
 	"/port": "value",
 	"/plugins/on": "value",

@@ -1,6 +1,7 @@
 // The tools plugin on a session's worker: the coding tools' harness part (target §6).
-// A switch is followed, not only the grant: the part is given again when the switched-off set changes (`againWhen` over
-// `disabled`), so the next request lacks a tool switched off. A call is checked again (its thing still the nearest
+// A switch and the values are followed, not only the grant: the part is given again when the switched-off set or the
+// values change (`againWhen` over `disabled`, `maxLines` and `maxBytes`), so the next request lacks a tool switched off
+// (and the kind's own tools while `manage` is off, `managedPart`) and read and bash are made anew with the new limits. A call is checked again (its thing still the nearest
 // given, its reference live with Use, the tool not switched off now), so a call the model emitted before the harness
 // dropped a tool is refused; a call already running finishes. No coding tools thing held (a quiet place): no tools.
 //
@@ -8,9 +9,16 @@
 
 import { type Context, contribute, defineFacet, forbidden, until, withTicks } from "@earendil-works/p4/v1";
 import { createCodingTools, type Extension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { againWhen, type HarnessTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker/harness";
+import {
+	againAll,
+	againWhen,
+	type HarnessTool,
+	type HeldThing,
+	managedPart,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
 import { agentTools } from "./agent-tools.ts";
-import { CODING_TOOLS, type CodingToolsId, CodingToolsKind } from "./contract.ts";
+import { CODING_SWITCHES, type CodingToolsId, CodingToolsKind } from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";
 
 /** A coding tools thing the agent holds. */
@@ -27,7 +35,16 @@ export default defineFacet((host, self) => {
 	// The part reads `WorkerRuntime`: a registry is read from an object's `self` (a facet's setup only contributes), so
 	// the part comes from a host-lifetime object of its own.
 	contribute(host, toolsPlugin.id("coding-part"), (self) => {
-		const durable = createCodingTools({ images: self.registry(WorkerRuntime).value.images }).tools ?? [];
+		const images = self.registry(WorkerRuntime).value.images;
+		/** Durable's tools last made, with the limits they were made with: made anew only when the limits change. */
+		let made:
+			| { readonly maxLines: number; readonly maxBytes: number; readonly tools: readonly DurableTool[] }
+			| undefined;
+		const durableWith = (maxLines: number, maxBytes: number): readonly DurableTool[] => {
+			if (made?.maxLines !== maxLines || made.maxBytes !== maxBytes)
+				made = { maxLines, maxBytes, tools: createCodingTools({ images, maxLines, maxBytes }).tools ?? [] };
+			return made.tools;
+		};
 		// The thing the part was last given as the nearest: a nearer one made since (or none held any more) calls the
 		// part again, and a tool built from the one before refuses its call from then on, also while that thing's
 		// reference still lives (held further up).
@@ -40,13 +57,17 @@ export default defineFacet((host, self) => {
 			if (nearest === undefined || use === undefined) return {};
 			const disabled = use.disabled.value;
 			return {
-				tools: durable
+				tools: durableWith(use.maxLines.value, use.maxBytes.value)
 					.filter((tool) => !disabled.some((name) => name === tool.name))
 					.map((tool) => codingTool(tool, nearest, inEffect)),
-				// The tools switched off as one string in the kind's order, compared with `===`: an exception to the
-				// repo's no-serialized-compare rule (a rare flip; simple). A rename or an equal list written again
-				// doesn't call the part again.
-				again: againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),
+				...managedPart(disabled),
+				again: againAll(
+					// The switches off (`manage` last) as one string in the kind's order, compared with `===`: an exception
+					// to the repo's no-serialized-compare rule (a rare flip; simple). A rename or an equal list written again
+					// doesn't call the part again.
+					againWhen([use.disabled], (off) => CODING_SWITCHES.filter((name) => off.includes(name)).join(",")),
+					againWhen([use.maxLines, use.maxBytes], (limit) => limit),
+				),
 			};
 		});
 	});

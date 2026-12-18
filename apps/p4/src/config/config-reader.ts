@@ -75,7 +75,7 @@ export class ConfigRefused extends Error {
 	readonly problems: readonly ConfigProblem[];
 
 	constructor(problems: readonly ConfigProblem[]) {
-		super(problems.map((problem) => `p4: ${problemLine(problem)}`).join("\n"));
+		super(problems.map((problem) => `pi-roam: ${problemLine(problem)}`).join("\n"));
 		this.name = "ConfigRefused";
 		this.problems = problems;
 	}
@@ -114,7 +114,7 @@ const KNOWN_OWNERS: Readonly<Record<string, { readonly owner: string; readonly f
 };
 
 /**
- * What `p4 config` says with no server running: `pi.json` read and checked whole (its schemas, the device policy's
+ * What `pi-roam config` says with no server running: `pi.json` read and checked whole (its schemas, the device policy's
  * rules), and every other config file found (`*.json` in the Pi's config folder, in the device policy's folder, and
  * each `<stem>.d/`'s file) read for its sources, chains, ownership and whether it parses, never a key or a value: no
  * display is known for it, and what only its owner checks is said not checked. `skip` names files in the config
@@ -291,13 +291,13 @@ export class ConfigReader implements ServerConfig {
 		return new FileWatcher({
 			changed: ({ content, entries }) => this.#touched([...content, ...entries]),
 			failed: (error) => {
-				reportError("p4: config files are no longer watched", error);
+				reportError("pi-roam: config files are no longer watched", error);
 				this.#watching = [
 					{
 						layer: "pi",
 						source: { kind: "file", path: places.configDir },
 						kind: "watching",
-						text: "watching stopped: changes show at the next apply, `p4 config check` or start",
+						text: "watching stopped: changes show at the next apply, `pi-roam config check` or start",
 						applied: "held",
 					},
 				];
@@ -347,14 +347,14 @@ export class ConfigReader implements ServerConfig {
 		if (winner === undefined) return false;
 		const file = winner.token[CONFIG_FILE];
 		if (!file.reporters.some(({ id }) => id === report.reporter)) {
-			reportError(`p4: ${name} has no reporter ${report.reporter}`, "its report is dropped");
+			reportError(`pi-roam: ${name} has no reporter ${report.reporter}`, "its report is dropped");
 			return false;
 		}
 		const owned = report.entries.filter((entry) => {
 			const owns = name === PiConfigFile.name ? reporterOwns(report.reporter, entry) : true;
 			if (!owns)
 				reportError(
-					`p4: ${report.reporter}'s report of ${name}`,
+					`pi-roam: ${report.reporter}'s report of ${name}`,
 					`an entry at ${entry.at} outside its part is dropped`,
 				);
 			return owns;
@@ -499,7 +499,7 @@ export class ConfigReader implements ServerConfig {
 		this.#detach?.();
 		for (const { publisher } of this.#winners.values()) publisher.close();
 		this.#winners.clear();
-		this.#own.cancel(new Error("p4: the config reader closed"));
+		this.#own.cancel(new Error("pi-roam: the config reader closed"));
 		this.#watch?.files.close();
 	}
 

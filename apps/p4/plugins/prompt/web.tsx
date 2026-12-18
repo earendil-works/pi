@@ -4,6 +4,7 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { BuildIcon, DescriptionIcon, DraftIcon, EditSquareIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { AgentsFilesMake, AgentsFilesSettings, FILE_SWITCHES } from "./agents-files-form.tsx";
 import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "./contract.ts";
+import { InstructionsMake } from "./instructions-make.tsx";
 import { InstructionsSettings } from "./instructions-settings.tsx";
 import { messages } from "./messages.ts";
 import { skillMentionPage } from "./skill-mention-web.tsx";
@@ -18,6 +19,7 @@ export default defineFacet((_host, self) => {
 		icon: EditSquareIcon,
 		views: [],
 		configuration: true,
+		make: { component: InstructionsMake },
 		settings: { component: InstructionsSettings },
 	});
 	thingPage(self, AgentsFilesKind, {

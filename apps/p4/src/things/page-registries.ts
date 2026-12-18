@@ -16,6 +16,7 @@ import { pageHold, servePageHolds } from "./page-holds.ts";
 import { PageHostBinding } from "./page-view.ts";
 import { PiSettings, piSettingsOf } from "./pi-settings.ts";
 import { byPlace, Recommended } from "./recommended.ts";
+import { RequestViews } from "./request-forms.ts";
 import { composePluginTexts, PluginTexts } from "./shown-plugins.ts";
 import { InterfaceHeadings, ThingPages, WorkspacePages, workspacePage } from "./thing-page.ts";
 import { serveViewRegistries } from "./views.ts";
@@ -49,6 +50,9 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	});
 	host.serve(InterfaceHeadings, {
 		compose: (table, { report }) => collectedByPlugin(table, (heading) => heading.interface.name, report),
+	});
+	host.serve(RequestViews, {
+		compose: (table, { report }) => collectedByKey(table, (entry) => entry.type.name, report),
 	});
 	serveViewRegistries(host);
 	serveApps(host);

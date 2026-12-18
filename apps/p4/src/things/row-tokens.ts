@@ -74,6 +74,11 @@ export type SwitchRowProps = {
 	readonly disabled?: boolean;
 	/** A ⋯ of its own after the switch (its one sheet), a target apart from the row's press. */
 	readonly more?: More;
+	/**
+	 * Where the row's press goes (what the switch is about: a plugin's view): the row is a link ending with ›, and only
+	 * the switch turns, a target of its own before the ›. Without it, a press anywhere on the row turns the switch.
+	 */
+	readonly href?: string;
 	readonly Icon?: ComponentType;
 	readonly data?: RowData;
 };

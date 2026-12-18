@@ -133,8 +133,8 @@ async function restore(world: BackupWorld, device: string): Promise<null> {
 }
 
 /**
- * Has `host`'s server runtime say a supervisor runs it (`p4 start`): the plugin tier's and the test server's say none.
- * Undone after each case.
+ * Has `host`'s server runtime say a supervisor runs it (`pi-roam start`): the plugin tier's and the test server's say
+ * none. Undone after each case.
  */
 async function supervise(host: TestServer["host"]): Promise<void> {
 	// The runtime is a plain object the test servers made; `supervised` is read-only to plugins, not to its maker.
@@ -253,7 +253,8 @@ describe("a restore", () => {
 
 	it("is refused on a server no supervisor runs, nothing staged: its restart would only stop it", async () => {
 		await withBackup(async (world) => {
-			// Page audit round 2: a foreground `p4 server` staged the restore and stopped, the page waiting for it forever.
+			// Page audit round 2: a foreground `pi-roam server` staged the restore and stopped, the page waiting for it
+			// forever.
 			await backedUp(world, "a");
 			await refused(
 				asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device: "a" }, ctx)),
@@ -794,7 +795,7 @@ describe("a restore under way", () => {
 	});
 
 	it("tells the command why when the backup plugin is reloaded mid-pull", async (t) => {
-		// Astra's probe (Q6 r4): `p4 restore` heard "pi.backup.onboarding: released" instead of the reload's words.
+		// Astra's probe (Q6 r4): `pi-roam restore` heard "pi.backup.onboarding: released" instead of the reload's words.
 		const caught = catchLoads(t);
 		const ended = t.mock.method(RestoreGate.prototype, "end");
 		await withBackup(async (world) => {
@@ -1030,7 +1031,7 @@ async function restoredEndToEnd(t: TestContext, typed: "right" | "none"): Promis
 				await eventually(
 					async () =>
 						(
-							await fetch(`http://127.0.0.1:${restored.port}/_p4/signed-in`, {
+							await fetch(`http://127.0.0.1:${restored.port}/_pi-roam/signed-in`, {
 								headers: { authorization: `Bearer ${browser.token}` },
 							})
 						).status,

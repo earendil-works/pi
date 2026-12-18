@@ -77,7 +77,7 @@ describe("a completion", () => {
 				["idp", "ada@idp"],
 			],
 		);
-		assert.equal((await w.fetch(request("/_p4/signed-in", { token: second.issued.token }))).status, 200);
+		assert.equal((await w.fetch(request("/_pi-roam/signed-in", { token: second.issued.token }))).status, 200);
 	});
 
 	it("makes one person of two first completions of one subject at once", async () => {
@@ -114,7 +114,7 @@ describe("a completion", () => {
 		assert.equal((await store.person(ada.person, context)) === undefined ? 0 : 1, 0);
 		// The removal's sign-outs run after its commit.
 		await eventually(
-			async () => (await w.fetch(request("/_p4/signed-in", { token: ada.issued.token }))).status,
+			async () => (await w.fetch(request("/_pi-roam/signed-in", { token: ada.issued.token }))).status,
 			(status) => status === 401,
 		);
 		const again = signedIn(await complete("ada@idp"));
@@ -176,7 +176,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 				async () => (await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length,
 				(left) => left === 0,
 			);
-			if (token !== undefined) assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 401);
+			if (token !== undefined) assert.equal((await w.fetch(request("/_pi-roam/signed-in", { token }))).status, 401);
 		}
 	});
 	it("ends a sign-in issued after a removal whose sign-outs had nothing to end (Astra)", async () => {
@@ -257,7 +257,7 @@ describe("an identity's revoke", () => {
 		);
 		const kept = signedIn(other);
 		await flow.revokeIdentity({ provider: "idp", subject: "ada@idp" }, context);
-		const status = async (token: string) => (await w.fetch(request("/_p4/signed-in", { token }))).status;
+		const status = async (token: string) => (await w.fetch(request("/_pi-roam/signed-in", { token }))).status;
 		assert.deepEqual(
 			[await status(first.issued.token), await status(second.issued.token), await status(kept.issued.token)],
 			[401, 401, 200],

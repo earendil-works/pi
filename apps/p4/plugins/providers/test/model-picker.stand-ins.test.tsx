@@ -335,6 +335,18 @@ describe("the model picker on the picker page", () => {
 		assert.deepEqual(p.errors, []);
 	});
 
+	it("Enter chooses the first fuzzy match with its provider", async () => {
+		const p = await open();
+		await p.user.click(at(MODEL));
+		await drawn(SEARCH);
+		await p.user.type(at(SEARCH), "cld hku");
+		await waitFor(() => assert.equal(shownRows(), 1));
+		await p.user.keyboard("{Enter}");
+		await waitFor(() => assert.equal(choice(), "a/haiku/medium"));
+		await gone(MODELS);
+		assert.deepEqual(p.errors, []);
+	});
+
 	it("the picker names its own controls, with ids of their own", async () => {
 		const p = await open();
 		await p.user.click(at(MODEL));

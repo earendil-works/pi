@@ -1,6 +1,6 @@
 // The transcript's page tests' probe: a session worker's object that writes a conversation as Durable would (a fixture
 // of entries, a streaming answer through `pi.live`, a run going on, a queued input, inputs by their senders, a
-// compaction, a stop), so a page test drives the real feed, rows and list without a model; and an entry kind of its
+// compaction, a stop, a chat message), so a page test drives the real feed, rows and list without a model; and an entry kind of its
 // own, drawn by its renderer.
 
 import {
@@ -121,6 +121,8 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		failed: method(obj({ error: str() })),
 		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */
 		note: method(obj({ from: str(), text: str() })),
+		/** Appends a chat message (chat mode, the sessions plugin's `ChatEntry`) by person `from` saying `text`. */
+		chat: method(obj({ from: InputAuthor, text: str() })),
 		/** Appends a tool call of `tool` with the argument `what` and, when `result` is given, its result. */
 		call: method(obj({ tool: str(), what: str(), result: opt(str()), isError: opt(bool()), code: opt(str()) })),
 		/**

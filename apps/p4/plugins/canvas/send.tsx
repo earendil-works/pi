@@ -37,7 +37,7 @@ export function SendToAgent({ read, region }: { readonly read: Read; readonly re
 			.run((ctx) =>
 				read.send(
 					{
-						selection: { kind: "region", region: region() },
+						region: region(),
 						...(text === "" ? {} : { note: text }),
 						requestId: uuidv7(),
 					},
