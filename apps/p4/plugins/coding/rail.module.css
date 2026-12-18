@@ -249,6 +249,16 @@
 	background: transparent;
 }
 
+.line .link,
+.archivedText,
+.inert {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.line .link[aria-current="page"] {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
 .line :is(.link, .restoreLine):focus-visible {
 	outline: none;
 }
@@ -393,7 +403,7 @@
 	max-inline-size: 100%;
 	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--semantic-typography-ui-tertiary);
 	font-variant-numeric: tabular-nums;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -630,7 +640,6 @@
 	padding: 0;
 	border: 0;
 	background: transparent;
-	font: inherit;
 	text-align: start;
 	cursor: pointer;
 }
