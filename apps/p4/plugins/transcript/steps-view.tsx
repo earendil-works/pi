@@ -72,7 +72,7 @@ export function StepsView(props: SidePartProps<StepsSpot | undefined> & { readon
 	if (spot === undefined) return <Empty />;
 	// One per run: another run pressed starts its opened steps and its scroll over.
 	return (
-		<HeldRun key={`${spot.conversation}/${spot.run}`} session={props.session} spot={spot} models={props.models} />
+		<RunSteps key={`${spot.conversation}/${spot.run}`} session={props.session} spot={spot} models={props.models} />
 	);
 }
 
@@ -106,8 +106,8 @@ function Failed({ error, onRetry }: { readonly error: string; readonly onRetry?:
 	);
 }
 
-/** The run of `spot` once its conversation's feed is held (as the transcript holds it). */
-function HeldRun(props: {
+/** The run of `spot` once its conversation's feed is held (as the transcript holds it); the pane's and the sheet's. */
+export function RunSteps(props: {
 	readonly session: SessionId;
 	readonly spot: StepsSpot;
 	readonly models: ConversationModels;
@@ -148,7 +148,7 @@ function Run(props: {
 		() => new KnownMentions({ workspace: session, session, conversation: spot.conversation }),
 		[session, spot.conversation],
 	);
-	// One per run (`HeldRun` is keyed by it); a reader of another place asks every path again (`setReader`).
+	// One per run (`RunSteps` is keyed by it); a reader of another place asks every path again (`setReader`).
 	const [paths] = useState(() => new PathMentions());
 	const shared = useMemo<TranscriptShared>(
 		() => ({
@@ -223,20 +223,25 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
 	const streaming = useStreamingSteps(model.live, going, false, committedAt);
 	const first = streaming[0];
 	const known = row !== undefined || (first !== undefined && streamingId(first) === spot.run);
+	// As p2's activity panel: until the reader opens or closes a step, the pressed step is open, else the newest call
+	// still running (it closes as it ends and the next one opens); their first open or close takes over.
+	const running = going ? runningCall(steps, streaming) : undefined;
+	const followed = spot.step ?? running;
 	// Never changed in place: a new array per change (Timeline takes a mutable one).
-	const [open, setOpen] = useState<string[]>(() => (spot.step === undefined ? [] : [spot.step]));
+	const [chosen, setChosen] = useState<string[]>();
+	const open = useMemo(() => chosen ?? (followed === undefined ? [] : [followed]), [chosen, followed]);
 	// A later press on the line at another step opens that one too.
 	const [pressed, setPressed] = useState(spot.step);
 	if (pressed !== spot.step) {
 		setPressed(spot.step);
-		if (spot.step !== undefined && !open.includes(spot.step)) setOpen([...open, spot.step]);
+		if (spot.step !== undefined && !open.includes(spot.step)) setChosen([...open, spot.step]);
 	}
 	const root = useRef<HTMLDivElement>(null);
 	useStepScroll(root, spot.step, steps.length + streaming.length);
 	if (!known) return earlier === "start" ? <Said text={t("runGone")} /> : <FurtherBack earlier={earlier} />;
 	return (
 		<div ref={root} className={styles.steps} data-transcript-steps={spot.run}>
-			<Timeline.Root value={open} onValueChange={(value) => setOpen(value.map(String))}>
+			<Timeline.Root value={open} onValueChange={(value) => setChosen(value.map(String))}>
 				{steps.map((step) =>
 					step.kind === "call" ? (
 						<CallStep key={stepId(step)} call={step.call} />
@@ -264,6 +269,17 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
 
 /** No committed steps. */
 const NO_STEPS: readonly Step[] = [];
+
+/**
+ * The newest call of a going run not over yet, by its step's id: a streaming one (its arguments still coming), else a
+ * committed one with no result.
+ */
+function runningCall(steps: readonly Step[], streaming: readonly StreamingStep[]): string | undefined {
+	const call = streaming.findLast((step) => step.kind === "call");
+	if (call !== undefined) return streamingId(call);
+	const committed = steps.findLast((step) => step.kind === "call" && step.call.result === undefined);
+	return committed === undefined ? undefined : stepId(committed);
+}
 
 /** A run further back than the loaded entries: Load earlier, its load going on, or its failure with Retry. */
 function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> }) {

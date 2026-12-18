@@ -70,6 +70,7 @@ import {
 } from "./rows.ts";
 import { SendersContext, useSenders } from "./senders.ts";
 import { ShownTracker } from "./shown.ts";
+import { StepsSheet } from "./steps-sheet.tsx";
 import styles from "./transcript.module.css";
 import { TranscriptContext, type TranscriptShared, useSliceSubscribe } from "./transcript-context.ts";
 
@@ -476,35 +477,37 @@ function Conversation(
 						<ChipsProvider>
 							<ConversationPathReader paths={paths} where={mentions.where} />
 							<PictureViewer handle={pictures} urls={pictureUrls} finalFocus={finalFocus} />
-							{/* A named region (a labelled `section`), never a live region (`role="log"`): Elanor's Ticker and
+							<StepsSheet session={session} models={parts.models}>
+								{/* A named region (a labelled `section`), never a live region (`role="log"`): Elanor's Ticker and
 					    Marker announce a run's line and a marker themselves, and inside a live region they would be read
 					    twice. */}
-							<section
-								className={styles.transcript}
-								aria-label={t("sessionView")}
-								data-transcript={conversation}
-							>
-								{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
-								<VirtualList
-									rows={rows}
-									heights={heights}
-									estimate={estimate}
-									measured={measured}
-									renderRow={renderRow}
-									anchorOf={scrollAnchor}
-									anchorAliasOf={scrollAnchorAlias}
-									restoreAnchor={restoreAnchor}
-									reveal={reveal}
-									deferEarlier={deferEarlier}
-									onEarlier={onEarlier}
-									toEndLabel={t("toEnd")}
-									scrollerRef={(element) => {
-										scroller.current = element;
-										shown.root(element);
-										if (element !== null) estimator.resize(columnText(element));
-									}}
-								/>
-							</section>
+								<section
+									className={styles.transcript}
+									aria-label={t("sessionView")}
+									data-transcript={conversation}
+								>
+									{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
+									<VirtualList
+										rows={rows}
+										heights={heights}
+										estimate={estimate}
+										measured={measured}
+										renderRow={renderRow}
+										anchorOf={scrollAnchor}
+										anchorAliasOf={scrollAnchorAlias}
+										restoreAnchor={restoreAnchor}
+										reveal={reveal}
+										deferEarlier={deferEarlier}
+										onEarlier={onEarlier}
+										toEndLabel={t("toEnd")}
+										scrollerRef={(element) => {
+											scroller.current = element;
+											shown.root(element);
+											if (element !== null) estimator.resize(columnText(element));
+										}}
+									/>
+								</section>
+							</StepsSheet>
 						</ChipsProvider>
 					</PathMentionsContext>
 				</KnownMentionsContext>

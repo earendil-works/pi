@@ -60,3 +60,9 @@
 .failure {
 	color: var(--semantic-color-text-negative);
 }
+
+/* In the phone's sheet (`steps-sheet.tsx`): the sheet's padding is the room around the steps, which stand on its title's
+ * keyline. */
+.inSheet .steps {
+	padding: 0;
+}

@@ -101,10 +101,11 @@ function script(
 /** The script's step in the steps view. */
 const STEP = '[data-transcript-steps] [data-transcript-step="codemode"]';
 
-/** Opens the script's step in the steps view from its run's line, its detail drawn. */
+/** Opens the script's step in the steps view from its run's line, its detail drawn (a running one is open already). */
 async function openScript(): Promise<void> {
 	await page!.user.click(await present("[data-transcript-activity]"));
-	await page!.user.click(await present(`${STEP} button`));
+	const step = await present(STEP);
+	if (!step.hasAttribute("data-open")) await page!.user.click(await present(`${STEP} button`));
 	await present(`${STEP} [data-transcript-script]`);
 }
 

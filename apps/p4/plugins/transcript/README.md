@@ -9,7 +9,8 @@ their own entries and tool cards.
 
 - **Conversation** (view `pi.transcript.session`): a session's own view, the main conversation's transcript above its
   composer. It opens where no app draws the session; the coding app draws its own session frame from the same parts.
-- **Steps** (`StepsPane`, a side part of a session's area): one run's thoughts and calls on a timeline.
+- **Steps** (`StepsPane`, a side part of a session's area; on a phone a sheet over the transcript): one run's thoughts
+  and calls on a timeline, the call going on open.
 - **Detail level** (preference `pi.transcript.detail`, 1 to 4, default 2): how much of each turn the transcript shows,
   a person's own, in their settings under Transcript.
 - **Page parts** other plugins place and may swap (`/v1/web/transcript`): `Transcript` (the rows), `SessionComposer`
@@ -26,7 +27,7 @@ their own entries and tool cards.
 - **Reading.** Your messages, others' under their sender line, the agent's answers as Markdown with the files, people
   and things they name as chips. Between two answers, a run of the agent's work is one line that rolls through its
   steps while it works and then sums them up ("used web_fetch 3 times", its step count and time); pressing it shows
-  the run in the Steps view. What a turn's calls made (files written, pictures) shows after the answer. Markers show
+  the run in the Steps view (on a phone a sheet, dragged down to close). What a turn's calls made (files written, pictures) shows after the answer. Markers show
   where the context was compacted, handed off or begun anew, and where a run stopped. A picture opens in a viewer.
   Earlier messages load as you scroll up. When you open a search result or an older run in Steps, use **Load earlier
   messages** to go further back. A failed load offers **Retry**.
