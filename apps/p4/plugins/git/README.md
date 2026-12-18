@@ -15,7 +15,8 @@ shows them.
   - **A range's diff:** from the commit before its oldest end (the empty tree before a root commit, `HEAD` before the
     uncommitted changes) to its newest end (the files on disk for the uncommitted changes).
   - **A new folder:** a folder the range made (the tree before it has no such folder) holding 100 files or more is
-    one entry with its count in place of its files, the topmost such folder only; asked for the folder, its files and
+    one entry with its count in place of its files, the topmost such folder only (or the folder inside it holding all its
+    files: `eval/prompt-cull/` rather than an `eval/` holding nothing else); asked for the folder, its files and
     its own new folders are listed the same way. Untracked files' lines are counted for the first 200 listed, eight
     files read at a time.
 

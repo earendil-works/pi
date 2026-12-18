@@ -37,6 +37,27 @@ export function newFolderCandidates(
 	return byDepth;
 }
 
+/**
+ * `folders` with each one whose files are all in one folder inside it replaced by the innermost such folder of the
+ * candidates `byDepth` (`newFolderCandidates`): `eval/` holding only `eval/run/` shows as `eval/run/`, one entry where
+ * opening `eval/` would show nothing else.
+ */
+export function innermostOf(
+	folders: ReadonlyMap<string, number>,
+	byDepth: readonly ReadonlyMap<string, number>[],
+): ReadonlyMap<string, number> {
+	const result = new Map<string, number>();
+	for (const [folder, count] of folders) {
+		let inner = folder;
+		// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
+		for (const candidates of byDepth)
+			for (const [path, files] of candidates)
+				if (files === count && path.length > inner.length && path.startsWith(`${inner}/`)) inner = path;
+		result.set(inner, count);
+	}
+	return result;
+}
+
 /** `files` with those under a folder of `folders` left out, and the folders as entries, both in path order. */
 export function grouped(
 	files: readonly ChangedFile[],

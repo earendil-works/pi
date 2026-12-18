@@ -185,6 +185,7 @@
 /* A new folder's count of files, in its list row and its section's head. */
 .folderCount {
 	flex: none;
+	margin-inline-start: auto;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }

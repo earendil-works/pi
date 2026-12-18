@@ -1,6 +1,6 @@
 // A range's changed files and new folders as sections (`FileEntries`), in path order: a file's section with its diff
 // (`FileSection`), a new folder's (`FolderSection`) with its count alone until opened, then its own files and folders
-// read on demand (`files` with `folder`) and drawn the same way inside it. A file's diff shows unless the reader closed
+// read on demand (`files` with `folder`) and drawn the same way inside it, each path shown from that folder. A file's diff shows unless the reader closed
 // it, or the range changed more files than are worth reading in a row (`MANY_FILES`), or the file changed more lines
 // than are worth reading unasked (`MANY_LINES`): those wait for a click.
 
@@ -14,7 +14,7 @@ import type { Thread } from "./anchors.ts";
 import type { Review } from "./comments.tsx";
 import type { ChangedFile, ChangedFiles, NewFolder } from "./contract.ts";
 import type { Layout } from "./diff-lines.tsx";
-import { FileSection, FolderPathText, type SectionPlace, StatusLetter, sectionId } from "./file-section.tsx";
+import { FileSection, FolderPathText, type SectionPlace, StatusLetter, sectionId, shownPath } from "./file-section.tsx";
 import { useLoad } from "./load.ts";
 import { messages } from "./messages.ts";
 import styles from "./vcs.module.css";
@@ -66,12 +66,14 @@ function opensByDefault(file: ChangedFile, count: number): boolean {
 	return count <= MANY_FILES && file.additions + file.deletions <= MANY_LINES;
 }
 
-/** Entries `entries` as sections (see the file's head). */
+/** Entries `entries` as sections (see the file's head), inside new folder `within` (`undefined`: none). */
 export function FileEntries({
 	entries,
+	within,
 	shared,
 }: {
 	readonly entries: readonly Entry[];
+	readonly within: string | undefined;
 	readonly shared: EntriesShared;
 }) {
 	const { t } = useMessages(messages);
@@ -81,7 +83,7 @@ export function FileEntries({
 			{entries.length > MANY_FILES ? <Text className={styles.note}>{t("manyFiles")}</Text> : null}
 			{entries.map((entry) =>
 				entry.kind === "folder" ? (
-					<FolderSection folder={entry.folder} key={entry.folder.path} shared={shared} />
+					<FolderSection folder={entry.folder} key={entry.folder.path} shared={shared} within={within} />
 				) : (
 					<FileSection
 						file={entry.file}
@@ -94,6 +96,7 @@ export function FileEntries({
 						review={review}
 						threads={byFile.get(entry.file.path) ?? NO_THREADS}
 						viewed={viewed.has(entry.file.path)}
+						within={within}
 					/>
 				),
 			)}
@@ -106,9 +109,11 @@ const NO_THREADS: readonly Thread[] = [];
 /** A new folder: its head (its path, its count of files), and once opened its own entries. */
 const FolderSection = memo(function FolderSection({
 	folder,
+	within,
 	shared,
 }: {
 	readonly folder: NewFolder;
+	readonly within: string | undefined;
 	readonly shared: EntriesShared;
 }) {
 	const { t } = useMessages(messages);
@@ -137,11 +142,11 @@ const FolderSection = memo(function FolderSection({
 				</IconButton>
 				<StatusLetter status="added" />
 				<button className={styles.filePath} onClick={openFolder} title={t("openFolder")} type="button">
-					<FolderPathText path={path} />
+					<FolderPathText path={shownPath(path, within)} />
 				</button>
 				<Text className={styles.folderCount}>{t("newFolder", folder.files)}</Text>
 			</header>
-			{open ? <FolderBody changed={changed} shared={shared} /> : null}
+			{open ? <FolderBody changed={changed} folder={path} shared={shared} /> : null}
 		</section>
 	);
 });
@@ -149,9 +154,11 @@ const FolderSection = memo(function FolderSection({
 /** An opened folder's entries, once they came. */
 function FolderBody({
 	changed,
+	folder,
 	shared,
 }: {
 	readonly changed: ReturnType<typeof useLoad<ChangedFiles>>;
+	readonly folder: string;
 	readonly shared: EntriesShared;
 }) {
 	const { t } = useMessages(messages);
@@ -165,7 +172,7 @@ function FolderBody({
 		case "ready":
 			return (
 				<div className={styles.folderBody} data-stale={changed.stale || undefined}>
-					<FileEntries entries={entries} shared={shared} />
+					<FileEntries entries={entries} shared={shared} within={folder} />
 					{changed.value.cut ? <Text className={styles.note}>{t("filesCut")}</Text> : null}
 				</div>
 			);

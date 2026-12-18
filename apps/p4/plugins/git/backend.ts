@@ -23,7 +23,7 @@ import {
 import { changedFiles, LOG_FORMAT, logRevisions, nameStatus, numStats } from "./git-parse.ts";
 import { Git } from "./git-run.ts";
 import { messages } from "./messages.ts";
-import { grouped, newFolderCandidates, underAny } from "./new-folders.ts";
+import { grouped, innermostOf, newFolderCandidates, underAny } from "./new-folders.ts";
 
 /** The working copy's revision id: not a commit, so no hash can be it. */
 export const WORKING = "working";
@@ -174,8 +174,9 @@ async function newFolders(
 	within: string | undefined,
 	context: Context,
 ): Promise<ReadonlyMap<string, number>> {
+	const byDepth = newFolderCandidates(files, within);
 	const found = new Map<string, number>();
-	for (const candidates of newFolderCandidates(files, within)) {
+	for (const candidates of byDepth) {
 		const asked = [...candidates.keys()].filter((path) => !underAny(path, found));
 		if (asked.length === 0) continue;
 		const out = await git.must(
@@ -186,7 +187,7 @@ async function newFolders(
 		const existed = new Set(out.stdout.split("\0"));
 		for (const path of asked) if (!existed.has(path)) found.set(path, candidates.get(path)!);
 	}
-	return found;
+	return innermostOf(found, byDepth);
 }
 
 /** Untracked files whose lines are counted: past it, an untracked file shows 0 added lines until opened. */

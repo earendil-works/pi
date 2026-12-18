@@ -1,11 +1,12 @@
 // The folders a range made, found from its changed files (`new-folders.ts`): the candidates are the folders holding at
 // least `NEW_FOLDER_FILES` added files and no other change, by depth from the folder asked about; a grouping leaves the
-// files under the chosen folders out and lists the folders instead.
+// files under the chosen folders out and lists the folders instead; a folder holding nothing but one folder stands as
+// that folder.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type ChangedFile, NEW_FOLDER_FILES } from "@earendil-works/p4/v1/vcs";
-import { grouped, newFolderCandidates, underAny } from "../new-folders.ts";
+import { grouped, innermostOf, newFolderCandidates, underAny } from "../new-folders.ts";
 
 /** `count` added files in folder `folder`. */
 function added(folder: string, count: number): ChangedFile[] {
@@ -49,6 +50,13 @@ describe("new folders", () => {
 		const shown = grouped(files, new Map([["eval", NEW_FOLDER_FILES]]));
 		assert.deepEqual(shown.files, [EDIT]);
 		assert.deepEqual(shown.folders, [{ path: "eval", files: NEW_FOLDER_FILES }]);
+	});
+
+	it("stands a folder holding only one folder as that folder, the innermost of a chain", () => {
+		const files = [...added("eval/prompt-cull/out/a", NEW_FOLDER_FILES), ...added("eval/prompt-cull/out/b", 3)];
+		const byDepth = newFolderCandidates(files, undefined);
+		const count = NEW_FOLDER_FILES + 3;
+		assert.deepEqual([...innermostOf(new Map([["eval", count]]), byDepth)], [["eval/prompt-cull/out", count]]);
 	});
 
 	it("tells a path under a folder from one beside it", () => {

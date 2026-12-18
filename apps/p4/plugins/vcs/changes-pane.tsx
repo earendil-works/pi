@@ -222,7 +222,7 @@ function StackView({
 					<FileList byFile={byFile} entries={entries} onOpen={onOpen} viewed={viewed} />
 					{files.value.cut ? <Text className={styles.note}>{t("filesCut")}</Text> : null}
 					{entries.length === 0 ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
-					<FileEntries entries={entries} shared={shared} />
+					<FileEntries entries={entries} shared={shared} within={undefined} />
 					{elsewhere.length > 0 ? (
 						<section className={styles.elsewhere} data-vcs-elsewhere="">
 							<Text className={styles.sectionTitle}>{t("elsewhere")}</Text>
