@@ -23,7 +23,7 @@ import { ThisDevicePart } from "./this-device-part.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, RadiusAccount, {
-		title: messages.message("accountTitle"),
+		title: messages.message("connectionTitle"),
 		icon: CloudIcon,
 		views: [],
 		configuration: true,

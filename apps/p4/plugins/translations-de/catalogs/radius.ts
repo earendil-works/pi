@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		plugin: "Radius",
-		accountTitle: "Radius",
+		connectionTitle: "Radius-Verbindung",
 		radiusMachine: "Radius-Rechner",
 		tickManage: "Verwalten",
 		tickEdit: "Bearbeiten",
