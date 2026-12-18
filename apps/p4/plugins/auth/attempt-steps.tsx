@@ -14,7 +14,7 @@ import {
 	useNarrowViewport,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Attempt, Failure, Notice, Prompt, PromptId, Said } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./sign-in-form.module.css";
@@ -52,7 +52,9 @@ export function AttemptSteps({
 	pending,
 	onAnswer,
 	onRetry,
+	cancel,
 }: {
+	readonly cancel?: ReactNode;
 	readonly attempt: Attempt;
 	readonly asking: Prompt | null;
 	readonly providerName: string;
@@ -64,6 +66,22 @@ export function AttemptSteps({
 	readonly onRetry: (again: Failure["retry"]) => void;
 }) {
 	const { t } = useMessages(messages);
+	// When the prompt disappears, keep Tab at the next action. Never take focus from an edit or on resume.
+	const result = useRef<HTMLDivElement>(null);
+	const previous = useRef(attempt.status);
+	useLayoutEffect(() => {
+		const finished = previous.current === "working" && attempt.status === "done";
+		previous.current = attempt.status;
+		const node = result.current;
+		if (!finished || !node) return;
+		// Base UI restores focus to the dialog for one frame when the focused prompt goes away.
+		const dialog = node.closest('[role="dialog"]');
+		if (!dialog) return;
+		const frame = requestAnimationFrame(() => {
+			if (document.activeElement === dialog || document.activeElement === document.body) node.focus();
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [attempt.status]);
 	const ending = attempt.status === "ended" ? attempt.failure : undefined;
 	const progress = attempt.notices.findLast((notice) => notice.type === "progress");
 	const said = progress?.type === "progress" ? saidText(progress.said, t, providerName) : undefined;
@@ -97,6 +115,7 @@ export function AttemptSteps({
 						prompt={asking}
 						providerName={providerName}
 						unreachable={unreachable}
+						cancel={cancel}
 					/>
 				)}
 				{ending === undefined ? null : (
@@ -125,8 +144,10 @@ export function AttemptSteps({
 					</>
 				)}
 			</RowList>
-			{attempt.status === "working" && asking === null ? <RowNote>{status}</RowNote> : null}
-			{attempt.status === "done" ? <RowNote data={{ "data-providers-done": "" }}>{t("done")}</RowNote> : null}
+			<div aria-live="polite" ref={result} tabIndex={attempt.status === "done" ? -1 : undefined}>
+				{attempt.status === "working" && asking === null ? <RowNote>{status}</RowNote> : null}
+				{attempt.status === "done" ? <RowNote data={{ "data-providers-done": "" }}>{t("done")}</RowNote> : null}
+			</div>
 		</div>
 	);
 }
@@ -275,7 +296,9 @@ function PromptRows({
 	unreachable,
 	pending,
 	onAnswer,
+	cancel,
 }: {
+	readonly cancel: ReactNode;
 	readonly prompt: Prompt;
 	readonly n: number;
 	readonly providerName: string;
@@ -313,6 +336,7 @@ function PromptRows({
 				placeholder={prompt.placeholder}
 				prompt={prompt}
 				submit={stranded ? t("signIn") : undefined}
+				cancel={cancel}
 			/>
 		</li>
 	);
@@ -330,8 +354,10 @@ export function PromptField({
 	submit,
 	pending,
 	onAnswer,
+	cancel,
 }: {
 	readonly prompt: Exclude<Prompt, { readonly type: "select" }>;
+	readonly cancel?: ReactNode;
 	readonly message: string;
 	readonly placeholder: string | undefined;
 	readonly submit?: string;
@@ -339,7 +365,6 @@ export function PromptField({
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
 	const [value, setValue] = useState("");
 	const [shown, setShown] = useState(false);
 	const secret = prompt.type === "secret";
@@ -379,15 +404,31 @@ export function PromptField({
 					</Button>
 				) : null}
 			</div>
-			<Button
-				className={narrow ? styles.wide : undefined}
-				data-providers-submit
-				disabled={!ready || pending}
-				hierarchy="secondary"
-				type="submit"
-			>
-				{submit ?? t("submit")}
-			</Button>
+			<FormActions secondary={cancel}>
+				<Button
+					data-providers-submit
+					disabled={!ready || pending}
+					hierarchy={cancel ? "primary" : "secondary"}
+					type="submit"
+				>
+					{submit ?? t("submit")}
+				</Button>
+			</FormActions>
 		</form>
+	);
+}
+
+/** Tab order follows the layout: Cancel before the primary action on desktop, below it on a phone. */
+export function FormActions({ secondary, children }: { readonly secondary?: ReactNode; readonly children: ReactNode }) {
+	return useNarrowViewport() ? (
+		<div className={styles.wide}>
+			{children}
+			{secondary}
+		</div>
+	) : (
+		<div className={styles.buttons}>
+			{secondary}
+			{children}
+		</div>
 	);
 }

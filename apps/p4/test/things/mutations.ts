@@ -1954,9 +1954,10 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a kind picked in an interface's step goes back to that step",
 		file: "plugins/things/add-thing.tsx",
-		find: "? { label: group.title, go: () => setChosen(undefined) }",
-		replace: "? { label: group.title, go: () => (setChosen(undefined), setGroup(undefined)) }",
+		find: 'setStep(previous ? { kind: "group", group: previous } : { kind: "all" })',
+		replace: 'setStep({ kind: "all" })',
 		tests: ["plugins/things/test/add-thing.test.ts"],
+		fails: "Back returns to the group that offered the kind",
 	},
 	{
 		rule: "4a AddThing: what was made opens only with opens",
