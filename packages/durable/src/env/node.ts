@@ -116,6 +116,13 @@ function isNodeError(error: unknown): error is NodeJS.ErrnoException {
 	return error instanceof Error && "code" in error;
 }
 
+/**
+ * The lstat errors for which a listing leaves an entry out instead of failing: removed between enumeration and lstat
+ * (`ENOENT`), or its metadata may not be read (`EACCES`, `EPERM`, `EBUSY`), as Windows answers for the files it holds
+ * (`C:\DumpStack.log.tmp`, `C:\pagefile.sys`). One such entry would otherwise fail the listing of its whole folder.
+ */
+const SKIPPED_ENTRY_ERRORS: ReadonlySet<string | undefined> = new Set(["ENOENT", "EACCES", "EPERM", "EBUSY"]);
+
 function toFileError(error: unknown, fallbackPath?: string): FileError {
 	if (error instanceof FileError) return error;
 	const cause = toError(error);
@@ -628,8 +635,7 @@ class NodeDirReader implements DirReader {
 				try {
 					stats = await lstat(entryPath);
 				} catch (error) {
-					// Removed between enumeration and lstat: not part of the listing any more.
-					if (isNodeError(error) && error.code === "ENOENT") continue;
+					if (isNodeError(error) && SKIPPED_ENTRY_ERRORS.has(error.code)) continue;
 					return err(toFileError(error, entryPath));
 				}
 				const info = fileInfoFromStats(entryPath, stats);
@@ -1206,8 +1212,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 					const info = fileInfoFromStats(entryPath, await lstat(entryPath));
 					if (info.ok) infos.push(info.value);
 				} catch (error) {
-					// Removed between enumeration and lstat: not part of the listing any more.
-					if (isNodeError(error) && error.code === "ENOENT") continue;
+					if (isNodeError(error) && SKIPPED_ENTRY_ERRORS.has(error.code)) continue;
 					return err(toFileError(error, entryPath));
 				}
 			}

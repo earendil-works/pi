@@ -26,9 +26,13 @@ env conformance suite and `test/differential.test.ts` check each rule below.
   (`FileError` code `unknown`).
 - `mkdtemp`: `mkdtemp(3)` of `<tmpdir>/<prefix>XXXXXX`; the prefix is joined with POSIX `path.join`, so `../x` works.
 - `tmpdir`: `TMPDIR`, `TMP`, `TEMP`, then `/tmp` (Termux: `$PREFIX/tmp`), trailing slash removed.
-- `listDir`: names in byte order, like libuv's `scandir`; fails if any entry cannot be lstat'ed. `openDirReader` keeps
-  directory order, skips entries removed meanwhile, and fills each page after skipping. Names that are not UTF-8 are
-  decoded with replacement characters and lstat'ed under that name, so they fail with `ENOENT` as in Node.
+- `listDir`: names in byte order, like libuv's `scandir`. `openDirReader` keeps directory order and fills each page
+  after skipping. Both skip entries removed meanwhile (`ENOENT`) and entries whose metadata may not be read (`EACCES`,
+  `EPERM`, `EBUSY`); any other entry error fails the listing. Names that are not UTF-8 are decoded with replacement
+  characters and lstat'ed under that name, so they fail with `ENOENT` as in Node. Windows: an entry's metadata is what
+  the directory scan reported, not an lstat: no handle per entry (files the system holds, such as
+  `C:\DumpStack.log.tmp`, refuse one), but NTFS may report an outdated size and time for a file open for writing.
+  A name that is not valid UTF-16 fails with `ENOENT`, as Node's lstat of its decoded name does.
 - `openBinaryReader`: nonblocking open; directories fail with `is_directory`, other non-regular files with `invalid`;
   `noFollow` refuses a final symbolic link (`O_NOFOLLOW`).
 - `readBinaryFile`, `readTextFile` and `openTextLineReader` open any file like `open(path, "r")`: `/dev/null` reads

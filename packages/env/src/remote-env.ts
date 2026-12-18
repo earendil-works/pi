@@ -80,6 +80,12 @@ function toInfo(path: string, remote: RemoteFileInfo, paths: PlatformPath): Resu
 	});
 }
 
+/**
+ * As `NodeExecutionEnv`, the daemon's lstat errors for which a listing leaves an entry out instead of failing: removed
+ * between enumeration and lstat (`ENOENT`), or its metadata may not be read (`EACCES`, `EPERM`, `EBUSY`).
+ */
+const SKIPPED_ENTRY_ERRORS: ReadonlySet<unknown> = new Set(["ENOENT", "EACCES", "EPERM", "EBUSY"]);
+
 function concat(chunks: readonly Uint8Array[], total: number): Uint8Array {
 	if (chunks.length === 1) return chunks[0]!;
 	const bytes = new Uint8Array(total);
@@ -269,8 +275,7 @@ class RemoteDirReader implements DirReader {
 				for (const entry of json.entries as RemoteDirEntry[]) {
 					const entryPath = paths.resolve(path, entry.name);
 					if (entry.error !== undefined) {
-						// Removed between enumeration and lstat: not part of the listing any more.
-						if (entry.error.code === "ENOENT") continue;
+						if (SKIPPED_ENTRY_ERRORS.has(entry.error.code)) continue;
 						return err(toFileError(new RemoteError(entry.error), entryPath));
 					}
 					const info = toInfo(entryPath, entry.info!, paths);
@@ -718,9 +723,9 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			} finally {
 				await handle.close();
 			}
-			// Like `NodeExecutionEnv.listDir`, leave out entries removed between enumeration and lstat; any other entry error
-			// fails the listing. libuv sorts names by their bytes on POSIX; on Windows it keeps the file system's order, which
-			// the daemon reports.
+			// Like `NodeExecutionEnv.listDir`, leave out entries removed between enumeration and lstat or whose metadata may
+			// not be read; any other entry error fails the listing. libuv sorts names by their bytes on POSIX; on Windows it
+			// keeps the file system's order, which the daemon reports.
 			const paths = await remotePath(this.connection);
 			if (paths === posix) {
 				const key = (entry: RemoteDirEntry) => Buffer.from(entry.raw ?? Buffer.from(entry.name, "utf8"));
@@ -731,7 +736,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 				if (context.abortSignal?.aborted) throw new FileError("aborted", "aborted", resolved);
 				const entryPath = paths.resolve(resolved, entry.name);
 				if (entry.error !== undefined) {
-					if (entry.error.code === "ENOENT") continue;
+					if (SKIPPED_ENTRY_ERRORS.has(entry.error.code)) continue;
 					throw toFileError(new RemoteError(entry.error), entryPath);
 				}
 				const info = toInfo(entryPath, entry.info!, paths);

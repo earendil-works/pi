@@ -164,7 +164,8 @@ export interface DirReader {
 	/**
 	 * Up to `maxEntries` entries in the order the file system returns them, continuing where the previous call stopped.
 	 * `done` marks the end; it may come with the last entries or with an empty page. An entry that disappears before its
-	 * metadata is read is skipped, as are entries of unsupported kinds. After a failed or aborted call, close the reader.
+	 * metadata is read is skipped, as are entries whose metadata may not be read (permission denied, a file the system
+	 * holds) and entries of unsupported kinds. After a failed or aborted call, close the reader.
 	 */
 	next(maxEntries: number, context: Context): Promise<Result<{ entries: FileInfo[]; done: boolean }, FileError>>;
 	close(context: Context): Promise<void>;
@@ -311,6 +312,7 @@ export interface FileSystem {
 	flushDir(path: string, context: Context): Promise<Result<void, FileError>>;
 	renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>>;
 	fileInfo(path: string, context: Context): Promise<Result<FileInfo, FileError>>;
+	/** A directory's entries, skipping the same entries as `DirReader.next`. */
 	listDir(path: string, context: Context): Promise<Result<FileInfo[], FileError>>;
 	/**
 	 * Optional: the files, directories and symbolic links below a directory, at any depth, for indexes such as file

@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ToolExecutionApi } from "@earendil-works/pi-durable";
-import type { ExecutionEnv, FileError, Result } from "@earendil-works/pi-durable/env";
+import { type ExecutionEnv, type FileError, getOrThrow, type Result } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { createBashTool, createReadTool } from "@earendil-works/pi-durable/tools";
 import { afterAll, describe, expect, it } from "vitest";
@@ -310,6 +310,35 @@ describe("RemoteExecutionEnv against NodeExecutionEnv", () => {
 				return normalize({ list: await env.listDir(".", context), pages }, root);
 			};
 			expect(await results(remote, roots[1])).toEqual(await results(local, roots[0]));
+		},
+	);
+
+	// A folder that may be read but not entered (no search permission): every entry's lstat fails with EACCES.
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"leaves out entries whose metadata may not be read like Node",
+		async () => {
+			const { local, remote, roots } = pair();
+			for (const root of roots) {
+				mkdirSync(join(root, "closed"));
+				writeFileSync(join(root, "closed", "a.txt"), "a");
+				chmodSync(join(root, "closed"), 0o444);
+			}
+			const results = async (env: ExecutionEnv) => {
+				const reader = getOrThrow(await env.openDirReader("closed", context));
+				try {
+					const page = getOrThrow(await reader.next(10, context));
+					return { list: getOrThrow(await env.listDir("closed", context)), page };
+				} finally {
+					await reader.close(context);
+				}
+			};
+			try {
+				const expected = { list: [], page: { entries: [], done: true } };
+				expect(await results(local)).toEqual(expected);
+				expect(await results(remote)).toEqual(expected);
+			} finally {
+				for (const root of roots) chmodSync(join(root, "closed"), 0o755);
+			}
 		},
 	);
 
