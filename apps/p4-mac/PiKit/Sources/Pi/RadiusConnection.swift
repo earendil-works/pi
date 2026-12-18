@@ -114,7 +114,7 @@ struct RadiusConnection: PiConnection, Sendable {
 				await cookies.set(try await ViewCookie.exchange(try await grant()))
 				wait = ViewCookie.renewEvery
 			} catch {
-				Logger.pis.error(
+				Logger.radius.error(
 					"Radius: renewing the view cookie failed: \(String(describing: error), privacy: .public)")
 				wait = ViewCookie.retryAfter
 			}

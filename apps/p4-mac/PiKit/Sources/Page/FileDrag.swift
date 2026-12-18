@@ -67,7 +67,7 @@ final class FileDrag: WebViewDragHandler {
 		let address = url.flatMap(URL.init(string:)).flatMap { url in
 			Origin(url) == origin() && ["http", "https"].contains(url.scheme?.lowercased()) ? url : nil
 		}
-		if url != nil, address == nil { Logger.bridge.error("drag: the page answered an address not of the Pi") }
+		if url != nil, address == nil { Logger.window.error("drag: the page answered an address not of the Pi") }
 		asks.removeValue(forKey: ask)?.resume(returning: address)
 	}
 

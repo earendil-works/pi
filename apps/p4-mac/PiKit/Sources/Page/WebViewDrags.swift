@@ -62,7 +62,7 @@ enum WebViewDrags {
 	private static func replace(_ name: String, _ block: (IMP) -> Any) {
 		let selector = NSSelectorFromString(name)
 		guard let method = class_getInstanceMethod(WKWebView.self, selector) else {
-			Logger.bridge.error("drag: WKWebView has no \(name, privacy: .public)")
+			Logger.window.error("drag: WKWebView has no \(name, privacy: .public)")
 			return
 		}
 		let original = method_getImplementation(method)

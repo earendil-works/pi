@@ -35,7 +35,7 @@ struct BrowserSignIn {
 		do {
 			open(try await signIn.start())
 		} catch {
-			Logger.pis.error("Radius: no sign-in in the browser: \(String(describing: error), privacy: .public)")
+			Logger.radius.error("Radius: no sign-in in the browser: \(String(describing: error), privacy: .public)")
 			show(Self.alert(for: error))
 		}
 	}

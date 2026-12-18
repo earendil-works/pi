@@ -48,7 +48,7 @@ final class FilePromise: NSObject, NSFilePromiseProviderDelegate, @unchecked Sen
 		let address = address
 		Task { @MainActor in
 			guard let source = await address() else {
-				Logger.bridge.error("drag: no address for a file the page dragged")
+				Logger.window.error("drag: no address for a file the page dragged")
 				done.call(CocoaError(.fileReadUnknown))
 				return
 			}
@@ -78,7 +78,7 @@ final class FilePromise: NSObject, NSFilePromiseProviderDelegate, @unchecked Sen
 				_ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
 				done.call(nil)
 			} catch {
-				Logger.bridge.error("drag: a file's download failed: \(error, privacy: .public)")
+				Logger.window.error("drag: a file's download failed: \(error, privacy: .public)")
 				try? FileManager.default.removeItem(at: destination)
 				done.call(error)
 			}

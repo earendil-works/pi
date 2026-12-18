@@ -191,7 +191,7 @@ extension CommandChannel {
 		var seen: Set<RadiusPiKey> = []
 		let listed = pis.compactMap { pi -> RadiusPis.Listed? in
 			guard let server = pi.server, isRadiusServerID(server) else {
-				Logger.pis.error("Radius: radius-pis listed a Pi without a Radius server id: left out")
+				Logger.radius.error("Radius: radius-pis listed a Pi without a Radius server id: left out")
 				return nil
 			}
 			let whose: RadiusPis.Whose
@@ -199,7 +199,7 @@ extension CommandChannel {
 			case (true?, let organization?) where !organization.id.isEmpty:
 				whose = .shared(organization: organization.id, organizationName: organization.name)
 			case (true?, _):
-				Logger.pis.error("Radius: radius-pis listed a shared Pi without its organization: left out")
+				Logger.radius.error("Radius: radius-pis listed a shared Pi without its organization: left out")
 				return nil
 			case (false?, _), (nil, _):
 				whose = .own

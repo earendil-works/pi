@@ -128,7 +128,7 @@ public final class Background {
 		let before = machine
 		let effects = machine.take(event)
 		if machine.phase != before.phase {
-			Logger.background.info("background: \(String(describing: self.machine.phase), privacy: .public)")
+			Logger.app.info("background: \(String(describing: self.machine.phase), privacy: .public)")
 		}
 		if machine.question != before.question {
 			switch machine.question {
@@ -238,7 +238,7 @@ final class MainAppLoginItem: LoginItem {
 		} catch {
 			let why = String(describing: error)
 			let done = registered ? "registered" : "unregistered"
-			Logger.background.error(
+			Logger.app.error(
 				"background: the login item was not \(done, privacy: .public): \(why, privacy: .public)")
 		}
 	}
