@@ -1,5 +1,5 @@
 // The subagent tools kind's tools for a session's agents (target §6, §8): make one at a place, read its switches
-// (`config`), switch the `subagent` tool or `manage`. Given only while `manage` is on where the kind's thing is in
+// (`config`), switch the subagent tools or `manage`. Given only while `manage` is on where the kind's thing is in
 // effect (`managedTools`; the part withholds them, `worker.ts`). A make on the session's path changes the agent's own
 // tools: everything that can fail is read before the write, and after the commit the tool answers where the made one
 // applies from the harness's own give (`given`).
@@ -58,9 +58,19 @@ const DISABLED_IS =
 /** What `config` and `switch` answer: the switch and the switches off besides it. */
 const Switches = obj({ enabled: bool(), disabled: SubagentToolsDisabled });
 
-/** The subagent tools kind's tools for the agents, as `thingTools` takes them: each only while `manage` is on. */
+/**
+ * The subagent tools kind's tools for the agents, as `thingTools` takes them: each only while `manage` is on. Its
+ * namespace's line and instructions are the subagent tools' too (`tool.ts`, given by the part beside these): the
+ * instructions stay within code mode's 400 characters, so `api()` shows them with the tools.
+ */
 const AGENT_TOOLS: KindToolsDeclaration = {
-	description: "Subagents: whether the agents at and below their place get the `subagent` tool.",
+	description:
+		"Subagents: other agents of this session you spawn, message and wait on; for work that clearly splits, or when asked.",
+	instructions:
+		"Without wait, a call answers at once and the subagent's answer reaches you later as a message: finish the " +
+		"script and end your turn; never poll with answer or list. wait: true (spawn, send) or once: true (spawn, then " +
+		"archived) makes the call resolve with the answer ({ text }, { result } with a schema, { error }) for a script " +
+		"that needs it, as in a Promise.all fan-out.",
 	tools: (objects) => managedTools(objects.here, SubagentToolsKind, [make(objects), config(), switchOne()]),
 };
 
@@ -78,7 +88,7 @@ function make({ here, given }: SessionObjects) {
 		name: "make",
 		description:
 			`Makes subagent tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
-			"there, switch it instead), switched as those in effect there unless `enabled` (the `subagent` tool) and " +
+			"there, switch it instead), switched as those in effect there unless `enabled` (the subagent tools) and " +
 			`\`disabled\` say (${DISABLED_IS}). Answers ` +
 			"`{ subagentTools, applies }`: `in-effect` (your next request follows its switch), `overridden` (a nearer one " +
 			"applies to you), `not-yet` (it applies at a later request, or is hidden in your session) or `elsewhere` (not " +
@@ -131,13 +141,13 @@ function config() {
 	});
 }
 
-/** `switch`: the `subagent` tool or `manage` of subagent tools switched on or off. */
+/** `switch`: the subagent tools or `manage` of subagent tools switched on or off. */
 function switchOne() {
 	return defineTool({
 		name: "switch",
 		description:
 			`Switches \`tool\` of subagent tools you may edit (${SUBAGENT_TOOLS_FROM}) on (\`on: true\`) or off: ` +
-			"`subagent` (left out) the `subagent` tool, `manage` whether the agents may manage subagent tools (off, these " +
+			"`subagent` (left out) the subagent tools, `manage` whether the agents may manage subagent tools (off, these " +
 			"tools are withheld where they apply); the other stays as it is. Answers `{ enabled, disabled }`: the " +
 			"switches now.",
 		parameters: obj({ subagentTools: SubagentToolsId, tool: opt(oneOf("subagent", MANAGE)), on: bool() }),

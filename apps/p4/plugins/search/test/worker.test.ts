@@ -97,11 +97,8 @@ it("indexes a new subagent and catches up a fork across worker restart without d
 				return text?.includes("Start a reviewer")
 					? fauxAssistantMessage(
 							[
-								fauxToolCall("subagent", {
-									action: "spawn",
-									name: "reviewer",
-									task: "Inspect the tanzanite",
-									context: "fork",
+								fauxToolCall("codemode", {
+									code: 'return await tools.pi__subagents__tools__spawn({ name: "reviewer", task: "Inspect the tanzanite", context: "fork" })',
 								}),
 							],
 							{ stopReason: "toolUse" },

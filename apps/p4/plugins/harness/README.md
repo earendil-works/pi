@@ -81,8 +81,8 @@ await tools.pi__things__workspace__open({ thing: docs[0].thing });
   in the next run.
 - Code mode off (the nearest code mode thing switches it off, or none is held) leaves it out of every conversation:
   a subagent's allowlist naming it doesn't bring it back, and every tool behind code mode is out of reach.
-- A subagent gets the tools its allowlist names (whole namespaces), `subagent` always; a one-shot subagent with a
-  schema gets a `reply` tool.
+- A subagent gets the tools its allowlist names (whole namespaces), and always code mode with the subagent tools it
+  may call (`pi__subagents__tools__send`, `__answer`, `__list`); a one-shot subagent with a schema gets a `reply` tool.
 - Planned: asking people for a thing and for a role in this namespace
   ([ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280),
   [ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)); sleeping workers that stop and

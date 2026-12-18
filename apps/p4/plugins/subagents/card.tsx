@@ -1,10 +1,10 @@
-// The `subagent` tool's card (target §18 "Tool cards").
-// A spawn is a row of its own (`standalone` for a spawn's arguments only), its item card the subagent it started (Elanor's
-// `FileCard`, as a shown thing's): its name, "Started", and a press opening the conversation the call resolved (its
-// result's details keep it), in its tab (the host's opener, as the summary's list opens it). A settled script's calls
-// keep no details: their card finds the subagent by its name, the one not archived that has it now. The other actions
-// (send, answer, configure, stop, archive) name their subagent in the run's line alone: a script archiving twelve put
-// twelve rows under its line.
+// The subagent tools' cards (target §18 "Tool cards"), one per tool, for a script's nested calls.
+// A spawn is a row of its own (`standalone`), its item card the subagent it started (Elanor's `FileCard`, as a shown
+// thing's): its name, "Started", and a press opening the conversation the call resolved, in its tab (the host's opener,
+// as the summary's list opens it). A running script's call has it in its details, a settled script's in the spawn's
+// subject (a settled script keeps no details); a call with neither finds the subagent by its name, the one not
+// archived that has it now. The other actions (send, answer, configure, stop, archive) name their subagent in the
+// run's line alone: a script archiving twelve put twelve rows under its line.
 
 import { FileCard, IconButton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -12,11 +12,11 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { OpenInFullIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { type ItemCall, type ToolCard, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
-import { spawns, wordsOf } from "./card-words.ts";
+import { wordsOf } from "./card-words.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
 
-/** The subagent tool's card (see the file's head). */
+/** The card of the subagent tools but spawn (see the file's head): their run's line names the subagent. */
 export const subagentCard: ToolCard = {
 	describe: (call) => {
 		const { verb, name } = wordsOf(call);
@@ -27,7 +27,12 @@ export const subagentCard: ToolCard = {
 		return { kind: "agent", verb: spawn ? messages.message("spawning") : verb, object: name };
 	},
 	summary: (count) => ({ message: messages.message("calls", count), count }),
-	standalone: spawns,
+};
+
+/** The spawn tool's card: a row of its own, its item the subagent it started (see the file's head). */
+export const spawnCard: ToolCard = {
+	...subagentCard,
+	standalone: true,
 	item: ({ call }) => <Spawned call={call} />,
 };
 
@@ -94,9 +99,14 @@ function SpawnedCard({
 /** What a spawn's card reads of A: its subagents not archived (one hold the page shares). */
 const NAMED_READ = ["subagents"] as const;
 
-/** The conversation the call resolved, from its result's details (none while it runs, nor for a settled script's). */
+/**
+ * The conversation the call resolved: its subject's (a settled script's call keeps only that), else its result's
+ * details' (a running script's); none while it runs.
+ */
 function resolved(call: ItemCall): ConversationKey | undefined {
 	// Stored with the result: read as unknown.
+	const kept = call.subject?.conversation;
+	if (typeof kept === "string") return kept as ConversationKey;
 	const conversation = (call.details as { readonly conversation?: unknown } | null | undefined)?.conversation;
 	return typeof conversation === "string" ? (conversation as ConversationKey) : undefined;
 }

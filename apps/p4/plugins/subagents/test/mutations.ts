@@ -76,9 +76,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "subagents: a subagent spawns no subagents",
-		file: `${S}/tool.ts`,
-		find: "if (!(await topLevel(api, context))) throw forbidden(`subagents: ",
-		replace: "if (false) throw forbidden(`subagents: ",
+		file: "plugins/harness/installed-tool.ts",
+		find: "if (!(await topLevel(api, context))) {",
+		replace: "if (false) {",
 		tests: WORKER,
 		fails: "no grandchild registered",
 	},
@@ -229,10 +229,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a schema is for spawn",
 		file: `${S}/tool.ts`,
-		find: 'if (args.schema !== undefined) throw invalid("args", "subagents: schema is for spawn");',
-		replace: "",
+		find: "const SendArgs = obj({",
+		replace: "const SendArgs = obj({\n\tschema: opt(map(unknown())),",
 		tests: WORKER,
-		fails: "schema is for spawn",
+		fails: "a send takes no schema: schema is for spawn",
 	},
 	{
 		rule: "subagents: a person's Stop is counted before its abort",
@@ -269,10 +269,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: once is for spawn",
 		file: `${S}/tool.ts`,
-		find: 'if (args.once === true && args.action !== "spawn")',
-		replace: "if (false)",
+		find: "const SendArgs = obj({",
+		replace: "const SendArgs = obj({\n\tonce: opt(bool()),",
 		tests: WORKER,
-		fails: "once is for spawn",
+		fails: "a send takes no once: once is for spawn",
 	},
 	{
 		rule: "subagents: answer says working while a run is under way",
@@ -286,9 +286,9 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "subagents: a subagent lists an allowlist never set as null",
 		file: `${S}/tool.ts`,
 		find: ": own.tools === undefined || own.tools === null\n\t\t\t\t\t\t\t? null",
-		replace: ": own.tools === undefined || own.tools === null\n\t\t\t\t\t\t\t? [SUBAGENT_TOOL]",
+		replace: ": own.tools === undefined || own.tools === null\n\t\t\t\t\t\t\t? [...KEPT]",
 		tests: WORKER,
-		fails: "null",
+		fails: "an allowlist never set lists as null",
 	},
 	{
 		rule: "subagents: A stores only the selectors that name something offered",

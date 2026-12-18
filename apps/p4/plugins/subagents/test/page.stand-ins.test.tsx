@@ -14,7 +14,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { waitFor } from "@testing-library/dom";
-import { SUBAGENT_TOOL } from "../names.ts";
+import { type SubagentAction, subagentTool } from "../names.ts";
 import { HOSTS, type Host, type SubagentsWorld, subagentsStandIns } from "./subagents-stand-ins.tsx";
 
 let w: SubagentsWorld | undefined;
@@ -126,14 +126,14 @@ describe("subagents on the page, on stand-ins", () => {
 		const host = HOSTS[1]!;
 		const { page, conversations, subagent, agent } = await opened(host, DESKTOP);
 		const first = await subagent("helper");
-		/** A call of the subagent tool, its result keeping the conversation it resolved, as the tool writes it. */
-		const call = (
-			args: { action: "spawn"; name: string; task: string } | { action: "send"; to: string; message: string },
-			conversation: ConversationKey,
-		) =>
+		/**
+		 * A call of subagent tool `action`, its result keeping the conversation it resolved in its details, as the tool
+		 * answers it (a call entry of its own: the transcript draws it with the tool's card as it draws a script's call).
+		 */
+		const call = (action: SubagentAction, args: Record<string, string>, conversation: ConversationKey) =>
 			conversations.writes.call(
 				{
-					tool: SUBAGENT_TOOL,
+					tool: subagentTool(action),
 					what: "",
 					args: JSON.stringify(args),
 					result: "ok",
@@ -141,11 +141,11 @@ describe("subagents on the page, on stand-ins", () => {
 				},
 				context,
 			);
-		await call({ action: "spawn", name: "helper", task: "Check the logs" }, first);
-		await call({ action: "send", to: "helper", message: "Check the config too" }, first);
+		await call("spawn", { name: "helper", task: "Check the logs" }, first);
+		await call("send", { to: "helper", message: "Check the config too" }, first);
 		agent.archive(first);
 		const second = await subagent("helper");
-		await call({ action: "spawn", name: "helper", task: "Check the logs again" }, second);
+		await call("spawn", { name: "helper", task: "Check the logs again" }, second);
 		// Each spawn is a row of its own, its card the subagent it started, opening the conversation the call resolved; the
 		// send names helper in the run's line alone.
 		const results = () => [...document.querySelectorAll<HTMLElement>(`${host.root} [data-subagent-card="helper"]`)];
@@ -180,8 +180,8 @@ describe("a script's subagent calls, on stand-ins", () => {
 		const counter = await subagent("counter");
 		await conversations.probe.script(
 			{
-				code: 'await tools.subagent({ action: "spawn", name: "counter", task: "Count" });',
-				calls: [{ name: SUBAGENT_TOOL, args: '{"action":"spawn","name":"counter","task":"Count"}', status: "ok" }],
+				code: 'await tools.pi__subagents__tools__spawn({ name: "counter", task: "Count" });',
+				calls: [{ name: subagentTool("spawn"), args: '{"name":"counter","task":"Count"}', status: "ok" }],
 			},
 			context,
 		);

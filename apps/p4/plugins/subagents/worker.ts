@@ -1,8 +1,8 @@
 // The subagents plugin on a session's worker (target §9, "Subagents").
-// The `subagent` tool comes from the nearest subagent tools thing the agents hold, while it gives them Use and is
-// switched on; a call is checked again when it runs (`tool-gate.ts`). While its `manage` is off, the kind's own tools
-// (`agent-tools.ts`) are withheld too.
-// The anchor and carrier tasks are in every conversation, given the tool or not: pending carriers resume after a
+// The subagent tools (`tool.ts`, behind code mode) come from the nearest subagent tools thing the agents hold, while it
+// gives them Use and is switched on; a call is checked again when it runs (`tool-gate.ts`). While its `manage` is off,
+// the kind's own tools (`agent-tools.ts`) are withheld too.
+// The anchor and carrier tasks are in every conversation, given the tools or not: pending carriers resume after a
 // restart and queued messages are delivered whatever happens to the subagent tools thing. An archived subagent's work
 // stops as a person's Stop does (counted, its conversation aborted), then what stays queued is withdrawn too, kept
 // inputs included: nobody places a put-away conversation's queue. Anchors no registry row
@@ -29,7 +29,7 @@ import { type SubagentToolsId, SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
 import { subagentsPlugin } from "./plugin.ts";
 import { Anchor, carrier } from "./tasks.ts";
-import { subagentTool } from "./tool.ts";
+import { subagentTools } from "./tool.ts";
 import { gatedTool } from "./tool-gate.ts";
 
 export default defineFacet((host, self) => {
@@ -50,11 +50,11 @@ export default defineFacet((host, self) => {
 		let nearestNow: SubagentToolsId | undefined;
 		const inEffect = (thing: SubagentToolsId) => thing === nearestNow;
 		thingHarness(self, SubagentToolsKind, (things, objects) => {
-			// Each give records its objects, given or not the tool.
+			// Each give records its objects, given or not the tools.
 			const effect = async () => given.set(objects);
-			// The nearest one held (`override`) gives the tool while it grants Use and is switched on, and the kind's own
-			// tools while its `manage` is on; a flip of either gives the part again (`again`), so the next request has the
-			// tools or lacks them.
+			// The nearest one held (`override`) gives the subagent tools while it grants Use and is switched on, and the
+			// kind's own tools while its `manage` is on; a flip of either gives the part again (`again`), so the next request
+			// has the tools or lacks them.
 			const nearest = things.at(-1);
 			nearestNow = nearest?.thing;
 			const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
@@ -66,7 +66,7 @@ export default defineFacet((host, self) => {
 			);
 			if (!use.enabled.value) return { effect, ...managed, again };
 			return {
-				tools: [gatedTool(subagentTool(objects, sources, Carrier), nearest, inEffect)],
+				tools: subagentTools(objects, sources, Carrier).map((tool) => gatedTool(tool, nearest, inEffect)),
 				effect,
 				...managed,
 				again,

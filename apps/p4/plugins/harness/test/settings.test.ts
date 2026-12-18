@@ -686,7 +686,25 @@ const tool = (name: string) =>
 const member = (name: string) => ({ ...tool(name), callers: ["tools" as const] });
 
 describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
-	/** The installed tools: a direct tool, a namespace's two, the subagent tool, code mode's own. */
+	/**
+	 * The subagent tools as the subagents plugin's part gives them, behind code mode: those every subagent keeps (send,
+	 * answer, list) and a main agent's one (spawn) that comes only with the namespace named.
+	 */
+	const SUBAGENTS = defineExtension({
+		name: "test.subagents",
+		namespace: { name: "pi__subagents__tools", description: "Subagents." },
+		tools: [
+			member("pi__subagents__tools__spawn"),
+			member("pi__subagents__tools__send"),
+			member("pi__subagents__tools__answer"),
+			member("pi__subagents__tools__list"),
+		],
+	});
+	/** The subagent tools every subagent keeps, sorted. */
+	const SUBAGENT_TOOLS = ["pi__subagents__tools__answer", "pi__subagents__tools__list", "pi__subagents__tools__send"];
+	const SPAWN = "pi__subagents__tools__spawn";
+
+	/** The installed tools: a direct tool, a namespace's two, the subagent tools, code mode's own. */
 	const install = (t: Awaited<ReturnType<typeof opened>>) => {
 		t.registry.install(defineExtension({ name: "test.direct", tools: [tool("read"), tool("bash")] }));
 		t.registry.install(
@@ -699,7 +717,7 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 				],
 			}),
 		);
-		t.registry.install(defineExtension({ name: "test.subagents", tools: [tool("subagent")] }));
+		t.registry.install(SUBAGENTS);
 		t.registry.install(
 			defineExtension({
 				...CODEMODE,
@@ -728,14 +746,14 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 			(await (await t.durable.conversation(sub, context))!.agent(context)).tools.map(({ name }) => name).sort();
 		t.state.settings = own(["pi__context__tools"]);
 		await t.settings.follow(context);
-		assert.deepEqual(await t.enabled(sub), ["codemode", "pi__context__tools__search", "subagent"]);
+		assert.deepEqual(await t.enabled(sub), ["codemode", "pi__context__tools__search", ...SUBAGENT_TOOLS]);
 		assert.ok(!(await offered()).includes("handoff"), "no handoff through the namespace");
 		t.state.settings = own(["pi__context__tools", "handoff"]);
 		await t.settings.follow(context);
 		assert.ok((await offered()).includes("handoff"), "handoff by its own name");
 	});
 
-	it("enables what it names, a namespace's tools, code mode when named or with a namespace, subagent always; null everything again", async () => {
+	it("enables what it names, a namespace's tools, send, answer and list with code mode always; null everything again", async () => {
 		const t = await opened(settingsOf(null));
 		install(t);
 		await t.durable.root(context);
@@ -749,54 +767,89 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 				"codemode",
 				"pi__markdown_documents__document__read",
 				"pi__markdown_documents__document__write",
+				...SUBAGENT_TOOLS,
 				"read",
-				"subagent",
 			],
-			"the allowlist's tools, a namespace's whole, code mode with them and subagent",
+			"the allowlist's tools, a namespace's whole, the subagent tools with code mode",
 		);
+		t.state.settings = own(["pi__subagents__tools"]);
+		await t.settings.follow(context);
+		assert.deepEqual(
+			await t.enabled(sub),
+			["codemode", ...SUBAGENT_TOOLS, SPAWN],
+			"the subagent tools' namespace named: all of it, spawn too",
+		);
+		const sections = async () =>
+			(await (await t.durable.conversation(sub, context))!.agent(context)).sections.map(({ key }) => key);
+		t.state.settings = own(["read"]);
+		await t.settings.follow(context);
+		assert.deepEqual(
+			await t.enabled(sub),
+			["codemode", ...SUBAGENT_TOOLS, "read"],
+			"direct tools alone: the subagent tools bring code mode",
+		);
+		assert.ok((await sections()).includes("codemode"), "and its section");
+		t.state.settings = own([]);
+		await t.settings.follow(context);
+		assert.deepEqual(
+			await t.enabled(sub),
+			["codemode", ...SUBAGENT_TOOLS],
+			"none: send, answer and list with code mode, never spawn",
+		);
+		t.state.settings = own(["pi__markdown_documents__document__read"]);
+		await t.settings.follow(context);
+		assert.deepEqual(
+			await t.enabled(sub),
+			["codemode", ...SUBAGENT_TOOLS],
+			"whole namespaces only: a member's own name grants nothing",
+		);
+		t.state.settings = own(null);
+		await t.settings.follow(context);
+		const all = [
+			"bash",
+			"codemode",
+			"pi__markdown_documents__document__read",
+			"pi__markdown_documents__document__write",
+			...SUBAGENT_TOOLS,
+			SPAWN,
+			"read",
+		];
+		assert.deepEqual(await t.enabled(sub), all, "cleared: everything the main agent has");
+		assert.deepEqual(await t.enabled(ROOT_CONVERSATION_ID), all, "the main conversation untouched");
+	});
+
+	it("gives code mode only when named or with a namespace while the subagent tools are not installed", async () => {
+		const t = await opened(settingsOf(null));
+		install(t);
+		// Subagents switched off where the session is: their part gives no tools, the subagents spawned before stay.
+		t.registry.uninstall(SUBAGENTS);
+		await t.durable.root(context);
+		const sub = await subagentOf(t.durable);
+		const own = (tools: string[]) => settingsOf(null, new Map([[conversationKey(sub), { tools }]]));
 		const sections = async () =>
 			(await (await t.durable.conversation(sub, context))!.agent(context)).sections.map(({ key }) => key);
 		t.state.settings = own(["read", "codemode"]);
 		await t.settings.follow(context);
-		assert.deepEqual(await t.enabled(sub), ["codemode", "read", "subagent"], "code mode named: with its tool");
+		assert.deepEqual(await t.enabled(sub), ["codemode", "read"], "code mode named: with its tool");
 		assert.ok((await sections()).includes("codemode"), "and its section");
-		t.state.settings = own(["read"]);
-		await t.settings.follow(context);
-		assert.deepEqual(await t.enabled(sub), ["read", "subagent"], "direct tools alone: no code mode");
-		assert.ok(!(await sections()).includes("codemode"), "no code mode section either");
-		t.state.settings = own([]);
-		await t.settings.follow(context);
-		assert.deepEqual(await t.enabled(sub), ["subagent"], "none but subagent: no code mode");
-		assert.ok(!(await sections()).includes("codemode"), "no code mode section");
-		t.state.settings = own(["pi__markdown_documents__document__read"]);
-		await t.settings.follow(context);
-		assert.deepEqual(await t.enabled(sub), ["subagent"], "whole namespaces only: a member's own name grants nothing");
-		t.state.settings = own(null);
+		t.state.settings = own(["pi__markdown_documents__document"]);
 		await t.settings.follow(context);
 		assert.deepEqual(
 			await t.enabled(sub),
-			[
-				"bash",
-				"codemode",
-				"pi__markdown_documents__document__read",
-				"pi__markdown_documents__document__write",
-				"read",
-				"subagent",
-			],
-			"cleared: everything the main agent has",
+			["codemode", "pi__markdown_documents__document__read", "pi__markdown_documents__document__write"],
+			"a namespace: code mode with its tools",
 		);
-		assert.deepEqual(
-			await t.enabled(ROOT_CONVERSATION_ID),
-			[
-				"bash",
-				"codemode",
-				"pi__markdown_documents__document__read",
-				"pi__markdown_documents__document__write",
-				"read",
-				"subagent",
-			],
-			"the main conversation untouched",
-		);
+		t.state.settings = own(["read"]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), ["read"], "direct tools alone: no code mode");
+		assert.ok(!(await sections()).includes("codemode"), "no code mode section either");
+		t.state.settings = own([]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), [], "none: nothing, no code mode");
+		assert.ok(!(await sections()).includes("codemode"), "no code mode section");
+		t.state.settings = own(["pi__markdown_documents__document__read"]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), [], "whole namespaces only: a member's own name grants nothing");
 	});
 
 	it("takes a namespace's tools installed later at the next follow", async () => {

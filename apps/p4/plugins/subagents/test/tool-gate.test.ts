@@ -1,7 +1,8 @@
-// The `subagent` tool's check at the call (`tool-gate.ts`, target §6), over a real reference to subagent tools held as
+// A subagent tool's check at the call (`tool-gate.ts`, target §6), over a real reference to subagent tools held as
 // session s1's worker (`kindServer`): a call runs while the thing is in effect, live, given with Use and switched on;
 // one emitted before a flip off is refused, as is one from a thing no longer in effect, or on a reference the holding
-// let go; a call on a reference loading again waits until it settles and runs once it is live.
+// let go (each refusal naming the tool); a call on a reference loading again waits until it settles and runs once it
+// is live.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,9 +18,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
-import { answered, defineTool } from "@earendil-works/p4/v1/worker/harness";
+import { answered, type CodeModeTool, defineTool } from "@earendil-works/p4/v1/worker/harness";
 import { kindServerOn } from "../../../test/things/kind-server.ts";
 import { type SubagentToolsId, SubagentToolsKind } from "../contract.ts";
+import { subagentTool } from "../names.ts";
 import subagentsServer from "../server.ts";
 import { gatedTool, type HeldSubagentTools } from "../tool-gate.ts";
 
@@ -68,11 +70,10 @@ afterEach(async () => {
 	await n.close();
 });
 
-/** A tool standing in for `subagent`: answers that it ran. */
+/** A code-mode tool standing in for the subagent tools' spawn: answers that it ran. */
 const RAN = defineTool({
-	name: "subagent",
-	description: "stands in for subagent",
-	direct: true,
+	name: subagentTool("spawn"),
+	description: "stands in for spawn",
 	parameters: obj({}),
 	structuredOutputSchema: obj({}),
 	execute: async () => answered({}),
@@ -103,12 +104,12 @@ function holding<T>(fn: (held: HeldSubagentTools, ctx: Ctx<P4Principal>) => Prom
 }
 
 /** Calls `tool` as Durable would. */
-const call = (tool: typeof RAN) => tool.execute({}, {} as never, context);
+const call = (tool: CodeModeTool) => tool.execute({}, {} as never, context);
 
 /** Always in effect. */
 const IN_EFFECT = () => true;
 
-describe("the subagent tool's check at the call", () => {
+describe("a subagent tool's check at the call", () => {
 	it("runs a call while the thing is in effect, given with Use and switched on", async () => {
 		await holding(async (held) => {
 			assert.deepEqual((await call(gatedTool(RAN, held, IN_EFFECT))).structuredOutput, {});
@@ -127,7 +128,10 @@ describe("the subagent tool's check at the call", () => {
 	it("refuses a call from a thing no longer in effect, its reference still live", async () => {
 		await holding(async (held) => {
 			assert.equal(held.ref.state.value.kind, "live");
-			await assert.rejects(call(gatedTool(RAN, held, () => false)), /no longer in effect/);
+			await assert.rejects(
+				call(gatedTool(RAN, held, () => false)),
+				/pi__subagents__tools__spawn comes from subagent tools no longer in effect/,
+			);
 		});
 	});
 
@@ -135,7 +139,7 @@ describe("the subagent tool's check at the call", () => {
 		// `holding` releases its reference when `fn` returns: the tool outlives it, as a call the model emitted before
 		// the holding let the thing go does.
 		const tool = await holding(async (held) => gatedTool(RAN, held, IN_EFFECT));
-		await assert.rejects(call(tool), /subagent is no longer given here/);
+		await assert.rejects(call(tool), /pi__subagents__tools__spawn is no longer given here/);
 	});
 
 	it("waits out a reload of a live thing (loading) and runs the call once it is live again", async () => {

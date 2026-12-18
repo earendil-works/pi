@@ -132,12 +132,8 @@ function answers(entries: readonly EntryRecord[]): { model: string; text: string
 
 /** The spawn the main agent's script calls: subagent `name` on `other`'s `model`. */
 function spawnOn(name: string, other: ProviderId, model: string): string {
-	return callAnswer("subagent", {
-		action: "spawn",
-		name,
-		task: "Review the diff",
-		model: { provider: other, model, thinking: "off" },
-	});
+	const args = { name, task: "Review the diff", model: { provider: other, model, thinking: "off" } };
+	return callAnswer("codemode", { code: `return await tools.pi__subagents__tools__spawn(${JSON.stringify(args)});` });
 }
 
 describe("a subagent's model", () => {

@@ -4,12 +4,12 @@
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { SessionParts, sidePart, toolCard } from "@earendil-works/p4/v1/web/transcript";
-import { subagentCard } from "./card.tsx";
+import { spawnCard, subagentCard } from "./card.tsx";
 import { SubagentToolsKind } from "./contract.ts";
 import { ConversationCommands, SubagentPane, SubagentsBar } from "./contract.web.ts";
 import { ConversationCommandsView, conversationCommands } from "./conversation-commands.tsx";
 import { messages } from "./messages.ts";
-import { SUBAGENT_TOOL } from "./names.ts";
+import { SUBAGENT_ACTIONS, subagentTool } from "./names.ts";
 import { SubagentPaneView, SubagentTabName, subagentRoute } from "./subagent-pane.tsx";
 import { SubagentsBarView } from "./subagents-bar.tsx";
 import { SubagentToolsMake, SubagentToolsSettings } from "./switch.tsx";
@@ -43,6 +43,7 @@ export default defineFacet((_host, self) => {
 		}),
 	]);
 	conversationCommands(self);
-	toolCard(self, SUBAGENT_TOOL, subagentCard);
+	for (const action of SUBAGENT_ACTIONS)
+		toolCard(self, subagentTool(action), action === "spawn" ? spawnCard : subagentCard);
 	self.contribute(Translations, messages.translations);
 });

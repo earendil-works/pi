@@ -2,12 +2,12 @@
 
 Subagents are helpers a session's main agent starts beside itself: each a conversation of the session with its own
 name, model, folder and tools, which the agent messages, waits on, stops and archives. This plugin gives the agents
-the `subagent` tool, and people the subagents' bar, list and tabs to watch and write to them.
+the subagent tools, and people the subagents' bar, list and tabs to watch and write to them.
 
 ## What it adds
 
 - **Subagents** (thing kind `pi.subagents.tools`, a configuration): a switch (`enabled`, on until switched) and its
-  Use tick ("Start and message subagents", agents only, Viewer), which gives the agents the `subagent` tool while the
+  Use tick ("Start and message subagents", agents only, Viewer), which gives the agents the subagent tools while the
   switch is on; and Agents pick their own tools (`manage`, kept in `disabled`, the switches off besides `enabled`):
   off, the agents don't get the kind's own tools below. Pi has one, seeded at Global, so every session has the tool
   unless it is switched off, a place disables it, or a place overrides it with its own (Override here, switched its
@@ -16,46 +16,51 @@ the `subagent` tool, and people the subagents' bar, list and tabs to watch and w
   row with its name (unique among the session's subagents not archived), model, location, tools allowlist, whether it
   was forked, and whether it is archived.
 - **The subagents' bar**, **list** and **tab** (`SubagentsBar`, `SubagentPane`), placed by the coding app's session
-  frame, and the `subagent` tool's card in the transcript.
+  frame, and the subagent tools' cards in the transcript.
 - **Open subagent…**, a command menu command.
 
 ## For agents
 
-`subagent` is a direct tool (not behind code mode), in every conversation of the session while the agents have Use on
-the Subagents thing in effect and it is switched on. One tool, six actions; spawn, configure and stop are the main
-agent's, a subagent may send, answer and list:
+The subagent tools are behind code mode, in the kind's namespace `pi__subagents__tools` (its one line in every
+request; `api("pi__subagents__tools")` gives the tools and the instructions, kept under code mode's 400 characters so
+they show inline), in every conversation of the session while the agents have Use on the Subagents thing in effect
+and it is switched on. Every request carries only the namespace's line: the tools cost nothing until a script looks
+them up. Subagents need code mode: where it is switched off, there are none. One tool per action; spawn, configure
+and stop are the main agent's (`scope: "main"`: refused in a subagent's conversation), a subagent may send, answer and
+list:
 
-- `spawn { name, task, context?, model?, location?, tools?, wait? | once?, schema? }`: starts a subagent working on
+- `spawn({ name, task, context?, model?, location?, tools?, wait? | once?, schema? })`: starts a subagent working on
   `task` at once. `context: "fresh"` (default) starts with the task alone, `"fork"` from your conversation as it was
   before this turn. `model` and `location` (`{ folder, machine? }`) left out: yours. `tools`: an allowlist of direct
-  tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: only `subagent`. Answers its name
-  and exactly the tools it got.
-- `send { to, message, wait? }`: a message to a subagent, or `to: "main"`; it reaches the receiver at its next step,
+  tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none but code mode with send, answer and list.
+  Answers its name and exactly the tools it got.
+- `send({ to, message, wait? })`: a message to a subagent, or `to: "main"`; it reaches the receiver at its next step,
   also mid-turn. The main agent's send restores an archived subagent.
-- `answer { name }`: its latest answer now, never waiting:
+- `answer({ name })`: its latest answer now, never waiting:
   `{ state: working | idle | failed | stopped, text?, result? }`.
-- `configure { name, model?, location?, tools? }`: `null` goes back to yours.
-- `stop { name, archive? }`: stops its work; `archive` also puts it away.
-- `list { archived? }`: the subagents, and for the main agent the tools it may give.
+- `configure({ name, model?, location?, tools? })`: `null` goes back to yours.
+- `stop({ name, archive? })`: stops its work; `archive` also puts it away.
+- `list({ archived? })`: the subagents, and for the main agent the tools it may give.
 
-Called directly, answers come back as messages from the subagent (`<sender kind="subagent" …>`, with its outcome),
-also mid-turn: keep working, end the turn when done, never poll. In a code-mode script, `wait: true` on spawn or send
-makes the call resolve with `{ text }`, `{ result }` or `{ error }` instead, and nothing is reported; `once: true` on
-spawn waits the same and archives it once it answered (for fan-out); `schema` (a JSON Schema of an object, on a spawn
-with `wait` or `once`) gives it a `reply` tool, and the call resolves with `{ result }`. A subagent's final answer is
-its report; its `send` is for questions and notes while it works. A subagent changes its own model, thinking and
-location with `pi__sessions__session__configure`, never its tools.
+Without `wait`, a call answers at once and the subagent's answer comes back as a message from it
+(`<sender kind="subagent" …>`, with its outcome), also mid-turn: the script ends, the agent keeps working and ends the
+turn when done, never polling. With `wait: true` on spawn or send the call resolves with `{ text }`, `{ result }` or
+`{ error }` instead, and nothing is reported; `once: true` on spawn waits the same and archives it once it answered (for
+fan-out); `schema` (a JSON Schema of an object, on a spawn with `wait` or `once`) gives it a `reply` tool, and the call
+resolves with `{ result }`. A subagent's final answer is its report; its `send` is for questions and notes while it
+works. A subagent changes its own model, thinking and location with `pi__sessions__session__configure`, never its
+tools.
 
 ```ts
-const all = await Promise.all(["src", "test"].map((dir) => tools.subagent({
-	action: "spawn", name: "dead-" + dir, task: `List dead code in ${dir}/.`, tools: ["read"], once: true,
+const all = await Promise.all(["src", "test"].map((dir) => tools.pi__subagents__tools__spawn({
+	name: "dead-" + dir, task: `List dead code in ${dir}/.`, tools: ["read"], once: true,
 	schema: { type: "object", properties: { items: { type: "array", items: { type: "string" } } }, required: ["items"] },
 })));
 return all.map((a) => a.result?.items ?? a.error);
 ```
 
 The Subagents things themselves: `pi__subagents__tools__config({ subagentTools })` answers `{ enabled, disabled }`;
-`__switch({ subagentTools, tool?, on })` (`tool`: `subagent`, left out, or `manage`) and
+`__switch({ subagentTools, tool?, on })` (`tool`: `subagent`, left out, the subagent tools, or `manage`) and
 `__make({ workspace?, enabled?, disabled? })` (a make takes the switches in effect there for those it leaves out) need
 Admin for agents, so a session's own agents can't switch their subagents back on. They can still delete an override
 living in their own session (they are its Editors): to keep a session's subagents off, switch off or disable the
@@ -71,7 +76,7 @@ effect, the agents don't get these three tools, and a call of one is refused.
   name filter past eight, and the archived ones in a fold at the end, each with Restore. A press opens its tab.
 - **A subagent's tab**, beside the conversation: its transcript over its own composer ("Message reviewer…") with its
   model picker, so you watch it work and write to it. Stopping it is its composer's Stop. An archived one's composer
-  says "Sending restores this subagent". Opened also by a report's sender line, a call's chip in the `subagent` card,
+  says "Sending restores this subagent". Opened also by a report's sender line, a spawn's card in the transcript,
   and the command menu's Open subagent….
 - A place's Settings has the Subagents thing: its switch and Agents pick their own tools (Edit: people at Editor),
   Override here to switch them another way below, or Disable here, and agents there and below start no subagents.
@@ -91,15 +96,15 @@ switches it, nor `manage`, which keeps the value it had; no place hides or overr
   its tools (Start subagents, Editor) are the agents' only: people never set a subagent's tools.
 - A spawn's model must be one the session's model providers offer; a subagent never runs on another model than the
   one asked for.
-- Namespaces are granted whole: a single tool inside a namespace can't be named. `subagent` (and a one-shot's
-  `reply`) is always kept.
+- Namespaces are granted whole: a single tool inside a namespace can't be named. Code mode with send, answer and list
+  (and a one-shot's `reply`) is always kept; the namespace itself is never given.
 - Archiving stops a subagent's work as a person's Stop does and withdraws what stays queued. The main conversation's
   Stop never reaches a subagent. A person's Stop of a subagent is reported to each sender once: "The user stopped this
   subagent."
 - A subagent's message to an archived sibling is refused; only the main agent's send (and a person's) restores one.
 - No cap: subagents run on the session's one worker and share its budget.
-- Switching it off or losing Use only stops offering the tool: subagents already running go on, messages already sent
-  still arrive, and pending deliveries resume after a restart. A call the model made before the switch is refused.
+- Switching it off or losing Use only stops offering the tools: subagents already running go on, messages already
+  sent still arrive, and pending deliveries resume after a restart. A script's call after the switch is refused.
 
 ## More
 

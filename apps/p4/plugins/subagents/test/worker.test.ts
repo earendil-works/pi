@@ -1,9 +1,10 @@
-// The subagent tool on a real session's worker (target §9, "Subagents"; `testHarness` with the agent thing's settings):
-// a spawn registers the subagent on A and its answer reaches the main agent as one report; a one-shot with a schema
-// answers through `reply` (asked once more when its first run ended without it), its value the script's `answer`
-// result, archived and never reported; a subagent may not spawn, nor anyone one named main; an empty allowlist leaves it `subagent` and `reply`
-// alone; the main agent's own stop reports nothing; a fork starts from the main agent's context before its turn; an
-// anchor no registry row names is ended when the harness opens.
+// The subagent tools on a real session's worker (target §9, "Subagents"; `testHarness` with the agent thing's settings),
+// called by scripts as the model writes them: a spawn registers the subagent on A and its answer reaches the main agent
+// as one report; a one-shot with a schema answers through `reply` (asked once more when its first run ended without
+// it), its value the script's result, archived and never reported; a subagent may not spawn, nor anyone one named main;
+// an empty allowlist leaves it code mode with send, answer and list alone; the main agent's own stop reports nothing; a
+// fork starts from the main agent's context before its turn; an anchor no registry row names is ended when the harness
+// opens.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -51,8 +52,9 @@ import { InboxDoc } from "@earendil-works/pi-durable";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { migrateCarrier } from "../legacy.ts";
+import { type SubagentAction, subagentTool } from "../names.ts";
 import { Anchor, carrier, requestOf } from "../tasks.ts";
-import { subagentTool } from "../tool.ts";
+import { subagentTools } from "../tool.ts";
 
 /** The subagents plugin's folder: its worker facet is the session's. */
 const SUBAGENTS = fileURLToPath(new URL("../", import.meta.url));
@@ -98,6 +100,19 @@ function routed(rules: readonly Rule[], count = 20): void {
 /** A model message calling `tool` with `args`. */
 const call = (tool: string, args: { readonly [name: string]: JsonValue }) =>
 	fauxAssistantMessage([fauxToolCall(tool, args)], { stopReason: "toolUse" });
+
+/** A script calling subagent tool `action` with `args`, answering what it answers. */
+const script = (action: SubagentAction, args: { readonly [name: string]: JsonValue }) =>
+	`return await tools.${subagentTool(action)}(${JSON.stringify(args)});`;
+
+/** A model message running a script that calls subagent tool `action` with `args`. */
+const subagent = (action: SubagentAction, args: { readonly [name: string]: JsonValue }) =>
+	call("codemode", { code: script(action, args) });
+
+/** The subagent tool of `action` as the worker makes it from `made` (the session's objects, sources and carrier). */
+function toolOf(action: SubagentAction, ...made: Parameters<typeof subagentTools>) {
+	return subagentTools(...made).find(({ name }) => name === subagentTool(action))!;
+}
 
 /** A model message saying `text`. */
 const say = (text: string) => () => fauxAssistantMessage([fauxText(text)]);
@@ -195,7 +210,7 @@ async function registry(): Promise<ReadonlyMap<string, ConversationKey>> {
 describe("spawning", () => {
 	it("registers the subagent on A, and its answer reaches the main agent as one report", async () => {
 		routed([
-			[/spawn a reviewer/, () => call("subagent", { action: "spawn", name: "reviewer", task: "Review the diff" })],
+			[/spawn a reviewer/, () => subagent("spawn", { name: "reviewer", task: "Review the diff" })],
 			[/Review the diff/, say("Found 3 issues.")],
 			[/Found 3 issues/, say("Noted.")],
 		]);
@@ -224,18 +239,18 @@ describe("spawning", () => {
 	});
 
 	it("refuses the name main: it names the main agent in a send", async () => {
-		routed([[/spawn main/, () => call("subagent", { action: "spawn", name: "main", task: "Anything" })]]);
+		routed([[/spawn main/, () => subagent("spawn", { name: "main", task: "Anything" })]]);
 		await h.ask("spawn main", context);
-		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.ok(result.isError && result.text.includes("main names the main agent"), "refused by its name");
 		assert.equal((await registry()).has("main"), false, "no subagent named main");
 	});
 
 	it("refuses a subagent's spawn: subagents start no subagents", async () => {
 		routed([
-			[/spawn a helper/, () => call("subagent", { action: "spawn", name: "helper", task: "Spawn a grandchild" })],
-			[/Spawn a grandchild/, () => call("subagent", { action: "spawn", name: "grandchild", task: "nothing" })],
-			[/the main agent's; a subagent can't/, say("Refused.")],
+			[/spawn a helper/, () => subagent("spawn", { name: "helper", task: "Spawn a grandchild" })],
+			[/Spawn a grandchild/, () => subagent("spawn", { name: "grandchild", task: "nothing" })],
+			[/is for the session's top-level conversations, not a subagent's/, say("Refused.")],
 			[/Refused\./, say("Noted.")],
 		]);
 		await h.ask("spawn a helper", context);
@@ -247,7 +262,12 @@ describe("spawning", () => {
 		);
 		assert.equal((await registry()).has("grandchild"), false, "no grandchild registered");
 		const said = (await entries(conversationId(helper))).map((entry) => JSON.stringify(entry.model ?? [])).join();
-		assert.ok(said.includes("a subagent can't"), "the refusal, the helper's tool result");
+		assert.ok(
+			said.includes(
+				"harness: pi__subagents__tools__spawn is for the session's top-level conversations, not a subagent's",
+			),
+			"the refusal, the helper's tool result",
+		);
 	});
 });
 
@@ -265,7 +285,7 @@ describe("spawning, cut off or refused", () => {
 			);
 		};
 		routed([
-			[/spawn a survivor/, () => call("subagent", { action: "spawn", name: "survivor", task: "Durable work" })],
+			[/spawn a survivor/, () => subagent("spawn", { name: "survivor", task: "Durable work" })],
 			[/Durable work/, say("Finished.")],
 		]);
 		const asking = h.ask("spawn a survivor", context).catch(() => undefined);
@@ -280,8 +300,13 @@ describe("spawning, cut off or refused", () => {
 			["Durable work"],
 			"the task submitted once, after the restart",
 		);
+		// The report waits in main's inbox until main's run, resumed by the restart, ends its script (its spawn interrupted).
+		const reports = await eventually(
+			() => reportsOf(survivor),
+			(found) => found.length > 0,
+		);
 		assert.deepEqual(
-			(await reportsOf(survivor)).map(({ said }) => said),
+			reports.map(({ said }) => said),
 			["Finished."],
 		);
 		// The restarted worker's reports keep it: registered and listed on A.
@@ -303,8 +328,7 @@ describe("spawning, cut off or refused", () => {
 			[
 				/spawn elsewhere/,
 				() =>
-					call("subagent", {
-						action: "spawn",
+					subagent("spawn", {
 						name: "elsewhere",
 						task: "Run on the other provider",
 						model: { provider, model: "faux-1", thinking: "off" },
@@ -321,7 +345,7 @@ describe("spawning, cut off or refused", () => {
 			[],
 			"no subagent on a model this worker lacks",
 		);
-		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.ok(!result.isError, "A offers it: the spawn registers it");
 		assert.match(
 			result.text,
@@ -340,8 +364,7 @@ describe("spawning, cut off or refused", () => {
 			[
 				/spawn on nothing/,
 				() =>
-					call("subagent", {
-						action: "spawn",
+					subagent("spawn", {
 						name: "nowhere",
 						task: "Run on no model",
 						model: { ...chosen, model: "faux-none" },
@@ -350,7 +373,7 @@ describe("spawning, cut off or refused", () => {
 			[/Run on no model/, say("Ran anyway.")],
 		]);
 		await h.ask("spawn on nothing", context);
-		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.ok(result.isError, "refused");
 		assert.match(result.text, /model faux-none of .* is not offered to session/);
 		assert.equal((await registry()).has("nowhere"), false, "nothing registered");
@@ -361,8 +384,8 @@ describe("spawning, cut off or refused", () => {
 describe("a one-shot without a schema", () => {
 	it("resolves the script's call with its text, reports nothing, is archived and frees its name", async () => {
 		const code =
-			"const a = await tools.subagent({ action: 'spawn', name: 'plain', once: true, task: 'Plain job' }); " +
-			"const b = await tools.subagent({ action: 'spawn', name: 'plain', once: true, task: 'Plain job again' }); " +
+			"const a = await tools.pi__subagents__tools__spawn({ name: 'plain', once: true, task: 'Plain job' }); " +
+			"const b = await tools.pi__subagents__tools__spawn({ name: 'plain', once: true, task: 'Plain job again' }); " +
 			"return [a, b];";
 		routed([
 			[/start a plain one-shot/, () => call("codemode", { code })],
@@ -387,7 +410,7 @@ describe("a one-shot with a schema", () => {
 	it("answers through reply, asked once more after a run without it; the script gets the result; no report", async () => {
 		const schema = { type: "object", properties: { n: { type: "number" } }, required: ["n"] };
 		const code =
-			`return await tools.subagent({ action: "spawn", name: "counter", task: "Count the files", once: true, ` +
+			`return await tools.pi__subagents__tools__spawn({ name: "counter", task: "Count the files", once: true, ` +
 			`schema: ${JSON.stringify(schema)} });`;
 		routed([
 			[/count once/, () => call("codemode", { code })],
@@ -405,19 +428,22 @@ describe("a one-shot with a schema", () => {
 
 	it("a schema needs wait or once, and is for spawn", async () => {
 		const schema = { type: "object", properties: { n: { type: "number" } } };
-		const kept = `return await tools.subagent({ action: "spawn", name: "kept", task: "Job", schema: ${JSON.stringify(schema)} });`;
-		const sent = `return await tools.subagent({ action: "send", to: "kept", message: "More", wait: true, schema: ${JSON.stringify(schema)} });`;
+		const kept = `return await tools.pi__subagents__tools__spawn({ name: "kept", task: "Job", schema: ${JSON.stringify(schema)} });`;
+		const sent = `return await tools.pi__subagents__tools__send({ to: "kept", message: "More", wait: true, schema: ${JSON.stringify(schema)} });`;
 		routed([
 			[/a kept one with a schema/, () => call("codemode", { code: kept })],
 			[/a send with a schema/, () => call("codemode", { code: sent })],
 		]);
 		await h.ask("a kept one with a schema", context);
-		assert.match(
-			h.results().findLast(({ tool }) => tool === "codemode")!.text,
-			/schema needs wait or once \(from a script\)/,
-		);
+		assert.match(h.results().findLast(({ tool }) => tool === "codemode")!.text, /schema needs wait or once/);
 		await h.ask("a send with a schema", context);
-		assert.match(h.results().findLast(({ tool }) => tool === "codemode")!.text, /schema is for spawn/);
+		assert.ok(
+			h
+				.results()
+				.findLast(({ tool }) => tool === "codemode")!
+				.text.includes("schema: unknown field"),
+			"a send takes no schema: schema is for spawn",
+		);
 	});
 });
 
@@ -426,16 +452,19 @@ describe("a one-shot's reply beside another call", () => {
 		const schema = { type: "object", properties: { n: { type: "number" } }, required: ["n"] };
 		let more = 0;
 		const code =
-			`return await tools.subagent({ action: "spawn", name: "mixed", task: "Give a mixed reply", once: true, ` +
+			`return await tools.pi__subagents__tools__spawn({ name: "mixed", task: "Give a mixed reply", once: true, ` +
 			`schema: ${JSON.stringify(schema)} });`;
 		routed([
 			[/mixed once/, () => call("codemode", { code })],
 			[
 				/Give a mixed reply/,
 				() =>
-					fauxAssistantMessage([fauxToolCall("reply", { n: 9 }), fauxToolCall("subagent", { action: "list" })], {
-						stopReason: "toolUse",
-					}),
+					fauxAssistantMessage(
+						[fauxToolCall("reply", { n: 9 }), fauxToolCall("codemode", { code: script("list", {}) })],
+						{
+							stopReason: "toolUse",
+						},
+					),
 			],
 			[
 				/"agents"|Replied\.|Call the reply tool/,
@@ -461,7 +490,7 @@ describe("reports", () => {
 	it("a failed run is reported with what ended it, in full", async () => {
 		const error = "401 authentication_error: invalid x-api-key";
 		routed([
-			[/spawn a breaker/, () => call("subagent", { action: "spawn", name: "breaker", task: "Break now" })],
+			[/spawn a breaker/, () => subagent("spawn", { name: "breaker", task: "Break now" })],
 			[/Break now/, () => fauxAssistantMessage([], { stopReason: "error", errorMessage: error })],
 		]);
 		await h.ask("spawn a breaker", context);
@@ -482,7 +511,7 @@ describe("reports, what they say", () => {
 	it("an answer is reported verbatim", async () => {
 		const text = "  indented code\nnext  ";
 		routed([
-			[/start verbatim/, () => call("subagent", { action: "spawn", name: "verbatim", task: "Please indent" })],
+			[/start verbatim/, () => subagent("spawn", { name: "verbatim", task: "Please indent" })],
 			[/Please indent/, say(text)],
 		]);
 		await h.ask("start verbatim", context);
@@ -497,8 +526,8 @@ describe("reports, what they say", () => {
 
 	it("a refused send is no message sent: the answer with its words is reported", async () => {
 		routed([
-			[/start a bad sender/, () => call("subagent", { action: "spawn", name: "badsend", task: "Send badly" })],
-			[/Send badly/, () => call("subagent", { action: "send", to: "main", message: 42 })],
+			[/start a bad sender/, () => subagent("spawn", { name: "badsend", task: "Send badly" })],
+			[/Send badly/, () => subagent("send", { to: "main", message: 42 })],
 			[/.*/, say("My actual answer.")],
 		]);
 		await h.ask("start a bad sender", context);
@@ -512,10 +541,10 @@ describe("reports, what they say", () => {
 
 	it("a script's sends reach the main agent each, and its answer is reported as it said it", async () => {
 		const code =
-			"for (const message of ['Part one.', 'Part two.']) await tools.subagent({ action: 'send', to: 'main', message }); " +
+			"for (const message of ['Part one.', 'Part two.']) await tools.pi__subagents__tools__send({ to: 'main', message }); " +
 			"return 'sent both';";
 		routed([
-			[/start a messenger/, () => call("subagent", { action: "spawn", name: "messenger", task: "Send two parts" })],
+			[/start a messenger/, () => subagent("spawn", { name: "messenger", task: "Send two parts" })],
 			[/Send two parts/, () => call("codemode", { code })],
 			[/sent both/, say("Part two.")],
 		]);
@@ -538,16 +567,16 @@ describe("reports, what they say", () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		routed([
-			[/start a steered one/, () => call("subagent", { action: "spawn", name: "steered", task: "Work on it" })],
+			[/start a steered one/, () => subagent("spawn", { name: "steered", task: "Work on it" })],
 			[
 				/Work on it/,
 				async () => {
 					asked.resolve();
 					await release.promise;
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
-			[/steer it/, () => call("subagent", { action: "send", to: "steered", message: "One more point" })],
+			[/steer it/, () => subagent("send", { to: "steered", message: "One more point" })],
 			[/One more point|"agents"/, say("Finished, both points.")],
 		]);
 		await h.ask("start a steered one", context);
@@ -571,16 +600,16 @@ describe("reports, what they say", () => {
 	it("reaches a busy main agent at its next step, inside its run", async () => {
 		const open = await h.harness(context);
 		routed([
-			[/spawn a quick one/, () => call("subagent", { action: "spawn", name: "quick", task: "Quick job" })],
+			[/spawn a quick one/, () => subagent("spawn", { name: "quick", task: "Quick job" })],
 			[
-				/"name":"quick"/,
+				/"name":\s*"quick"/,
 				async () => {
 					// Main works on: its next step waits until the report is queued for it.
 					await eventually(
 						() => open.durable.snapshot(InboxDoc, ROOT_CONVERSATION_ID, context),
 						(inbox) => JSON.stringify(inbox).includes("Quick done."),
 					);
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
 			[/Quick job/, say("Quick done.")],
@@ -599,13 +628,13 @@ describe("reports, what they say", () => {
 
 	it("a script's send with wait gets the answer and main hears nothing; a kept subagent stays for more", async () => {
 		routed([
-			[/start a critic/, () => call("subagent", { action: "spawn", name: "critic", task: "Wait for plans" })],
+			[/start a critic/, () => subagent("spawn", { name: "critic", task: "Wait for plans" })],
 			[/Wait for plans/, say("Ready.")],
 			[
 				/ask the critic/,
 				() =>
 					call("codemode", {
-						code: "return await tools.subagent({ action: 'send', to: 'critic', message: 'Does this plan hold?', wait: true });",
+						code: "return await tools.pi__subagents__tools__send({ to: 'critic', message: 'Does this plan hold?', wait: true });",
 					}),
 			],
 			[/Does this plan hold/, say("It holds.")],
@@ -626,20 +655,20 @@ describe("reports, what they say", () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		routed([
-			[/start a shared one/, () => call("subagent", { action: "spawn", name: "shared", task: "Hold on" })],
+			[/start a shared one/, () => subagent("spawn", { name: "shared", task: "Hold on" })],
 			[
 				/Hold on/,
 				async () => {
 					asked.resolve();
 					await release.promise;
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
 			[
 				/wait on it too/,
 				() =>
 					call("codemode", {
-						code: "return await tools.subagent({ action: 'send', to: 'shared', message: 'And this', wait: true });",
+						code: "return await tools.pi__subagents__tools__send({ to: 'shared', message: 'And this', wait: true });",
 					}),
 			],
 			[/"agents"|And this/, say("Both done.")],
@@ -661,12 +690,9 @@ describe("reports, what they say", () => {
 });
 
 describe("tools", () => {
-	it("an empty allowlist offers the subagent its subagent tool alone", async () => {
+	it("an empty allowlist offers the subagent code mode with send, answer and list alone", async () => {
 		routed([
-			[
-				/spawn a thinker/,
-				() => call("subagent", { action: "spawn", name: "thinker", task: "Think only", tools: [] }),
-			],
+			[/spawn a thinker/, () => subagent("spawn", { name: "thinker", task: "Think only", tools: [] })],
 			[/Think only/, say("Thought.")],
 			[/Thought\./, say("Noted.")],
 		]);
@@ -674,17 +700,28 @@ describe("tools", () => {
 		const thinker = (await eventually(registry, (found) => found.has("thinker"))).get("thinker")!;
 		const harness = await h.harness(context);
 		const agent = await (await harness.durable.conversation(conversationId(thinker), context))!.agent(context);
-		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["subagent"], "no code mode, no other tool");
+		assert.deepEqual(
+			agent.tools.map(({ name }) => name),
+			["codemode"],
+			"code mode, no other tool",
+		);
+		assert.deepEqual(
+			agent.callable.map(({ name }) => name).sort(),
+			(["answer", "list", "send"] as const).map(subagentTool),
+			"its scripts call send, answer and list alone",
+		);
 	});
 });
 
 describe("tools allowlists", () => {
-	/** The newest `subagent` call's answer, parsed. */
+	/** What every subagent keeps whatever its allowlist: code mode, and send, answer and list of the subagent tools. */
+	const KEPT = ["codemode", ...(["send", "answer", "list"] as const).map(subagentTool)];
+	/** The newest script's answer, parsed. */
 	const answer = () =>
 		JSON.parse(
 			h
 				.results()
-				.findLast(({ tool }) => tool === "subagent")!
+				.findLast(({ tool }) => tool === "codemode")!
 				.text.replace(/^[^{]*/, ""),
 		) as { tools?: string[]; agents?: { name: string; tools: string[] }[] };
 	/** The tools a subagent's conversation offers its model, sorted. */
@@ -695,48 +732,39 @@ describe("tools allowlists", () => {
 		return agent.tools.map(({ name: tool }) => tool).sort();
 	};
 
-	it("code mode only when named or brought by a namespace; each answer says exactly what the subagent got", async () => {
+	it("code mode with send, answer and list always, a namespace when named; each answer says exactly what the subagent got", async () => {
 		const offered = await (async () => {
-			routed([[/what can I give/, () => call("subagent", { action: "list" })]]);
+			routed([[/what can I give/, () => subagent("list", {})]]);
 			await h.ask("what can I give", context);
 			return (
 				JSON.parse(
 					h
 						.results()
-						.findLast(({ tool }) => tool === "subagent")!
+						.findLast(({ tool }) => tool === "codemode")!
 						.text.replace(/^[^{]*/, ""),
 				) as { tools: { name: string }[] }
 			).tools.map(({ name }) => name);
 		})();
-		// Direct tools first (`subagent` is implicit), then Code Mode, then its namespaces.
+		// Direct tools first, then Code Mode, then its namespaces (the subagent tools' is implicit).
 		assert.deepEqual(offered.slice(0, 1), ["codemode"]);
 		const namespace = offered[1]!;
 		routed([
-			[
-				/spawn a scripter/,
-				() => call("subagent", { action: "spawn", name: "scripter", task: "Script", tools: ["codemode"] }),
-			],
-			[
-				/spawn a namer/,
-				() => call("subagent", { action: "spawn", name: "namer", task: "Name", tools: [namespace] }),
-			],
-			[
-				/spawn a bare one/,
-				() => call("subagent", { action: "spawn", name: "bare", task: "Bare", tools: ["nothing"] }),
-			],
-			[/narrow the namer/, () => call("subagent", { action: "configure", name: "namer", tools: [] })],
-			[/list them/, () => call("subagent", { action: "list" })],
+			[/spawn a scripter/, () => subagent("spawn", { name: "scripter", task: "Script", tools: ["codemode"] })],
+			[/spawn a namer/, () => subagent("spawn", { name: "namer", task: "Name", tools: [namespace] })],
+			[/spawn a bare one/, () => subagent("spawn", { name: "bare", task: "Bare", tools: ["nothing"] })],
+			[/narrow the namer/, () => subagent("configure", { name: "namer", tools: [] })],
+			[/list them/, () => subagent("list", {})],
 			[/^(Script|Name|Bare)$/, say("Done.")],
 		]);
 		await h.ask("spawn a scripter", context);
-		assert.deepEqual(answer().tools, ["codemode", "subagent"], "code mode named");
-		assert.deepEqual(await toolsOf("scripter"), ["codemode", "subagent"]);
+		assert.deepEqual(answer().tools, [...KEPT], "code mode named");
+		assert.deepEqual(await toolsOf("scripter"), ["codemode"]);
 		await h.ask("spawn a namer", context);
-		assert.deepEqual(answer().tools, ["codemode", namespace, "subagent"], "a namespace brings code mode");
+		assert.deepEqual(answer().tools, [...KEPT, namespace], "a namespace named");
 		assert.ok((await toolsOf("namer")).includes("codemode"));
 		await h.ask("spawn a bare one", context);
-		assert.deepEqual(answer().tools, ["subagent"], "a name nothing offers gives nothing, no code mode");
-		assert.deepEqual(await toolsOf("bare"), ["subagent"]);
+		assert.deepEqual(answer().tools, [...KEPT], "a name nothing offers gives nothing");
+		assert.deepEqual(await toolsOf("bare"), ["codemode"]);
 		const bare = (await registry()).get("bare")!;
 		const { settings } = await sources();
 		assert.deepEqual(
@@ -745,11 +773,11 @@ describe("tools allowlists", () => {
 			"A stores only the selectors that name something offered: what applies is what the call answered",
 		);
 		await h.ask("narrow the namer", context);
-		assert.deepEqual(answer().tools, ["subagent"], "[]: subagent alone");
+		assert.deepEqual(answer().tools, [...KEPT], "[]: code mode with send, answer and list alone");
 		await h.ask("list them", context);
 		const listed = new Map(answer().agents!.map(({ name, tools }) => [name, tools]));
-		assert.deepEqual(listed.get("namer"), ["subagent"]);
-		assert.deepEqual(listed.get("scripter"), ["codemode", "subagent"]);
+		assert.deepEqual(listed.get("namer"), [...KEPT]);
+		assert.deepEqual(listed.get("scripter"), [...KEPT]);
 		await carriersDone();
 	});
 });
@@ -761,16 +789,16 @@ describe("archived, as A says", () => {
 			const answer = JSON.parse(
 				h
 					.results()
-					.findLast(({ tool }) => tool === "subagent")!
+					.findLast(({ tool }) => tool === "codemode")!
 					.text.replace(/^[^{]*/, ""),
 			) as { agents: { name: string; archived: boolean }[] };
 			return new Map(answer.agents.map(({ name, archived }) => [name, archived]));
 		};
 		routed([
-			[/spawn the pair/, () => call("subagent", { action: "spawn", name: "paged", task: "Pair one" })],
-			[/spawn the other/, () => call("subagent", { action: "spawn", name: "tooled", task: "Pair two" })],
-			[/stop the other/, () => call("subagent", { action: "stop", name: "tooled", archive: true })],
-			[/list all/, () => call("subagent", { action: "list", archived: true })],
+			[/spawn the pair/, () => subagent("spawn", { name: "paged", task: "Pair one" })],
+			[/spawn the other/, () => subagent("spawn", { name: "tooled", task: "Pair two" })],
+			[/stop the other/, () => subagent("stop", { name: "tooled", archive: true })],
+			[/list all/, () => subagent("list", { archived: true })],
 			[/^Pair (one|two)$/, say("Ready.")],
 		]);
 		await h.ask("spawn the pair", context);
@@ -797,19 +825,19 @@ describe("archived, as A says", () => {
 describe("names", () => {
 	it("are unique among the subagents not archived: an archived one's name is taken again, and it isn't restored over it", async () => {
 		routed([
-			[/spawn a namer/, () => call("subagent", { action: "spawn", name: "twin", task: "First twin" })],
-			[/spawn the twin again/, () => call("subagent", { action: "spawn", name: "twin", task: "Second twin" })],
+			[/spawn a namer/, () => subagent("spawn", { name: "twin", task: "First twin" })],
+			[/spawn the twin again/, () => subagent("spawn", { name: "twin", task: "Second twin" })],
 			[/(First|Second) twin/, say("Here.")],
 		]);
 		await h.ask("spawn a namer", context);
 		const first = (await eventually(registry, (found) => found.has("twin"))).get("twin")!;
 		await h.ask("spawn the twin again", context);
-		assert.match(h.results().findLast(({ tool }) => tool === "subagent")!.text, /twin exists already/);
+		assert.match(h.results().findLast(({ tool }) => tool === "codemode")!.text, /twin exists already/);
 		await onA((a, ctx) => a.archiveAgent!({ conversation: first, archived: true }, ctx));
 		await eventually(
 			async () => {
 				await h.ask("spawn the twin again", context);
-				return h.results().findLast(({ tool }) => tool === "subagent")!;
+				return h.results().findLast(({ tool }) => tool === "codemode")!;
 			},
 			(result) => !result.isError,
 		);
@@ -826,7 +854,7 @@ describe("stopping", () => {
 	it("the main agent's stop reports nothing; the subagent stays listed", async () => {
 		const asked = Promise.withResolvers<void>();
 		routed([
-			[/spawn a sleeper/, () => call("subagent", { action: "spawn", name: "sleeper", task: "Sleep long" })],
+			[/spawn a sleeper/, () => subagent("spawn", { name: "sleeper", task: "Sleep long" })],
 			// The sleeper's request answers only once it is stopped (its request's abort).
 			[
 				/Sleep long/,
@@ -837,7 +865,7 @@ describe("stopping", () => {
 					);
 				},
 			],
-			[/stop the sleeper/, () => call("subagent", { action: "stop", name: "sleeper" })],
+			[/stop the sleeper/, () => subagent("stop", { name: "sleeper" })],
 		]);
 		await h.ask("spawn a sleeper", context);
 		await asked.promise;
@@ -855,20 +883,17 @@ describe("stopping a run that took a steer", () => {
 		const release = Promise.withResolvers<void>();
 		const consumed = Promise.withResolvers<void>();
 		routed([
-			[
-				/start a steered sleeper/,
-				() => call("subagent", { action: "spawn", name: "steerstop", task: "Work steered" }),
-			],
+			[/start a steered sleeper/, () => subagent("spawn", { name: "steerstop", task: "Work steered" })],
 			[
 				/Work steered/,
 				async () => {
 					asked.resolve();
 					await release.promise;
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
-			[/steer the sleeper/, () => call("subagent", { action: "send", to: "steerstop", message: "Also this" })],
-			[/stop the steered one/, () => call("subagent", { action: "stop", name: "steerstop" })],
+			[/steer the sleeper/, () => subagent("send", { to: "steerstop", message: "Also this" })],
+			[/stop the steered one/, () => subagent("stop", { name: "steerstop" })],
 			[/Also this|"agents"/, hanging(consumed)],
 		]);
 		await h.ask("start a steered sleeper", context);
@@ -895,14 +920,13 @@ describe("configuring", () => {
 			[
 				/spawn a thinker on another model/,
 				() =>
-					call("subagent", {
-						action: "spawn",
+					subagent("spawn", {
 						name: "rethink",
 						task: "Think about it",
 						model: { ...chosen, model: "faux-thinking" },
 					}),
 			],
-			[/reset the thinker/, () => call("subagent", { action: "configure", name: "rethink", model: null })],
+			[/reset the thinker/, () => subagent("configure", { name: "rethink", model: null })],
 		]);
 		await h.ask("spawn a thinker on another model", context);
 		await carriersDone();
@@ -935,10 +959,10 @@ describe("cost", () => {
 		});
 		const settings = { known: true, main: ids.conversation("1"), conversations: named };
 		const sources = { settings: { watch: async () => ({ value: settings, stop: async () => {} }) } };
-		const tool = subagentTool({} as never, sources as never, undefined as never);
+		const tool = toolOf("answer", {} as never, sources as never, undefined as never);
 		const running = { doc: async () => ({ run: { inputs: [5] } }) };
 		const api = { conversationId: 1, commit: async (change: (tx: unknown) => unknown) => change(running) };
-		const read = () => tool.execute({ action: "answer", name: "helper299" } as never, api as never, context);
+		const read = () => tool.execute({ name: "helper299" } as never, api as never, context);
 		await read();
 		assert.ok(visits > 0, "the first lookup indexes the names");
 		visits = 0;
@@ -953,14 +977,14 @@ describe("a person's Stop", () => {
 		const go = Promise.withResolvers<void>();
 		const asked = Promise.withResolvers<void>();
 		routed([
-			[/spawn a napper/, () => call("subagent", { action: "spawn", name: "napper", task: "Nap long" })],
-			[/tell the napper more/, () => call("subagent", { action: "send", to: "napper", message: "Also nap" })],
+			[/spawn a napper/, () => subagent("spawn", { name: "napper", task: "Nap long" })],
+			[/tell the napper more/, () => subagent("send", { to: "napper", message: "Also nap" })],
 			[
 				/Nap long/,
 				async () => {
 					first.resolve();
 					await go.promise;
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
 			[/Also nap/, hanging(asked)],
@@ -991,8 +1015,8 @@ describe("a person's Stop", () => {
 	it("a message withdrawn before it ran says nothing", async () => {
 		const asked = Promise.withResolvers<void>();
 		routed([
-			[/spawn a busy one/, () => call("subagent", { action: "spawn", name: "busyone", task: "Busy work" })],
-			[/queue a note/, () => call("subagent", { action: "send", to: "busyone", message: "A queued note" })],
+			[/spawn a busy one/, () => subagent("spawn", { name: "busyone", task: "Busy work" })],
+			[/queue a note/, () => subagent("send", { to: "busyone", message: "A queued note" })],
 			[/Busy work/, hanging(asked)],
 		]);
 		await h.ask("spawn a busy one", context);
@@ -1007,7 +1031,7 @@ describe("a person's Stop", () => {
 		);
 		const item = inbox!.items!.find((each) => JSON.stringify(each).includes("A queued note"))!;
 		await (await harness.durable.submission(item.id, context))!.abort(context);
-		routed([[/stop the busy one/, () => call("subagent", { action: "stop", name: "busyone" })]]);
+		routed([[/stop the busy one/, () => subagent("stop", { name: "busyone" })]]);
 		await h.ask("stop the busy one", context);
 		await carriersDone();
 		assert.deepEqual(await reportsOf(busyone), [], "nothing for a message that never ran, nor for main's stop");
@@ -1018,10 +1042,7 @@ describe("forking", () => {
 	it("starts from the main agent's context before its turn: an earlier turn in, the spawning turn out", async () => {
 		routed([
 			[/remember the code word/, say("Remembered.")],
-			[
-				/fork a checker/,
-				() => call("subagent", { action: "spawn", name: "checker", task: "Check it", context: "fork" }),
-			],
+			[/fork a checker/, () => subagent("spawn", { name: "checker", task: "Check it", context: "fork" })],
 			[/Check it/, say("Checked.")],
 			[/Checked\./, say("Noted.")],
 		]);
@@ -1039,11 +1060,11 @@ describe("forking", () => {
 
 describe("messages between agents", () => {
 	it("a subagent's message reaches the main agent by its name; list names the subagents and the tools to give", async () => {
-		const code = `return await tools.subagent({ action: "list" });`;
+		const code = `return await tools.pi__subagents__tools__list({});`;
 		routed([
-			[/spawn a teller/, () => call("subagent", { action: "spawn", name: "teller", task: "Tell main hello" })],
-			[/Tell main hello/, () => call("subagent", { action: "send", to: "main", message: "Hello from teller" })],
-			[/"sent":true|sent/, say("Told.")],
+			[/spawn a teller/, () => subagent("spawn", { name: "teller", task: "Tell main hello" })],
+			[/Tell main hello/, () => subagent("send", { to: "main", message: "Hello from teller" })],
+			[/"sent":\s*true|sent/, say("Told.")],
 			[/list them/, () => call("codemode", { code })],
 		]);
 		await h.ask("spawn a teller", context);
@@ -1069,7 +1090,10 @@ describe("messages between agents", () => {
 			listed.agents.some(({ name }) => name === "teller"),
 			"the subagents by name",
 		);
-		assert.ok(listed.tools.length > 0 && !listed.tools.some(({ name }) => name === "subagent"), "the tools to give");
+		assert.ok(
+			listed.tools.length > 0 && !listed.tools.some(({ name }) => name === "pi__subagents__tools"),
+			"the tools to give",
+		);
 	});
 });
 
@@ -1091,31 +1115,6 @@ describe("orphans", () => {
 			async () => (await reopened.durable.getTask(anchor, context))?.state.status,
 			(status) => status === "terminal",
 		);
-	});
-});
-
-describe("one-shots", () => {
-	it("are a script's: a model's direct spawn with once or wait, or a send with wait, is refused", async () => {
-		const schema = { type: "object", properties: { n: { type: "number" } } };
-		routed([
-			[
-				/spawn a direct one-shot/,
-				() => call("subagent", { action: "spawn", name: "direct", task: "Job", once: true }),
-			],
-			[
-				/spawn a direct schema/,
-				() => call("subagent", { action: "spawn", name: "shaped", task: "Job", wait: true, schema }),
-			],
-			[/send a direct wait/, () => call("subagent", { action: "send", to: "anyone", message: "Hi", wait: true })],
-		]);
-		for (const ask of ["spawn a direct one-shot", "spawn a direct schema", "send a direct wait"]) {
-			await h.ask(ask, context);
-			const result = h.results().findLast(({ tool }) => tool === "subagent")!;
-			assert.ok(result.isError, `${ask}: refused`);
-			assert.match(result.text, /wait, once and schema are for scripts; called directly, end your turn/);
-		}
-		const names = await registry();
-		assert.equal(names.has("direct") || names.has("shaped"), false, "none spawned");
 	});
 });
 
@@ -1181,9 +1180,7 @@ describe("reports, the edges", () => {
 		const open = await h.harness(context);
 		await open.ready(context);
 		const branch = await open.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
-		routed([
-			[/spawn from a branch/, () => call("subagent", { action: "spawn", name: "branchkid", task: "Branch work" })],
-		]);
+		routed([[/spawn from a branch/, () => subagent("spawn", { name: "branchkid", task: "Branch work" })]]);
 		await (await branch.submit({ type: "input", content: "spawn from a branch" }, context)).wait(context);
 		await carriersDone();
 		const branchkid = (await registry()).get("branchkid")!;
@@ -1196,19 +1193,16 @@ describe("reports, the edges", () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		routed([
-			[
-				/start a failing one/,
-				() => call("subagent", { action: "spawn", name: "fail2", task: "Blocking failed run" }),
-			],
+			[/start a failing one/, () => subagent("spawn", { name: "fail2", task: "Blocking failed run" })],
 			[
 				/Blocking failed run/,
 				async () => {
 					asked.resolve();
 					await release.promise;
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
-			[/queue a point/, () => call("subagent", { action: "send", to: "fail2", message: "Other point" })],
+			[/queue a point/, () => subagent("send", { to: "fail2", message: "Other point" })],
 			[/Other point|"agents"/, () => fauxAssistantMessage([], { stopReason: "error", errorMessage: "401 no" })],
 			[/Failed: model_error/, say("Noted.")],
 		]);
@@ -1239,10 +1233,7 @@ describe("reports, the edges", () => {
 		const release = Promise.withResolvers<void>();
 		const fail = (message: string) => () => fauxAssistantMessage([], { stopReason: "error", errorMessage: message });
 		routed([
-			[
-				/start two failures/,
-				() => call("subagent", { action: "spawn", name: "twofail", task: "Hold the first generation" }),
-			],
+			[/start two failures/, () => subagent("spawn", { name: "twofail", task: "Hold the first generation" })],
 			[
 				/Hold the first generation/,
 				async () => {
@@ -1251,10 +1242,7 @@ describe("reports, the edges", () => {
 					return fail("401 trace from the first run")();
 				},
 			],
-			[
-				/queue a late steer/,
-				() => call("subagent", { action: "send", to: "twofail", message: "Start a new generation" }),
-			],
+			[/queue a late steer/, () => subagent("send", { to: "twofail", message: "Start a new generation" })],
 			[/Start a new generation|Resume queued work/, fail("401 trace from the second run")],
 			[/Replace live/, say("The third succeeded.")],
 		]);
@@ -1404,11 +1392,11 @@ describe("reports, the edges", () => {
 describe("carriers", () => {
 	it("a sibling's message is answered back to it: the sibling gets the answer, main gets nothing for it", async () => {
 		routed([
-			[/launch worker A/, () => call("subagent", { action: "spawn", name: "aa", task: "First job" })],
+			[/launch worker A/, () => subagent("spawn", { name: "aa", task: "First job" })],
 			[/First job/, say("ready for more")],
-			[/launch worker B/, () => call("subagent", { action: "spawn", name: "bb", task: "Message your sibling" })],
-			[/Message your sibling/, () => call("subagent", { action: "send", to: "aa", message: "Second job" })],
-			[/"sent":true/, say("Sent it.")],
+			[/launch worker B/, () => subagent("spawn", { name: "bb", task: "Message your sibling" })],
+			[/Message your sibling/, () => subagent("send", { to: "aa", message: "Second job" })],
+			[/"sent":\s*true/, say("Sent it.")],
 			[/Second job/, say("second job done")],
 			[/second job done/, say("Thanks aa.")],
 		]);
@@ -1439,18 +1427,18 @@ describe("carriers", () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		routed([
-			[/launch worker E/, () => call("subagent", { action: "spawn", name: "ee", task: "Hold on" })],
+			[/launch worker E/, () => subagent("spawn", { name: "ee", task: "Hold on" })],
 			[
 				/Hold on/,
 				async () => {
 					asked.resolve();
 					await release.promise;
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
-			[/launch worker F/, () => call("subagent", { action: "spawn", name: "ff", task: "Note ee something" })],
-			[/Note ee something/, () => call("subagent", { action: "send", to: "ee", message: "Sibling note" })],
-			[/"sent":true/, say("Noted ee.")],
+			[/launch worker F/, () => subagent("spawn", { name: "ff", task: "Note ee something" })],
+			[/Note ee something/, () => subagent("send", { to: "ee", message: "Sibling note" })],
+			[/"sent":\s*true/, say("Noted ee.")],
 			[/Sibling note|"agents"/, say("both handled")],
 		]);
 		await h.ask("launch worker E", context);
@@ -1483,11 +1471,11 @@ describe("carriers", () => {
 	it("an archived sender gets the answer written into its transcript, no run; its next input's context holds it", async () => {
 		const release = Promise.withResolvers<void>();
 		routed([
-			[/launch worker C/, () => call("subagent", { action: "spawn", name: "cc", task: "Wait for work" })],
+			[/launch worker C/, () => subagent("spawn", { name: "cc", task: "Wait for work" })],
 			[/Wait for work/, say("waiting")],
-			[/launch worker D/, () => call("subagent", { action: "spawn", name: "dd", task: "Hand cc a job" })],
-			[/Hand cc a job/, () => call("subagent", { action: "send", to: "cc", message: "Slow job" })],
-			[/"sent":true/, say("Handed.")],
+			[/launch worker D/, () => subagent("spawn", { name: "dd", task: "Hand cc a job" })],
+			[/Hand cc a job/, () => subagent("send", { to: "cc", message: "Slow job" })],
+			[/"sent":\s*true/, say("Handed.")],
 			[
 				/Slow job/,
 				async () => {
@@ -1530,7 +1518,7 @@ describe("carriers", () => {
 		const asked = Promise.withResolvers<void>();
 		const finish = Promise.withResolvers<void>();
 		const code =
-			"return await tools.subagent({ action: 'spawn', name: 'stoppedonce', once: true, task: 'Private background work' })";
+			"return await tools.pi__subagents__tools__spawn({ name: 'stoppedonce', once: true, task: 'Private background work' })";
 		routed([
 			[/fan out and stop/, () => call("codemode", { code })],
 			[
@@ -1560,20 +1548,19 @@ describe("carriers", () => {
 		assert.deepEqual(await reportsOf(key), [], "a one-shot's answer is its script's, never reported");
 	});
 
-	it("a direct send with once is refused: once is for spawn", async () => {
+	it("a send with once is refused: once is for spawn", async () => {
 		routed([
-			[
-				/start a kept one for once/,
-				() => call("subagent", { action: "spawn", name: "argskid", task: "Await input" }),
-			],
-			[/send it once/, () => call("subagent", { action: "send", to: "argskid", message: "oops", once: true })],
+			[/start a kept one for once/, () => subagent("spawn", { name: "argskid", task: "Await input" })],
+			[/send it once/, () => subagent("send", { to: "argskid", message: "oops", once: true })],
 		]);
 		await h.ask("start a kept one for once", context);
 		await carriersDone();
 		await h.ask("send it once", context);
-		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
-		assert.ok(result.isError);
-		assert.match(result.text, /once is for spawn/);
+		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
+		assert.ok(
+			result.isError && result.text.includes("once: unknown field"),
+			"a send takes no once: once is for spawn",
+		);
 		const argskid = (await registry()).get("argskid")!;
 		assert.deepEqual(
 			(await inputsBy(conversationId(argskid), "conversation")).map(({ said }) => said),
@@ -1584,9 +1571,9 @@ describe("carriers", () => {
 
 	it("a subagent cannot wait for itself: refused before anything is sent", async () => {
 		const code =
-			"return await tools.subagent({ action: 'send', to: 'selfwait', message: 'Reply to this', wait: true })";
+			"return await tools.pi__subagents__tools__send({ to: 'selfwait', message: 'Reply to this', wait: true })";
 		routed([
-			[/start a selfwait/, () => call("subagent", { action: "spawn", name: "selfwait", task: "Run self wait" })],
+			[/start a selfwait/, () => subagent("spawn", { name: "selfwait", task: "Run self wait" })],
 			[/Run self wait/, () => call("codemode", { code })],
 		]);
 		await h.ask("start a selfwait", context);
@@ -1616,7 +1603,7 @@ describe("stops, reported", () => {
 				async () => {
 					started.resolve();
 					await finish.promise;
-					return call("subagent", { action: "list" });
+					return subagent("list", {});
 				},
 			],
 			[/pending second|"agents"/, hanging(both)],
@@ -1666,7 +1653,7 @@ describe("stops, reported", () => {
 		const asked = Promise.withResolvers<void>();
 		const finish = Promise.withResolvers<void>();
 		routed([
-			[/start stoprace/, () => call("subagent", { action: "spawn", name: "stoprace", task: "Almost done" })],
+			[/start stoprace/, () => subagent("spawn", { name: "stoprace", task: "Almost done" })],
 			[
 				/Almost done/,
 				async () => {
@@ -1693,8 +1680,8 @@ describe("stops, reported", () => {
 				},
 			}),
 		};
-		const tool = subagentTool(open.objects!, await sources(), carrier(await sources()));
-		await tool.execute({ action: "stop", name: "stoprace" }, api as never, context);
+		const tool = toolOf("stop", open.objects!, await sources(), carrier(await sources()));
+		await tool.execute({ name: "stoprace" } as never, api as never, context);
 		await carriersDone();
 		assert.deepEqual(
 			(await reportsOf(conversationKey(id))).map(({ said }) => said),
@@ -1707,14 +1694,17 @@ describe("answer and list, read whole", () => {
 	it("answer says working while a run's tool step is under way, never its text as an answer", async () => {
 		const step = Promise.withResolvers<void>();
 		routed([
-			[/make racer/, () => call("subagent", { action: "spawn", name: "answerrace", task: "Warm up" })],
+			[/make racer/, () => subagent("spawn", { name: "answerrace", task: "Warm up" })],
 			[/Warm up/, say("first final")],
 			[
 				/round two/,
 				() =>
-					fauxAssistantMessage([fauxText("middle, not final"), fauxToolCall("subagent", { action: "list" })], {
-						stopReason: "toolUse",
-					}),
+					fauxAssistantMessage(
+						[fauxText("middle, not final"), fauxToolCall("codemode", { code: script("list", {}) })],
+						{
+							stopReason: "toolUse",
+						},
+					),
 			],
 			[/"agents"/, hanging(step)],
 		]);
@@ -1729,11 +1719,9 @@ describe("answer and list, read whole", () => {
 			conversationId: ROOT_CONVERSATION_ID,
 			commit: (change: never, ctx: typeof context) => open.durable.commit(change, ctx),
 		};
-		const tool = subagentTool(open.objects!, await sources(), carrier(await sources()));
+		const tool = toolOf("answer", open.objects!, await sources(), carrier(await sources()));
 		try {
-			const got = JSON.stringify(
-				await tool.execute({ action: "answer", name: "answerrace" }, api as never, context),
-			);
+			const got = JSON.stringify(await tool.execute({ name: "answerrace" } as never, api as never, context));
 			assert.match(got, /"state":"working"/);
 			assert.doesNotMatch(got, /middle, not final/);
 		} finally {
@@ -1743,21 +1731,22 @@ describe("answer and list, read whole", () => {
 
 	it("a subagent without an allowlist lists its tools as null: everything the main agent has", async () => {
 		routed([
-			[
-				/start toolreader/,
-				() => call("subagent", { action: "spawn", name: "toolreader", task: "List our actual tools" }),
-			],
-			[/List our actual tools/, () => call("subagent", { action: "list" })],
+			[/start toolreader/, () => subagent("spawn", { name: "toolreader", task: "List our actual tools" })],
+			[/List our actual tools/, () => subagent("list", {})],
 		]);
 		await h.ask("start toolreader", context);
 		await carriersDone();
 		const id = conversationId((await registry()).get("toolreader")!);
 		const result = (await entries(id))
 			.flatMap((entry) => entry.model ?? [])
-			.find((message) => message.role === "toolResult" && message.toolName === "subagent");
+			.find((message) => message.role === "toolResult" && message.toolName === "codemode");
 		assert.ok(result?.role === "toolResult");
 		const text = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 		const listed = JSON.parse(text.slice(text.indexOf("{"))) as { agents: { name: string; tools: unknown }[] };
-		assert.equal(listed.agents.find(({ name }) => name === "toolreader")!.tools, null);
+		assert.equal(
+			listed.agents.find(({ name }) => name === "toolreader")!.tools,
+			null,
+			"an allowlist never set lists as null",
+		);
 	});
 });

@@ -10,6 +10,7 @@ import {
 	type Context,
 	type Ctx,
 	defineFacet,
+	type JsonObject,
 	type P4Principal,
 	Request,
 	type RequestId,
@@ -75,6 +76,10 @@ const CARD = "pi.things.request";
 const REPLY = "pi.things.reply";
 const NOTICE = "pi.things.request-status";
 const REQUEST_RAISE_PROBE = fileURLToPath(new URL("../../../test/plugins/request-raise-probe/", import.meta.url));
+
+/** A model answer whose code-mode script spawns a subagent with `args` (the subagent tools are behind code mode). */
+const spawnCall = (args: JsonObject) =>
+	callAnswer("codemode", { code: `return await tools.pi__subagents__tools__spawn(${JSON.stringify(args)});` });
 
 const open = (durable: Harness) => ({ durable, ready: async () => {}, closing: false });
 const live = () => false;
@@ -416,8 +421,7 @@ it("delivers a non-main agent's Question and retries both acknowledgements acros
 			by,
 			name: "Main model",
 			script: [
-				callAnswer("subagent", {
-					action: "spawn",
+				spawnCall({
 					name: "scheduler",
 					task: "Ask when we shall meet.",
 					model: { provider: questionModel, model: "faux-1", thinking: "off" },
@@ -583,8 +587,7 @@ it("gives each joined Role conversation a committed card and delivers only statu
 			by,
 			name: "Main model",
 			script: [
-				callAnswer("subagent", {
-					action: "spawn",
+				spawnCall({
 					name: "reviewer",
 					task: "Get ready.",
 					model: { provider: reviewer, model: "faux-1", thinking: "off" },
@@ -793,8 +796,7 @@ it("delivers a registered request from a real subagent tool and wakes only its c
 		"Review status received.",
 	]);
 	const spawn = await model("Main model", [
-		callAnswer("subagent", {
-			action: "spawn",
+		spawnCall({
 			name: "reviewer",
 			task: "Request a review.",
 			model: { provider: review, model: "faux-1", thinking: "off" },
