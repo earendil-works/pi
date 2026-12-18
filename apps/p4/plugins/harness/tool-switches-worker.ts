@@ -46,6 +46,7 @@ import {
 	type HeldThing,
 	type SessionObjects,
 } from "./harness-part.ts";
+import { managedPart, managedTools } from "./managed-tools.ts";
 import { thingHarness } from "./thing-harness.ts";
 import { thingTools } from "./thing-tools.ts";
 import { MANAGE, switchOf } from "./tool-switches.ts";
@@ -96,7 +97,7 @@ export function switchedTools(
 				.filter((tool) => !off.includes(switchOf(tool.name)))
 				.map((tool) => guarded(tool, namespace, nearest, inEffect)),
 			...(namespace === undefined ? {} : { ownNamespace: namespace.name }),
-			...(off.includes(MANAGE) ? { kindTools: "withheld" as const } : {}),
+			...managedPart(off),
 			// The switches off as one string in the kind's order, compared with `===`: an exception to the repo's
 			// no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.
 			again: againWhen([use.disabled], (now) =>
@@ -183,7 +184,7 @@ export function switchesTools(
 		description,
 		...(instructions === undefined ? {} : { instructions }),
 		tools: ({ here, given }: SessionObjects) =>
-			[
+			managedTools(here, Kind, [
 				defineTool({
 					name: "make",
 					description:
@@ -239,26 +240,8 @@ export function switchesTools(
 							),
 						}),
 				}),
-			].map((tool) => guardedOwn(here, Kind, tool)),
+			]),
 	});
-}
-
-/**
- * Kind `Kind`'s own tool `tool`, refusing a call while the switches in effect for the session (the nearest held with
- * Read) have `manage` off: a call the model emitted before the harness withheld the tool.
- */
-function guardedOwn(here: SessionObjects["here"], Kind: AnyKind, tool: CodeModeTool): CodeModeTool {
-	return {
-		...tool,
-		execute: async (args, api, context) => {
-			const off = await chord(
-				async (ctx) => withTick(await inEffectAt(here, undefined, Kind, ctx), "read")?.disabled.value ?? [],
-				context,
-			);
-			if (off.includes(MANAGE)) throw forbidden(`managing ${Kind.name} is switched off here`);
-			return tool.execute(args, api, context);
-		},
-	};
 }
 
 /** Thing `thing` of `Kind` for this call with tick `tick` (`getThing`); else refused, naming what the agents may do. */

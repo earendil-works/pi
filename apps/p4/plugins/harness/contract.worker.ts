@@ -63,6 +63,8 @@ export {
 	type InterfaceHeld,
 	type SessionObjects,
 } from "./harness-part.ts";
+// A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
+export { managedPart, managedTools } from "./managed-tools.ts";
 // What shows a thing to the people viewing the session (the things tools' `open` emits through it; another part may).
 export { Shows } from "./shown-things.ts";
 export {
@@ -83,7 +85,6 @@ export {
 	thingTools,
 	workspaceTools,
 } from "./thing-tools.ts";
-// A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
 export { type SwitchedNamespace, switchedTools, switchesTools } from "./tool-switches-worker.ts";
 
 /**
