@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { contractData } from "../../src/contracts/contract.ts";
 import {
 	arr,
 	bool,
@@ -42,6 +43,15 @@ describe("fingerprints", () => {
 			ticks: { write: { label: tickLabel("write"), gives: ["add"] }, export: {} },
 		});
 		expect(Notes.fingerprint).toBe("f2d085a89b25c899");
+	});
+
+	it("of an older version, read after later versions were declared, are the ones the version has declared alone", () => {
+		const base = { version: 1, params: {}, hostAddress: () => Server(), state: { s: obj({ a: str() }) } } as const;
+		const History = evolve(remote("h", base), (e) => e.addState("t", int()));
+		const [first, second] = contractData(History).versions;
+		expect(first!.fingerprint).toBe(remote("h", base).fingerprint);
+		expect(second!.fingerprint).toBe(History.fingerprint);
+		expect(second!.fingerprint).not.toBe(first!.fingerprint);
 	});
 
 	it("are stable across key order and annotations", () => {

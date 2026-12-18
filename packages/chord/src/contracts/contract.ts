@@ -607,7 +607,10 @@ export function createContract<C extends Contract>(data: ContractData): C {
 		kind: data.kind,
 		name: data.name,
 		version: current.version,
-		fingerprint: current.fingerprint,
+		// The current version's, computed at its first read (`materialize`).
+		get fingerprint() {
+			return current.fingerprint;
+		},
 	};
 	contracts.set(contract, data);
 	// The shape is type-level only; every caller states the shape it built.

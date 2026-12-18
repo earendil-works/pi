@@ -5345,8 +5345,8 @@ const accepted = checkAccepts(NotesV2, {
   2026-10-26: keyed members' versions are mapped per key), for event members `event`, `addEvent`, `removeEvent`
   (decision "Events: fire-and-forget members"), and `addMembers({ state?, methods?, events? })`, a group of new
   members at once, each added and typed as its single add would be (a group a plugin spreads into a new declaration,
-  such as p4's shared text, added to an existing one; decision "A group of members added at once"). Every version is materialized and fingerprinted at declaration, so an old plugin's own copy of
-  v1 computes the same fingerprint; no build step, no generated files, no hand-copied fingerprints. Edits compose in
+  such as p4's shared text, added to an existing one; decision "A group of members added at once"). Every version is materialized at declaration and fingerprinted at its first read (decision "A version's fingerprint
+  at its first read"), so an old plugin's own copy of v1 computes the same fingerprint; no build step, no generated files, no hand-copied fingerprints. Edits compose in
   order, each checked against the draft as it stands; at the end of a version its ticks are checked against its
   members (every name exists, no cycle) and the names against the history (a name is a member or a tick, never both).
 - **A member that becomes followed or plain** (`e.state("list", listOf(Note))`, `e.state("list", arr(Note))`;
