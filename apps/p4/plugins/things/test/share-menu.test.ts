@@ -2,7 +2,8 @@
 // store, at both widths (a menu on a desktop, a small sheet on a phone; the same choices): a rung changed here; a row
 // from above changed by writing one here; Use inherited; Remove from here (the owner's row locked and Use inherited
 // only with a row here: `share-menu.stand-ins.test.tsx`); for an owner reader Make owner and Remove as owner on a
-// person's sheet, the row turning Owner (owners first) and back, live, and nothing held for it on their own row. The
+// person's sheet, the row turning Owner (owners first) and back, live, and nothing held for it on their own row; for
+// an owner reader Remove from this Pi last on a person's sheet, the person leaving the Pi. The
 // Role's writes at a phone's width (the desktop's on page stand-ins).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -76,6 +77,34 @@ for (const [form, viewport] of [
 				await w.shows(`[data-things-set-owner="remove"]`);
 				await press(w, "[data-things-confirm-go]");
 				await reads(w, kimKey, "Editor");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("offers an owner Remove from this Pi on a person's sheet, after Remove from here; the person leaves the Pi", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				const kim = await w.person("Kim", w.team);
+				await w.probe("share");
+				await holder(w);
+				const kimKey = partyKey(person(kim));
+				await reads(w, kimKey, "Editor");
+				await openParty(w, kimKey);
+				const remove = `${sheetOf(kimKey)} [data-things-person-remove="${kim}"]`;
+				await w.shows(remove);
+				// The acts in order: Make owner, Remove from here, Remove from this Pi last.
+				const acts = await w.page.browser.evaluate<string[]>(
+					`[...document.querySelectorAll(${JSON.stringify(`${sheetOf(kimKey)} [data-things-person-owner], ${sheetOf(kimKey)} [data-things-party-remove], ${remove}`)})].map((act) => act.textContent)`,
+				);
+				assert.deepEqual(acts, ["Make owner…", "Remove from here", "Remove from this Pi…"]);
+				await press(w, remove);
+				await w.shows(`[data-things-remove-person="${kim}"]`);
+				await press(w, "[data-things-confirm-go]");
+				await w.page.browser.wait(`document.querySelector(${JSON.stringify(rowOf(w.team, kimKey))}) === null`);
+				// Gone from the Pi, not only from here: no role row left anywhere (Remove from here leaves a None row).
+				assert.deepEqual(await w.store((store, ctx) => store.rolesOf(person(kim), ctx)), []);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

@@ -7,8 +7,9 @@
 // own row named "(you)"; then by role, owners first, then by name (`hereFirst`, `shareOrder`). Each row has its kind's
 // icon, its name, its role and where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's
 // sheet: its name (a link to its page where that admits the reader; on the reader's own row their account instead),
-// its role (the role menu for a Share holder, an owner's locked), where it is set, and why, and for an owner reading
-// another person's row Make owner or Remove as owner (`OwnerAct`). Past `FILTER_FROM` parties a filter by name above
+// its role (the role menu for a Share holder, an owner's locked), where it is set, and why, its removal from here, and
+// for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`) and Remove from this Pi
+// (`RemovePersonAct`). Past `FILTER_FROM` parties a filter by name above
 // the list; the list scrolls in a box of its own. Open invite links (`LinkRows`) sit with the other sharing controls.
 
 import { Button, Heading, Stack } from "@earendil-works/elanor-react";
@@ -50,7 +51,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { MeModalRoute, meRoute } from "@earendil-works/p4/v1/web/chrome";
 import { useAllPeople, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
-import { type ComponentType, createElement, memo, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, createElement, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AddPeople, AddPeopleDialog } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromWords } from "./from-label.tsx";
@@ -59,7 +60,7 @@ import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
-import { MachineOwnerLine, OwnerAct, usePeopleActs } from "./person-manage.tsx";
+import { MachineOwnerLine, OwnerAct, RemovePersonAct, usePeopleActs } from "./person-manage.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { hereFirst, isHere, shareOrder } from "./share-order.ts";
@@ -329,9 +330,10 @@ function RoleLine({
  * A party's sheet (the one rule for every row, groups mock 12-13): the head (its icon, its name, its role and where it
  * is set), Open its page (a person's or a group's, where it admits the reader; Your account on the reader's own row),
  * Role (a pick of the rungs, Use inherited where one comes from above; the plugin roles as check rows), why it has the
- * role, for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`), then its removal for a
- * Share holder: "Remove from here" for a role set here, "Not here" for one from above (they stop coming in here and keep
- * it above); an owner's row has none (owners reach every place).
+ * role, then the acts: for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`), its
+ * removal for a Share holder ("Remove from here" for a role set here, "Not here" for one from above: they stop coming in
+ * here and keep it above; an owner's row has none, owners reach every place), and for that owner Remove from this Pi
+ * last (`RemovePersonAct`).
  */
 function PartySheet({
 	row,
@@ -395,6 +397,16 @@ function PartySheet({
 	// An owner reading another person's row (on their own nothing is offered, so nothing is held).
 	const owning =
 		me?.kind === "person" && me.owner && row.party.kind === "person" && !own ? row.party.person : undefined;
+	const removeHere =
+		removal === undefined ? null : (
+			<ActionRow
+				danger
+				data={{ "data-things-party-remove": row.partyKey }}
+				disabled={action.pending}
+				label={removal === "remove" ? t(onThing ? "removeFromThing" : "remove") : t("notHere")}
+				onChoose={() => choose({ kind: "remove" })}
+			/>
+		);
 	return (
 		<RowSheet
 			data={{ "data-things-party-sheet": row.partyKey }}
@@ -472,17 +484,10 @@ function PartySheet({
 					<RowNote>
 						<WhyLine onThing={onThing} origins={origins} roles={labels} row={row} />
 					</RowNote>
-					{owning === undefined ? null : <PersonOwnerAct person={owning} />}
-					{removal === undefined ? null : (
-						<RowList>
-							<ActionRow
-								danger
-								data={{ "data-things-party-remove": row.partyKey }}
-								disabled={action.pending}
-								label={removal === "remove" ? t(onThing ? "removeFromThing" : "remove") : t("notHere")}
-								onChoose={() => choose({ kind: "remove" })}
-							/>
-						</RowList>
+					{owning !== undefined ? (
+						<PersonPiActs person={owning} removeHere={removeHere} />
+					) : removeHere === null ? null : (
+						<RowList>{removeHere}</RowList>
 					)}
 					<ErrorLine text={action.error} />
 				</>
@@ -492,18 +497,22 @@ function PartySheet({
 }
 
 /**
- * Make owner or Remove as owner on person `person` (`OwnerAct`), from their row of All people (an owner's hold); the
- * machine's owner's line instead on theirs.
+ * The acts on person `person` for an owner, from their row of All people (an owner's hold): Make owner or Remove as owner
+ * (`OwnerAct`; the machine's owner's line instead on theirs), `removeHere` (the sheet's removal from this place, shown
+ * also while All people loads), then Remove from this Pi (`RemovePersonAct`, nothing for an owner).
  */
-function PersonOwnerAct({ person }: { readonly person: PersonId }) {
+function PersonPiActs({ person, removeHere }: { readonly person: PersonId; readonly removeHere: ReactNode }) {
 	const listed = useAllPeople();
 	const people = usePeopleActs();
 	const row = listed.kind === "ready" ? listed.rows.find((each) => each.person === person) : undefined;
-	if (row === undefined || people === undefined) return null;
-	if (row.machineOwner) return <MachineOwnerLine person={person} />;
+	const pi = row === undefined || people === undefined ? undefined : { row, people };
+	if (pi?.row.machineOwner === true) return <MachineOwnerLine person={person} />;
+	if (pi === undefined) return removeHere === null ? null : <RowList>{removeHere}</RowList>;
 	return (
 		<RowList>
-			<OwnerAct people={people} row={row} />
+			<OwnerAct people={pi.people} row={pi.row} />
+			{removeHere}
+			<RemovePersonAct people={pi.people} row={pi.row} />
 		</RowList>
 	);
 }

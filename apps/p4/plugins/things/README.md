@@ -41,8 +41,9 @@ A request an agent raises with `pi__things__workspace__ask` shows here as a Ques
   here.
 - **Share**: from Settings, a row's ⋯ Share…, or the command menu's Share…. Press a party to change their Role (the
   four rungs or Use inherited; a plugin's roles as checks under it), read why they have it (the row that decides it
-  and who set it), or remove them (Remove from here; Not here for a role from above). Add access gives a person, a
-  group or a session's agents a role. Private stops roles from above at this place.
+  and who set it), or remove them (Remove from here; Not here for a role from above). An owner also gets Make owner
+  and, on a person who is no owner, Remove from this Pi. Add access gives a person, a group or a session's agents a
+  role. Private stops roles from above at this place.
 - **Invite links**: Invite (or Copy invite link… in the command menu, one use, valid 7 days) makes a link with a note,
   a role, its uses (one, a number, or unlimited), how long it is valid (an hour to 90 days, 7 days by default), and
   optionally a group it joins; What they will see sums up what the newcomer gets. The link shows once: copy it then.
