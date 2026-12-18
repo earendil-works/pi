@@ -67,7 +67,7 @@ export function accountPage({ owner, account: state = SIGNED_IN, machines, answe
 	const listed = machines ?? standInRows("machines", Rows, []);
 	return pageStandIns(
 		{
-			builtIns: ["things"],
+			builtIns: ["things", "preferences"],
 			as: owner
 				? { person: ids.person("anna"), name: "Anna", owner: true }
 				: { person: ids.person("kim"), name: "Kim" },
