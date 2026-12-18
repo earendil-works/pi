@@ -26,20 +26,38 @@ const USAGE = `Usage: npm run pieces:p4:local -- --out <dir> [--force]
   --out <dir>   Where the channel goes, outside the repository: manifest.json and files/
   --force       Replace the manifest.json and files/ a previous run left in <dir>`;
 
-/** The platforms with a Node piece: those nodejs.org has an official build of that "both" serves. */
-export const NODE_PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"] as const;
-
-/** A platform with a Node piece. */
-export type NodePlatform = (typeof NODE_PLATFORMS)[number];
-
 /**
- * The platforms pins.env pins Node for: those with a Node piece, and Windows, whose `.zip` piece comes later
- * (docs/install.md "Platforms"). Pinned now so the Windows hashes move with the version.
+ * Every platform pins.env pins Node for (those nodejs.org has an official build of), with the Node piece it gets:
+ * `tar.gz` is built where "both" serves; `none` is pinned only, so the version moves for every platform at once:
+ * Windows, whose `.zip` piece comes later (docs/install.md "Platforms").
  */
-export const PINNED_PLATFORMS = [...NODE_PLATFORMS, "windows-x64", "windows-arm64"] as const;
+export const NODE_PINS = {
+	"darwin-arm64": "tar.gz",
+	"darwin-x64": "tar.gz",
+	"linux-x64": "tar.gz",
+	"linux-arm64": "tar.gz",
+	"windows-x64": "none",
+	"windows-arm64": "none",
+} as const satisfies Record<string, "tar.gz" | "none">;
 
 /** A platform pins.env pins Node for. */
-export type PinnedPlatform = (typeof PINNED_PLATFORMS)[number];
+export type PinnedPlatform = keyof typeof NODE_PINS;
+
+/** A platform with a Node piece. */
+export type NodePlatform = {
+	[P in PinnedPlatform]: (typeof NODE_PINS)[P] extends "tar.gz" ? P : never;
+}[PinnedPlatform];
+
+/** The platforms with a Node piece, in NODE_PINS' order. */
+export const NODE_PLATFORMS: readonly NodePlatform[] = pinnedPlatforms().filter(
+	(platform): platform is NodePlatform => NODE_PINS[platform] === "tar.gz",
+);
+
+/** NODE_PINS' platforms, in its order. */
+function pinnedPlatforms(): PinnedPlatform[] {
+	// Object.keys types its keys as string; NODE_PINS is a literal with exactly these.
+	return Object.keys(NODE_PINS) as PinnedPlatform[];
+}
 
 /** A piece as the manifest names it. */
 export type Piece = { readonly file: string; readonly sha256: string; readonly size: number };
@@ -130,7 +148,7 @@ export function nodePins(text: string): NodePins {
 	const suffix = (platform: PinnedPlatform): string =>
 		platform === "darwin-arm64" ? "" : `_${platform.toUpperCase().replace("-", "_")}`;
 	const hashes = Object.fromEntries(
-		PINNED_PLATFORMS.map((platform) => [
+		pinnedPlatforms().map((platform) => [
 			platform,
 			{
 				archive: value(`NODE_ARCHIVE_SHA256${suffix(platform)}`),
