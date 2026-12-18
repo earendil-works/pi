@@ -1,6 +1,7 @@
 // The `subagent` tool's card (target §18 "Tool cards").
-// Its result, in place after the call, says what the call did to which subagent ("Messaged [plus-menu]"): a lone name
-// would say neither what happened nor that it opens. The subagent's chip opens the conversation the call resolved (its
+// A spawn's result, in place after the call, says what it made ("Spawned [plus-menu]"): a lone name would say neither
+// what happened nor that it opens. The other actions (send, answer, configure, stop, archive) name their subagent in
+// the run's line alone: a script archiving twelve put twelve rows under its line. The subagent's chip opens the conversation the call resolved (its
 // result's details keep it), whoever has the name later: in its tab (the host's opener, as the summary's list opens
 // it). A settled script's calls keep no
 // details: their chips find the subagent by its name, the one not archived that has it now.
@@ -26,7 +27,10 @@ export const subagentCard: ToolCard = {
 		return { kind: "agent", verb: spawn ? messages.message("spawning") : verb, object: name };
 	},
 	summary: (count) => ({ message: messages.message("calls", count), count }),
-	hasResult: (call) => wordsOf(call).name !== undefined,
+	hasResult: (call) => {
+		const { name, spawn } = wordsOf(call);
+		return spawn && name !== undefined;
+	},
 	result: SubagentResult,
 };
 

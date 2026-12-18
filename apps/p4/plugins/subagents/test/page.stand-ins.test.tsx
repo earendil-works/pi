@@ -146,21 +146,21 @@ describe("subagents on the page, on stand-ins", () => {
 		agent.archive(first);
 		const second = await subagent("helper");
 		await call({ action: "spawn", name: "helper", task: "Check the logs again" }, second);
-		// Each call's result row says what it did to helper, its chip a button where the result kept the conversation it
-		// resolved.
+		// Each spawn's result row says what it made, its chip a button where the result kept the conversation it resolved;
+		// the send names helper in the run's line alone.
 		const results = () =>
 			[...document.querySelectorAll<HTMLElement>(`${host.root} [data-transcript-results]`)].filter(
 				(row) => row.querySelector('[data-subagent-card="helper"]') !== null,
 			);
-		await waitFor(() => assert.equal(results().length, 3, "each call's result names helper"));
+		await waitFor(() => assert.equal(results().length, 2, "each spawn's result names helper"));
 		assert.deepEqual(
 			results().map((row) => row.textContent),
-			["Started subagenthelper", "Messagedhelper", "Started subagenthelper"],
+			["Started subagenthelper", "Started subagenthelper"],
 			"each with its verb",
 		);
 		// A chip opens its subagent as the summary's list does: in a tab beside the main transcript (the frame's area).
-		for (const [at, conversation] of [first, first, second].entries()) {
-			await waitFor(() => assert.equal(results().length, 3, "back on the main conversation's transcript"));
+		for (const [at, conversation] of [first, second].entries()) {
+			await waitFor(() => assert.equal(results().length, 2, "back on the main conversation's transcript"));
 			const row = results()[at]!;
 			await page.user.click(row.querySelector<HTMLElement>('[data-subagent-card-open="helper"]') ?? row);
 			await waitFor(() =>
