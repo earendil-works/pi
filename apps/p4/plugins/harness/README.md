@@ -63,10 +63,10 @@ the target is decides (each tool is refused, saying why, where it gives no right
 - `withdraw({ request })`: closes an open request this session raised, answering its status.
 
 `pi__harness__codemode` (behind code mode): `make({ workspace?, enabled?, maxOutputTokens?, disabled? })`,
-`config({ codemode })`, `switch({ codemode, tool?, on })` and `configure({ codemode, maxOutputTokens? })`, as the coding
-tools' (Edit: Admin for agents). Switched off, code mode leaves every conversation there and below, these tools with
-it: only a person switches it on again, in Settings. `switch` with `tool: "manage"` flips Agents pick their own tools
-instead: off, the agents there lack these four tools.
+`config({ thing })`, `switch({ thing, tool?, on })` and `configure({ thing, maxOutputTokens? })` (make answers
+`{ thing, applies }`), as the coding tools' (Edit: Admin for agents). Switched off, code mode leaves every conversation
+there and below, these tools with it: only a person switches it on again, in Settings. `switch` with `tool: "manage"`
+flips Agents pick their own tools instead: off, the agents there lack these four tools.
 
 ```ts
 const places = await tools.pi__things__workspace__workspaces({ kind: "pi__coding__project" });

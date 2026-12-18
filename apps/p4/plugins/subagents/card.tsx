@@ -3,7 +3,7 @@
 // thing's): its name, "Started", and a press opening the conversation the call resolved, in its tab (the host's opener,
 // as the summary's list opens it). A running script's call has it in its details, a settled script's in the spawn's
 // subject (a settled script keeps no details); a call with neither finds the subagent by its name, the one not
-// archived that has it now. The other actions (send, answer, configure, stop, archive) name their subagent in the
+// archived that has it now. The other actions (send, answer, update, stop, archive) name their subagent in the
 // run's line alone: a script archiving twelve put twelve rows under its line.
 
 import { FileCard, IconButton } from "@earendil-works/elanor-react";

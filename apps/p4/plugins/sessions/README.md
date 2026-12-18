@@ -48,8 +48,11 @@ location, and gives places Session defaults, what new sessions made below them s
 - `configure({ session?, name?, model?, thinking?, location?, shared?, opensWith? })`: changes only the fields given.
   As the main agent, `model` and `location` change the session's default and your conversation; a subagent changes
   only its own model and location. `location` is `{ folder, machine? }` (a full path; a machine by id or a name only
-  one machine here has; needs Work there). `thinking` alone changes the level of the model you run on now. `name` and
-  `opensWith` need Rename, `shared` Share (Admin). Model and location apply from your next tool call and next request.
+  one machine here has; needs Work there). `location: null`: a subagent works where the agent that spawned it works
+  again; for the main agent the session and its conversation then work nowhere (no folder: file tools and commands
+  cannot run), and so do new conversations and subagents without a location of their own. `thinking` alone changes the
+  level of the model you run on now. `name` and `opensWith` need Rename, `shared` Share (Admin). Model and location
+  apply from your next tool call and next request.
   With `session` the main agent changes another session as a person would (Configure on its agent thing, Editor).
 - `archive()`: archives your own session once this run ends with your answer (main agent only; needs Move in the
   session, Editor; only when asked). Answers `{ archives: "when this run ends" }`.

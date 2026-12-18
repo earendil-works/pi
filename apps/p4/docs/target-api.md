@@ -3967,13 +3967,13 @@ a registration or a move of main included); `setMain` refuses a subagent. The ma
 `pi__subagents__tools`, one tool per action, in every conversation (the subagents plugin, `pi.subagents`; its kind
 `SubagentToolsKind`, `pi.subagents.tools`, seeded in Pi: Use gives the tools while it is switched on). Every request
 carries only the namespace's line; `api("pi__subagents__tools")` gives the tools and their instructions. Spawn,
-configure and stop are the main agent's (`scope: "main"`):
+update and stop are the main agent's (`scope: "main"`):
 
 ```ts
 tools.pi__subagents__tools__spawn({ name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, wait | once, schema })   // main only
 tools.pi__subagents__tools__send({ to: "reviewer" | "main", message, wait })   // main → subagent (restores an archived one); a steer
 tools.pi__subagents__tools__answer({ name })   // now, never waiting: { state: working | idle | failed | stopped, text?, result? }
-tools.pi__subagents__tools__configure({ name, model, location, tools })          // main only; null: inherited again
+tools.pi__subagents__tools__update({ name, model, location, tools })             // main only; null: inherited again
 tools.pi__subagents__tools__stop({ name, archive })                               // main only; no report of its own stop
 tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools the main agent may give, one line each
 ```
@@ -3984,7 +3984,7 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   a refusal aborts the anchor, its conversation and carrier with it); once the worker applied them, the task is
   submitted (by the call, and by the carrier: one request id, admitted once, so a restart in between still delivers
   it; a script's waiting spawn leaves it to the carrier). A model the session's model providers don't offer is refused
-  by `addAgent` (at `configure`, by `setModel`): "model … is not offered to session …". One they offer that the session
+  by `addAgent` (at `update`, by `setModel`): "model … is not offered to session …". One they offer that the session
   hasn't used yet needs nothing more: once A's row names it, the worker fetches its definition, as for any model its
   settings name, and readiness waits for it. A subagent never runs on another model than the one asked for: a model
   still missing on the worker once it is ready (a kind without request code there) is never submitted; the spawn
@@ -4032,7 +4032,7 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   code mode (its tool and section) with the subagent tools it may call (`send`, `answer`, `list`), so every subagent can message (`["read"]`: read,
   code mode and the subagent tools; `["read", "pi__markdown_documents__document"]`: those and the namespace), and a
   one-shot's `reply`; `[]` leaves code mode with the subagent tools alone; none: everything the main agent has. Namespaces are granted whole: a member's own name grants nothing (an exact name matches only a tool the
-  model calls). `spawn` and `configure` store only the names that select something the main agent offers, so what
+  model calls). `spawn` and `update` store only the names that select something the main agent offers, so what
   they answer is what applies: exactly what each subagent got (`tools: ["read", "codemode", "pi__subagents__tools__send", …]`), as `list` says it to
   the main agent, and `list` offers `codemode` among the tools to give; a subagent's `list` says each allowlist as
   given (`null`: none, everything the main agent has). A subagent changes its own model, thinking and location
@@ -4045,7 +4045,7 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   passed (whatever else that round called: an `afterTools` hook's task ends it) and the call resolves with
   `{ result }`; a run without it is asked once more. Without `schema` there is no `reply` and no second ask: the
   answer is its final text.
-- **Settings:** `configure({ model: null })` drops the subagent's own model: it takes its owner conversation's model
+- **Settings:** `update({ model: null })` drops the subagent's own model: it takes its owner conversation's model
   again, as at its spawn.
 - **Archive** stops a subagent's work as a person's Stop does (`stopConversation` on the worker), then withdraws what
   stays queued, kept inputs too (`emptyQueue`: nobody places a put-away conversation's queue; queued writes stay); Durable's
@@ -8057,7 +8057,7 @@ end); the rail is in its drawer.
 | coding tools | Pi (seeded) | read, write, edit, bash (direct), those its `disabled` doesn't switch off |
 | logins | Pi | model providers |
 | this device | Pi | the execution environment |
-| subagents | Pi | `pi__subagents__tools` namespace: `spawn`, `send`, `answer`, `configure`, `stop`, `list` (code mode) |
+| subagents | Pi | `pi__subagents__tools` namespace: `spawn`, `send`, `answer`, `update`, `stop`, `list` (code mode) |
 | base instructions, project rules | Pi, webshop | prompt sections |
 | documents (acting: never held) | anywhere the agents reach | `pi__markdown_documents__document` namespace: `make`, `read`, `write`, `edit` (code mode) |
 | what it may make | each kind's `make` at its rung (Editor of its session) | each kind's `make` tool: `pi__markdown_documents__document__make`, `pi__sessions__session__make`, ... (code mode) |

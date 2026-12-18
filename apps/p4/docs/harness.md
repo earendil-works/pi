@@ -174,7 +174,7 @@ function edit() {
   | Parameter | Source |
   |---|---|
   | `workspace` (a make's place, `things`' place) | `pi__things__workspace__workspaces` (a row's `workspace`) |
-  | a thing's id (`document`, `defaults`, `codingTools`, `tally`) | `pi__things__workspace__things` (a row's `thing`) or a make's answer |
+  | a thing's id (`document`, `defaults`, `tally`; an agent tools kind's own tools: `thing`) | `pi__things__workspace__things` (a row's `thing`) or a make's answer |
   | `machine` (a project's) | a row's `thing` from `pi__things__workspace__things({ kind: "pi__environments__machine" })` |
   | `under` (`workspaces`) | a row's `workspace` |
   | `to` (`move`, `preview-move`) | `pi__things__workspace__workspaces` (a row's `workspace`) |
@@ -633,7 +633,7 @@ const document = await chord((ctx) => makeAsAgents(here, workspace, DocumentKind
 
 A make that changes the agent's own tools (coding tools on the session's path) reads everything it needs before the
 write (a failure there fails the call with nothing written) and waits on `given` after it. Its answer is
-`{ codingTools, applies }`: `elsewhere` off the session's path at once; on it, `in-effect` (the give has it last),
+`{ thing, applies }`: `elsewhere` off the session's path at once; on it, `in-effect` (the give has it last),
 `overridden` (a nearer one comes after it) or `not-yet` (no give within the bound, a withdrawal). The one case
 without an answer: a Stop while it waits ends the call with the thing made. The make is not retried: a second make
 there is refused ("one lives there already").

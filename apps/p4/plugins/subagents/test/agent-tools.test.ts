@@ -112,16 +112,13 @@ describe("the subagent tools' tools", () => {
 	it("let a session's own agents read the subagent tools in effect, never switch or make them", async () => {
 		await fresh("editor");
 		const thing = await seeded();
-		assert.deepEqual(
-			await script(`return await tools.pi__subagents__tools__config({ subagentTools: "${thing}" });`),
-			{
-				enabled: true,
-				disabled: [],
-			},
-		);
+		assert.deepEqual(await script(`return await tools.pi__subagents__tools__config({ thing: "${thing}" });`), {
+			enabled: true,
+			disabled: [],
+		});
 		assert.deepEqual(
 			[
-				await script(`return await tools.pi__subagents__tools__switch({ subagentTools: "${thing}", on: false });`),
+				await script(`return await tools.pi__subagents__tools__switch({ thing: "${thing}", on: false });`),
 				await script("return await tools.pi__subagents__tools__make({ enabled: false });"),
 			],
 			[
@@ -153,7 +150,7 @@ describe("the subagent tools' tools", () => {
 		await managePi(false);
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === 0), []);
 		assert.equal(await offered(), true, "the subagent tools stay");
-		const refused = await script(`return await tools.pi__subagents__tools__config({ subagentTools: "${thing}" });`);
+		const refused = await script(`return await tools.pi__subagents__tools__config({ thing: "${thing}" });`);
 		assert.match(JSON.stringify(refused), /^\{"error":"Error: /);
 		await managePi(true);
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === 3), all);
@@ -162,15 +159,13 @@ describe("the subagent tools' tools", () => {
 	it("make their own as Admins switched off: in effect at once, switched back on; elsewhere off the path", async () => {
 		await fresh("admin");
 		const made = (await script("return await tools.pi__subagents__tools__make({ enabled: false });")) as {
-			subagentTools: string;
+			thing: string;
 			applies: string;
 		};
 		assert.equal(made.applies, "in-effect");
 		assert.equal(await offered(), false, "the subagent tools gone at once");
 		assert.deepEqual(
-			await script(
-				`return await tools.pi__subagents__tools__switch({ subagentTools: "${made.subagentTools}", on: true });`,
-			),
+			await script(`return await tools.pi__subagents__tools__switch({ thing: "${made.thing}", on: true });`),
 			{ enabled: true, disabled: [] },
 		);
 		await eventually(offered, (on) => on === true);
@@ -178,12 +173,12 @@ describe("the subagent tools' tools", () => {
 		// tools leave with it, so a person switches it back here.
 		assert.deepEqual(
 			await script(
-				`return await tools.pi__subagents__tools__switch({ subagentTools: "${made.subagentTools}", tool: "manage", on: false });`,
+				`return await tools.pi__subagents__tools__switch({ thing: "${made.thing}", tool: "manage", on: false });`,
 			),
 			{ enabled: true, disabled: ["manage"] },
 		);
 		await eventually(managing, (tools) => tools.length === 0);
-		await manage(made.subagentTools as ThingId, h.workspace, true);
+		await manage(made.thing as ThingId, h.workspace, true);
 		await eventually(managing, (tools) => tools.length === 3);
 		// Off the session's path: no wait.
 		const off = await placeBelow(pi, "Off");
@@ -215,8 +210,8 @@ describe("the subagent tools' tools", () => {
 			const a = await tools.pi__subagents__tools__make({ workspace: "${kept}" });
 			const b = await tools.pi__subagents__tools__make({ workspace: "${given}", enabled: true });
 			return {
-				kept: await tools.pi__subagents__tools__config({ subagentTools: a.subagentTools }),
-				given: await tools.pi__subagents__tools__config({ subagentTools: b.subagentTools }),
+				kept: await tools.pi__subagents__tools__config({ thing: a.thing }),
+				given: await tools.pi__subagents__tools__config({ thing: b.thing }),
 			};
 		`);
 		assert.deepEqual(read, { kept: { enabled: false, disabled: [] }, given: { enabled: true, disabled: [] } });

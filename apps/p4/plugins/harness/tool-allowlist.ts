@@ -5,7 +5,7 @@
 // below. `null` clears the filter (everything the main agent has).
 // The subagent tools a subagent uses (send, answer, list) are never counted: every subagent keeps them, with code mode
 // for its scripts, so it can always message the main agent and its siblings. Not their whole namespace: the main
-// agent's spawn, configure and stop (refused in a subagent anyway, `scope: "main"`) and the kind's own make, config
+// agent's spawn, update and stop (refused in a subagent anyway, `scope: "main"`) and the kind's own make, config
 // and switch come only with it named.
 
 import { CODEMODE_TOOL_NAME, type Extension, namespacesOf } from "@earendil-works/p4/v1/worker";

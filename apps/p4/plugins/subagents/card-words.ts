@@ -21,8 +21,8 @@ export function wordsOf(call: CardCall): {
 			return { verb: messages.message("messaged"), name, spawn: false };
 		case "answer":
 			return { verb: messages.message("asked"), name, spawn: false };
-		case "configure":
-			return { verb: messages.message("configured"), name, spawn: false };
+		case "update":
+			return { verb: messages.message("updated"), name, spawn: false };
 		case "stop":
 			return { verb: messages.message(archive ? "archivedAgent" : "stoppedAgent"), name, spawn: false };
 		case "list":

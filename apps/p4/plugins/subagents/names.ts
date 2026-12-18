@@ -8,7 +8,7 @@
 export const SUBAGENTS_NAMESPACE = "pi__subagents__tools";
 
 /** The subagent tools' actions, each a tool in the namespace (`pi__subagents__tools__spawn`). */
-export const SUBAGENT_ACTIONS = ["spawn", "send", "answer", "configure", "stop", "list"] as const;
+export const SUBAGENT_ACTIONS = ["spawn", "send", "answer", "update", "stop", "list"] as const;
 
 /** One of the subagent tools' actions. */
 export type SubagentAction = (typeof SUBAGENT_ACTIONS)[number];

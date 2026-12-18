@@ -1,5 +1,5 @@
 // The subagent tools (target §9, "Subagents"): one tool per action behind code mode, in the subagent tools kind's
-// namespace (`pi__subagents__tools`), in every conversation of the session; spawn, configure and stop the main agent's.
+// namespace (`pi__subagents__tools`), in every conversation of the session; spawn, update and stop the main agent's.
 //
 // Spawn, in order: one Durable commit makes the anchor, its idle conversation and the anchor's carrier, which waits;
 // then the row on A with its first choices, in one write (a refusal aborts the anchor, its carrier with it); once the
@@ -85,7 +85,7 @@ const Name = described(
 	"The subagent's name: unique among the session's subagents not archived",
 );
 
-/** A spawn's or configure's model: `null` (or left out) the caller's. */
+/** A spawn's or update's model: `null` (or left out) the caller's. */
 const Model = described(union([ModelChoice, nul()]), "Its model; left out or null: yours");
 
 /** Where a subagent works: `null` (or left out) the caller's folder on the caller's machine. */
@@ -137,8 +137,8 @@ const SendArgs = obj({
 	wait: opt(described(bool(), "Resolve with its answer, { text } or { error }; nothing is reported to you")),
 });
 
-/** `configure`'s arguments: each field given changes, `null` drops the subagent's own. */
-const ConfigureArgs = obj({ name: Name, model: opt(Model), location: opt(Where), tools: opt(Tools) });
+/** `update`'s arguments: each field given changes, `null` drops the subagent's own. */
+const UpdateArgs = obj({ name: Name, model: opt(Model), location: opt(Where), tools: opt(Tools) });
 
 /** `stop`'s arguments. */
 const StopArgs = obj({ name: Name, archive: opt(described(bool(), "Also archive it (a send restores it)")) });
@@ -179,7 +179,7 @@ const ListOutput = obj({
 
 /**
  * The subagent tools for the session's `objects`, over `sources`, their carriers `Carrier`'s: behind code mode, each
- * named under the kind's namespace (`subagentTool`); spawn, configure and stop the main agent's (`scope: "main"`).
+ * named under the kind's namespace (`subagentTool`); spawn, update and stop the main agent's (`scope: "main"`).
  */
 export function subagentTools(objects: SessionObjects, sources: SubagentSources, Carrier: ReturnType<typeof carrier>) {
 	const at = (api: ToolExecutionApi, context: Context): Call => ({ api, objects, sources, Carrier, context });
@@ -225,13 +225,13 @@ export function subagentTools(objects: SessionObjects, sources: SubagentSources,
 			},
 		}),
 		defineTool({
-			name: subagentTool("configure"),
-			description: "Changes a subagent's model, location or tools; null goes back to yours.",
+			name: subagentTool("update"),
+			description: "Updates a subagent: its model, location or tools; null goes back to yours.",
 			scope: "main",
-			parameters: ConfigureArgs,
-			structuredOutputSchema: obj({ configured: lit(true), tools: opt(arr(str())), note: str() }),
+			parameters: UpdateArgs,
+			structuredOutputSchema: obj({ updated: lit(true), tools: opt(arr(str())), note: str() }),
 			execute: async (args, api, context) => {
-				const { value, conversation } = await configureAgent(at(api, context), args);
+				const { value, conversation } = await updateAgent(at(api, context), args);
 				return resolved(value, conversation);
 			},
 		}),
@@ -623,7 +623,7 @@ async function lastAnswer(tx: Tx, conversation: ConversationId): Promise<Answer>
 const PAGE = 20;
 
 /** Changes a subagent's model, location or tools (each `null`: its own dropped, inherited again). */
-async function configureAgent(call: Call, args: Static<typeof ConfigureArgs>) {
+async function updateAgent(call: Call, args: Static<typeof UpdateArgs>) {
 	const { api, context } = call;
 	const settings = await settingsOf(call, context);
 	const conversation = agentNamed(settings, args.name);
@@ -645,7 +645,7 @@ async function configureAgent(call: Call, args: Static<typeof ConfigureArgs>) {
 		if (tools !== undefined) await agentWith(call, "spawn").setTools({ conversation, tools }, ctx);
 	}, context);
 	const value = {
-		configured: true as const,
+		updated: true as const,
 		...(tools === undefined ? {} : { tools: granted(tools, offers!, reply) }),
 		note: "A model or location applies from its next tool call or request.",
 	};
