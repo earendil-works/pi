@@ -12,10 +12,21 @@ import toolsServer, { CodingToolsStore } from "../server.ts";
 /** The tools plugin's server facet and the things plugin's on a test host. */
 export type ToolsWorld = Awaited<ReturnType<typeof toolsWorld>>;
 
-/** Starts the tools plugin's world (its worker facet built from the plugin's root), its stored jobs read. */
-export function toolsWorld() {
+/**
+ * Starts the tools plugin's world (its worker facet built from the plugin's root), its stored jobs read; with `admin`,
+ * a device policy folder and a real config reader of the Pi's own `pi.json` (`world.configDir`).
+ */
+export function toolsWorld(admin?: string) {
 	const root = fileURLToPath(new URL("../", import.meta.url));
-	return kindServerOn({ name: "pi.tools", root, server: toolsServer }, CodingToolsKind, context, [], "recorded");
+	const plugin = { name: "pi.tools", root, server: toolsServer };
+	return kindServerOn(
+		plugin,
+		CodingToolsKind,
+		context,
+		[],
+		"recorded",
+		admin === undefined ? {} : { admin: { folder: admin } },
+	);
 }
 
 /** Pi's seeded coding tools in `n`, once made. */

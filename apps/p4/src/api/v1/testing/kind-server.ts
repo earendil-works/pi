@@ -43,7 +43,7 @@ import { Place } from "./places/contract.ts";
 import placesServer from "./places/server.ts";
 import { ids } from "./test-ids.ts";
 import { testPlugin } from "./test-server.ts";
-import { type Recording, type ThingsHost, thingsHost } from "./things-host.ts";
+import { type Recording, type ThingsHost, type ThingsHostOptions, thingsHost } from "./things-host.ts";
 import { type TestThings, thingsStore } from "./things-store.ts";
 
 /** The places test plugin, loaded as a module: `workspace` makes its places. */
@@ -142,7 +142,8 @@ export function kindServer<K extends ThingKind>(
 
 /**
  * `kindServer` for the built-ins' helpers (not `/v1/testing`'s): its host's telemetry `recorded` (counted work) or
- * `none` (a bench's memory and timing passes: `count` then throws), and the whole test host (its stored rows read).
+ * `none` (a bench's memory and timing passes: `count` then throws), and the whole test host (its stored rows read);
+ * with `admin`, a real config reader of the host's own `pi.json` and that device policy folder.
  */
 export async function kindServerOn<K extends ThingKind>(
 	plugin: KindPlugin,
@@ -150,8 +151,10 @@ export async function kindServerOn<K extends ThingKind>(
 	context: Context,
 	beside: readonly PluginFacet<P4Principal>[],
 	recording: Recording,
+	{ admin }: Pick<ThingsHostOptions, "admin"> = {},
 ): Promise<KindServer<K> & { readonly world: ThingsHost }> {
-	const w = await thingsHost(context, [PLACES, ...beside, { name: plugin.name, facet: plugin.server }], { recording });
+	const facets = [PLACES, ...beside, { name: plugin.name, facet: plugin.server }];
+	const w = await thingsHost(context, facets, { recording, ...(admin === undefined ? {} : { admin }) });
 	const { host } = w;
 	// A start that fails leaves nothing behind: the host closed again.
 	const things = await thingsStore(host, context).catch(async (error: unknown) => {
