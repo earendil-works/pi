@@ -123,8 +123,6 @@ export async function gitRepository(
 	temp: () => Promise<string>,
 ): Promise<{
 	readonly source: string;
-	/** The bare repository the address maps to. */
-	readonly bare: string;
 	commit(more: Readonly<Record<string, string>>): Promise<void>;
 	head(): string;
 	/** Maps the address to a repository that isn't there from now: the remote unreachable. */
@@ -149,7 +147,6 @@ export async function gitRepository(
 	process.env.GIT_CONFIG_COUNT = String(index + 1);
 	return {
 		source: `git:git.test/acme/${name}`,
-		bare: join(served, name),
 		commit: async (more) => {
 			await write(work, more);
 			git("add", "--all");
