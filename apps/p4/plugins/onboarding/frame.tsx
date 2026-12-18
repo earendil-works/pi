@@ -12,11 +12,20 @@
 
 import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { HomeApp } from "@earendil-works/p4/v1/home";
-import { ConfirmSheet, homePath, navigate, useLinkHref, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	type Command,
+	ConfirmSheet,
+	homePath,
+	navigate,
+	useCommand,
+	useLinkHref,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { Hero } from "@earendil-works/p4/v1/web/home";
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import styles from "./frame.module.css";
 import { messages } from "./messages.ts";
+import { onboardingPlugin } from "./plugin.ts";
 import type { TourStep } from "./steps.ts";
 
 /** What the frame takes (see the file's head): the step shown, its layout, the box, the card, Back and Next. */
@@ -157,10 +166,18 @@ export type TourBarProps = {
 	readonly nav: ReactNode;
 };
 
+/** End the tour, as a command: Escape asks first, then goes to Home (`TourBar`). */
+export const EndTour: Command = {
+	id: onboardingPlugin.id("end-tour"),
+	title: messages.message("endTour"),
+	keys: ["escape"],
+};
+
 /**
  * The tour's bar, fixed at the window's bottom on its own ground, in the middle (the app hides the chrome's title bar):
- * End the tour, always there: to Home, or where `end` says; Back and Next around them on a screen wider than a phone. A press on End the tour leaves at once; Escape asks first (a key pressed by mistake loses the
- * place), unless a dialog open over the tour takes it, and goes to Home.
+ * End the tour, always there: to Home, or where `end` says; Back and Next around them on a screen wider than a phone.
+ * A press on End the tour leaves at once; its command (`EndTour`, Escape) asks first, a key pressed by mistake losing
+ * the place, and goes to Home. A sheet or popup open over the tour is a scope of its own, so its Escape stays its own.
  */
 export function TourBar({ end, nav }: TourBarProps) {
 	const { t } = useMessages(messages);
@@ -169,16 +186,7 @@ export function TourBar({ end, nav }: TourBarProps) {
 	// Leave once the question ended: it is a history entry of its own, which its closing goes back over.
 	const leaving = useRef(false);
 	const home = homePath([], HomeApp);
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]") !== null) {
-				return;
-			}
-			setAsking(true);
-		};
-		addEventListener("keydown", onKey);
-		return () => removeEventListener("keydown", onKey);
-	}, []);
+	useCommand(EndTour, () => setAsking(true));
 	return (
 		<div className={styles.bar}>
 			{nav}

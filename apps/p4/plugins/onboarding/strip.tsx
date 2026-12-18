@@ -2,11 +2,12 @@
 // things the walk reached (`useBoxThings`): the model providers with their marks, This device, Session defaults,
 // coding tools, AGENTS.md files and skills, each once its step is done or its thing placed (the card's hero morphed
 // into it, sharing its name `thing-<step>`); the cells nothing fills yet dim, as Home's. A title above them (`title`);
-// below them the session and its project framed (its `children`). On `places` Global becomes a card of its own,
-// labelled (`useCarded`: the lit floor first, then the card glides out around it), and stays one after it, holding
-// its floor and the session's (and its project's) card: places nested as cards. On the provider step, while none is connected or one is on its way, the slot stands
-// first, the flight's target (`GlobalStage`), and the provider lands there. A square opens the step that brought its
-// thing in (`open`), back or forward. The floor gets a ring on `places` until Global is its card (the reference lit Global's label).
+// below them the session framed (its `children`). On `places` Global becomes a card of its own, labelled
+// (`useCarded`: the lit floor first, then the card glides out around it), and stays one after it, holding its floor
+// and the session's card: places nested as cards. On the provider step, while none is connected or one is on its way,
+// the slot stands first, the flight's target (`GlobalStage`), and the provider lands there. A square opens the step
+// that brought its thing in (`open`), back or forward. The floor gets a ring on `places` until Global is its card (the
+// reference lit Global's label).
 
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { AgentsFilesKind, SkillsKind } from "@earendil-works/p4/v1/prompt";
@@ -30,7 +31,7 @@ import styles from "./strip.module.css";
 /** The floor's squares' size: medium, so the map stays compact above the card (the flight lands at it: `MarkFlight`'s `size`). */
 export const BOX_SQUARE: SquareSize = "medium";
 
-/** What the box takes: the map's props, and what it frames below Global's things (the session and its project). */
+/** What the box takes: the map's props, and what it frames below Global's things (the session). */
 export type GlobalBoxProps = MapProps & {
 	/** Goes to a step done, the one a pressed square's thing came in on (`undefined`: the squares open nothing). */
 	readonly open: ((step: TourStep) => void) | undefined;

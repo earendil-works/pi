@@ -1,12 +1,11 @@
 # Build your Pi
 
 A walk through your real Pi for its owners, opened from Show me around: Global's things (a model provider, This
-device, Session defaults, coding tools, AGENTS.md files, skills), a session and its agent, a widget the agent makes, a
-project with its own instructions, sharing, and plugins. Your Pi is drawn as a box (Global, the session inside it, its
-project around it), and each step's card says what the step is about: a thing is shown big, then moves into its place
-in the box, its settings coming in. Every step acts on the real Pi, and Next never moves on by itself. One track,
-**coding** (hands-on, all sixteen steps, the session embedded in the card from its first question on), opened from
-Home's and Coding's Show me around, straight in. The track has its own session, made in Global when the tour reaches
+device, Session defaults, coding tools, AGENTS.md files, skills), a session and its agent, what the agent makes in it
+(with its Share), and your Pi on your phone. Your Pi is drawn as a box (Global, the session inside it), and each step's
+card says what the step is about: a thing is shown big, then moves into its place in the box, its settings coming in.
+Every step acts on the real Pi. One track, **coding** (hands-on, all 12 steps, the session embedded in the card from
+its first question on), opened from Home's tile and from Show me around under a new session's composer, straight in. The track has its own session, made in Global when the tour reaches
 it, and its progress is kept per owner on the server, so the tour picks up where it was left on any device.
 
 ## How it plugs into Home

@@ -203,8 +203,8 @@ function MarkLanding({
 /**
  * Who is connected, as Home's Models card: each provider's row (its mark, name, models' count and Disconnect, asked
  * first as Home's: the provider deleted), Session defaults' model rows (Next waits for a pick: what to do said above
- * them while none is), and Add another
- * provider (Home's Sign in, for who may make one). Switching is picking another provider's model: nothing to disconnect first.
+ * them while none is), and Add another provider (Home's Sign in, for who may make one). Switching is picking another
+ * provider's model: nothing to disconnect first.
  */
 function Connected({
 	pi,

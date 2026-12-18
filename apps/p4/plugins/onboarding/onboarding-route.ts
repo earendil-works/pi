@@ -1,7 +1,7 @@
-// The onboarding app's piece of the address (`onboardingRoute`): nothing (the first screen, where a track is chosen), a
-// track alone (`/-/coding`: where its owner left it, filled in by the app from the server), a track and a step
-// (`/-/coding/project`). `parse` is a trust boundary: anything may be typed into an address, so an unknown track or
-// step is `undefined` and the host falls back to the first screen.
+// The onboarding app's piece of the address (`onboardingRoute`): nothing (no track given: the app goes on to the one
+// track, coding), a track alone (`/-/coding`: where its owner left it, filled in by the app from the server), a track
+// and a step (`/-/coding/places`). `parse` is a trust boundary: anything may be typed into an address, so an unknown
+// track or step is `undefined` and the host falls back to the app's own address, no track given.
 
 import { checkValue } from "@earendil-works/p4/v1";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
@@ -12,7 +12,7 @@ export type OnboardingPiece =
 	| { readonly kind: "start" }
 	| { readonly kind: "walk"; readonly track: Track; readonly step: TourStep | undefined };
 
-/** The first screen. */
+/** No track given: the app goes on to the coding track. */
 export const START: OnboardingPiece = { kind: "start" };
 
 /** The onboarding app's piece (see the file's head); nothing is hosted below it. */

@@ -45,7 +45,7 @@
 	outline-color: var(--semantic-color-border-information);
 }
 
-/* Global's things and what it frames. Plain until `places` (or a session or its project shows in it), then a card of its own,
+/* Global's things and what it frames. Plain until `places` (or a session shows in it), then a card of its own,
  * labelled, its floor from the left, the session's card nested in it on the page's colour, as Home's places nest; the
  * title above then lines up with the card. */
 .global {
@@ -66,7 +66,7 @@
 }
 
 .global[data-carded],
-.global:has(> [data-tour-session-frame], > [data-tour-project-frame]) {
+.global:has(> [data-tour-session-frame]) {
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large)
 		var(--semantic-dimension-space-padding-large);
@@ -82,20 +82,18 @@
 		align-self: start;
 	}
 
-	& > [data-tour-session-frame],
-	& > [data-tour-project-frame] {
+	& > [data-tour-session-frame] {
 		background: var(--semantic-color-background-canvas);
 	}
 }
 
-.box:has(> .global[data-carded], > .global > [data-tour-session-frame], > .global > [data-tour-project-frame])
-	> .title {
+.box:has(> .global[data-carded], > .global > [data-tour-session-frame]) > .title {
 	inline-size: 100%;
 }
 
 @media (max-width: 47.99rem) {
 	.global[data-carded],
-	.global:has(> [data-tour-session-frame], > [data-tour-project-frame]) {
+	.global:has(> [data-tour-session-frame]) {
 		padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
 			var(--semantic-dimension-space-padding-medium);
 	}
