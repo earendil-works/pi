@@ -51,7 +51,7 @@ export const catalog = {
 		signedInModels: (count: number) => `Angemeldet · ${count} Modelle`,
 		signedIn: "Angemeldet",
 		openRadiusSettings: "Radius-Einstellungen öffnen",
-		radiusModelsOff: (user: string) => `Angemeldet als ${user} · die Radius-Modelle sind in den Einstellungen aus`,
+		radiusModelsOff: "Radius-Modelle sind in den Einstellungen aus. Einschalten →",
 		sessionDefaults: "Sitzungsvorgaben",
 		global: "Global",
 		continue: "Weiter",

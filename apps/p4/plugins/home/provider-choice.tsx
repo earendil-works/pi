@@ -147,7 +147,7 @@ type PressComponent = ComponentType<SignInPressProps>;
 
 /**
  * Radius's card: the Pi's own Radius sign-in, its models provider made by Radius once signed in. Signed in with that
- * provider turned off (deleted by hand), it says who is signed in and its press opens Radius's Settings, where its
+ * provider turned off (deleted by hand), it says its models are off and its press opens Radius's Settings, where its
  * switch turns it back on. A failed sign-in says why under it.
  */
 function RadiusCard({
@@ -204,11 +204,8 @@ function RadiusCard({
 						description={`${t("radiusPoints")} ${t("radiusWhy")}`}
 						line={
 							// Signed in, its models off: say so, the press opening Radius's Settings.
-							signedIn !== undefined && toSettings !== undefined ? (
-								<span className={styles.status}>
-									<CheckIcon />
-									{t("radiusModelsOff", signedIn.user ?? signedIn.organization)}
-								</span>
+							toSettings !== undefined ? (
+								<span className={styles.status}>{t("radiusModelsOff")}</span>
 							) : (
 								<span aria-hidden="true" className={styles.points}>
 									<span className={styles.point}>

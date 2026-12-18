@@ -50,7 +50,7 @@ export const messages = homePlugin.messages({
 		signedInModels: (count: number) => `Signed in · ${count} models`,
 		signedIn: "Signed in",
 		openRadiusSettings: "Open Radius's Settings",
-		radiusModelsOff: (user: string) => `Signed in as ${user} · Radius's models are off in its Settings`,
+		radiusModelsOff: "Radius models are off in Settings. Enable them →",
 		sessionDefaults: "Session defaults",
 		global: "Global",
 		continue: "Continue",
