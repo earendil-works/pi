@@ -85,14 +85,17 @@ async function readHead(
 	const decoder = rangeDecoder();
 	let text = "";
 	let newlines = 0;
+	// The decoded text's UTF-8 size, counted per chunk: counting the whole text at each chunk is quadratic in the limit.
+	let size = 0;
 	for (let position = skipBom && start === 0 ? 3 : start; position < end; ) {
 		const bytes = getOrThrow(await reader.read(position, Math.min(READ_CHUNK, end - position), context));
 		if (bytes.length === 0) break;
 		position += bytes.length;
 		const decoded = decoder.decode(bytes, { stream: true });
 		text += decoded;
+		size += utf8ByteLength(decoded);
 		for (let index = decoded.indexOf("\n"); index !== -1; index = decoded.indexOf("\n", index + 1)) newlines++;
-		if (newlines >= limits.maxLines || utf8ByteLength(text) > limits.maxBytes + 1) return text;
+		if (newlines >= limits.maxLines || size > limits.maxBytes + 1) return text;
 	}
 	return text + decoder.decode();
 }
