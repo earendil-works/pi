@@ -14,7 +14,7 @@ export default defineFacet((host, self) => {
 	switchesTools(self, TerminalToolsKind, {
 		description:
 			"The session's terminals, the ones people watch in the Terminals pane: drive interactive programs, dev servers, " +
-			"REPLs and editors in them. Never instead of bash for plain commands. Its switches: make, config, switch.",
+			"REPLs and editors in them. Never instead of bash for plain commands.",
 		names: TERMINAL_SWITCHES,
 		seed: "Terminal tools",
 	});

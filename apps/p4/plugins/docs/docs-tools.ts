@@ -10,13 +10,15 @@ import { DOCS_LIST, DOCS_READ } from "./tool-names.ts";
 /** The namespace's one line in every request's `codemode` section. */
 export const DOCS_DESCRIPTION = "Pi Roam's documentation and every plugin's: how Pi Roam works, how to build a plugin.";
 
-/** How to use the docs, on demand (`api("pi__docs__tools")`): under code mode's 400 characters, past which it drops them. */
+/**
+ * What every docs tool needs, on demand (`api("pi__docs__tools")`): the docs' ids, which `list` answers and `read`
+ * takes. A tool's own rules are in its description, gone with it while its switch is off. Under code mode's 400
+ * characters, past which it drops them.
+ */
 export const DOCS_INSTRUCTIONS =
 	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins); a plugin's " +
 	"README is its name (pi.markdown-documents), its other docs <name>:<topic>. A kind " +
-	"pi.markdown-documents.document is plugin pi.markdown-documents's. A script's answer is cut past " +
-	"40,000 characters: return a part's .text or what you searched out, not whole docs. Outline: outline: " +
-	"true.";
+	"pi.markdown-documents.document is plugin pi.markdown-documents's.";
 
 /** The docs tools. */
 export function docsTools() {
@@ -54,7 +56,8 @@ function readTool() {
 		description:
 			"Reads a doc (or a `section`: an outline key or a heading) as Markdown text, whole within the script; `part` " +
 			"gives the n-th of `parts` pieces of at most 30,000 characters to return to yourself; `outline: true` lists " +
-			"the headings with their keys and sizes, by `page`.",
+			"the headings with their keys and sizes, by `page`. A script's answer is cut past 40,000 characters: return " +
+			"a part's .text or what you searched out, not whole docs.",
 		parameters: obj({
 			doc: described(str<DocId>({ min: 1, max: DOC_ID_MAX }), `The doc's id, from ${DOCS_LIST} (a row's \`doc\`).`),
 			section: opt(

@@ -473,7 +473,9 @@ own tools are always `make`, `config` (read its switches and values), `switch` (
 values, `configure` (the values given); made and switched by people at Editor and agents at Admin, so a session's own
 agents use the tools but don't switch them. One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
 kind's own tools where its thing is in effect (a call checks again); with nothing held they are given, so an agent may
-make the first. With every switch off, the namespace's line goes too. A kind with values of its own (coding tools' output limits, code mode's
+make the first. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
+what every tool of it needs (docs' ids); a tool's own rules go in its description, so they go with its switch and no
+text depends on which tools are on. A kind with values of its own (coding tools' output limits, code mode's
 budget, context tools' search hits) declares them beside `disabled` and serves its own part (`plugins/tools`,
 `plugins/context`). Off, a tool is gone with no trace for the agents but the kind's own tools. A switch applies from the
 next request: a script already running keeps its tools until it ends.

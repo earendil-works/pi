@@ -16,7 +16,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(HarnessPlugins, [defineExtension({ name: docsPlugin.id("agent"), sections: [IDENTITY] })]);
 	switchedTools(self, DocsToolsKind, docsTools());
 	switchesTools(self, DocsToolsKind, {
-		description: `${DOCS_DESCRIPTION} Its switches: make, config, switch.`,
+		description: DOCS_DESCRIPTION,
 		instructions: DOCS_INSTRUCTIONS,
 		names: DOCS_SWITCHES,
 		seed: "Docs",

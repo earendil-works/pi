@@ -14,7 +14,7 @@ export default defineFacet((host, self) => {
 	switchesTools(self, ReviewToolsKind, {
 		description:
 			"Review comments on the diff people see in the Changes pane: read theirs, leave your own on lines of files, " +
-			"reply and resolve. Their comments reach you as a <review-comments> message. Its switches: make, config, switch.",
+			"reply and resolve. Their comments reach you as a <review-comments> message.",
 		names: REVIEW_SWITCHES,
 		seed: "Review tools",
 	});
