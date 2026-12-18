@@ -2,7 +2,8 @@
 // through `HereRows`, which shares it) on page stand-ins: a kind with one thing is that thing's row; one with more is a
 // fold row with their count and ▾ that opens in place (▴, no count) to its things a step in, by name, with no sheet and
 // no history step, and folds again on the next press; an open fold stays open as its things change live; with
-// `tap: "open"` each thing's row, inside a fold too, has its ⋯. Settings' rule (the default): a thing's row opens its
+// `tap: "open"` each thing's row, inside a fold too, has its ⋯; a thing's row whose name another row has (ignoring
+// case) ends with its kind's title. Settings' rule (the default): a thing's row opens its
 // Settings face in one push, let in or not, its ⋯ its sheet with no Settings row; a row the reader isn't let in on has
 // a ⋯ only where its sheet holds an action for them (Delete here, Hide here from above), none over an empty sheet (a
 // fixed thing here), and loses it live with the ticks that gave the action. The browser look, both widths and the
@@ -14,6 +15,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ManagedRow, Workspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -265,6 +267,40 @@ describe("Settings' things", () => {
 		page.behavior.setThings(pi, [thing(ideas, "Ideas")]);
 		await waitFor(() => assert.ok(shows(`[data-things-row="${ideas}"]`)));
 		await waitFor(() => assert.ok(!shows(`[data-things-thing-sheet="${plan}"]`), "no sheet of a thing gone"));
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("Settings' rows sharing a name", () => {
+	let page: PageStandIns;
+	afterEach(() => page.close(context));
+
+	it("end with their kind's title where another row has the name, ignoring case", async () => {
+		const notes = ids.thing("notes", DocumentKind);
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [
+						thing(plan, "plan"),
+						{ thing: notes, kind: DocumentKind.name, name: "Plan", ticks: ["read"] },
+						{ thing: lamp, kind: LAMP, name: "Ideas", ticks: ["read"] },
+					],
+				},
+				kinds: [DocumentKind],
+				// The document's page facet (its kind's title), with the registries it contributes to.
+				builtIns: ["things", "markdown-documents", "mentions", "transcript", "preferences"],
+			},
+			context,
+		);
+		page.render(<PiHere />);
+		/** Row `id`'s text: its name, then what its end shows. */
+		const text = (id: string) => document.querySelector(`[data-things-row="${id}"]`)?.textContent ?? "";
+		await waitFor(() => assert.equal(text(notes), "PlanDocument"));
+		assert.equal(text(plan), "planA thing", "the other one too, though they differ only in case");
+		assert.equal(text(lamp), "Ideas", "a name no other row has: no kind");
 		assert.deepEqual(page.errors, []);
 	});
 });

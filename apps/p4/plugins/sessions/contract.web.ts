@@ -20,6 +20,9 @@ export { type PlaceActs, usePlaceActs } from "./place-acts.ts";
 /** A session's agent thing and its main conversation on the page (`session-agent.ts`). */
 export {
 	type MainConversation,
+	MainConversationOf,
+	type MainConversationTold,
+	NOT_TOLD,
 	type NotReady,
 	type SessionAgent,
 	useMainConversation,

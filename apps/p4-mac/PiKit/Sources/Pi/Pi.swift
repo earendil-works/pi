@@ -61,7 +61,7 @@ public struct Pi: Identifiable, Hashable, Sendable {
 
 	/// Its identity.
 	public let id: ID
-	/// Its name, as the app shows it: for a Pi of this Mac p4's name, or the name an owner gave it at Radius.
+	/// Its name, as the app shows it: for a Pi of this Mac, its local name, or the name an owner gave it at Radius.
 	let name: String
 	/// Its state, as its source last saw it.
 	let state: State
@@ -123,8 +123,8 @@ extension Pi.ID {
 	}
 
 	/// How a window reaches it where no source says: a Pi of this Mac in its data directory in the Pis folder of the
-	/// home folder `home` (the app's), as p4 keeps it; a Radius Pi through Radius, opened by the default Pi there as
-	/// the account's own (a Pi shared with the account in another organization opens once the account lists it).
+	/// home folder `home` (the app's), as Pi Roam keeps it; a Radius Pi through Radius, opened by the default Pi there
+	/// as the account's own (a Pi shared with the account in another organization opens once the account lists it).
 	func presumedRoute(home: URL = .homeDirectory) -> Pi.Route {
 		switch self {
 		case .local(let name):

@@ -1,16 +1,16 @@
 #!/bin/bash
 # Publishes the command-line install's pieces (apps/p4/docs/install.md; earendil-pkg's README, "Pi Roam manifests") to
 # dl.earendil.com, as CI's publish-roam job runs it, from a folder `npm run pieces:p4:local` wrote (`manifest.json`,
-# `files/<file>`): first it checks that the manifest is this commit's and every piece it names is in the folder with
-# its size and sha256, then it uploads each piece (`PUT <channel>/files/<file>?sha=<commit>` with the file's sha256,
-# which dl checks while storing; a piece the published manifest lists already answers 200 without its body read), then
-# the manifest (`PUT <manifest URL>?sha=<commit>`), which dl checks (every piece an uploaded file of the channel with
-# its size and sha256, the layout the installer reads) and which moves the channel. Then it checks that the channel has
-# this commit at the manifest's build (another run's newer publish fails it), and that dl serves the manifest byte for
-# byte. Requests as scripts/publish.sh makes them, the Mac app's: each with a GitHub Actions OIDC token of its own for
-# dl's origin, so it runs in a job with `id-token: write` only; an answer of 5xx, or none, is tried again with a new
-# one. A sibling of publish.sh, not a mode of it: that one publishes an appcast on macOS (plutil, stat -f), this one a
-# manifest on any runner (jq), and the Mac app's signed path stays as it was.
+# `files/<file>`): first it checks that the manifest is this commit's, of format 2, and every piece it names is in the
+# folder with its size and sha256, then it uploads each piece (`PUT <channel>/files/<file>?sha=<commit>` with its
+# sha256, which dl checks while storing; a piece the published manifest lists already answers 200 without its body
+# read), then the manifest (`PUT <manifest URL>?sha=<commit>`), which dl checks (every piece an uploaded file of the
+# channel with its size and sha256, the layout the installer reads) and which moves the channel. Then it checks that the
+# channel has this commit at the manifest's build (another run's newer publish fails it), and that dl serves the
+# manifest byte for byte. Requests as scripts/publish.sh makes them, the Mac app's: each with a GitHub Actions OIDC
+# token of its own for dl's origin, so it runs in a job with `id-token: write` only; an answer of 5xx, or none, is tried
+# again with a new one. A sibling of publish.sh, not a mode of it: that one publishes an appcast on macOS (plutil,
+# stat -f), this one a manifest on any runner (jq), and the Mac app's signed path stays as it was.
 # scripts/test/publish-pieces.sh runs it against a stand-in of dl on the loopback, over http.
 #
 #   ./scripts/publish-pieces.sh <folder> <manifest URL> <commit>
@@ -38,14 +38,16 @@ prefix="${manifest_url%/*}/files/"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# The manifest is this commit's, and names its build: the channel's version once it is published.
+# The manifest is this commit's, of the format this script reads, and names its build: the channel's version once it
+# is published.
 [ "$(jq -r .sha "$manifest")" = "$sha" ] || fail "$manifest is not $sha's: $(jq -r .sha "$manifest")"
+# The raw JSON: `jq -r` would print the string "2" as the number 2.
+format="$(jq -c .format "$manifest")"
+[ "$format" = 2 ] || fail "$manifest is of format $format, not 2"
 build="$(jq -r .build "$manifest")"
 [[ "$build" =~ ^[0-9]{12}$ ]] || fail "$manifest names no build: $build"
-# Every piece, `<file> <sha256> <size>` per line: the Pi Roam piece, then each system's Node and pi-env pieces. The
-# Pi Roam piece is `pieces.p4` in a manifest of format 1: CI runs this script of the workflow's revision on the build of
-# the commit it picked, which may be older than the piece's renaming (format 2).
-jq -r '[.pieces["pi-roam"] // .pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "\(.file) \(.sha256) \(.size)"' "$manifest" \
+# Every piece, `<file> <sha256> <size>` per line: the Pi Roam piece, then each system's Node and pi-env pieces.
+jq -r '[.pieces["pi-roam"]] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "\(.file) \(.sha256) \(.size)"' "$manifest" \
 	>"$work/pieces"
 while read -r file hash size; do
 	[[ "$file" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || fail "$manifest names a piece $file"

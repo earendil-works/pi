@@ -1,6 +1,7 @@
 // The session's row facts (target §9, "The session's row facts"; ERNDL-1250 test 11): derived from the agent thing's
 // row (last active at its newest message, else its making; failed, working, or nothing; the summary without a failure's
-// detail), compared field by field; the start pass runs at the plugin's start (a crash between a report's commit and
+// detail, its main conversation's key, version 1's read with the root's), compared field by field; a move of the main
+// conversation is published as a report's change is; the start pass runs at the plugin's start (a crash between a report's commit and
 // its publication heals then), asks only for the stale rows, reads the World's facts with no SQL, never writes an older
 // row's facts over a report's (each publication reads the row at its own turn), and skips an archived session until it
 // is restored. A report's own publications: own-agent.test.ts.
@@ -13,10 +14,11 @@ import {
 	type SessionId,
 	type ThingOrWorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { Things } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import type { RunState } from "../contract.ts";
+import { AgentKind, ROOT_MAIN, type RunState, SessionSummary } from "../contract.ts";
 import { FactsPublisher, factsOf, healFacts, sameFacts } from "../facts.ts";
 import { OwnAgent, type Report } from "../own.ts";
 import { asWorker, SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -27,6 +29,7 @@ const ROW = {
 	run: { kind: "idle" } as RunState,
 	busy: 0,
 	answeredAt: ids.epochMs(0),
+	main: ROOT_MAIN,
 };
 
 describe("the facts of a row", () => {
@@ -49,11 +52,13 @@ describe("the facts of a row", () => {
 			reason: "model_error",
 			busy: 2,
 			answeredAt: 7,
+			main: "1",
 		});
 		assert.deepEqual(factsOf({ ...ROW, run: { kind: "stopped" } }).summary, {
 			run: "stopped",
 			busy: 0,
 			answeredAt: 0,
+			main: "1",
 		});
 	});
 
@@ -61,6 +66,43 @@ describe("the facts of a row", () => {
 		assert.ok(sameFacts(factsOf(ROW), factsOf({ ...ROW })));
 		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, answeredAt: ids.epochMs(1) })));
 		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, run: { kind: "failed", reason: "x" } })));
+		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, main: "2" as ConversationKey })));
+	});
+
+	it("read a version 1 summary stored before `main` with the root conversation as its main", () => {
+		const stored = { run: "idle", busy: 0, answeredAt: 5 };
+		const { migrate } = SessionSummary;
+		assert.ok(migrate !== undefined, "version 2 migrates version 1");
+		assert.deepEqual(migrate(stored, 1), { ...stored, main: ROOT_MAIN });
+	});
+});
+
+describe("a main conversation moved", () => {
+	it("is published with the session's summary, as a report's change is", async () => {
+		const s = await sessionsServer(context);
+		try {
+			const robot = await s.session("Robot");
+			const agent = await s.agentOf(robot);
+			const things = await s.n.host.get(Things, {}, context);
+			const facts = async () =>
+				((await things.factsOf({ rows: [robot] }, context))[0]?.summary ?? null) as {
+					readonly main?: string;
+				} | null;
+			// A new session shows no summary until its first report or start pass: the move publishes it.
+			assert.equal(await facts(), null);
+			const moved = ids.conversation("7");
+			await s.n.host.root(
+				async (ctx) =>
+					(await ctx.get(AgentKind.contract, { workspace: robot, thing: agent })).setMain!(
+						{ conversation: moved },
+						ctx,
+					),
+				context,
+			);
+			assert.equal((await facts())?.main, moved, "published before setMain answered");
+		} finally {
+			await s.close();
+		}
 	});
 });
 

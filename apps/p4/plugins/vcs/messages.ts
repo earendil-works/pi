@@ -1,6 +1,14 @@
 // The version control plugin's texts people read: the Changes pane's, its comments', and the server's refusals.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { vcsPlugin } from "./plugin.ts";
+
+const SHORT: Intl.NumberFormatOptions = {
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+	useGrouping: false,
+};
 
 /** The version control plugin's texts, by key. */
 export const messages = vcsPlugin.messages({
@@ -11,8 +19,8 @@ export const messages = vcsPlugin.messages({
 		nowhere: "This conversation works in no folder, so it has no changes to show.",
 		noRepository: (folder: string) => `${folder} is in no repository this Pi can read.`,
 		noBackend: "No version control plugin is turned on: turn on Git in Plugins.",
-		/** The branch and the base it is compared with: "main ← feature". */
-		branchOnBase: (branch: string, base: string) => `${branch} → ${base}`,
+		/** The comparison target beside the branch: feature → main. */
+		branchBase: (base: string) => `→ ${base}`,
 		detached: "Detached",
 		noBase: "No base branch found",
 		/** The range picker's entries. */
@@ -26,6 +34,9 @@ export const messages = vcsPlugin.messages({
 		filesCut: "More files changed than are listed.",
 		/** The navigator's name, and a folder's count of changed files in the file list. */
 		files: "Files",
+		treeNumber: (value: number) => formatNumber(value, SHORT),
+		addedLines: (n: number) => `Added: ${formatNumber(n)}`,
+		removedLines: (n: number) => `Removed: ${formatNumber(n)}`,
 		fileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
 		manyFiles: "Many files changed: pick one in the file list to see its diff.",
 		foldersInList: "New folders of many files are in the file list: pick a file there to see its diff.",
@@ -100,3 +111,10 @@ export const messages = vcsPlugin.messages({
 		toolResolveLine: "Also opens them again.",
 	},
 });
+
+/** A line count in the file tree. Keep K and M across languages; localize the decimal separator. */
+export function treeLineCount(t: ReturnType<typeof messages.in>, count: number): string {
+	if (count < 1_000) return String(count);
+	// 999.5K rounds to 1M, not 1000K.
+	return count < 999_500 ? `${t("treeNumber", count / 1_000)}K` : `${t("treeNumber", count / 1_000_000)}M`;
+}

@@ -425,10 +425,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a phone's view tabs keep a readable width, however many there are",
 		file: `${C}/coding.module.css`,
-		find: "\tflex: none;\n\tmin-inline-size: 6.5rem;",
-		replace: "\tflex: 1 1 0;\n\tmin-inline-size: 0;",
+		find: ".stripViews .stripTab {\n\tflex: none;",
+		replace: ".stripViews .stripTab {\n\tflex: 1 1 0;",
 		tests: STRIP,
-		fails: "tabs keep their min width",
+		fails: "tabs fit their labels",
 	},
 	{
 		rule: "the shown tab scrolls into view when it changes",
@@ -539,7 +539,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a menu holds the levels its row needs while it is open",
 		file: `${C}/rail-menu.tsx`,
-		find: "const own = menus.source.useFacts(state.held ? levels.own : undefined);",
+		find: "const own = menus.source.useFacts(state.held || checking ? levels.own : undefined);",
 		replace: "const own = menus.source.useFacts(undefined);",
 		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},

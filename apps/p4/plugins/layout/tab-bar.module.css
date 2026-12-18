@@ -10,8 +10,6 @@
    and spacing replaced), with semantic tokens only, until Elanor has a view-tabs component, where it moves. A top band
    in the window's top row: below, `.band[data-top-band]`; tabs cut at the band's edges fade: `.scroller[data-cut]`. */
 .band {
-	/* A large control's height less an x-small padding. */
-	--tab-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
 	--tab-line: var(--semantic-dimension-border-width-default);
 	/* The band's foot and the tabs' muted edges. */
 	--tab-edge: var(--semantic-color-border-secondary);
@@ -32,10 +30,9 @@
    composition's top (the composition starts at the row's bottom; `--title-row-block-size`, the chrome's). Its tabs and
    controls keep their own height and shape and stand at its bottom: its top padding is the rest of the row, its own
    background empty. The controls centre on the tabs except for the browser's ⋯ (below). They keep inside
-   the row's free span over its group, however narrow (its tabs scroll down to none in sight, its controls give way,
-   below): the layout writes the padding from the group's edges to that span (`--band-clear-left`,
-   `--band-clear-right`; physical sides, as the host's area is the window's). The window drags from the band's empty
-   parts (`--app-region`, the host bridge's), never from a tab. Down, it is a band as any. */
+   the row's widest free span over the group. The layout writes the padding from the group's edges to that span
+   (`--band-clear-left`, `--band-clear-right`; physical sides, as the host's area is the window's).
+   The window drags from the band's empty parts (`--app-region`, the host bridge's), never from a tab. */
 [data-title-row="up"] .band[data-top-band] {
 	--app-region: drag;
 
@@ -319,8 +316,18 @@
 	margin-inline: var(--semantic-dimension-space-padding-x-small);
 }
 
-/* The host can add more than one control, and the count in +n grows. Let their actual widths decide when they
-   have to shrink, with the tabs yielding first. Keep the compact +n button's extra hit height. */
+/* Down, a split may leave less room than the controls alone need. Let the whole band scroll then:
+   clipping the end would make the second button unreachable with a pointer. */
+[data-title-row="down"] .band[data-top-band] {
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+[data-title-row="down"] .band[data-top-band]::-webkit-scrollbar {
+	display: none;
+}
+
+/* Up, the band must keep even a wide host's controls inside the free span. Tabs yield first. */
 [data-title-row="up"] .band[data-top-band] > .tabs {
 	flex-shrink: 1000;
 }
@@ -331,7 +338,7 @@
 	overflow-x: clip;
 }
 
-/* Flex can't shrink margins or button padding. These four spaces must fit even in a zero-width free span. */
+/* Flex can't shrink margins or button padding. Keep these four spaces within the free span. */
 [data-title-row="up"] .band[data-top-band] > .end {
 	margin-inline-start: min(25%, var(--semantic-dimension-space-padding-x-small));
 	/* Unlike clip, hidden lets the browser scroll a second button into view on keyboard focus. */
@@ -343,11 +350,11 @@
 }
 
 [data-title-row="up"] .band[data-top-band] > .menu {
+	margin-inline: min(25%, var(--semantic-dimension-space-padding-x-small));
 	/* Balance the band's top padding so ⋯ centres on the account in a browser. A shell supplies a
 	   height (even zero) and keeps ⋯ centred on the tabs. */
 	--host-menu-margin: calc(0 * var(--titlebar-area-height));
 	margin-block-end: var(--host-menu-margin, var(--semantic-dimension-space-padding-x-small));
-	margin-inline: min(25%, var(--semantic-dimension-space-padding-x-small));
 }
 
 /* A host button's halo would be clipped at the edges of the shrinking end slot. */

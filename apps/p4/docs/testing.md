@@ -255,7 +255,8 @@ the store itself.
 **Switching plugins in a test**: a test turns a plugin off or on as the owner's surfaces do, through the server's one
 change queue: `(await t.host.registry(ServerRuntime, ctx)).value.plugins.change({ kind: "switch", request: { plugins:
 ["acme.x"], on: false } }, ctx)` answers `refused`, `delivered` or `owed` (`test/plugin-changes.test.ts`, "switches on
-p4's server"); the owner's `ControlPlugins.switch` adds each plugin's state after (`plugins/control/test/switches.test.ts`).
+Pi Roam's server"); the owner's `ControlPlugins.switch` adds each plugin's state after
+(`plugins/control/test/switches.test.ts`).
 A plugin off from the start goes into the Pi's `pi.json` before the server starts (`{ "plugins": { "off": ["acme.x"] }
 }` in `t.dataDir`), or `leaveOut` drops a built-in's folder altogether. `test/optional-off.test.ts` keeps every optional
 built-in removable: each left out, and each switched off with `others: "leave"`, the owner's page still draws the shell,

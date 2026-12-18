@@ -294,6 +294,21 @@ const action = useAction(held);
   is given back at the turn's end unless taken again in it (StrictMode's replayed mount keeps it); a return asks anew.
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
   hook answers `failed`, the list hooks `failed`.
+- **Holding ahead:** `usePreHold()` answers a function that takes `Type(params)` following what `read` names and gives
+  it back at once, so it lingers until a screen's `useHeld` of the same params and read set takes it, its answers in.
+  For what a press opens, before its click, while the page still decides the address: the coding rail's press holds
+  the row's `Locate` (`preHoldLocate(preHold, target)`, the page's own params and read set) and what its kind's
+  `CodingRailRows` entry names (`prehold`). Only what one press opens, never a list's every row: what lingers is capped
+  (above), and a flood of unopened rows would push out the screens just left.
+
+```tsx
+const preHold = usePreHold();
+const press = () => {
+	preHoldLocate(preHold, { kind: "workspace", workspace: session });
+	preHold(AgentConversation, { session, conversation: main }, NO_READ); // as the screen will hold it
+};
+<a href={href} onPointerDown={press}>…</a>
+```
 
 ## The first wave
 
@@ -671,7 +686,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   where the reader can see it (the coding app's session while its rail is out of view: a phone, a collapsed sidebar)
   names itself with `TitleBarTitle { title, subtitle?, icon? }` after the items. In a separate bar the title truncates
   in the room the items leave, drops its icon below 8rem of that room and disappears below 4rem. In a shared row it
-  takes its content's width up to eight large control heights (20rem) and truncates without either cutoff. The latest
+  takes its content's width up to eight large control heights (20rem) and truncates without either cutoff. When the
+  shared row is shorter than one large control (2.5rem), only the title line fits, not the subtitle. The latest
   mounted title shows; with none the bar has no title. Both items and titles render where you declare them, so they
   keep your context. The bar shows the items in tree order, your frame's before
   your screen's; what doesn't fit folds into ⋯ from the end, the deepest and last declared first, at both widths: no
@@ -735,7 +751,20 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   the viewport's pixels, left to right; `watch(changed)` to hear when the host moves the titlebar area, the row or a
   region resizes, or a region comes or goes; `null` where no app shares the row (a phone, a bar of the chrome's own,
   a failed view). A control of your own in the row is a region: `useTitleRowRegion(element)` while it is mounted,
-  so the free space keeps out of it.
+  so the free space keeps out of it. For example, give the wrapper the class your shell uses to position
+  the controls in the row:
+
+  ```tsx
+  import { useTitleRowRegion } from "@earendil-works/p4/v1/web/chrome";
+  import { type ReactNode, useState } from "react";
+
+  function RowControls({ className, children }: { className: string; children: ReactNode }) {
+    const [element, setElement] = useState<HTMLDivElement | null>(null);
+    useTitleRowRegion(element);
+    return <div className={className} ref={setElement}>{children}</div>;
+  }
+  ```
+
   Never subtract the chrome's items yourself: they are regions, measured. The row's height is the frame's
   `--title-row-block-size`, set on its root in that form only: read it with the fallback that gives the look below a
   bar (`block-size: var(--title-row-block-size, 0px)` for a room kept empty), so the same element is right on a phone
@@ -788,9 +817,13 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   pixels from the content's top, as `scrollTop` counts), again as its layout changes, and drops it once
   `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
   Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
-- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
-  calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
-  (`plugins/things/sheet-frame.tsx`). **A question before an act**: a row's act asks in place, `ConfirmPopover {
+- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, full-screen drawer below); every
+  dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
+  (`plugins/things/sheet-frame.tsx`). A phone sheet only as tall as its content uses Elanor's `Drawer` with
+  `Drawer.Backdrop`, never a fixed panel of its own. Use `useSheet` for Back and let the drawer handle outside presses,
+  swipes, Escape and focus (`plugins/coding/strip-picker.tsx`). For form fields wrap the portal in
+  `Drawer.VirtualKeyboardProvider` and keep the drawer above the keyboard (`plugins/home/act.tsx`).
+- **A question before an act**: a row's act asks in place, `ConfirmPopover {
   trigger, title, text, act, onConfirm, data? }`, a popover beside the row's act button (`trigger`) at its start, at
   every width, so it covers its own row's words and never another row's act (`plugins/things/confirm-popover.tsx`; a
   sign-in's Sign out, `plugins/chrome/me-sign-ins.tsx`). Closing the question returns focus without running the
@@ -805,7 +838,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   Elanor's size and gets its target from an unseen area around it below 48rem (`plugins/chrome/me-sign-ins.module.css`,
   `.signOut::after`); Elanor's `Dropdown` and `SearchableDropdown` keep their own trigger and row sizes (32 px field
   triggers and rows). The coding app's phone session strip matches the desktop tab height (36 px by default).
-  Its ×, + and Layers buttons and the controls in its two picker sheets keep Elanor's own sizes.
+  Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when
+  inactive, so a second tap cannot land on a neighbouring tab. Its ×, + and Layers buttons and the controls in
+  its two picker sheets keep Elanor's own sizes.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own
@@ -847,14 +882,15 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   In an app sharing the row, the page's top view uses `<PaneLayout extendIntoTitleBar />` at the window's
   top (the coding app's session screen). On a desktop the grid's composition (its splits and groups) lies below the
   row, the row above it empty and dragging the window, and one decision holds for the whole composition: its tabs go
-  **up** or stay **down**. Up while the row's free space over the composition's span is at least 200 px: the bands of
-  the groups along its top edge fill the row over their groups (their background from the row's top to its bottom
+  **up** or stay **down**. Up only if the row fits the tab height at the current text size and has a continuous
+  free span above each top group at least five large controls wide (200 CSS px minimum). The top bands then
+  fill the row over their groups (their background from the row's top to its bottom
   edge, where every top group's content starts). The tabs stand at the bottom. In a browser the band's ⋯ centres
   on the whole row like the account; other controls centre on the tabs.
-  Each band's tabs and controls keep in the free span over its group, the window dragging from the band's empty parts,
-  never from a tab. A narrow group goes up with the others: its tabs scroll in the free span over it (a fade where
-  one is cut, "+n" listing those out of sight). The controls squeeze and clip only when that span is narrower than
-  the controls themselves. Down, each band stays in its group. Never one band up and another down, and the decision
+  Each band's tabs and controls keep in the widest free span over its group. Tabs scroll there (a fade where
+  one is cut, "+n" listing those out of sight). The window drags from the band's empty parts, never from a tab.
+  Down, each band stays in its group. If even the controls alone don't fit, the band scrolls sideways to keep
+  them reachable. Never one band up and another down, and the decision
   reads only geometry (the window, the splits, the rail, the regions), never the tabs: adding a tab never moves the
   bands down. A pane's body takes the row's height away, so a grid or a screen nested in a pane never reads it
   (target §21, "The pane grid").

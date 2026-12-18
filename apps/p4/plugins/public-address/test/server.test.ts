@@ -1,0 +1,141 @@
+// The public address on a test server (one server for the file: each case uses host names of its own and asserts only
+// those): one seeded in Pi; a Viewer of Pi reads its host names and can't change them, its Admin (the owner) does; a
+// change removes, then adds at the end, the others kept, and two changes at once both hold; more than `HOSTS_MAX`
+// names are refused with nothing written; the HTTP server answers a request for a name only while it is listed; and
+// `others` names what another plugin allows.
+
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	idOf,
+	isChordError,
+	type P4Principal,
+	until,
+	type WithTicks,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { Http, OneThing } from "@earendil-works/p4/v1/server";
+import { owner, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { HOSTS_MAX, type PublicAddressId, PublicAddressKind } from "../contract.ts";
+
+/** A test plugin allowing `other.example`. */
+const OTHER_HOST = fileURLToPath(new URL("../../../test/plugins/other-host/", import.meta.url));
+
+let t: TestServer;
+let pi: WorkspaceId;
+let address: PublicAddressId;
+let admin: P4Principal;
+
+before(async () => {
+	t = await testServer({ plugins: [OTHER_HOST] }, context);
+	pi = (await thingsStore(t.host, context)).pi;
+	admin = await owner(t, context);
+	const one = await t.host.get(OneThing, { kind: PublicAddressKind.name }, context);
+	try {
+		const thing = await until(one.thing, (made) => made !== "", within("the public address", context));
+		address = idOf(PublicAddressKind, { thing, kind: PublicAddressKind.name })!;
+	} finally {
+		one.release();
+	}
+});
+
+after(() => t?.close(context));
+
+/** The public address held as `principal`, with Edit, for `fn`; rejects without it. */
+function editing<T>(
+	principal: P4Principal,
+	fn: (edit: WithTicks<typeof PublicAddressKind.contract, ["edit"]>, ctx: Ctx<P4Principal>) => Promise<T>,
+): Promise<T> {
+	return t.host.root(
+		async (ctx) => {
+			const held = await ctx.get(PublicAddressKind.contract, { workspace: pi, thing: address });
+			const edit = withTicks(held, "edit");
+			if (edit === undefined) throw new Error("server test: the public address held without Edit");
+			return fn(edit, ctx);
+		},
+		context,
+		{ principal },
+	);
+}
+
+/** The status of a request for `/` with `Host: host`. */
+function statusFor(host: string): Promise<number> {
+	return new Promise((resolve, reject) => {
+		const sent = request({ host: "127.0.0.1", port: t.port, path: "/", headers: { host } }, (answer) => {
+			answer.resume();
+			resolve(answer.statusCode ?? 0);
+		});
+		sent.on("error", reject);
+		sent.end();
+	});
+}
+
+describe("who reads and changes it", () => {
+	it("lets a Viewer of Pi read the host names, and only its Admin change them", async () => {
+		const vera = await person(t, { name: "Vera", in: [pi], role: "viewer" }, context);
+		const hosts = await t.host.root(
+			async (ctx) => {
+				const held = await ctx.get(PublicAddressKind.contract, { workspace: pi, thing: address });
+				assert.equal(withTicks(held, "edit"), undefined, "no Edit for a Viewer");
+				return withTicks(held, "read")?.hosts.value;
+			},
+			context,
+			{ principal: vera },
+		);
+		assert.ok(Array.isArray(hosts), "a Viewer reads the host names");
+		const changed = await editing(admin, (edit, ctx) => edit.change({ add: ["who.example"] }, ctx));
+		assert.ok(changed.includes("who.example"), "the owner changes them");
+	});
+});
+
+describe("a change", () => {
+	it("removes, then adds at the end, the others kept; two changes at once both hold", async () => {
+		await editing(admin, (edit, ctx) => edit.change({ add: ["a.example", "b.example"] }, ctx));
+		const after = await editing(admin, (edit, ctx) =>
+			Promise.all([
+				edit.change({ remove: ["a.example"], add: ["c.example"] }, ctx),
+				edit.change({ add: ["d.example", "b.example"] }, ctx),
+			]).then(() => edit.hosts.value),
+		);
+		const mine = after.filter((host) => /^[a-d]\.example$/.test(host));
+		assert.deepEqual(mine.sort(), ["b.example", "c.example", "d.example"]);
+		assert.equal(after.filter((host) => host === "b.example").length, 1, "a name added twice is listed once");
+	});
+
+	it(`refuses more than ${HOSTS_MAX} host names, writing nothing`, async () => {
+		const many = Array.from({ length: HOSTS_MAX + 1 }, (_, at) => `many-${at}.example`);
+		await assert.rejects(
+			editing(admin, (edit, ctx) => edit.change({ add: many }, ctx)),
+			(error) => isChordError(error, "invalid"),
+		);
+		const hosts = await editing(admin, async (edit) => edit.hosts.value);
+		assert.ok(!hosts.some((host) => host.startsWith("many-")), "nothing written");
+	});
+});
+
+describe("the HTTP admission", () => {
+	it("answers a request for a host name only while it is listed", async () => {
+		assert.equal(await statusFor("in.example"), 403, "refused before it is added");
+		const router = await t.host.registry(Http, context);
+		await editing(admin, (edit, ctx) => edit.change({ add: ["in.example"] }, ctx));
+		await until(router, (now) => now.hosts.has("in.example"), within("in.example allowed", context));
+		assert.notEqual(await statusFor("in.example"), 403, "answered once added");
+		await editing(admin, (edit, ctx) => edit.change({ remove: ["in.example"] }, ctx));
+		await until(router, (now) => !now.hosts.has("in.example"), within("in.example refused", context));
+		assert.equal(await statusFor("in.example"), 403, "refused once removed");
+	});
+
+	it("lists what another plugin allows as `others`, never its own", async () => {
+		const others = await editing(admin, (edit, ctx) =>
+			edit
+				.change({ add: ["own.example"] }, ctx)
+				.then(() => until(edit.others, (now) => now.includes("other.example"), within("others", ctx))),
+		);
+		assert.ok(!others.includes("own.example"));
+	});
+});

@@ -1,5 +1,5 @@
 /* A make step (add-thing.tsx's `MakeStep`): the thing's Settings face before it exists. The head as the face's (the
- * kind's icon in a soft square, the name as the title renamed in place, where it will live), the kind's rows, then the
+ * kind's icon in a soft square, the name as the title renamed in place, the kind when different), the kind's rows, then the
  * foot: what is missing and Make, at the sheet's bottom (the step fills the sheet's body) and kept in view while the rows
  * scroll; on a phone Make takes the width, on a desktop it stands at the end after the line. Elanor's tokens only. */
 
@@ -23,12 +23,17 @@
 	scroll-padding-block-end: calc(
 		2 *
 		var(--semantic-dimension-space-padding-small) +
-		var(--semantic-dimension-size-medium) +
+		var(--semantic-dimension-size-x-large) +
 		var(--semantic-dimension-border-width-small) +
 		var(--semantic-dimension-space-gap-small) +
 		var(--semantic-typography-ui-secondary-line-height) *
 		var(--semantic-typography-ui-secondary-font-size)
 	);
+}
+
+/* Only the built-in drawer gives its scroller a definite height. Replacement frames can size to their contents. */
+[data-sheet-frame="drawer"] > :has(> [data-things-add-thing] > .step > .foot[data-narrow]) {
+	container: make-body / size;
 }
 
 .step {
@@ -38,12 +43,29 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+/* Back shares the icon column with the name below. Its touch target can grow into the gutters. */
+.back,
+.head {
+	--tile-size: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
+}
+
+.back {
+	display: grid;
+	place-content: center;
+	flex: none;
+	inline-size: calc(var(--semantic-dimension-space-padding-small) + var(--tile-size));
+}
+
 .head {
 	display: flex;
-	align-items: flex-start;
-	gap: var(--semantic-dimension-space-gap-medium);
-	padding-block: var(--semantic-dimension-space-padding-small);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-x-large);
 	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.head:has(.line) {
+	padding-block: var(--semantic-dimension-space-padding-x-small);
 }
 
 .kindIcon {
@@ -51,11 +73,20 @@
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--semantic-dimension-size-large);
-	block-size: var(--semantic-dimension-size-large);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	/* As in RowSheet, the square and gap take the same room as the picker row's icon and gap. */
+	inline-size: var(--tile-size);
+	block-size: var(--tile-size);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-icon-primary);
+}
+
+/* The square starts at the capitals, not the top of the line box. Keep the title's full
+ * leading for accents and for the second line of a long name. */
+.head:has(.line) .kindIcon {
+	align-self: flex-start;
+	margin-block-start: calc((var(--name-height, 1lh) - 1cap) / 2);
+	font: var(--semantic-typography-heading-app-6);
 }
 
 .kindIcon > svg {
@@ -71,44 +102,104 @@
 	min-inline-size: 0;
 }
 
-/* The name reads as the title with a dashed line under it: the cue that a press renames it. */
+/* The name and its edit pencil are one target. */
 .titleButton {
-	display: block;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
 	align-self: flex-start;
 	max-inline-size: 100%;
 	padding: 0;
 	border: 0;
-	border-block-end: var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
 	background: none;
 	color: inherit;
 	text-align: start;
-	cursor: text;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.titleButton > svg {
+	flex: none;
+	font: var(--semantic-typography-heading-app-6);
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: 1lh;
+	color: var(--semantic-color-icon-secondary);
+}
+
+@media (hover: hover) {
+	.titleButton:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.titleButton:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.titleButton:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 }
 
 .title {
+	display: -webkit-box;
+	min-inline-size: 0;
 	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow: clip;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow-wrap: anywhere;
 }
 
-/* Renamed in place: the title's own type and box (no field's box), the dashed line now a solid one in the accent
- * colour, so nothing moves when the press makes it a field. */
+/* The title's type and box, with the same inset focus line as TitleInPlace. */
 .titleInput {
 	inline-size: 100%;
 	margin: 0;
 	padding: 0;
 	border: 0;
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-focus-ring);
+	box-shadow: inset 0 calc(-1 * var(--semantic-dimension-border-width-small)) 0 var(--semantic-color-focus-ring);
 	border-radius: 0;
 	outline: none;
 	background: none;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-heading-app-6);
-	box-sizing: content-box;
+}
+
+@media (width < 48rem) {
+	.back > button {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	/* Keep the whole name and subtitle tappable without putting the touch target's height between the lines. */
+	.headText {
+		position: relative;
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.headText:not(:has(.line)) {
+		justify-content: center;
+	}
+
+	.titleButton::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+	}
+
+	.head:has(.titleInput) {
+		--name-height: var(--semantic-dimension-size-x-large);
+	}
+
+	.titleInput,
+	.foot > :is(button, a) {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 .line {
+	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
@@ -122,9 +213,24 @@
 	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-block-start: auto;
+	margin-inline: calc(-1 * var(--sheet-gutter));
+	padding-inline: var(--sheet-gutter);
 	padding-block: var(--semantic-dimension-space-padding-small);
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
+}
+
+/* A built-in provider's only fields are its sign-in. Keep the sheet's Make in the same action area,
+ * out of the way until signed in. Name errors and refusals still show. */
+[data-providers-make] + .foot {
+	position: static;
+	margin-block-start: 0;
+	padding-block: 0;
+	border-block-start: 0;
+}
+
+[data-providers-make] + .foot:not([data-form-state="ready"]) > :is(button, [data-things-make-missing="form"]) {
+	display: none;
 }
 
 .foot > :first-child:empty {
@@ -145,4 +251,13 @@
 
 .foot[data-narrow] .missing {
 	text-align: center;
+}
+
+/* With fewer than eight phone rows left above the keyboard, let Make scroll rather than cover Continue.
+ * Measure the drawer's remaining space, not focus: pressing Continue blurs the field before the click. */
+@container make-body (block-size < 24rem) {
+	.foot {
+		position: static;
+		margin-block-start: var(--semantic-dimension-space-padding-xx-large);
+	}
 }

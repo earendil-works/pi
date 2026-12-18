@@ -1668,15 +1668,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1209 a sheet's drawer: out of the top inset and the titlebar area",
 		file: `plugins/things/sheet-frame.module.css`,
-		find: "\tblock-size: calc(100dvh - var(--drawer-top));",
-		replace: "\tblock-size: 100dvh;",
+		find: "\tinset-block-start: max(",
+		replace: "\tinset-block-start: min(0px,",
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},
 	{
 		rule: "ERNDL-1209 a sheet's drawer: out of the top inset",
 		file: "plugins/things/sheet-frame.module.css",
-		find: "\t--drawer-top: max(\n\t\tvar(--safe-area-inset-top, 0px),\n",
-		replace: "\t--drawer-top: max(\n",
+		find: "\tinset-block-start: max(\n\t\tvar(--safe-area-inset-top, 0px),\n",
+		replace: "\tinset-block-start: max(\n",
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},
 	{
@@ -1723,8 +1723,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the Plugins page offers Restart only where a supervisor runs the server (in a browser)",
 		file: `${C}/plugins-page.tsx`,
-		find: 'supervised === true && change.kind !== "invalid" ? (ctx) => held.plain.restart({}, ctx) : undefined',
-		replace: 'change.kind !== "invalid" ? (ctx) => held.plain.restart({}, ctx) : undefined',
+		find: 'restartNeeded && supervised === true && change.kind !== "invalid"',
+		replace: 'restartNeeded && change.kind !== "invalid"',
 		tests: [`${C}/test/plugins-restart.test.ts`],
 		fails: "no Restart without a supervisor",
 	},

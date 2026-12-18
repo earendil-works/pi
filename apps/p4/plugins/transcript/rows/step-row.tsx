@@ -7,8 +7,9 @@ import { ChevronRightIcon, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
 import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
-import { type CardCall, StepsPane, type ToolCard, ToolCards, useSessionSide } from "../contract.web.ts";
+import { type CardCall, type ToolCard, ToolCards } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
+import { useOpenSteps } from "../steps-sheet.tsx";
 import { useRunShown } from "../steps-shown.ts";
 import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
@@ -43,13 +44,13 @@ export function CallLine({
 	readonly step: string;
 }) {
 	const { session, conversation } = useTranscript();
-	const side = useSessionSide();
+	const openSteps = useOpenSteps();
 	const running = call.status === "pending" || call.status === "running";
 	const failed = callFailed(call.status);
 	const word = useFailureWord(call.status, failure);
 	// The steps view names the run by the step pressed; it finds the run holding it.
 	const open = useRunShown(session, conversation, step);
-	const press = side === undefined ? undefined : () => side.open(StepsPane, { conversation, run: step, step });
+	const press = openSteps === undefined ? undefined : () => openSteps({ conversation, run: step, step });
 	return (
 		<Ticker.Root active={running} live={false}>
 			<Ticker.Line

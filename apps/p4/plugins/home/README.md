@@ -19,10 +19,11 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
   line at the page's foot).
 - **The returning Home**: the first run's own page in its returning mode, so nothing the two share moves between them:
   the welcome in the hero's room, the same two app tiles,
-  and the same act holding Models, its rows the provider choice's: the providers, Session defaults, Sign in, and
-  Radius's rows (open this Pi from anywhere, backups, machines). **Disconnect** beside a provider asks before removing
-  it. Backups are coming soon: the provider choice lists them as "Backups (soon)", the backups row says "Coming soon"
-  (or "On" where they already are, with no Turn on), and Global's backup square, while off, says "Coming soon".
+  and the same act holding Models: each provider with its model count underneath and Disconnect beside it, Session
+  defaults with the model and thinking level, Add provider, and Radius's rows (open this Pi from anywhere,
+  backups, machines). **Disconnect** asks before removing a provider. Backups are coming soon: the provider choice
+  lists them as "Backups (soon)", the backups row says "Coming soon" (or "On" where they already are, with no Turn on),
+  and Global's backup square, while off, says "Coming soon".
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
   the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
   (`GlobalThingsOf`, handing them to its children) and the mark's flight (`MarkFlight`), all component tokens; besides
@@ -40,14 +41,17 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
 - **On a new Pi:** the intro plays once (a click or a key skips it; with reduced motion it shows its last frame),
   building the lockup in the middle of the screen; the finished lockup then moves up to the top of the first run, whose
   parts come in: the two tiles, Coding asking for a model provider, the provider choice beside Global's things (on a
-  phone a sheet, its × lowering it, Coding raising it again), "Moving from another Pi? Restore it from a backup" at the
+  phone a drawer; either tile reopens it), "Moving from another Pi? Restore it from a backup" at the
   foot. Show me around (the onboarding's tile, the owner's) asks instead when pressed, then opens the tour. Without
   the onboarding plugin Coding stands alone. Not every provider needs a card: All model providers lists
   every kind. A provider with several ways to sign in (its browser, an API key) opens them inside its card when
   pressed: pick one, or press the card again (or Escape) to fold them (opening another provider folds them too); one with a single way starts it at once. Once a
-  provider is there, pick the model new sessions start with and Continue to the app you asked from.
-- **Coming back:** "Welcome, <name>", the two tiles where they were (Coding, Show me around), and Models. Other
-  apps are a switch away (Switch app, the app tiles).
+  provider is there, pick the model new sessions start with and Continue to the app you asked from. On a phone,
+  Session defaults below the map reopens that choice.
+- **Coming back:** "Welcome, <name>", the two tiles where they were (Coding, Show me around), and Models. On a
+  desktop Models is beside the tiles. On a phone, press Models below the tiles to open it. Session defaults and
+  Back to Models stay in the same drawer.
+- **Closing a drawer:** press Close, tap the backdrop, swipe down, press Escape or use the browser's Back.
 
 ## Rules
 

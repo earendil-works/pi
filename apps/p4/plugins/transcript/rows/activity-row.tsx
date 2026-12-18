@@ -30,18 +30,11 @@ import {
 import { CallIcon, CallWords, Extra, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords } from "../call-words.tsx";
 import { activityWords, callFailed, callStatus, cardCallOf } from "../cards.ts";
 import { answerOf, entryTime, thoughtWords } from "../content.ts";
-import {
-	type CallStatus,
-	type CardCall,
-	StepsPane,
-	type ToolCard,
-	type ToolCardEntry,
-	ToolCards,
-	useSessionSide,
-} from "../contract.web.ts";
+import { type CallStatus, type CardCall, type ToolCard, type ToolCardEntry, ToolCards } from "../contract.web.ts";
 import type { LiveStore } from "../live-store.ts";
 import { messages } from "../messages.ts";
 import { type CallRef, type RunState, type Step, stepId } from "../rows.ts";
+import { useOpenSteps } from "../steps-sheet.tsx";
 import { useRunShown } from "../steps-shown.ts";
 import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
@@ -55,10 +48,10 @@ export const NO_STEPS: readonly Step[] = [];
 /**
  * The line of a run of `steps` where it stands (`state`, see `RunState`): while not settled it also shows the streaming
  * answer's steps (those after its text with `after`, else those before it). `answeredAt`: the run ends in an answer of
- * only thinking, reported shown at that time. Inside a session area (`useSessionSide`) the line is a button that shows
- * the run in the steps view at the step in front (at its end from the newest step or the summary), with a chevron
- * saying it goes somewhere and its pressed look while the view shows this run; elsewhere it only turns. `line`: its
- * row's key.
+ * only thinking, reported shown at that time. Where steps open (`useOpenSteps`: a phone's sheet, a session's area) the
+ * line is a button that shows the run in the steps view at the step in front (at its end from the newest step or the
+ * summary), with a chevron saying it goes somewhere and its pressed look while the view shows this run; elsewhere it
+ * only turns. `line`: its row's key.
  */
 export function ActivityRow(props: {
 	readonly line: string;
@@ -71,7 +64,7 @@ export function ActivityRow(props: {
 	const text = useMessageText();
 	const cards = useRegistry(ToolCards);
 	const { model, session, conversation, shown, reveals, waiting } = useTranscript();
-	const side = useSessionSide();
+	const openSteps = useOpenSteps();
 	const { steps, state, answeredAt } = props;
 	const going = state === "going";
 	const calls = useMemo(() => steps.flatMap((step) => (step.kind === "call" ? [step.call] : [])), [steps]);
@@ -138,10 +131,10 @@ export function ActivityRow(props: {
 	const open = useRunShown(session, conversation, run);
 	// A line before any step has nothing to show.
 	const press =
-		side === undefined || run === undefined
+		openSteps === undefined || run === undefined
 			? undefined
 			: (value: string | undefined) =>
-					side.open(StepsPane, {
+					openSteps({
 						conversation,
 						run,
 						// At the newest step or the summary the view opens at its end (the spec's).

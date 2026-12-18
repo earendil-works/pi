@@ -14,7 +14,7 @@ import type {
 	ThingId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type Links, plugin } from "@earendil-works/p4/v1/web";
+import { type Links, type PreHold, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
@@ -141,6 +141,11 @@ export type CodingRailRow = {
 	readonly line?: ComponentType<{ readonly row: RailRow }>;
 	/** Menu items for rows of this kind. */
 	readonly actions?: readonly RailAction[];
+	/**
+	 * What a press on a row of this kind holds ahead of the screen its link opens (`preHold`, which lingers until the
+	 * screen takes it): called on the press, before its click, beside the rail's own hold of the row's place.
+	 */
+	readonly prehold?: (row: RailRow, preHold: PreHold) => void;
 };
 
 /** Every plugin's row looks by kind: the first in plugin order wins a kind, a second is reported. */

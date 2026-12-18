@@ -36,6 +36,7 @@
 	font-weight: 500;
 	line-height: 1.25rem;
 	text-wrap: pretty;
+	overflow-wrap: anywhere;
 }
 
 .turnOn {

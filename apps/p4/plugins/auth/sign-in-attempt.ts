@@ -74,7 +74,9 @@ export function useSignInAttempt({
 	// Its calls: one object per grant, so the callbacks and effects over them stay while the attempt changes.
 	const sign = held?.plain;
 	const flows = held?.data.flows;
-	const attempt = held?.data.attempt;
+	// Keep the previous way's Cancel until the new start answers, but never show or hand on its late success.
+	const [replacing, setReplacing] = useState<Extract<Attempt, { status: "working" }>>();
+	const attempt = replacing ?? held?.data.attempt;
 	const action = useAction(held);
 	const cancelling = useAction(held);
 	const methods = methodsOf(flows, flow, only);
@@ -82,8 +84,8 @@ export function useSignInAttempt({
 	const [startedHere, setStartedHere] = useState<AttemptId>();
 	// The person's attempt of this flow for this thing and target by a method offered here, if any (a running one is
 	// resumed, whichever of those methods it runs). One by another method is not this part's: its press replaces it; nor
-	// one for another target in the same thing (another server of one MCP files thing). In a Make request (`SignInResume`
-	// `started-here`) those alone can match a sign-in the person meant for somewhere else: only one started here counts.
+	// one for another target in the same thing (another server of one MCP files thing). When a press authorizes creation, a matching
+	// sign-in for another operation carries no consent: only the current press in this form counts.
 	const mine =
 		attempt !== null &&
 		attempt !== undefined &&
@@ -98,8 +100,8 @@ export function useSignInAttempt({
 	const chosen = method ?? mine?.method ?? methods?.[0]?.method;
 	const shown = mine !== undefined && mine.method === chosen ? mine : undefined;
 	const tab = useProviderTab(shown);
-	// Whether the part is still shown: a start that answers once it went cancels the attempt it started.
-	const mounted = useRef(false);
+	// One start at a time. Cancel or leaving the part can withdraw it before we know the new attempt's id.
+	const startWanted = useRef(false);
 	// A sign-in for a thing starts through the thing, one for none through the person's sign-ins.
 	// (A thing's flow, the MCP server's, asks no choice of way.)
 	const startBy = (by: string, way: SignInWay, context: Context): Promise<AttemptId> =>
@@ -108,10 +110,11 @@ export function useSignInAttempt({
 	const begin = (by: string, way: SignInWay) => {
 		setMethod(by);
 		action.run(async (ctx) => {
+			startWanted.current = true;
+			if (shown?.status === "working") setReplacing(shown);
 			try {
 				const started = await startBy(by, way, ctx);
-				// Left between the press and its answer (Back, Escape): nothing shows the attempt, so it ends now.
-				if (!mounted.current) {
+				if (!startWanted.current) {
 					tab.drop();
 					await sign!.cancel({ attempt: started }, ctx);
 					return;
@@ -119,8 +122,15 @@ export function useSignInAttempt({
 				if (resume === "started-here") setStartedHere(started);
 				tab.waitFor(started);
 			} catch (error) {
+				// A failed start may not have replaced the old attempt on the server. Don't abandon it hidden.
+				if (shown?.status === "working" && startWanted.current && resume === "started-here") {
+					setStartedHere(undefined);
+					void cancelling.run((ctx) => sign!.cancel({ attempt: shown.attempt }, ctx));
+				}
 				tab.drop();
 				throw error;
+			} finally {
+				setReplacing(undefined);
 			}
 		});
 	};
@@ -149,13 +159,13 @@ export function useSignInAttempt({
 		const running = mine?.status === "working" ? mine.attempt : undefined;
 		if (running !== undefined) void cancelling.run((ctx) => sign!.cancel({ attempt: running }, ctx));
 	});
-	useEffect(() => {
-		mounted.current = true;
-		return () => {
-			mounted.current = false;
+	useEffect(
+		() => () => {
+			startWanted.current = false;
 			cancelRunning();
-		};
-	}, []);
+		},
+		[],
+	);
 	// The finished attempt handed on last: only the one shown counts (its method the chosen one).
 	const handed = useRef<AttemptId | undefined>(undefined);
 	const finished = shown?.status === "done" ? shown.attempt : undefined;
@@ -172,7 +182,11 @@ export function useSignInAttempt({
 		shown,
 		action,
 		cancelling,
-		choose: setMethod,
+		choose: (by) => {
+			// Returning to a method must not hand its finished attempt to the caller again.
+			setStartedHere(undefined);
+			setMethod(by);
+		},
 		signIn: (by) => {
 			openTab(tab, methods, by);
 			begin(by, BY_DEFAULT);
@@ -180,7 +194,12 @@ export function useSignInAttempt({
 		retry,
 		startOther: (by, option) => begin(by, { kind: "option", option }),
 		// Cancel runs its own calls: pressed while a start or an answer is out, it still goes.
-		cancel: (id) => cancelling.run((ctx) => sign!.cancel({ attempt: id }, ctx)),
+		cancel: (id) => {
+			// Stop accepting this attempt now: a success can cross the cancel on the wire.
+			startWanted.current = false;
+			setStartedHere(undefined);
+			void cancelling.run((ctx) => sign!.cancel({ attempt: id }, ctx));
+		},
 		answer,
 	};
 }

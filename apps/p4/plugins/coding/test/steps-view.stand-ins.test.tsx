@@ -1,14 +1,14 @@
 // The steps view in the coding app's session area (`plugins/transcript/steps-view.tsx`, opened by a run's line,
 // `rows/activity-row.tsx`; Max's Ticker spec, "Opening the steps") on page stand-ins (`coding-stand-ins.tsx`), at a
-// phone's width (a view of the strip) and a desktop's (a pane beside the conversation), on calls written into the
-// session's conversation as Durable would (`test/conversation-stand-in.ts`): a press on a run's line showing its summary
-// opens the view at the run's end, a history step to `~side/pi.transcript.steps/<conversation>/<run>` (the run named by
-// its first step's id), its steps in order, none opened; the line keeps `aria-expanded` while the view shows its run,
-// and drops it once the view closes; a line turned back to a step opens the view at that step, opened (`/<step>` in the
-// address); a step opens to its Input and Output (a tool without a card: its arguments as JSON, its text), a failed one
-// marked failed and opening to its Error (marked as one), described by its failure's first line; while the run goes
-// on, its new steps come into the open view. A long output's lines and its scrolling in a browser:
-// `steps-view.test.ts` (ERNDL-1768).
+// phone's width (a sheet over the transcript, the address kept) and a desktop's (a pane beside the conversation), on
+// calls written into the session's conversation as Durable would (`test/conversation-stand-in.ts`): a press on a run's
+// line showing its summary opens the view at the run's end, on a desktop a history step to
+// `~side/pi.transcript.steps/<conversation>/<run>` (the run named by its first step's id), its steps in order, none
+// opened; the line keeps `aria-expanded` while the view shows its run, and drops it once the view closes; a line turned
+// back to a step opens the view at that step, opened (on a desktop `/<step>` in the address); a step opens to its Input
+// and Output (a tool without a card: its arguments as JSON, its text), a failed one marked failed and opening to its
+// Error (marked as one), described by its failure's first line; while the run goes on, its new steps come into the open
+// view. A long output's lines and its scrolling in a browser: `steps-view.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -143,9 +143,17 @@ for (const viewport of [PHONE, DESKTOP]) {
 			);
 			const run = shownRun();
 			assert.equal(run, steps[0]!.id, "the run named by its first step");
-			const to = address(["~side", STEPS, ROOT_CONVERSATION, run!]);
-			assert.equal(page!.history.url, to);
-			assert.deepEqual(page!.log.moves.slice(seen), [{ kind: "push", to }], "the steps opened: a step");
+			if (viewport.phone) {
+				assert.ok(
+					document.querySelector('[data-sheet-frame="drawer"] [data-transcript-steps]') !== null,
+					"on a phone in a sheet over the transcript",
+				);
+				assert.equal(page!.history.url, address(), "a sheet: the address stays");
+			} else {
+				const to = address(["~side", STEPS, ROOT_CONVERSATION, run!]);
+				assert.equal(page!.history.url, to);
+				assert.deepEqual(page!.log.moves.slice(seen), [{ kind: "push", to }], "the steps opened: a step");
+			}
 			assert.ok(
 				document.querySelector("[data-transcript-steps] [data-step][data-open]") === null,
 				"at its end: no step opened",
@@ -153,9 +161,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			await waitFor(() => assert.equal(expanded(), "true", "pressed while its steps show"));
 			await page!.user.click(
 				await present(
-					viewport.phone
-						? `[data-coding-chip-close='side:${STEPS}']`
-						: `[data-coding-area] [data-pane-close='side:${STEPS}']`,
+					viewport.phone ? "[data-sheet-close]" : `[data-coding-area] [data-pane-close='side:${STEPS}']`,
 				),
 			);
 			await waitFor(() => assert.equal(page!.history.url, address()));
@@ -193,9 +199,10 @@ for (const viewport of [PHONE, DESKTOP]) {
 				[steps[0]!.id, step, newest],
 				"the step turned to: the middle one",
 			);
-			await waitFor(() =>
-				assert.equal(page!.history.url, address(["~side", STEPS, ROOT_CONVERSATION, steps[0]!.id, step])),
-			);
+			if (!viewport.phone)
+				await waitFor(() =>
+					assert.equal(page!.history.url, address(["~side", STEPS, ROOT_CONVERSATION, steps[0]!.id, step])),
+				);
 			await present(`[data-transcript-steps] [data-step="${step}"][data-open]`);
 			await waitFor(() =>
 				assert.ok(

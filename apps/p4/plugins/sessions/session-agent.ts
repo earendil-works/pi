@@ -3,11 +3,11 @@
 // `conversations`) renders it not. A failed or refused list, and a session without an agent thing of its own, answer
 // failed and unavailable, never loading for good.
 
-import { idOf, type SessionId } from "@earendil-works/p4/v1";
+import { idOf, type SessionId, type Workspace } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type Held, type Hold, type Read, useThing, useThings } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
-import { AgentKind } from "./contract.ts";
+import { type Held, type Hold, type Read, useThing, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useLayoutEffect, useMemo } from "react";
+import { AgentKind, ROOT_MAIN, type SessionSummary } from "./contract.ts";
 
 /** The agent thing's contract. */
 type AgentContract = (typeof AgentKind)["contract"];
@@ -46,20 +46,65 @@ export function useSessionAgent<const R extends Read<AgentContract>>(
 	}
 }
 
-/** Session `session`'s main conversation: A's hold's states, ready with A's `main` (see `useMainConversation`). */
-export type MainConversation = NotReady | { readonly kind: "ready"; readonly main: ConversationKey };
+/**
+ * Session `session`'s main conversation: its workspace hold's states, ready with its summary's `main` (see
+ * `useMainConversation`).
+ */
+export type MainConversation =
+	| Exclude<Hold<typeof Workspace>, { readonly kind: "ready" }>
+	| { readonly kind: "ready"; readonly main: ConversationKey };
 
-/** What `useMainConversation` reads: `main` alone. */
-const MAIN = ["main"] as const;
+/** What `useMainConversation` reads: the session's row facts, its summary among them. */
+const ACTIVITY = ["activity"] as const;
 
-/** A's `main` before A's row is read. */
-const LOADING = { kind: "loading" } as const;
-
-/** Session `session`'s main conversation: A's `main` once A answers it, else A's hold's state. */
+/**
+ * Session `session`'s main conversation, from its row's summary (`SessionSummary`'s `main`), so a screen holds its
+ * conversation with the session's own hold, never through its agent thing (a list, then the thing: two round trips);
+ * else the session's hold's state.
+ */
 export function useMainConversation(session: SessionId): MainConversation {
-	const agent = useSessionAgent(session, MAIN);
-	const notReady = agent.kind === "ready" ? undefined : agent;
-	// `null` while A's row is not read yet.
-	const main = agent.kind === "ready" ? (agent.held.data.main ?? undefined) : undefined;
-	return useMemo(() => notReady ?? (main === undefined ? LOADING : { kind: "ready", main }), [notReady, main]);
+	const hold = useWorkspace(session, ACTIVITY);
+	// Cast: the things layer checks a session's summary against its kind's in use, `SessionSummary`. None yet: a
+	// session no report has summarized, whose main is the root (`setMain` publishes the summary).
+	const summary = hold.kind === "ready" ? (hold.held.data.activity.summary as SessionSummary | null) : null;
+	const main = summary?.main ?? ROOT_MAIN;
+	const notReady = hold.kind === "ready" ? undefined : hold;
+	// The same answer while the main conversation stays: the row's other facts change with every report.
+	return useMemo(() => notReady ?? { kind: "ready", main }, [notReady, main]);
+}
+
+/**
+ * What `MainConversationOf` tells its screen: the main conversation (`undefined` until the session's hold answers) and
+ * the agent thing's refusal, if any (a reader refused it, or its list, sees no conversation: never loading for good).
+ */
+export type MainConversationTold = {
+	readonly main: ConversationKey | undefined;
+	readonly agent: Exclude<NotReady, { readonly kind: "loading" }> | undefined;
+};
+
+/** What `MainConversationOf` tells before its first answer. */
+export const NOT_TOLD: MainConversationTold = { main: undefined, agent: undefined };
+
+/** The agent thing held reading nothing: only its states. */
+const NO_READ = [] as const;
+
+/**
+ * Tells `onTold` session `session`'s main conversation (`useMainConversation`) and its agent thing's refusal, each time
+ * either changes. The main conversation is read from the session's row facts, which change with every report: this,
+ * drawing nothing, renders for them, so a screen holding the told value in its state renders only when it changes.
+ */
+export function MainConversationOf({
+	session,
+	onTold,
+}: {
+	readonly session: SessionId;
+	readonly onTold: (told: MainConversationTold) => void;
+}): null {
+	const hold = useMainConversation(session);
+	const main = hold.kind === "ready" ? hold.main : undefined;
+	const held = useSessionAgent(session, NO_READ);
+	const agent = held.kind === "unavailable" || held.kind === "failed" ? held : undefined;
+	// Before the paint: the screen's first drawn frame with the key already has it.
+	useLayoutEffect(() => onTold({ main, agent }), [main, agent, onTold]);
+	return null;
 }

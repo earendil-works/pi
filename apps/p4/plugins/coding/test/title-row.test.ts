@@ -1,11 +1,6 @@
-// A session's grid in the window's top row the coding app shares (the layout's `titleRow`, `pane-splits.tsx`): one
-// decision for the whole composition. Up, every top group's band fills the row over its group, from its top to its
-// bottom, its tabs of their own height at its bottom, and every top group's content starts at the row's bottom, also a
-// group narrower than its band's controls, which keep inside it.
-// Down only where the row's free space over the composition (its span less the host's controls and the chrome's items)
-// is under 200 px: every band in its group then, the composition still below the row. The decision reads geometry
-// alone: tabs added to a group whose tabs no longer fit never move the bands down. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// The session grid shares the title row only if each top group has a continuous free span wide enough for
+// its controls and the row fits the scaled tab height. All bands move together. Adding tabs never moves them.
+// Skipped without P4_BROWSER_TESTS=1 and CHROMIUM_BIN.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,7 +14,7 @@ import { type Area, setTitlebarArea } from "../../../test/titlebar-area.ts";
 /** A window as wide as a laptop's, the rail expanded beside the session. */
 const VIEWPORT = { ...DESKTOP, width: 1440 } as const;
 
-/** The least free space of the row over the composition for its tabs to go up (`pane-splits.tsx`). */
+/** Minimum continuous span per top group at the default text size (`.bandMinimum`). */
 const LEAST_FREE = 200;
 
 /** The layout's tree as the area stores it: a group, or a split of shares. */
@@ -44,11 +39,16 @@ const TRANSCRIPT = "transcript";
 /** The coding world open at Deploy fix with `count` documents, a card in its conversation opening each. */
 async function world(count: number): Promise<{ readonly w: CodingWorld; readonly things: readonly ThingId[] }> {
 	const { w } = await areaWorld(VIEWPORT);
-	const things: ThingId[] = [];
-	for (let n = 0; n < count; n += 1) things.push(await makeDocument(w, `Notes ${n + 1}`));
-	for (const thing of things) await writeCall(w, "thing_open", thing);
-	await w.page.browser.wait(`document.querySelectorAll("[data-thing-open]").length === ${count}`);
-	return { w, things };
+	try {
+		const things: ThingId[] = [];
+		for (let n = 0; n < count; n += 1) things.push(await makeDocument(w, `Notes ${n + 1}`));
+		for (const thing of things) await writeCall(w, "thing_open", thing);
+		await w.page.browser.wait(`document.querySelectorAll("[data-thing-open]").length === ${count}`);
+		return { w, things };
+	} catch (error) {
+		await w.close();
+		throw error;
+	}
 }
 
 /**
@@ -96,7 +96,7 @@ type Drawn = {
 		readonly tabs: readonly { readonly top: number; readonly bottom: number }[];
 		readonly groupLeft: number;
 		readonly groupRight: number;
-		/** The rightmost right edge of the band's controls (the host's "+", "+n", ⋯), clipped where cut. */
+		/** The controls' actual right edge, without clamping it to the band's bounds. */
 		readonly controlsRight: number;
 	}[];
 };
@@ -109,12 +109,8 @@ function drawn(w: CodingWorld): Promise<Drawn> {
 		const bands = [...root.querySelectorAll("[data-pane-tabs][data-top-band]")].map((band) => {
 			const box = band.getBoundingClientRect();
 			const group = band.parentElement.getBoundingClientRect();
-			const controls = [...band.children].filter((child) => !child.matches("[role='tablist'], :has([role='tablist'])"));
-			const controlsRight = Math.max(...controls.map((child) => {
-				const own = child.getBoundingClientRect();
-				// A control cut at the band's padding is drawn to the band's content edge at most.
-				return Math.min(own.right, box.right - parseFloat(getComputedStyle(band).paddingRight));
-			}));
+			const controls = [...band.querySelectorAll("[data-coding-add], [data-coding-recall], [data-pane-more], [data-pane-group-menu]")];
+			const controlsRight = Math.max(...controls.map(child => child.getBoundingClientRect().right));
 			const tabs = [...band.querySelectorAll("[data-pane-tab]")].map((tab) => { const own = tab.getBoundingClientRect(); return { top: own.top, bottom: own.bottom }; });
 			return { top: box.top, bottom: box.bottom, tabs, groupTop: group.top, groupLeft: group.left, groupRight: group.right, controlsRight };
 		});
@@ -127,32 +123,26 @@ function drawn(w: CodingWorld): Promise<Drawn> {
 	})()`);
 }
 
-/**
- * The row's free space over the composition now, in px: from the composition's left edge to the leftmost of the
- * chrome's items in the row, less the bar's gap kept around them (the free space `SharedRow` measures, where the
- * chrome's items are the only region over the composition).
- */
-function freeOverComposition(w: CodingWorld): Promise<number> {
+/** Width left above the last top group after the shell's reservation, chrome's slots and their gap. */
+function freeOverLastGroup(w: CodingWorld): Promise<number> {
 	return w.page.browser.evaluate<number>(`(() => {
 		const bar = document.querySelector("[data-title-bar]");
 		const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
 		const lefts = [...bar.querySelectorAll("[data-title-bar-slot]")]
-			.filter((slot) => slot.getClientRects().length > 0 && slot.getBoundingClientRect().width > 0)
-			.map((slot) => slot.getBoundingClientRect().left);
-		const composition = document.querySelector("[data-coding-area] [data-title-row]").getBoundingClientRect();
-		return Math.min(composition.right, Math.min(...lefts) - gap) - composition.left;
+			.filter(slot => slot.getBoundingClientRect().width > 0)
+			.map(slot => slot.getBoundingClientRect().left);
+		const bands = document.querySelectorAll("[data-coding-area] [data-pane-tabs][data-top-band]");
+		const group = bands[bands.length - 1].parentElement.getBoundingClientRect();
+		return Math.min(group.right, Math.min(...lefts) - gap) - group.left;
 	})()`);
 }
 
-/**
- * A titlebar area from the window's left edge that leaves the row `free` px over the composition: the host's own
- * controls taking the rest of the row on the right (as Radius' menu does), the chrome's items keeping to the area's end.
- */
+/** Leave `free` px above the last group by reserving the row's right end, as the Radius shell does. */
 async function areaLeaving(w: CodingWorld, free: number): Promise<Area> {
 	// Measured with the area's end far from the window's: the bar keeps no padding there, as with every area below.
 	const probe: Area = { x: 0, y: 0, width: VIEWPORT.width - 200, height: 52 };
 	await setTitlebarArea(w.page.browser, probe);
-	const now = await freeOverComposition(w);
+	const now = await freeOverLastGroup(w);
 	return { ...probe, width: probe.width - (now - free) };
 }
 
@@ -168,6 +158,17 @@ function assertUp(seen: Drawn, what: string): void {
 			assert.equal(Math.round(tab.bottom), Math.round(seen.row.bottom), `${what}: a tab at the band's bottom`);
 		}
 		assert.equal(Math.round(band.groupTop), Math.round(seen.row.bottom), `${what}: its group below the row`);
+	}
+}
+
+/** All top bands start in their groups, below the reserved row, without any left-over clearance. */
+function assertDown(seen: Drawn, what: string): void {
+	assert.equal(seen.place, "down", what);
+	assert.ok(seen.bands.length > 0, `${what}: top bands`);
+	for (const band of seen.bands) {
+		assert.equal(band.top, band.groupTop, `${what}: a band in its group`);
+		assert.equal(band.groupTop, seen.row.bottom, `${what}: below the row`);
+		assert.ok(band.controlsRight <= band.groupRight + 0.5, `${what}: controls inside the group`);
 	}
 }
 
@@ -208,31 +209,51 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 		}
 	});
 
-	it("puts every top band in the row although a top group is narrower than its band's controls, those inside it", async () => {
-		const { w, things } = await world(2);
+	it("keeps the bands down and Layers reachable by scrolling a group narrower than its controls", async () => {
+		const { w, things } = await world(3);
 		try {
 			const tree: Node = {
 				kind: "split",
 				direction: "row",
 				children: [group(1, [thingPane(things[0]!), thingPane(things[1]!)]), group(2, [TRANSCRIPT])],
-				sizes: [0.07, 0.93],
+				sizes: [0.1, 0.9],
 			};
-			await show(w, things, tree, "g-0000000000000001", undefined);
+			const { browser } = w.page;
+			await browser.size({ ...VIEWPORT, width: 900 });
+			await show(w, things.slice(0, 2), tree, "g-0000000000000001", undefined);
+			const recall = "[data-coding-recall='g-0000000000000001']";
+			await browser.wait(`document.querySelector("${recall}") !== null`);
 			const seen = await drawn(w);
-			assertUp(seen, "a narrow group at the left");
-			const narrow = seen.bands.reduce((a, b) => (a.groupRight - a.groupLeft < b.groupRight - b.groupLeft ? a : b));
-			const controls = await w.page.browser.evaluate<number>(
-				`Math.max(...[...document.querySelectorAll("[data-coding-area] [data-pane-tabs]")].map((band) => [...band.children].filter((child) => !child.querySelector("[role='tablist']")).reduce((sum, child) => sum + child.scrollWidth, 0)))`,
-			);
-			assert.ok(narrow.groupRight - narrow.groupLeft < controls, "the group narrower than its band's controls");
-			assert.ok(narrow.controlsRight <= narrow.groupRight + 0.5, "its controls inside it");
+			assert.equal(seen.place, "down");
+			const band = seen.bands[0]!;
+			assert.equal(band.top, seen.row.bottom);
+			assert.ok(band.groupRight - band.groupLeft < 64, "the split at its narrow end");
+			// A scripted click scrolls even an overflow:hidden ancestor. Use a real wheel and hit test first.
+			const button = await browser.box(recall);
+			const x = (band.groupLeft + band.groupRight) / 2;
+			const y = button.y + button.height / 2;
+			await browser.call("Input.dispatchMouseEvent", {
+				type: "mouseWheel",
+				x,
+				y,
+				deltaX: button.x + button.width / 2 - x,
+				deltaY: 0,
+			});
+			await browser.wait(`(() => {
+				const button = document.querySelector("${recall}");
+				const box = button.getBoundingClientRect();
+				return box.left >= ${band.groupLeft} && box.right <= ${band.groupRight}
+					&& button.contains(document.elementFromPoint(box.left + box.width / 2, ${y}));
+			})()`);
+			await browser.click(recall);
+			await browser.wait(`document.querySelector("[data-coding-recall-item='${things[2]}']") !== null`);
 			noErrors(w);
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("keeps every band down only while the row's free space over the composition is under 200 px", async () => {
+	it("requires 200 px free above each top group, even when the rest of the row is empty", async () => {
 		const { w, things } = await world(2);
 		try {
 			const tree: Node = {
@@ -243,22 +264,53 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 			};
 			await show(w, things, tree, "g-0000000000000002", undefined);
 			for (const [free, place] of [
-				[LEAST_FREE - 10, "down"],
-				[LEAST_FREE + 10, "up"],
-				[LEAST_FREE - 10, "down"],
+				[0, "down"],
+				[LEAST_FREE - 1, "down"],
+				[LEAST_FREE + 1, "up"],
+				[LEAST_FREE - 1, "down"],
 			] as const) {
 				await setTitlebarArea(w.page.browser, await areaLeaving(w, free));
-				const left = await freeOverComposition(w);
+				const left = await freeOverLastGroup(w);
 				assert.ok(Math.abs(left - free) < 1, `the row leaves ${free} px: ${left}`);
 				const seen = await drawn(w);
-				if (place === "up") {
-					assertUp(seen, `${free} px free`);
-					continue;
-				}
-				assert.equal(seen.place, "down", `${free} px free`);
-				for (const band of seen.bands) {
-					assert.equal(Math.round(band.top), Math.round(band.groupTop), `${free} px free: a band in its group`);
-					assert.equal(Math.round(band.groupTop), Math.round(seen.row.bottom), `${free} px free: below the row`);
+				assert.equal(seen.bands.length, 2);
+				if (place === "up") assertUp(seen, `${free} px free`);
+				else assertDown(seen, `${free} px free`);
+			}
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("lowers the bands when the tabs outgrow a fixed shell row and raises them again on reset", async () => {
+		const { w, things } = await world(1);
+		try {
+			const tree = group(1, [thingPane(things[0]!), TRANSCRIPT]);
+			await show(w, things, tree, "g-0000000000000001", { x: 0, y: 0, width: VIEWPORT.width - 80, height: 48 });
+			const { browser } = w.page;
+			await browser.click("[data-coding-rail-collapse]");
+			await browser.wait('document.querySelector("[data-title-bar-title]") !== null');
+			for (const size of [125, 150, 200, 100]) {
+				await browser.evaluate(`void (document.documentElement.style.fontSize = "${size}%")`);
+				await browser.evaluate(PAINTED);
+				const seen = await drawn(w);
+				assert.equal(seen.row.bottom - seen.row.top, 48, "the host row stays fixed");
+				assert.ok((await freeOverLastGroup(w)) > (LEAST_FREE * size) / 100, "width alone would allow it");
+				if (size <= 125) assertUp(seen, `${size}%`);
+				else {
+					assertDown(seen, `${size}%`);
+					assert.equal(
+						await browser.evaluate(`(() => {
+							const title = document.querySelector("[data-title-bar-title]").getBoundingClientRect();
+							const y = ${seen.row.bottom} + 1;
+							for (let x = title.left; x < title.right; x++)
+								if (!document.elementFromPoint(x, y)?.closest("[data-pane-tabs]")) return false;
+							return true;
+						})()`),
+						true,
+						`${size}%: presses just below the title reach the band`,
+					);
 				}
 			}
 			noErrors(w);
@@ -274,7 +326,7 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 				kind: "split",
 				direction: "row",
 				children: [group(1, [TRANSCRIPT]), group(2, [thingPane(things[0]!), thingPane(things[1]!)])],
-				sizes: [0.85, 0.15],
+				sizes: [0.6, 0.4],
 			};
 			await show(w, things, tree, "g-0000000000000002", undefined);
 			// The row leaving just over the least free space: the narrow group's band has room for its two tabs at most.
@@ -284,8 +336,10 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 			await browser.evaluate(`(() => {
 				window.titleRowPlaces = [];
 				new MutationObserver((records) => {
-					for (const record of records) window.titleRowPlaces.push(record.target.getAttribute("data-title-row"));
-				}).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-title-row"] });
+					for (const record of records) {
+						window.titleRowPlaces.push(record.oldValue, record.target.getAttribute("data-title-row"));
+					}
+				}).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["data-title-row"] });
 			})()`);
 			for (const thing of things.slice(2)) {
 				// Its card, once the transcript drew it (a press by the script: the card may lie out of the transcript's view).

@@ -2512,8 +2512,8 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 ```
 
 - Wait on `view`, which follows each commit; `entries` pages back from it.
-- The main conversation is the agent thing's `main` (`useMainConversation(session)` on a page); subagents' keys are in
-  the agent thing's `conversations`.
+- The main conversation is the agent thing's `main`, published in the session's summary (`useMainConversation(session)`
+  on a page reads it there); subagents' keys are in the agent thing's `conversations`.
 - On the page, `<Transcript>` and `SessionComposer` (`/v1/web/transcript`) draw and write it; don't build a transcript
   of your own.
 - The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from
@@ -3153,21 +3153,7 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
   (a session's tabs) keeps out of it. Mark it `--app-region: no-drag` where it isn't a button or link itself: the row
   around it drags the window.
 
-  ```tsx
-  import { useTitleRowRegion } from "@earendil-works/p4/v1/web/chrome";
-  import { type ReactNode, useState } from "react";
-
-  // Your shell's controls in the row, where its free space lies (your CSS places them).
-  function RowControls({ children }: { readonly children: ReactNode }) {
-  	const [element, setElement] = useState<HTMLDivElement | null>(null);
-  	useTitleRowRegion(element);
-  	return (
-  		<div className={styles.rowControls} ref={setElement}>
-  			{children}
-  		</div>
-  	);
-  }
-  ```
+  See [the row an app shares](page.md#phone-and-desktop) for a `RowControls` example.
 
 Test your items where they show: `[data-title-bar] <your hook>` (folded ones are under `[data-title-bar-panel]` while
 ⋯ is open; a title under `[data-title-bar-title]`). Where the bar sits in an app's window is the chrome's to test (`plugins/chrome/test/frame.test.ts`).

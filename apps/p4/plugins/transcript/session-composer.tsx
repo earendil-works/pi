@@ -67,6 +67,7 @@ import { ConversationFigures } from "./figures.tsx";
 import { type Compacting, useCompactContext, useStopRun } from "./menu-commands.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
+import styles from "./session-composer.module.css";
 import { useTakenBack } from "./taken-back.ts";
 import { useTouch } from "./touch.ts";
 import { useSliceSubscribe } from "./transcript-context.ts";
@@ -183,15 +184,19 @@ function Wired(
 	const footer = useMemo(
 		() => (
 			<>
-				<FooterPicker
-					models={shownModels}
-					onChange={setter === undefined ? undefined : choice.choose}
-					picker={picker}
-					session={session}
-					value={choice.chosen ?? null}
-				/>
-				<SessionLocation conversation={conversation} look="icon" session={session} />
-				<ConversationFigures model={model} size={size} />
+				<div className={styles.pickers}>
+					<FooterPicker
+						models={shownModels}
+						onChange={setter === undefined ? undefined : choice.choose}
+						picker={picker}
+						session={session}
+						value={choice.chosen ?? null}
+					/>
+				</div>
+				<div className={styles.details}>
+					<SessionLocation conversation={conversation} look="icon" session={session} />
+					<ConversationFigures model={model} size={size} />
+				</div>
 			</>
 		),
 		[shownModels, setter, choice.chosen, choice.choose, session, conversation, model, size],

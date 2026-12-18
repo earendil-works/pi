@@ -3,6 +3,8 @@
    the ghost beside the pointer. Design tokens only (the divider, the preview and the ghost's placement are not in
    Elanor). No group is framed or marked: its band says where it begins and whether it holds the focus. */
 .root {
+	--tab-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
+
 	display: flex;
 	flex: 1;
 	min-height: 0;
@@ -22,6 +24,17 @@
 
 .root[data-title-row] > * {
 	--app-region: initial;
+}
+
+/* Measure the minimum usable band independently of its placement and tab count. The 200px floor grows with
+   enlarged controls (five large control widths). Keep it out of flow, extending toward the non-scrolling edges. */
+.bandMinimum {
+	block-size: var(--tab-height);
+	inline-size: max(200px, 5 * var(--semantic-dimension-size-large));
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	position: absolute;
+	visibility: hidden;
 }
 
 .root[data-title-row="up"] .divider[data-top-band] {
@@ -49,7 +62,7 @@
 /* A stacked split's first child along a shared row's composition's top (`data-top-band`) keeps its band's room (its
    scroller's step and a tab, tab-bar.module.css), down in it or up in the row above it: never squeezed under it. */
 .split[data-direction="column"] > .cell[data-top-band] {
-	min-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
+	min-height: var(--tab-height);
 }
 
 .divider {

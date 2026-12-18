@@ -5,9 +5,9 @@
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
 // only ☰ on a phone, a touch target opening the drawer, whose head holds the command menu's button alone; a desktop's bar
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
-// the phone's drawer starts its content below them. A desktop's app shares the window's top row (`chrome: "shared"`):
-// the bar lies over the app's top across the titlebar area's span, the area's height where it has one, else its own,
-// and the rail's and the session's content start at its bottom (the up or down rule: `title-row.test.ts`).
+// the phone's drawer starts its content below them. A desktop browser or Radius shell shares the window's top row
+// (`extendIntoTitleBar`): the bar lies over the app, and a browser's sidebar uses the row when free. The grid's
+// placement is covered in `title-row.test.ts`. Native windows keep a separate bar.
 // The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
 // the choice is kept per person on the device; the collapsed rail keeps its expand control between Settings and the Pi
 // mark, Settings named in a tooltip, the things switch left out, the list hidden with its scroll position and folds
@@ -377,8 +377,8 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("keeps the rail's scroll position and folds while collapsed (desktop)", async () => {
-		// Short enough for the rail to scroll once its Archive is open.
-		const w = await codingWorld({ ...DESKTOP, height: 300 });
+		// Short enough to scroll even with the browser's sidebar starting at the top of the window.
+		const w = await codingWorld({ ...DESKTOP, height: 220 });
 		try {
 			const { browser } = w.page;
 			await openSession(w);
@@ -572,7 +572,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	});
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`holds no item of the app in a desktop's bar, the sidebar and the main area under it, their content below it (desktop, ${colorScheme})`, async () => {
+		it(`shares the browser row with the sidebar and tabs, with no app item in the bar (desktop, ${colorScheme})`, async () => {
 			const w = await codingWorld(DESKTOP, colorScheme);
 			try {
 				const { browser } = w.page;
@@ -591,14 +591,17 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				// Views are added from the area's "+", after its tabs, not from the bar.
 				await browser.wait(shown("[data-coding-area] [data-pane-tabs] [data-coding-add]"));
 				assert.equal(await browser.evaluate(none(`${BAR} [data-coding-add]`)), true, "no + in the bar");
-				// The app shares the window's top row: the sidebar and the main area start at the bar's top, under it; the
-				// rail's room in the row and the session's composition below it start at its bottom.
 				const bar = await browser.box(BAR);
-				for (const under of [SIDEBAR, MAIN]) assert.equal((await browser.box(under)).y, bar.y, under);
+				assert.equal(bar.height, 40, "the compact browser row");
+				for (const under of [SIDEBAR, MAIN, "[data-coding-splitter]"])
+					assert.equal((await browser.box(under)).y, bar.y, under);
 				const room = await browser.box(`${SIDEBAR} [data-coding-title-row]`);
-				assert.deepEqual([room.y, room.height], [bar.y, bar.height], "the rail's room in the row");
+				assert.equal(room.height, 0, "the row is free above the sidebar");
+				const add = await browser.box(`${SIDEBAR} [data-coding-new]`);
+				const tab = await browser.box("[data-coding-area] [data-pane-tab='transcript']");
+				assert.equal(add.y + add.height / 2, tab.y + tab.height / 2, "New centred on the tab");
 				assert.equal(
-					(await browser.box("[data-coding-area] [data-title-row] > *")).y,
+					(await browser.box("[data-coding-area] [data-pane-group]")).y,
 					bar.y + bar.height,
 					"the composition below the row",
 				);
@@ -679,11 +682,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 					await setTitlebarArea(browser, area);
 					const bar = await browser.box(BAR);
 					assert.ok((await browser.box(first)).x >= area.x, `its first control after the window's: ${where}`);
-					const items = await browser.box(ITEMS);
-					assert.ok(
-						items.x + items.width <= area.x + area.width,
-						`its last control before the window's: ${where}`,
-					);
+					const end = await browser.box(END);
+					assert.ok(end.x + end.width <= area.x + area.width, `its last control before the window's: ${where}`);
 					if (viewport.phone) {
 						assert.equal(
 							(await browser.box("[data-coding-app]")).y,
@@ -701,6 +701,11 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 						`the row: ${where}`,
 					);
 					assert.equal((await browser.box("[data-coding-app]")).y, bar.y, `the app under it: ${where}`);
+					assert.equal(
+						(await browser.box(`${SIDEBAR} [data-coding-title-row]`)).height,
+						bar.height,
+						`the shell reserves the row over the sidebar: ${where}`,
+					);
 				}
 				assert.deepEqual(browser.errors, []);
 			} finally {

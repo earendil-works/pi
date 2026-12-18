@@ -196,6 +196,30 @@ describe("Google thinking level maps", () => {
 		expect(payload).toMatchObject({ config: { thinkingConfig: { includeThoughts: true, thinkingLevel: "HIGH" } } });
 	});
 
+	it("sends thinking levels for a model ID without a version when compat.thinkingConfig is level", async () => {
+		const helium = googleModel("gemini-helium", { minimal: "minimal", xhigh: "xhigh" });
+		const google = await captureGooglePayload({ ...helium, compat: { thinkingConfig: "level" } }, "minimal");
+		const vertex = await captureVertexPayload(
+			{ ...vertexModel("gemini-helium", { xhigh: "xhigh" }), compat: { thinkingConfig: "level" } },
+			"xhigh",
+		);
+
+		expect(google).toMatchObject({ config: { thinkingConfig: { thinkingLevel: "MINIMAL" } } });
+		expect(vertex).toMatchObject({ config: { thinkingConfig: { thinkingLevel: "XHIGH" } } });
+		expect(google.config?.thinkingConfig).not.toHaveProperty("thinkingBudget");
+		expect(vertex.config?.thinkingConfig).not.toHaveProperty("thinkingBudget");
+	});
+
+	it("sends token budgets when compat.thinkingConfig is budget, whatever the model ID", async () => {
+		const argon = googleModel("gemini-4-argon", {});
+		const payload = await captureGooglePayload({ ...argon, compat: { thinkingConfig: "budget" } }, "high", {
+			high: 1234,
+		});
+
+		expect(payload).toMatchObject({ config: { thinkingConfig: { thinkingBudget: 1234 } } });
+		expect(payload.config?.thinkingConfig).not.toHaveProperty("thinkingLevel");
+	});
+
 	it("honors uppercase provider values for standard Google Generative AI levels", async () => {
 		const payload = await captureGooglePayload(googleModel("gemini-3.7-flash", { high: "LOW" }), "high");
 

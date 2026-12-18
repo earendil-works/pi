@@ -228,6 +228,30 @@ export const PluginsStatus = union([
 /** What the owner's chip says (see `PluginsStatus`). */
 export type PluginsStatus = Static<typeof PluginsStatus>;
 
+/**
+ * Why a plugin is among an Apply's changes: its files changed since it was built (`files`), its dependencies are to
+ * install (`install`), a switch on or off not delivered everywhere yet (`on`, `off`), its source installed or updated
+ * and not rolled out yet (`source`).
+ */
+export const ApplyWhy = oneOf("files", "install", "on", "off", "source");
+
+/** Why a plugin is among an Apply's changes (see `ApplyWhy`). */
+export type ApplyWhy = Static<typeof ApplyWhy>;
+
+/**
+ * One change an Apply would take now (`toApplyOf` counts them): a plugin folder by its Chord name (its declared name
+ * when a chosen row has one) and why; a plugin owed by its name alone, no row showing it; a source's repository
+ * published with no plugin folder under it yet.
+ */
+export const ApplyChange = union([
+	obj({ kind: lit("plugin"), plugin: PluginPath, name: union([nul(), PluginName]), why: arr(ApplyWhy) }),
+	obj({ kind: lit("named"), name: PluginName, why: arr(ApplyWhy) }),
+	obj({ kind: lit("repository"), repository: str(), source: PluginSourceKey }),
+]);
+
+/** One change an Apply would take now (see `ApplyChange`). */
+export type ApplyChange = Static<typeof ApplyChange>;
+
 /** The lists' orders: plugins by Chord name then root, problems by path, failures by plugin then host. */
 export const PluginEntryOrder = ordered(PluginEntry, { key: ["plugin", "root"] });
 export const ProblemOrder = ordered(ProblemRow, { key: ["path"] });
@@ -256,7 +280,10 @@ const SourceStateV1 = union([
 	obj({ kind: lit("deps_changed") }),
 ]);
 
-/** How a plugin source stands (see `SourceStateV1`); `needs_p4` says the p4 that runs (`runs`) beside the range. */
+/**
+ * How a plugin source stands (see `SourceStateV1`); `needs_p4` says the Pi Roam version that runs (`runs`) beside the
+ * range.
+ */
 export const SourceState = union([
 	obj({ kind: lit("ready") }),
 	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
@@ -512,14 +539,20 @@ const ControlPluginsV9 = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", 
 
 /**
  * Version 10: `cancel` drops a declined preview's ticket (its copy deleted at once, not at its hour), and a source's
- * `needs_p4` state says the p4 that runs beside the range it asks for (`SourceRow`'s `SourceState`).
+ * `needs_p4` state says the Pi Roam version that runs beside the range it asks for (`SourceRow`'s `SourceState`).
  */
-export const ControlPlugins = evolve(ControlPluginsV9, (e) =>
+const ControlPluginsV10 = evolve(ControlPluginsV9, (e) =>
 	e
 		.state("sources", listOf(SourceRow))
 		.result("checkUpdates", arr(SourceRow))
 		.addMethod("cancel", SOURCE_METHODS.cancel.args, SOURCE_METHODS.cancel.result),
 );
+
+/**
+ * Version 11 adds `changes`: what an Apply would take now, read on demand (the Plugins page's "What changed"), each
+ * change `toApply` counts once (`ApplyChange`).
+ */
+export const ControlPlugins = evolve(ControlPluginsV10, (e) => e.addMethod("changes", obj({}), arr(ApplyChange)));
 
 /**
  * Whether an apply's record failed somewhere: it stopped, a host failed, or a plugin failed on one (a host that stopped

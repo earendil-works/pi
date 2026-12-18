@@ -795,7 +795,7 @@ describe("source changes on p4's server", () => {
 	});
 });
 
-describe("switches on p4's server", () => {
+describe("switches on Pi Roam's server", () => {
 	it("turns a plugin off and on: its code leaves and comes back, its row says so, and a restart keeps it off", async (t) => {
 		let server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		t.after(() => server.close(context));

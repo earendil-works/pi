@@ -19,7 +19,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { OwedState } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { entryRows, entryState, failingPlugins, pluginsStatus, toApplyOf } from "../plugin-states.ts";
+import { applyChangesOf, entryRows, entryState, failingPlugins, pluginsStatus, toApplyOf } from "../plugin-states.ts";
 
 /** Nothing owed. */
 const NO_DEBT: OwedState = { plugins: {}, repositories: [] };
@@ -196,6 +196,27 @@ describe("the chip's status", () => {
 		];
 		// a (owed by name, also dirty: once), npm-polls/polls and /votes, acme.gone, npm-new.
 		assert.equal(toApplyOf(rows, { ...MARKS, dirty: [ids.pluginPath("a")] }, owed), 5);
+	});
+
+	it("lists what an Apply would take, each change once with every reason it has, the same changes it counts", () => {
+		const owed: OwedState = {
+			plugins: { "acme.a": "on", "acme.gone": "off" },
+			repositories: [
+				{ repository: "npm-polls", source: "npm:polls" as PluginSourceKey },
+				{ repository: "npm-new", source: "npm:new" as PluginSourceKey },
+			],
+		};
+		const rows = [folder("a", "/own", { kind: "chosen" }), folder("npm-polls/polls", "/links", { kind: "chosen" })];
+		const marks = { ...MARKS, dirty: [ids.pluginPath("a"), ids.pluginPath("loose")], install: [ids.pluginPath("a")] };
+		const changes = applyChangesOf(rows, marks, owed);
+		assert.deepEqual(changes, [
+			{ kind: "plugin", plugin: ids.pluginPath("a"), name: "acme.a", why: ["files", "install", "on"] },
+			{ kind: "plugin", plugin: ids.pluginPath("loose"), name: null, why: ["files"] },
+			{ kind: "named", name: "acme.gone", why: ["off"] },
+			{ kind: "plugin", plugin: ids.pluginPath("npm-polls/polls"), name: "acme.npm-polls/polls", why: ["source"] },
+			{ kind: "repository", repository: "npm-new", source: "npm:new" },
+		]);
+		assert.equal(toApplyOf(rows, marks, owed), changes.length);
 	});
 });
 

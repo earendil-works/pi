@@ -128,7 +128,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				"Ideas",
 				"Migration steps",
 				"Rollback plan",
-				"Bugs",
+				"I",
 				"Metrics",
 			];
 			for (const name of names) things.push(await makeDocument(w, name));
@@ -141,14 +141,20 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				if (at === 0 || at === 2 || at === 7)
 					await page.browser.screenshot(join(SHOTS, `session-strip-400-${at + 1}-open.png`));
 			}
-			const widths = await page.browser.evaluate<number[]>(
-				`[...document.querySelectorAll("[data-coding-strip-views] [data-coding-chip]")].map((chip) => chip.getBoundingClientRect().width)`,
-			);
+			// These labels all fit under the long-title cap. Neither stretch short labels nor squeeze tabs to fit.
+			const widths = await page.browser.evaluate<{ tab: number; expected: number }[]>(`(() => {
+				const close = document.querySelector("[data-coding-chip-close]").getBoundingClientRect().width;
+				return [...document.querySelectorAll("[data-coding-strip-views] [data-coding-chip]")].map(chip => {
+					const button = chip.querySelector("[role=tab]");
+					const label = document.createRange();
+					label.selectNodeContents(button);
+					const start = parseFloat(getComputedStyle(button).paddingInlineStart);
+					return { tab: chip.getBoundingClientRect().width, expected: start + label.getBoundingClientRect().width + close };
+				});
+			})()`);
 			assert.equal(widths.length, 8);
-			assert.ok(
-				widths.every((width) => width >= 104),
-				`tabs keep their min width: ${widths.join(", ")}`,
-			);
+			for (const { tab, expected } of widths)
+				assert.ok(Math.abs(tab - expected) < 1, `tabs fit their labels: ${tab} px, expected ${expected}`);
 			assert.equal(await page.browser.evaluate(inView(thingPane(things[7]!))), true, "the shown tab is in view");
 			assert.equal(await page.browser.evaluate(inView(CHAT)), true, "Chat pinned");
 			assert.equal(await visible(page, "[data-coding-strip] [data-coding-recall]"), true, "Layers pinned");
@@ -160,12 +166,14 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			for (const selector of [
 				"[data-coding-chip='transcript'] [role=tab]",
 				"[data-coding-chip][data-active] [role=tab]",
-				"[data-coding-chip-close]",
-				"[data-coding-add]",
-				"[data-coding-recall]",
 			]) {
 				const { width, height } = await page.browser.box(selector);
-				assert.ok(width >= 48 && height >= 48, `${selector}: ${width} × ${height}`);
+				assert.equal(height, 36, selector);
+				assert.ok(width > 0, `${selector} has room beside the controls`);
+			}
+			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]", "[data-coding-recall]"]) {
+				const { width, height } = await page.browser.box(selector);
+				assert.deepEqual([width, height], [24, 24], selector);
 			}
 			// The shown view changes to the first one, out of sight at the row's start.
 			await page.browser.evaluate(

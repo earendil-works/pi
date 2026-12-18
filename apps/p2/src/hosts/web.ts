@@ -272,7 +272,10 @@ export function createWeb(options: {
 			return;
 		}
 		if (path === MERMAID_SCRIPT) return sendMermaid(request, response, head);
-		if (path.startsWith(WEB_PREFIX)) return send(response, await surface.file(path), head, options.root);
+		if (path.startsWith(WEB_PREFIX)) {
+			const file = await surface.file(path, request.headers["accept-encoding"] ?? null);
+			return send(response, file, head, options.root);
+		}
 		const found = publicFile(path);
 		if (found) {
 			const { type, file, cache } = found;

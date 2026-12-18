@@ -735,7 +735,7 @@
 
 .stripViews .stripTab {
 	flex: none;
-	min-inline-size: 6.5rem;
+	min-inline-size: 0;
 	max-inline-size: min(12rem, 100% - 2 * var(--fade));
 }
 
@@ -771,6 +771,7 @@
 
 /* Reserve × even on inactive tabs, so switching tabs doesn't move the next one under a second tap. */
 .stripViews .tabButton {
+	min-inline-size: 0;
 	padding-inline-end: var(--semantic-dimension-size-small);
 }
 
@@ -1067,102 +1068,166 @@
 	padding: var(--semantic-dimension-space-padding-x-small);
 }
 
-/*
- * The dock's line above the composer (session-frame.tsx): the subagents' summary at its start, who else is here at its
- * end. It hangs out of the dock with the composer's field (`--transcript-composer-hang-inset`), so both chips line up
- * with the field's edges; the subagents' bar hangs itself, so only the end is pulled out here. Gone while it holds
- * neither chip, so the dock's gap above the composer doesn't stand empty.
- */
+/* Keep both controls on one line when they fit. In a narrow split the summary gets its own line: its bar is
+ * also the width of the popover. Leave enough room for a lock, a short name and the German suffix beside it. */
 .dockLine {
+	--dock-control-room: 11rem;
+
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 }
 
-.dockLine:not(:has([data-coding-here], [data-subagents-bar])) {
+.dockLine:not(:has([data-coding-here], [data-subagents-bar])),
+.dockStart:not(:has([data-subagents-bar])) {
 	display: none;
 }
 
 .dockStart {
-	flex: 1 1 0;
+	flex: 1 1 var(--dock-control-room);
 	min-inline-size: 0;
+	/* The bar hangs over both edges of its slot in wide views. */
+	margin-inline-end: var(--transcript-composer-hang-inset, 0px);
 }
 
-/*
- * Who is in the session (session-here.tsx): Elanor's soft chip with the composer's corners, as the subagents' summary
- * has it; a lock while Private, then its parts after each other: Share's live dot and the names here ("Ann, Kim +2
- * more"), a people icon and "3 with access", a middle dot between them.
- */
+/* A long name alone must not push the summary onto a separate line on a phone. */
+.dockStart:has([data-subagents-bar]) + .here:has(.herePart) {
+	max-inline-size: min(100%, max(50%, var(--dock-control-room)));
+}
+
+/* Share: Elanor's chip with a ghost control's fills and the model picker's type. */
 .here {
-	margin-inline-end: calc(-1 * var(--transcript-composer-hang-inset, 0px));
-	border-radius: var(--semantic-dimension-radius-small);
-	color: var(--semantic-color-text-primary);
+	--chip-fill: transparent;
+	--chip-edge: transparent;
+	--share-height: calc(1.075 * var(--semantic-dimension-size-x-small));
+	--share-padding: var(--semantic-dimension-space-padding-medium);
+	/* The cost ends on the column's edge when the composer hangs, 2px inside otherwise (composer.module.css).
+	 * The painted shoulder ends 30.5 units inside the glyph's 897-unit-high box (share-glyph.tsx). */
+	--cost-inset: calc((1 - var(--transcript-composer-hang, 0)) * var(--semantic-dimension-space-padding-xx-small));
+	--share-overhang: calc(var(--share-padding) + var(--share-height) * 30.5 / 897);
+
+	flex: none;
+	margin-inline-end: calc(var(--cost-inset) - var(--share-overhang));
+	min-block-size: var(--semantic-dimension-size-small);
+	padding-inline: var(--share-padding);
+	border-radius: calc(1.3 * var(--semantic-dimension-radius-small));
 	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
 	font-variant-numeric: tabular-nums;
 }
 
+/* The invitation alone has a square hover fill. Keep the same glyph and painted edge in every state. */
+.here:has(.hereGlyph:only-child) {
+	--share-padding: var(--semantic-dimension-space-padding-x-small);
+	min-inline-size: var(--semantic-dimension-size-small);
+	justify-content: flex-end;
+}
+
+@media (hover: hover) {
+	.here:hover {
+		--chip-fill: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.here:active {
+	--chip-fill: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+@media (width < 48rem) {
+	/* At 320px the summary can yield to a lock, name and suffix without forcing a second line. */
+	.dockStart {
+		flex-basis: 7rem;
+	}
+
+	/* In this row both buttons take taps only inside their own edges. */
+	.dockStart [data-subagents-summary]::after {
+		content: none;
+	}
+
+	.here:has(.hereGlyph:only-child) {
+		--share-padding: calc(1.3 * var(--semantic-dimension-space-padding-xx-small));
+		min-inline-size: 0;
+		min-block-size: 0;
+		padding-block: var(--share-padding);
+	}
+}
+
+/* Keep the 48px touch targets inside the dock and its two 8px gaps. Reserve the invitation's extra width
+ * on the inside, clear of the pane's edge and the subagents' summary. Only the invisible target grows. */
+@media (width >= 48rem) and (pointer: coarse) {
+	.dockLine {
+		row-gap: var(--semantic-dimension-space-gap-large);
+		padding-block: var(--semantic-dimension-space-padding-x-small);
+	}
+
+	.here:has(.hereGlyph:only-child) {
+		margin-inline-start: calc(var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small));
+	}
+
+	.here::after {
+		content: "";
+		position: absolute;
+		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
+		inset-inline-end: 0;
+		inline-size: max(100%, var(--semantic-dimension-size-x-large));
+	}
+}
+
+.hereGlyph {
+	inline-size: calc(var(--share-height) * 834 / 897);
+	block-size: var(--share-height);
+	color: var(--semantic-color-icon-information);
+}
+
+.here[data-coding-here-share] .hereGlyph {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Only the names shrink. Keep the dot, "+ 2 others", lock and Share glyph on the same line. */
 .herePart {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-/* The chip takes the line's room it needs, giving way only to the subagents' summary; then its names give way (an
- * ellipsis), "+2 more", the dot and the count never. */
-.here {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-}
-
-.herePart {
 	min-inline-size: 0;
 }
 
 .hereNames {
+	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.hereRest,
-.herePart[data-coding-here-part="access"] {
+.hereRest {
 	flex: none;
 }
 
-.herePart + .herePart::before {
-	content: "·" / "";
-	color: var(--semantic-color-text-secondary);
-}
-
-.hereGlyph {
-	display: inline-flex;
-	inline-size: var(--semantic-dimension-size-icon-small);
-	block-size: var(--semantic-dimension-size-icon-small);
-	color: var(--semantic-color-icon-secondary);
-}
-
-.hereGlyph > svg {
-	inline-size: 100%;
-	block-size: 100%;
-}
-
-/* The share stand-in: its glyph alone, in a square (the chip's own padding is wider than tall). */
-.here[data-coding-here-share] {
-	flex: none;
-	justify-content: center;
-	padding: 0;
-	inline-size: calc(var(--semantic-dimension-size-icon-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
-	block-size: calc(var(--semantic-dimension-size-icon-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
-}
-
-/* Live: the dot Share's rows mark the people here now with. */
 .hereLive {
+	/* At 14px the capitals are centred 1px above the middle of the line box. */
+	position: relative;
+	inset-block-end: calc(1em / 14);
 	flex: none;
-	inline-size: var(--semantic-dimension-size-xx-small);
-	block-size: var(--semantic-dimension-size-xx-small);
+	inline-size: calc(0.8125 * var(--semantic-dimension-size-xx-small));
+	aspect-ratio: 1;
+	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
 	border-radius: 50%;
-	background: var(--semantic-color-icon-positive);
+	background: var(--semantic-color-icon-information);
+}
+
+/* Keep the dot visible throughout the pulse, and steady with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+	.hereLive {
+		animation: here-pulse 2.4s ease-in-out infinite;
+	}
+}
+
+@keyframes here-pulse {
+	50% {
+		opacity: 0.1;
+	}
 }
 
 /* A session frame's notice (a refused read mark): its words select. */

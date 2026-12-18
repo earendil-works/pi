@@ -44,6 +44,7 @@ import { messages as ports } from "@earendil-works/p4/v1/ports";
 import { messages as preferences } from "@earendil-works/p4/v1/preferences";
 import { messages as prompt } from "@earendil-works/p4/v1/prompt";
 import { messages as providers } from "@earendil-works/p4/v1/providers";
+import { messages as publicAddress } from "@earendil-works/p4/v1/public-address";
 import { messages as radius } from "@earendil-works/p4/v1/radius";
 import { messages as secrets } from "@earendil-works/p4/v1/secrets";
 import { messages as sessions } from "@earendil-works/p4/v1/sessions";
@@ -89,6 +90,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"ports/messages.ts": ports,
 	"preferences/messages.ts": preferences,
 	"prompt/messages.ts": prompt,
+	"public-address/messages.ts": publicAddress,
 	"providers/messages.ts": providers,
 	"radius/messages.ts": radius,
 	"secrets/messages.ts": secrets,
@@ -181,6 +183,12 @@ it("contributes German catalog functions, including plurals and dates, through T
 		assert.equal(thingsPage.in(language)("days", 3), "3 Tage");
 		const at = new Date(2026, 10, 3, 14, 5).getTime();
 		assert.equal(backup.in(language)("since", at), "Seit 03.11.2026, 14:05");
+		const t = transcript.in(language);
+		assert.equal(t("costLessThan", 0.01), "<0,01\u00a0$");
+		assert.equal(t("costCents", 12.4), "12,40\u00a0$");
+		assert.equal(t("costDollars", 100.4), "100\u00a0$");
+		assert.equal(t("costCompact", 1_234), "1234\u00a0$");
+		assert.equal(t("costFigureName", 0.031), "Kosten dieser Unterhaltung: 0,031\u00a0$");
 	} finally {
 		await host.close(context);
 	}

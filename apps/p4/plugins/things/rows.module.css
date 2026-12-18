@@ -75,6 +75,7 @@ button.row,
 a.row {
 	cursor: pointer;
 	text-decoration: none;
+	-webkit-tap-highlight-color: transparent;
 }
 
 /* Where the person is (`ChoiceRow`'s `current`). */
@@ -83,14 +84,19 @@ a.row {
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
-button.row:hover:not(:disabled),
-a.row:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+@media (hover: hover) {
+	.row:is(button:enabled, a):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.row:is(button:enabled, a):active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 .row:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: 0;
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 
 .row:disabled,
@@ -162,6 +168,7 @@ a.row:hover {
 .switchLabel {
 	display: flex;
 	grid-column: 1 / -1;
+	align-self: stretch;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-medium);
@@ -310,9 +317,49 @@ a.row:hover {
 	inline-size: 100%;
 }
 
+[data-sheet-frame="drawer"] .search {
+	input,
+	button {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	/* Unlike Input, Search draws the padding and focus ring on its wrapper. Let the input use that padding. */
+	input[type="search"] {
+		margin-block: calc(-1 * var(--semantic-dimension-space-control-padding-block-small));
+	}
+
+	/* Widen the icon-sized adornment too, so Clear doesn't overlap the text or extend past the field. */
+	:has(> button) {
+		inline-size: var(--semantic-dimension-size-x-large);
+		margin-inline-end: calc(-1 * var(--semantic-dimension-space-control-padding-inline-small));
+	}
+
+	button {
+		inline-size: var(--semantic-dimension-size-x-large);
+		outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+	}
+}
+
 /* A row with a ⋯ of its own (`more`): room at its end for the button, which sits over it, centred. */
 .row[data-more] {
 	padding-inline-end: calc(var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-medium));
+}
+
+.row[data-more][data-narrow] {
+	padding-inline-end: calc(var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-x-large));
+}
+
+.more {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
+	margin-block: auto;
+}
+
+.row[data-narrow] + .more {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	inset-inline-end: 0;
 }
 
 /* A linked switch row (`SwitchRow` with `href`): its switch over the row's end, before the row's own ›. */
@@ -341,11 +388,4 @@ a.row:hover {
 	position: absolute;
 	inset-block: 0;
 	inset-inline-end: var(--semantic-dimension-space-padding-small);
-}
-
-.more {
-	position: absolute;
-	inset-block: 0;
-	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
-	margin-block: auto;
 }

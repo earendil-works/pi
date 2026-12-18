@@ -28,6 +28,8 @@ import {
 	KeepOffIcon,
 	type KindGrouping,
 	type Links,
+	type PreHold,
+	preHoldLocate,
 	type RegisteredApps,
 	type Target,
 	type WholeHold,
@@ -239,6 +241,11 @@ export type RailModel = {
 	look(row: RailRow): RowLook;
 	/** The row's link's `href` (see the file's head). */
 	linkOf(row: RailRow): string;
+	/**
+	 * A press on the row's link, before its click: holds ahead (`preHold`) the row's place, which the page locates first,
+	 * and what the row's kind's `CodingRailRows` entry holds for its screen (`prehold`).
+	 */
+	press(row: RailRow, preHold: PreHold): void;
 	/** A link's `href` as the full address a drag carries (`RailInputs.address`): one function while it stays. */
 	readonly addressOf: (href: string) => string;
 	/**
@@ -457,6 +464,10 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		holdsOwn,
 		look: (row) => lookOf(row, inputs),
 		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),
+		press: (row, preHold) => {
+			preHoldLocate(preHold, targetOf(row));
+			inputs.rows.get(row.kind === "workspace" ? row.workspaceKind : row.thingKind)?.prehold?.(row, preHold);
+		},
 		addressOf: inputs.address,
 		mentionOf: (row) => {
 			const part = row.name === "" ? undefined : partOf(row);
@@ -1015,7 +1026,7 @@ function settingsItem(href: string, title: "settings" | "openSettings"): Slotted
 	};
 }
 
-/** Rename: in place (a phone's sheet head, a desktop's rename sheet), ending with `rename`. */
+/** Rename: in place (a phone's sheet head, a desktop's rail row), ending with `rename`. */
 function renameItem(row: RailRow, rename: (name: string, ctx: Context) => Promise<unknown>): Slotted {
 	return {
 		order: SLOT.rename,

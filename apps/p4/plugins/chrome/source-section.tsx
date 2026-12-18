@@ -133,7 +133,7 @@ export function SourceSection({
 	const update = row.update?.result;
 	const titles = others.map((name) => info?.get(name)?.title ?? name);
 	return (
-		<Stack data-chrome-source={row.source} data-chrome-source-state={row.state.kind} gap="xSmall">
+		<Stack align="stretch" data-chrome-source={row.source} data-chrome-source-state={row.state.kind} gap="xSmall">
 			<RowHeading>{t("source")}</RowHeading>
 			<RowList>
 				<ValueRow

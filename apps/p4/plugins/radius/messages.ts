@@ -6,7 +6,7 @@ import { radiusPlugin } from "./plugin.ts";
 export const messages = radiusPlugin.messages({
 	en: {
 		plugin: "Radius",
-		accountTitle: "Radius",
+		connectionTitle: "Radius connection",
 		radiusMachine: "Radius machine",
 		tickManage: "Manage",
 		tickEdit: "Edit",

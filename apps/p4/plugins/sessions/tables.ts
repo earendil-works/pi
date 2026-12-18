@@ -35,6 +35,7 @@ import {
 	type LocationOrNull,
 	ModelChoiceOrNull,
 	ReplySchema,
+	ROOT_MAIN,
 	RunState,
 } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
@@ -122,12 +123,6 @@ export const AgentsV1 = sessionsPlugin.table("agents", {
  * nobody marked a stand-in, are never renamed).
  */
 export const AgentsV2 = evolveTable(AgentsV1, (t) => t.add("standIn", str({ default: "" })));
-
-/**
- * Durable's root conversation's key (its id is always 1): a new session's main conversation, and that of every session
- * whose row `Agents` version 1 or 2 stored (those name no main: theirs is the root).
- */
-export const ROOT_MAIN = "1" as ConversationKey;
 
 /**
  * Every agent thing (see `AgentsV1`), version 3: with the session's main conversation (`main`: `ROOT_MAIN` at the

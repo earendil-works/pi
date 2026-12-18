@@ -132,7 +132,7 @@ describe("reports", () => {
 		const session = await s.session("Robot");
 		s.current.set(session, s.n.host.incarnation);
 		await reports(session, [whole(1)]);
-		assert.deepEqual((await worldFacts(session))?.summary, { run: "idle", busy: 0, answeredAt: 0 });
+		assert.deepEqual((await worldFacts(session))?.summary, { run: "idle", busy: 0, answeredAt: 0, main: "1" });
 	});
 
 	it("publish the session's facts once they changed: working, then idle", async () => {
@@ -140,7 +140,10 @@ describe("reports", () => {
 		s.current.set(session, s.n.host.incarnation);
 		await reports(session, [whole(1, 2)]);
 		const working = await worldFacts(session);
-		assert.deepEqual([working?.attention, working?.summary], ["working", { run: "busy", busy: 2, answeredAt: 0 }]);
+		assert.deepEqual(
+			[working?.attention, working?.summary],
+			["working", { run: "busy", busy: 2, answeredAt: 0, main: "1" }],
+		);
 		await reports(session, [{ kind: "changes", seq: 2, busy: 0, run: { kind: "idle" } }]);
 		assert.equal((await worldFacts(session))?.attention, "none");
 	});

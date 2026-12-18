@@ -483,8 +483,10 @@ const DraftRoot = memo(function DraftRoot(props: {
 	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: focused once, when the composer comes.
 	useEffect(() => {
-		// Not on a touch screen: the focus would raise the keyboard unasked.
-		if (!props.touch) actions.current?.focus({ at: "end" });
+		// Never raise a touch keyboard unasked or interrupt a field (or a control still loading its action)
+		// the person focused while the conversation was opening.
+		if (props.touch || document.activeElement?.matches('input, textarea, [aria-busy="true"]')) return;
+		actions.current?.focus({ at: "end" });
 	}, []);
 	// Around the root: Elanor renders the chips beside its children, inside its own contexts only.
 	return (
@@ -573,8 +575,19 @@ function SendOrStop({
 }) {
 	const { t } = useMessages(messages);
 	const { empty } = Composer.useStatus();
-	if (stop !== undefined && empty)
-		return <Composer.Stop aria-label={t("stop")} data-composer-stop="" key="stop" onClick={stop} />;
+	if (stop !== undefined && empty) {
+		// Stop owns the focus handoff but fixes its hierarchy to primary. Give its button Send's hierarchy instead.
+		return (
+			<Composer.Stop
+				aria-label={t("stop")}
+				data-composer-stop=""
+				key="stop"
+				onClick={stop}
+				render={<button data-hierarchy="tertiary" type="button" />}
+				semantic="information"
+			/>
+		);
+	}
 	return sendAs === undefined ? (
 		<Composer.Submit aria-label={t("send")} data-composer-send="" disabled={empty} key="send" />
 	) : (

@@ -95,7 +95,7 @@ The checks of the sources, which CI's test job runs too:
   literal split with `+` or a multi-line literal's line continuation), except a string catalog's key, which stays
   whole.
 - **TypeScript:** `scripts/contents.ts`, until it moves to Swift, against `tsconfig.json` (type stripping's rules) and
-  `biome.json` (apps/p4's linter settings), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
+  `biome.json` (the linter settings of `apps/p4`), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
 they need no Screen Recording. Which process macOS asks Accessibility for is not yet known. The tests that hold a key (a
@@ -500,10 +500,10 @@ Each window shows one Pi and can be switched to another in place:
     command `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults
     (`radiusServers`) for the Pi once it stopped; a Pi that says it has none is forgotten, one that cannot say keeps
     what was kept. This source keeps them as it alone knows each Pi's data directory and state. A running Pi is named
-    by the name an owner gave it at Radius (Settings → Radius), from the same answer, else by p4's name: never by the
-    device's host name Radius has while none is given, nor by Radius's copy of the name, which can't tell the two
-    apart. The name is kept in memory while the Pi runs and cannot say, dropped once it stops (a stopped Pi is named
-    by p4's name: it can't be asked whether it was renamed); an older Pi that does not say has none.
+    by the name an owner gave it at Radius (Settings → Radius), from the same answer, else by its local name: never
+    by the device's host name Radius has while none is given, nor by Radius's copy of the name, which can't tell the
+    two apart. The name is kept in memory while the Pi runs and cannot say, dropped once it stops (a stopped Pi is named
+    by its local name: it can't be asked whether it was renamed); an older Pi that does not say has none.
   - Radius (`RadiusSource.swift`): the own Pis of the Radius account the default Pi is signed in to, asked of the
     default Pi (`radius-pis`): the app holds no Radius token. Titled by the account's organization, each Pi named by its
     gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30

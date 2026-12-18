@@ -6,6 +6,7 @@
 // Each direction holds back its source while its destination has more than 256 KiB unsent (resumed under 64 KiB), so
 // a slow reader slows only its own channel and nothing buffers here without bound.
 
+import type { Socket } from "node:net";
 import type { Context } from "@earendil-works/p4/v1";
 import { WebSocket } from "@earendil-works/p4/v1/server";
 import type { Channel, ChannelSink, LoopbackTarget } from "./remote-channel.ts";
@@ -23,6 +24,8 @@ export type SocketOpen = {
 	readonly ticket: string | undefined;
 	/** A fresh bearer only when there is no ticket or the gateway refused the ticketed upgrade. */
 	bearer(context: Context): Promise<string>;
+	/** A connection to the relay for the channel's socket, dialed ahead where the link has one (`relay-dial.ts`). */
+	connection(): Socket;
 };
 
 /** The largest message a channel passes: the relay's own limit. */
@@ -83,7 +86,7 @@ export function socketChannel(open: SocketOpen, sink: ChannelSink, context: Cont
 					? { authorization: `Bearer ${await open.bearer(context)}` }
 					: { "x-radius-channel-ticket": ticket };
 			if (over) return;
-			channel = connectRelay(open.url, headers);
+			channel = connectRelay(open.url, headers, open.connection);
 		} catch {
 			// The bearer failed or the relay's ticket isn't a valid header. Never log the credential or retry it.
 			end(1011, "", 1011);
@@ -123,10 +126,11 @@ export function socketChannel(open: SocketOpen, sink: ChannelSink, context: Cont
 	};
 }
 
-/** The channel's socket at `url`, authenticated by `headers`. */
-function connectRelay(url: URL, headers: Record<string, string>): WebSocket {
+/** The channel's socket at `url`, authenticated by `headers`, over a connection from `connection`. */
+function connectRelay(url: URL, headers: Record<string, string>, connection: () => Socket): WebSocket {
 	return new WebSocket(url, CHANNEL_SUBPROTOCOL, {
 		headers,
+		createConnection: connection,
 		maxPayload: MESSAGE_MAX_BYTES,
 		perMessageDeflate: false,
 		followRedirects: false,

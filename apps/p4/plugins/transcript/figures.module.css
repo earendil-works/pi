@@ -7,12 +7,11 @@
  */
 
 /*
- * At the footer's end, whole (Max's Composer spec, "The footer"): the model picker's name gives way first (Elanor's
- * footer cuts its children's text when narrow; `flex: none` keeps this one whole). Tertiary text with tabular figures,
- * which hold still as they change, on the pickers' baseline. A figure's fill reaches `--figure-reach` past its text, so
- * two texts are twice that apart (16px), and the last text ends on the column's edge: Elanor's footer box ends a small
- * control's padding (8px) past it, the reach and the margin making that up. A narrow composer keeps all three,
- * shorter (below).
+ * At the footer's end with the location (`session-composer.module.css`): `flex: none` keeps the figures whole.
+ * Tertiary text with tabular figures, which hold still as they change, on the pickers' baseline. A figure's fill
+ * reaches `--figure-reach` past its text, so two texts are twice that apart (16px), and the last text ends on the
+ * column's edge: Elanor's footer box ends a small control's padding (8px) past it, the reach and the margin making
+ * that up. A narrow composer keeps all three, shorter (below).
  */
 .figures {
 	--figure-reach: var(--semantic-dimension-space-control-padding-inline-small);
@@ -21,7 +20,7 @@
 	flex: none;
 	align-items: baseline;
 	gap: 0;
-	margin-inline: auto calc(var(--semantic-dimension-space-control-padding-inline-small) - var(--figure-reach));
+	margin-inline-end: calc(var(--semantic-dimension-space-control-padding-inline-small) - var(--figure-reach));
 	overflow: visible;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);

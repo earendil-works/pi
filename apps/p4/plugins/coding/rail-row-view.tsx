@@ -13,9 +13,10 @@ import {
 	KeyboardArrowDownIcon,
 	useMessages,
 	useMessageText,
+	usePreHold,
 } from "@earendil-works/p4/v1/web";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
-import { type ComponentType, type DragEvent, memo, type ReactNode, useMemo, useRef } from "react";
+import { type ComponentType, type DragEvent, memo, type ReactNode, useCallback, useMemo, useRef } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -33,6 +34,9 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 	const opening = model.state.useOpening(row.workspace);
 	const opens = model.opensIn(row, own);
 	const look = model.look(row);
+	const preHold = usePreHold();
+	// A press, before its click: what the row's screen holds first is asked for already.
+	const press = useCallback(() => model.press(row, preHold), [model, row, preHold]);
 	return (
 		<RowLine
 			Line={look.line}
@@ -48,6 +52,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 			mention={model.mentionOf(row)}
 			// An inert place's level always shows below it.
 			open={row.kind === "workspace" && (row.presence.kind === "inert" || opening !== "folded")}
+			press={press}
 			row={row}
 			rowIcon={look.icon.kind === "row" ? look.icon.component : undefined}
 			selected={selected}
@@ -75,9 +80,11 @@ const RowLine = memo(function RowLine({
 	menus,
 	mention,
 	source,
+	press,
 }: {
 	readonly row: RailRow;
 	readonly href: string;
+	readonly press: () => void;
 	readonly address: RailModel["addressOf"];
 	readonly mention: MentionPart | undefined;
 	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
@@ -124,33 +131,44 @@ const RowLine = memo(function RowLine({
 		<RowActions
 			Icon={SheetIcon}
 			link={link}
+			lead={lead}
+			away={opensIn !== undefined}
 			end={<RowEnd Line={Line} row={row} source={source} />}
 			menus={menus}
 			row={row}
 			status={Mark === undefined ? undefined : <Mark row={row} />}
 		>
-			{lead}
-			<SideNavigation.Link
-				active={selected}
-				ref={link}
-				className={styles.link}
-				href={href}
-				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
-				// The mark's span is hidden from assistive technology: the link says where it opens.
-				aria-description={description}
-				iconEnd={
-					AppIcon === undefined || opensIn === undefined ? undefined : <OpensIn Icon={AppIcon} label={opensIn} />
-				}
-				{...marker}
-			>
-				{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
-				<span className={styles.nameLine}>
-					<span className={styles.name} data-coding-row-name="">
-						{row.name}
+			{(events) => (
+				<SideNavigation.Link
+					{...events}
+					active={selected}
+					ref={link}
+					className={styles.link}
+					href={href}
+					onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
+					// The primary button's or a touch's press: the click that follows opens the row.
+					onPointerDown={(event) => {
+						events.onPointerDown?.(event);
+						if (event.button === 0) press();
+					}}
+					// The mark's span is hidden from assistive technology: the link says where it opens.
+					aria-description={description}
+					iconEnd={
+						AppIcon === undefined || opensIn === undefined ? undefined : (
+							<OpensIn Icon={AppIcon} label={opensIn} />
+						)
+					}
+					{...marker}
+				>
+					{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
+					<span className={styles.nameLine}>
+						<span className={styles.name} data-coding-row-name="">
+							{row.name}
+						</span>
+						{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
 					</span>
-					{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
-				</span>
-			</SideNavigation.Link>
+				</SideNavigation.Link>
+			)}
 		</RowActions>
 	);
 });

@@ -16,3 +16,9 @@
 .quiet {
 	align-self: center;
 }
+
+@media (width < 48rem) {
+	.actions > button {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}

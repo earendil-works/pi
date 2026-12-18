@@ -9,8 +9,7 @@ const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", 
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-// The figures' numbers: tokens short (980, 9.3K, 128K, 1.1M), whole dollars ($12, $1.2K), an exact amount ($12.40,
-// $0.031), a share (99%).
+// The figures' numbers: tokens short (980, 9.3K, 128K, 1.1M), dollars ($0.031, $12.40, $100, $1.2K), a share (99%).
 const TOKENS: Intl.NumberFormatOptions = {
 	notation: "compact",
 	maximumFractionDigits: 1,
@@ -337,11 +336,10 @@ export const messages = transcriptPlugin.messages({
 		cacheMissed: "Not cached",
 		cacheConversation: "This conversation",
 		share: (share: number) => formatNumber(share, PERCENT),
-		/** What the conversation cost, whole dollars: "$0", "<$1", "$12", "$1.2K". */
-		costFigure: (amount: number) =>
-			amount > 0 && amount < 1
-				? `<${formatNumber(1, DOLLARS)}`
-				: formatNumber(amount, amount < 1000 ? DOLLARS : KILODOLLARS),
+		costLessThan: (amount: number) => `<${formatNumber(amount, CENTS)}`,
+		costCents: (amount: number) => formatNumber(amount, CENTS),
+		costDollars: (amount: number) => formatNumber(amount, DOLLARS),
+		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
 		costFigureName: (amount: number) => `Cost of this conversation: ${exactDollars(amount)}`,
 		costName: "Cost",
 		costTitle: "Cost, this conversation",
@@ -355,3 +353,11 @@ export const messages = transcriptPlugin.messages({
 		noFigure: "–",
 	},
 });
+
+/** The footer's short cost. Switch to whole dollars when rounding to cents would first show $100.00. */
+export function costFigure(t: ReturnType<typeof messages.in>, amount: number): string {
+	if (amount > 0 && amount < 0.01) return t("costLessThan", 0.01);
+	if (amount < 99.995) return t("costCents", amount);
+	if (amount < 1_000) return t("costDollars", amount);
+	return t("costCompact", amount);
+}

@@ -23,20 +23,15 @@
 // root's padding, empty, and the window drags from it. One decision for the whole composition: its tabs go up or stay
 // down. A top group is one along the composition's top edge: the first shown child of every stacked split on its way
 // from the root, every child of one side by side (a zoomed group, shown alone, is one too). Up, the bands of the top
-// groups fill the row above their groups, their tabs of their own height standing on its bottom edge
-// (tab-bar.module.css), every top group's content starting at the row's bottom, each band's tabs and controls kept in the widest free span of the row over its group (padding from the
-// group's edges, `--band-clear-left`, `--band-clear-right`): a narrow group's tabs scroll there, down to none in sight
-// ("+n" then lists them all), and its controls squeeze and clip in it where even they don't fit (a group wholly under
-// the host's controls or the chrome's items: an empty span at its edge), never reaching under a region. Up iff the
-// row's free space over the composition's whole span is at least `LEAST_FREE`; else every band stays down, in its group
-// as any, so the top edges stay aligned. The decision reads only geometry (the composition's span, the row's regions),
-// never the tabs: a tab added never moves the bands down. One observer per layout follows the root and the top groups; the row tells of its
-// own changes (`TitleRow.watch`). A pane's body takes the row's height away (pane-splits.module.css), so nothing in a
-// pane, a nested layout included, reads it.
+// groups fill the row above their groups, their tabs standing on its bottom edge (tab-bar.module.css). Each top
+// group needs one continuous free span at least as wide as .bandMinimum and the row must fit a tab at the current
+// text size. Otherwise every band stays in its group, so the top edges stay aligned. Only geometry decides, never
+// the number or titles of the tabs. One observer follows the root and top groups; the row tells of its own changes
+// (TitleRow.watch). A pane's body takes the row's height away, so a nested layout never reserves it.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
-import { freeWithin, type RowSpan, type TitleRow, useTitleRow, widestFree } from "@earendil-works/p4/v1/web/chrome";
+import { type RowSpan, type TitleRow, useTitleRow, widestFree } from "@earendil-works/p4/v1/web/chrome";
 import {
 	CommandScopeProvider,
 	type ElementCommandScope,
@@ -122,8 +117,9 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	const [resized, setResized] = useState<ResizeEdit | undefined>(undefined);
 	const follow = useFollow();
 	const splits = useRef<HTMLDivElement>(null);
+	const minimum = useRef<HTMLDivElement>(null);
 	const row = useTitleRow();
-	const topBand = useTopBands(splits, props.extendIntoTitleBar === true ? row : null);
+	const topBand = useTopBands(splits, minimum, props.extendIntoTitleBar === true ? row : null);
 	const { root } = props;
 	const accepts = props.onExternalDrop !== undefined;
 	useEffect(() => {
@@ -212,6 +208,7 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 			{shows(tree, panes) || (tree.kind === "group" && tree.tabs.length === 0) ? (
 				<NodeView node={tree} path={[]} shared={shared} top />
 			) : null}
+			{topBand === undefined ? null : <div aria-hidden="true" className={styles.bandMinimum} ref={minimum} />}
 			{/* After the tree: a group's body holds its panes' elements before the panes' own effects run. */}
 			{mounted.map((id) =>
 				createPortal(
@@ -244,9 +241,6 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 
 const NONE = { target: undefined, ghost: undefined } as const;
 
-/** The least free space of the row over the composition's span for its tabs to go up: fixed CSS pixels. */
-const LEAST_FREE = 200;
-
 /** A top band and its group, the band's parent. */
 type TopBand = { readonly band: HTMLElement; readonly group: HTMLElement };
 
@@ -258,6 +252,7 @@ type TopBand = { readonly band: HTMLElement; readonly group: HTMLElement };
  */
 function useTopBands(
 	splits: RefObject<HTMLDivElement | null>,
+	minimum: RefObject<HTMLDivElement | null>,
 	row: TitleRow | null,
 ): RefCallback<HTMLElement> | undefined {
 	const [bands] = useState(() => new Set<TopBand>());
@@ -266,10 +261,15 @@ function useTopBands(
 	// splits' own root, not the layout's: a parent's ref is not set yet when this runs.
 	useLayoutEffect(() => {
 		const root = splits.current;
-		if (row === null || root === null) return;
-		const place = () => placeBands(root, bands, row.free());
+		const size = minimum.current;
+		if (row === null || root === null || size === null) return;
+		// Reserve the row before measuring its height, even on the first placement.
+		root.setAttribute("data-title-row", "down");
+		const place = () => placeBands(root, size, bands, row.free());
 		const observer = new ResizeObserver(place);
 		observer.observe(root);
+		// Text size can change without resizing the host's fixed row or any group.
+		observer.observe(size);
 		for (const top of bands) observer.observe(top.group);
 		const unwatch = row.watch(place);
 		placing.current = { observer, place };
@@ -281,7 +281,7 @@ function useTopBands(
 			root.removeAttribute("data-title-row");
 			for (const top of bands) clearBand(top.band);
 		};
-	}, [splits, row, bands]);
+	}, [splits, minimum, row, bands]);
 	// One function for the layout's life: a band's ref that changed would leave and join again at every render. It
 	// answers its cleanup, so React never calls it with `null`.
 	const [join] = useState(() => (band: HTMLElement) => {
@@ -300,28 +300,35 @@ function useTopBands(
 }
 
 /**
- * Decides the composition at `root` (`useTopBands`) from the row's `free` spans and writes it: all measured first, then
- * written where changed. Up iff the row's free space over the composition is at least `LEAST_FREE`; up, each band's
- * clearances keep its tabs and controls in the widest free span over its group, an empty one at the group's right edge
- * where none lies over it. Its writes change no size an observer watches: a band's padding and place are inside its
- * group, whose size is its split's share.
+ * Read each group's share of the row before writing any band's placement. The row's padding and a band's minimum
+ * height stay the same up or down, so moving the bands cannot reverse the decision on the next resize.
  */
-function placeBands(root: HTMLElement, bands: ReadonlySet<TopBand>, free: readonly RowSpan[]): void {
-	const composition = root.getBoundingClientRect();
-	const up = freeWithin(free, composition.left, composition.right) >= LEAST_FREE;
-	const measured = [...bands].map((top) => {
-		const group = top.group.getBoundingClientRect();
-		return { top, group, span: widestFree(free, group.left, group.right) };
-	});
+function placeBands(
+	root: HTMLElement,
+	minimum: HTMLElement,
+	bands: ReadonlySet<TopBand>,
+	free: readonly RowSpan[],
+): void {
+	const { width, height } = minimum.getBoundingClientRect();
+	const measured = [];
+	if (height <= Number.parseFloat(getComputedStyle(root).paddingBlockStart)) {
+		for (const { band, group } of bands) {
+			const { left, right } = group.getBoundingClientRect();
+			const span = widestFree(free, left, right);
+			if (span === undefined || span.right - span.left < width) break;
+			measured.push({ band, left: span.left - left, right: right - span.right });
+		}
+	}
+	const up = bands.size > 0 && measured.length === bands.size;
 	const place = up ? "up" : "down";
 	if (root.getAttribute("data-title-row") !== place) root.setAttribute("data-title-row", place);
-	for (const { top, group, span } of measured) {
-		if (!up) clearBand(top.band);
-		else {
-			const { left, right } = span ?? { left: group.right, right: group.right };
-			setLength(top.band, "--band-clear-left", left - group.left);
-			setLength(top.band, "--band-clear-right", group.right - right);
-		}
+	if (!up) {
+		for (const top of bands) clearBand(top.band);
+		return;
+	}
+	for (const { band, left, right } of measured) {
+		setLength(band, "--band-clear-left", left);
+		setLength(band, "--band-clear-right", right);
 	}
 }
 

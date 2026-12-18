@@ -81,11 +81,12 @@ Never `pi-roam restart` from the agent's own shell: it stops the server and with
 ## For people
 
 - **The Plugins page** (owners only; the title bar's Plugins chip, Settings' "This Pi → Plugins", ⌘K's Plugins): the
-  plugins grouped by where they come from (Earendil, Installed, Yours), each with its switch and state; a plugin's view
+  plugins in two groups, Yours (folders, npm and git) and Earendil, each with its switch and state; a plugin's view
   with its state, version, origin, failures per host, requirements, README, Changelog and topics, and **Check again**.
   Above the list, **Apply** while there is something to apply, and "Restart needed" with the files while base code
-  changed, with **Restart** (confirmed) where a supervisor runs the server. Plugin sources are added there ("Add
-  plugin"). The chip says what changed or failed ("1 plugin failed"). Anyone but an owner is told it isn't available.
+  changed, with **Restart** (confirmed) where a supervisor runs the server; "What changed" lists each plugin an Apply
+  would take and why (`changes()`, read on demand). Plugin sources are added there ("Add plugin", under
+  "Add and update"). The chip says what changed or failed ("1 plugin failed"). Anyone but an owner is told it isn't available.
 - **The transcript** shows the agents' calls as cards: "Applied plugin changes" or "Apply failed", "Restarted the
   server" or "Restart failed", "Turned off pi.ssh", "Installed npm:@acme/polls", "Made a new plugin", and alike; an
   apply, a restart, a switch, a source change and a new plugin each are a row of their own. The row's title and

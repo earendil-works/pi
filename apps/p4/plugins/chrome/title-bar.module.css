@@ -34,6 +34,8 @@
 
 /* In the row's form, the end items keep to the end, the items and the title packed beside them. */
 .bar[data-top-bar="row"] {
+	container: title-bar-row / size;
+	overflow: clip;
 	justify-content: flex-end;
 }
 
@@ -114,12 +116,16 @@
 	min-inline-size: 0;
 }
 
-/* In a browser's shorter shared row, let the subtitle take the space it needs from above the title. In a host's
- * window keep the two tracks equal: any supplied height (even 0px) gives a zero minimum. Without it the variable
- * is unset and the subtitle's intrinsic height sets the minimum. */
+/* The subtitle borrows space above the title in a short row. Below a large control's height
+ * (2.5rem), enlarged text no longer fits both lines in a fixed shell row. */
 .bar[data-top-bar="row"] .titleBlock {
-	--host-subtitle-min: calc(0 * var(--titlebar-area-height));
-	grid-template-rows: minmax(0, 1fr) auto minmax(var(--host-subtitle-min, min-content), 1fr);
+	grid-template-rows: minmax(0, 1fr) auto minmax(min-content, 1fr);
+}
+
+@container title-bar-row (height < 2.5rem) {
+	.titleBlock .subtitle {
+		display: none;
+	}
 }
 
 /*

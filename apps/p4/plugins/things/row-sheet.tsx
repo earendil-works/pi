@@ -91,15 +91,17 @@ function OpenSheet({
 	if (narrow)
 		return (
 			<Drawer.Root onOpenChange={dismissed} open>
-				<Drawer.Portal>
-					<Drawer.Backdrop />
-					<Drawer.Viewport>
-						<Drawer.Popup className={styles.sheet} initialFocus={focus} ref={scope.ref} {...data}>
-							<span aria-hidden className={styles.handle} />
-							<CommandScopeProvider scope={scope}>{children(close, Drawer.Title, true)}</CommandScopeProvider>
-						</Drawer.Popup>
-					</Drawer.Viewport>
-				</Drawer.Portal>
+				<Drawer.VirtualKeyboardProvider>
+					<Drawer.Portal>
+						<Drawer.Backdrop />
+						<Drawer.Viewport className={styles.viewport}>
+							<Drawer.Popup className={styles.sheet} initialFocus={focus} ref={scope.ref} {...data}>
+								<span aria-hidden className={styles.handle} />
+								<CommandScopeProvider scope={scope}>{children(close, Drawer.Title, true)}</CommandScopeProvider>
+							</Drawer.Popup>
+						</Drawer.Viewport>
+					</Drawer.Portal>
+				</Drawer.VirtualKeyboardProvider>
 			</Drawer.Root>
 		);
 	return (
@@ -168,8 +170,9 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 										maxLength={NAME_MAX}
 										onBlur={save}
 										onChange={(event) => setEditing(event.currentTarget.value)}
-										onKeyDown={(event: KeyboardEvent) => {
-											if (event.key === "Enter") save();
+										onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+											// Blur is the single save path: disabling a focused field can itself blur it.
+											if (event.key === "Enter") event.currentTarget.blur();
 											if (event.key !== "Escape") return;
 											// The field takes Escape (see `TitleInPlace`): it ends the edit, never also a dialog under it.
 											event.stopPropagation();
@@ -181,7 +184,13 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 								<span className={styles.line}>{line}</span>
 							</div>
 							{narrow ? null : (
-								<IconButton aria-label={t("close")} data-sheet-close="" hierarchy="tertiary" onClick={close}>
+								<IconButton
+									aria-label={t("close")}
+									data-sheet-close=""
+									density="default"
+									hierarchy="tertiary"
+									onClick={close}
+								>
 									<CloseIcon />
 								</IconButton>
 							)}

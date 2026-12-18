@@ -1,7 +1,8 @@
 // A session's agent thing and the nearest defaults on page stand-ins (`session-agent.ts`, `nearest-defaults.ts`,
 // `defaults-form.tsx`): a session without an agent thing of its own, and a place the reader is refused, answer
-// unavailable, never loading for good; the main conversation answers A's states; defaults that failed are no start for
-// the make form: their words show and Make is held, never the first ones in their place.
+// unavailable, never loading for good; the main conversation is the session's summary's (the root while it has none),
+// read with the session's own hold, unavailable with it; defaults that failed are no start for the make form: their
+// words show and Make is held, never the first ones in their place.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -35,13 +36,21 @@ function Refusal({ text }: { readonly text?: string }) {
 	return text === undefined ? null : <p data-error-line="">{text}</p>;
 }
 
-/** The session's things: A with Read, or none. */
-function tree(things: StandInPlace["things"]): StandInPlace {
+/** The session's things: A with Read, or none; the session's row facts `facts` (none: no summary yet). */
+function tree(things: StandInPlace["things"], facts?: StandInPlace["facts"]): StandInPlace {
 	return {
 		workspace: pi,
 		kind: ids.kind("pi.things.pi"),
 		name: "Root",
-		children: [{ workspace: session, kind: SessionWorkspace.name, name: "Session", things }],
+		children: [
+			{
+				workspace: session,
+				kind: SessionWorkspace.name,
+				name: "Session",
+				things,
+				...(facts === undefined ? {} : { facts }),
+			},
+		],
 	};
 }
 
@@ -70,11 +79,29 @@ describe("a session's agent thing on the page", () => {
 	it("answers unavailable for a session without an agent thing of its own, and for a place refused", async () => {
 		page = await pageStandIns({ tree: tree([]), serve: [AGENT_SERVED] }, context);
 		page.render(<Probe />);
+		// The main conversation is the session's own hold's: no summary yet, the root.
+		await waitFor(() => assert.equal(document.querySelector("[data-probe]")?.textContent, `unavailable ${main}`));
+		page.behavior.setTicks(session, "none");
 		await waitFor(() => assert.equal(document.querySelector("[data-probe]")?.textContent, "unavailable unavailable"));
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("answers A's main once A is held, and unavailable once the place is refused", async () => {
+	it("answers the summary's main, never A's", async () => {
+		const moved = ids.conversation("7");
+		const summary = { run: "idle", busy: 0, answeredAt: 0, main: moved };
+		page = await pageStandIns(
+			{
+				tree: tree([{ thing: agent, kind: AgentKind.name, name: "Agents", ticks: ["read"] }], { summary }),
+				serve: [AGENT_SERVED],
+			},
+			context,
+		);
+		page.render(<Probe />);
+		await waitFor(() => assert.equal(document.querySelector("[data-probe]")?.textContent, `ready ${moved}`));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("answers A held and the main conversation, and unavailable once the place is refused", async () => {
 		page = await pageStandIns(
 			{
 				tree: tree([{ thing: agent, kind: AgentKind.name, name: "Agents", ticks: ["read"] }]),

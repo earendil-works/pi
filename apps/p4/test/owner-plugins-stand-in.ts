@@ -86,6 +86,7 @@ export function ownerPluginsStandIn(
 							calls.answer({ contract: ControlPlugins.name, params, method: "switch", args }, ctx),
 						recheck: (args, ctx) =>
 							calls.answer({ contract: ControlPlugins.name, params, method: "recheck", args }, ctx),
+						changes: async () => [],
 						more: async () => null,
 						details: async () => NO_DETAILS,
 						file: async () => ({ kind: "none" }) as const,

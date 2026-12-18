@@ -11,13 +11,14 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, invalid, type Makes } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, invalid, type Makes } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandIn, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { Components, componentOf, SheetFrame } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
@@ -115,7 +116,7 @@ describe("the add sheet's steps on stand-ins", () => {
 		await waitFor(() => assert.equal(listed("[data-things-recommended]")[0], PLACE));
 		await press(`[data-things-recommended] [data-things-make="${PLACE}"]`);
 		await present(`[data-things-make-step="${PLACE}"]`);
-		assert.equal(document.querySelector("[data-things-make-back]")?.textContent, "All kinds");
+		assert.equal(document.querySelector("[data-things-make-back]")?.getAttribute("aria-label"), "Back to All kinds");
 		await press("[data-things-make-back]");
 		await present("[data-things-make-choices]");
 		// The search kept across the steps.
@@ -125,6 +126,42 @@ describe("the add sheet's steps on stand-ins", () => {
 		await present(`[data-things-make-step="${PLACE}"]`);
 		page!.back();
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null, "closed"));
+	});
+
+	it("keeps Back inside a replacement frame with only title, children and close", async () => {
+		const frame = defineFacet((_host, self) => {
+			self.contribute(Components, [
+				componentOf(
+					SheetFrame,
+					({ title, onClose, children }) => (
+						<section data-test-frame="">
+							<h1>{title}</h1>
+							<button type="button" onClick={onClose}>
+								Close
+							</button>
+							{children}
+						</section>
+					),
+					{ replaces: true },
+				),
+			]);
+		});
+		page = await thingsProbe(
+			"add",
+			{},
+			{
+				tree: TREE,
+				workspaceKinds: [SessionWorkspace, Project],
+				kinds: [DocumentKind, SessionDefaultsKind],
+				facets: [PLACES_PAGE, { name: "test-frame", facet: frame }],
+			},
+		);
+		await press(`[data-test-frame] [data-things-make="${PLACE}"]`);
+		await present("[data-things-make-step]");
+		const back = document.querySelector<HTMLElement>("[data-test-frame] [data-things-make-back]");
+		assert.ok(back, "a replacement frame keeps the step's Back control");
+		await page.user.click(back);
+		await present("[data-things-make-choices]");
 	});
 
 	it("goes, for a session, to where the coding app makes one: no make step, the sheet closed", async () => {
