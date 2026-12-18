@@ -1,7 +1,8 @@
 // A value the Changes pane asks the server for (`useLoad`): asked once per key through the caller's action, in a
 // context aborted when the key changes or the caller leaves, so an answer for a key no longer shown is dropped. The key
 // says what is asked (a range's files: the location, the range and the refresh's count); the value before stays shown
-// while the next one loads, so a refresh never blinks.
+// while the next one loads, so a refresh never blinks. Loads that would flood the page (a pane's patches) take turns
+// through `LoadSlots`.
 
 import { type Context, withAbortSignal } from "@earendil-works/p4/v1";
 import { useAction } from "@earendil-works/p4/v1/web";
@@ -47,4 +48,57 @@ export function useLoad<T>(key: string | undefined, load: (ctx: Context) => Prom
 		if (answer.key === key) return answer.loaded;
 		return answer.loaded.kind === "ready" ? { ...answer.loaded, stale: true } : LOADING;
 	}, [answer, key]);
+}
+
+/**
+ * Loads that run at once, the rest waiting in turn (`run`): a pane's patches, so a scroll past many files, or a refresh
+ * of every file read, asks the machine for a few at a time and never sends more answers than the page reads.
+ */
+export class LoadSlots {
+	readonly #max: number;
+	#running = 0;
+	readonly #waiting = new Set<() => void>();
+
+	constructor(max: number) {
+		this.#max = max;
+	}
+
+	/** Runs `load` once a slot is free; refused with `signal`'s reason when it aborts while waiting. */
+	async run<T>(load: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+		if (this.#running < this.#max) this.#running++;
+		else await this.#turn(signal);
+		try {
+			return await load();
+		} finally {
+			this.#release();
+		}
+	}
+
+	/** Waits for a slot handed over by a load that ended. */
+	#turn(signal: AbortSignal | undefined): Promise<void> {
+		signal?.throwIfAborted();
+		return new Promise((resolve, reject) => {
+			const onAbort = () => {
+				this.#waiting.delete(turn);
+				reject(signal!.reason);
+			};
+			const turn = () => {
+				signal?.removeEventListener("abort", onAbort);
+				resolve();
+			};
+			this.#waiting.add(turn);
+			signal?.addEventListener("abort", onAbort, { once: true });
+		});
+	}
+
+	/** Hands the ending load's slot to the first waiting one, else frees it. */
+	#release(): void {
+		const [next] = this.#waiting;
+		if (next === undefined) {
+			this.#running--;
+			return;
+		}
+		this.#waiting.delete(next);
+		next();
+	}
 }

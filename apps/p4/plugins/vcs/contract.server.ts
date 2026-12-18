@@ -27,8 +27,18 @@ export type VcsBackend = {
 	readonly root: (env: ExecutionEnv, folder: FolderPath, context: Context) => Promise<FolderPath | undefined>;
 	/** Repository `root`'s stack: its branch, base and revisions from the working copy back to the base. */
 	readonly stack: (env: ExecutionEnv, root: FolderPath, context: Context) => Promise<Stack>;
-	/** The files `range` changed in repository `root`; refused for a range whose ends are no revisions of its stack. */
-	readonly files: (env: ExecutionEnv, root: FolderPath, range: VcsRange, context: Context) => Promise<ChangedFiles>;
+	/**
+	 * The files `range` changed in repository `root` (`folder`: under that folder alone), each folder the range made
+	 * with at least `NEW_FOLDER_FILES` files as one entry in place of its files; refused for a range whose ends are no
+	 * revisions of its stack.
+	 */
+	readonly files: (
+		env: ExecutionEnv,
+		root: FolderPath,
+		range: VcsRange,
+		folder: string | undefined,
+		context: Context,
+	) => Promise<ChangedFiles>;
 	/**
 	 * File `file.path`'s unified diff for `range` in repository `root` (`file.previous`: its path before a rename or
 	 * copy; `full`: the whole file as context), cut at `PATCH_MAX`; an untracked file's as an added one.

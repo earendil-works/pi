@@ -1,7 +1,9 @@
 // Git as a version control backend (`VcsBackend`): a repository's stack is its branch's commits since it left the
 // default branch, newest first, after the working copy (staged, unstaged and untracked changes together, the entry
 // `working`) while it has changes. A range's diff goes from the commit before its oldest end (the repository's empty
-// tree before a root commit; `HEAD` before the working copy) to its newest end (the work tree for `working`).
+// tree before a root commit; `HEAD` before the working copy) to its newest end (the work tree for `working`). A folder
+// the range made with many files (generated output, a copied tree) is one entry in place of its files
+// (`new-folders.ts`).
 
 import { appendedPath, type Context, epochNow, type FolderPath, invalid } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
@@ -21,6 +23,7 @@ import {
 import { changedFiles, LOG_FORMAT, logRevisions, nameStatus, numStats } from "./git-parse.ts";
 import { Git } from "./git-run.ts";
 import { messages } from "./messages.ts";
+import { grouped, newFolderCandidates, underAny } from "./new-folders.ts";
 
 /** The working copy's revision id: not a commit, so no hash can be it. */
 export const WORKING = "working";
@@ -36,7 +39,7 @@ export const GIT_BACKEND: VcsBackend = {
 		return placed.ok ? placed.value : undefined;
 	},
 	stack: (env, root, context) => stackOf(new Git(env, root), root, context),
-	files: (env, root, range, context) => filesOf(env, new Git(env, root), root, range, context),
+	files: (env, root, range, folder, context) => filesOf(env, new Git(env, root), root, range, folder, context),
 	patch: (env, root, range, file, full, context) => patchOf(new Git(env, root), range, file, full, context),
 };
 
@@ -113,35 +116,77 @@ async function endsOf(git: Git, { from, to }: VcsRange, context: Context): Promi
 	return { before: empty.stdout.trim(), after };
 }
 
-/** The files `range` changed in repository `root`, with the untracked ones when it ends at the working copy. */
+/**
+ * The files `range` changed in repository `root` (`folder`: under it alone), with the untracked ones when it ends at
+ * the working copy, a new folder of many files as one entry.
+ */
 async function filesOf(
 	env: ExecutionEnv,
 	git: Git,
 	root: FolderPath,
 	range: VcsRange,
+	folder: string | undefined,
 	context: Context,
 ): Promise<ChangedFiles> {
 	const { before, after } = await endsOf(git, range, context);
 	const ends = after === undefined ? [before] : [before, after];
+	const paths = folder === undefined ? [] : [folder];
 	const [statuses, counts, untracked] = await Promise.all([
 		git.must(
-			["diff", "--no-ext-diff", "--no-textconv", "-M", "--name-status", "-z", ...ends, "--"],
+			["diff", "--no-ext-diff", "--no-textconv", "-M", "--name-status", "-z", ...ends, "--", ...paths],
 			8 * 1024 * 1024,
 			context,
 		),
 		git.must(
-			["diff", "--no-ext-diff", "--no-textconv", "-M", "--numstat", "-z", ...ends, "--"],
+			["diff", "--no-ext-diff", "--no-textconv", "-M", "--numstat", "-z", ...ends, "--", ...paths],
 			8 * 1024 * 1024,
 			context,
 		),
 		after === undefined
-			? git.must(["ls-files", "--others", "--exclude-standard", "-z"], 8 * 1024 * 1024, context)
+			? git.must(["ls-files", "--others", "--exclude-standard", "-z", "--", ...paths], 8 * 1024 * 1024, context)
 			: undefined,
 	]);
 	const tracked = changedFiles(nameStatus(statuses.stdout), numStats(counts.stdout));
-	const added = untracked === undefined ? [] : await untrackedFiles(env, root, untracked.stdout, context);
-	const files = [...tracked, ...added].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-	return { files: files.slice(0, FILES_MAX), cut: files.length > FILES_MAX || statuses.cut || counts.cut };
+	const fresh = untracked === undefined ? [] : untracked.stdout.split("\0").filter((path) => path !== "");
+	const all = [...tracked, ...fresh.map((path): ChangedFile => ({ ...ADDED, path }))];
+	const shown = grouped(all, await newFolders(git, before, all, folder, context));
+	const files = await counted(env, root, shown.files, new Set(fresh), context);
+	files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	return {
+		files: files.slice(0, FILES_MAX),
+		folders: shown.folders.slice(0, FILES_MAX),
+		cut: files.length > FILES_MAX || shown.folders.length > FILES_MAX || statuses.cut || counts.cut,
+	};
+}
+
+/** An untracked file before its lines are counted. */
+const ADDED: Omit<ChangedFile, "path"> = { status: "added", additions: 0, deletions: 0, binary: false };
+
+/**
+ * The topmost folders under `within` that tree `before` has none of, among those holding at least `NEW_FOLDER_FILES`
+ * of `files`, all added (`newFolderCandidates`), with their counts. Asked depth by depth from the top: `ls-tree` given
+ * a folder and one inside it answers the inner one alone, and a new folder's inner ones need no asking.
+ */
+async function newFolders(
+	git: Git,
+	before: string,
+	files: readonly ChangedFile[],
+	within: string | undefined,
+	context: Context,
+): Promise<ReadonlyMap<string, number>> {
+	const found = new Map<string, number>();
+	for (const candidates of newFolderCandidates(files, within)) {
+		const asked = [...candidates.keys()].filter((path) => !underAny(path, found));
+		if (asked.length === 0) continue;
+		const out = await git.must(
+			["ls-tree", "-d", "--name-only", "-z", before, "--", ...asked],
+			4 * 1024 * 1024,
+			context,
+		);
+		const existed = new Set(out.stdout.split("\0"));
+		for (const path of asked) if (!existed.has(path)) found.set(path, candidates.get(path)!);
+	}
+	return found;
 }
 
 /** Untracked files whose lines are counted: past it, an untracked file shows 0 added lines until opened. */
@@ -150,28 +195,48 @@ const COUNTED_MAX = 200;
 /** The largest untracked file whose lines are counted. */
 const COUNTED_BYTES = 1024 * 1024;
 
-/** The untracked files `ls-files -z` printed, as added files with their lines counted (the first `COUNTED_MAX`). */
-async function untrackedFiles(
+/** How many untracked files are read at once: each read is a call to the machine, of up to `COUNTED_BYTES`. */
+const COUNTED_AT_ONCE = 8;
+
+/**
+ * `files` with the lines of the first `COUNTED_MAX` of them that are `untracked` counted (git counts the tracked
+ * ones), read `COUNTED_AT_ONCE` at a time.
+ */
+async function counted(
 	env: ExecutionEnv,
 	root: FolderPath,
-	stdout: string,
+	files: readonly ChangedFile[],
+	untracked: ReadonlySet<string>,
 	context: Context,
 ): Promise<ChangedFile[]> {
-	const paths = stdout.split("\0").filter((path) => path !== "");
-	return Promise.all(
-		paths.map(async (path, index): Promise<ChangedFile> => {
-			const file: ChangedFile = { path, status: "added", additions: 0, deletions: 0, binary: false };
-			if (index >= COUNTED_MAX) return file;
-			// The root is placed, so it has a system to join by.
-			const full = appendedPath(root, path)!;
-			const info = await env.fileInfo(full, context);
-			if (!info.ok || info.value.kind !== "file" || info.value.size > COUNTED_BYTES) return file;
-			const text = await env.readTextFile(full, context);
-			if (!text.ok) return file;
-			if (text.value.includes("\0")) return { ...file, binary: true };
-			return { ...file, additions: lineCount(text.value) };
-		}),
-	);
+	const result = [...files];
+	const reads = result.flatMap((file, index) => (untracked.has(file.path) ? [index] : [])).slice(0, COUNTED_MAX);
+	let next = 0;
+	const reader = async () => {
+		for (let at = next++; at < reads.length; at = next++) {
+			const index = reads[at]!;
+			result[index] = await withLines(env, root, result[index]!, context);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(COUNTED_AT_ONCE, reads.length) }, reader));
+	return result;
+}
+
+/** Untracked file `file` with its lines counted, or as it is when it is no small text file. */
+async function withLines(
+	env: ExecutionEnv,
+	root: FolderPath,
+	file: ChangedFile,
+	context: Context,
+): Promise<ChangedFile> {
+	// The root is placed, so it has a system to join by.
+	const full = appendedPath(root, file.path)!;
+	const info = await env.fileInfo(full, context);
+	if (!info.ok || info.value.kind !== "file" || info.value.size > COUNTED_BYTES) return file;
+	const text = await env.readTextFile(full, context);
+	if (!text.ok) return file;
+	if (text.value.includes("\0")) return { ...file, binary: true };
+	return { ...file, additions: lineCount(text.value) };
 }
 
 /** How many lines `text` has as a diff counts them (a last line without a newline counts). */

@@ -120,8 +120,27 @@ export type ChangedFile = Static<typeof ChangedFile>;
 /** The most files a range lists. */
 export const FILES_MAX = 3000;
 
-/** The files a range changed, in path order; `cut`: more than `FILES_MAX`. */
-export const ChangedFiles = obj({ files: arr(ChangedFile, { max: FILES_MAX }), cut: bool() });
+/** The fewest added files under a folder new in a range that make it one entry (`NewFolder`) instead of its files. */
+export const NEW_FOLDER_FILES = 100;
+
+/**
+ * A folder a range made (none of it before the range) holding at least `NEW_FOLDER_FILES` files: one entry with its
+ * count, in place of its files (generated output, a copied tree), which `files` with `folder` lists on demand.
+ */
+export const NewFolder = obj({ path: RepoPath, files: int({ min: 1 }) });
+
+/** A folder a range made (see `NewFolder`). */
+export type NewFolder = Static<typeof NewFolder>;
+
+/**
+ * The files a range changed and the new folders standing for theirs, each in path order; `cut`: more than `FILES_MAX`
+ * files.
+ */
+export const ChangedFiles = obj({
+	files: arr(ChangedFile, { max: FILES_MAX }),
+	folders: arr(NewFolder, { max: FILES_MAX }),
+	cut: bool(),
+});
 
 /** The files a range changed (see `ChangedFiles`). */
 export type ChangedFiles = Static<typeof ChangedFiles>;
@@ -241,8 +260,8 @@ export const Vcs = vcsPlugin.remote("review", {
 		list: method(obj({}), arr(Comment)),
 		/** The repository holding `at`'s folder, as its backend reads it now; `none` outside any. */
 		stack: method(obj({ at: LocationInput }), StackRead),
-		/** The files `range` of `at`'s repository changed. */
-		files: method(obj({ at: LocationInput, range: VcsRange }), ChangedFiles),
+		/** The files `range` of `at`'s repository changed (`folder`: those under that folder alone). */
+		files: method(obj({ at: LocationInput, range: VcsRange, folder: opt(RepoPath) }), ChangedFiles),
 		/**
 		 * File `path`'s patch for `range` (`previous`: its path before a rename or copy, as `files` answered it; `full`:
 		 * every line of the file as context).

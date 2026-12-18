@@ -1,8 +1,9 @@
 // One changed file in the Changes pane (`FileSection`): its head (how it changed, its path, its added and removed
-// lines, its comments, Whole file, Viewed, collapse) over its diff. The patch is asked only once the section comes near
-// the screen, so a range of many files asks for the ones read. A line number selects lines for a comment (Shift
-// extends); the form shows under the selection's last line, the file's threads under theirs, and the threads whose
-// lines are gone above the diff, marked outdated. The path opens the file in the File pane.
+// lines, its comments, Whole file, Viewed, collapse) over its diff. The patch is asked only once the open section stayed
+// near the screen for a moment, through the pane's slots (`LoadSlots`), so a range of many files asks for the ones read
+// and a scroll past them asks for none; a patch too large to draw fast shows on request. A line number selects lines
+// for a comment (Shift extends); the form shows under the selection's last line, the file's threads under theirs, and
+// the threads whose lines are gone above the diff, marked outdated. The path opens the file in the File pane.
 
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
 import { appendedPath, type FolderPath } from "@earendil-works/p4/v1";
@@ -23,7 +24,7 @@ import { placeThreads, type Thread } from "./anchors.ts";
 import { CommentForm, type Review, ThreadCard, useLinesText } from "./comments.tsx";
 import type { ChangedFile, FileStatus, VcsRange } from "./contract.ts";
 import { DiffLines, type Layout, type Selection } from "./diff-lines.tsx";
-import { useLoad } from "./load.ts";
+import { type LoadSlots, useLoad } from "./load.ts";
 import { messages } from "./messages.ts";
 import { type DiffRow, parsePatch } from "./patch.ts";
 import styles from "./vcs.module.css";
@@ -36,6 +37,8 @@ export type SectionPlace = {
 	readonly range: VcsRange;
 	/** Counts the pane's reads: a new one asks the patch again. */
 	readonly generation: number;
+	/** The pane's slots its patches load through. */
+	readonly slots: LoadSlots;
 };
 
 /** One changed file (see the file's head). */
@@ -47,6 +50,8 @@ export const FileSection = memo(function FileSection({
 	layout,
 	viewed,
 	onViewed,
+	opened,
+	onOpen,
 }: {
 	readonly file: ChangedFile;
 	readonly place: SectionPlace;
@@ -55,22 +60,27 @@ export const FileSection = memo(function FileSection({
 	readonly layout: Layout;
 	readonly viewed: boolean;
 	readonly onViewed: (path: string, viewed: boolean) => void;
+	/** The section shows its diff (unless viewed): the reader's choice, else the pane's default for the file. */
+	readonly opened: boolean;
+	readonly onOpen: (path: string, open: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
-	const [collapsed, setCollapsed] = useState(false);
 	const [whole, setWhole] = useState(false);
 	const near = useNear();
-	const open = !collapsed && !viewed;
+	const open = opened && !viewed;
 	const side = useSessionSide();
 	const commentCount = threads.reduce((sum, thread) => sum + 1 + thread.replies.length, 0);
 	const { path, previous } = file;
-	const { at, range, generation } = place;
+	const { at, range, generation, slots } = place;
 	const key =
 		near.seen && open && !file.binary
 			? `${generation}\n${range.from}\n${range.to}\n${path}\n${previous ?? ""}\n${whole}`
 			: undefined;
 	const patch = useLoad(key, (ctx) =>
-		review.patch({ at, range, path, ...(previous === undefined ? {} : { previous }), full: whole }, ctx),
+		slots.run(
+			() => review.patch({ at, range, path, ...(previous === undefined ? {} : { previous }), full: whole }, ctx),
+			ctx.abortSignal,
+		),
 	);
 	const openFile = () =>
 		// The root is placed, so it has a system to join by; a deleted file opens to say it is gone.
@@ -83,7 +93,7 @@ export const FileSection = memo(function FileSection({
 					aria-label={open ? t("collapse") : t("expand")}
 					className={styles.chevron}
 					hierarchy="tertiary"
-					onClick={() => (viewed ? onViewed(path, false) : setCollapsed(!collapsed))}
+					onClick={() => (viewed ? onViewed(path, false) : onOpen(path, !open))}
 				>
 					{open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
 				</IconButton>
@@ -155,8 +165,10 @@ function FileBody({
 	const linesText = useLinesText();
 	const action = useAction(review);
 	const [selection, setSelection] = useState<Selection>();
+	const [large, setLarge] = useState<"held" | "shown">("held");
 	const text = patch.kind === "ready" ? patch.value.text : undefined;
-	const parsed = useMemo(() => (text === undefined ? undefined : parsePatch(text)), [text]);
+	const held = text !== undefined && text.length > LARGE_PATCH && large === "held";
+	const parsed = useMemo(() => (text === undefined || held ? undefined : parsePatch(text)), [text, held]);
 	const placed = useMemo(
 		() => (parsed === undefined ? undefined : placeThreads(parsed.rows, threads)),
 		[parsed, threads],
@@ -223,6 +235,15 @@ function FileBody({
 		case "ready":
 			break;
 	}
+	if (held)
+		return (
+			<div className={styles.largeLine}>
+				<Text className={styles.note}>{t("largeDiff", Math.round(patch.value.text.length / 1024))}</Text>
+				<Button data-vcs-show-large="" density="compact" hierarchy="secondary" onClick={() => setLarge("shown")}>
+					{t("showDiff")}
+				</Button>
+			</div>
+		);
 	if (parsed === undefined || placed === undefined) return null;
 	return (
 		<div className={styles.fileBody} data-stale={patch.stale || undefined}>
@@ -252,6 +273,12 @@ function FileBody({
 		</div>
 	);
 }
+
+/**
+ * The longest patch drawn as it comes: a longer one (generated data, a minified file) is parsed, colored and drawn on
+ * request, so one file never holds up the page.
+ */
+const LARGE_PATCH = 256 * 1024;
 
 /** The row the selection's last line is on, on its side. */
 function endRow(rows: readonly DiffRow[], selection: Selection): number | undefined {
@@ -313,21 +340,42 @@ export function PathText({ path }: { readonly path: string }) {
 	);
 }
 
-/** Whether a section came near the screen once (a screen's height above or below): then its patch is asked. */
+/** A folder's path, as a path with its trailing `/`: its name plain. */
+export function FolderPathText({ path }: { readonly path: string }) {
+	// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
+	return <PathText path={`${path}/`} />;
+}
+
+/**
+ * Whether a section stayed near the screen (a screen's height above or below) for `NEAR_DWELL_MS` once: then its
+ * patch is asked. A section a scroll only passes (a jump through the file list) asks for nothing.
+ */
 function useNear(): { readonly ref: (element: HTMLElement | null) => void; readonly seen: boolean } {
 	const [seen, setSeen] = useState(false);
 	const [mounted, setMounted] = useState<HTMLElement | null>(null);
 	const ref = useCallback((node: HTMLElement | null) => setMounted(node), []);
 	useEffect(() => {
 		if (mounted === null || seen) return;
+		let dwell: ReturnType<typeof setTimeout> | undefined;
 		const observer = new IntersectionObserver(
 			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
+				const near = entries.at(-1)?.isIntersecting ?? false;
+				if (near && dwell === undefined) dwell = setTimeout(() => setSeen(true), NEAR_DWELL_MS);
+				if (!near && dwell !== undefined) {
+					clearTimeout(dwell);
+					dwell = undefined;
+				}
 			},
 			{ rootMargin: "100% 0px" },
 		);
 		observer.observe(mounted);
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			clearTimeout(dwell);
+		};
 	}, [mounted, seen]);
 	return useMemo(() => ({ ref, seen }), [ref, seen]);
 }
+
+/** How long a section stays near the screen before its patch is asked. */
+const NEAR_DWELL_MS = 150;

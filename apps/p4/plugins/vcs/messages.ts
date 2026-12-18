@@ -24,6 +24,13 @@ export const messages = vcsPlugin.messages({
 		/** The summary line over the files. */
 		filesChanged: (count: number) => (count === 1 ? "1 file changed" : `${count} files changed`),
 		filesCut: "More files changed than are listed.",
+		/** A folder the range made, shown as one entry: its count of files. */
+		newFolder: (count: number) => (count === 1 ? "New folder, 1 file" : `New folder, ${count} files`),
+		openFolder: "Open folder",
+		manyFiles: "Many files changed: open a file to see its diff.",
+		/** A patch too large to draw unasked, by its size in KB. */
+		largeDiff: (size: number) => `This diff is large (${size} KB).`,
+		showDiff: "Show diff",
 		noChanges: "Nothing changed in this range.",
 		unified: "Unified",
 		split: "Split",

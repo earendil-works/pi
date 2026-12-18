@@ -1,8 +1,9 @@
 // The Changes pane, a side entry of a session view (`SessionParts`): the repository the view's conversation works in,
 // as a pull request shows it. Its head says the branch and its base, with Refresh, the layout and Send (the reader's
 // drafts to the agent); under it the revisions (all changes, the uncommitted ones, each commit since the base: a click
-// shows one alone, Shift-click a span); then the range's files, a summary and a list to jump through, and each file's
-// diff with its comments. The pane reads the repository as it opens, on Refresh and at each end of the agent's turn.
+// shows one alone, Shift-click a span); then the range's files, a summary and a list to jump through (kept short: the
+// diffs are what is read), and each file's diff with its comments, a folder the range made with many files as one entry
+// (`file-entries.tsx`). The pane reads the repository as it opens, on Refresh and at each end of the agent's turn.
 
 import { Button, IconButton, SegmentedControl, Text, Tooltip } from "@earendil-works/elanor-react";
 import { type SessionId, uuidv7 } from "@earendil-works/p4/v1";
@@ -27,8 +28,9 @@ import { type Thread, threadsOf } from "./anchors.ts";
 import { type Review, ThreadCard } from "./comments.tsx";
 import { type ChangedFile, type Comment, type Revision, type Stack, Vcs, type VcsRange } from "./contract.ts";
 import type { Layout } from "./diff-lines.tsx";
-import { FileSection, PathText, type SectionPlace, StatusLetter, sectionId } from "./file-section.tsx";
-import { useLoad } from "./load.ts";
+import { type EntriesShared, type Entry, entriesOf, FileEntries, pathOf } from "./file-entries.tsx";
+import { FolderPathText, PathText, type SectionPlace, StatusLetter, sectionId } from "./file-section.tsx";
+import { LoadSlots, useLoad } from "./load.ts";
 import { messages } from "./messages.ts";
 import { useTurnEnds } from "./turns.ts";
 import styles from "./vcs.module.css";
@@ -148,6 +150,8 @@ function StackView({
 	const [picked, setPicked] = useState<Picked>(ALL);
 	const [layout, setLayout] = useState<Layout>("unified");
 	const [viewed, setViewed] = useState<ReadonlySet<string>>(EMPTY);
+	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(NOTHING_OPENED);
+	const [slots] = useState(() => new LoadSlots(PATCHES_AT_ONCE));
 	const range = useMemo(() => rangeOf(stack.revisions, picked), [stack.revisions, picked]);
 	const files = useLoad(range === undefined ? undefined : `${generation}\n${range.from}\n${range.to}`, (ctx) =>
 		review.files({ at: location, range: range! }, ctx),
@@ -158,8 +162,8 @@ function StackView({
 		(): SectionPlace | undefined =>
 			range === undefined
 				? undefined
-				: { at: location, machine: location.machine, root: stack.root, range, generation },
-		[location, stack.root, range, generation],
+				: { at: location, machine: location.machine, root: stack.root, range, generation, slots },
+		[location, stack.root, range, generation, slots],
 	);
 	const onViewed = useCallback(
 		(path: string, on: boolean) =>
@@ -171,6 +175,7 @@ function StackView({
 			}),
 		[],
 	);
+	const onOpen = useCallback((path: string, open: boolean) => setOpened((now) => new Map(now).set(path, open)), []);
 	const pick = useCallback(
 		(revision: string, extend: boolean) =>
 			setPicked((now) =>
@@ -180,12 +185,23 @@ function StackView({
 			),
 		[],
 	);
-	const shownFiles = files.kind === "ready" ? files.value.files : undefined;
+	const changed = files.kind === "ready" ? files.value : undefined;
+	const entries = useMemo(() => (changed === undefined ? [] : entriesOf(changed)), [changed]);
 	const elsewhere = useMemo(() => {
-		if (shownFiles === undefined) return [];
-		const paths = new Set(shownFiles.map((file) => file.path));
-		return [...byFile].filter(([path]) => !paths.has(path)).flatMap(([, threads]) => threads);
-	}, [byFile, shownFiles]);
+		if (changed === undefined) return [];
+		const paths = new Set(changed.files.map((file) => file.path));
+		// A thread in a new folder is in this range: its file shows once the folder opens.
+		// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
+		const folders = changed.folders.map((folder) => `${folder.path}/`);
+		return [...byFile]
+			.filter(([path]) => !paths.has(path) && !folders.some((folder) => path.startsWith(folder)))
+			.flatMap(([, threads]) => threads);
+	}, [byFile, changed]);
+	const shared = useMemo(
+		(): EntriesShared | undefined =>
+			place === undefined ? undefined : { place, review, layout, byFile, viewed, onViewed, opened, onOpen },
+		[place, review, layout, byFile, viewed, onViewed, opened, onOpen],
+	);
 	return (
 		<div className={styles.pane} data-vcs-pane="">
 			<Head
@@ -201,23 +217,12 @@ function StackView({
 			{range === undefined ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
 			{range !== undefined && files.kind === "loading" ? <Text className={styles.note}>{t("loading")}</Text> : null}
 			{files.kind === "failed" ? <ErrorLine text={files.error} /> : null}
-			{files.kind === "ready" && place !== undefined ? (
+			{files.kind === "ready" && shared !== undefined ? (
 				<div className={styles.files} data-stale={files.stale || undefined}>
-					<FileList byFile={byFile} files={files.value.files} viewed={viewed} />
+					<FileList byFile={byFile} entries={entries} onOpen={onOpen} viewed={viewed} />
 					{files.value.cut ? <Text className={styles.note}>{t("filesCut")}</Text> : null}
-					{files.value.files.length === 0 ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
-					{files.value.files.map((file) => (
-						<FileSection
-							file={file}
-							key={file.path}
-							layout={layout}
-							onViewed={onViewed}
-							place={place}
-							review={review}
-							threads={byFile.get(file.path) ?? NO_THREADS}
-							viewed={viewed.has(file.path)}
-						/>
-					))}
+					{entries.length === 0 ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
+					<FileEntries entries={entries} shared={shared} />
 					{elsewhere.length > 0 ? (
 						<section className={styles.elsewhere} data-vcs-elsewhere="">
 							<Text className={styles.sectionTitle}>{t("elsewhere")}</Text>
@@ -233,6 +238,14 @@ function StackView({
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
+
+const NOTHING_OPENED: ReadonlyMap<string, boolean> = new Map();
+
+/**
+ * How many patches a pane asks for at once. Many at once (a refresh of every file read) would send the page more than
+ * it reads while it draws them, and the server cuts a connection that far behind.
+ */
+const PATCHES_AT_ONCE = 4;
 
 const NO_THREADS: readonly Thread[] = [];
 
@@ -412,59 +425,101 @@ const RevisionRow = memo(function RevisionRow({
 	);
 });
 
-/** The range's files: a summary line, then a row each to jump to its diff. */
+/**
+ * The range's files: a summary line, then a row each to open its diff and jump to it, a new folder's with its count;
+ * the rows scroll in a box of their own, so the diffs start right below however many there are.
+ */
 function FileList({
-	files,
+	entries,
 	byFile,
 	viewed,
+	onOpen,
 }: {
-	readonly files: readonly ChangedFile[];
+	readonly entries: readonly Entry[];
 	readonly byFile: ReadonlyMap<string, readonly Thread[]>;
 	readonly viewed: ReadonlySet<string>;
+	readonly onOpen: (path: string, open: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
-	const additions = files.reduce((sum, file) => sum + file.additions, 0);
-	const deletions = files.reduce((sum, file) => sum + file.deletions, 0);
+	let count = 0;
+	let additions = 0;
+	let deletions = 0;
+	for (const entry of entries) {
+		if (entry.kind === "folder") {
+			count += entry.folder.files;
+			continue;
+		}
+		count++;
+		additions += entry.file.additions;
+		deletions += entry.file.deletions;
+	}
+	const jump = (path: string) => {
+		onOpen(path, true);
+		document.getElementById(sectionId(path))?.scrollIntoView({ block: "start", behavior: "smooth" });
+	};
 	return (
 		<section className={styles.fileList} data-vcs-file-list="">
 			<div className={styles.summary}>
-				<Text>{t("filesChanged", files.length)}</Text>
+				<Text>{t("filesChanged", count)}</Text>
 				<span className={styles.added}>{`+${additions}`}</span>
 				<span className={styles.removed}>{`−${deletions}`}</span>
 			</div>
 			<ul className={styles.fileRows}>
-				{files.map((file) => {
-					const threads = (byFile.get(file.path) ?? NO_THREADS).reduce(
-						(sum, thread) => sum + 1 + thread.replies.length,
-						0,
-					);
-					return (
-						<li key={file.path}>
-							<button
-								className={styles.fileRow}
-								data-viewed={viewed.has(file.path) || undefined}
-								onClick={() =>
-									document
-										.getElementById(sectionId(file.path))
-										?.scrollIntoView({ block: "start", behavior: "smooth" })
-								}
-								type="button"
-							>
-								<StatusLetter status={file.status} />
+				{entries.map((entry) => (
+					<li key={pathOf(entry)}>
+						{entry.kind === "folder" ? (
+							<button className={styles.fileRow} onClick={() => jump(entry.folder.path)} type="button">
+								<StatusLetter status="added" />
 								<span className={styles.fileRowPath}>
-									<PathText path={file.path} />
+									<FolderPathText path={entry.folder.path} />
 								</span>
-								{threads > 0 ? <span className={styles.commentCount}>{threads}</span> : null}
-								<span className={styles.counts}>
-									{file.additions > 0 ? <span className={styles.added}>{`+${file.additions}`}</span> : null}
-									{file.deletions > 0 ? <span className={styles.removed}>{`−${file.deletions}`}</span> : null}
-								</span>
+								<span className={styles.folderCount}>{t("newFolder", entry.folder.files)}</span>
 							</button>
-						</li>
-					);
-				})}
+						) : (
+							<FileRow
+								file={entry.file}
+								onJump={jump}
+								threads={byFile.get(entry.file.path) ?? NO_THREADS}
+								viewed={viewed.has(entry.file.path)}
+							/>
+						)}
+					</li>
+				))}
 			</ul>
 		</section>
+	);
+}
+
+/** A changed file's row in the list: how it changed, its path, its comments and its lines. */
+function FileRow({
+	file,
+	threads,
+	viewed,
+	onJump,
+}: {
+	readonly file: ChangedFile;
+	readonly threads: readonly Thread[];
+	readonly viewed: boolean;
+	readonly onJump: (path: string) => void;
+}) {
+	const comments = threads.reduce((sum, thread) => sum + 1 + thread.replies.length, 0);
+	return (
+		<button
+			className={styles.fileRow}
+			data-viewed={viewed || undefined}
+			onClick={() => onJump(file.path)}
+			type="button"
+		>
+			<StatusLetter status={file.status} />
+			<span className={styles.fileRowPath}>
+				<PathText path={file.path} />
+			</span>
+			{comments > 0 ? <span className={styles.commentCount}>{comments}</span> : null}
+			<span className={styles.counts}>
+				{file.additions > 0 ? <span className={styles.added}>{`+${file.additions}`}</span> : null}
+				{file.deletions > 0 ? <span className={styles.removed}>{`−${file.deletions}`}</span> : null}
+			</span>
+		</button>
 	);
 }
 

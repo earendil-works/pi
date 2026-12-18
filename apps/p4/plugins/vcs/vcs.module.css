@@ -156,7 +156,8 @@
 }
 
 .files[data-stale],
-.fileBody[data-stale] {
+.fileBody[data-stale],
+.folderBody[data-stale] {
 	opacity: 0.6;
 }
 
@@ -172,10 +173,20 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/* About twelve rows, then the list scrolls: the diffs under it are what is read. */
 .fileRows {
+	max-block-size: 18rem;
 	margin: 0;
 	padding: 0;
+	overflow-y: auto;
 	list-style: none;
+}
+
+/* A new folder's count of files, in its list row and its section's head. */
+.folderCount {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
 }
 
 .fileRow {
@@ -337,7 +348,25 @@
 	min-inline-size: 0;
 }
 
+/* An opened new folder: its own sections, inset under its head. */
+.folderBody {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+/* A patch too large to draw unasked: what it is, and Show diff. */
+.largeLine {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
 .fileBody > .note,
+.folderBody > .note,
 .file > .note {
 	padding: var(--semantic-dimension-space-padding-small);
 }

@@ -56,7 +56,12 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
   another). Refresh reads it again.
 - **The diff**: beside Refresh, choose the stacked rows for Unified (old and new lines in one column) or the columns
   for Split (old and new side by side). Each changed file is syntax colored, with changed words marked and controls
-  for Whole file, Collapse and Viewed.
+  for Whole file, Collapse and Viewed. The file list above the diffs scrolls in a box of its own; a click on a row
+  opens that file's diff and jumps to it.
+- **Large changes**: a folder the range made with 100 files or more (generated output, a copied tree) is one entry,
+  "New folder, 4260 files": Expand lists what is in it the same way, its path opens it in Files. A range of more than
+  100 files, or a file with more than 2,000 changed lines, shows its diffs closed: Expand (or its row in the list)
+  opens one. A diff over 256 KB says its size and shows on Show diff.
 - **Comments**: Comment on a line or a span of lines, then Save: it is a draft until Send ("Send 2 comments") delivers
   your drafts to the session's main agent as one message. Reply, Edit, Remove (your own), Resolve and Reopen on a
   thread. A thread whose lines changed or left the range shows as Outdated, or under "Comments on files not in this
@@ -67,8 +72,12 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
 - Present in the session: who sees and writes its review (a person or an agent with a row there).
 - Only a comment's author edits or removes it; anyone present resolves or reopens.
 - Only a person sends comments; a person's comment starts as a draft, an agent's is open at once.
-- A stack lists at most 200 revisions (older ones are left out and said so), a range at most 3,000 files, a file's
-  patch at most 1 MiB (cut at a line and said so); a comment quotes at most 50 lines.
+- A stack lists at most 200 revisions (older ones are left out and said so), a range at most 3,000 files (a new
+  folder's counting as one entry), a file's patch at most 1 MiB (cut at a line and said so); a comment quotes at most
+  50 lines.
+- The pane asks for a file's patch once its open section stayed near the screen for 150 ms, at most four at a time:
+  a jump through the list asks for none of the files it passes, and a refresh never sends the page more patches at
+  once than it draws (the server cuts a connection that falls 4 MiB behind).
 - Working in no folder, or in a folder no backend knows, the pane says so; with no backend turned on it asks to turn on
   Git in Plugins.
 

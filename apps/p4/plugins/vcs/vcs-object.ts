@@ -87,9 +87,9 @@ export function serveVcs(host: FacetHost<P4Principal>): void {
 					if (found === undefined) return NONE;
 					return { kind: "repository", stack: await found.backend.stack(found.host.env, found.root, ctx) };
 				},
-				files: async ({ at, range }, ctx) => {
+				files: async ({ at, range, folder }, ctx) => {
 					const { host: on, backend, root } = await must(at, ctx);
-					return backend.files(on.env, root, range, ctx);
+					return backend.files(on.env, root, range, folder, ctx);
 				},
 				patch: async ({ at, range, path, previous, full }, ctx) => {
 					const { host: on, backend, root } = await must(at, ctx);
