@@ -78,7 +78,9 @@ button.head:disabled {
 	outline: none;
 }
 
-/* The fold: Auth's ways inside the card or row, their height growing from none. */
+/* The fold: Auth's ways inside the card or row, their height growing from none. It clips rather than hides: a hidden
+ * overflow is a scroller, and Chrome's scroll anchoring scrolls it a pixel while it grows, so the ways' top line would
+ * hide under its edge until the grow ends; a clip can't scroll, so the line comes and goes with the height. */
 .fold {
 	display: grid;
 	grid-template-rows: 0fr;
@@ -91,7 +93,7 @@ button.head:disabled {
 
 .folded {
 	min-block-size: 0;
-	overflow: hidden;
+	overflow: clip;
 }
 
 /* In a card the ways start at the name (its rows' own inset taken off), a small gap under the last. */
@@ -105,7 +107,7 @@ button.head:disabled {
 		0.625rem;
 }
 
-.card .fold[data-open] .folded {
+.card .folded > * {
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
 
@@ -527,7 +529,7 @@ button.row:focus-visible {
 		var(--semantic-dimension-space-padding-medium);
 }
 
-.rows .fold[data-open] .folded {
+.rows .folded > * {
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
 
