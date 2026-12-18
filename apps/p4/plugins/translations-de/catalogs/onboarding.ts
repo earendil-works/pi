@@ -41,7 +41,7 @@ export const catalog = {
 		machineMore: "Noch ein Ding in deinem Pi. Weitere Rechner kannst du jederzeit hinzufügen.",
 		defaultsText: "Neue Sitzungen nutzen dieses Modell, in diesem Ordner.",
 		defaultsChosen: "In deinen Sitzungsvorgaben gespeichert.",
-		defaultsWhere: "Die Sitzungsvorgaben sind auch ein Ding in deinem Pi. Du kannst sie dort jederzeit ändern.",
+		defaultsWhere: "Die Sitzungsvorgaben sind auch ein Ding in deinem Pi.\nDu kannst sie dort jederzeit ändern.",
 		folder: "Ordner",
 		toolsText: "Jedes Ding, das du hinzufügst, gibt deinem Pi etwas Neues.",
 		toolsMore:
@@ -64,7 +64,7 @@ export const catalog = {
 		agentsWorkingFolderNote: "AGENTS.md im Ordner einer Sitzung und in jedem Ordner darüber.",
 		skillsText: "Skills geben deinen Agenten Know-how.",
 		skillsMore:
-			"Jeder Skill ist ein Ordner mit einer SKILL.md. Agenten laden einen, wenn eine Aufgabe ihn braucht, von hier:",
+			"Jeder Skill ist ein Ordner mit einer SKILL.md.\nAgenten laden einen, wenn eine Aufgabe ihn braucht, von hier:",
 		skillsUser: "Deine",
 		skillsUserNote: "~/.config/pi/skills und ~/.agents/skills auf dem Rechner, auf dem eine Sitzung arbeitet.",
 		skillsProject: "Die deiner Projekte",

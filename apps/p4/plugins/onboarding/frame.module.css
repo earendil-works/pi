@@ -253,6 +253,8 @@
 	font-weight: 500;
 	line-height: 1.375rem;
 	text-wrap: pretty;
+	/* A caption's line break (\n) breaks the line. */
+	white-space: pre-line;
 	-webkit-user-select: text;
 	user-select: text;
 	animation: card-rise 400ms var(--ease) 80ms both;
