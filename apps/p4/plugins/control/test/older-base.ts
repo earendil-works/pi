@@ -11,19 +11,15 @@ import type { CopiedApp } from "../../../test/copied.ts";
 export async function olderBase(copy: CopiedApp): Promise<void> {
 	await edited(
 		join(copy.app, "src", "api", "v1", "server.ts"),
-		'("pi.server-runtime", { version: 5 })',
+		/\("pi\.server-runtime", \{ version: \d+ \}\)/g,
 		'("pi.server-runtime", { version: 4 })',
 	);
-	await edited(
-		join(copy.app, "src", "server.ts"),
-		"\t\t\tstartCheck: (ctx) => startCheck(CHECKOUT, ctx),\n\t\t\tfailedStarts: options.failedStarts,\n\t\t\tlog: serverLog(dirs.state),\n",
-		"",
-	);
+	await edited(join(copy.app, "src", "server.ts"), /\t\t\tstartCheck: async .*?log: serverLog\(dirs.state\),\n/gs, "");
 }
 
 /** Replaces the one `find` in the file at `path` with `replace`; a `find` not there once fails (the base moved). */
-async function edited(path: string, find: string, replace: string): Promise<void> {
+async function edited(path: string, find: RegExp, replace: string): Promise<void> {
 	const text = await readFile(path, "utf8");
-	assert.equal(text.split(find).length, 2, `${path}: ${JSON.stringify(find)} once`);
+	assert.equal([...text.matchAll(find)].length, 1, `${path}: ${find} once`);
 	await writeFile(path, text.replace(find, replace));
 }

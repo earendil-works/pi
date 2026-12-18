@@ -218,7 +218,7 @@ function restartTool(session: SessionId) {
 				const ref = await ctx.get(AgentPlugins, { session });
 				const now = ref.started.value;
 				// Kept before the ask: a rerun after the restart meets a server started later and asks no second restart.
-				if ((await api.memo(RESTART_FROM, now, context)) !== now) return ref.start({}, ctx);
+				if ((await api.memo(RESTART_FROM, now, context)) !== now) return ref.howStarted({}, ctx);
 				await ref.restart({}, ctx);
 				return undefined;
 			}, context);

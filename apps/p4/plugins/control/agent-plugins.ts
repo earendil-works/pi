@@ -64,7 +64,7 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 					await mayControl(ctx);
 					return restartSupervised(runtime.value, NO_SUPERVISOR, ctx);
 				},
-				start: async (_args, ctx) => {
+				howStarted: async (_args, ctx) => {
 					await mayControl(ctx);
 					return { failedStarts: [...runtime.value.failedStarts], log: runtime.value.log };
 				},

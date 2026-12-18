@@ -212,7 +212,6 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 		assert.equal(calls, "1 call");
 	});
 
-	// Astra, review round 1 (A5): on the base before the restart check the agents' object did not bind: neither tool ran.
 	it(
 		"applies on the base before the restart check, and refuses a restart there, saying to restart with pi-roam restart",
 		BUILDS,
@@ -234,12 +233,17 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 				`document.querySelector("[data-coding-session]")?.innerText.includes(${JSON.stringify(said)}) === true`;
 			await browser.wait(`${shown("Restart failed")} && ${shown(REFUSED)}`);
 			await browser.screenshot(join(SHOTS, "agent-restart-older-base.png"));
-			// The calls' own rows: the apply's words, the restart's with its error's lines.
-			const rows = await browser.evaluate<string>(
-				`[...document.querySelectorAll("[data-control-call]")].map((row) => row.textContent).join("\\n")`,
+			// Only the step keeps the failed call's error after the script ends.
+			assert.ok(
+				await browser.evaluate(present('[data-control-item="pi__control__plugins__apply"][data-status="done"]')),
+				"the apply ran",
 			);
-			assert.match(rows, /Applied plugin changes/, "the apply ran");
-			assert.match(rows, /older base than this control plugin/, "the restart refused, saying why");
+			await browser.click("[data-transcript-activity]");
+			await browser.click('[data-transcript-steps] [data-transcript-step="codemode"] button');
+			const restart = '[data-transcript-nested="pi__control__plugins__restart"]';
+			await browser.click(`${restart} button`);
+			const rows = await browser.evaluate<string>(`document.querySelector('${restart}').textContent`);
+			assert.match(rows, /older base than its control plugin/, "the restart refused, saying why");
 			assert.match(rows, /pi-roam restart/, "and what to run");
 			assert.equal(await pi.serverPid(), before, "the server still runs");
 		},

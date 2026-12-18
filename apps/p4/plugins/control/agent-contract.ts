@@ -175,5 +175,5 @@ const AgentPluginsV8 = evolve(AgentPluginsV7, (e) =>
  * This device.
  */
 export const AgentPlugins = evolve(AgentPluginsV8, (e) =>
-	e.removeState("failedStarts").removeState("log").addMethod("start", obj({}), ServerStart),
+	e.removeState("failedStarts").removeState("log").addMethod("howStarted", obj({}), ServerStart),
 );
