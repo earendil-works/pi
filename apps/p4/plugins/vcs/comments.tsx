@@ -293,7 +293,7 @@ export function CommentForm({
 				value={text}
 			/>
 			<div className={styles.formActions}>
-				<Button density="compact" hierarchy="tertiary" onClick={onCancel}>
+				<Button className={styles.cancel} density="compact" hierarchy="tertiary" onClick={onCancel}>
 					{t("cancel")}
 				</Button>
 				<Button

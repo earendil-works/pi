@@ -59,17 +59,19 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
   narrow one (beside the chat, a phone) it folds into a bar over them ("20 files changed +1368 −182"), open while there
   are no diffs to show. Refresh reads it again.
 - **The diff**: beside Refresh, choose the stacked rows for Unified (old and new lines in one column) or the columns
-  for Split (old and new side by side). Each changed file is syntax colored, with changed words marked and controls
-  for Whole file, Collapse and Viewed.
+  for Split (old and new side by side). Each changed file is syntax colored, with changed words marked. Click the
+  path to open the file. **All lines** includes unchanged lines in that file's diff; click again for just the context
+  around changes. It keeps its setting through Collapse and Viewed. Binary files and files added or deleted in full
+  have no extra context, so they show no toggle.
 - **Large changes**: a folder the range made with 100 files or more (generated output, a copied tree) is a closed
   node of the tree ("4260 files"), its contents listed when it opens; its files' diffs show only one at a time, picked
-  in the tree. A range of more than 100 files shows no diffs until a file is picked, then that one alone; a file with
-  more than 2,000 changed lines shows its diff closed until opened. A diff over 256 KB says its size and shows on Show
-  diff.
+  in the tree. **All files** returns to the list of diffs when available. A range of more than 100 files shows no
+  diffs until a file is picked, then that one alone; a file with more than 2,000 changed lines shows its diff closed
+  until opened. A diff over 256 KB says its size and shows on Show diff.
 - **Comments**: Comment on a line or a span of lines, then Save: it is a draft until Send ("Send 2 comments") delivers
   your drafts to the session's main agent as one message. Reply, Edit, Remove (your own), Resolve and Reopen on a
-  thread. A thread whose lines changed or left the range shows as Outdated, or under "Comments on files not in this
-  range".
+  thread. Cancel closes a comment, reply or edit without saving. A thread whose lines changed or left the range shows
+  as Outdated, or under "Comments on files not in this range".
 
 ## Rules
 
