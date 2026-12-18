@@ -11,7 +11,7 @@
 // single way starts it); a provider coming in lands in the slot, the act becomes Session defaults and the app lights;
 // Continue opens it, and Back is the returning
 // Home (`returning-home.tsx`): the provider listed with Disconnect, which asks first. No intro and the returning Home at
-// once once a provider is in Pi, or without the providers plugin; a member gets the returning Home without Sign in.
+// once once a provider is in Pi, or without the providers plugin; a member gets the returning Home without Add provider.
 // Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -309,8 +309,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// Show me around is the tile beside Coding (the onboarding's, the owner's), lit; no chip under the welcome.
 				await browser.wait(present(`[data-home-back] ${tile("tile")}[data-state="lit"]`));
 				assert.equal(await browser.evaluate(present("[data-home-welcome] [data-onboarding-show-around]")), false);
-				// Sign in, to add more.
-				await browser.wait(present("[data-home-sign-in]"));
+				// Add provider, to add more.
+				await browser.wait(present("[data-home-add-provider]"));
 				await browser.evaluate(press("Disconnect"));
 				await browser.wait(present("[data-things-confirm-go]"));
 				await browser.click("[data-things-confirm-go]");
@@ -480,7 +480,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present(`[data-home-back] ${tile("coding")}`));
-				assert.equal(await browser.evaluate(present("[data-home-sign-in]")), false);
+				assert.equal(await browser.evaluate(present("[data-home-add-provider]")), false);
 				assert.equal(await browser.evaluate(present(tile("tile"))), false, "Show me around is the owner's");
 				assert.equal(
 					await browser.evaluate(present("[data-onboarding-show-around]")),

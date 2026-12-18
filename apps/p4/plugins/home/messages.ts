@@ -70,7 +70,7 @@ export const messages = homePlugin.messages({
 		disconnect: "Disconnect",
 		disconnectTitle: (name: string) => `Disconnect ${name}?`,
 		disconnectNote: "Sessions that use its models stop working until another model provider is chosen.",
-		signIn: "Sign in",
+		addProvider: "Add provider",
 		backToModels: "Back to Models",
 	},
 });

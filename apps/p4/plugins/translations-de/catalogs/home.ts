@@ -72,7 +72,7 @@ export const catalog = {
 		disconnectTitle: (name: string) => `${name} trennen?`,
 		disconnectNote:
 			"Sitzungen, die seine Modelle nutzen, arbeiten erst weiter, wenn ein anderer Modellanbieter gewählt ist.",
-		signIn: "Anmelden",
+		addProvider: "Anbieter hinzufügen",
 		backToModels: "Zurück zu Modelle",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

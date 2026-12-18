@@ -56,7 +56,7 @@ button.row:focus-visible {
 	white-space: nowrap;
 }
 
-/* A way to add something (Sign in), as the choice's All model providers. */
+/* A way to add something (Add provider), as the choice's All model providers. */
 .link {
 	color: var(--semantic-color-text-link);
 }
