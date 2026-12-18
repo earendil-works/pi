@@ -1148,6 +1148,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the publication's check refuses the update before its commit",
 	},
 	{
+		rule: "ERNDL-1843: a start that fails after taking the config reader closes it",
+		file: "src/server.ts",
+		find: "[() => socket.release(), () => reader.close()];",
+		replace: "[() => socket.release()];",
+		tests: ["test/admin-plugins.test.ts"],
+		fails: "every failed start's reader closed",
+	},
+	{
+		rule: "ERNDL-1843: a test server whose device policy can't apply closes its config reader",
+		file: "src/api/v1/testing/test-server.ts",
+		find: "\t\t\t(error: unknown) => {\n\t\t\t\tconfig.reader.close();\n\t\t\t\tthrow error;",
+		replace: "\t\t\t(error: unknown) => {\n\t\t\t\tthrow error;",
+		tests: ["test/admin-plugins.test.ts"],
+		fails: "every failed start's reader closed",
+	},
+	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
 		file: "src/root-set.ts",
 		find: "return policy.ownFolder.on ? plugins : [];",

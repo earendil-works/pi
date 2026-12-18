@@ -22,8 +22,8 @@
 //   owner's folder source aliasing the device policy's folder is refused;
 // - a bad folder in an admin's folder of repositories refuses the start naming the source and file; a restart is
 //   refused when the device policy goes bad during its checks; the Pi's own keys and a section that can't apply refuse
-//   the start, as does a test's own folder that is no plugin; the last device policy file removed is reported as
-//   running until a restart.
+//   the start, as does a test's own folder that is no plugin, and every failed start closes its config reader; the
+//   last device policy file removed is reported as running until a restart.
 // None of the built-ins is loaded: each case starts a server of its own, on its own files.
 
 import assert from "node:assert/strict";
@@ -49,7 +49,7 @@ import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } from "@earendil-works/p4/v1";
 import { type ListedState, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ConfigRefused } from "../src/config/config-reader.ts";
+import { ConfigReader, ConfigRefused } from "../src/config/config-reader.ts";
 import { sourceDirs, UntrustedFolder } from "../src/files.ts";
 import { PolicyRefused } from "../src/plugin-policy.ts";
 import { SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
@@ -1096,6 +1096,26 @@ describe("the start's refusals", () => {
 			);
 			return true;
 		});
+	});
+
+	// Design §5: repeated failed starts in one process close every config reader they opened.
+	it("closes the config reader of every failed start, whatever refused it", async (t) => {
+		const at = await pi(t);
+		const booted = t.mock.method(ConfigReader.prototype, "boot");
+		const closed = t.mock.method(ConfigReader.prototype, "close");
+		const refusals = [
+			{ section: { off: ["pi.ssh"] }, refusal: ConfigRefused },
+			{ section: { required: ["acme.tools"], deny: ["acme.tools"] }, refusal: PolicyRefused },
+			{ section: { required: ["acme.tools"] }, refusal: RequiredRefused },
+		];
+		for (const { section, refusal } of [...refusals, ...refusals]) {
+			await policy(at.admin, section);
+			await assert.rejects(started(t, at), refusal);
+		}
+		const opened = new Set(booted.mock.calls.map((call) => call.this));
+		assert.equal(opened.size, 6, "one reader a start");
+		const left = [...opened].filter((reader) => !closed.mock.calls.some((call) => call.this === reader));
+		assert.equal(left.length, 0, "every failed start's reader closed");
 	});
 
 	it("refuses a test's own folder that is no plugin: its root is required", async (t) => {
