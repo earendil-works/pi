@@ -238,8 +238,9 @@ the rest are [testing.md](testing.md)'s.
   the files set, per field, when the file's field changes; a lock is checked in every store write's commit and gates
   the seed until the store reads the locked values
   ([things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) 272).
-- **Kinds by their registration:** after a plugin reload the World reads the new kinds; holds catch up; a make that
-  started under the old registration is refused.
+- **Kinds by their registration:** after a plugin reload the World reads the new kinds, with the policy installed over
+  them first (a locked kind's new registration is gated from its first answer, never offered or answered ungated
+  between); holds catch up; a make that started under the old registration is refused.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),
   `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`) and its
   constants (`NEW_AGENTS`, a new session's own agents' caller key; `NO_PARENT`, the parent of Pi's line; `NO_KIND`, any kind in

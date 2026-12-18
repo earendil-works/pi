@@ -945,11 +945,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const ownersChanged = owners !== ownerTable();
 			installed = snapshot;
 			installedOwners = owners;
+			// The policy over the new kinds installed before the World answers with them (an interface's owner changed:
+			// compiled again, whether policy may restrict its kinds being its owner's): a new registration of a locked
+			// kind is gated in its first answer, never offered or answered ungated in between.
+			const change = ownersChanged ? policy.interfacesChanged() : policy.resolveAgain();
 			lookup = undefined;
 			world?.kindsChanged();
-			// An interface's owner changed: compiled again (whether policy may restrict its kinds is its owner's), in the
-			// same install.
-			applyPolicy(ownersChanged ? policy.interfacesChanged() : policy.resolveAgain());
+			applyPolicy(change);
 			requestAccess.set(uuidv7());
 			return true;
 		};

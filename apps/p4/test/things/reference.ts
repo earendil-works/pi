@@ -3,7 +3,11 @@
 // asked place up to Pi with arrays and filters: no memory, no sharing, no index, no code of the plugin (it makes its own
 // key texts and its own rung tables from the kinds' declared reach). The differential test compares the things
 // plugin's answers with it. Every kind runs at version 1 there. An archived row (`archivedAt` not 0) is no row of the
-// model's: an archived workspace is no workspace until restored (target §8).
+// model's: an archived workspace is no workspace until restored (target §8). A kind's lock (target §8 "Locked kinds"),
+// as the test reads it off the installed policy and hands it with the kinds (`lockedKinds`): its seeded thing comes down
+// everywhere, through every hide and quiet place, and hidden it quiets nothing; while the lock is being applied or held
+// closed the seed gives nobody an answer, in force its withheld ticks are given to nobody; every other thing of the kind
+// gives nobody an answer, and nobody may make one.
 
 import { DatabaseSync } from "node:sqlite";
 import { type Contract, type PersonId, type SessionId, ticksOf } from "@earendil-works/p4/v1";
@@ -72,8 +76,32 @@ export type KindTicks = ReadonlyMap<
 		readonly gives: ReadonlyMap<string, readonly string[]>;
 		/** Its contract's version: what an answer is read at. */
 		readonly version: number;
+		/** Its lock, when one is requested (`lockedKinds`). */
+		readonly lock?: KindLock;
 	}
 >;
+
+/**
+ * A kind's lock as the reference takes it: the seeded thing it binds (`""`: none yet), whether it is gated (being
+ * applied or held closed) or in force, and the ticks it withholds in force.
+ */
+export type KindLock = {
+	readonly seed: string;
+	readonly state: "gated" | "inForce";
+	readonly withholds: readonly string[];
+};
+
+/** `kinds` with the locks `locks` (by kind). */
+export function lockedKinds(kinds: KindTicks, locks: ReadonlyMap<string, KindLock>): KindTicks {
+	if (locks.size === 0) return kinds;
+	return new Map([...kinds].map(([name, of]) => [name, locks.has(name) ? { ...of, lock: locks.get(name)! } : of]));
+}
+
+/** Whether `thing` of kind `kind` is the seed a lock on its kind binds (it comes down everywhere). */
+function lockedSeed(kinds: KindTicks, kind: string, thing: string): boolean {
+	const lock = kinds.get(kind)?.lock;
+	return lock !== undefined && lock.seed === thing;
+}
 
 /** The reference's data of `kinds` (each kind's ticks with whom they are for and their reach, and whether it overrides). */
 export function kindTicksOf(
@@ -109,9 +137,12 @@ export function ticksFor(
 ): string[] {
 	const of = kinds.get(kind);
 	if (of === undefined || role === "none") return [];
+	// In force, a lock's withheld ticks are given to nobody (the registration keeps every other tick from giving them).
+	const withheld = of.lock?.state === "inForce" ? of.lock.withholds : [];
 	const has = new Set<string>();
 	for (const [tick, forWhom] of of.ticks) {
 		if (forWhom !== "all" && forWhom !== audience) continue;
+		if (withheld.includes(tick)) continue;
 		const reach = of.reach.get(tick)![audience];
 		if (rank(role) >= rank(reach.rung) || reach.roles.some((name) => extras.includes(name))) has.add(tick);
 	}
@@ -361,6 +392,8 @@ function placeOf(
 	if (way === undefined || link === undefined) return undefined;
 	const index = way.findIndex((w) => w.id === link.workspace);
 	if (index === -1) return undefined;
+	// A locked kind's seed comes down through every hide and quiet place.
+	if (lockedSeed(kinds, link.kind, thing)) return { at: link.workspace, kind: link.kind };
 	const override = kinds.get(link.kind)?.override === true;
 	for (const [i, below] of way.slice(0, index).entries()) {
 		const shown = all.switches.find((s) => s.workspace === below.id && s.thing === thing)?.shown;
@@ -371,6 +404,7 @@ function placeOf(
 					s.workspace === below.id &&
 					!s.shown &&
 					all.places.find((l) => l.thing === s.thing)?.kind === link.kind &&
+					!lockedSeed(kinds, link.kind, s.thing) &&
 					placeOf(all, kinds, way[i + 1]!.id, s.thing) !== undefined,
 			);
 		if (!(shown ?? (below.showsThings && !quiet))) return undefined;
@@ -394,6 +428,9 @@ export function answerFrom(
 ): Answer {
 	const place = placeOf(all, kinds, workspace, thing);
 	if (place === undefined) return undefined;
+	// A locked kind: only its seed answers, and only once the lock is in force.
+	const lock = kinds.get(place.kind)?.lock;
+	if (lock !== undefined && (lock.seed !== thing || lock.state === "gated")) return undefined;
 	const held = thingHeld(all, partiesOf(all, caller), workspace, thing, place.at);
 	const ticks = ticksFor(kinds, place.kind, held.role, caller.kind === "person" ? "people" : "agents", held.extras);
 	if (ticks.length === 0) return undefined;
@@ -454,7 +491,7 @@ export function ownFrom(
 	const audience = caller.kind === "person" ? "people" : "agents";
 	const kind = "pi.things.workspace";
 	const here = way[0]!.kind;
-	const makes = makesFrom(all, makeKinds, workspace, here, held.role, audience);
+	const makes = makesFrom(all, kinds, makeKinds, workspace, here, held.role, audience);
 	const ticks = ticksFor(kinds, kind, held.role, audience, held.extras).filter((tick) => !INTERNAL.includes(tick));
 	ticks.push("present");
 	if (makes.length > 0) ticks.push("make");
@@ -478,10 +515,11 @@ export function ownFrom(
 /**
  * What a caller of `audience` with `role` may make in `workspace` of workspace kind `here`: each kind whose make their
  * rung reaches and covers them (an agent only kinds that give agents a tick), a workspace kind only where `here` holds
- * workspaces, an `override` kind only where none of it lives; the kinds' names, sorted.
+ * workspaces, an `override` kind only where none of it lives, never a locked kind; the kinds' names, sorted.
  */
 function makesFrom(
 	all: Everything,
+	kinds: KindTicks,
 	makeKinds: MakeKinds,
 	workspace: string,
 	here: string,
@@ -495,6 +533,7 @@ function makesFrom(
 		.filter(({ make }) => rank(role) >= rank(make![audience]))
 		.filter((kind) => audience === "people" || kind.agents)
 		.filter((kind) => kind.workspace === undefined || holds)
+		.filter((kind) => kinds.get(kind.name)?.lock === undefined)
 		.filter(
 			(kind) =>
 				!(kind.override === true && all.places.some((l) => l.workspace === workspace && l.kind === kind.name)),
