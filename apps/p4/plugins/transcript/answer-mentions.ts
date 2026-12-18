@@ -128,7 +128,10 @@ export function labelOf(written: string, path: string): string {
 	return written.startsWith("file://") ? path : written;
 }
 
-/** A scheme before a colon (`https:`, `mailto:`): an address, not a path (`file:` is read first). */
+/**
+ * A scheme before a colon (`https:`, `mailto:`): an address, not a path (`file:` is read first). Read after a line is
+ * left out: `file-path.ts:27` is a file at a line, not a `file-path.ts:` address.
+ */
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 /** A line or a range after a path: `:12`, `:12:3`, `:12-20`, `#L12`, `#L12-L20`. */
@@ -156,7 +159,11 @@ const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 export function pathOf(written: string): string | undefined {
 	if (written.length === 0 || written.length > PATH_MAX || NOT_PATH.test(written)) return undefined;
 	const url = written.startsWith("file://");
-	const path = url ? fileAddress(written) : !DRIVE_PATH.test(written) && SCHEME.test(written) ? undefined : written;
+	const path = url
+		? fileAddress(written)
+		: !DRIVE_PATH.test(written) && SCHEME.test(written.replace(LINE, ""))
+			? undefined
+			: written;
 	if (path === undefined) return undefined;
 	const bare = path.replace(LINE, "");
 	if (bare === "~" || bare.startsWith("~/") || bare.startsWith("~\\")) return bare;
