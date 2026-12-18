@@ -9,6 +9,12 @@
 	min-inline-size: 0;
 }
 
+/* Not signed in to Radius: room above and below Sign in with Radius, so it doesn't crowd the line or the sheet's edge. */
+.signIn {
+	gap: var(--semantic-dimension-space-gap-x-large);
+	padding-block-end: var(--semantic-dimension-space-gap-large);
+}
+
 /* The anywhere step's, in the phone's sheet: Radius's rows, then Open it in Coding. */
 .anywhere {
 	display: flex;

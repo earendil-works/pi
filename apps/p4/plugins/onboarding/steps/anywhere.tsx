@@ -60,7 +60,7 @@ function SignIn({ held }: { readonly held: RadiusHeld }) {
 	const action = useAction(held);
 	const manage = held.can.manage;
 	return (
-		<div className={styles.controls}>
+		<div className={`${styles.controls} ${styles.signIn}`}>
 			<p className={styles.status}>{t("radiusWhy")}</p>
 			{Press === undefined || manage === undefined ? null : (
 				<Press
