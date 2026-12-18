@@ -5,8 +5,9 @@
 // step's caption under it) and the step's card (its sentence, `step-copy.ts`; its control, `STEP_VIEWS`; the session on
 // a talking step; Next and Back). Each step change is a morph (`morph.ts`). On a thing step the thing shows big in the card until its
 // sentence could be read, then moves into its square in the box (the provider once its mark landed there); Next waits
-// for that, and for a gated step's fact. A track with no step goes where its owner left it (its first step when new or
-// finished), in place; a step the track doesn't walk is corrected in place too. Next, Back and a first choice are
+// for that, and for a gated step's fact. The address with no track is the coding track's (Home is the way in, its
+// tiles the choice: the first screen is never shown); a track with no step goes where its owner left it (its first step
+// when new or finished), in place; a step the track doesn't walk is corrected in place too. Next, Back and a first choice are
 // history steps; each step reached is recorded on the server.
 
 import { Button, Text } from "@earendil-works/elanor-react";
@@ -26,7 +27,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Onboarding, type TrackProgress } from "./contract.ts";
 import { type FirstLogo, TourBar, TourCard, TourFrame, TourNav } from "./frame.tsx";
 import { GlobalStage, useGlobalStage } from "./global-stage.tsx";
@@ -126,7 +127,8 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 	const progress = progressOf(piece.kind === "start" ? undefined : piece.track);
 	// One per piece and progress (each kept while unchanged), so the effect replaces once.
 	const correction = useMemo(() => correctionOf(piece, progress), [piece, progress]);
-	useEffect(() => {
+	// Before the page paints: the step it would have drawn never flashes.
+	useLayoutEffect(() => {
 		if (correction !== undefined) route.replace(correction);
 	}, [correction, route]);
 	useReached(piece, progress, held);
@@ -400,11 +402,11 @@ function shownOf(piece: OnboardingPiece): Shown {
 }
 
 /**
- * The piece `piece` is corrected to in place (`undefined`: none): a track alone goes where its owner left it (its
- * first step when new or finished); a step the track doesn't walk gets the next one it does.
+ * The piece `piece` is corrected to in place (`undefined`: none): no track is the coding track; a track alone goes where
+ * its owner left it (its first step when new or finished); a step the track doesn't walk gets the next one it does.
  */
 function correctionOf(piece: OnboardingPiece, progress: TrackProgress | undefined): OnboardingPiece | undefined {
-	if (piece.kind === "start") return undefined;
+	if (piece.kind === "start") return { kind: "walk", track: "coding", step: undefined };
 	const { track, step } = piece;
 	if (step === undefined) {
 		const left = progress === undefined || progress.finished ? FIRST_STEP : stepIn(track, progress.step);

@@ -1,7 +1,6 @@
 // The onboarding app's shell (`onboarding-app.tsx`, `frame.tsx`) drawn by the page host at home on page stand-ins, the
-// owner's progress served as the server would: a person who isn't an owner told so; the first screen as the head alone
-// (the logo building itself, then "This is your Pi." and the box, no card), shown built when the tour was opened at a
-// later step; a track alone corrected in place to where its owner left it (its first step when new or finished); Next
+// owner's progress served as the server would: a person who isn't an owner told so; the address with no track opening
+// the coding track at what a Pi is made of (no first screen); a track alone corrected in place to where its owner left it (its first step when new or finished); Next
 // and Back history steps, each step reached recorded on the server, never the end (its final press is the step view's);
 // a thing step's hero in its slot until its sentence could be read, then the step's control in its place, Next waiting
 // until then; Next waiting in the coding track on a gated step not made yet, never in the craft track; the craft track
@@ -212,13 +211,13 @@ describe("the onboarding app's shell", () => {
 		assert.ok(document.querySelector("[data-tour-frame]") === null, "no tour");
 	});
 
-	it("shows the first screen as the head alone: the logo building, This is your Pi., the box, no card and no Next", async () => {
-		await opened(at());
-		await waitFor(() => assert.equal(shown().frame, "logo"));
-		assert.deepEqual([shown().heading, shown().card, shown().next], ["This is your Pi.", null, "none"]);
-		assert.equal(document.querySelector<HTMLElement>("[data-building]")?.dataset.building, "builds", "it builds");
-		await waitFor(() => assert.ok(document.querySelector("[data-tour-frame][data-built]") !== null, "built"));
-		assert.ok(document.querySelector("[data-tour-box]") !== null, "the box");
+	it("opens the coding track at what a Pi is made of in place of the first screen", async () => {
+		const tour = await opened(at());
+		await waitFor(() => assert.equal(shown().card, "things"));
+		assert.deepEqual(tour.log.moves.slice(-2), [
+			{ kind: "replace", to: at("coding") },
+			{ kind: "replace", to: at("coding", "things") },
+		]);
 	});
 
 	it("fills a track alone in place: where its owner left it, the first step when new or finished", async () => {
