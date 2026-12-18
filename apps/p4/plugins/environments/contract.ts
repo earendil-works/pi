@@ -178,7 +178,7 @@ export const ShellUse = union([lit("commands"), lit("terminals")]);
 export type ShellUse = Static<typeof ShellUse>;
 
 /** A machine's chosen shells, each `null` for the machine's default. */
-export const ChosenShells = obj({
+const ChosenShells = obj({
 	commands: union([TerminalProfile, nul()]),
 	terminals: union([TerminalProfile, nul()]),
 });
@@ -188,9 +188,10 @@ export const ChosenShells = obj({
  * the agents with Work (their terminals): the machine rule, live; admitted with the machine's kind. `listed` is the
  * machine's list (one source for every workspace: a refresh reaches them all), told again when the lookup completes;
  * `refresh` has the daemon look again; `chosen` the machine's shell for commands and its shell for terminals (`null`:
- * its default, the daemon's `execution` and `interactive`); `execution` and `terminal` the shell each opens in now (the
- * chosen one, else the default; `null` where the machine can't list them); `choose`, for people, sets one of them by
- * its id (`null`: back to the default).
+ * its default, the daemon's `execution` and `interactive`); `terminal` the shell a terminal opens in now with none
+ * named (the chosen one, else the default; `null` where the machine can't list them); `choose`, for people, sets one of
+ * them by its id (`null`: back to the default). The agents' worker reads the shell for commands from the machine itself
+ * (`MachineV2`'s `shell`).
  */
 export const MachineProfiles = environmentsPlugin.remote("machine-profiles", {
 	version: 1,
@@ -200,7 +201,6 @@ export const MachineProfiles = environmentsPlugin.remote("machine-profiles", {
 	state: { chosen: ChosenShells, listed: whileFollowed(ProfilesRead) },
 	methods: {
 		refresh: method(obj({})),
-		execution: method(obj({}), union([TerminalProfile, nul()])),
 		terminal: method(obj({}), union([TerminalProfile, nul()])),
 		choose: method(obj({ use: ShellUse, profile: union([TerminalProfileId, nul()]) })),
 	},

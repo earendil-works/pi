@@ -36,17 +36,21 @@ export interface TerminalProfiles {
 /**
  * The terminal profiles of the machine behind `connection`, as the daemon knows them now (it looks them up as it
  * starts); with `refresh`, looked up again; with `complete`, once the lookup is complete (at most about 15 seconds).
- * Fails with `not_supported` when the daemon was released before them.
+ * `signal` stops waiting. Fails with `not_supported` when the daemon was released before them.
  */
 export async function listTerminalProfiles(
 	connection: Connection,
-	options: { refresh?: boolean; complete?: boolean } = {},
+	options: { refresh?: boolean; complete?: boolean; signal?: AbortSignal } = {},
 ): Promise<TerminalProfiles> {
-	await requireTerminalProfiles(connection);
-	const reply = await connection.request("terminalProfiles", {
-		...(options.refresh ? { refresh: true } : {}),
-		...(options.complete ? { complete: true } : {}),
-	});
+	await requireTerminalProfiles(connection, options.signal);
+	const reply = await connection.request(
+		"terminalProfiles",
+		{
+			...(options.refresh ? { refresh: true } : {}),
+			...(options.complete ? { complete: true } : {}),
+		},
+		options.signal === undefined ? {} : { signal: options.signal },
+	);
 	// Wire input, as docs/protocol.md has it.
 	return reply.json as unknown as TerminalProfiles;
 }
@@ -61,7 +65,7 @@ export async function requireProfile(connection: Connection, profile: string, si
 }
 
 /** Fails with `not_supported` when the daemon was released before terminal profiles. */
-export async function requireTerminalProfiles(connection: Connection, signal?: AbortSignal): Promise<void> {
+async function requireTerminalProfiles(connection: Connection, signal?: AbortSignal): Promise<void> {
 	if (!(await connection.info(signal)).features?.includes("terminalProfiles")) {
 		throw new RemoteError({
 			code: "not_supported",

@@ -1,7 +1,7 @@
 // New at the top of the Terminals pane's list on page stand-ins (`new-terminal.tsx`), the session's machine's
 // `MachineProfiles` served by the test. Pins: with more than one shell on the session's machine, New's menu offers each
 // by name, and picking one opens a terminal there in it, which + then opens there on this device; + names no shell
-// before a pick (the machine's shell for terminals), nor once the shell picked is gone from the machine's list; with one
+// before a pick (the machine's shell for terminals), nor once the machine's complete list lacks the shell picked; with one
 // shell or none, and no other machine, New has no menu.
 
 import assert from "node:assert/strict";
@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 /** The pane's controls for a session working at `location`, the only machine; each open recorded in `opened`. */
-function controlsFor(opened: (readonly [TerminalPlace, TerminalProfile | undefined])[]): PaneControls {
+function controlsFor(opened: (readonly [TerminalPlace, string | undefined])[]): PaneControls {
 	return {
 		session,
 		where: { kind: "somewhere", location },
@@ -80,7 +80,6 @@ async function open(profiles: readonly TerminalProfile[]): Promise<StandInValue<
 					chosen: standInValue({ commands: null, terminals: null }).watch(self),
 					listed: listed.watch(self),
 					refresh: async () => null,
-					execution: async () => null,
 					terminal: async () => null,
 					choose: async () => null,
 				}),
@@ -107,7 +106,7 @@ describe("New's shells", () => {
 	it("offers each shell of the session's machine, and opens a terminal there in the one picked", async () => {
 		const zsh = profile("zsh");
 		await open([profile("bash"), zsh]);
-		const opened: (readonly [TerminalPlace, TerminalProfile | undefined])[] = [];
+		const opened: (readonly [TerminalPlace, string | undefined])[] = [];
 		page!.render(<NewButton controls={controlsFor(opened)} />);
 		const menu = await waitFor(() => {
 			const found = document.querySelector<HTMLElement>("[data-terminals-new-on]");
@@ -122,30 +121,40 @@ describe("New's shells", () => {
 		});
 		assert.equal(item.textContent, "zsh");
 		await page!.user.click(item);
-		assert.deepEqual(opened, [[location, zsh]]);
+		assert.deepEqual(opened, [[location, zsh.id]]);
 	});
 
-	it("opens with + the shell picked last, on this device, until the machine no longer lists it", async () => {
+	it("opens with + the shell picked last, on this device, until the machine's complete list lacks it", async () => {
 		const bash = profile("bash");
 		const zsh = profile("zsh");
 		const listed = await open([bash, zsh]);
-		const opened: (readonly [TerminalPlace, TerminalProfile | undefined])[] = [];
+		const opened: (readonly [TerminalPlace, string | undefined])[] = [];
 		page!.render(<NewButton controls={controlsFor(opened)} />);
 		await page!.user.click(await drawn("[data-terminals-new]"));
 		await page!.user.click(await drawn("[data-terminals-new-on]"));
 		await page!.user.click(await drawn(`[data-terminals-new-profile="${zsh.id}"]`));
 		await page!.user.click(await drawn("[data-terminals-new]"));
-		const gone = { profiles: [bash, profile("fish")], execution: bash.id, interactive: bash.id, complete: true };
-		listed.set({ kind: "found", profiles: gone });
-		// The page has the new list once the menu shows it.
-		await page!.user.click(await drawn("[data-terminals-new-on]"));
-		await drawn('[data-terminals-new-profile="/bin/fish"]');
-		await page!.user.keyboard("{Escape}");
+		/** Sets the machine's list to `profiles`, `complete` or not, and waits until the menu shows `shown`. */
+		const relist = async (profiles: readonly TerminalProfile[], complete: boolean, shown: string) => {
+			listed.set({
+				kind: "found",
+				profiles: { profiles: [...profiles], execution: bash.id, interactive: bash.id, complete },
+			});
+			await page!.user.click(await drawn("[data-terminals-new-on]"));
+			await drawn(`[data-terminals-new-profile="${shown}"]`);
+			await page!.user.keyboard("{Escape}");
+		};
+		// Not listed while the machine still looks (a WSL distribution comes later): still the one picked.
+		await relist([bash, profile("fish")], false, "/bin/fish");
+		await page!.user.click(await drawn("[data-terminals-new]"));
+		// The complete list lacks it: gone, so the machine's shell for terminals.
+		await relist([bash, profile("ksh")], true, "/bin/ksh");
 		await page!.user.click(await drawn("[data-terminals-new]"));
 		assert.deepEqual(opened, [
 			[location, undefined],
-			[location, zsh],
-			[location, zsh],
+			[location, zsh.id],
+			[location, zsh.id],
+			[location, zsh.id],
 			[location, undefined],
 		]);
 	});

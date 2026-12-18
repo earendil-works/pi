@@ -90,12 +90,14 @@ export default defineFacet((host, self) => {
 				process: (_thing, _workspace, { folder }, options) => envs.value.process(folder, options),
 				// The worker runs on This device: its requests already leave from it.
 				fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
-				// This device's own environment places the uploads, below the home its environments resolve `~` to.
 				// The worker's own daemon connection, where the mode has one.
-				shells: async () => {
+				shells: async (_thing, _workspace, context) => {
 					const { connection } = envs.value;
-					return connection === undefined ? undefined : listTerminalProfiles(connection);
+					return connection === undefined
+						? undefined
+						: listTerminalProfiles(connection, { signal: context.abortSignal });
 				},
+				// This device's own environment places the uploads, below the home its environments resolve `~` to.
 				uploads: async (_thing, _workspace, context) => {
 					const home = await envs.value.at(ROOT).absolutePath("~", context);
 					if (!home.ok) throw home.error;

@@ -302,8 +302,9 @@ pub fn from_json(json: &Value) -> Result<Option<Program>, Failure> {
             .find(|profile| profile.id == *id && crate::sys::path_exists(&profile.program.path))
             .map(|profile| profile.program.clone())
     };
-    let program = find(&found(false).0)
-        .or_else(|| find(&wait_complete().0))
+    let (known, complete) = found(false);
+    let program = find(&known)
+        .or_else(|| (!complete).then(|| find(&wait_complete().0)).flatten())
         .or_else(|| {
             found(true);
             find(&wait_complete().0)
@@ -476,7 +477,7 @@ fn file_name(path: &str) -> &str {
 /// at all. The runner drops the variable before the command runs, so child processes do not inherit it, and fails if it
 /// is missing. The `unset` shares the command's first line, so `$LINENO` and error line numbers match `bash -c`; `--`
 /// keeps a command that starts with `-` from being read as an option of `eval`.
-pub fn env_command_runner() -> String {
+fn env_command_runner() -> String {
     let name = SHELL_COMMAND_ENV_VAR;
     format!(
         ": \"${{{name}?pi: the command was not passed in {name}}}\"; eval -- \"unset {name}; ${name}\""

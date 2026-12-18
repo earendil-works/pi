@@ -1,8 +1,8 @@
 // `MachineProfiles { workspace, machine }` (`machine-profiles.ts`), This device through this machine's pi-env daemon
 // (this checkout's, `npm run build:daemon` in packages/env, or `PI_ROAM_PI_ENV_DAEMONS`'s). Pins: the machine rule admits
 // (a person without Use is denied; the session's agents with Work are let in); `listed` is the daemon's list with its
-// defaults among it; `execution` and `terminal` are the machine's defaults (for commands, for terminals) until a person
-// chooses, then the choice, and the default again once they choose none, each apart from the other; the agents may not
+// defaults among it; each shell (for commands, for terminals) is the machine's default until a person chooses, then the
+// choice, and the default again once they choose none, each apart from the other (`terminal` answering it); the agents may not
 // choose; a refresh reads anew; the choices are gone with the machine (`machineGone`).
 
 import assert from "node:assert/strict";
@@ -87,8 +87,8 @@ describe("the machine rule", () => {
 		);
 		const session = await n.workspace(ids.session("s1"));
 		const agents: P4Principal = { kind: "worker", session: ids.session("s1") };
-		const execution = await onDevice(agents, (profiles, ctx) => profiles.execution({}, ctx), session);
-		assert.notEqual(execution, null, "the agents read where their commands run");
+		const terminal = await onDevice(agents, (profiles, ctx) => profiles.terminal({}, ctx), session);
+		assert.notEqual(terminal, null, "the agents read where their terminals open");
 	});
 });
 
@@ -121,15 +121,13 @@ describe("the choice", () => {
 		const ann = await user("Ann");
 		await onDevice(ann, async (profiles, ctx) => {
 			const listed = await listedOf(profiles, ctx);
-			const fallback = listed.profiles.find((profile) => profile.id === listed.execution);
-			assert.deepEqual(await profiles.execution({}, ctx), fallback, "the machine's default");
-			const other = listed.profiles.find((profile) => profile.id !== listed.execution) ?? fallback!;
+			assert.equal(profiles.chosen.value.commands, null, "the machine's default");
+			const other = listed.profiles.find((profile) => profile.id !== listed.execution) ?? listed.profiles[0]!;
 			await profiles.choose({ use: "commands", profile: other.id }, ctx);
-			await until(profiles.chosen, (chosen) => chosen.commands?.id === other.id, within("the choice", ctx));
-			assert.deepEqual(await profiles.execution({}, ctx), other, "the choice");
+			const chosen = await until(profiles.chosen, (now) => now.commands !== null, within("the choice", ctx));
+			assert.deepEqual(chosen.commands, other, "the choice");
 			await profiles.choose({ use: "commands", profile: null }, ctx);
-			await until(profiles.chosen, (chosen) => chosen.commands === null, within("no choice", ctx));
-			assert.deepEqual(await profiles.execution({}, ctx), fallback, "the default again");
+			await until(profiles.chosen, (now) => now.commands === null, within("the default again", ctx));
 		});
 	});
 

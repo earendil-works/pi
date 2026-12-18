@@ -103,7 +103,7 @@ export class HostConnections {
 	/** The shells of SSH host `machine`, held in `workspace`, as its daemon knows them now. */
 	async shells(machine: SshHostId, workspace: WorkspaceId, context: Context): Promise<TerminalProfiles> {
 		const { connection } = await this.#connected(machine, workspace, context);
-		return this.#connecting.listTerminalProfiles(connection);
+		return this.#connecting.listTerminalProfiles(connection, { signal: context.abortSignal });
 	}
 
 	/** Every connection closed, latched first: an environment on one fails from then on, and none is made after. */

@@ -65,7 +65,6 @@ export function MachineProfilesPart({ workspace, machine, readOnly }: MachineSet
 				found={found}
 				heading={t("profilesHeading")}
 				note={t("profilesNote")}
-				pending={action.pending}
 				pick={pick("commands")}
 				use="commands"
 			/>
@@ -75,7 +74,6 @@ export function MachineProfilesPart({ workspace, machine, readOnly }: MachineSet
 				found={found}
 				heading={t("terminalShellHeading")}
 				note={t("terminalShellNote")}
-				pending={action.pending}
 				pick={pick("terminals")}
 				use="terminals"
 			/>
@@ -105,7 +103,6 @@ function ShellChoice({
 	found,
 	defaultId,
 	pick,
-	pending,
 }: {
 	readonly use: ShellUse;
 	readonly heading: string;
@@ -114,13 +111,11 @@ function ShellChoice({
 	readonly found: TerminalProfiles | undefined;
 	readonly defaultId: string | undefined;
 	readonly pick: ((profile: TerminalProfile | null) => void) | undefined;
-	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const profiles = found?.profiles ?? [];
 	const fallback = profiles.find((profile) => profile.id === defaultId);
-	const choose = (profile: TerminalProfile | null) =>
-		pick === undefined ? {} : { onChoose: () => pick(profile), disabled: pending };
+	const choose = (profile: TerminalProfile | null) => (pick === undefined ? {} : { onChoose: () => pick(profile) });
 	return (
 		<div data-machine-shells-for={use}>
 			<RowHeading>{heading}</RowHeading>

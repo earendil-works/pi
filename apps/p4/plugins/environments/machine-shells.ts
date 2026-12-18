@@ -113,10 +113,13 @@ async function listed(
 	}
 	if (host?.profiles === undefined) throw refusal(machine, "noProfiles", undefined);
 	try {
-		return await host.profiles(options);
+		return await host.profiles({ ...options, signal: context.abortSignal });
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
-		throw refusal(machine, "noProfiles", error);
+		// pi-env's error (a trust boundary: the machine's answer): only a daemon without profiles lists none; any other
+		// failure is the machine out of reach now.
+		const old = typeof error === "object" && error !== null && "code" in error && error.code === "not_supported";
+		throw refusal(machine, old ? "noProfiles" : "profilesUnreachable", error);
 	}
 }
 

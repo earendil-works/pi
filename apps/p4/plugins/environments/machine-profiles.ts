@@ -45,8 +45,7 @@ export function serveMachineProfiles(host: FacetHost<P4Principal>): void {
 					return { value: watch.value, detach: () => void watch.stop() };
 				}),
 				refresh: async (args, ctx) => shells.refresh(args, ctx),
-				execution: async (_args, ctx) => chosen.value.commands ?? defaultOf(shells, "execution", ctx),
-				terminal: async (_args, ctx) => chosen.value.terminals ?? defaultOf(shells, "interactive", ctx),
+				terminal: async (_args, ctx) => chosen.value.terminals ?? defaultTerminal(shells, ctx),
 				choose: async ({ use, profile }, ctx) => {
 					// The agents run their commands and terminals in them: only people choose.
 					if (!person) throw forbidden("environments: only people choose a machine's shells");
@@ -66,20 +65,15 @@ export function serveMachineProfiles(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * The machine's default shell `which` (`execution`: for commands; `interactive`: for terminals), from the daemon's first
- * answer, so nothing waits for the rest of its lookup; `null` where the machine can't list its shells (no daemon, an old
- * one, unreachable).
+ * The machine's default shell for terminals (the daemon's `interactive`), from its first answer, so nothing waits for
+ * the rest of its lookup; `null` where the machine can't list its shells (no daemon, an old one, unreachable).
  */
-async function defaultOf(
-	shells: Reference<typeof MachineShells>,
-	which: "execution" | "interactive",
-	ctx: Ctx,
-): Promise<TerminalProfile | null> {
+async function defaultTerminal(shells: Reference<typeof MachineShells>, ctx: Ctx): Promise<TerminalProfile | null> {
 	const known = await shells.list({ complete: false }, ctx).catch(() => {
 		ctx.abortSignal?.throwIfAborted();
 		return undefined;
 	});
-	return known?.profiles.find((profile) => profile.id === known[which]) ?? null;
+	return known?.profiles.find((profile) => profile.id === known.interactive) ?? null;
 }
 
 /**

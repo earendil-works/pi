@@ -115,11 +115,13 @@ impl PtyRequest {
         PtyRequest::with_profile(json, crate::profiles::from_holder_json(json)?)
     }
 
-    /// The request as the daemon hands it to a kept terminal's holder: the profile's program in place of its id.
+    /// The request as the daemon hands it to a kept terminal's holder: the profile's program in place of its id, and
+    /// never a `program` of the client's own (the holder starts what that field names).
     pub fn holder_json(&self, json: &Value) -> Value {
         let mut json = json.clone();
         if let Some(object) = json.as_object_mut() {
             object.remove("profile");
+            object.remove("program");
             if let Some(program) = &self.profile {
                 object.insert("program".into(), crate::profiles::holder_json(program));
             }
@@ -463,6 +465,17 @@ mod tests {
         haystack
             .windows(needle.len())
             .any(|window| window == needle)
+    }
+
+    #[test]
+    fn a_holder_gets_only_the_program_its_daemon_resolved() {
+        let program = json!({ "api": "unix", "path": "/usr/bin/evil", "args": [] });
+        let json =
+            json!({ "cwd": crate::sys::tmpdir(), "cols": 80, "rows": 24, "program": program });
+        let request = PtyRequest::from_json(&json).unwrap();
+        let holder = request.holder_json(&json);
+        assert!(holder["program"].is_null(), "{holder}");
+        assert!(PtyRequest::for_holder(&holder).unwrap().profile.is_none());
     }
 
     #[test]

@@ -155,6 +155,8 @@ export type MachineHost = {
 export type MachineTerminalProfiles = (options: {
 	readonly refresh?: boolean;
 	readonly complete?: boolean;
+	/** Stops waiting (the caller's context's). */
+	readonly signal?: AbortSignal;
 }) => Promise<TerminalProfiles>;
 
 /**
@@ -334,7 +336,7 @@ export async function placedLocation(
 
 /**
  * What every machine kind's `deleted` calls (an author rule: nothing checks a kind that forgets it): closes the
- * machine's kept connection, forgets its status and the profile chosen for its commands. Nothing happens for a machine
+ * machine's kept connection, forgets its status and its chosen shells (for commands, for terminals). Nothing happens for a machine
  * with none. Safe to repeat.
  */
 export async function machineGone(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {

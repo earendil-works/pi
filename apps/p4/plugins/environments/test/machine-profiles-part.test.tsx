@@ -86,7 +86,6 @@ async function open(chosen: TerminalProfile | null, listed: ProfilesRead): Promi
 						served.listed.set({ kind: "found", profiles: LISTED });
 						return null;
 					},
-					execution: async () => null,
 					terminal: async () => null,
 					choose: async ({ use, profile }) => {
 						(use === "commands" ? served.chosenCalls : served.terminalCalls).push(profile);

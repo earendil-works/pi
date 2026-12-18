@@ -302,11 +302,11 @@ fn ask_within(
             }
         }
     };
-    let bytes = read
-        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    // A probe that failed answers nothing: no wait for output a child of it may still hold open.
+    status.filter(|status| status.success())?;
+    read.recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .ok()?
-        .ok()?;
-    status.filter(|status| status.success()).map(|_| bytes)
+        .ok()
 }
 
 /// Files named `name` in the full paths of `PATH` (from `env`, else the daemon's), in order. A relative directory is
@@ -329,8 +329,10 @@ fn variable(env: &Map<String, Value>, name: &str) -> Option<String> {
 /// `HKLM\SOFTWARE\OpenSSH\DefaultShell`, the shell Windows' OpenSSH server starts for interactive sessions, if it is
 /// set and exists.
 fn openssh_default_shell() -> Option<String> {
-    let key: Vec<u16> = r"SOFTWARE\OpenSSH".encode_utf16().chain(Some(0)).collect();
-    let name: Vec<u16> = "DefaultShell".encode_utf16().chain(Some(0)).collect();
+    let (key, name) = (
+        sys::wide(r"SOFTWARE\OpenSSH").ok()?,
+        sys::wide("DefaultShell").ok()?,
+    );
     let mut buffer = vec![0u16; 1024];
     let mut size = (buffer.len() * 2) as u32;
     // SAFETY: NUL-terminated names and a buffer of `size` bytes; the call writes a NUL-terminated string.

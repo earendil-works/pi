@@ -27,7 +27,6 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	const { t } = useMessages(messages);
 	const here = useHereWords(controls);
 	const others = otherMachines(controls);
-	const profiles = useProfiles(controls);
 	const opens = useNewHere(controls);
 	const popup = usePopup();
 	return (
@@ -42,7 +41,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 					<AddIcon />
 				</PaneButton>
 			)}
-			{(others === undefined || others.length === 0) && profiles.length < 2 ? null : (
+			{(others === undefined || others.length === 0) && opens.profiles.length < 2 ? null : (
 				<Menu.Root popup={popup}>
 					<Menu.Trigger
 						render={
@@ -78,26 +77,33 @@ export const LastShells = terminalsWeb.pageSlot<string | null>("last-shells", {
 });
 
 /**
- * New where the session works (offered only once the pane says where): `here` opens in the shell last picked on its
- * machine while the machine still lists it, else in the machine's shell for terminals; `pick` opens in `profile` and
- * remembers it for `here`.
+ * New where the session works (offered only once the pane says where): `profiles`, the shells of its machine to pick
+ * from (none while unknown); `here` opens in the shell last picked on its machine, unless the machine's complete list
+ * lacks it (uninstalled: not one still being looked up, a WSL distribution), else in the machine's shell for terminals;
+ * `pick` opens in `profile` and remembers it for `here`.
  */
 export function useNewHere(controls: PaneControls): {
+	readonly profiles: readonly TerminalProfile[];
 	readonly here: () => void;
 	readonly pick: (profile: TerminalProfile) => void;
 } {
-	const profiles = useProfiles(controls);
 	const where = controls.where.kind === "somewhere" ? controls.where.location : undefined;
+	const params = where === undefined ? undefined : { workspace: controls.session, machine: where.machine };
+	const hold = useHeld(MachineProfiles, params, PROFILES_READ);
+	const listed =
+		hold.kind === "ready" && hold.held.data.listed.kind === "found" ? hold.held.data.listed.profiles : undefined;
 	const [last, setLast] = usePageSlot(LastShells, where?.machine ?? "");
-	const remembered = profiles.find((profile) => profile.id === last);
+	const gone = listed?.complete === true && !listed.profiles.some((profile) => profile.id === last);
+	const remembered = last === null || gone ? undefined : last;
 	return {
+		profiles: listed?.profiles ?? NO_PROFILES,
 		here: () => {
 			if (where !== undefined) controls.open(where, remembered);
 		},
 		pick: (profile) => {
 			if (where === undefined) return;
 			setLast(profile.id);
-			controls.open(where, profile);
+			controls.open(where, profile.id);
 		},
 	};
 }
@@ -114,16 +120,6 @@ const PROFILES_READ = ["listed"] as const;
 /** No profiles to pick from. */
 const NO_PROFILES: readonly TerminalProfile[] = [];
 
-/** The shells of the machine the session works on, to open one in (none while unknown, or nowhere). */
-export function useProfiles(controls: PaneControls): readonly TerminalProfile[] {
-	const machine = controls.where.kind === "somewhere" ? controls.where.location.machine : undefined;
-	const params = machine === undefined ? undefined : { workspace: controls.session, machine };
-	const hold = useHeld(MachineProfiles, params, PROFILES_READ);
-	if (hold.kind !== "ready") return NO_PROFILES;
-	const { listed } = hold.held.data;
-	return listed.kind === "found" ? listed.profiles.profiles : NO_PROFILES;
-}
-
 /**
  * A menu's group of places a new terminal opens at: where the session works, in each of its machine's shells when it
  * has more than one, then each other machine's home.
@@ -131,8 +127,8 @@ export function useProfiles(controls: PaneControls): readonly TerminalProfile[] 
 export function NewItems({ controls }: { readonly controls: PaneControls }) {
 	const { t } = useMessages(messages);
 	const here = useHereWords(controls);
-	const profiles = useProfiles(controls);
 	const opens = useNewHere(controls);
+	const { profiles } = opens;
 	return (
 		<>
 			{here === undefined || profiles.length < 2 ? null : (

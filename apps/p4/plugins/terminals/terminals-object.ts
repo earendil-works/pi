@@ -113,8 +113,13 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 						folder: at.folder ?? (await host.homeOf(session, at.machine, ctx)),
 					};
 					// No shell named: the machine's shell for terminals (none where it can't say: the daemon's default).
-					const shells = await ctx.get(MachineProfiles, { workspace: session, machine: at.machine });
-					const shell = profile ?? (await shells.terminal({}, ctx))?.id;
+					const shell =
+						profile ??
+						(
+							await (
+								await ctx.get(MachineProfiles, { workspace: session, machine: at.machine })
+							).terminal({}, ctx)
+						)?.id;
 					const opened = await host.open({
 						session,
 						location,
