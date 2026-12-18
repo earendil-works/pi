@@ -7668,14 +7668,17 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```ts
   // coding/session-frame.tsx: the transcript's own hook (`/v1/web/transcript`, `transcript/mark-read.ts`): a report
   // before the reader's marks are held is kept and written once they are; a write below the stored mark (`markBelow`:
-  // another device read further) is done; another refusal is its `error`, shown above the transcript
+  // another device read further) is done, one the link took down written again on reconnect; another refusal is its
+  // `error`, shown above the transcript
   const { onShown, error } = useMarkRead(session);
   <Transcript conversation={shown} onShown={subagent ? undefined : onShown} session={session} />
   ```
 
   A value below the stored one (another device read further) is refused by the mark's rise rule, with the message key
-  `markBelow` (`messageOf` from `/v1/web`), and the hook takes only that refusal as done; the stored value again writes
-  nothing. Nothing marks a session read when it is made.
+  `markBelow` (`messageOf` from `/v1/web`), and the hook takes that refusal as done; the stored value again writes
+  nothing. A write the page's link took down (`unavailable`: a phone put away mid-write) is no `error` either: the
+  hook writes the mark again when `PageConnection` is back to connected, so no notice stays that nothing would clear.
+  Nothing marks a session read when it is made.
 - **The composer's pickers** find the session's own agent thing as the last row of `useThings(session, { kind: AgentKind
   })` living right there (`from === null`), held with `useSessionAgent(session, read)` (`/v1/web/sessions`): its id is
   not the session's yet ([ERNDL-1484 A session's agent thing has the session's
@@ -7786,8 +7789,9 @@ serveMarks(host, [ReadAt]);                                       // sessions/se
 
 // marking read: whatever shows the session, with the newest answer shown, through the transcript's hook
 // (`/v1/web/transcript`, `transcript/mark-read.ts`): a report before the reader's marks are held waits for them; a
-// lower value than the stored one is refused (`markBelow`), which is done; any other refusal, or the marks' hold
-// failing, is its `error`, for the host to show (the coding app's session frame, above the transcript)
+// lower value than the stored one is refused (`markBelow`), which is done; a write the link took down (`unavailable`)
+// is written again once the page is connected; any other refusal, or the marks' hold failing, is its `error`, for the
+// host to show (the coding app's session frame, above the transcript)
 const { onShown, error } = useMarkRead(session);
 <Transcript conversation={main} onShown={onShown} session={session} />
 ```
