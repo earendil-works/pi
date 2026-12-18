@@ -7,7 +7,7 @@
 // on the tab keeps it, and the next file opens as a pending tab beside it, the kept file's flat view colored; the File
 // pane's foot stays in one place from file to file, also while one loads, and as the viewers switch; a text's lines
 // numbered in a gutter that stays, the pane's body scrolling it both ways; a folder an answer names (written without
-// its slash) is a folder's chip that opens the Files pane there; a picture shows as its image, drawn under the page's
+// its slash) gains the slash on a press and opens the Files pane there; a picture shows as its image, drawn under the page's
 // CSP; a sound plays in its element under the CSP, and one its element can't play says so; a PDF shows in the browser's
 // viewer under the CSP, and says it can't where the browser has none; an HTML file shows as its page, its styles drawn
 // and its script not run, its source a tab; the crumbs go up a step; the pieces are `<machine>/<path…>`, so a reload
@@ -318,14 +318,14 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			}, context);
 			await page.open(address(w.path));
 			const chip = `[data-transcript-markdown] [data-mention-open="pi.files.file"]`;
-			await page.browser.wait(
-				`document.querySelector(${JSON.stringify(said(chip))})?.textContent.endsWith("src/") === true`,
-			);
+			await page.browser.wait(`document.querySelector(${JSON.stringify(said(chip))}) !== null`);
 			await settledArea(page);
+			assert.equal(await page.browser.text(said(chip)), `@${folder}`, "as written until pressed");
 			await page.browser.click(chip);
 			await at(page, address(w.path, piece(w, folder)));
 			await showing(w, folder);
 			await lists(w, "app.ts");
+			assert.equal(await page.browser.text(said(chip)), `@${folder}/`, "the machine found a folder");
 			noErrors(w);
 		} finally {
 			await w.close();
