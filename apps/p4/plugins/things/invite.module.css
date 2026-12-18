@@ -28,18 +28,10 @@
 	margin-block-start: var(--semantic-dimension-space-gap-medium);
 }
 
-/*
- * The link's QR code, centred below the link's notes: black on white in every theme, so a phone's camera reads it; big
- * enough to scan off a screen.
- */
+/* The link's QR code (`QrImage`), centred below the link's notes. */
 .qr {
 	align-self: center;
 	margin-block-start: var(--semantic-dimension-space-gap-large);
-	inline-size: 12rem;
-	block-size: 12rem;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--primitive-color-white);
-	fill: var(--primitive-color-black);
 }
 
 .muted {

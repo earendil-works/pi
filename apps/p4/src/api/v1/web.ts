@@ -166,6 +166,7 @@ export {
 	PrivateChoice,
 	pageHold,
 	personView,
+	QrCode,
 	Recommended,
 	type RegisteredApp,
 	type RegisteredApps,

@@ -31,6 +31,7 @@ import {
 	PrivateChoice,
 	pageHold,
 	personView,
+	QrCode,
 	RequestCard,
 	RequestSheet,
 	RowHeading,
@@ -69,6 +70,7 @@ import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from
 import { PersonScreen } from "./person-view.tsx";
 import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
+import { QrImage } from "./qr-image.tsx";
 import { QuestionForm } from "./question-form.tsx";
 import { MakeDescription, MakeForm, RoleDescription, RoleForm } from "./request-actions.tsx";
 import { ChoiceFormView, RequestCardView, RequestSheetView } from "./request-card.tsx";
@@ -97,6 +99,7 @@ export default defineFacet((_host, self) => {
 		componentOf(AddThing, AddThingView),
 		componentOf(PrivateChoice, PrivateChoiceView),
 		componentOf(ManageDialog, ManageDialogView),
+		componentOf(QrCode, QrImage),
 		componentOf(FromLabel, FromLabelView),
 		// One Share: the Settings faces' rows, in the sheet every other way in opens.
 		componentOf(Share, ShareSheetRows),
