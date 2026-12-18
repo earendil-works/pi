@@ -3,7 +3,7 @@
 // `modal-route-view.ts`), the view host (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`;
 // `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it
 // overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page
-// components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `QrCode`, `FromLabel`,
+// components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
 // `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`, `MoveDialog`, `ErrorLine`,
 // `NotAvailable`, `PickerShell`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New" recommends
 // (`Recommended`, `recommended.ts`), the options of moving a workspace (`move-options.ts`), the list hooks
@@ -410,9 +410,6 @@ export const ManageDialog = thingsWeb.component<{
 	readonly thing?: ThingId;
 	readonly onClose: () => void;
 }>("manage-dialog");
-
-/** `text` as a QR code a phone scans (dark on light in every theme), named `label` for a screen reader. */
-export const QrCode = thingsWeb.component<{ readonly text: string; readonly label: string }>("qr-code");
 
 /**
  * Where something comes from: "set here" (`from` null), else "from Coding", the workspace above (on the reader's own

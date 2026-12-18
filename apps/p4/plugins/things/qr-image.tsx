@@ -1,4 +1,4 @@
-// `QrCode { text, label }` (target §18): `text` as a QR code a phone scans, dark on light in every theme (scanners read
+// `QrCode { text, label }` (this plugin's contract): `text` as a QR code a phone scans, dark on light in every theme (scanners read
 // a dark code on a light ground), in its quiet zone of 4 modules; `label` names it for a screen reader. The invite
 // sheet shows its link with it.
 

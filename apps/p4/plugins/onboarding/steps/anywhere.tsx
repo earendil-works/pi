@@ -13,7 +13,6 @@ import { RadiusAccount, type RemoteStatus } from "@earendil-works/p4/v1/radius";
 import {
 	ErrorLine,
 	type Held,
-	QrCode,
 	RowList,
 	SwitchRow,
 	useAction,
@@ -22,6 +21,7 @@ import {
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
 import { SignInPress, type SignInPressState } from "@earendil-works/p4/v1/web/auth";
+import { QrCode } from "@earendil-works/p4/v1/web/things";
 import { useState } from "react";
 import { messages } from "../messages.ts";
 import type { StepProps } from "../step-props.ts";

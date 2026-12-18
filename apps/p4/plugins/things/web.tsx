@@ -31,7 +31,6 @@ import {
 	PrivateChoice,
 	pageHold,
 	personView,
-	QrCode,
 	RequestCard,
 	RequestSheet,
 	RowHeading,
@@ -55,7 +54,7 @@ import type { ComponentProps } from "react";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ConfirmPopover as ConfirmPopoverView } from "./confirm-popover.tsx";
-import { TargetCommands } from "./contract.web.ts";
+import { QrCode, TargetCommands } from "./contract.web.ts";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
 import { GroupScreen } from "./group-view.tsx";
