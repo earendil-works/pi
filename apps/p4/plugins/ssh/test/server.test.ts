@@ -10,11 +10,12 @@
 // `SshTargets` admits only a session's agent with Work there, and its first connection after a start pins the host's
 // keys again (forgetting those a Pi before the rename to Pi Roam pinned under its old alias); without `ssh-agent` a
 // key can't be prepared, and the error says why. Deleting the host forgets its pins (those under its alias before the
-// rename to Pi Roam too), its key in the agent and its data.
+// rename to Pi Roam too), its key in the agent and its data. A host device policy holds back (the machines' interface
+// may not be made) gives its agent no target and its Editor no Test, nor a new host's, until the policy relaxes.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -31,8 +32,9 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { OneThing, type ServerConfig, ServerRuntime, ThingBlocks } from "@earendil-works/p4/v1/server";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import {
 	builtInPlugin,
@@ -44,6 +46,7 @@ import {
 	standInConfig,
 	within,
 } from "@earendil-works/p4/v1/testing";
+import { type PolicedConfig, policedConfig } from "../../../test/device-runtime.ts";
 import { eventually } from "../../../test/until.ts";
 import { hostKeyAlias, SshAccess } from "../access.ts";
 import { agentPaths } from "../agent.ts";
@@ -72,6 +75,11 @@ beforeEach(async () => {
 	dir = await mkdtemp(join(tmpdir(), "p4-ssh-"));
 	dataDir = join(dir, "data");
 	await mkdir(dataDir, { mode: 0o700 });
+	k = await sshServerOn(standInConfig());
+});
+
+/** The kind server of SSH hosts, its runtime reading the config files through `config`. */
+async function sshServerOn(config: ServerConfig): Promise<KindServer<typeof SshHost>> {
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
 		facet: defineFacet((host) =>
@@ -80,21 +88,22 @@ beforeEach(async () => {
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
-						config: standInConfig(),
+						config,
 						dataDir,
 					}) as unknown as ServerRuntime,
 			}),
 		),
 	};
-	k = await kindServer({ name: sshPlugin.name, root: ROOT, server: sshServer }, SshHost, context, [
+	const server = await kindServer({ name: sshPlugin.name, root: ROOT, server: sshServer }, SshHost, context, [
 		runtime,
 		await pluginFacet(builtInPlugin("secrets"), "server", context),
 		await pluginFacet(builtInPlugin("environments"), "server", context),
 	]);
-	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
+	const vault = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
 	vault.release();
-});
+	return server;
+}
 
 afterEach(async () => {
 	try {
@@ -665,6 +674,59 @@ describe("the workers' targets", () => {
 			"the old alias's pin is gone",
 		);
 		assert.deepEqual(await pins(box), [HOST_KEY], "the host's key is pinned under its alias again");
+	});
+});
+
+describe("an SSH host device policy holds back", () => {
+	let admin: string;
+	let reader: PolicedConfig;
+
+	/** Writes device policy's pi.json with `kinds`. */
+	const policy = (kinds: object) => writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+
+	beforeEach(async () => {
+		// This describe's own server, its runtime reading a device policy folder of the test's own.
+		await k.close();
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-ssh-admin-")));
+		reader = await policedConfig(dir, admin, context);
+		k = await sshServerOn(reader);
+	});
+
+	afterEach(async () => {
+		reader.close();
+		await rm(admin, { recursive: true, force: true });
+	});
+
+	it("gives its agent no target and its Editor no Test, nor a new host's; once relaxed, both again", async () => {
+		const session = ids.session("s1");
+		const workspace = await k.workspace(session);
+		const ann = await k.person("Ann", workspace);
+		const staged = await drafting(ann, (draft, ctx) => draft.stageManagedKey(ctx), workspace);
+		const box = await makeAs(ann, { kind: "managed", handle: staged.handle }, workspace);
+		const target = (await targetOf(session, workspace, box)).host;
+		assert.equal(target, "build.example", "a target while allowed");
+		const test = (machine: SshHostId | "") =>
+			refusal(
+				drafting(ann, (draft, ctx) => draft.test({ address: ADDRESS, hostKeys: [] }, ctx), workspace, machine),
+			);
+		const blocks = await k.host.get(ThingBlocks, { thing: box, kind: SshHost.name }, context);
+		await policy({ [MachineV1.name]: { make: "none" } });
+		await until(blocks.judged, ({ block }) => block?.reason === "noMake", within("held back", context));
+		// Its answer withheld: the agent's Work, the Editor's Edit and Pi's offer to make SSH hosts with it.
+		await eventually(async () => {
+			const key = await refusal(targetOf(session, workspace, box));
+			if (key !== "notAgent") throw new Error(`the agent's target refused while held back: ${key}`);
+		});
+		assert.equal(await test(box), "noEdit", "no Test of the held-back host");
+		assert.equal(await test(""), "noMake", "no Test of a new host");
+		await policy({});
+		await until(blocks.judged, ({ block }) => block === null, within("let in again", context));
+		await eventually(async () => {
+			const key = await refusal(targetOf(session, workspace, box));
+			if (key !== "admitted") throw new Error(`the agent's target once relaxed: ${key}`);
+		});
+		assert.notEqual(await test(box), "noEdit", "its Test once relaxed");
+		blocks.release();
 	});
 });
 
