@@ -285,7 +285,7 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 			}
 			onOpen={openBeside}
 			session={live}
-			share={<TourShare session={live} tip={step === "make" ? { onDone: moves.next } : undefined} />}
+			share={<TourShare pi={pi} session={live} tip={step === "make" ? { onDone: moves.next } : undefined} />}
 		>
 			{step === "make" || step === "anywhere" ? null : (
 				<>

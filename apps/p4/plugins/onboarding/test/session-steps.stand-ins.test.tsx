@@ -395,7 +395,7 @@ describe("the session steps", () => {
 	describe("share", () => {
 		it("is the who-is-here chip, its press its own without a tip", async () => {
 			const at = await opened();
-			at.render(<TourShare session={session} tip={undefined} />);
+			at.render(<TourShare pi={pi} session={session} tip={undefined} />);
 			const chip = await waitFor(() => at.screen.getByRole("button", { name: "Share" }));
 			assert.equal(chip.dataset.codingHere, sessionOf(session));
 			await at.user.click(chip);
@@ -407,7 +407,7 @@ describe("the session steps", () => {
 		it("opens the tour's invite sheet on a press on the chip while its tip waits, and goes on once it closed", async () => {
 			const at = await opened();
 			let done = 0;
-			at.render(<TourShare session={session} tip={{ onDone: () => done++ }} />);
+			at.render(<TourShare pi={pi} session={session} tip={{ onDone: () => done++ }} />);
 			await waitFor(() => assert.ok(document.querySelector("[data-tour-tip]")));
 			const chip = document.querySelector<HTMLButtonElement>("[data-coding-here]")!;
 			await at.user.click(chip);
@@ -421,7 +421,7 @@ describe("the session steps", () => {
 		it("goes on from its tip by Not now, or once the sheet its Share opened closed", async () => {
 			const at = await opened();
 			let done = 0;
-			at.render(<TourShare session={session} tip={{ onDone: () => done++ }} />);
+			at.render(<TourShare pi={pi} session={session} tip={{ onDone: () => done++ }} />);
 			await waitFor(() =>
 				assert.match(
 					document.querySelector("[data-tour-tip]")?.textContent ?? "",
