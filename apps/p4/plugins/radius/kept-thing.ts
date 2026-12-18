@@ -12,10 +12,11 @@
 // thing deleted while locked on (by server code, or found missing at a start) clears only the place, and a pass makes
 // it again; a removal refused because a lock came in after the switch turned off puts the place back as made, the
 // switch as it stands: the owner turning it off is told why, a pass nobody waits for (a restart finding the removal
-// going) reports nothing. A change of device policy's part for the kept kind runs a pass: a make a restriction refused
-// is tried again once it lifts. While a lock on the account is being applied or held closed (`effectsOpen`), Pi follows no
-// switch: nothing is made or deleted (a restored switch on isn't acted on before the lock's push lands); a pass runs
-// once it opens.
+// going) reports nothing; an owner's write of the switch and its pass are one job, so no other pass carries out the
+// change the owner waits to hear of. A change of device policy's part for the kept kind tries a make a restriction
+// refused again (never a switch-off), at its turn in the line. While a lock on the account is being applied or held
+// closed (`effectsOpen`), Pi follows no switch: nothing is made or deleted (a restored switch on isn't acted on before
+// the lock's push lands); a pass runs once it opens.
 
 import {
 	bool,
@@ -221,22 +222,20 @@ export function keepOne(
 		}
 	};
 
-	/** A pass after every earlier one settled. */
-	const pass = (ctx: Ctx<P4Principal>) => {
-		const run = line.then(
-			() => follow(ctx),
-			() => follow(ctx),
-		);
+	/** Runs `job` after every earlier job settled: one at a time, in the order asked. */
+	const inLine = <T>(job: () => Promise<T>): Promise<T> => {
+		const run = line.then(job, job);
 		line = run.catch(() => undefined);
 		return run;
 	};
 
 	/**
-	 * A pass nobody waits for, its failure reported as `failed`: not a removal a lock refused (the thing is kept, as
-	 * device policy says; a restart finding it going does the same), nor one its context's end cut short.
+	 * A job nobody waits for (a pass by default), its failure reported as `failed`: not a removal a lock refused (the
+	 * thing is kept, as device policy says; a restart finding it going does the same), nor one its context's end cut
+	 * short.
 	 */
-	const unawaited = (failed: string, ctx: Ctx<P4Principal>) =>
-		pass(ctx).catch((error: unknown) => {
+	const unawaited = (failed: string, ctx: Ctx<P4Principal>, job = () => follow(ctx)) =>
+		inLine(job).catch((error: unknown) => {
 			if (ctx.abortSignal?.aborted !== true && !isKeptRefusal(error)) reportError(failed, error, ctx);
 		});
 
@@ -244,8 +243,19 @@ export function keepOne(
 	const passFor = (ctx: Ctx<P4Principal>) => unawaited(`radius: the ${what} was not made`, ctx);
 	self.on(access, (_call, ctx) => passFor(ctx));
 	self.on(open, ({ value }, ctx) => (value ? passFor(ctx) : undefined));
-	// Device policy's part for the kept kind changed (a restriction that refused its make lifted, say): a pass. The last
-	// part seen is kept, so a change folded with others is never lost; an edit that changes nothing of it asks none.
+	/**
+	 * The make a restriction may have refused, tried again: at the head of the line (an earlier pass may have made it
+	 * meanwhile), only while the switch is on and no thing is the plugin's. It never carries out a switch-off: that is
+	 * its own pass's, so whoever turned the switch hears how it went.
+	 */
+	const retryMake = (ctx: Ctx<P4Principal>) =>
+		unawaited(`radius: the ${what} was not made`, ctx, async () => {
+			const { on, place } = kept.value;
+			if (on && (place.kind === "none" || place.kind === "making")) await follow(ctx);
+		});
+	// Device policy's part for the kept kind changed (a restriction that refused its make lifted, say): its make tried
+	// again. The last part seen is kept, so a change folded with others is never lost; an edit that changes nothing of it
+	// asks none.
 	const kinds = self.registry(ThingKinds);
 	let seen: PolicySlice | undefined;
 	self.on(policySnapshot(self), ({ value: now }, ctx) => {
@@ -254,13 +264,16 @@ export function keepOne(
 		const slice = policySlice(now, facts);
 		const changed = seen !== undefined && !sameSlice(seen, slice);
 		seen = slice;
-		return changed ? passFor(ctx) : undefined;
+		return changed ? retryMake(ctx) : undefined;
 	});
 	return {
 		on: self.derive([kept], ([{ on }]) => on),
+		// The owner's write and its pass are one job: no other pass carries out the change the owner waits to hear of.
 		setOn: async (on, ctx) => {
-			await write({ on }, ctx);
-			await pass(ctx);
+			await inLine(async () => {
+				await write({ on }, ctx);
+				await follow(ctx);
+			});
 			return null;
 		},
 		writeSwitch: async (on, ctx) => {

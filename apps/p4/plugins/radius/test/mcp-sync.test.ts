@@ -10,8 +10,8 @@
 // the switches kept on; held closed, no server is made and the plugin's sign-in source gives no address and no token,
 // until it is in force; locked off with its server in an archived workspace, the refused removal leaves the server made,
 // the switch off. A lock coming in while the owner's switch-off removes the server (the removal held in a copy of the
-// plugin) keeps the server made and tells the owner why. A stop between two of the plugin's writes:
-// `mcp-sync-stops.test.ts`.
+// plugin) keeps the server made and tells the owner why, also when another pass was under way as the owner turned it
+// (and an archived place's refusal as well). A stop between two of the plugin's writes: `mcp-sync-stops.test.ts`.
 
 import assert from "node:assert/strict";
 import type { EventEmitter } from "node:events";
@@ -350,13 +350,19 @@ describe("a lock coming in while the owner's switch-off removes the server", () 
 	const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 	/** The event that lets the held removal go on, on the process the server shares with the test. */
 	const HOLD = "p4-test-radius-removal";
+	/** A pass reading its thing's name holds there while armed (a listener of `ARM`), until `NAME`. */
+	const ARM = "p4-test-radius-arm";
+	const NAME = "p4-test-radius-name";
+	/** Told each time a job joins the line of passes. */
+	const QUEUED = "p4-test-radius-queued";
 	const events: EventEmitter = process;
 	let admin: string;
 	let copy: string;
 
 	beforeEach(async () => {
 		// This describe's own world: a device policy folder of the test's own, and a copy of the built-in plugins whose
-		// Radius plugin holds each removal of its kept thing until the test lets it go on.
+		// Radius plugin holds each removal of its kept thing until the test lets it go on, and, armed, a pass reading the
+		// thing's name.
 		await w.close();
 		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
 		copy = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-built-in-")));
@@ -367,15 +373,22 @@ describe("a lock coming in while the owner's switch-off removes the server", () 
 		const path = join(copy, "radius", "kept-thing.ts");
 		const source = await readFile(path, "utf8");
 		const removal = "await things.remove({ thing }, ctx);";
-		assert.equal(source.split(removal).length, 2, "one removal to hold");
-		await writeFile(
-			path,
-			source.replace(removal, `await new Promise((go) => process.once("${HOLD}", go)); ${removal}`),
-		);
+		const reading = "if ((await things.nameOf({ thing: place.thing }, ctx)) !== null) {";
+		const queuing = "const inLine = <T>(job: () => Promise<T>): Promise<T> => {";
+		for (const at of [removal, reading, queuing]) assert.equal(source.split(at).length, 2, "one place to hold");
+		const held = source
+			.replace(removal, `await new Promise((go) => process.once("${HOLD}", go)); ${removal}`)
+			.replace(
+				reading,
+				`if (process.emit("${ARM}")) await new Promise((go) => process.once("${NAME}", go)); ${reading}`,
+			)
+			.replace(queuing, `${queuing} process.emit("${QUEUED}");`);
+		await writeFile(path, held);
 		w = await radiusWorld({ admin: { folder: admin }, builtIn: copy });
 	});
 
 	afterEach(async () => {
+		events.emit(NAME);
 		events.emit(HOLD);
 		await rm(admin, { recursive: true, force: true });
 		await rm(copy, { recursive: true, force: true });
@@ -398,6 +411,54 @@ describe("a lock coming in while the owner's switch-off removes the server", () 
 		assert.deepEqual(keptMcpIn(w.t.dataDir), { on: true, place: { kind: "made", thing: made!.thing } });
 		assert.deepEqual(await servers(), [made], "the server kept");
 	});
+
+	for (const why of ["locked", "archived"] as const)
+		it(`tells the owner how the switch-off went though another pass was under way (${why})`, async () => {
+			await w.signIn();
+			const [made] = await serversUntil((now) => now.length === 1);
+			if (why === "archived") {
+				const store = await thingsStore(w.t.host, context);
+				const area = await w.workspace(ids.session("area"));
+				await store.move({ workspace: area, from: w.pi, thing: made!.thing }, context);
+				await store.setArchived({ parent: w.pi, workspace: area, archived: true }, context);
+			}
+			// Another pass under way (a store-only switch write's, as a pi.json push makes), held as it reads the name.
+			events.once(ARM, () => {});
+			const sync = await w.t.host.get(McpSync, {}, context);
+			await sync.writeSwitch({ on: true }, context);
+			await eventually(
+				async () => events.listenerCount(NAME),
+				(held) => held === 1,
+			);
+			// The owner's switch-off: the held pass goes on once the owner's job joined the line (whatever the owner wrote
+			// by then, it may see).
+			let queued = 0;
+			const count = () => queued++;
+			events.on(QUEUED, count);
+			const answer = refusal(setTools(false));
+			await eventually(
+				async () => queued,
+				(jobs) => jobs > 0,
+			);
+			events.off(QUEUED, count);
+			events.emit(NAME);
+			// The owner's own pass carries out the switch-off: its removal held.
+			await eventually(
+				async () => events.listenerCount(HOLD),
+				(held) => held === 1,
+			);
+			assert.deepEqual(keptMcpIn(w.t.dataDir), { on: false, place: { kind: "going", thing: made!.thing } });
+			if (why === "locked") {
+				const lock = { kinds: { [RadiusAccount.name]: { value: { tools: true }, lock: true } } };
+				await writeFile(join(admin, "pi.json"), JSON.stringify(lock), { mode: 0o600 });
+				await lockedOn(w.t.host, RadiusAccount.name, "locked on before the removal");
+			}
+			events.emit(HOLD);
+			const told = await answer;
+			assert.deepEqual(keptMcpIn(w.t.dataDir), { on: true, place: { kind: "made", thing: made!.thing } });
+			const expected = why === "locked" ? "policyKept" : "notHere";
+			assert.equal(told, expected, `the owner learns the ${why === "locked" ? "lock" : "archived place"} kept it`);
+		});
 });
 
 describe("who may turn the tools switch", () => {
