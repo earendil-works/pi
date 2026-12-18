@@ -6,8 +6,8 @@
 // each host's outcome is its own: the server's and the session worker's reload reports and the page's publication
 // (the rollout's steps `server`, `workers`, `web`), and the page client's reports of the plugins it kept on their old
 // code (`devtools-heap.ts`). A plugin a host kept is expected on its old generation there, the rejected one counting as
-// replaced; every other edited facet on its new one. The server and the worker run what they will once the apply
-// resolved, the page once it took the scripts or reported a failure; then the page is idle, every host's garbage is
+// replaced; every other edited facet on its new one. After the apply the probe waits for a new worker if the runner
+// reloaded, and for the page to take the scripts or report a failure; then the page is idle, every host's garbage is
 // collected and checked at once against the bar, at most the current and the previous generation: every expected
 // generation alive, every generation retired before this apply gone (the one this apply replaced or rejected may live
 // until the next apply checks it; one still alive within 5 s of the apply that retired it, sessions' hand-over, is
@@ -558,7 +558,10 @@ class ProbeRun {
 		for (const file of files) next.set(keyOf(file), (this.#written.get(keyOf(file)) ?? 0) + 1);
 		for (const file of files) await this.mark([file], next.get(keyOf(file))!);
 		const heard = heap.heard;
+		const pid = this.#hosts.find((host) => host.kind === "worker")?.pid;
+		const before = pid?.value;
 		const result = await page.server.apply(context);
+		let runnerReloaded = false;
 		const outcomes = new Map<HostProbe["name"], Outcome>();
 		for (const { name, hosts } of result.steps) {
 			for (const host of hosts) {
@@ -569,6 +572,8 @@ class ProbeRun {
 					);
 					return this.#stop(step, []);
 				}
+				if (probe === "server" && host.kind === "reloaded" && host.report.plugins.changed.includes("runner"))
+					runnerReloaded = true;
 				const outcome: Outcome =
 					host.kind === "reloaded"
 						? {
@@ -586,6 +591,10 @@ class ProbeRun {
 			);
 			return this.#stop(step, []);
 		}
+		// The old runner stops its workers. The hold can still read live just before that link closes: wait for
+		// the replacement worker itself before asking for its tokens.
+		if (runnerReloaded && pid !== undefined)
+			await until(pid, (now) => now !== before, within("the new worker's pid", context));
 		for (const host of this.#hosts) {
 			const client = await this.#adopt(step, host, files, next, outcomes.get(host.name) ?? CLEAN, heap, heard);
 			this.#failed(step, host.name, client);

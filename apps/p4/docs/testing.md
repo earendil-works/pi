@@ -755,9 +755,10 @@ plugin:
   server's and the worker's reload reports, the page's publication, the plugins the page's client reports it kept on
   their old code). Every failure they report is listed in `applyFailures`, by host and plugin, edited or not (a
   removal can break a plugin importing the removed one's files). A plugin a host kept is expected on its old generation
-  there, its rejected generation retired like any replaced one; every other edited facet on its new one. The server and
-  the worker run what they will once the apply resolved, the page once it took the scripts or its client reported. Then
-  the page is idle (two frames drawn, then an idle callback), every host's garbage is collected, and it checks at once:
+  there, its rejected generation retired like any replaced one; every other edited facet on its new one. After the apply
+  the probe waits for the page to take the scripts or its client to report. If the server reloaded the runner, it waits
+  for the held worker's new pid before reading its tokens: the old runner stops every worker. Then the page is idle
+  (two frames drawn, then an idle callback), every host's garbage is collected, and it checks at once:
   every expected generation alive (else the check proves nothing: the run ends; the first load's generations are
   checked so too), and every generation retired before this apply gone. One still alive within 5 s of the apply that
   retired it is collected and read again until it goes or that time passed, then once more after the page settled;

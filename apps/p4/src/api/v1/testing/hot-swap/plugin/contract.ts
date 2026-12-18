@@ -23,6 +23,7 @@ export const WorkerHeap = hotSwapPlugin.remote("worker-heap", {
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
+	state: { pid: int() },
 	methods: {
 		tokens: method(undefined, arr(TokenStateSchema)),
 		peek: method(undefined, arr(TokenStateSchema)),
