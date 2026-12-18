@@ -189,9 +189,13 @@ it("shares with Radius groups through the same picker as enrolled people, and fo
 	groups(ORGANIZATION, [
 		["eng", "Engineering"],
 		["@admins", "Admins"],
+		["@members", "Members"],
 		["empty", "Empty"],
 	]);
-	roster(ORGANIZATION, [member("bob", "Bob", ["eng"]), member("ada", "Ada", ["eng"], "admin")]);
+	roster(ORGANIZATION, [
+		member("bob", "Bob", ["eng", "@members"]),
+		member("ada", "Ada", ["eng", "@admins", "@members"], "admin"),
+	]);
 	await w.signIn();
 	const team = await groupNamed("Engineering");
 	const address = targetPath([w.pi], { kind: "group", workspace: w.pi, group: team.group });
@@ -199,6 +203,7 @@ it("shares with Radius groups through the same picker as enrolled people, and fo
 	assert.equal(document.status, 200, "a fresh request to the synced group's page serves the app");
 	await document.body?.cancel();
 	const admins = await groupNamed("Admins");
+	const members = await groupNamed("Members");
 	await groupNamed("Empty");
 	const bob = await partyNamed("Bob");
 	const ada = await partyNamed("Ada");
@@ -216,7 +221,14 @@ it("shares with Radius groups through the same picker as enrolled people, and fo
 		assert.deepEqual(
 			rows.map(({ person }) => person),
 			[ada.person],
-			"role groups use the verified org role",
+			"built-in groups take their members from Radius like any other group",
+		);
+		const everyone = await ctx.get(Group, { group: members.group });
+		const all = await until(everyone.members, () => true, within("Radius @members group", ctx));
+		assert.deepEqual(
+			new Set(all.rows.map(({ person }) => person)),
+			new Set([bob.person, ada.person]),
+			"@members holds everyone Radius lists in it",
 		);
 		await withTicks(pi, "share")!.setRole({ party: team, role: "viewer" }, ctx);
 		await withTicks(pi, "share")!.setRole({ party: ada, role: "viewer" }, ctx);
