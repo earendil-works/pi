@@ -60,7 +60,7 @@ export const RowView = memo(function RowView({
 		case "entry":
 			return <EntryRow entry={row.entry} expand={expand} />;
 		case "marker":
-			return <MarkerRow marks={row.marks} running={undefined} text={row.handoffText} />;
+			return <MarkerRow marks={row.marks} running={undefined} />;
 		case "failed":
 			return <FailedRow entry={row.entry} />;
 		case "queued":

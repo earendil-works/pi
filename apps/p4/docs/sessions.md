@@ -325,8 +325,8 @@ being written stays plain to avoid running the highlighter on each delta. A clos
 block settles; if the answer ends without a closing fence, the last line can remain plain. An answer of only thinking
 has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
 (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
-A handoff shows the note from Durable's `pi.reset` entry below the marker, as selectable text with its line breaks.
-An empty reset shows only its marker (`rows/marker-row.tsx`).
+A `pi.reset` entry with a model message marks “Context handed off”, one without it “New context”
+(`rows/marker-row.tsx`). Neither a handoff note nor a compaction summary appears in the transcript: both are for the model.
 A picture in a message or a call's result opens the transcript's picture viewer (Elanor's `ImageViewer`,
 `picture-viewer.tsx`; one per transcript and per steps view, outside the rows) as a sheet, so Back closes it; it steps
 through that message's or result's pictures, also those its grid counts instead of showing. A picture whose bytes

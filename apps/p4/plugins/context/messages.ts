@@ -24,7 +24,7 @@ export const messages = contextPlugin.messages({
 		cardSearching: "Searching conversation history",
 		cardRead: "Read conversation history",
 		cardReading: "Reading conversation history",
-		// The handoff's step; the reset marker shows the note once it is committed.
+		// The handoff's step.
 		cardHandoff: "Context handoff",
 		cardHandingOff: "Handing off context",
 		cardHandoffTimes: (count: number) => (count === 1 ? "Context handoff" : `${count} context handoffs`),

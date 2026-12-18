@@ -624,12 +624,6 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 			const content = contentOf(row.entry);
 			return { kind: row.kind, chars: textOf(content).length, images: imagesOf(content) };
 		}
-		case "marker":
-			return {
-				kind: row.marks === "handoff" ? "handoff" : row.kind,
-				chars: row.handoffText?.length ?? 0,
-				images: [],
-			};
 		case "answer":
 			return { kind: row.kind, chars: answerOf(row.entry.model![0] as AssistantMessage).text.length, images: [] };
 		case "streaming": {

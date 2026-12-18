@@ -1,4 +1,4 @@
-// The handoff card names the attempt; the committed marker, not the step, shows its note.
+// The handoff card names the attempt without showing the model's note.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -29,7 +29,7 @@ describe("the handoff card", () => {
 		assert.deepEqual(HANDOFF_CARD.describe?.({ ...CALL, status: "error" }), HANDOFF_CARD.describe?.(CALL));
 	});
 
-	it("leaves the note to the marker instead of repeating it in the step or as a result", () => {
+	it("shows the note neither in the step nor as a result", () => {
 		assert.equal(HANDOFF_CARD.input?.(CALL), null);
 		assert.equal(HANDOFF_CARD.result, undefined);
 	});
