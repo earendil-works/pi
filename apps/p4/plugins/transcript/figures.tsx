@@ -10,7 +10,7 @@ import { type ReactNode, useMemo, useSyncExternalStore } from "react";
 import { cacheHitRate, promptOf, spentOf, transcriptFigures, type Usage } from "./conversation-figures.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import styles from "./figures.module.css";
-import { messages } from "./messages.ts";
+import { costFigure, messages } from "./messages.ts";
 
 /**
  * The figures of `model`'s conversation; `size`: its model's context window (`null`: no model, `undefined`: loading).
@@ -81,8 +81,8 @@ export function ConversationFigures({
 				kind="cost"
 				name={loading ? t("costName") : t("costFigureName", cost)}
 			>
-				<Shown loading={loading} sample="$00">
-					{t("costFigure", cost)}
+				<Shown loading={loading} sample="$0.00">
+					{costFigure(t, cost)}
 				</Shown>
 			</Figure>
 		</div>

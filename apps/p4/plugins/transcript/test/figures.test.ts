@@ -1,6 +1,6 @@
 // The figures below the composer on a page (`figures.tsx`), on a phone and a desktop: always there, each a control
 // named for assistive technology, empty before the first answer ("0/128K" against the chosen model's window, "CH –",
-// "$0"; a phone's composer leaves the window's size out); each opens its popover with the figure in detail (a title,
+// "$0.00"; a phone's composer leaves the window's size out); each opens its popover with the figure in detail (a title,
 // a headline figure, a row per part) and Escape closes it; an answer from the test model provider fills them from the
 // conversation's committed state; a streamed answer renders them once, at its commit, never per token.
 
@@ -152,7 +152,7 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-composer-figures]")?.textContent.includes("128K") && document.querySelector("[data-figure-loading]") === null`,
 				);
 				// A narrow composer (a phone's) leaves the window's size out after the tokens used: its name says it.
-				assert.deepEqual(await figureTexts(world), [look.viewport.phone ? "0" : "0/128K", "CH –", "$0"]);
+				assert.deepEqual(await figureTexts(world), [look.viewport.phone ? "0" : "0/128K", "CH –", "$0.00"]);
 				assert.equal(await visible(world, '[data-figure="cost"]'), true);
 				const names = await b.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-composer-figures] [data-figure]")].map((figure) => figure.getAttribute("aria-label"))`,

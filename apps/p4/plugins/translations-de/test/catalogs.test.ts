@@ -183,6 +183,12 @@ it("contributes German catalog functions, including plurals and dates, through T
 		assert.equal(thingsPage.in(language)("days", 3), "3 Tage");
 		const at = new Date(2026, 10, 3, 14, 5).getTime();
 		assert.equal(backup.in(language)("since", at), "Seit 03.11.2026, 14:05");
+		const t = transcript.in(language);
+		assert.equal(t("costLessThan", 0.01), "<0,01\u00a0$");
+		assert.equal(t("costCents", 12.4), "12,40\u00a0$");
+		assert.equal(t("costDollars", 100.4), "100\u00a0$");
+		assert.equal(t("costCompact", 1_234), "1234\u00a0$");
+		assert.equal(t("costFigureName", 0.031), "Kosten dieser Unterhaltung: 0,031\u00a0$");
 	} finally {
 		await host.close(context);
 	}

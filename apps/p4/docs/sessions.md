@@ -429,12 +429,14 @@ carried page by page to the conversation's start.
   takes the focus out of the text first (the keyboard goes down, the footer and its picker come back), the picker
   opening as a tap opens it, its search not focused. So is an archived subagent's "Sending restores this subagent" to a
   reader with Archive (whose send calls `archiveAgent` first; without Archive, no composer there), and the models' hold
-  refused or failed, its words. At the footer's end the conversation's figures (`ConversationFigures`, `figures.tsx`),
-  always there, in tertiary text with tabular figures, 16px apart (8px in a narrow composer): how full the context is
+  refused or failed, its words. At the footer's end the machine icon, when shown, sits immediately before the
+  conversation's figures (`ConversationFigures`, `figures.tsx`). The figures are always there, in tertiary text with
+  tabular figures, 16px apart (8px in a narrow composer): how full the context is
   (Elanor's `Meter`, 48px, 32px narrow, grey until it warns, and "9.3K/128K" against the chosen model's `contextWindow`;
-  a narrow composer leaves "/128K" out), the newest request's cache hit rate ("CH 99%") and what the conversation cost
-  in whole dollars ("$0", "<$1", "$12"); empty before the first answer ("0/128K", "CH –", "$0"), a skeleton while one
-  loads (and while the view isn't current: a failed one, which the transcript says). Each opens an Elanor `Popover` with
+  a narrow composer leaves "/128K" out), the newest request's cache hit rate ("CH 99%") and what the conversation cost:
+  cents through $99.99 ("<$0.01", "$12.40"), whole dollars once the cents round to $100, compact from $1,000 ("$1.2K"
+  in English). Empty before the first answer ("0/128K", "CH –", "$0.00"), a skeleton while one loads (and while the
+  view isn't current: a failed one, which the transcript says). Each opens an Elanor `Popover` with
   the figure in detail (a bar of its parts, a row per part). They are derived on the page from committed state only
   (`conversation-figures.ts`), so they render once per commit, never per token: the context's size as Durable's
   `estimateContext` measures it (the newest answer's `usage` after the newest compaction, plus pi-ai's estimate of what
