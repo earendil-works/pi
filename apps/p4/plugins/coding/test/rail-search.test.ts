@@ -27,6 +27,8 @@ import { eventually } from "../../../test/until.ts";
 const ANSWER = "test/plugins/transcript-answer";
 const INPUT = "[data-coding-search]";
 const TOGGLE = "[data-coding-search-toggle]";
+const NEW = "[data-coding-new]";
+const MENU = "[data-coding-new-more]";
 const HIT = "[data-coding-search-hit]";
 const HERE = "location.pathname + location.search";
 const NEEDLE = "quartzcompass";
@@ -242,11 +244,19 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 					);
 			});
 			await w.page.open(w.at([w.pi, w.loose]));
+			await browser.wait(`document.querySelector("${NEW}") !== null`);
+			const create = await browser.box(NEW);
+			const menu = await browser.box(MENU);
 			await openSearch(browser);
+			assert.deepEqual(await browser.box(NEW), create);
+			assert.deepEqual(await browser.box(MENU), menu);
 			await browser.type(INPUT, "marigold");
 			const more = "[data-coding-more-sessions]";
 			const count = 'document.querySelectorAll("[data-coding-session-match]").length';
 			await browser.wait(`document.querySelector("${more}") !== null && ${count} === 12`);
+			assert.deepEqual(await browser.box(NEW), create);
+			assert.deepEqual(await browser.box(MENU), menu);
+			assert.ok((await browser.box("[data-coding-session-match]")).y >= create.y + create.height);
 			assert.ok(
 				await browser.evaluate(`(() => {
 					const label = (element) => {
@@ -313,8 +323,12 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(start);
 			const before = (await browser.history()).index;
 			await openDrawer();
-			const outsideSearch = `${drawer} [data-coding-rail-head]`;
+			const outsideSearch = `${drawer} [data-coding-rail-foot]`;
+			const create = await browser.box(NEW);
+			const menu = await browser.box(MENU);
 			await openSearch(browser);
+			assert.deepEqual(await browser.box(NEW), create);
+			assert.deepEqual(await browser.box(MENU), menu);
 			await browser.click(outsideSearch);
 			await browser.wait(
 				`document.querySelector("${INPUT}") === null && document.querySelector("${drawer}") !== null`,

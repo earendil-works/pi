@@ -22,9 +22,9 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, MyMarks, type WorkspaceId } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ReadAt, ROOT_MAIN, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { homeFolder } from "../../../test/home-folder.ts";
@@ -145,7 +145,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				true,
 			);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-new]") === null`), true);
-			await browser.wait(shows('[data-coding-section="pi.coding.inbox"] button[data-coding-inbox-entry]'));
+			await browser.wait(seen("[data-coding-search-toggle] + [data-coding-inbox-entry]"));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -205,6 +205,57 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 	/** An element's box edge (`left`, `right`) or centre, by its selector. */
 	const at = (selector: string, edge: "left" | "right" | "centre") =>
 		`(() => { const b = document.querySelector("${selector}").getBoundingClientRect(); return ${edge === "centre" ? "b.left + b.width / 2" : `b.${edge}`}; })()`;
+
+	it("centers working, failed and unread marks under ⋯ on desktop and in the time column on a phone", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser, server } = w.page;
+			await server.host.root(
+				async (ctx) =>
+					(await ctx.get(MyMarks, {})).set({ workspace: w.loose, row: w.loose, mark: ReadAt.name, value: 1 }, ctx),
+				context,
+				{ principal: w.page.as },
+			);
+			await w.page.open(w.at([w.pi, w.p3]));
+			const menu = `[data-coding-item='${w.loose}'] [data-coding-more] svg`;
+			for (const viewport of [DESKTOP, PHONE]) {
+				if (viewport.phone) {
+					await browser.size(PHONE);
+					await browser.click("[data-coding-rail-open]");
+					await browser.settled("[data-coding-drawer]");
+				}
+				await browser.wait(seen(time(w.deployFix)));
+				await browser.wait(shows(menu));
+				const more = await browser.box(menu);
+				const center = viewport.phone
+					? (await browser.evaluate<number>(at(time(w.deployFix), "right"))) - more.width / 2
+					: more.x + more.width / 2;
+				// Leave the row unread between viewports so the working animation doesn't keep the drawer settling.
+				for (const kind of ["working", "failed", "unread"] as const) {
+					await server.host.root(async (ctx) => {
+						const attention = kind === "unread" ? "none" : kind;
+						const summary =
+							kind === "working"
+								? { run: "busy", busy: 1, answeredAt: 0, main: ROOT_MAIN }
+								: { run: "idle", busy: 0, answeredAt: 1000, main: ROOT_MAIN };
+						await setRowFacts(
+							await ctx.get(Things, {}),
+							SessionWorkspace,
+							{ row: w.loose, attention, summary },
+							ctx,
+						);
+					}, context);
+					const selector = `${status(w.loose)} [data-session-mark='${kind}']`;
+					await browser.wait(seen(selector));
+					const mark = await browser.box(selector);
+					assert.equal(mark.x + mark.width / 2, center, kind);
+					assert.equal(mark.y + mark.height / 2, more.y + more.height / 2, kind);
+				}
+			}
+		} finally {
+			await w.close();
+		}
+	});
 
 	it("one end cell, its mark or else its time at the rows' edge, ⋯ in its place on hover; the failure in the menu (desktop)", async () => {
 		const { w, idle } = await threeRows(DESKTOP);
@@ -270,6 +321,9 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 				});
 				const more = `[data-coding-item='${session}'] [data-coding-more]`;
 				await browser.wait(`getComputedStyle(document.querySelector("${more}").parentElement).opacity === "1"`);
+				const menu = await browser.box(more);
+				const inbox = await browser.box("[data-coding-inbox-entry]");
+				assert.equal(menu.x + menu.width / 2, inbox.x + inbox.width / 2, "⋯ aligns with Inbox");
 				assert.equal(
 					await browser.evaluate(
 						`getComputedStyle(document.querySelector("${shown}")${session === idle ? ".parentElement" : ""}).opacity`,

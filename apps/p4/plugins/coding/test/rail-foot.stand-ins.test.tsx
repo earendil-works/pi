@@ -1,6 +1,6 @@
 // The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
 // address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
-// decorative Pi mark, then Collapse, the things switch and ⚙ (the collapsed sidebar's: Inbox and ⚙
+// decorative Pi mark, then Collapse, the things switch and ⚙ (the collapsed sidebar's: ⚙
 // over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
 // the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
 // closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
@@ -9,6 +9,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { Sidebar } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE, targetPath, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
@@ -20,7 +21,6 @@ import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "../../../test/coding-sta
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot, type RailFootProps } from "../rail-foot.tsx";
-import { RailInboxProvider } from "../rail-inbox.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -48,12 +48,8 @@ const START = targetPath([pi], { kind: "workspace", workspace: pi }, APP);
 /** The things switch's calls, in order. */
 let switched: boolean[] = [];
 
-/** The sidebar's collapse control, stood in: a marked button. */
-const COLLAPSE = <button data-test-collapse="" type="button" />;
-const INBOX = { open: () => {}, count: 0, narrow: false, current: false };
-
 /** The expanded sidebar's frame. */
-const SIDEBAR: RailFootProps["frame"] = { kind: "sidebar", collapsed: false, collapse: COLLAPSE };
+const SIDEBAR: RailFootProps["frame"] = { kind: "sidebar", collapsed: false };
 
 /**
  * As in the app, give the foot Close only when Global settings is open, and the things switch as the rail model's
@@ -63,19 +59,18 @@ function Foot({ frame = SIDEBAR }: { readonly frame?: RailFootProps["frame"] }) 
 	const route = useRoute();
 	const open = route.kind === "target" && route.target.workspace === pi && route.piece[0] === SETTINGS_PIECE[0];
 	const [showThings, setShowThings] = useState(false);
-	return (
-		<RailInboxProvider value={INBOX}>
-			<RailFoot
-				closeGlobal={open ? () => redirect(START) : undefined}
-				setShowThings={(on) => {
-					switched.push(on);
-					setShowThings(on);
-				}}
-				frame={frame}
-				showThings={showThings}
-			/>
-		</RailInboxProvider>
+	const foot = (
+		<RailFoot
+			closeGlobal={open ? () => redirect(START) : undefined}
+			setShowThings={(on) => {
+				switched.push(on);
+				setShowThings(on);
+			}}
+			frame={frame}
+			showThings={showThings}
+		/>
 	);
+	return frame.kind === "sidebar" ? <Sidebar.Root collapsed={frame.collapsed}>{foot}</Sidebar.Root> : foot;
 }
 
 /** The foot in a sheet, as the phone's drawer holds it: open at once. */
@@ -116,22 +111,16 @@ function thingsSwitch(): HTMLElement | null {
 	return document.querySelector("[data-coding-rail-foot] [data-coding-things-switch]");
 }
 
-function inboxEntry(): HTMLElement | null {
-	return document.querySelector("[data-coding-rail-foot] [data-coding-inbox-entry]");
-}
-
 /** The foot's controls in order. */
 function controls(): string[] {
 	return [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot] > button")].map((e) =>
-		e.dataset.testCollapse !== undefined
+		e.dataset.codingRailCollapse !== undefined
 			? "collapse"
 			: e.dataset.codingThingsSwitch !== undefined
 				? "things"
-				: e.dataset.codingInboxEntry !== undefined
-					? "inbox"
-					: e.dataset.codingPiSettings !== undefined
-						? "⚙"
-						: e.outerHTML.slice(0, 60),
+				: e.dataset.codingPiSettings !== undefined
+					? "⚙"
+					: e.outerHTML.slice(0, 60),
 	);
 }
 
@@ -148,7 +137,7 @@ describe("the rail's foot", () => {
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
 		const mark = document.querySelector("[data-coding-rail-foot] > [data-coding-pi-mark]");
 		assert.equal(mark?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
-		assert.ok(mark?.nextElementSibling?.hasAttribute("data-test-collapse"), "the mark precedes Collapse");
+		assert.ok(mark?.nextElementSibling?.hasAttribute("data-coding-rail-collapse"), "the mark precedes Collapse");
 		assert.deepEqual(controls(), ["collapse", "things", "⚙"]);
 		assert.ok(document.querySelector("[data-account]") === null, "no account: the title bar has it");
 		assert.deepEqual(page.errors, []);
@@ -229,12 +218,11 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("has Inbox and ⚙ over the expand control in the collapsed sidebar's foot, no things switch (desktop)", async () => {
+	it("keeps only ⚙ and Expand in the collapsed sidebar's foot (desktop)", async () => {
 		page = await opened(DESKTOP);
-		page.render(<Foot frame={{ kind: "sidebar", collapsed: true, collapse: COLLAPSE }} />);
+		page.render(<Foot frame={{ kind: "sidebar", collapsed: true }} />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
-		assert.deepEqual(controls(), ["inbox", "⚙", "collapse"]);
-		assert.equal(inboxEntry()?.getAttribute("aria-label"), "Inbox, 0 requests waiting");
+		assert.deepEqual(controls(), ["⚙", "collapse"]);
 		assert.deepEqual(page.errors, []);
 	});
 });

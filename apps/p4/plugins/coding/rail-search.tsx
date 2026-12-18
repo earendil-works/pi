@@ -1,6 +1,6 @@
 // Session and message search in the default Coding rail. The page resolves links by ID when followed.
 
-import { Button, IconButton, Search, SearchDialog, SideNavigation, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Search, SearchDialog, SideNavigation, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	compareNames,
 	foldName,
@@ -17,34 +17,63 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	CloseIcon,
 	ExpandMoreIcon,
+	namedContext,
 	SearchIcon,
 	useHeld,
 	useLinks,
 	useMe,
 	useMessages,
-	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RailDisplay, RailScroll } from "./app-frame.tsx";
 import { codingRoute } from "./app-route.ts";
 import { useMessageSearch } from "./message-search.ts";
 import { messages } from "./messages.ts";
-import { CodingApp } from "./plugin.ts";
+import { CodingApp, codingPlugin } from "./plugin.ts";
 import styles from "./rail.module.css";
-import type { RailModel } from "./rail-model.ts";
-import { RailNew } from "./rail-new.tsx";
+import { RailIconButton } from "./rail-icon-button.tsx";
 
-/** Search takes the toolbar's place, while the ordinary rail's folds stay mounted. */
-export function RailSearch({ model, children }: { readonly model: RailModel; readonly children: ReactNode }) {
-	const visible = useContext(RailDisplay) !== "hidden";
+/** A replacement rail without the search field has no trigger for it. */
+const OpenSearch = namedContext<((button: HTMLButtonElement) => void) | undefined>(
+	codingPlugin.id("open-search"),
+	undefined,
+);
+
+/** Search is an ordinary header contribution. Only the rail containing the field owns the query and scroll position. */
+export function SearchSection() {
+	const open = useContext(OpenSearch);
+	const { t } = useMessages(messages);
+	if (open === undefined) return null;
+	return (
+		<RailIconButton
+			data-coding-search-toggle=""
+			label={t("searchSessions")}
+			onClick={(event) => open(event.currentTarget)}
+			side="bottom"
+		>
+			<SearchIcon />
+		</RailIconButton>
+	);
+}
+
+/** Search replaces the header. The root's actions stay above both the ordinary list and search results. */
+export function RailSearch({
+	header,
+	actions,
+	children,
+}: {
+	readonly header: ReactNode;
+	readonly actions: ReactNode;
+	readonly children: ReactNode;
+}) {
+	const display = useContext(RailDisplay);
+	const visible = display !== "hidden";
 	const me = useMe();
 	const person = me?.kind === "person" ? me.person : "";
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
-	const density = narrow ? "default" : "compact";
 	const scroller = useContext(RailScroll);
-	const toolbar = useRef<HTMLDivElement>(null);
+	const searchBar = useRef<HTMLDivElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const returnFocus = useRef(false);
 	const browsePosition = useRef<{ readonly element: HTMLDivElement; readonly top: number }>(undefined);
@@ -56,12 +85,12 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 	const query = visible ? value.trim() : "";
 	const hasQuery = query !== "";
 	useEffect(() => {
-		const actions = toolbar.current;
-		if (!visible || !open || hasQuery || actions === null) return;
-		const { ownerDocument } = actions;
+		const bar = searchBar.current;
+		if (!visible || !open || hasQuery || bar === null) return;
+		const { ownerDocument } = bar;
 		// Dismiss on click so the outside target receives its action and keeps its focus.
 		const dismiss = (event: MouseEvent) => {
-			if (!event.composedPath().includes(actions)) setSearch(undefined);
+			if (!event.composedPath().includes(bar)) setSearch(undefined);
 		};
 		ownerDocument.addEventListener("click", dismiss, true);
 		return () => ownerDocument.removeEventListener("click", dismiss, true);
@@ -76,12 +105,16 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 		position.element.scrollTop = position.top;
 		if (!open) browsePosition.current = undefined;
 	}, [open, hasQuery, visible]);
-	const showSearch = () => {
-		// Focusing the field or bringing its caret into view can scroll the list before the query changes.
-		const element = scroller?.current;
-		if (element != null) browsePosition.current = { element, top: element.scrollTop };
-		setSearch({ person, value: "" });
-	};
+	const showSearch = useCallback(
+		(button: HTMLButtonElement) => {
+			trigger.current = button;
+			// Focusing the field or bringing its caret into view can scroll the list before the query changes.
+			const element = scroller?.current;
+			if (element != null) browsePosition.current = { element, top: element.scrollTop };
+			setSearch({ person, value: "" });
+		},
+		[person, scroller],
+	);
 	const close = () => {
 		returnFocus.current = true;
 		setSearch(undefined);
@@ -99,48 +132,44 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 					close();
 				}}
 			>
-				<Stack align="center" data-coding-rail-actions="" direction="row" gap="xSmall" ref={toolbar}>
+				<Stack align="stretch" gap="medium">
+					{/* Keep contributions mounted while the query takes the header's place. */}
+					<Stack
+						align="center"
+						className={`${styles.controls} ${styles.actions}`}
+						data-coding-rail-actions=""
+						direction="row"
+						gap="small"
+						hidden={open}
+						wrap="wrap"
+					>
+						<OpenSearch.Provider value={showSearch}>{header}</OpenSearch.Provider>
+					</Stack>
 					{open ? (
-						<>
+						<Stack
+							align="center"
+							className={`${styles.controls} ${styles.searchBar}`}
+							direction="row"
+							gap="xSmall"
+							ref={searchBar}
+						>
 							<Search
 								aria-label={t("searchSessions")}
 								autoFocus
 								data-coding-search=""
+								density={display === "drawer" ? "default" : "compact"}
 								maxLength={QUERY_MAX}
 								onValueChange={(value) => setSearch({ person, value })}
 								placeholder={t("searchSessions")}
 								rootClassName={styles.searchField}
 								value={value}
 							/>
-							<IconButton
-								aria-label={t("closeSearch")}
-								className={styles.toolbarIcon}
-								data-coding-search-close=""
-								density="compact"
-								hierarchy="tertiary"
-								onClick={close}
-							>
+							<RailIconButton data-coding-search-close="" label={t("closeSearch")} onClick={close} side="bottom">
 								<CloseIcon />
-							</IconButton>
-						</>
-					) : (
-						<RailNew
-							model={model}
-							searchAction={
-								<IconButton
-									aria-label={t("searchSessions")}
-									className={`${styles.toolbarIcon} ${styles.searchToggle}`}
-									data-coding-search-toggle=""
-									density={density}
-									hierarchy="tertiary"
-									onClick={showSearch}
-									ref={trigger}
-								>
-									<SearchIcon />
-								</IconButton>
-							}
-						/>
-					)}
+							</RailIconButton>
+						</Stack>
+					) : null}
+					{actions}
 				</Stack>
 				{open ? <SearchResults query={query} /> : null}
 			</Stack>

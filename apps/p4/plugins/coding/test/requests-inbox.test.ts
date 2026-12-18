@@ -9,6 +9,7 @@ import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts
 
 const ENTRY = "[data-coding-inbox-entry]";
 const BADGE = "[data-coding-inbox-badge]";
+const COLLAPSE = "[data-coding-rail-collapse]";
 const COUNT = "[data-coding-inbox-count]";
 const EMPTY = "[data-coding-inbox-empty]";
 const RAIL = "[data-coding-rail-open]";
@@ -51,26 +52,36 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				};
 				if (phone) await openDrawer();
 				const rail = phone ? DRAWER : "[data-coding-sidebar]";
-				const section = `${rail} [data-coding-section="pi.coding.inbox"]`;
-				await browser.wait(visible(`${section} ${ENTRY}`));
-				await browser.wait(visible(`${section} + [data-coding-archive] [data-coding-archive-name]`));
-				for (const name of [`${ENTRY} > span`, "[data-coding-archive-name]"]) {
-					assert.equal(
-						await browser.evaluate(`getComputedStyle(document.querySelector('${name}')).fontSize`),
-						"14px",
-					);
-				}
+				const search = `${rail} [data-coding-search-toggle]`;
+				await browser.wait(visible(`${search} + ${ENTRY}`));
+				await browser.wait(visible(`${rail} [data-coding-archive-name]`));
+				assert.equal(
+					await browser.evaluate(
+						`getComputedStyle(document.querySelector('[data-coding-archive-name]')).fontSize`,
+					),
+					"14px",
+				);
 				await browser.wait(visible("[data-coding-new]"));
 				assert.equal(await browser.evaluate(absent(`${rail} [data-coding-rail-foot] ${ENTRY}`)), true);
-				assert.equal((await browser.box(ENTRY)).width, (await browser.box(section)).width);
-				for (const part of ["svg", "span"]) {
-					assert.equal(
-						(await browser.box(`${ENTRY} > ${part}`)).x,
-						(await browser.box(`[data-coding-new] > ${part}`)).x,
-					);
-				}
+				const find = await browser.box(search);
+				const inbox = await browser.box(ENTRY);
+				const create = await browser.box("[data-coding-new]");
+				const more = await browser.box("[data-coding-new-more]");
+				assert.equal(inbox.x - (find.x + find.width), phone ? 0 : 8, "Search and Inbox spacing");
+				assert.equal(find.y, inbox.y);
+				assert.equal(inbox.x + inbox.width / 2, more.x + more.width / 2, "Inbox is centered over ⋯");
+				const toolbar = await browser.box("[data-coding-rail-actions]");
+				assert.equal(inbox.x + inbox.width, toolbar.x + toolbar.width);
+				assert.equal(create.y - (toolbar.y + toolbar.height), 16, "Space between the icons and New");
+				assert.ok(create.x + create.width <= more.x && create.y + create.height / 2 === more.y + more.height / 2);
 				assert.equal(await browser.evaluate(absent(`[data-title-bar] ${ENTRY}`)), true);
 				await browser.wait(label(ENTRY, "Inbox, 0 requests waiting"));
+				const entryFill = () =>
+					browser.evaluate(`(() => {
+						const button = document.querySelector("${ENTRY}");
+						return [getComputedStyle(button).backgroundColor, getComputedStyle(button, "::before").backgroundColor];
+					})()`);
+				const idle = await entryFill();
 				await browser.click(ENTRY);
 				await browser.wait(visible(EMPTY));
 				await browser.wait(`document.querySelector('${COUNT}[data-semantic=neutral]')?.textContent === "0"`);
@@ -90,6 +101,20 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				);
 				await moved(phone ? "replaceState" : "pushState");
 				await browser.wait(at(list));
+				if (phone) await openDrawer();
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+				await browser.wait(visible(`${ENTRY}[aria-current="page"]`));
+				assert.deepEqual(await entryFill(), idle, "Inbox returns to its idle fill on its own page");
+				if (phone) {
+					await browser.back();
+					await browser.wait(absent(DRAWER));
+					await moved();
+				} else {
+					await browser.click(COLLAPSE);
+					await browser.wait(absent(ENTRY));
+					assert.equal(await browser.evaluate(absent(BADGE)), true, "no dot on Expand with an empty Inbox");
+					await browser.click(COLLAPSE);
+				}
 				await browser.back();
 				await browser.wait(`${at(start)} && ${absent(EMPTY)}`);
 				await moved();
@@ -113,16 +138,41 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 						ctx,
 					);
 				}, context);
-				await browser.wait(visible(`${BADGE}[data-coding-inbox-badge="1"]`));
+				const checkInboxDot = async () => {
+					await browser.wait(visible(`${ENTRY} ${BADGE}`));
+					const glyph = await browser.box(`${ENTRY} svg`);
+					const dot = await browser.box(BADGE);
+					const x = dot.x + dot.width / 2;
+					const y = dot.y + dot.height / 2;
+					assert.deepEqual([dot.width, dot.height], [6, 6]);
+					assert.equal(x, glyph.x + glyph.width - 4);
+					assert.equal(y, glyph.y + 4);
+					assert.equal(await browser.evaluate(`document.querySelector("${BADGE}").textContent`), "");
+					assert.equal(
+						await browser.evaluate(
+							`document.elementFromPoint(${x}, ${y})?.closest("button")?.matches("${ENTRY}")`,
+						),
+						true,
+						"The dot leaves the underlying button clickable",
+					);
+				};
+				await checkInboxDot();
+				assert.deepEqual(await browser.box(ENTRY), inbox, "A new request leaves the toolbar in place");
+				if (!phone) {
+					await browser.click(COLLAPSE);
+					await browser.wait(absent(ENTRY));
+					assert.equal(await browser.evaluate(absent(BADGE)), true, "pending requests only mark Inbox");
+					await browser.click(COLLAPSE);
+					await checkInboxDot();
+					await browser.wait(at(start));
+				}
 				await browser.click(ENTRY);
 				const row = `[data-coding-inbox-row="${request}"]`;
 				await browser.wait(visible(row));
 				await browser.wait(`document.querySelector('${COUNT}')?.textContent === "1"`);
-				if (!phone) {
-					const fill = (selector: string) =>
-						browser.evaluate(`getComputedStyle(document.querySelector('${selector}')).backgroundColor`);
-					assert.equal(await fill(COUNT), await fill(BADGE), "Both Inbox counts use the same fill");
-				}
+				const tab = await browser.box("[data-coding-inbox] [role=tab]");
+				const count = await browser.box(COUNT);
+				assert.ok(count.x >= tab.x && count.x + count.width <= tab.x + tab.width, "Count stays in the tab");
 				await moved(phone ? "replaceState" : "pushState");
 				// The question lasts one server hour. The phone's clock is two hours ahead.
 				if (phone) await browser.evaluate("void (Date.now = ((now) => () => now() + 7_200_000)(Date.now))");

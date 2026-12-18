@@ -19,7 +19,8 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Commands** in Cmd+K: New session, Open settings, Pin session, Unpin session, Rename project…, Archive project,
   Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu (Shift+F10 or the
   ContextMenu key on a focused rail row).
-- **Extension points** for other plugins' pages (`/v1/web/coding`): rail sections, row looks and menu items
+- **Extension points** for other plugins' pages (`/v1/web/coding`): rail sections (use `slot: "header"` for
+  an icon button, omit it for a group below New), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
   `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
 
@@ -42,20 +43,21 @@ return workspace;
 ```
 
 ## For people
-- **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone): "+ New" starts a session at the
-  rail's root, its ⋯ offers New Project and the other kinds recommended there, and New Thing…; the search (magnifier)
-  finds sessions by title and messages by text. **More sessions** below the matching titles shows the next twelve.
-  Below the toolbar are **Pinned** (your pinned sessions, newest activity first) and the tree from the root, each
-  place's sessions newest first, then its places by name.
-  **Inbox** counts requests waiting for you and sits just below the tree, directly above **Archive**, which lists
-  archived places and sessions with Restore and Delete. In the phone bar shared with Radius, Inbox is in the
-  menu on the right instead. A dot on the menu means you have requests waiting.
+- **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) has **Search** and **Inbox** at
+  the top right. Search finds sessions by title and messages by text. **More sessions** shows the next twelve
+  matching titles. A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
+  Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
+  Below, **+ New** starts a session at the rail's root. Its ⋯ offers New Project, other recommended kinds and
+  **New Thing…**. **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
+  place's sessions newest first, then its places by name. The root's **Archive** lists archived places and
+  sessions with Restore and Delete.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
-- **The rail's foot** has the Pi mark on the left, with Collapse beside it on desktop. On the right, Things shows
-  each level's things and Settings opens or closes Global settings. The collapsed sidebar stacks Inbox, Settings and
-  Expand above the mark. The sidebar's width and collapse are kept per person on the device.
+- **The rail's foot** has the Pi mark on the left. Beside it are Collapse on desktop or the command menu
+  on a phone. On the right, Things shows each level's things and Settings opens or closes Global settings.
+  The collapsed sidebar stacks Settings and Expand above the mark.
+  The sidebar's width and collapse are kept per person on the device.
 - **The start screen** ("What do you want to do?"): its Where says where the session is made and works: "Work without
   a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
   the first message and Send: the session is made and the message is its first input. Attached files upload into the

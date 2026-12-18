@@ -7340,9 +7340,12 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   reported and the first kept):
 
   ```ts
-  /** Coding contributes pi.coding.inbox (4), pi.coding.pinned-section (10) and pi.coding.places (50). */
-  type CodingRailSection = { id: string; title?: MessageData; order: number;
-    section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
+  /** Header controls or groups of rows, ordered within each slot. Groups default to the body. */
+  type CodingRailSection = { id: string; order: number;
+    section: ComponentType<{ root: WorkspaceId; model: RailModel }> } & (
+      | { slot: "header"; title?: never }
+      | { slot?: "body"; title?: MessageData }
+    );
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
   type CodingRailRow = { kind: KindName; icon?: ComponentType<{ row: RailRow }>;
     // given: at the row's end in its line's place while it draws one; no lead unless the row folds (a place keeps its fold)
@@ -7360,21 +7363,25 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "rail-sections", { version: 1 });                                  // CodingRailRows, CodingRailActions alike
   ```
 
-  The built-ins contribute like any plugin. Coding contributes Inbox, Pinned, Places and the look of session rows.
+  Coding contributes Search (2) and Inbox (4) to the header, Pinned (10) and Places (50) to the body and
+  the look of session rows. Header components draw labelled Elanor icon buttons. The default rail keeps them
+  mounted while the search field replaces them. Its Search trigger needs the default rail's search context.
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
   The `line` shows the session's last activity. A place's settings are no registry: they are its Settings face
   ("A place's Settings", below).
-- **The rail** shows, at its top, "+ New" at the root where its `makes` offers the reader anything (`rail-new.tsx`): a
-  press opens the start screen at the root (the add sheet there where the root makes no session); its ⋯ (a menu on a
-  desktop, shown as a row's is, the row sheet on a phone) lists "New <kind>" for each kind `Recommended` puts first at
+- **The rail** shows Search and Inbox as icons at the top right. Below them, "+ New" appears where the root's
+  `makes` offers the reader anything (`rail-new.tsx`). A press opens the start screen at the root (the add sheet
+  there where the root makes no session). Its ⋯ opens a menu on desktop and a row sheet on a phone.
+  It lists "New <kind>" for each kind `Recommended` puts first at
   the root in the coding app that the reader may make there (Pi: Session and Project, section 19), a session opening the
   start screen and another kind the add sheet on its make step (`AddThing`'s `start`), then "New Thing…", the add sheet
   at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then
-  the sections `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the
-  registry). A section that draws nothing takes no room.
+  the body sections from `CodingRailSections` in order, a plugin's own under its title. A section that draws
+  nothing takes no room.
 
-  **Inbox** sits below the toolbar even when the reader has no New action. Its row and the collapsed sidebar's
-  icon share the frame's live count and open `~inbox` in the main area. On desktop, a request opens in a sheet
+  **Inbox** remains available even when the reader has no New action. The toolbar icon opens `~inbox` in the main
+  area. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
+  the Inbox row instead and its button shows the dot. On desktop, a request opens in a sheet
   over the list. On a phone the Inbox route takes the drawer's history entry, so Back returns to the previous screen.
 
   **Pinned** lists the sessions the reader pinned anywhere below the root (`PinnedSessions`, "Sessions in lists"
@@ -7477,8 +7484,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   If none is visible, the next row gets focus. Archive gives focus to the session it opens or to a neighbouring
   row. For the session it opens, focus goes to Pinned if the session appears there, otherwise to Places.
 
-  The rail's foot keeps a decorative monochrome Pi mark at the bottom left, with the collapse control beside it
-  on an expanded desktop. At the right on an expanded desktop and in the phone drawer: the things switch,
+  The rail's foot has a Pi mark beside the sidebar's collapse control on desktop or the command menu on a
+  phone. Next come the things switch,
   an icon toggle (layers, `LayersIcon`) pressed while the tree shows things, named and tipped by what a press
   does ("Show things" / "Hide things"), per person on this device (the coding plugin's stored page slot
   `pi.coding.sidebar`; it becomes the person's
@@ -7486,7 +7493,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
   mark and never holds an agent thing or a transcript, so it never starts a worker.
 
-  Rows are 32 px high on a desktop and 40 px on a phone, with a 48 px phone target for Inbox.
+  Rows are 32 px high on a desktop and 40 px on a phone, with 48 px phone targets for Search and Inbox.
   There are no gaps within a group. The gap between the last
   row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
   Elanor's type and colour and a row's height and padding. Each row is one grid at every depth: its lead
@@ -7514,7 +7521,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   shell, they leave the shared row clear. In the native apps the sidebar starts below the bar. Its collapse control
   (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while collapsed) is the same element in both
   states; ⌘K's Show sidebar and Hide sidebar do the same.
-  Collapsed, it is a narrow rail keeping the open sidebar's inset. Inbox, Settings and the expand control sit above
+  Collapsed, it is a narrow rail keeping the open sidebar's inset. Settings and the expand control sit above
   the Pi mark, each named in a tooltip at its inline end (no things switch: no list to fill); the list
   hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds, folds and scroll position), so the
   main area takes the width; it collapses and opens at once, never animated, no history step, and the focus stays on the
@@ -7525,7 +7532,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   level the person opened or folded (the stored page slot `pi.coding.rail-level`), and the root's Archive, a level's
   "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a level only the address's path
   opened is not kept, so a page load opens the path it starts at and what the person opened, never every place visited
-  before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, the command menu's button at its head; ☰, the app's one
+  before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, the command menu's button at its foot; ☰, the app's one
   `TitleBarItem`, starts the title bar's row) opened through `useSheet` or a swipe from the left edge, so Back closes it
   first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own
@@ -9720,7 +9727,7 @@ from a key (`CommandMenu`) opens the menu on that page, untitled (the base hands
 a titled page of its own with `useOpenCommandMenu()` (the commands plugin's `CommandMenuOpener`; `undefined` while the
 plugin is off): the location pill opens it on its location page. **Its button** is the token `CommandMenuButton`, placed
 by an app where its navigation is; the title bar holds none (the key opens the menu). Its tooltip names the menu and its
-key. The coding app places it at its phone drawer's head (its `onPress` closes the drawer first, as the menu's sheet
+key. The coding app places it at its phone drawer's foot (its `onPress` closes the drawer first, as the menu's sheet
 would stack above it and close with it). **The key log** (`LogKeys`, `pi.commands.log-keys`, Cmd+K: "Log key presses")
 switches a line per press in the console on and off for the page (an attribute on the document's root holds the switch;
 the plugin contributes to `KeyLog` only while it is on, so the dispatcher builds no press's details otherwise; a press

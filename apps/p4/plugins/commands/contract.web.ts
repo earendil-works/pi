@@ -55,7 +55,7 @@ export type CommandItemProps = {
 );
 
 /**
- * The command menu's button, for an app to place where its navigation is (the coding app at its phone drawer's head;
+ * The command menu's button, for an app to place where its navigation is (the coding app at its phone drawer's foot,
  * the title bar holds none: on a desktop the menu's key opens it). `onPress` runs before the menu opens: a sheet
  * holding the button (a drawer) closes itself there, or the menu's sheet would stack above it and close with it.
  */

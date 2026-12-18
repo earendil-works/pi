@@ -1,5 +1,5 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
- * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New"), the sections, a row's one line on one grid at every
+ * rail-dialogs.tsx, name-and-confirm.tsx): the toolbar, "+ New", the sections, a row's one line on one grid at every
  * depth (its lead, its name with the app it opens in, its end; a session's no lead, its status mark or time at its end),
  * highlighted across the rail's whole width while hovered or selected, its content indented one icon and its gap per
  * level (`--rail-depth`, rail-sections.tsx), so what opens below a place starts under its name, the menus and dialogs.
@@ -27,32 +27,52 @@
 }
 
 .searchField {
-	--semantic-color-focus-ring: var(--semantic-color-border-primary);
 	flex: 1;
 	padding-inline: calc(var(--rail-row-start) - var(--semantic-dimension-border-width-default))
 		calc(var(--rail-row-end) - var(--semantic-dimension-border-width-default));
 }
 
-@media (forced-colors: none) {
-	.searchField {
-		/* The focused border is enough here. Keep Elanor's outline in forced colors. */
-		--semantic-dimension-border-width-focus-halo: 0px;
+/* Center the controls on the adjacent tab band (layout/tab-bar.module.css). */
+.searchBar,
+.actions {
+	min-block-size: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
+}
+
+.actions {
+	justify-content: flex-end;
+}
+
+.actions[hidden],
+.actions:empty {
+	display: none;
+}
+
+@media (width >= 48rem) {
+	/* Center the last compact button on the same column as the footer and row menus. */
+	.actions {
+		margin-inline-end: calc(
+			var(--rail-row-end) -
+			(var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) /
+			2
+		);
 	}
 }
 
-.toolbarIcon {
-	color: var(--semantic-color-text-secondary);
+/* Match the Things toggle's selected square and the sidebar trigger. Only the hit target grows on a phone. */
+.controls > [data-icon-button]::before {
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
 }
 
 @media (width < 48rem) {
-	.toolbarIcon {
-		min-block-size: var(--semantic-dimension-size-large);
-		min-inline-size: 48px;
+	.actions {
+		gap: 0;
 	}
-}
 
-.searchToggle {
-	margin-inline-start: auto;
+	.controls > [data-icon-button] {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 .searchHint {
@@ -164,12 +184,11 @@
 	gap: 0;
 }
 
-/* The toolbar shares a fill while hovered and a ring while New has the keyboard's focus. */
+/* New and its menu share a fill while hovered and a ring while New has the keyboard's focus. */
 .top {
-	display: flex;
-	flex: 1;
-	align-items: center;
+	gap: 0;
 	min-inline-size: 0;
+	padding-inline-end: var(--rail-row-end);
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
@@ -181,11 +200,9 @@
 	}
 }
 
-/* On a desktop its ⋯ (`.more`) ends where a row's ⋯ ends: a row's end padding in. On a phone both reach the edge. */
-@media (width >= 48rem) {
-	.top {
-		padding-inline-end: var(--rail-row-end);
-	}
+.top [data-icon-button],
+.newAction svg {
+	color: var(--semantic-color-icon-secondary);
 }
 
 @media (hover: hover) {
@@ -195,8 +212,7 @@
 	}
 }
 
-.top:has(> .plainRow:focus-visible),
-.inboxRow:focus-visible {
+.top:has(> .newAction:focus-visible) {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: 0;
 }
@@ -244,6 +260,7 @@
 
 @media (width < 48rem) {
 	.line,
+	.newAction,
 	.sessionMatch {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
@@ -256,8 +273,7 @@
 }
 
 /* The whole line is the selected row's, not only its name. */
-.line:has([data-active]),
-.inboxRow[aria-current="page"] {
+.line:has([data-active]) {
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
@@ -279,8 +295,7 @@
 }
 
 .line .link,
-.plainRow.inboxRow,
-.foldLine[data-coding-archive-fold],
+.archiveFold,
 .archivedText,
 .inert {
 	font: var(--semantic-typography-ui-secondary);
@@ -427,14 +442,14 @@
 	min-inline-size: 0;
 }
 
-/* A status mark (a session's comet, unread dot, failed mark) in its words' place, at the cell's end: the marks and the
- * words of a column of rows all end at the rows' edge, where a place's ⋯ and a thing's words end. No box is kept for a
- * row without one (an idle session's: its time shows). */
-.status {
+/* Center marks in the same icon column as ⋯ on desktop. On phones the column ends at the timestamps,
+ * before the always-visible menu. An empty slot leaves the full width for the name and time. */
+.status:not(:empty) {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
+	min-inline-size: var(--semantic-dimension-size-icon);
 }
 
 /* The end's one cell, its words or mark at its end, as wide as they are; on a desktop ⋯ shares it, laid out while
@@ -470,14 +485,20 @@
 	white-space: nowrap;
 }
 
+/* Center each desktop ⋯ in the same column as Inbox, the Archive caret and Settings. */
+.more {
+	flex: none;
+	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+}
+
 .reveal {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-/* On a desktop ⋯ shares one cell with the words or the mark, shown in their place while the line is hovered, holds the
- * focus or its menu is open (all stay laid out, so the line never shifts and ⋯ stays reachable by Tab). A failed mark
+/* On a desktop each ⋯, including New's, shows while its row is hovered, holds focus or has its menu open.
+ * The buttons stay laid out so the row never shifts and ⋯ stays reachable by Tab. A failed mark
  * under ⋯ is out of a pointer's reach then: its row's link and menu say the failure (rail-menu.tsx). */
 @media (hover: hover) and (width >= 48rem) {
 	.cell {
@@ -491,10 +512,13 @@
 		grid-area: 1 / 1;
 	}
 
+	.top > .more,
 	.reveal {
 		opacity: 0;
 	}
 
+	.top:is(:hover, :focus-within) > .more,
+	.top > .more[data-popup-open],
 	.line:is(:hover, :focus-within, [data-popup-open]) .reveal,
 	.reveal:has([data-popup-open]) {
 		opacity: 1;
@@ -510,23 +534,9 @@
  * things, the Archive): one button over the whole line, its count and caret at its end. */
 .foldLine {
 	inline-size: 100%;
-	margin: 0;
 	padding-block: 0;
-	border: 0;
-	background: var(--semantic-color-background-fill-ghost-neutral);
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-primary);
 	text-align: start;
-	cursor: pointer;
-}
-
-.foldLine:active {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-}
-
-.foldLine:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: 0;
 }
 
 .foldEnd {
@@ -535,20 +545,24 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+@media (width < 48rem) {
+	/* Center the caret on the drawer's 48 px menu buttons. */
+	.foldEnd {
+		margin-inline-end: calc(
+			(var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-icon)) /
+			2 -
+			var(--rail-row-end)
+		);
+	}
+}
+
 .foldEnd > .chevron {
 	display: inline-flex;
 }
 
-/* The inherited and the disabled things (rail-sections.tsx `Fold`): their fold line and every row below it a step
- * quieter than a row living here, as Elanor has no third text colour: its secondary text mixed 12 % toward the canvas
- * the rail stands on (4.7:1 light, 6.2:1 dark). Hovered, focused or selected, a row takes its full colour back: muted
- * on the hover fill would fall below 4.5:1. */
+/* Session times and inherited or disabled things use Elanor's secondary colour mixed 12% toward the canvas.
+ * Restore the full colour on hover, focus and selection for contrast against the row fill. */
 .muted {
-	--rail-text-muted: color-mix(
-		in oklab,
-		var(--semantic-color-text-secondary) 88%,
-		var(--semantic-color-background-canvas)
-	);
 	--rail-icon-muted: color-mix(
 		in oklab,
 		var(--semantic-color-icon-secondary) 88%,
@@ -556,14 +570,16 @@
 	);
 }
 
+.sessionTime,
 .muted :is(.foldLine, .line .link:not([data-active]), .line .meta) {
-	color: var(--rail-text-muted);
+	color: color-mix(in oklab, var(--semantic-color-text-secondary) 88%, var(--semantic-color-background-canvas));
 }
 
 .muted .line :is(.lead, .chevron, .more, .touch, .opensIn, .access) {
 	color: var(--rail-icon-muted);
 }
 
+.line:is(:focus-within, :has([data-active])) .sessionTime,
 .muted .line:is(:focus-within, :has([data-active])) :is(.link:not([data-active]), .meta),
 .muted .foldLine:is(:focus-visible, :active) {
 	color: var(--semantic-color-text-secondary);
@@ -575,6 +591,7 @@
 }
 
 @media (hover: hover) {
+	.line:hover .sessionTime,
 	.muted .foldLine:hover,
 	.muted .line:hover :is(.link:not([data-active]), .meta) {
 		color: var(--semantic-color-text-secondary);
@@ -611,41 +628,58 @@
 	padding-inline: var(--rail-row-start) var(--rail-row-end);
 }
 
-/* New and Inbox share the side navigation link's padding, gap and icon size. */
-.plainRow {
-	display: flex;
+/* The row supplies the shared hover fill and focus ring. Align Button's icon and text with the tree. */
+.newAction {
 	flex: 1;
-	align-items: center;
+	justify-content: flex-start;
 	gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
+	padding-inline-start: var(--rail-row-start);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+}
+
+.newAction:focus-visible {
+	outline: none;
+}
+
+/* The shared phone menu keeps the count whole, wrapping it below Inbox if needed. */
+.menuInbox {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.inboxRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
 	padding-block: var(--semantic-dimension-space-control-padding-block-small);
-	padding-inline: var(--rail-row-start) var(--rail-row-end);
+	padding-inline: var(--semantic-dimension-space-padding-small);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-ghost-neutral);
-	color: var(--semantic-color-text-secondary);
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
 	text-align: start;
 	cursor: pointer;
 }
 
-.top > .plainRow:focus-visible {
-	outline: none;
+.inboxRow:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 
-.plainRow[data-narrow] {
-	flex-basis: auto;
-	min-block-size: var(--semantic-dimension-size-large);
+.inboxRow[aria-current="page"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
-.inboxRow {
+.inboxRow > svg {
 	flex: none;
-	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-medium);
-}
-
-.inboxRow[data-narrow] {
-	min-block-size: var(--semantic-dimension-size-x-large);
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
 }
 
 .inboxText {
@@ -655,30 +689,6 @@
 	align-items: center;
 	gap: 0 var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
-}
-
-/* In the shared phone menu, line up with the choices above Inbox. */
-.menuInbox {
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-}
-
-.menuInbox .inboxRow {
-	gap: var(--semantic-dimension-space-gap-medium);
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
-}
-
-.menuInbox .inboxRow[aria-current="page"] {
-	font-weight: var(--semantic-font-weight-ui-selected);
-}
-
-.plainRow > svg {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
 }
 
 /* One line, ending in an ellipsis when longer than its room; the row's menu and Settings name it whole. */
@@ -713,11 +723,10 @@
 .restoreLine {
 	position: static;
 	justify-self: stretch;
+	justify-content: flex-start;
 	padding: 0;
-	border: 0;
 	background: transparent;
 	text-align: start;
-	cursor: pointer;
 }
 
 .archivedName,
@@ -776,18 +785,6 @@
 /* A place the reader isn't present at: its name greyed, nothing to open. */
 .inert {
 	color: var(--semantic-color-text-secondary);
-}
-
-/* A row's ⋯ (a desktop's): its box past the row's padding by the room its dots leave, so the dots end where the
- * row's words end: the button's padding around its icon, and a fifth of the icon on each side of the dots. */
-.more {
-	flex: none;
-	margin-inline-end: calc(
-		(var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) /
-		2 -
-		var(--semantic-dimension-size-icon) /
-		5
-	);
 }
 
 .foldButton {

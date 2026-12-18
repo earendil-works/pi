@@ -56,11 +56,30 @@ async function afterReply(reply: Promise<unknown>) {
 }
 
 async function openSearch(page: Awaited<ReturnType<typeof standIn>>) {
-	// Wait for the loaded toolbar, where Search has moved beside New.
+	// Wait until the root's actions have loaded.
 	await page.screen.findByRole("button", { name: "New" });
 	await page.user.click(await page.screen.findByRole("button", { name: "Search sessions" }));
 	return page.screen.findByRole("searchbox", { name: "Search sessions" });
 }
+
+it("keeps New and its menu usable above search results", async () => {
+	const page = await standIn(async () => []);
+	try {
+		const field = await openSearch(page);
+		await page.user.type(field, "deploy");
+		await page.screen.findByRole("link", { name: "Deploy fix" });
+		await page.user.click(page.screen.getByRole("button", { name: "More to make" }));
+		await page.screen.findByRole("menuitem", { name: "New Thing…" });
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-new-menu]") === null));
+		assert.ok(page.screen.getByRole("searchbox") === field);
+		await page.user.click(page.screen.getByRole("button", { name: "New" }));
+		await waitFor(() => assert.ok(page.history.url.includes(`/-/~new/${PI}?`)));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
 
 it("puts title matches before message matches and opens a title at the session", async () => {
 	const page = await standIn(async ({ query }) => (query === "deploy" ? [hit(80, "Deploy the fix")] : []));
@@ -176,7 +195,7 @@ it("announces unavailable and empty separately, retries, and clears an in-flight
 		const blank = await openSearch(page);
 		const browse = document.querySelector<HTMLElement>("[data-coding-browse]");
 		assert.ok(browse && !browse.hidden, "opening a blank search keeps the list visible");
-		assert.ok(page.screen.queryByRole("button", { name: "New" }) === null, "the field replaces the actions");
+		assert.ok(page.screen.getByRole("button", { name: "New" }));
 		await page.user.type(blank, "  ");
 		assert.ok(!browse.hidden, "whitespace keeps the list visible");
 		assert.equal(calls, 0);

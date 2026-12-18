@@ -4,7 +4,7 @@
 // a click does (Go to: two documents at Global, each opened at its address); a row's ⋯ "Change keys…" opens the
 // person's settings at Keyboard shortcuts on its command; Back closes it whole, leaving no entry, and so does mod+K
 // pressed again. The title bar holds no button of the menu's, on a page the chrome draws (Pi's Settings face) and in
-// the coding app, at both widths; on a phone the coding app has the button at its drawer's head: a press closes the
+// the coding app, at both widths. On a phone the coding app has the button at its drawer's foot. A press closes the
 // drawer, then opens the menu, and a pick goes to the document. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
@@ -227,7 +227,7 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(browser.errors, []);
 		});
 
-	it("on a phone, the coding app's drawer head has the button: a press closes the drawer, then opens the menu", async () => {
+	it("opens the command menu from the foot of the phone drawer after closing it", async () => {
 		const { page: opening, session, checklist } = await opened(PHONE);
 		const { browser } = opening;
 		await opening.open(`/at/w/${session}?app=pi.coding.app`);
@@ -236,9 +236,10 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		await browser.click("[data-coding-rail-open]");
 		// The drawer slides in: its button is clicked once the drawer stands still.
 		await browser.settled("[data-coding-drawer]");
-		await browser.settled("[data-coding-drawer] [data-coding-rail-head] [data-command-menu-button]");
+		const button = "[data-coding-drawer] [data-coding-rail-foot] [data-command-menu-button]";
+		await browser.settled(button);
 		await browser.screenshot(`${SHOTS}commands-coding-drawer-phone.png`);
-		await browser.click("[data-coding-drawer] [data-coding-rail-head] [data-command-menu-button]");
+		await browser.click(button);
 		await browser.wait(OPEN);
 		await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
 		assert.equal((await browser.history()).index, before + 1, "the drawer's entry left, the menu's taken");

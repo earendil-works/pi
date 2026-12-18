@@ -81,22 +81,22 @@ export type RailRow =
 	  };
 
 /**
- * A group of the rail, such as Inbox, Pinned or the tree of places. `section` draws it from the rail's model
- * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
- * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
- * held and its drawer reopens with nothing sent. `model.level(held)` gives every row: the tree alone leaves out
+ * In the header, draw an Elanor IconButton with an accessible label. In the body (the default), draw rows
+ * through `RailRowView` so they open and have the row menu. A supplied title always draws above the group.
+ * Pinned draws its own label only when there are pins.
+ *
+ * A section holds what it draws. The rail stays mounted for the app's whole life, so the phone drawer reopens
+ * with nothing sent. `model.level(held)` gives every row. The tree alone leaves out
  * sessions shown in Pinned. A refused Pinned list draws nothing and the menus offer neither Pin nor Unpin.
  */
 export type CodingRailSection = {
 	/** Its id: `<plugin>.<name>` (`pi.coding.pinned-section`, `pi.coding.places`, `acme.boards.recent`). */
 	readonly id: string;
-	/** Its heading, drawn above it whatever it draws; none: no heading (Pinned draws its own, only with pins). */
-	readonly title?: MessageData;
-	/** Its slot: Inbox 4, Pinned 10, Places 50; ties in plugin order. */
+	/** Within its slot: Search 2, Inbox 4 in the header, Pinned 10, Places 50 in the body. Ties in plugin order. */
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
-};
+} & ({ readonly slot: "header"; readonly title?: never } | { readonly slot?: "body"; readonly title?: MessageData });
 
 /**
  * Every plugin's rail sections, by `order`, ties in plugin order; an id contributed twice is reported, the first

@@ -3,7 +3,7 @@
 // takes the focus from the composer behind (a phone's caret handle would float over the drawer); the desktop's sidebar
 // resizes by its border, its width kept in the browser. The window's title bar holds the chrome's end items (the
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
-// only ☰ on a phone, a touch target opening the drawer, whose head holds the command menu's button alone; a desktop's bar
+// only ☰ on a phone, a touch target opening the drawer with Search and Inbox above New and commands at the foot. A desktop's bar
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
 // the phone's drawer starts its content below them. A desktop browser or Radius shell shares the window's top row
 // (`extendIntoTitleBar`): the bar lies over the app, and a browser's sidebar uses the row when free. The grid's
@@ -16,14 +16,16 @@
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { pluginFile } from "../../../test/support.ts";
 import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
 import { frames } from "../../../test/transcript-page.ts";
+import { TRANSCRIPT } from "../area-grid.ts";
 
 /** A page expression: whether `selector` matches an element that is drawn and visible. */
 const shown = (selector: string) =>
@@ -49,6 +51,39 @@ const MARK_SHOWN = shown(`${MARK} svg`);
 const RAIL = `${SIDEBAR} [data-coding-rail]`;
 const SCROLL = `${SIDEBAR} [data-coding-rail-scroll]`;
 const MAIN = "[data-coding-app] > main";
+const SEARCH = "[data-coding-search-toggle]";
+const INBOX = "[data-coding-inbox-entry]";
+const NEW_MORE = "[data-coding-new-more]";
+
+/** Search and Inbox share the footer's two icon columns on desktop and phone. */
+async function checkRailIcons(browser: Browser) {
+	const color = (selector: string) =>
+		browser.evaluate<string>(`getComputedStyle(document.querySelector("${selector} svg")).color`);
+	for (const [action, foot] of [
+		[SEARCH, "[data-coding-things-switch]"],
+		[INBOX, "[data-coding-pi-settings]"],
+	] as const) {
+		const button = await browser.box(action);
+		const footerButton = await browser.box(foot);
+		assert.deepEqual([button.width, button.height], [footerButton.width, footerButton.height], "matching targets");
+		const icon = await browser.box(`${action} svg`);
+		const below = await browser.box(`${foot} svg`);
+		assert.equal(await color(action), await color(foot), action);
+		assert.deepEqual([icon.x, icon.width, icon.height], [below.x, below.width, below.height], action);
+		assert.equal(button.width, button.height, "square target");
+		assert.equal(icon.x + icon.width / 2, button.x + button.width / 2);
+		assert.equal(icon.y + icon.height / 2, button.y + button.height / 2);
+		for (const selector of [action, foot]) {
+			const { density, fill } = await browser.evaluate<{ density: string; fill: number[] }>(`(() => {
+				const button = document.querySelector("${selector}");
+				const style = getComputedStyle(button, "::before");
+				return { density: button.dataset.density, fill: [parseFloat(style.width), parseFloat(style.height)] };
+			})()`);
+			assert.equal(density, "compact", selector);
+			assert.deepEqual(fill, [icon.width + 4, icon.height + 4], `${selector} leaves 2px around the glyph`);
+		}
+	}
+}
 
 /** The bar's usual height: the row's where the titlebar area has none. */
 const TOP_NAVIGATION = "--semantic-dimension-size-top-navigation";
@@ -368,8 +403,8 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("scrolls a short compact rail to its focused control without moving the main area at large text sizes", async () => {
-		// The rail below the title bar shorter than its foot at twice the text size.
-		const w = await codingWorld({ ...DESKTOP, height: 220 });
+		// At twice the text size even a full-height sidebar must scroll to show Expand below Settings.
+		const w = await codingWorld({ ...DESKTOP, height: 140 });
 		try {
 			const { browser } = w.page;
 			await w.page.open("/?app=pi.coding.app");
@@ -569,7 +604,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				const q = (s) => document.querySelector(s);
 				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
 				return [left(q(${JSON.stringify(loose)})), q('[data-coding-new] svg').getBoundingClientRect().left,
-					left(q(${JSON.stringify(`[data-coding-row="${w.p3}"] [data-coding-row-name]`)})), left(q('[data-coding-new] span')),
+					left(q(${JSON.stringify(`[data-coding-row="${w.p3}"] [data-coding-row-name]`)})), left(q('[data-coding-new-label]')),
 					left(q(${JSON.stringify(`[data-coding-row="${w.deployFix}"] [data-coding-row-name]`)}))];
 			})()`);
 			assert.ok(Math.abs(edge - plus) < 0.5, `a root session's name at ${edge}, New's "+" at ${plus}`);
@@ -621,14 +656,63 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 					assert.equal((await browser.box(under)).y, bar.y, under);
 				const room = await browser.box(`${SIDEBAR} [data-coding-title-row]`);
 				assert.equal(room.height, 0, "the row is free above the sidebar");
-				const add = await browser.box(`${SIDEBAR} [data-coding-new]`);
-				const tab = await browser.box("[data-coding-area] [data-pane-tab='transcript']");
-				assert.equal(add.y + add.height / 2, tab.y + tab.height / 2, "New centred on the tab");
 				assert.equal(
 					(await browser.box("[data-coding-area] [data-pane-group]")).y,
 					bar.y + bar.height,
 					"the composition below the row",
 				);
+				const chat = `[data-pane-tab="${TRANSCRIPT}"] [role=tab]`;
+				await browser.wait(shown(chat));
+				await checkRailIcons(browser);
+				const tab = await browser.box(chat);
+				const center = tab.y + tab.height / 2;
+				const inbox = await browser.box(INBOX);
+				await browser.wait(shown("[data-coding-new]"));
+				const create = await browser.box("[data-coding-new]");
+				assert.equal(await browser.evaluate(shown(NEW_MORE)), false, "New's ⋯ is hidden at rest");
+				await browser.screenshot(join(SHOTS, `rail-desktop-${colorScheme}.png`));
+				await browser.call("Input.dispatchMouseEvent", {
+					type: "mouseMoved",
+					x: create.x + create.width / 2,
+					y: create.y + create.height / 2,
+				});
+				await browser.wait(shown(NEW_MORE));
+				assert.deepEqual(await browser.box("[data-coding-new]"), create, "revealing ⋯ keeps New in place");
+				// The gap between compact targets belongs to neither button.
+				const background = (selector: string) =>
+					browser.evaluate<string>(
+						`getComputedStyle(document.querySelector("${selector}"), "::before").backgroundColor`,
+					);
+				const idle = await background(INBOX);
+				const search = await browser.box(SEARCH);
+				const searchEnd = search.x + search.width;
+				await browser.call("Input.dispatchMouseEvent", {
+					type: "mouseMoved",
+					x: (searchEnd + inbox.x) / 2,
+					y: center,
+				});
+				assert.equal(await background(SEARCH), idle);
+				assert.equal(await background(INBOX), idle);
+				for (const [action, other, x] of [
+					[SEARCH, INBOX, searchEnd - 1],
+					[INBOX, SEARCH, inbox.x],
+				] as const) {
+					const icon = await browser.box(`${action} svg`);
+					assert.equal(icon.y + icon.height / 2, center, "icon centered on the tab row");
+					await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: center });
+					await browser.wait(shown(`${action}:hover`));
+					assert.notEqual(await background(action), idle);
+					assert.equal(await background(other), idle);
+					const name = action === SEARCH ? "search" : "inbox";
+					await browser.screenshot(join(SHOTS, `rail-hover-${name}-${colorScheme}.png`));
+				}
+				assert.equal(await browser.evaluate(shown(NEW_MORE)), false, "⋯ hides when the pointer leaves New");
+				await browser.evaluate('document.querySelector("[data-coding-new]").focus()');
+				await browser.wait(shown(NEW_MORE));
+				await browser.click(NEW_MORE);
+				await browser.wait(shown("[data-coding-new-menu]"));
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+				assert.equal(await browser.evaluate(shown(NEW_MORE)), true, "⋯ stays visible with the menu open");
 				// Where the session works is the composer footer's, not the bar's.
 				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
 				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the bar");
@@ -641,7 +725,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	}
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`has ☰ as the phone bar's one item of the app, a touch target opening the drawer, ⌘K alone at its head (phone, ${colorScheme})`, async () => {
+		it(`opens the drawer from ☰ with Search and Inbox at the top and commands at the foot (phone, ${colorScheme})`, async () => {
 			const w = await codingWorld(PHONE, colorScheme);
 			try {
 				const { browser } = w.page;
@@ -669,14 +753,17 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-coding-rail-open]");
 				// The drawer slides in: a tap aimed while it moves lands elsewhere.
 				await browser.settled("[data-coding-drawer]");
-				await browser.wait(shown("[data-coding-drawer] [data-coding-rail-head] [data-command-menu-button]"));
-				// Its head holds the command menu's button alone; the statuses and the account are the bar's.
-				assert.equal(
-					await browser.evaluate(
-						`document.querySelectorAll("[data-coding-drawer] [data-coding-rail-head] :is(button, a)").length`,
-					),
-					1,
-				);
+				const foot = "[data-coding-drawer] [data-coding-rail-foot]";
+				const commands = `${foot} [data-command-menu-button]`;
+				await browser.wait(shown(commands));
+				await checkRailIcons(browser);
+				await browser.wait(shown(NEW_MORE));
+				const search = await browser.box(SEARCH);
+				const settings = await browser.box(`${foot} [data-coding-pi-settings]`);
+				const menu = await browser.box(commands);
+				assert.equal(search.y, (await browser.box("[data-coding-rail-scroll]")).y);
+				assert.ok(menu.x < search.x && menu.y === settings.y);
+				await browser.screenshot(join(SHOTS, `rail-phone-${colorScheme}.png`));
 				assert.equal(
 					await browser.evaluate(none("[data-coding-drawer] :is([data-connection], [data-account])")),
 					true,
@@ -747,10 +834,11 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 			const area = titlebarAreas(PHONE.width)[0]!;
 			await setTitlebarArea(browser, area);
 			await browser.click("[data-coding-rail-open]");
-			await browser.wait(shown("[data-coding-drawer] [data-coding-rail-head]"));
+			const actions = "[data-coding-drawer] [data-coding-rail-actions]";
+			await browser.wait(shown(actions));
 			assert.equal((await browser.box("[data-coding-drawer]")).y, 0, "the drawer at the window's top");
 			assert.ok(
-				(await browser.box("[data-coding-drawer] [data-coding-rail-head]")).y >= area.y + area.height,
+				(await browser.box(actions)).y >= area.y + area.height,
 				"the drawer's head below the window's controls",
 			);
 			assert.deepEqual(browser.errors, []);

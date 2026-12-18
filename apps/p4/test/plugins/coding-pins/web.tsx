@@ -2,17 +2,34 @@
 // order 20 (between Pinned and Places), listing the sessions right below the rail's root, each drawn through
 // `RailRowView` (so it opens and has the row menu). The section holds the root's children itself: the rail
 // stays mounted for the app's life (a phone's drawer keeps it while closed), so a drawer reopened sends nothing; it
-// tells `window.rootSessionsHeld` the count it holds. Test code: `data-` hooks.
+// tells `window.rootSessionsHeld` the count it holds. Its header action sits between Search and Inbox.
 
+import { IconButton } from "@earendil-works/elanor-react";
 import { type ChildRow, defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { useWorkspace } from "@earendil-works/p4/v1/web";
+import { FolderIcon, useWorkspace } from "@earendil-works/p4/v1/web";
 import { CodingRailSections, type RailModel, type RailRow, RailRowView } from "@earendil-works/p4/v1/web/coding";
 import { useEffect } from "react";
 
 export default defineFacet((_host, self) => {
-	self.contribute(CodingRailSections, [{ id: "p4-test-pins.root-sessions", order: 20, section: RootSessions }]);
+	self.contribute(CodingRailSections, [
+		{ id: "p4-test-pins.root-sessions", order: 20, section: RootSessions },
+		{ id: "p4-test-pins.root-action", slot: "header", order: 3, section: RootAction },
+	]);
 });
+
+function RootAction({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
+	return (
+		<IconButton
+			aria-label="Show things"
+			aria-pressed={model.showThings}
+			data-test-root-action={root}
+			onClick={() => model.setShowThings(!model.showThings)}
+		>
+			<FolderIcon />
+		</IconButton>
+	);
+}
 
 /** What the section reads of the root: its children. */
 const CHILDREN = ["children"] as const;

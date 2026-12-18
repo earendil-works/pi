@@ -1,11 +1,11 @@
-// The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the Pi mark, Collapse (desktop only),
+// The rail's foot (target §20, "The rail") contains the Pi mark, Collapse on desktop or the command menu on a phone,
 // the things switch and Settings. The gear opens Pi's Settings face, whose You group leads to the person's
-// settings. In the compact rail, Inbox and Settings sit above the expand control. The control keeps its JSX slot.
+// settings. In the compact rail, Settings sits above Expand.
 
-import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { Sidebar, Stack } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
 import {
-	InboxIcon,
+	DockToRightIcon,
 	LayersIcon,
 	PiMark,
 	SettingsIcon,
@@ -13,16 +13,17 @@ import {
 	useMessages,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { useRailInbox } from "./rail-inbox.tsx";
+import rail from "./rail.module.css";
+import { RailIconButton } from "./rail-icon-button.tsx";
 
 /** What the foot gets: where it is drawn, and the Global settings' Close and the rail model's things switch. */
 export type RailFootProps = {
-	/** The desktop's sidebar, `collapsed` or not, with its `collapse` control; or the phone's drawer, which `close`s. */
+	/** The sidebar's collapsed state or the phone drawer's close action. */
 	readonly frame:
-		| { readonly kind: "sidebar"; readonly collapsed: boolean; readonly collapse: ReactNode }
+		| { readonly kind: "sidebar"; readonly collapsed: boolean }
 		| { readonly kind: "drawer"; readonly close: () => void };
 	/** Close of Global settings, only while they show. */
 	readonly closeGlobal: (() => void) | undefined;
@@ -40,63 +41,68 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 	const compact = frame.kind === "sidebar" && frame.collapsed;
 	const settings =
 		info?.present === true ? (
-			<FootToggle
-				compact={compact}
+			<RailIconButton
+				aria-pressed={closeGlobal !== undefined}
+				className={styles.gear}
+				data-coding-pi-settings={closeGlobal === undefined ? "off" : "on"}
 				label={t("settings")}
-				mark={{ "data-coding-pi-settings": closeGlobal === undefined ? "off" : "on" }}
-				onToggle={() => {
+				onClick={() => {
 					if (closeGlobal === undefined)
 						return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS_FACE);
 					// Opening takes the drawer's history entry. Close replaces the page under it instead.
 					if (frame.kind === "drawer") frame.close();
 					closeGlobal();
 				}}
-				pressed={closeGlobal !== undefined}
+				side={compact ? "inline-end" : "top"}
 			>
 				<SettingsIcon />
-			</FootToggle>
+			</RailIconButton>
 		) : null;
 	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
 	return (
-		<div className={styles.railFoot} data-coding-rail-foot="">
+		<Stack
+			align="center"
+			className={`${rail.controls} ${styles.railFoot}`}
+			data-coding-rail-foot=""
+			direction={compact ? "column" : "row"}
+			gap="small"
+		>
 			<span className={styles.footMark} data-coding-pi-mark="">
 				<PiMark size={20} />
 			</span>
-			{compact ? <CompactInbox /> : null}
 			{compact ? settings : null}
-			{frame.kind === "sidebar" ? frame.collapse : null}
+			{frame.kind === "sidebar" ? <Collapse collapsed={compact} /> : <CommandMenuButton onPress={frame.close} />}
 			{compact ? null : (
-				<FootToggle
-					compact={false}
+				<RailIconButton
+					aria-pressed={showThings}
+					className={`${styles.gear} ${styles.thingsSwitch}`}
+					data-coding-things-switch={showThings ? "on" : "off"}
 					label={t(showThings ? "hideThings" : "showThings")}
-					mark={{ "data-coding-things-switch": showThings ? "on" : "off" }}
-					onToggle={() => setShowThings(!showThings)}
-					pressed={showThings}
+					onClick={() => setShowThings(!showThings)}
+					side="top"
 				>
 					<LayersIcon />
-				</FootToggle>
+				</RailIconButton>
 			)}
 			{compact ? null : settings}
-		</div>
+		</Stack>
 	);
 }
 
-/** Inbox moves here when the desktop rail collapses. */
-function CompactInbox() {
-	const inbox = useRailInbox();
-	if (inbox === undefined) return null;
+/** Keep the same trigger focused when the sidebar opens or closes. */
+function Collapse({ collapsed }: { readonly collapsed: boolean }) {
+	const { t } = useMessages(messages);
 	return (
-		<FootToggle
-			className={styles.inboxEntry}
-			compact
-			current={inbox.current}
-			label={inbox.label}
-			mark={{ "data-coding-inbox-entry": "" }}
-			onToggle={inbox.open}
+		<Sidebar.Trigger
+			aria-expanded={!collapsed}
+			aria-label={t(collapsed ? "expandRail" : "collapseRail")}
+			// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
+			aria-pressed={undefined}
+			className={styles.collapse}
+			data-coding-rail-collapse=""
 		>
-			<InboxIcon />
-			{inbox.badge}
-		</FootToggle>
+			<DockToRightIcon aria-hidden="true" />
+		</Sidebar.Trigger>
 	);
 }
 
@@ -104,52 +110,3 @@ function CompactInbox() {
 const INFO = ["info"] as const;
 
 const SETTINGS_FACE = { kind: "settings" } as const;
-
-/**
- * One of the foot's icon toggles, pressed while `pressed`, named and tipped by `label` (the tip beside the compact
- * rail, above the foot otherwise); `mark` is its test hook.
- */
-function FootToggle({
-	label,
-	pressed,
-	compact,
-	mark,
-	onToggle,
-	children,
-	current,
-	className = styles.gear,
-}: {
-	readonly label: string;
-	readonly pressed?: boolean;
-	readonly compact: boolean;
-	readonly mark: { readonly [attribute: `data-${string}`]: string };
-	readonly onToggle: () => void;
-	readonly children: ReactNode;
-	readonly current?: boolean;
-	readonly className?: string;
-}) {
-	return (
-		<Tooltip.Root>
-			<Tooltip.Trigger
-				render={
-					<IconButton
-						{...mark}
-						aria-current={current ? "page" : undefined}
-						aria-label={label}
-						aria-pressed={pressed}
-						className={className}
-						hierarchy="tertiary"
-						onClick={onToggle}
-					/>
-				}
-			>
-				{children}
-			</Tooltip.Trigger>
-			<Tooltip.Portal>
-				<Tooltip.Positioner side={compact ? "inline-end" : "top"}>
-					<Tooltip.Popup data-coding-tip="">{label}</Tooltip.Popup>
-				</Tooltip.Positioner>
-			</Tooltip.Portal>
-		</Tooltip.Root>
-	);
-}

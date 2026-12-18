@@ -140,10 +140,15 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
   sidebar's control (`Sidebar.Trigger`) in the rail's foot collapses it to a narrow rail and opens it
   again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
-  Inbox, ⚙ and Expand, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
-  wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
-  expanded sidebar, New takes the rail's top row, its "+" where the root's rows start, its label where a place's name
-  does. Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
+  Settings above Expand, each named in a tooltip. The list stays mounted while hidden to preserve its folds and
+  scroll position. The main area takes the extra space without animation or a history step. In the
+  expanded sidebar and phone drawer, Search and Inbox sit at the top right in the same columns as Things
+  and Settings. Header and footer controls use 20 px icons with matching 24 px hover and selected fills.
+  Desktop targets are 24 px wide with an 8 px gap. Phone targets are 48 px wide and touch. On desktop
+  their centers line up with the tabs. **+ New** sits 16 px below the toolbar with ⋯ directly under Inbox.
+  Its "+" aligns with the root's rows and its label with a place's name. Like the other rows, **+ New**
+  shows ⋯ on hover, on focus and while the menu is open. It stays visible on phones and devices without hover.
+  Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
   without hover, a session none, starting with its name; its name; its end: one right-aligned cell holding a time, an
   origin or a count, or a session's status mark in its time's place while it has one, ⋯ shown in that cell in place of
   either while the row is hovered, focused or its menu is open, no box kept for a mark a row hasn't, so the marks and the
@@ -167,19 +172,19 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
   The button goes before the host's switcher.
 - **The rail's foot** (`coding/rail-foot.tsx`) keeps a decorative monochrome Pi mark at the bottom left. Collapse
-  sits to its right on an expanded desktop, Expand above it in the compact rail. Things and Settings sit at the
-  right on an expanded desktop and in the phone drawer. In the shared phone bar, open the account through Profile
+  sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass beside the mark
+  opens the command menu. Things and Settings sit at the right on an expanded desktop and in the phone drawer. In the shared phone bar, open the account through Profile
   in the right menu. Elsewhere the account sits at the end of the bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row after the root's sessions and places, directly above
-  Archive in the expanded sidebar and the phone drawer. Both labels use the session names' type (14 px). Inbox stays
-  available when the reader cannot create sessions. The row and the compact sidebar icon share the frame's
-  `useInbox(person)` through a Coding context. The blue badge hides at zero and shows `99+` above 99.
-  The accessible name gives the exact count. In the shared phone bar, the right menu takes the Inbox row instead
-  of the rail and its button shows a dot for waiting requests. Both draw from the same hold.
+- **Inbox** (`coding/rail-inbox.tsx`) sits beside Search even when the reader cannot create sessions.
+  In the phone bar shared with Radius, the right menu takes the Inbox row instead of the rail. Its menu
+  button shows a dot for waiting requests, and the row shows the count up to 99, then 99+.
+  A 6 px blue dot overlaps the icon's top right corner while requests are waiting. The button and dot disappear
+  together when the sidebar collapses. The frame's `useInbox(person)` keeps the count up to date. Screen readers
+  announce the exact count on Inbox, and **Waiting for me** shows it.
   Inbox opens in the main area at `~inbox`. Back returns to the previous Coding screen. On desktop, selecting
   a request opens a sheet over the list. Closing it returns focus to the row or, if it disappeared, the Inbox
   heading. On a phone the list takes the drawer's history entry and a request opens at `~inbox/<request>`.
@@ -435,9 +440,10 @@ says why below it.
 
 ### Searching sessions and messages from the rail
 
-Choose the magnifying glass between **+ New** and ⋯ in the Coding sidebar or phone drawer. The focused search field
-and its close button take the row's place. The rail keeps showing its list until you enter a query. Deleting the query
-restores the list, including its scroll position and folds. The × beside the field or Escape brings back **+ New**.
+Choose the magnifying glass at the top of the Coding sidebar or phone drawer. The focused search field
+and its close button replace the header icons. **+ New** and its ⋯ menu stay in place. Entering a query replaces
+the list below them with results. Clearing the query restores the list, including its scroll position and folds.
+The × or Escape brings back the icons.
 Clicking outside a blank field also closes search. A query stays open when you click elsewhere.
 
 Matching titles of live sessions the reader can browse appear first. Each query word matches the start of a title word,
@@ -481,12 +487,18 @@ starts with the requested workspace and role, even if you previously picked a br
 
 ### The rail's extension points
 
-- **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin
-  gives Inbox (`pi.coding.inbox`) order 4, Pinned (`pi.coding.pinned-section`) order 10 and Places
-  (`pi.coding.places`) order 50. Order 2 is reserved for Search. The default `RailView` draws Inbox inside Places
-  just before Archive; a replacement rail gets the two sections separately in registry order. Your `section` gets
-  `{ root, model }` and holds what it draws. The rail stays mounted for the app's life, so the holds stay even with
-  the phone drawer closed. Draw rows through `RailRowView` so they open and have the menu.
+`CodingRailSections` accepts header controls and groups. Both get `{ root, model }` and hold what they draw.
+The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
+full ordered list in `model.sections`. The rail stays mounted even when the phone drawer closes.
+
+- **A header control** uses `{ id, slot: "header", order, section }`. Render an Elanor `IconButton` with
+  its default compact density and a localized `aria-label`. Search (`pi.coding.search`) has order 2 and Inbox
+  (`pi.coding.inbox`) has order 4. Order 3 places your button between them. The rail supplies alignment and
+  click and touch targets. Opening Search hides the controls in place and leaves **+ New** available. The Search
+  trigger only draws in the default rail, which owns the field and the results.
+- **A group** uses `{ id, title?, order, section }`. The default slot is `"body"`, below **+ New**. Pinned
+  (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
+  `RailRowView` so they open and have the menu.
 
   The rail draws a `title` above the section even if the section draws nothing. Without a `title`, an empty section
   takes no room. Pinned omits `title` and draws its own label when the reader has pins. It uses Elanor's group

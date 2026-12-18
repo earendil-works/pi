@@ -1,5 +1,5 @@
 // The command menu's button (target §21, "Commands and keys"): `CommandMenuButton`'s implementation, a search icon an
-// app places where its navigation is (the coding app's phone drawer head). On a desktop its tooltip names the menu and
+// app places where its navigation is (the coding app's phone drawer footer). On a desktop its tooltip names the menu and
 // its key; on a phone it is a touch target of 48 px. Either opens the menu with the focus as it was before the press
 // (a press moves the focus to the button: the element focused at the pointer's down is where the menu's commands are
 // found), after its placer's `onPress` (a drawer closing first).

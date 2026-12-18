@@ -20,7 +20,6 @@ import {
 	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { TitleBarItem, useSharedPhoneBar, useTitleRow } from "@earendil-works/p4/v1/web/chrome";
-import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
 import {
 	type CSSProperties,
@@ -70,7 +69,7 @@ export function AppFrame({
 	children,
 }: {
 	readonly rail: ReactNode;
-	/** The rail's foot, with what the frame gives it: its form, the drawer's close, the sidebar's collapse control. */
+	/** The rail's foot gets the drawer's close action or the sidebar's collapsed state. */
 	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
 	readonly children: ReactNode;
 }) {
@@ -153,11 +152,6 @@ export function AppFrame({
 								{/* Marked with the frame's command scope: the rail it shows is the app's (target §21). */}
 								<CommandScopeMark>
 									<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
-									<div className={styles.railHead} data-coding-rail-head="">
-										<span className={styles.railSearch}>
-											<CommandMenuButton onPress={sheet.close} />
-										</span>
-									</div>
 									<div className={styles.railScroll} data-coding-rail-scroll="" ref={drawerScroll}>
 										<RailDisplay.Provider value={drawerOpen ? "drawer" : "hidden"}>
 											<RailScroll.Provider value={drawerScroll}>{rail}</RailScroll.Provider>
@@ -230,26 +224,7 @@ function DesktopSidebar({
 						</RailDisplay.Provider>
 					</Sidebar.Content>
 				</div>
-				<Sidebar.Footer>
-					{foot({
-						kind: "sidebar",
-						collapsed,
-						// Inside the sidebar, so the control is the sidebar's; the same element in both states, so the focus
-						// stays on it.
-						collapse: (
-							<Sidebar.Trigger
-								aria-expanded={!collapsed}
-								aria-label={t(collapsed ? "expandRail" : "collapseRail")}
-								// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
-								aria-pressed={undefined}
-								className={styles.collapse}
-								data-coding-rail-collapse=""
-							>
-								<DockToRightIcon aria-hidden="true" />
-							</Sidebar.Trigger>
-						),
-					})}
-				</Sidebar.Footer>
+				<Sidebar.Footer>{foot({ kind: "sidebar", collapsed })}</Sidebar.Footer>
 			</Sidebar.Root>
 			{collapsed ? null : (
 				// biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus.

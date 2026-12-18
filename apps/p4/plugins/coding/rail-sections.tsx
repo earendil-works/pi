@@ -6,8 +6,8 @@
 // (things on) follow its places at its rows' indent (Pi's under its label, "Global"); an open place with nothing to
 // show says so there (where its sessions all show in Pinned: how many). Every fold that is no place's (the root's
 // Archive, a group of things, the inherited and the disabled things) is one `FoldLine`, which toggles; every fold is
-// kept per person on this device (`rail-folds.ts`). `FoldLine` is a button of the rail's own, not Elanor's
-// `SideNavigation` collapsible: its trigger puts all it holds in one clamped label (no lead column for the icon, no
+// kept per person on this device (`rail-folds.ts`). `FoldLine` uses Elanor's Button on the rail's grid. The
+// `SideNavigation` collapsible puts all it holds in one clamped label (no lead column for the icon, no
 // count before the chevron) and its panel pads its top, insets its links by its own measure and animates its height,
 // against the rows' grid and their 28 px nesting. The root's Archive is read only while open, as the app's list (its
 // screen the app's, not the history entry's: switching sessions keeps what More loaded and opens no new list); its
@@ -64,22 +64,13 @@ import type {
 	ThingRow,
 } from "./rail-model.ts";
 
-/** The tree from the rail's root. The default rail puts its Inbox just before Archive. */
-export function PlacesSection({
-	root,
-	model,
-	beforeArchive,
-}: {
-	readonly root: WorkspaceId;
-	readonly model: RailModel;
-	readonly beforeArchive?: ReactNode;
-}) {
+/** The tree from the rail's root, with Archive after its places. */
+export function PlacesSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	// Toggling Things changes the rail model but shouldn't redraw every loaded Archive row.
 	const archive = useMemo(() => <ArchiveFold root={root} />, [root]);
 	return (
 		<nav data-coding-places={root}>
 			<OwnLevel model={model} path={model.rootPath} workspace={root}>
-				{beforeArchive}
 				{archive}
 			</OwnLevel>
 		</nav>
@@ -99,6 +90,7 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 				<SideNavigation.List>
 					<SideNavigation.Item>
 						<FoldLine
+							className={styles.archiveFold}
 							data={{ "data-coding-archive-fold": "" }}
 							Icon={ArchiveIcon}
 							nameData={{ "data-coding-archive-name": "" }}
@@ -282,15 +274,15 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 				state={state}
 			>
 				{lead}
-				<button
+				<Button
 					aria-description={t("restoreAndOpen")}
 					className={`${styles.archivedText} ${styles.restoreLine}`}
 					data-coding-restore-line={row.workspace}
+					hierarchy="tertiary"
 					onClick={() => action.run(restoreAndOpen)}
-					type="button"
 				>
 					{text}
-				</button>
+				</Button>
 			</MenuActions>
 			<ErrorLine text={action.error} />
 		</SideNavigation.Item>
@@ -299,7 +291,7 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 
 /**
  * An open level no row holds (the root, an inert level): it holds its `Workspace` with its children. `children`: what
- * follows its places (Inbox and Archive at the root).
+ * follows its places (Archive at the root).
  */
 function OwnLevel({
 	workspace,
@@ -364,7 +356,7 @@ function LevelOf({
 			<ErrorLine text={answer.error} />
 		) : null;
 	if (answer.kind !== "ready" && children === undefined) return notice;
-	// Only the root has trailing children. Keep their parent mounted so Inbox and Archive keep focus as
+	// Only the root has trailing children. Keep their parent mounted so Archive keeps focus as
 	// the answer changes. Until ready, draw an empty list without holding the root's things.
 	const level = answer.kind === "ready" ? answer.value : { path: model.rootPath, present: false, children: undefined };
 	return (
@@ -412,7 +404,7 @@ function TreeLevel({
 }
 
 /**
- * The rows of a held level (see the file's head): its sessions, its places, `children` (Inbox and Archive at the
+ * The rows of a held level (see the file's head): its sessions, its places, `children` (Archive at the
  * root), then its things; an open place below the root with nothing to show its `EmptyNote`. Rendered
  * again only for its own level's change.
  */
@@ -725,6 +717,7 @@ const FOLDS = {
  * open) at its end. The whole line is one button: it opens nowhere. `data` marks the button, `nameData` its title.
  */
 function FoldLine({
+	className,
 	title,
 	Icon,
 	count,
@@ -733,6 +726,7 @@ function FoldLine({
 	data,
 	nameData,
 }: {
+	readonly className?: string;
 	readonly title: string;
 	readonly Icon: ComponentType;
 	readonly count?: number;
@@ -742,11 +736,11 @@ function FoldLine({
 	readonly nameData: Readonly<Record<`data-${string}`, string>>;
 }) {
 	return (
-		<button
+		<Button
 			aria-expanded={open}
-			className={`${styles.line} ${styles.foldLine}`}
+			className={`${styles.line} ${styles.foldLine} ${className ?? ""}`}
+			hierarchy="tertiary"
 			onClick={() => onToggle(!open)}
-			type="button"
 			{...data}
 		>
 			<span className={styles.lead}>
@@ -761,6 +755,6 @@ function FoldLine({
 					<KeyboardArrowDownIcon />
 				</span>
 			</span>
-		</button>
+		</Button>
 	);
 }

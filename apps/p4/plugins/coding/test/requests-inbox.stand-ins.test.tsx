@@ -50,7 +50,7 @@ import { codingRoute } from "../app-route.ts";
 const START = at([PI, P3, DEPLOY_FIX]);
 const LIST = pathTo([PI, P3, DEPLOY_FIX], "/-/~inbox?app=pi.coding.app");
 const ENTRY = "[data-coding-inbox-entry]";
-const ROW = `[data-coding-section="pi.coding.inbox"] ${ENTRY}`;
+const TOOLBAR_INBOX = `[data-coding-rail-actions] ${ENTRY}`;
 const QUESTION = "Proceed?";
 const FIRST = requestId("first-request");
 const SECOND = requestId("second-request");
@@ -701,40 +701,44 @@ it("rereads after a write races settlement and drops a successful write after di
 	assert.deepEqual(shown.errors, []);
 });
 
-it("shares the live count with the compact icon and opens the Inbox page with Space", async () => {
+it("opens Inbox with Space and shows requests received while collapsed only on Inbox", async () => {
 	const world = fixture();
 	page = await world.open();
 	const shown = page;
 	const reads = () =>
 		shown.log.calls.filter(({ contract, method }) => contract === RequestInbox.name && method === "count").length;
-	const row = await present(ROW);
-	await waitFor(() => assert.equal(row.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
-	assert.ok(row.querySelector("[data-coding-inbox-badge]") === null);
-	const collapse = await present("[data-coding-rail-collapse]");
-	const before = reads();
-	await page.user.click(collapse);
-	const icon = await present(`[data-coding-rail-foot] ${ENTRY}`);
-	assert.equal(document.querySelectorAll(ENTRY).length, 1);
-	icon.focus();
+	const entry = await present(TOOLBAR_INBOX);
+	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
+	const dot = "[data-coding-inbox-badge]";
+	assert.ok(entry.querySelector(dot) === null);
+	entry.focus();
 	await page.user.keyboard(" ");
 	await page.screen.findByText("No requests are waiting for you.");
 	assert.equal(shown.history.url, LIST);
-	assert.equal(icon.getAttribute("aria-current"), "page");
+	assert.equal(entry.getAttribute("aria-current"), "page");
 	assert.ok(document.querySelector("[data-sheet-frame]") === null);
+	const collapse = await present("[data-coding-rail-collapse]");
+	const before = reads();
+	await page.user.click(collapse);
+	assert.ok(document.querySelector(ENTRY) === null);
+	assert.ok(collapse.querySelector(dot) === null);
 	world.behavior.count = () => 100;
 	world.changed([]);
-	await waitFor(() => assert.equal(icon.getAttribute("aria-label"), "Inbox, 100 requests waiting"));
-	assert.equal(icon.querySelector("[data-coding-inbox-badge]")?.textContent, "99+");
-	assert.equal(reads(), before + 1, "one count read for the revision, none for collapsing");
+	await waitFor(() => assert.equal(reads(), before + 1, "one count read for the revision, none for collapsing"));
+	assert.equal(collapse.getAttribute("aria-label"), "Expand sidebar");
+	assert.equal(collapse.getAttribute("aria-description"), null);
+	assert.ok(document.querySelector(dot) === null);
 	await page.user.click(collapse);
-	const expanded = await present(ROW);
+	const expanded = await present(TOOLBAR_INBOX);
+	await waitFor(() => assert.equal(expanded.getAttribute("aria-label"), "Inbox, 100 requests waiting"));
 	assert.equal(expanded.getAttribute("aria-current"), "page");
-	assert.equal(document.querySelectorAll(ENTRY).length, 1);
-	assert.equal(expanded.querySelector("[data-coding-inbox-badge]")?.textContent, "99+");
+	assert.equal(reads(), before + 1, "expanding reuses the latest count");
+	assert.equal(document.querySelectorAll(dot).length, 1);
+	assert.equal(expanded.querySelector(dot)?.textContent, "");
 	world.behavior.count = () => 0;
 	world.changed([]);
 	await waitFor(() => assert.equal(expanded.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
-	assert.ok(expanded.querySelector("[data-coding-inbox-badge]") === null);
+	assert.ok(document.querySelector(dot) === null);
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -742,7 +746,7 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 	const world = fixture([question(FIRST)]);
 	page = await world.open(DESKTOP, START, { piMakes: [] });
 	const shown = page;
-	const entry = await present(ROW);
+	const entry = await present(TOOLBAR_INBOX);
 	await present(`[data-coding-row="${P3}"]`);
 	assert.ok(document.querySelector("[data-coding-new]") === null);
 	const before = page.log.moves.length;
@@ -779,7 +783,7 @@ it("takes the drawer's entry and returns to the previous Coding screen from the 
 	const shown = page;
 	const before = page.log.moves.length;
 	await page.user.click(await present("[data-coding-rail-open]"));
-	await page.user.click(await present(`[data-coding-drawer] ${ROW}`));
+	await page.user.click(await present(`[data-coding-drawer] ${TOOLBAR_INBOX}`));
 	await page.user.click(await present(rowSelector(FIRST)));
 	const detail = pathTo([PI, P3, DEPLOY_FIX], `/-/~inbox/${FIRST}?app=pi.coding.app`);
 	assert.deepEqual(page.log.moves.slice(before), [

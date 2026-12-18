@@ -1,16 +1,17 @@
-// The rail's top "+ New" (target §20, "The rail"): a press starts a session at the rail's root (the start screen; the
+// The rail's "+ New" row (target §20, "The rail"): a press starts a session at the rail's root (the start screen; the
 // add sheet where the root makes no session). The ⋯ lists "New <kind>" for each kind the `Recommended` registry puts
 // first at the root in the coding app (a session: the start screen; another: the add sheet on its make form), then
 // "New Thing…", the add sheet at the root. A menu on a desktop (Back closes it), the row sheet on a phone.
 // The start opener is read here alone: it changes with each move in the app, and the rail around would render with it.
 
-import { IconButton, Menu } from "@earendil-works/elanor-react";
+import { Button, IconButton, Stack } from "@earendil-works/elanor-react";
 import type { KindName } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ActionRow,
 	AddIcon,
 	AddThing,
+	Menu,
 	MoreHorizIcon,
 	Recommended,
 	RowList,
@@ -19,10 +20,9 @@ import {
 	useMessages,
 	useNames,
 	useNarrowViewport,
-	usePopup,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useContext, useMemo, useRef, useState } from "react";
+import { type ComponentType, useContext, useMemo, useRef, useState } from "react";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
@@ -42,8 +42,8 @@ type NewEntry =
 /** What the add sheet opens on: the root's whole list, or one kind's make form. */
 type Adding = { readonly start: KindName | undefined };
 
-/** The toolbar before search opens. Where the root offers nothing to make, search appears on its own. */
-export function RailNew({ model, searchAction }: { readonly model: RailModel; readonly searchAction: ReactNode }) {
+/** Only show the row when the reader can make something at the root. */
+export function RailNew({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const answer = model.source.useFacts(model.root);
@@ -52,7 +52,7 @@ export function RailNew({ model, searchAction }: { readonly model: RailModel; re
 	const newSession = useNewSession();
 	const entries = useEntries(root);
 	const [adding, setAdding] = useState<Adding>();
-	if (!model.offersAny(root)) return searchAction;
+	if (!model.offersAny(root)) return null;
 	const startsSession = root?.makes.includes(SessionWorkspace.name) === true;
 	// A pick: a session starts on the start screen, any other kind on the add sheet.
 	const choose = (entry: NewEntry) => {
@@ -60,18 +60,18 @@ export function RailNew({ model, searchAction }: { readonly model: RailModel; re
 		else setAdding({ start: entry.kind === "kind" ? entry.name : undefined });
 	};
 	return (
-		<div className={styles.top}>
-			<button
-				className={styles.plainRow}
+		<Stack align="center" className={styles.top} direction="row">
+			<Button
+				className={styles.newAction}
 				data-coding-new=""
-				data-narrow={narrow ? "" : undefined}
+				hierarchy="tertiary"
+				iconStart={<AddIcon />}
 				onClick={() => (startsSession ? openStart(model.root) : setAdding({ start: undefined }))}
-				type="button"
 			>
-				<AddIcon />
-				<span className={styles.name}>{t("new")}</span>
-			</button>
-			{searchAction}
+				<span className={styles.name} data-coding-new-label="">
+					{t("new")}
+				</span>
+			</Button>
 			{narrow ? (
 				<PhoneMore entries={entries} onChoose={choose} />
 			) : (
@@ -87,7 +87,7 @@ export function RailNew({ model, searchAction }: { readonly model: RailModel; re
 					workspace={model.root}
 				/>
 			)}
-		</div>
+		</Stack>
 	);
 }
 
@@ -131,16 +131,15 @@ function DesktopMore({
 	readonly onChoose: (entry: NewEntry) => void;
 }) {
 	const { t } = useMessages(messages);
-	const popup = usePopup();
 	// A pick that opens the add sheet: the menu's close leaves the focus to the sheet, not to its trigger.
 	const toSheet = useRef(false);
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root>
 			<Menu.Trigger
 				render={
 					<IconButton
 						aria-label={t("newMore")}
-						className={`${styles.toolbarIcon} ${styles.more}`}
+						className={styles.more}
 						data-coding-new-more=""
 						density="compact"
 						hierarchy="tertiary"
@@ -205,7 +204,7 @@ function PhoneMore({
 		<>
 			<IconButton
 				aria-label={t("newMore")}
-				className={styles.toolbarIcon}
+				className={styles.touch}
 				data-coding-new-more=""
 				hierarchy="tertiary"
 				onClick={() => setOpen(true)}
