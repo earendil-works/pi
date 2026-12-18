@@ -186,6 +186,20 @@ describe("pi-roam plugin check", () => {
 		);
 		// A pattern key's fixed target, and Node 26's default `module-sync` condition (Astra's recheck): each reaches
 		// own.ts as Node resolves `acme-polls/alias/x`.
+		// A wildcard target a fallback array selects first is never mistaken for the fixed target after it: no nonempty
+		// capture spells own.ts, and Node and esbuild never try the fallback (Astra's recheck r4).
+		assert.deepEqual(
+			await check(t, {
+				...exportsOf({
+					"./contract": "./contract.ts",
+					"./alias/*.js": ["./own*.ts", "./own.ts"],
+					"./alias/.js": null,
+				}),
+				...own,
+				"owner.ts": "export {};\n",
+			}),
+			[],
+		);
 		// A narrower exclusion takes only some of the pattern's subpaths, and a server or worker build (esbuild, platform
 		// node: no module-sync) takes `node` where Node at run time takes `module-sync` (Astra's recheck r3).
 		for (const alias of [

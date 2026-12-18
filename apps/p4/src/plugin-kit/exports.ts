@@ -52,10 +52,11 @@ export async function exposedFiles(exports: unknown, files: PackageFiles): Promi
 			}
 			// A pattern key's fixed target (`"./alias/*": "./own.ts"`): every subpath the key takes reaches it, and no
 			// narrower key can take them all (one with a longer prefix or suffix takes only some), so the key's value is
-			// judged as it stands.
+			// judged as it stands. Resolved with `*` as the capture, so a wildcard target selected before it stays one
+			// (a capture is never empty: none makes a wildcard spell the fixed target) and only the fixed one equals it.
 			if (!target.includes("*")) {
 				for (const conditions of CONSUMERS) {
-					const path = resolvedTarget(value, "", conditions)?.path;
+					const path = resolvedTarget(value, "*", conditions)?.path;
 					if (path === target.slice(2) && (await files.isFile(path))) exposed.add(path);
 				}
 				continue;
