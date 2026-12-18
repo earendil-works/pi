@@ -411,10 +411,12 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The start's candidate check over the device policy's provisional links: every root discovered and judged as the
 		// first discovery will be, the required set over it.
 		const check: CandidateCheck = async (ctx) => {
-			await rootSet.resolve(ctx);
+			const listed = await discoverPlugins(roots, { kinds: Object.keys(KINDS) }, ctx);
+			// The roots resolved once, after the listing, for the root set and the selection alike.
+			const real = await rootSet.judging(listed, ctx);
 			// Made by the sources' prepare, before it checks.
 			const realSources = await realpath(sourcesRoot);
-			const snapshot = await selection.judge(await discoverPlugins(roots, { kinds: Object.keys(KINDS) }, ctx), ctx);
+			const snapshot = await selection.judge(listed, ctx, real);
 			const refused = new Map<string, string>();
 			for (const { candidate, verdict } of snapshot.verdicts)
 				if (candidate.plugin.root === realSources && verdict.kind === "refused")
@@ -507,8 +509,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The root set follows the owner's roots' targets as discovery does: resolved again before each judgement.
 		const judged = {
 			judge: async (discovery: PluginsDiscovery, ctx: Context) => {
-				// The roots resolved once, for the root set and the selection alike.
-				return selection.judge(discovery, ctx, await rootSet.resolve(ctx));
+				// The roots resolved once, for the root set and the selection alike; a root moved since the listing refuses it.
+				return selection.judge(discovery, ctx, await rootSet.judging(discovery, ctx));
 			},
 			adopt: (snapshot: SelectionSnapshot) => selection.adopt(snapshot),
 		};

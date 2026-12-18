@@ -72,7 +72,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   owner's folder, a test's), by its listing root and link, never by its path. Since a plugin's root is a real path, a
   root that is the same folder as an earlier root of another sort (an owner's root linked to the device policy's
   folder) refuses the start, or the apply, naming both (`UntrustedFolder`); the owner's two roots at one folder are one
-  stack's. A root moved between a listing and its judgement still names its root by the target the listing found.
+  stack's. A root moved between a listing and its judgement (`RootMoved`) refuses that discovery, what runs staying:
+  its plugins would be judged under no root, with no layer or stack; the next apply lists it as it is.
   The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved

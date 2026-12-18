@@ -7,7 +7,9 @@
 // the user can't write, a missing own root counts as empty and the family's loads.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { renameSync } from "node:fs";
+import fs, { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -22,6 +24,7 @@ import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { BASE_REQUIRED } from "../src/required-plugins.ts";
 import { startServer } from "../src/server.ts";
 import { recording } from "./observer.ts";
+import { folders, followed, plugin as sourcePlugin, write } from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
 
@@ -121,6 +124,48 @@ describe("the owner's plugin roots on a running server", () => {
 		const origin = { kind: "file", path: "/etc/pi/pi.json" } as const;
 		const server = await started(t, own, { ...NO_PLUGIN_POLICY, ownFolder: { on: false, origin } });
 		assert.deepEqual(server.runtime.plugins.rows().all, []);
+	});
+
+	// Astra, carry-over review: the Pi's root moved between Chord's listing and the judgement, its copy was judged under
+	// no root (no layer, no stack): both copies of one name were refused, and the apply took the only one running off.
+	it("refuses an apply whose listing a moved root no longer matches, what runs staying", async (t) => {
+		const { temp, clean } = folders();
+		t.after(clean);
+		const [dataDir, sharedRoot, old, empty] = [await temp(), await temp(), await temp(), await temp()];
+		const mine = join(dataDir, "plugins");
+		const replacement = join(dataDir, "new-link");
+		await write(join(old, "local"), sourcePlugin("acme.notes"));
+		await write(join(sharedRoot, "fallback"), sourcePlugin("acme.notes"));
+		await symlink(old, mine);
+		await symlink(empty, replacement);
+		const server = await testServer({ dataDir, sharedRoot, leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
+		const running = async () =>
+			(await followed(plugins.applied, () => true)).kinds.server?.map(({ plugin, name }) => `${plugin} ${name}`);
+		assert.deepEqual(await running(), ["local acme.notes"]);
+		// The Pi's root moves once Chord listed the roots: when the root set next resolves it.
+		const real = fs.realpath;
+		let moved = false;
+		const hook = t.mock.method(fs, "realpath", (path: string) => {
+			if (!moved && path === mine && new Error().stack?.includes("root-set.ts")) {
+				renameSync(replacement, mine);
+				moved = true;
+			}
+			return real(path);
+		});
+		syncBuiltinESMExports();
+		try {
+			await assert.rejects(server.apply(context), /moved while its plugins were listed/);
+		} finally {
+			hook.mock.restore();
+			syncBuiltinESMExports();
+		}
+		assert.equal(moved, true);
+		assert.deepEqual(await running(), ["local acme.notes"], "what ran still runs");
+		// Listed again as it is now: the family's copy is the one there is.
+		await server.apply(context);
+		assert.deepEqual(await running(), ["fallback acme.notes"]);
 	});
 
 	/** A named Pi's directories in `own` as a release lays them out (`piDirsOn`): its own plugin root, then the family's. */

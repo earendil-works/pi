@@ -1,9 +1,9 @@
 // The plugin roots of one start (`src/root-set.ts`): shipped first (required), the admin's folders of repositories
 // (required), the sources root (per plugin), a test's own roots (required), then both owner roots as one stack, left
 // out under `ownFolder: false`; each plugin's and each discovery problem's source by its root and, in the sources root,
-// by its link as the sources' list names it now (also after a flip), never by a path; a root moved between a listing
-// and its judgement still names its root by the target the listing found; a root that is the same folder as an earlier
-// one of another sort is refused, naming both, the owner's two roots at one folder being one stack's.
+// by its link as the sources' list names it now (also after a flip), never by a path; a discovery listed under a root
+// that moved before its judgement is refused; a root that is the same folder as an earlier one of another sort is
+// refused, naming both, the owner's two roots at one folder being one stack's.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, unlink } from "node:fs/promises";
@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { UntrustedFolder } from "../src/files.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
-import { type LinkedSource, type LinkedSources, type RootSetInput, rootSetOf } from "../src/root-set.ts";
+import { type LinkedSource, type LinkedSources, RootMoved, type RootSetInput, rootSetOf } from "../src/root-set.ts";
 
 const ADMIN_FILE: ConfigSource = { kind: "file", path: "/etc/pi/pi.json" };
 
@@ -270,12 +270,24 @@ describe("resolve", () => {
 		await symlink(join(own, "new"), root);
 		await set.resolve(context);
 		assert.deepEqual(set.sourceOf(plugin(join(own, "new"), "mine")), { kind: "own_folder", root });
-		// The discovery judged now was listed before the move: its plugins at the target before still have their root.
-		const before = plugin(join(own, "old"), "mine");
-		assert.doesNotThrow(() => set.sourceOf(before), "listed before");
-		assert.deepEqual(set.sourceOf(before), { kind: "own_folder", root });
-		await set.resolve(context);
 		assert.throws(() => set.sourceOf(plugin(join(own, "old"), "mine")), /no plugin root of this start/);
+	});
+
+	// Astra, carry-over review: a root moved after its listing judged its plugins under no root, with no layer.
+	it("refuses a discovery listed under a root that moved before its judgement", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		for (const name of ["old", "new"]) await mkdir(join(own, name));
+		const root = join(own, "plugins");
+		await symlink(join(own, "old"), root);
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list, { ownRoots: [root] }));
+		const listed = { plugins: [plugin(join(own, "old"), "mine")], shadowed: [], problems: [] };
+		// Listed and judged under the same root: judged.
+		await set.judging(listed, context);
+		await unlink(root);
+		await symlink(join(own, "new"), root);
+		await assert.rejects(set.judging(listed, context), RootMoved, "a moved root refuses the discovery");
 	});
 
 	it("refuses a root that is the same folder as an earlier root of another sort, naming both", async (t) => {

@@ -4,7 +4,7 @@
 
 import { realpath } from "node:fs/promises";
 import type { Context } from "@earendil-works/chord/context";
-import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
+import type { Discovery, DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 import type { ConfigSource, PluginOrigin, PluginSourceKey, SourceLayer } from "@earendil-works/p4/v1";
 import { UntrustedFolder } from "./files.ts";
 import type { PluginPolicy } from "./plugin-policy.ts";
@@ -78,14 +78,27 @@ export type RootSet = {
 	expectedAdmin(): readonly { readonly entry: string; readonly source: string; readonly origin: ConfigSource }[];
 	/**
 	 * Resolves each root's path again, as discovery does at each listing (a plugin's `root` is the real path of its
-	 * root then): before each judgement, so an owner's root whose link now points elsewhere is still that root, and one
-	 * whose link moved between the listing and this call still names its root by the target before. Answers the roots'
-	 * real paths, in `roots`' order (one that isn't there: its path). Throws `UntrustedFolder` for a root that is the
-	 * same folder as an earlier one of another sort (an owner's root linked to the device policy's folder): their
-	 * plugins could be told apart by no path.
+	 * root then), so an owner's root whose link now points elsewhere is still that root. Answers the roots' real paths,
+	 * in `roots`' order (one that isn't there: its path). Throws `UntrustedFolder` for a root that is the same folder as
+	 * an earlier one of another sort (an owner's root linked to the device policy's folder): their plugins could be told
+	 * apart by no path.
 	 */
 	resolve(context: Context): Promise<readonly string[]>;
+	/**
+	 * `resolve`, after `discovery` was listed: throws `RootMoved` when a root it was listed under isn't one now (a link
+	 * moved between the listing and this call), since its plugins would be judged under no root, with no layer or
+	 * stack; the discovery is refused, what runs stays, and the next listing sees the root as it is.
+	 */
+	judging(discovery: Discovery, context: Context): Promise<readonly string[]>;
 };
+
+/** A discovery listed under a root that moved before its judgement: refused, to be listed again. */
+export class RootMoved extends Error {
+	constructor(root: string) {
+		super(`pi-roam: the plugin root at ${root} moved while its plugins were listed: apply again`);
+		this.name = "RootMoved";
+	}
+}
 
 /** What the root set is made of: every path real already but the owner's roots, as the Pi names them. */
 export type RootSetInput = {
@@ -112,9 +125,8 @@ export function ownRootsOf(policy: PluginPolicy, plugins: readonly string[]): re
 export function rootSetOf(input: RootSetInput): RootSet {
 	const { policy, links } = input;
 	const given: { readonly path: string; readonly kind: RootKind }[] = [];
-	// Each root's kind by its path, then by its real path as the last two `resolve` calls found it.
+	// Each root's kind by its path, then by its real path as the last `resolve` found it.
 	let kinds = new Map<string, RootKind>();
-	let last = kinds;
 	const roots: SetRoot[] = [];
 	const add = (root: SetRoot, kind: RootKind) => {
 		roots.push(root);
@@ -150,6 +162,26 @@ export function rootSetOf(input: RootSetInput): RootSet {
 		const entry = links().byLink(link);
 		return entry === undefined ? { kind: "owner", source: link } : entrySource(entry, adminOrigin);
 	};
+	// Every root resolved again; refuses a root at another root's folder of another sort.
+	const resolve = async (): Promise<readonly string[]> => {
+		// A root that isn't there keeps its path: nothing of it is listed until it is made.
+		const resolved = await Promise.all(given.map(({ path }) => realpath(path).catch(() => path)));
+		const now = new Map<string, RootKind>();
+		const pathOf = new Map<string, string>();
+		resolved.forEach((real, at) => {
+			const { path, kind } = given[at]!;
+			const earlier = now.get(real);
+			if (earlier === undefined) {
+				now.set(real, kind);
+				pathOf.set(real, path);
+				return;
+			}
+			// The owner's two roots at one folder are one stack's: the Pi's own (the earlier) shadows the shared one.
+			if (!(ownFolder(earlier) && ownFolder(kind))) throw sameFolder(path, pathOf.get(real)!);
+		});
+		kinds = now;
+		return resolved;
+	};
 	return {
 		roots,
 		originOf(plugin) {
@@ -174,26 +206,16 @@ export function rootSetOf(input: RootSetInput): RootSet {
 			if (kind.kind === "source") return kind.source;
 			return problem.entry === undefined ? undefined : linked(problem.entry);
 		},
-		async resolve() {
-			// A root that isn't there keeps its path: nothing of it is listed until it is made.
-			const resolved = await Promise.all(given.map(({ path }) => realpath(path).catch(() => path)));
-			const now = new Map<string, RootKind>();
-			const pathOf = new Map<string, string>();
-			resolved.forEach((real, at) => {
-				const { path, kind } = given[at]!;
-				const earlier = now.get(real);
-				if (earlier === undefined) {
-					now.set(real, kind);
-					pathOf.set(real, path);
-					return;
-				}
-				// The owner's two roots at one folder are one stack's: the Pi's own (the earlier) shadows the shared one.
-				if (!(ownFolder(earlier) && ownFolder(kind))) throw sameFolder(path, pathOf.get(real)!);
-			});
-			// The discovery being judged was listed a moment before: a link moved since still names its root by the
-			// target the listing found, until the next call.
-			kinds = new Map([...last, ...now]);
-			last = now;
+		resolve,
+		async judging(discovery) {
+			const resolved = await resolve();
+			const listed = [
+				...discovery.plugins.map(({ root }) => root),
+				...discovery.shadowed.map(({ plugin }) => plugin.root),
+				...discovery.problems.map(({ root }) => root),
+			];
+			const moved = listed.find((root) => !kinds.has(root));
+			if (moved !== undefined) throw new RootMoved(moved);
 			return resolved;
 		},
 		expectedAdmin() {

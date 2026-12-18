@@ -1172,12 +1172,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a root at another root's folder refused",
 	},
 	{
-		rule: "ERNDL-1843: a root moved between a listing and its judgement still names its root",
+		rule: "ERNDL-1843: a discovery listed under a root that moved before its judgement is refused",
 		file: "src/root-set.ts",
-		find: "kinds = new Map([...last, ...now]);",
-		replace: "kinds = now;",
+		find: "if (moved !== undefined) throw new RootMoved(moved);",
+		replace: "",
 		tests: ["test/root-set.test.ts"],
-		fails: "listed before",
+		fails: "a moved root refuses the discovery",
 	},
 	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
