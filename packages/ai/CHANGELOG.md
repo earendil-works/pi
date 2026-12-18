@@ -17,6 +17,7 @@
 - Added `oauthPageHtml()` (with `OAuthPageOptions`) and `OAUTH_PAGE_STYLE` to `@earendil-works/pi-ai/utils/oauth-page`: the OAuth landing page with Pi's logo and custom texts, and its one inline stylesheet, so a server can allow it in a Content-Security-Policy by hash.
 - Added optional `product` to `radiusProvider()` and `createRadiusOAuth()` (`RadiusOAuthOptions`): the app signing in, as Radius names its products (`pi-roam`). Sign-in sends it on the authorization request and the device flow, and Radius decides what it offers a new or unfunded account; it grants nothing, and a Radius that doesn't know it ignores it
 - Added `ClientIdentity.client`: a product token appended to `"detailed"` and `"short"` `User-Agent` values (default `pi-ai`; an empty string appends none); `getClientName()` returns it. `mergeClientIdentity` merges it field by field, and custom `User-Agent` values are sent unchanged
+- Added Gemini Helium (`gemini-helium`) to the `google-ai-ultra` provider, with thinking levels `minimal` to `xhigh`. Hydrogen, Neon and Carbon are now named without the 4 (`Gemini Hydrogen`), as Google names them; their IDs are unchanged
 
 ### Changed
 
