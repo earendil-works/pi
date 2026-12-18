@@ -5,7 +5,8 @@
 // kinds goes back to the list; Back closes the sheet whatever step it shows. A make form whose kind leaves `makes`
 // meanwhile keeps its form and shows the make's refusal. Each kind's row names its plugin by its manifest's title
 // (`PluginInfo`, held once per plugin the list shows, none for a folded Configuration's), in German through the
-// plugins' texts. In a browser (`add-thing.test.ts`): what the World lets each page person make, the make itself on the
+// plugins' texts; a sheet narrowed to one kind lists it under no Things heading, naming no plugin (its kinds from one).
+// In a browser (`add-thing.test.ts`): what the World lets each page person make, the make itself on the
 // real store, an interface's one row (no interface owner on stand-ins), the fold in a session, focus and history across
 // documents (ERNDL-1768).
 
@@ -219,6 +220,30 @@ describe("the add sheet's steps on stand-ins", () => {
 		} finally {
 			await german.close(context);
 		}
+	});
+
+	it("narrowed to one kind, lists it under no Things heading and names no plugin when all its kinds come from one", async () => {
+		// No Recommended here (no places test plugin): the document is More's only row.
+		page = await thingsProbe(
+			"add",
+			{ of: "documents" },
+			{
+				tree: TREE,
+				kinds: [DocumentKind, SessionDefaultsKind],
+				serve: [pluginInfoStandIn([infoOf("pi.markdown-documents", "Writing")])],
+			},
+		);
+		const row = await present(`[data-things-things] [data-things-make="${DocumentKind.name}"]`);
+		assert.ok(document.querySelector("[data-things-things] h4") === null, "no heading");
+		assert.equal(row.textContent?.includes("Writing"), false, row.textContent ?? "");
+		assert.deepEqual(
+			page.frames
+				.holds()
+				.filter(({ contract }) => contract === "pi.things.plugin-info")
+				.map(({ params }) => params),
+			[],
+			"no plugin info held",
+		);
 	});
 
 	// Astra, post-landing review of 1c-2: a session folds Configuration, and the folded tools' plugin was held anyway.

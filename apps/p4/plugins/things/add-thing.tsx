@@ -289,7 +289,9 @@ function Steps({
 
 /**
  * The list: the search, Recommended here, then More (Places, Things), then Configuration where the place folds it (open
- * with `unfolded`), filtered by the search's words.
+ * with `unfolded`), filtered by the search's words. A sheet narrowed to one kind or interface lists only what was asked
+ * for: More has no heading of its own (its usual word only where Recommended shows above it, to keep the two apart) and
+ * its rows name no plugin where all its kinds come from one (`onePlugin`), the search aside.
  */
 function Choices({
 	workspace,
@@ -337,7 +339,9 @@ function Choices({
 	// Held once for the list, not per row: the plugins of the rows that name theirs (never a folded Configuration's),
 	// asked as soon as the offers are planned, so in the sheet's first wave.
 	const plugins = usePluginInfo(
-		pluginsNamed(offersOf(planned ?? [], recommended ?? [], foldedHere, query, interfaceTitle), unfolded),
+		kind !== undefined && onePlugin(planned ?? [])
+			? NO_PLUGINS
+			: pluginsNamed(offersOf(planned ?? [], recommended ?? [], foldedHere, query, interfaceTitle), unfolded),
 	);
 	// `marked`: a folded kind a search shows in Things.
 	const row = (offer: Offer, marked: boolean) => {
@@ -370,6 +374,8 @@ function Choices({
 		shown.places.length === 0 &&
 		shown.things.length === 0 &&
 		shown.configuration.length === 0;
+	// More's parts are headed only where the sheet lists more than what was asked for (see the function's head).
+	const headed = kind === undefined || shown.recommended.length > 0;
 	return (
 		<>
 			<SearchField
@@ -390,13 +396,13 @@ function Choices({
 					)}
 					{shown.places.length === 0 ? null : (
 						<Stack align="stretch" data-things-places="" gap="xSmall">
-							<Heading level={4}>{t("places")}</Heading>
+							{headed ? <Heading level={4}>{t("places")}</Heading> : null}
 							<RowList>{shown.places.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.things.length === 0 ? null : (
 						<Stack align="stretch" data-things-things="" gap="xSmall">
-							<Heading level={4}>{t("things")}</Heading>
+							{headed ? <Heading level={4}>{t("things")}</Heading> : null}
 							<RowList>{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}</RowList>
 						</Stack>
 					)}
@@ -454,8 +460,9 @@ function GroupRow({
 }
 
 /**
- * An interface's step: its heading, then its kinds by title, each naming its plugin: the
- * kinds `offers` lists of it now that Recommended doesn't show, as the interface's row counted them.
+ * An interface's step: its heading, then its kinds by title, each naming its plugin where they come from more than one
+ * (`onePlugin`): the kinds `offers` lists of it now that Recommended doesn't show, as the interface's row counted
+ * them.
  */
 function GroupStep({
 	workspace,
@@ -477,7 +484,7 @@ function GroupStep({
 		[offers, recommended, group.name],
 	);
 	// The plugins of the step's own rows, held once for it.
-	const plugins = usePluginInfo(useMemo(() => pluginsOf(kinds), [kinds]));
+	const plugins = usePluginInfo(useMemo(() => (onePlugin(kinds) ? NO_PLUGINS : pluginsOf(kinds)), [kinds]));
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
 			<Heading level={4}>{group.title}</Heading>
@@ -736,6 +743,17 @@ const INFO_MAKES = ["info", "makes"] as const;
 function pluginsOf(offers: readonly Offer[]): readonly PluginName[] {
 	return [...new Set(offers.filter((offer) => !offer.overriding).map((offer) => offer.plugin))];
 }
+
+/**
+ * Whether `offers`, the kinds of one kind or interface, all come from one plugin: their rows then name none, as its
+ * title names only the group the list already is (every model provider's plugin is "Model providers").
+ */
+function onePlugin(offers: readonly Offer[]): boolean {
+	return offers.every((offer) => offer.plugin === offers[0]?.plugin);
+}
+
+/** No plugin named. */
+const NO_PLUGINS: readonly PluginName[] = [];
 
 /**
  * The plugins the rows of `shown` name: each offer drawn (Configuration's only while `unfolded`), but one saying
