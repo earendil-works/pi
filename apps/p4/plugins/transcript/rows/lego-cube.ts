@@ -2,7 +2,7 @@
 // the yellow two-block and, to make 27, one yellow three-block). While it tumbles, the pieces fly in one by one,
 // spinning, and slide into their places along a free straight path; the whole cube turns on a moment, then shrinks away
 // and the cycle starts again. Drawn once per page into a strip of frames (`drawStrip`, a painter's sort of 27 unit
-// cubes' faces on a 2D canvas) that the mark's CSS steps through: playing it costs no script and no drawing.
+// cubes' faces on a 2D canvas) that the marks step through (`working-mark.tsx`): playing it draws nothing.
 
 /** A vector or a point: x to the right, y up, z towards the viewer. */
 type Vec = readonly [number, number, number];
@@ -130,7 +130,7 @@ const GREY: Readonly<Record<PieceKind, Vec>> = {
 /** The cycle, in ms: a piece comes every STEP and takes FLY; the whole cube turns HOLD, shrinks VANISH, then GAP. */
 const STEP = 380;
 const FLY = 720;
-const HOLD = 1100;
+const HOLD = 2200;
 const VANISH = 420;
 const GAP = 260;
 const BUILT = (PIECES.length - 1) * STEP + FLY;
@@ -142,10 +142,13 @@ export const CYCLE = BUILT + HOLD + VANISH + GAP;
  * Frames per second of the strip: few, as a 16px mark shows little between them and every frame is memory (one
  * strip per page, however many marks) and a wake of the page.
  */
-const FPS = 8;
+const FPS = 6;
 
 /** The strip's moving frames: one cycle at FPS. After them come the still cube in colour, then in grey. */
 export const FRAMES = Math.round((CYCLE / 1000) * FPS);
+
+/** How long each moving frame shows, in ms. */
+export const FRAME_MS = CYCLE / FRAMES;
 
 /** A drawing context, on the page or off it. */
 type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -158,7 +161,7 @@ type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export function drawStrip(context: Context2D, size: number, scale: number): void {
 	for (let frame = 0; frame < FRAMES + 2; frame++) {
 		context.setTransform(scale, 0, 0, scale, frame * size * scale, 0);
-		drawCube(context, size, frame < FRAMES ? (frame * CYCLE) / FRAMES : undefined, frame <= FRAMES ? BRAND : GREY);
+		drawCube(context, size, frame < FRAMES ? frame * FRAME_MS : undefined, frame <= FRAMES ? BRAND : GREY);
 	}
 }
 
