@@ -98,10 +98,14 @@ export function TourChat({ session, intro, children, onOpen, share }: TourChatPr
 								{children}
 							</section>
 						)}
-						<div className={styles.dockLine}>{share}</div>
-						{/* Keyed by its conversation: what one composer showed never shows in another's. */}
+						{/* Share comes with the composer, never before it: the composer arriving under it would move it (up, the
+						    intro and composer being centred) after its tip was placed, and the tip doesn't follow. Keyed by its
+						    conversation: what one composer showed never shows in another's. */}
 						{writes && main !== undefined ? (
-							<SessionComposer conversation={main} key={main} ref={composer} session={id} />
+							<>
+								<div className={styles.dockLine}>{share}</div>
+								<SessionComposer conversation={main} key={main} ref={composer} session={id} />
+							</>
 						) : null}
 					</TranscriptDock>
 				</div>
