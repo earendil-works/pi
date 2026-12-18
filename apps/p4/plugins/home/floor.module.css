@@ -1,5 +1,5 @@
 /* The first run's floor (floor.tsx): square cells across the map's column, six or seven (`--columns`), 0.375rem apart
- * (the design's gap); the empty squares filling out the last row look like a thing's square while dim, without a face. */
+ * (the design's gap). */
 
 .floor {
 	display: grid;
@@ -12,9 +12,4 @@
 
 .floor > li {
 	aspect-ratio: 1;
-}
-
-.empty {
-	border-radius: var(--semantic-dimension-radius-small);
-	background: color-mix(in oklch, var(--semantic-color-background-fill-secondary) 50%, transparent);
 }

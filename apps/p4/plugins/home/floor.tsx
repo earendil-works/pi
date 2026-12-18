@@ -1,7 +1,6 @@
 // The first run's floor (`Floor`): Global's things as a grid of squares six or seven across under the apps, the slot
 // of the thing being added at the end of the first row, beside the act, Session defaults right under it; the last row
-// filled out with empty squares, so the grid always ends on a whole row (`layout`). It lights in stages: nothing but
-// the slot while the app asks; then the three things the sentence names, 120 ms apart; once a provider landed in the
+// may end short, its room at its end (`layout`). It lights in stages: nothing but the slot while the app asks; then the three things the sentence names, 120 ms apart; once a provider landed in the
 // slot, every thing, ring by ring outward from it (110 ms a ring), a thing not in effect arriving muted; then all
 // settled.
 
@@ -39,37 +38,29 @@ export type FloorProps = {
 	readonly slotRef?: Ref<HTMLLIElement>;
 };
 
-/** One cell of the floor: a thing's square, the slot (or the provider in it), or an empty square. */
-type Cell =
-	| { readonly kind: "thing"; readonly thing: GlobalThing }
-	| { readonly kind: "slot" }
-	| { readonly kind: "empty"; readonly key: string };
+/** One cell of the floor: a thing's square, or the slot (or the provider in it). */
+type Cell = { readonly kind: "thing"; readonly thing: GlobalThing } | { readonly kind: "slot" };
 
 /** The floor's cells and their columns (see `layout`). */
 type Layout = { readonly columns: number; readonly cells: readonly Cell[] };
 
 /**
- * The floor's cells: six or seven across, whichever needs fewer empty squares to end on a whole row (at least two rows
- * where Session defaults is among them); the slot ends the first row, Session defaults the second, right under it (so
- * the link from it to the act drops straight down); the empty squares open the last row; the other things in their
- * order around them.
+ * The floor's cells: six or seven across, whichever leaves the last row fuller; the slot ends the first row, Session
+ * defaults the second, right under it (so the link from it to the act drops straight down; with fewer things, it comes
+ * last); the other things in their order around them, the last row ending short at its end.
  */
 function layout(things: readonly GlobalThing[]): Layout {
 	const defaults = things.find((thing) => thing.defaults);
 	const count = things.length + 1;
-	const minRows = defaults === undefined ? 1 : 2;
-	const shape = (columns: number) => {
-		const rows = Math.max(minRows, Math.ceil(count / columns));
-		return { columns, rows, empty: rows * columns - count };
-	};
-	const six = shape(6);
-	const seven = shape(7);
-	const { columns, rows, empty } = seven.empty < six.empty ? seven : six;
-	const cells: (Cell | undefined)[] = Array.from({ length: rows * columns }, () => undefined);
-	cells[columns - 1] = SLOT;
-	if (defaults !== undefined) cells[2 * columns - 1] = { kind: "thing", thing: defaults };
-	const last = (rows - 1) * columns;
-	for (let index = 0; index < empty; index++) cells[last + index] = { kind: "empty", key: `empty-${index}` };
+	const short = (columns: number) => (columns - (count % columns)) % columns;
+	const columns = short(7) < short(6) ? 7 : 6;
+	const cells: (Cell | undefined)[] = Array.from({ length: count }, () => undefined);
+	cells[Math.min(columns, count) - 1] = SLOT;
+	if (defaults !== undefined) {
+		const at = Math.min(2 * columns, count) - 1;
+		// Fewer things than two rows: Session defaults last, unless that is the slot's place.
+		cells[cells[at] === undefined ? at : count - 1] = { kind: "thing", thing: defaults };
+	}
 	const rest = things.filter((thing) => thing !== defaults);
 	let next = 0;
 	// The cells left open are as many as the other things: each takes the next.
@@ -87,9 +78,6 @@ export function Floor({ things, center, stage, named, hot, onHot, active, slotLa
 	return (
 		<ol className={styles.floor} data-floor={stage} style={columnsStyle(columns)}>
 			{cells.map((cell, index) => {
-				if (cell.kind === "empty")
-					// Nothing to point at or light: the grid's shape only.
-					return <li aria-hidden="true" className={styles.empty} data-floor-empty="" key={cell.key} />;
 				if (cell.kind === "slot")
 					return center.kind === "provider" ? (
 						<ProviderSquare
