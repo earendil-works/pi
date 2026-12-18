@@ -21,7 +21,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import files, { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -421,6 +422,20 @@ describe("pi.docs.docs", () => {
 		};
 		await assert.rejects(listDocs(found, "test.docs-", false, stop.context));
 		assert.equal(visited.length, 1, visited.join(", "));
+	});
+
+	it("reads a doc with its path under Work from one open of its file", async (test) => {
+		const guide = join(probe, "docs", "guide.md");
+		const open = test.mock.method(files, "open");
+		syncBuiltinESMExports();
+		try {
+			const answer = await read({ doc: "test.docs-probe:guide" });
+			assert.equal(answer.path, guide);
+			assert.equal(open.mock.calls.filter(({ arguments: [path] }) => path === guide).length, 1, "one open");
+		} finally {
+			open.mock.restore();
+			syncBuiltinESMExports();
+		}
 	});
 
 	it("refuses a person and the server", async () => {

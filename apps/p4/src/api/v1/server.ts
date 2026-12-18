@@ -216,8 +216,10 @@ export {
 	listPluginTopics,
 	type PluginFile,
 	type PluginLocation,
+	type PluginTextAt,
 	pluginTopicNames,
 	readPluginFile,
+	readPluginFileAt,
 	statPluginFile,
 	type TopicEntry,
 } from "../../plugin-files.ts";
@@ -229,7 +231,13 @@ export type { PluginSources, RequestRead, Submitted } from "../../plugin-sources
 export type { SourceChange } from "../../plugin-sources/publication.ts";
 export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 // The base's docs agents read (`pi:<topic>`), for the docs plugin.
-export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
+export {
+	readShippedDoc,
+	readShippedDocAt,
+	SHIPPED_DOCS,
+	type ShippedDoc,
+	statShippedDoc,
+} from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
 export type { Block } from "../../things/block.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";

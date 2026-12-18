@@ -11,7 +11,15 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { PluginText } from "./api/v1/shared/plugin-manifest.ts";
 import { REAL_ROOT } from "./install.ts";
-import { type FileStat, folderLocation, readOwnFile, readPluginFile, statPluginFile } from "./plugin-files.ts";
+import {
+	type FileStat,
+	folderLocation,
+	type PluginTextAt,
+	readOwnFile,
+	readPluginFile,
+	readPluginFileAt,
+	statPluginFile,
+} from "./plugin-files.ts";
 
 /** A shipped doc: its topic, its file in p4's package, whether it may be read whole (else by section only). */
 export type ShippedDoc = { readonly topic: string; readonly file: string; readonly whole: boolean };
@@ -55,9 +63,19 @@ export function readShippedDoc(topic: string, context: Context, head?: number): 
 	const doc = SHIPPED_DOCS.find((shipped) => shipped.topic === topic);
 	if (doc === undefined) return Promise.resolve(NONE);
 	const file = { kind: "topic", topic } as const;
-	return head !== undefined || doc.whole
-		? readPluginFile(PACKAGE, file, context, head)
-		: readOwnFile(PACKAGE, file, context);
+	if (head !== undefined || doc.whole) return readPluginFile(PACKAGE, file, context, head);
+	return readOwnFile(PACKAGE, file, context).then(({ text }) => text);
+}
+
+/**
+ * Shipped doc `topic`'s whole text (a section-only doc as large as it is) and the path it was read at, from one open
+ * (`none` for a topic not in `SHIPPED_DOCS`).
+ */
+export function readShippedDocAt(topic: string, context: Context): Promise<PluginTextAt> {
+	const doc = SHIPPED_DOCS.find((shipped) => shipped.topic === topic);
+	if (doc === undefined) return Promise.resolve({ text: NONE, path: undefined });
+	const file = { kind: "topic", topic } as const;
+	return doc.whole ? readPluginFileAt(PACKAGE, file, context) : readOwnFile(PACKAGE, file, context);
 }
 
 /** Whether `topic` is one of `SHIPPED_DOCS`. */
