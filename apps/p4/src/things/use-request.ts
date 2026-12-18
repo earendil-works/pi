@@ -2,7 +2,7 @@
 
 import { type Context, checkValue, epochNow, isChordError, type JsonValue } from "@earendil-works/p4/v1";
 import { PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
-import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Me } from "./me.ts";
 import { Request, type RequestId, RequestInbox, type RequestView } from "./request-contract.ts";
 import { ChoiceForm, type RequestFormProps, type RequestLocation, RequestViews } from "./request-forms.ts";
@@ -128,11 +128,14 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	}, [deadline, request, onRefresh]);
 
 	const forms = useRegistry(RequestViews);
-	function renderDescription(row: RequestView) {
-		const entry = row.available ? forms?.get(row.type)?.value : undefined;
-		if (!entry?.description || checkValue(entry.type.input, row.input) !== undefined) return row.description;
-		return createElement(entry.description, { input: row.input });
-	}
+	const renderDescription = useCallback(
+		(row: RequestView) => {
+			const entry = row.available ? forms?.get(row.type)?.value : undefined;
+			if (!entry?.description || checkValue(entry.type.input, row.input) !== undefined) return row.description;
+			return createElement(entry.description, { input: row.input });
+		},
+		[forms],
+	);
 	const [draft, setDraft] = useState<{ visit: typeof visit; type: string; value: JsonValue }>();
 	// The previous projection can keep an opted-in draft mounted, but never supply the visible request or its actions.
 	const previous =
@@ -158,65 +161,78 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 		if (draft !== undefined && (draft.visit !== visit || unavailable || (view !== undefined && !canAnswer)))
 			setDraft(undefined);
 	}, [draft, visit, unavailable, view, canAnswer]);
-	async function send(response: { answer: JsonValue } | { why?: string }, context?: Context) {
-		if (respond === undefined || !canAnswer || write.pending || active.current !== generation) return;
-		const reply = await write.run((ctx) => {
-			if (!("answer" in response)) return respond.decline(response, context ?? ctx);
-			// A page contribution can be out of step with the server or loaded from JavaScript.
-			if (!form || checkValue(form.type.answer, response.answer) !== undefined)
-				throw new Error("Invalid request answer");
-			return respond.answer(response, context ?? ctx);
-		});
-		if (reply.kind === "busy" || active.current?.visit !== visit) return;
-		setAttempt({ visit, sent: reply.kind === "done", revision });
-		onRefresh?.();
-	}
-	function renderForm(openSheet?: () => void) {
-		if (!supported || !source || !form || (!view && !(waiting && form.keepDraft))) return null;
-		const mine = source.yourAnswer;
-		const props: RequestFormProps<JsonValue, JsonValue> & { key: string } = {
-			key: source.request,
-			request: source.request,
-			workspace: source.workspace,
-			place: source.place,
-			session: source.conversation?.session,
-			input: source.input,
-			asker: source.asker,
-			why: source.why,
-			mine: source.youDeclined
-				? null
-				: mine !== undefined && checkValue(form.type.answer, mine) === undefined
-					? mine
-					: undefined,
-			progress: { answered: source.answered, declined: source.declined ?? 0, of: source.eligible },
-			status: source.outcome?.kind ?? "open",
+	const send = useCallback(
+		async (response: { answer: JsonValue } | { why?: string }, context?: Context) => {
+			if (respond === undefined || !canAnswer || write.pending || active.current !== generation) return;
+			const reply = await write.run((ctx) => {
+				if (!("answer" in response)) return respond.decline(response, context ?? ctx);
+				// A page contribution can be out of step with the server or loaded from JavaScript.
+				if (!form || checkValue(form.type.answer, response.answer) !== undefined)
+					throw new Error("Invalid request answer");
+				return respond.answer(response, context ?? ctx);
+			});
+			if (reply.kind === "busy" || active.current?.visit !== visit) return;
+			setAttempt({ visit, sent: reply.kind === "done", revision });
+			onRefresh?.();
+		},
+		[respond, canAnswer, write, generation, form, visit, revision, onRefresh],
+	);
+	const renderForm = useCallback(
+		(openSheet?: () => void) => {
+			if (!supported || !source || !form || (!view && !(waiting && form.keepDraft))) return null;
+			const mine = source.yourAnswer;
+			const props: RequestFormProps<JsonValue, JsonValue> & { key: string } = {
+				key: source.request,
+				request: source.request,
+				workspace: source.workspace,
+				place: source.place,
+				session: source.conversation?.session,
+				input: source.input,
+				asker: source.asker,
+				why: source.why,
+				mine: source.youDeclined
+					? null
+					: mine !== undefined && checkValue(form.type.answer, mine) === undefined
+						? mine
+						: undefined,
+				progress: { answered: source.answered, declined: source.declined ?? 0, of: source.eligible },
+				status: source.outcome?.kind ?? "open",
+				canAnswer,
+				refreshing: !view,
+				compact: openSheet !== undefined,
+				openSheet: openSheet ?? (() => {}),
+				pending: write.pending,
+				failed: write.error !== undefined,
+				draft: draft?.visit === visit && draft?.type === source.type ? draft.value : undefined,
+				setDraft: (value) => {
+					if (active.current?.visit === visit) setDraft({ visit, type: source.type, value });
+				},
+				answer: (answer, ctx) => send({ answer }, ctx),
+				decline: (why, ctx) => send(why === undefined ? {} : { why }, ctx),
+			};
+			return form.Form === undefined
+				? createElement(ChoiceForm, { ...props, choices: form.choices! })
+				: createElement(form.Form, props);
+		},
+		[supported, source, form, view, waiting, canAnswer, write.pending, write.error, draft, visit, send],
+	);
+	const retryRead = useCallback(
+		() => (hold.kind === "failed" ? setRetaking(true) : setRetry((before) => before + 1)),
+		[hold.kind],
+	);
+	return useMemo(
+		() => ({
+			view,
+			icon: view && form?.icon,
+			title: view && (form?.title ?? view.title),
 			canAnswer,
-			refreshing: !view,
-			compact: openSheet !== undefined,
-			openSheet: openSheet ?? (() => {}),
-			pending: write.pending,
-			failed: write.error !== undefined,
-			draft: draft?.visit === visit && draft?.type === source.type ? draft.value : undefined,
-			setDraft: (value) => {
-				if (active.current?.visit === visit) setDraft({ visit, type: source.type, value });
-			},
-			answer: (answer, ctx) => send({ answer }, ctx),
-			decline: (why, ctx) => send(why === undefined ? {} : { why }, ctx),
-		};
-		return form.Form === undefined
-			? createElement(ChoiceForm, { ...props, choices: form.choices! })
-			: createElement(form.Form, props);
-	}
-	return {
-		view,
-		icon: view && form?.icon,
-		title: view && (form?.title ?? view.title),
-		canAnswer,
-		supported,
-		renderDescription,
-		renderForm,
-		failed,
-		unavailable,
-		retry: () => (hold.kind === "failed" ? setRetaking(true) : setRetry((before) => before + 1)),
-	};
+			supported,
+			renderDescription,
+			renderForm,
+			failed,
+			unavailable,
+			retry: retryRead,
+		}),
+		[view, form, canAnswer, supported, renderDescription, renderForm, failed, unavailable, retryRead],
+	);
 }

@@ -178,6 +178,7 @@ describe("the page hooks' identity on page stand-ins", () => {
 			useThing: "ready",
 			useFilePolicy: RadiusAccount.name,
 			useSessionPreset: "defined",
+			useRequest: "defined", // The Inbox list, no request selected.
 			useThings: "ready",
 			useManagedThings: "ready",
 			useSelection: "ready",

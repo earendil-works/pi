@@ -3,13 +3,20 @@
 // (`test/web-hooks.ts`) has a fixture there or an exemption here naming why; each fixture's answer is the same object
 // over five re-renders that change nothing, on a target page, an app page, with a list's rows ready (a Selection's and
 // a thing held as an interface too), with holds denied, and for the machine's owner with the pickers, the "all" lists,
-// a person's roles, Private's preview and a session's hooks ready; and the pattern that loops on an unstable answer (a
-// value memoized on it, reflected into a parent's state by an effect) reflects nothing on a re-render. A real change
-// giving the next answer: `hook-fresh.test.ts`.
+// a person's roles, Private's preview, a question and a session's hooks ready; and the pattern that loops on an unstable
+// answer (a value memoized on it, reflected into a parent's state by an effect) reflects nothing on a re-render.
+// A real change giving the next answer: `hook-fresh.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { type SessionId, sessionOf, type ThingId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	Question,
+	type SessionId,
+	sessionOf,
+	type ThingId,
+} from "@earendil-works/p4/v1";
+import { raiseAsServer, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
@@ -208,12 +215,27 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 
 	afterEach(() => closeChecked(w));
 
-	it("keep their identity with the pickers, the all lists and a session ready", async () => {
+	it("keep their identity with the pickers, the all lists, a question and a session ready", async () => {
+		const { request } = await w.page.server.host.root(async (ctx) => {
+			return raiseAsServer(
+				await ctx.get(Things, {}),
+				Question,
+				{
+					workspace: w.team,
+					by: { kind: "plugin", plugin: ids.plugin("p4-test-hooks-probe") },
+					to: [w.page.as.person],
+					why: "Review the deployment",
+					input: { question: "Deploy now?" },
+				},
+				ctx,
+			);
+		}, context);
 		const counts = await identityAt(
 			w,
 			`/w/${w.team}`,
-			{ w: w.team, t: bell, s: session },
+			{ w: w.team, t: bell, s: session, request },
 			{
+				useRequest: "defined",
 				useAgentsPicker: "ready",
 				usePicker: "ready",
 				useInviteLinks: "ready",
