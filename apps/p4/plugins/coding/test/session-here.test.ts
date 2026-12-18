@@ -47,7 +47,7 @@ function motion(w: CodingWorld, value: "reduce" | "no-preference") {
 }
 
 /** Check the drawn shoulder, not the SVG box: the path's bounds exclude half a stroke on the right. */
-async function checkShare(w: CodingWorld, state: "alone" | "shared" | "here") {
+async function checkShare(w: CodingWorld, viewport: Viewport, state: "alone" | "shared" | "here") {
 	const { browser } = w.page;
 	await browser.wait(`document.querySelector('[data-figure="cost"] [data-figure-value]') !== null`);
 	const look = await browser.evaluate<{
@@ -55,7 +55,9 @@ async function checkShare(w: CodingWorld, state: "alone" | "shared" | "here") {
 		above: boolean;
 		colored: boolean;
 		size: string;
+		width: number;
 		height: number;
+		lineHeight: number;
 		glyphHeight: number;
 		background: string;
 		border: string;
@@ -78,7 +80,9 @@ async function checkShare(w: CodingWorld, state: "alone" | "shared" | "here") {
 			above: chip.getBoundingClientRect().bottom <= document.querySelector("[data-composer]").getBoundingClientRect().top,
 			colored: getComputedStyle(glyph).color === (${state === "alone"} ? getComputedStyle(cost).color : information),
 			size: style.fontSize,
+			width: chip.getBoundingClientRect().width,
 			height: chip.getBoundingClientRect().height,
+			lineHeight: chip.parentElement.getBoundingClientRect().height,
 			glyphHeight: glyph.getBoundingClientRect().height,
 			background: style.backgroundColor,
 			border: style.borderWidth,
@@ -89,7 +93,15 @@ async function checkShare(w: CodingWorld, state: "alone" | "shared" | "here") {
 	assert.ok(look.above, `${state}: above the composer`);
 	assert.ok(look.colored, `${state}: glyph color`);
 	assert.equal(look.size, "14px");
-	assert.equal(look.height, 24, `${state}: compact fill`);
+	if (state === "alone" && viewport.phone) {
+		assert.ok(Math.abs(look.width - 21.2) < 0.1, "invitation hugs its glyph");
+		assert.ok(Math.abs(look.height - 22.4) < 0.1, "invitation has the same padding on all sides");
+	} else {
+		if (state === "alone") assert.equal(look.width, 24);
+		assert.equal(look.height, 24, `${state}: compact fill`);
+	}
+	assert.equal(look.lineHeight, look.height, `${state}: no extra space around the button`);
+	if (viewport.phone) await checkPhoneTargets(w);
 	assert.ok(Math.abs(look.glyphHeight - 17.2) < 0.1, `${state}: same glyph size`);
 	assert.equal(look.background, "rgba(0, 0, 0, 0)");
 	assert.equal(look.border, "0px");
@@ -97,21 +109,20 @@ async function checkShare(w: CodingWorld, state: "alone" | "shared" | "here") {
 	assert.match(look.shadow, /^(none|rgba\(0, 0, 0, 0\) [^,]+)$/, "no painted chip edge");
 }
 
-/** The invisible part of the target must also take the tap, up to the pane's edge. */
-async function checkTouchTarget(w: CodingWorld) {
+/** Hit-test either side of each edge, away from the rounded corners and without touch correction. */
+async function checkPhoneTargets(w: CodingWorld) {
 	const hits = await w.page.browser.evaluate(`(() => {
-		const chip = document.querySelector("[data-coding-here]");
-		const box = chip.getBoundingClientRect();
-		const middle = box.top + box.height / 2;
-		const inside = (x, y) => chip.contains(document.elementFromPoint(x, y));
-		const summary = document.querySelector("[data-subagents-summary]")?.getBoundingClientRect();
-		const composer = document.querySelector("[data-composer]").getBoundingClientRect();
-		return matchMedia("(pointer: coarse)").matches && middle + 24 <= composer.top &&
-			(!summary || summary.right <= Math.min(box.left, box.right - 48)) &&
-			[box.right - 47.5, box.right - 24, box.right - 0.5].every(x =>
-				[middle - 23.5, middle, middle + 23.5].every(y => inside(x, y)));
+		const buttons = document.querySelectorAll("[data-coding-here], [data-subagents-summary]");
+		return matchMedia("(pointer: coarse)").matches && [...buttons].every(button => {
+			const { left, right, top, bottom } = button.getBoundingClientRect();
+			const x = (left + right) / 2;
+			const y = (top + bottom) / 2;
+			const hit = (x, y) => button.contains(document.elementFromPoint(x, y));
+			return hit(left + 1, y) && hit(right - 1, y) && hit(x, top + 1) && hit(x, bottom - 1) &&
+				!hit(left - 2, y) && !hit(right + 2, y) && !hit(x, top - 2) && !hit(x, bottom + 2);
+		});
 	})()`);
-	assert.equal(hits, true, "Share takes taps across 48 by 48 pixels");
+	assert.equal(hits, true, "Share and the subagent summary take taps only inside their edges");
 }
 
 /** With reduced motion the dot stays lit. Otherwise sample the pulse through the next cycle without waiting. */
@@ -244,14 +255,14 @@ for (const { name, viewport } of LOOKS) {
 				assert.equal(await label(w), "Invite people to this session");
 				await browser.wait(COMPOSER);
 				await browser.settled("[data-coding-session]");
-				await checkShare(w, "alone");
+				await checkShare(w, viewport, "alone");
 				await browser.screenshot(join(SHOTS, `here-alone-${name}.png`));
 				const leo = await guest(w, "Leo");
 				const kim = await guest(w, "Kim");
 				await browser.wait(
 					`document.querySelector('[data-coding-here-part="access"]')?.textContent === "2 with access"`,
 				);
-				await checkShare(w, "shared");
+				await checkShare(w, viewport, "shared");
 				const leos = await tab(w, leo, w.deployFix);
 				tabs.push(leos, await tab(w, kim, w.deployFix));
 				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "2"`);
@@ -263,7 +274,7 @@ for (const { name, viewport } of LOOKS) {
 				assert.equal(await standIn(w), false, "the stand-in gives way to the people");
 				await browser.wait(COMPOSER);
 				await browser.settled("[data-coding-session]");
-				await checkShare(w, "here");
+				await checkShare(w, viewport, "here");
 				assert.equal(
 					await browser.evaluate(`document.querySelector('[data-coding-here-part="access"]') === null`),
 					true,
@@ -366,9 +377,6 @@ for (const { name, viewport } of LOOKS) {
 				await browser.wait(COMPOSER);
 				await browser.settled("[data-coding-session]");
 				const box = await browser.box("[data-coding-here]");
-				assert.equal(box.width, 24, "the invitation keeps its compact width on both pointer types");
-				assert.equal(box.height, 24);
-				if (viewport.phone) await checkTouchTarget(w);
 				// Hovered, its tooltip says what it does.
 				const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
@@ -383,7 +391,13 @@ for (const { name, viewport } of LOOKS) {
 					assert.notEqual(hover, "rgba(0, 0, 0, 0)", "hover reveals the button");
 				}
 				await browser.screenshot(join(SHOTS, `here-alone-tooltip-${name}.png`));
-				await browser.click("[data-coding-here]");
+				if (viewport.phone) {
+					const point = { x: box.x + 1, y: at.y };
+					await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+					await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				} else {
+					await browser.click("[data-coding-here]");
+				}
 				await browser.wait(`document.querySelector("[data-things-share]") !== null`);
 				await browser.wait(`document.querySelector("[data-things-add-people]") !== null`);
 				await browser.settled("[data-things-share]");
@@ -604,6 +618,7 @@ async function checkDock(w: CodingWorld, viewport: Viewport) {
 		ellipsis: true,
 		whole: true,
 	});
+	if (viewport.phone) await checkShare(w, viewport, "here");
 }
 
 for (const { viewport } of LOOKS) {
@@ -648,13 +663,19 @@ for (const { viewport } of LOOKS) {
 				if (!viewport.phone) await narrowSplit(w);
 				await browser.settled("[data-coding-here]");
 				await checkDock(w, viewport);
-				if (viewport.phone) await checkTouchTarget(w);
+				if (viewport.phone) {
+					const narrow = { ...PHONE, width: 320 };
+					await browser.size(narrow);
+					await browser.settled("[data-coding-here]");
+					await checkDock(w, narrow);
+				}
 				await browser.click("[data-subagents-summary]");
 				await browser.settled("[data-subagents-list]");
 				const popup = await browser.box("[data-subagents-list]");
 				const summary = await browser.box("[data-subagents-summary]");
 				const bar = await browser.box("[data-subagents-bar]");
-				assert.ok(bar.width >= 170 && popup.width >= bar.width - 1, "the list keeps the bar's width");
+				if (!viewport.phone) assert.ok(bar.width >= 170, "the stacked bar keeps the split's width");
+				assert.ok(popup.width >= 170 && popup.width >= bar.width - 1, "a short bar never squeezes the list");
 				assert.ok(popup.y + popup.height <= summary.y, "the list stays above both controls");
 				await browser.settled('[data-subagents-row="Reviewer"] button');
 				await browser.escape();

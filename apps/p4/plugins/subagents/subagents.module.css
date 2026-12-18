@@ -99,6 +99,13 @@
 	overflow: hidden;
 }
 
+/* Beside Share on a small phone the anchor can be narrower than the list's controls. */
+@media (width < 48rem) {
+	.tray {
+		inline-size: max(11rem, var(--anchor-width));
+	}
+}
+
 /*
  * A subagent's tab: its transcript over its composer, filling the view's box and never scrolling itself (the
  * transcript scrolls its own rows), as the session view's conversation does; its size the box's, never its content's.

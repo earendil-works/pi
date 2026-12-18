@@ -1081,9 +1081,28 @@
 	--chip-fill: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
+@media (width < 48rem) {
+	/* At 320px the summary can yield to a lock, name and suffix without forcing a second line. */
+	.dockStart {
+		flex-basis: 7rem;
+	}
+
+	/* In this row both buttons take taps only inside their own edges. */
+	.dockStart [data-subagents-summary]::after {
+		content: none;
+	}
+
+	.here:has(.hereGlyph:only-child) {
+		--share-padding: calc(1.3 * var(--semantic-dimension-space-padding-xx-small));
+		min-inline-size: 0;
+		min-block-size: 0;
+		padding-block: var(--share-padding);
+	}
+}
+
 /* Keep the 48px touch targets inside the dock and its two 8px gaps. Reserve the invitation's extra width
  * on the inside, clear of the pane's edge and the subagents' summary. Only the invisible target grows. */
-@media (pointer: coarse) {
+@media (width >= 48rem) and (pointer: coarse) {
 	.dockLine {
 		row-gap: var(--semantic-dimension-space-gap-large);
 		padding-block: var(--semantic-dimension-space-padding-x-small);
