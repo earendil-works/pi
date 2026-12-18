@@ -1,8 +1,11 @@
 /* The provider choice (provider-choice.tsx). The featured cards rest toned down and come alive on hover, focus and while
- * signing in: Radius's ring, the logo's four colours turning (9 s a turn, paused with reduced motion), mixes from 40 %
- * to its full colours and its soft glow under the card rises (0.1 to 0.6, 0.4 on dark); OpenRouter's border and glow
+ * signing in: Radius's card is washed in the logo's colours, a warm light (yellow into coral) from its top start and a
+ * cool one (blue into cyan) from its bottom end, each fading out before the middle so they never mix to brown; its
+ * border runs the same colours across (yellow, coral, blue, cyan) mixed from 45 % to its full colours, the wash rises
+ * (8 to 14 %, 6 to 11 % on dark) and a soft glow in the border's colours lights up around the card, never inside it
+ * (masked to the card's outside, so the wash stays clean); nothing turns. OpenRouter's border and glow
  * take its brand's grape (its own colour, light and dark: no Elanor token names it). Keyboard focus draws no browser
- * ring on a card: it lights the card as hover does and adds the card's own ring outside it (Radius's turning colours,
+ * ring on a card: it lights the card as hover does and adds the card's own ring outside it (Radius's border colours,
  * OpenRouter's grape), 2px clear of the card. The card is its head (the press, or the status while signing in) and,
  * for a provider with several ways to sign in, a fold under it holding Auth's ways: it grows open and folds shut (its
  * rows' height, 250 ms) as the chevron turns down and back, both at once with reduced motion; the ways line up with
@@ -10,10 +13,10 @@
  * text colour, its keyboard focus Elanor's halo, as Elanor's buttons have. The standard rows are 3rem settings rows. Elanor's tokens, the logo's among them; the
  * design's few odd sizes (the cards' insets, the marks) stay as written. */
 
-@property --spin {
-	syntax: "<angle>";
+@property --tint {
+	syntax: "<percentage>";
 	inherits: false;
-	initial-value: 0deg;
+	initial-value: 0%;
 }
 
 @property --ring-mix {
@@ -107,61 +110,73 @@ button.head:disabled {
 }
 
 .card[data-provider="radius"] {
-	--ring-mix: 40%;
+	--ring-mix: 45%;
+	--tint: var(--tint-rest, 8%);
 	--mark: 2.5rem;
+	/* The logo's warm pair and cool pair, each blended in itself only. */
+	--warm: color-mix(in oklab, var(--semantic-color-logo-symbol-3) 55%, var(--semantic-color-logo-symbol-2));
+	--cool: color-mix(in oklab, var(--semantic-color-logo-symbol-1) 50%, var(--semantic-color-logo-symbol-4));
 	border: 1.5px solid transparent;
 	background:
+		radial-gradient(75% 140% at 0% 0%, color-mix(in oklab, var(--warm) var(--tint), transparent), transparent 70%)
+		padding-box,
+		radial-gradient(75% 140% at 100% 100%, color-mix(in oklab, var(--cool) var(--tint), transparent), transparent 70%)
+		padding-box,
 		linear-gradient(var(--semantic-color-background-canvas), var(--semantic-color-background-canvas)) padding-box,
-		conic-gradient(
-			from var(--spin),
-			color-mix(
-				in oklab,
-				var(--semantic-color-logo-symbol-2) var(--ring-mix),
-				var(--semantic-color-border-secondary)
-			),
+		linear-gradient(
+			100deg,
 			color-mix(
 				in oklab,
 				var(--semantic-color-logo-symbol-3) var(--ring-mix),
 				var(--semantic-color-border-secondary)
 			),
 			color-mix(
+					in oklab,
+					var(--semantic-color-logo-symbol-2) var(--ring-mix),
+					var(--semantic-color-border-secondary)
+				)
+				35%,
+			color-mix(
+					in oklab,
+					var(--semantic-color-logo-symbol-1) var(--ring-mix),
+					var(--semantic-color-border-secondary)
+				)
+				70%,
+			color-mix(
 				in oklab,
 				var(--semantic-color-logo-symbol-4) var(--ring-mix),
-				var(--semantic-color-border-secondary)
-			),
-			color-mix(
-				in oklab,
-				var(--semantic-color-logo-symbol-1) var(--ring-mix),
-				var(--semantic-color-border-secondary)
-			),
-			color-mix(
-				in oklab,
-				var(--semantic-color-logo-symbol-2) var(--ring-mix),
 				var(--semantic-color-border-secondary)
 			)
 		)
 		border-box;
-	animation: spin-ring 9s linear infinite;
-	transition: --ring-mix 200ms cubic-bezier(0.16, 1, 0.3, 1);
+	transition:
+		--ring-mix 200ms cubic-bezier(0.16, 1, 0.3, 1),
+		--tint 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* The glow: the border's colours blurred under the card, a little low, shown only outside the card (the mask cuts
+ * out the card's box, its content box here), so it lights the page and never muddies the wash. */
 .card[data-provider="radius"]::before {
 	content: "";
 	position: absolute;
-	inset: 6px 4px -6px;
+	inset: calc(-1.5px - 28px);
 	z-index: -1;
-	border-radius: inherit;
-	background: conic-gradient(
-		from var(--spin),
-		var(--semantic-color-logo-symbol-2),
-		var(--semantic-color-logo-symbol-3),
-		var(--semantic-color-logo-symbol-4),
-		var(--semantic-color-logo-symbol-1),
-		var(--semantic-color-logo-symbol-2)
-	);
-	filter: blur(18px);
-	opacity: 0.1;
-	animation: spin-ring 9s linear infinite;
+	padding: 28px;
+	background:
+		linear-gradient(
+			100deg,
+			var(--semantic-color-logo-symbol-3),
+			var(--semantic-color-logo-symbol-2) 35%,
+			var(--semantic-color-logo-symbol-1) 70%,
+			var(--semantic-color-logo-symbol-4)
+		)
+		center 12px / calc(100% - 48px) calc(100% - 6px) no-repeat content-box padding-box;
+	filter: blur(12px);
+	mask:
+		linear-gradient(#000 0 0) content-box exclude,
+		linear-gradient(#000 0 0);
+	opacity: 0;
+	pointer-events: none;
 	transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -171,65 +186,53 @@ button.head:disabled {
 
 .card[data-provider="radius"]:is(:hover, :has(> .head:focus-visible), [data-state]) {
 	--ring-mix: 100%;
+	--tint: var(--tint-lit, 14%);
 	transition-duration: 250ms;
 }
 
 .card[data-provider="radius"]:is(:hover, :has(> .head:focus-visible), [data-state])::before {
-	--glow: 0.6;
-	opacity: var(--glow);
+	opacity: var(--glow, 0.4);
 	transition-duration: 250ms;
 }
 
-:root[data-color-scheme="dark"] .card[data-provider="radius"]::before {
-	--glow: 0.4;
+:root[data-color-scheme="dark"] .card[data-provider="radius"] {
+	--tint-rest: 6%;
+	--tint-lit: 11%;
+	--glow: 0.28;
 }
 
 @media (prefers-color-scheme: dark) {
-	:root:not([data-color-scheme]) .card[data-provider="radius"]::before {
-		--glow: 0.4;
+	:root:not([data-color-scheme]) .card[data-provider="radius"] {
+		--tint-rest: 6%;
+		--tint-lit: 11%;
+		--glow: 0.28;
 	}
 }
 
-/* Radius's keyboard focus: a second ring in the logo's turning colours, 2px clear of the card (a mask leaves its 2px). */
+/* Radius's keyboard focus: a second ring in the border's colours, 2px clear of the card (a mask leaves its 2px). */
 .card[data-provider="radius"]::after {
 	content: "";
 	position: absolute;
 	inset: calc(-1.5px - 4px);
 	padding: var(--semantic-dimension-border-width-focus-ring);
 	border-radius: calc(var(--semantic-dimension-radius-medium) + 4px);
-	background: conic-gradient(
-		from var(--spin),
-		var(--semantic-color-logo-symbol-2),
+	background: linear-gradient(
+		100deg,
 		var(--semantic-color-logo-symbol-3),
-		var(--semantic-color-logo-symbol-4),
-		var(--semantic-color-logo-symbol-1),
-		var(--semantic-color-logo-symbol-2)
+		var(--semantic-color-logo-symbol-2) 35%,
+		var(--semantic-color-logo-symbol-1) 70%,
+		var(--semantic-color-logo-symbol-4)
 	);
 	mask:
 		linear-gradient(#000 0 0) content-box exclude,
 		linear-gradient(#000 0 0);
 	opacity: 0;
 	pointer-events: none;
-	animation: spin-ring 9s linear infinite;
 	transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .card[data-provider="radius"]:has(> .head:focus-visible)::after {
 	opacity: 1;
-}
-
-@keyframes spin-ring {
-	to {
-		--spin: 360deg;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.card[data-provider="radius"],
-	.card[data-provider="radius"]::before,
-	.card[data-provider="radius"]::after {
-		animation: none;
-	}
 }
 
 .card[data-provider="openrouter"] {
