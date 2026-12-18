@@ -714,10 +714,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// The device policy's file first: a start it would refuse is no restart, whatever the checkout; and again once the
 			// checkout's check answered (seconds), with every state of the file since judged.
 			startCheck: async (ctx) => {
+				ctx.abortSignal?.throwIfAborted();
 				const before = policyCheck(policyView.value);
 				if (before !== undefined) return before;
 				const checkout = await startCheck(CHECKOUT, ctx);
-				return policyCheck(await policyView.settled()) ?? checkout;
+				const after = await awaitWithContext(policyView.settled(), ctx);
+				ctx.abortSignal?.throwIfAborted();
+				return policyCheck(after) ?? checkout;
 			},
 			failedStarts: options.failedStarts,
 			log: serverLog(dirs.state),

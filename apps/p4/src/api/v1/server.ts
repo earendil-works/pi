@@ -490,11 +490,11 @@ export type ServerRuntime = {
 	restart(): void;
 	/**
 	 * Whether a restart would start (base.md, "Apply and restart"): in a checkout, its packages installed as its
-	 * lockfile says, the built files its bases load not older than their sources, and the server's and the workers'
-	 * code loading in a child process, and no input changed during the check; else not, each problem saying what to run (`npm ci --ignore-scripts`, `npm run
-	 * build`). Not either while the device policy over plugins has a problem the start would refuse (`policy`, each
-	 * problem with its file and place), also one that came while the checkout was checked. A release's checkout is always
-	 * ready. Takes seconds (two scans and two loads); rejects once `context` ends.
+	 * lockfile says, the built files its bases load not older than their sources, the server's and the workers' code
+	 * loading in a child process, and no input written or removed during the check. Each problem says what to run
+	 * (`npm ci --ignore-scripts`, `npm run build`, or try again). A release skips the checkout check. Both refuse a
+	 * device policy over plugins that would block the start (`policy`, each problem with its file and place), even one
+	 * that changed during the check. Takes seconds (two scans and two loads); rejects once `context` ends.
 	 */
 	startCheck(context: Context): Promise<StartCheck>;
 	/**

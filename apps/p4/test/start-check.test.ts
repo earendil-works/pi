@@ -4,8 +4,8 @@
 // (a checkout without `npm run build`), a built file missing (a base importing a `dist/` file only a build makes) or
 // missing an export, a lockfile whose packages were not installed, more installed than it names, or nothing
 // installed, each refuses with the problem and what to run; an optional package npm skips on this system does not. A
-// supervisor that does not load refuses `p4 restart`'s check only (the server's restart keeps the running one). A file
-// written while the check runs refuses it; a caller gone or the deadline passed never answers ready, also when it
+// supervisor that does not load refuses `pi-roam restart`'s check only (the server's restart keeps the running one). A file
+// written or removed during the check refuses it; a caller gone or the deadline passed never answers ready, also when it
 // happens after every child answered; a caller gone kills a load that traps `SIGTERM`. This checkout itself is ready,
 // through its real command (`--version`), worker and supervisor entries, and a release is never checked.
 
@@ -19,7 +19,7 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
 import { CHECKOUT } from "../src/install.ts";
 import { type Checkout, commandStartCheck, startCheck } from "../src/start-check.ts";
-import { temporaryHome, written } from "./support.ts";
+import { alive, startOf, temporaryHome, written } from "./support.ts";
 import { deadlines, eventually } from "./until.ts";
 
 const run = promisify(execFile);
@@ -79,6 +79,24 @@ async function built(lib: string, file: string, text: string): Promise<void> {
 /** Writes the entry `entry` of the app: it imports `name` from `@t/lib`'s built `file` and prints it. */
 async function entryImporting(root: string, entry: string, name: string, file: string): Promise<void> {
 	await writeFile(join(root, "app", entry), `import { ${name} } from "@t/lib/${file}";\nconsole.log(${name});\n`);
+}
+
+/** Runs `before` when the check stats the file at `path` (its last reads), then the real stat; for case `t`. */
+function onStat(t: TestContext, path: string, before: () => Promise<unknown>): void {
+	const stat = fs.stat;
+	let first = true;
+	t.mock.method(fs, "stat", async (at: string, ...rest: []) => {
+		if (first && at === path) {
+			first = false;
+			await before();
+		}
+		return stat(at, ...rest);
+	});
+	syncBuiltinESMExports();
+	t.after(() => {
+		t.mock.restoreAll();
+		syncBuiltinESMExports();
+	});
 }
 
 /** The problems of `checkout`'s check: none when it is ready. */
@@ -175,7 +193,7 @@ describe("a checkout's start check", () => {
 		]);
 	});
 
-	it("refuses a supervisor that does not load for `p4 restart`, which starts a new one; not for the server's restart", async (t) => {
+	it("refuses a supervisor that does not load for `pi-roam restart`, which starts a new one; not for the server's restart", async (t) => {
 		const { checkout } = await checkoutOf(t);
 		await writeFile(checkout.supervisor.entry, "export const ;\n");
 		assert.deepEqual(await problemsOf(checkout), [], "the running supervisor stays: not checked");
@@ -187,7 +205,6 @@ describe("a checkout's start check", () => {
 		);
 	});
 
-	// Astra, review round 1 (A2): an entry rewritten after its load answered, before the check's end, was `ready`.
 	it("refuses a checkout whose files were written while it ran, saying to try again", async (t) => {
 		const { checkout, root } = await checkoutOf(t);
 		const loaded = join(root, "loaded");
@@ -209,7 +226,10 @@ describe("a checkout's start check", () => {
 		await writeFile(checkout.server.entry, 'throw new Error("a newer checkout");\n');
 		await writeFile(go, "");
 		const result = await checked;
-		await assert.rejects(run(process.execPath, [checkout.server.entry, "--version"]), /a newer checkout/);
+		await assert.rejects(
+			run(process.execPath, [checkout.server.entry, "--version"], { timeout: 60_000 }),
+			/a newer checkout/,
+		);
 		assert.match(
 			result.kind === "unbuilt" ? result.problems.join("\n") : "ready",
 			/^files changed while the check ran \(\S*app\/server\.ts\): try again once they are written$/m,
@@ -224,79 +244,115 @@ describe("a checkout's start check", () => {
 		await assert.rejects(startCheck(checkout, withAbortSignal(gone.signal, context)), /the caller left/);
 	});
 
-	// Astra, review round 1 (A3): a caller gone or the deadline passed after every child answered still answered ready.
 	for (const cause of ["the caller leaves", "the deadline passes"] as const) {
-		it(`never answers ready when ${cause} during its last reads`, async (t) => {
+		it(`ends at once, never ready, when ${cause} during its last read, still pending`, async (t) => {
 			const { checkout, root } = await checkoutOf(t);
 			const gone = new AbortController();
 			const armed = deadlines(t);
-			const stat = fs.stat;
-			let fired = false;
-			// The built file's stat, the last read of the check: every child answered by then.
-			t.mock.method(fs, "stat", (path: string, ...rest: []) => {
-				if (!fired && path === join(root, "packages", "lib", "dist", "x.js")) {
-					fired = true;
-					if (cause === "the caller leaves") gone.abort(new Error("the caller left"));
-					else armed[0]!.pass();
-				}
-				return stat(path, ...rest);
+			const reading = Promise.withResolvers<void>();
+			const held = Promise.withResolvers<void>();
+			// The built file's stat, the last read of the check, held until the case lets it go.
+			onStat(t, join(root, "packages", "lib", "dist", "x.js"), async () => {
+				reading.resolve();
+				await held.promise;
 			});
-			syncBuiltinESMExports();
-			t.after(() => {
-				t.mock.restoreAll();
-				syncBuiltinESMExports();
-			});
-			const checked = startCheck(checkout, withAbortSignal(gone.signal, context));
-			if (cause === "the caller leaves")
-				await assert.rejects(checked, /the caller left/, "rejected with its reason");
-			else
-				assert.deepEqual(
-					await checked,
-					{
-						kind: "unbuilt",
-						problems: [`could not check that the checkout at ${root} starts: took longer than 180 s`],
-					},
-					"not ready past the deadline",
-				);
-			assert.ok(fired, "the last read was reached");
+			const checked = startCheck(checkout, withAbortSignal(gone.signal, context)).then(
+				(answer) => answer,
+				(error: unknown) => (error instanceof Error ? error.message : String(error)),
+			);
+			await reading.promise;
+			if (cause === "the caller leaves") gone.abort(new Error("the caller left"));
+			else armed[0]!.pass();
+			const answer = await Promise.race([checked, new Promise((resolve) => setImmediate(() => resolve("waiting")))]);
+			held.resolve();
+			await checked;
+			const expected =
+				cause === "the caller leaves"
+					? "the caller left"
+					: {
+							kind: "unbuilt",
+							problems: [`could not check that the checkout at ${root} starts: took longer than 180 s`],
+						};
+			assert.deepEqual(answer, expected, "ended at once, not ready");
 		});
 	}
 
-	// Astra, review round 1 (A4): a load that traps `SIGTERM` outlived its caller.
-	it("kills a load when its caller leaves, also one that traps SIGTERM", async (t) => {
-		const { checkout, root } = await checkoutOf(t);
-		const pidFile = join(root, "pid");
-		await writeFile(
-			checkout.server.entry,
-			`import { writeFileSync } from "node:fs";\nprocess.on("SIGTERM", () => {});\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetInterval(() => {}, 10_000);\n`,
+	it("rejects a caller already gone, also for a release", async () => {
+		const gone = AbortSignal.abort(new Error("the caller left"));
+		await assert.rejects(
+			startCheck(undefined, withAbortSignal(gone, context)),
+			/the caller left/,
+			"a cancelled release check rejected",
 		);
-		const gone = new AbortController();
-		const checked = startCheck(checkout, withAbortSignal(gone.signal, context));
-		const pid = Number(
-			await eventually(
-				() => readFile(pidFile, "utf8").catch(() => ""),
-				(text) => Number(text) > 0,
-			),
-		);
-		t.after(() => {
-			try {
-				process.kill(pid, "SIGKILL");
-			} catch {}
-		});
-		gone.abort(new Error("the caller left"));
-		await assert.rejects(checked, /the caller left/);
-		await eventually(
-			() => {
-				try {
-					process.kill(pid, 0);
-					return "the load still runs";
-				} catch {
-					return "gone";
-				}
-			},
-			(state) => state === "gone",
-		);
+		await assert.rejects(commandStartCheck(undefined, withAbortSignal(gone, context)), /the caller left/);
 	});
+
+	for (const removed of [
+		["packages", "lib", "dist", "x.js"],
+		["package-lock.json"],
+		["node_modules", ".package-lock.json"],
+	]) {
+		it(`refuses a checkout whose ${removed.at(-1)} was removed while it ran, saying to try again`, async (t) => {
+			const { checkout, root } = await checkoutOf(t);
+			onStat(t, join(root, "packages", "lib", "dist", "x.js"), () => rm(join(root, ...removed)));
+			assert.deepEqual(
+				await problemsOf(checkout),
+				[`files changed while the check ran (${join(root, ...removed)}): try again once they are written`],
+				"a file removed while the check ran refused",
+			);
+		});
+	}
+
+	for (const cause of ["its caller leaves", "a lockfile read fails"]) {
+		it(`kills a load when ${cause}, also one that traps SIGTERM`, async (t) => {
+			const { checkout, root } = await checkoutOf(t);
+			const pidFile = join(root, "pid");
+			await writeFile(
+				checkout.server.entry,
+				`import { writeFileSync } from "node:fs";
+				process.on("SIGTERM", () => {});
+				writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+				setInterval(() => {}, 10_000);`,
+			);
+			// Withhold the malformed lockfile until the child installed its signal handler.
+			const fail = Promise.withResolvers<string>();
+			if (cause === "a lockfile read fails") {
+				const read = fs.readFile;
+				t.mock.method(fs, "readFile", (path: string, ...rest: [never]) =>
+					path === join(root, "package-lock.json") ? fail.promise : read(path, ...rest),
+				);
+				syncBuiltinESMExports();
+				t.after(() => {
+					t.mock.restoreAll();
+					syncBuiltinESMExports();
+				});
+			}
+			const gone = new AbortController();
+			const checked = startCheck(checkout, withAbortSignal(gone.signal, context));
+			t.after(() => gone.abort());
+			const pid = Number(
+				await eventually(
+					() => readFile(pidFile, "utf8").catch(() => ""),
+					(text) => Number(text) > 0,
+				),
+			);
+			const started = await startOf(pid);
+			t.after(async () => {
+				if (started !== undefined && (await startOf(pid)) === started) process.kill(pid, "SIGKILL");
+			});
+			if (cause === "its caller leaves") {
+				gone.abort(new Error("the caller left"));
+				await assert.rejects(checked, /the caller left/);
+			} else {
+				fail.resolve("{");
+				assert.equal((await checked).kind, "unbuilt");
+			}
+			await eventually(
+				() => (alive(pid) ? "the load still runs" : "gone"),
+				(state) => state === "gone",
+			);
+		});
+	}
 });
 
 describe("this install's start check", () => {

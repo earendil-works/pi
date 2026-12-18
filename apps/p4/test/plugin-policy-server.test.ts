@@ -13,7 +13,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PluginsPolicy } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PluginsPolicy, withAbortSignal } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { testServer } from "@earendil-works/p4/v1/testing";
 import { openConfig } from "../src/config/config-reader.ts";
@@ -72,6 +72,11 @@ describe("the device policy over plugins on a running server", () => {
 		const file = (await runtime.config.reports(context)).find(({ name }) => name === "pi.json");
 		assert.equal(file?.problems[0]?.at, "/", "where `pi-roam config` says it too");
 		// Opus, W1 review: a restart into a start that would refuse is refused, with the same problems.
+		await assert.rejects(
+			runtime.startCheck(withAbortSignal(AbortSignal.abort(new Error("the caller left")), context)),
+			/the caller left/,
+			"an ended caller gets no policy answer",
+		);
 		const check = await runtime.startCheck(context);
 		assert.equal(check.kind === "policy" && check.problems.includes(shown), true, JSON.stringify(check));
 		await writeFile(join(admin, "pi.json"), "{}");

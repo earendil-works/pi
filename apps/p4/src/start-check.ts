@@ -1,7 +1,6 @@
-// Whether a restart would start (`ServerRuntime.startCheck`, `pi-roam restart`): a checkout's server restarts on the files
-// on disk now. A checkout moved to a newer commit without `npm ci` and `npm run build` imports built files that are
-// missing or old, and restarted, its server dies before it serves. The control plugin's restart and `pi-roam restart` refuse
-// such a checkout, saying what to run, and the old server keeps running. Three checks, each exact for what it guards:
+// Whether a restart would start (`ServerRuntime.startCheck`, `pi-roam restart`). A checkout moved to a newer commit
+// without `npm ci` and `npm run build` may import built files that are missing or old. Rather than lose the running
+// server, the control plugin and `pi-roam restart` refuse the restart and say what to run. Four checks:
 //
 // - **Installed:** `package-lock.json`'s packages against what npm installed (`node_modules/.package-lock.json`, which
 //   every `npm ci` and `npm install` writes): each entry with the same version, source, integrity and link, none more
@@ -16,17 +15,17 @@
 //   their static graphs resolves, links and evaluates as at a start (a file missing, an export gone, a syntax error, a
 //   throw at a module's top); then the command prints its version, and the worker (without an IPC channel) and the
 //   supervisor (without arguments) run nothing.
+// - **Unchanged:** a graph input or lockfile written (`editedSince`) or removed while the check ran means try again:
+//   the loads may have read other bytes than the scans.
 //
-// A file of those graphs or a lockfile written while the check ran (base-code.ts's rule, `editedSince`) makes it
-// refuse, saying to try again: the loads may have read other bytes than the scans. An edit after the check is not
-// covered: a checkout is not frozen between the check and the start. What no check sees (an edit then, a start step
-// failing: a store, a migration, a port) the supervisor meets with bounded tries (`supervisor.ts`). A release is never
-// checked: its code changes only by an upgrade.
+// Nothing freezes a checkout between the check and the start. If an edit after the check or a failed start step
+// (a store, a migration, a port) still kills the server, its supervisor retries (`supervisor.ts`). A release skips the
+// checkout check: its code changes only by an upgrade.
 
 import { spawn } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, relative, sep } from "node:path";
-import { type Context, withAbortSignal, withCancel } from "@earendil-works/chord/context";
+import { awaitWithContext, type Context, withAbortSignal, withCancel } from "@earendil-works/chord/context";
 import { editedSince, nodeBaseInputs, processConditions } from "@earendil-works/chord/surfaces";
 import { BASE_RECORD_MS } from "./base-code.ts";
 
@@ -57,14 +56,16 @@ export type Checkout = {
  * Checks that the server's restart would start on `checkout` (see the file's head): the server and the workers, under
  * the supervisor that runs now; a release (`undefined`) is ready. Rejects with `context`'s reason once it ended.
  */
-export function startCheck(checkout: Checkout | undefined, context: Context): Promise<StartCheck> {
-	if (checkout === undefined) return Promise.resolve({ kind: "ready" });
+export async function startCheck(checkout: Checkout | undefined, context: Context): Promise<StartCheck> {
+	context.abortSignal?.throwIfAborted();
+	if (checkout === undefined) return { kind: "ready" };
 	return checked(checkout, [serverLoad(checkout), workerLoad(checkout)], context);
 }
 
 /** As `startCheck`, for what `pi-roam restart` starts: a new supervisor besides the server and the workers. */
-export function commandStartCheck(checkout: Checkout | undefined, context: Context): Promise<StartCheck> {
-	if (checkout === undefined) return Promise.resolve({ kind: "ready" });
+export async function commandStartCheck(checkout: Checkout | undefined, context: Context): Promise<StartCheck> {
+	context.abortSignal?.throwIfAborted();
+	if (checkout === undefined) return { kind: "ready" };
 	const supervisor = { what: "the supervisor's code", node: checkout.supervisor, args: [] };
 	return checked(checkout, [serverLoad(checkout), workerLoad(checkout), supervisor], context);
 }
@@ -84,25 +85,16 @@ function workerLoad(checkout: Checkout): Load {
 
 /**
  * Runs the checks of `checkout` with `loads` together, bounded by `context` and `BASE_RECORD_MS` (the scans' deadline:
- * past it the answer is not ready, saying so); one failing ends the others, their children killed.
+ * past it the answer is not ready, saying so): the wait ends at either, also on a read still pending, and nothing new
+ * starts after; one failing ends the others, their children killed.
  */
 async function checked(checkout: Checkout, loads: readonly Load[], context: Context): Promise<StartCheck> {
-	// From the next millisecond: a file written just before carries a time within this one (file times are finer than
-	// `Date.now()`), and the children read nothing that soon.
-	const since = Date.now() + 1;
 	const deadline = AbortSignal.timeout(BASE_RECORD_MS);
 	const run = withCancel(withAbortSignal(deadline, context));
 	try {
-		const [installed, ...entries] = await Promise.all([
-			installedProblems(checkout.root, run.context),
-			...loads.map((load) => entryChecked(load, checkout.root, run.context)),
-		]);
-		const read = new Map(entries.flatMap(({ inputs }) => [...inputs]));
-		const built = await builtProblems([...read.keys()], checkout.root, run.context);
-		const edited = editedDuring(read, lockfiles(checkout.root), since);
-		// Never ready once the caller left or the deadline passed, also when every child answered before.
+		const problems = await awaitWithContext(problemsOf(checkout, loads, run.context), run.context);
+		// Never ready once the caller left or the deadline passed, also when every read answered before.
 		run.context.abortSignal?.throwIfAborted();
-		const problems = [...edited, ...installed, ...built, ...entries.flatMap(({ problems }) => problems)];
 		return problems.length === 0 ? { kind: "ready" } : { kind: "unbuilt", problems };
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
@@ -111,6 +103,23 @@ async function checked(checkout: Checkout, loads: readonly Load[], context: Cont
 	} finally {
 		run.cancel();
 	}
+}
+
+/** The problems of `checkout` with `loads` (see the file's head), each phase starting only while `context` lives. */
+async function problemsOf(checkout: Checkout, loads: readonly Load[], context: Context): Promise<string[]> {
+	// From the next millisecond: a file written just before carries a time within this one (file times are finer than
+	// `Date.now()`), and the children read nothing that soon.
+	const since = Date.now() + 1;
+	const [installed, ...entries] = await Promise.all([
+		installedProblems(checkout.root, context),
+		...loads.map((load) => entryChecked(load, checkout.root, context)),
+	]);
+	context.abortSignal?.throwIfAborted();
+	const read = new Map(entries.flatMap(({ inputs }) => [...inputs]));
+	const built = await builtProblems([...read.keys()], checkout.root, context);
+	context.abortSignal?.throwIfAborted();
+	const edited = await changedDuring(read, installed.read, since);
+	return [...edited, ...installed.problems, ...built, ...entries.flatMap(({ problems }) => problems)];
 }
 
 /**
@@ -142,39 +151,59 @@ async function entryChecked(
 	};
 }
 
-/** The lockfiles at `root`: the one the checkout asks for, the one npm wrote when it installed. */
-function lockfiles(root: string): { readonly wanted: string; readonly installed: string } {
-	return { wanted: join(root, "package-lock.json"), installed: join(root, "node_modules", ".package-lock.json") };
-}
+/** A file's hash as Chord records its bytes (SHA-256, hex); a static import that didn't resolve has a marker. */
+const BYTES_HASH = /^[0-9a-f]{64}$/;
 
 /**
- * The files among `read` (the scanned graphs, with their hashes) and the lockfiles written since `since` (`editedSince`,
- * base-code.ts's rule), as one problem saying to try again.
+ * One problem naming the files written or removed during the check: the import graphs in `scanned` and the lockfiles
+ * the check read. Like base-code.ts, use `editedSince` for writes.
  */
-function editedDuring(
-	read: ReadonlyMap<string, string>,
-	locks: { readonly wanted: string; readonly installed: string },
+async function changedDuring(
+	scanned: ReadonlyMap<string, string>,
+	locks: readonly string[],
 	since: number,
-): string[] {
-	// A lockfile has no hash here: any text no file's hash is stands for it.
-	const files = new Map([...read, [locks.wanted, ""], [locks.installed, ""]]);
+): Promise<string[]> {
+	// A lockfile isn't hashed: use a value distinct from every hash and Chord's markers.
+	const files = new Map([...scanned, ...locks.map((path) => [path, ""] as const)]);
 	const marked = editedSince(files, since);
-	const edited = [...files].filter(([path, hash]) => marked.get(path) !== hash).map(([path]) => path);
-	if (edited.length === 0) return [];
-	return [`files changed while the check ran (${listed(edited)}): try again once they are written`];
+	const changed = await Promise.all(
+		[...files].map(async ([path, hash]) => {
+			if (marked.get(path) !== hash) return path;
+			// `editedSince` leaves the hash alone if stat fails. A file we read must still be there.
+			const wasRead = hash === "" || BYTES_HASH.test(hash);
+			return wasRead && (await modified(path)) === undefined ? path : undefined;
+		}),
+	);
+	const named = changed.filter((path) => path !== undefined);
+	if (named.length === 0) return [];
+	return [`files changed while the check ran (${listed(named)}): try again once they are written`];
 }
 
 /** The lockfile entry's fields an install must match. */
 const INSTALLED_FIELDS = ["version", "resolved", "integrity", "link"] as const;
 
-/** What differs between `root`'s `package-lock.json` and what npm installed, as one problem naming `npm ci`. */
-async function installedProblems(root: string, context: Context): Promise<string[]> {
+/**
+ * What differs between `root`'s `package-lock.json` and what npm installed, as one problem naming `npm ci`, and the
+ * lockfiles it read.
+ */
+async function installedProblems(
+	root: string,
+	context: Context,
+): Promise<{ readonly problems: readonly string[]; readonly read: readonly string[] }> {
 	const fix = `run \`npm ci --ignore-scripts\` in ${root}`;
-	const locks = lockfiles(root);
+	const locks = {
+		wanted: join(root, "package-lock.json"),
+		installed: join(root, "node_modules", ".package-lock.json"),
+	};
 	const wanted = await lockedPackages(locks.wanted, context);
-	if (wanted === undefined) return [`no package-lock.json in ${root}`];
+	if (wanted === undefined) return { problems: [`no package-lock.json in ${root}`], read: [] };
+	context.abortSignal?.throwIfAborted();
 	const installed = await lockedPackages(locks.installed, context);
-	if (installed === undefined) return [`nothing installed in ${root} (no node_modules/.package-lock.json): ${fix}`];
+	if (installed === undefined) {
+		const problem = `nothing installed in ${root} (no node_modules/.package-lock.json): ${fix}`;
+		return { problems: [problem], read: [locks.wanted] };
+	}
+	const read = [locks.wanted, locks.installed];
 	const differing: string[] = [];
 	for (const [path, entry] of wanted) {
 		if (path === "") continue;
@@ -183,9 +212,9 @@ async function installedProblems(root: string, context: Context): Promise<string
 			differing.push(path);
 	}
 	for (const path of installed.keys()) if (!wanted.has(path)) differing.push(path);
-	if (differing.length === 0) return [];
+	if (differing.length === 0) return { problems: [], read };
 	const names = differing.map((path) => path.replace(/^.*node_modules\//, ""));
-	return [`the installed packages differ from package-lock.json (${listed(names)}): ${fix}`];
+	return { problems: [`the installed packages differ from package-lock.json (${listed(names)}): ${fix}`], read };
 }
 
 /** A lockfile entry, as far as the check reads it. */
@@ -211,8 +240,7 @@ async function lockedPackages(path: string, context: Context): Promise<Map<strin
 async function builtProblems(files: readonly string[], root: string, context: Context): Promise<string[]> {
 	const stale = await Promise.all(
 		files.map(async (file) => {
-			context.abortSignal?.throwIfAborted();
-			const source = await sourceOf(file);
+			const source = await sourceOf(file, context);
 			if (source === undefined) return undefined;
 			const [built, written] = await Promise.all([modified(file), modified(source)]);
 			return built !== undefined && written !== undefined && built < written ? file : undefined;
@@ -247,16 +275,20 @@ const SOURCE_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
  * the file of the same path in `src/`, a script's TypeScript first; `undefined` for any other file or one with no
  * source there.
  */
-async function sourceOf(file: string): Promise<string | undefined> {
+async function sourceOf(file: string, context: Context): Promise<string | undefined> {
 	for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
 		if (!dir.endsWith(`${sep}dist`)) continue;
 		const pkg = dirname(dir);
-		if ((await modified(join(pkg, "package.json"))) === undefined) continue;
+		const manifest = await modified(join(pkg, "package.json"));
+		context.abortSignal?.throwIfAborted();
+		if (manifest === undefined) continue;
 		const path = join(pkg, "src", relative(dir, file));
 		const extension = extname(path);
 		const stem = path.slice(0, path.length - extension.length);
 		for (const each of SOURCE_EXTENSIONS[extension] ?? [extension]) {
-			if ((await modified(stem + each)) !== undefined) return stem + each;
+			const time = await modified(stem + each);
+			context.abortSignal?.throwIfAborted();
+			if (time !== undefined) return stem + each;
 		}
 		return undefined;
 	}

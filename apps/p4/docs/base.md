@@ -254,25 +254,25 @@ supervisor). They answer in a few seconds:
 - **loads:** `node <the command's flags> bin.ts --version`, `node <the workers' flags> worker.ts` (and for `pi-roam restart`
   `supervisor.ts` without arguments) exit 0: every module of their static graphs resolves, links and evaluates as at
   a start;
-- **unchanged meanwhile:** no file of those graphs and no lockfile was written while the check ran (base-code.ts's
-  `editedSince` rule); else "try again". An edit after the check is not covered: nothing freezes a checkout between
+- **unchanged meanwhile:** no file of those graphs and no lockfile was written (`editedSince`) or removed
+  while the check ran; else "try again". An edit after the check is not covered: nothing freezes a checkout between
   the check and the start.
 
-Refused, the error lists each problem with what to run, and the server keeps running. A caller gone or the deadline
-passed (3 minutes, the scans') never answers ready; the check's children are killed (`SIGKILL`). A release is always
-ready. On a server still running the base before the check (the control plugin applied after a pull, before the
-restart that loads its base) the control plugin refuses its restart: a person restarts once with `pi-roam restart` in a
-terminal, which checks first.
+A refusal lists each problem with what to run, and the server keeps running. Cancellation or the deadline (3 minutes)
+ends the wait even on a pending read and kills the children (`SIGKILL`). A release skips the checkout check. After a
+pull the control plugin uses the running base's check until the restart loads the new one. On a base without that
+check it refuses a restart: a person runs `pi-roam restart` once in a terminal, which checks first.
+
 A restart is refused the same way while the device policy over plugins has a problem the start would refuse
 (`startCheck`'s `policy`: the server's live view of the file, read again once the checkout's check answered, so a file
 gone bad meanwhile still refuses it). `pi-roam restart` reads and compiles the config itself as a start does, so it also
 refuses a config the start would refuse for another reason (an unreadable device policy `pi.json`, an untrusted
 config folder): the running server can't see those through its reader, which keeps the last good file.
-What no check sees (an edit after it, a start step failing: a store, a migration, a
-port) the supervisor meets: once a start of it served, a start that dies before it serves (a restart's exit before
-serving too: only a serving server asks for one) is started again, the same command line (a checkout's files are
-what is on disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died before it served (exit 1);
-starting it again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones
+
+An edit after the check or a failure opening the store, migrating or binding the port can still kill the new server.
+Once one start served, the supervisor retries a start that dies before listening (including exit 75) after 1, 2, 4, 8
+and 16 s. It runs the same command: no older copy of the checkout exists. It logs "the server died before it served
+(exit 1); starting it again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones
 (`FAILED_STARTS`, `ServerRuntime.failedStarts`): `pi-roam status`' "failed starts" row and the agents' restart answer say
 them, with the log; a server that doesn't report them (an older checkout's) shows no such row.
 A plugin that isn't required and fails at the start (on the server, or in the page's first build) is left out and

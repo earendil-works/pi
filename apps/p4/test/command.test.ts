@@ -311,21 +311,18 @@ function supervisorCases() {
 		assert.equal(await exited, 0);
 	});
 
-	// Astra, review round 1 (scope note): a restart's exit before listening bypassed the bound, starting at once.
 	it("ends at a first start that exits as a restart before it served: only a serving server asks for one", async (t) => {
 		const { home } = await homeOf(t);
 		const dataDir = join(home, "early-restart");
 		await mkdir(dataDir, { mode: 0o700 });
-		const server = standIn(home, [`process.exit(${RESTART_EXIT});`, `process.send("listening");`]);
+		// A second start would end at once: a supervisor that started the server again ends too, and leaves nothing.
+		const server = standIn(home, [`process.exit(${RESTART_EXIT});`, "process.exit(0);"]);
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
-		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
-		const read = () => readFile(join(dataDir, "logs", "server.log"), "utf8").catch(() => "");
-		const starts = (text: string) => [...text.matchAll(/the server starts/g)].length;
-		// The supervisor ended, or started the server again (its second start serves and runs on).
-		await Promise.race([exited, eventually(read, (text) => starts(text) > 1)]);
-		assert.equal(starts(await read()), 1, "one start, not started again at once");
-		assert.equal(await exited, RESTART_EXIT, "it ends with the start's exit");
+		const code = await new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
+		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
+		assert.equal([...log.matchAll(/the server starts/g)].length, 1, "one start, not started again at once");
+		assert.equal(code, RESTART_EXIT, "it ends with the start's exit");
 	});
 
 	it("starts a server that died before it served again, bounded, once a start served, and hands it the failed starts (slow)", async (t) => {
@@ -428,6 +425,8 @@ function supervisorCases() {
 		const entry = fileURLToPath(new URL("./quick-supervisor.ts", import.meta.url));
 		const server = standIn(home, [
 			`process.send({ kind: "listening", port: 1 }, () => process.exit(${RESTART_EXIT}));`,
+			// The same exit before listening counts against the bound, like the other failed starts.
+			`process.exit(${RESTART_EXIT});`,
 			"process.exit(3);",
 		]);
 		const supervisor = spawn(process.execPath, ["--conditions=source", entry, dataDir, ...server], {
@@ -442,6 +441,7 @@ function supervisorCases() {
 			(text) => /giving up/.test(text) || starts(text) > 7,
 		);
 		assert.equal(starts(log), 7, "the first, the restart's and five tries, no more");
+		assert.match(log, /died before it served \(exit 75\); starting it again in \d+ ms \(1 of 5\)/);
 		assert.match(log, /died before it served 6 times in a row; giving up/);
 		assert.equal(await exited, 3, "it ends with the last start's exit");
 	});
@@ -1324,7 +1324,10 @@ export default defineFacet((host) => {
 		const pi = await supervisedPi(t, copy.command, dataDir, 60_000).finally(() => t.after(() => copy.remove()));
 		const before = await pi.serverPid();
 		const refused = (why: RegExp) => (error: { stderr?: string }) => {
-			assert.match(error.stderr ?? "", /^p4: not restarted: the server would not start on the checkout as it is$/m);
+			assert.match(
+				error.stderr ?? "",
+				/^pi-roam: not restarted: the server would not start on the checkout as it is$/m,
+			);
 			assert.match(error.stderr ?? "", why, "refused, saying why");
 			return true;
 		};
@@ -1339,7 +1342,7 @@ export default defineFacet((host) => {
 			refused(/installed packages differ from package-lock\.json \(not-installed\): run `npm ci/),
 		);
 		assert.equal(await pi.serverPid(), before, "the server still runs");
-		// Astra, review round 1 (A1): `p4 restart` starts a new supervisor too; one that does not load left no server.
+
 		await writeFile(lockfile, locked);
 		const supervisor = join(copy.app, "src", "supervisor.ts");
 		await writeFile(supervisor, `${await readFile(supervisor, "utf8")}\nexport const ;\n`);
@@ -1350,7 +1353,6 @@ export default defineFacet((host) => {
 		assert.equal(await pi.serverPid(), before, "the server still runs under its supervisor");
 	});
 
-	// Astra, review round 1 (A6): a newer command crashed on the status of a server still on the checkout before a pull.
 	it("says the status of a server that reports no failed starts (an older checkout's)", async (t) => {
 		const home = await homeOf(t);
 		await mkdir(home.dataDir, { recursive: true, mode: 0o700 });

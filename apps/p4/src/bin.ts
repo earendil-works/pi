@@ -336,7 +336,9 @@ async function startable(dirs: PiDirs): Promise<void> {
 	const check = await commandStartCheck(CHECKOUT, context);
 	if (check.kind === "unbuilt") {
 		throw new Error(
-			["pi-roam: not restarted: the server would not start on the checkout as it is", ...check.problems].join("\n  "),
+			["pi-roam: not restarted: the server would not start on the checkout as it is", ...check.problems].join(
+				"\n  ",
+			),
 		);
 	}
 	const refused = await configRefusal(dirs);
