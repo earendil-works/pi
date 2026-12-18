@@ -10,11 +10,27 @@
 	inline-size: var(--size);
 	block-size: var(--size);
 	fill: currentColor;
+	/* Radius's symbol (the Radius plugin's) fills a mark's box: the place sized it. */
+	--radius-symbol-inset: 0;
 }
 
 .openrouter {
 	block-size: auto;
 	aspect-ratio: 1024 / 730;
+}
+
+/* A mark as a built-in kind's icon (`providerIcon`), among the icons of lists and headers: square at the icon size,
+ * its logo optically as big as theirs (whose drawings keep clear of the box's edge, about 15px of 20). OpenRouter's
+ * wide glyph spans four fifths of the box, Radius's solid square three quarters (its own inset). */
+.mark[data-provider-icon] {
+	--radius-symbol-inset: 0.125;
+}
+
+.openrouter[data-provider-icon] {
+	box-sizing: border-box;
+	block-size: var(--size);
+	aspect-ratio: auto;
+	padding-inline: calc(var(--size) * 0.1);
 }
 
 /* On the path, not the drawing: a place colouring its icons' drawings keeps OpenRouter's own colours. */

@@ -17,8 +17,17 @@ import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { LOGOS } from "./provider-logos.ts";
 import styles from "./provider-marks.module.css";
 
-/** The mark of a provider thing of kind `kind` (see the file's head). */
-export function ProviderMarkView({ kind, name, labelled, size }: ProviderMarkProps) {
+/**
+ * The mark of a provider thing of kind `kind` (see the file's head); `icon`: as the kind's icon (`providerIcon`), its
+ * logo optically balanced with the icons beside it in lists and headers (provider-marks.module.css).
+ */
+export function ProviderMarkView({
+	kind,
+	name,
+	labelled,
+	size,
+	icon,
+}: ProviderMarkProps & { readonly icon?: boolean }) {
 	const iconOf = useKindIcon();
 	const Radius = useComponent(RadiusMark);
 	const builtIn = BUILT_IN_OF_KIND.get(kind);
@@ -27,6 +36,7 @@ export function ProviderMarkView({ kind, name, labelled, size }: ProviderMarkPro
 	const label = labelled === true ? named : undefined;
 	const shared = {
 		"data-provider-mark": builtIn?.providerType ?? kind,
+		"data-provider-icon": icon === true ? "" : undefined,
 		style: size === undefined ? undefined : ({ "--provider-mark-size": size } as CSSProperties),
 	};
 	if (builtIn?.providerType === "openrouter")
@@ -106,7 +116,7 @@ export function providerIcon(providerType: string): ComponentType {
 	if (kind === undefined) return NeurologyIcon;
 	if (providerType === RADIUS) return RadiusIcon;
 	if (providerType !== "openrouter" && LOGOS[providerType] === undefined) return NeurologyIcon;
-	const Icon = () => <ProviderMarkView kind={kind} />;
+	const Icon = () => <ProviderMarkView icon kind={kind} />;
 	Icon.displayName = `ProviderIcon(${providerType})`;
 	return Icon;
 }
@@ -123,6 +133,6 @@ function RadiusIcon() {
 	return Radius === undefined || RADIUS_KIND === undefined ? (
 		<NeurologyIcon />
 	) : (
-		<ProviderMarkView kind={RADIUS_KIND} />
+		<ProviderMarkView icon kind={RADIUS_KIND} />
 	);
 }
