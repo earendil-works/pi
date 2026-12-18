@@ -1,12 +1,11 @@
 /* The tour's frame (frame.tsx), the reference's layout (concepts.module.css) in Home's look: one column up to 1180px,
- * the head (the lockup building on the first screen, settling at Home's size; Home's lockup elsewhere), then the body:
+ * the head (Home's lockup at Home's size), then the body:
  * Global's map under the head, then the card, in a centred 680px column; while the session talks, no head, the card (with the session) and the box side
  * by side up to 1500px, the window's height, the box above the card under 900px. The hero's slot goes when the hero leaves
  * with nothing in its place. The reference's sizes where Elanor has none; Elanor's tokens, the logo's among them. */
 
 .tour {
 	--ease: cubic-bezier(0.22, 1, 0.36, 1);
-	--ease-move: cubic-bezier(0.65, 0, 0.35, 1);
 	/* The hero's slot: the hero and its margins; a thing step's control takes at least this height in its place. */
 	--hero: 7rem;
 	--slot: calc(var(--hero) + 2 * var(--semantic-dimension-space-gap-small));
@@ -28,26 +27,6 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 	inline-size: 100%;
 	text-align: center;
-}
-
-/* The first screen: the logo large while it builds, lower on the page; built, it makes room for the box. */
-.tour[data-first] .head {
-	padding-block-start: 12vh;
-	transition: padding 1200ms var(--ease-move);
-}
-
-.tour[data-built] .head {
-	padding-block-start: 0;
-}
-
-.building {
-	inline-size: min(640px, 100%);
-	transition: inline-size 1200ms var(--ease-move);
-}
-
-/* Built: the board's 26 cells at Home's unit (1.25rem), so the lockup on it is as large as Home's on the next steps. */
-.tour[data-built] .building {
-	inline-size: min(32.5rem, 100%);
 }
 
 /* What glides between screens (the step change's view transition, morph.ts). The logo keeps its room below the title
@@ -90,37 +69,6 @@
 	z-index: 1;
 }
 
-/* "This is your Pi." and the control wait for the logo: the sentence rises as the box draws itself in, the control
- * once both could be read (the reference's timings). */
-.yours,
-.start {
-	visibility: hidden;
-}
-
-.tour[data-built] .yours {
-	visibility: visible;
-	animation: card-rise 1600ms var(--ease) 900ms both;
-}
-
-.tour[data-built] .start {
-	visibility: visible;
-	animation: card-rise 1000ms var(--ease) 3000ms both;
-}
-
-.yours {
-	margin: 0;
-	color: var(--semantic-color-text-primary);
-	font-family: var(--semantic-font-family-ui);
-	font-size: 1.6rem;
-	font-weight: 600;
-	line-height: 1.25;
-}
-
-.start {
-	inline-size: min(32rem, 100%);
-	text-align: start;
-}
-
 .body {
 	display: grid;
 	grid-template-columns: minmax(0, 680px);
@@ -134,8 +82,8 @@
 	min-inline-size: 0;
 }
 
-/* Off the first screen, out of a talk: room between the map's block and the card under it. */
-.tour:not([data-first], [data-talking]) .stage {
+/* Out of a talk: room between the map's block and the card under it. */
+.tour:not([data-talking]) .stage {
 	margin-block-end: var(--semantic-dimension-space-padding-xx-large);
 }
 
@@ -374,10 +322,6 @@
 		padding: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-large) 6rem;
 	}
 
-	.tour[data-first]:not([data-built]) .head {
-		padding-block-start: 6vh;
-	}
-
 	/* A smaller logo with less room under it on a phone: the map and the card need the height. */
 	.logo {
 		--lock: 0.75rem;
@@ -390,13 +334,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.tour[data-first] .head,
-	.building {
-		transition: none;
-	}
-
-	.tour[data-built] .yours,
-	.tour[data-built] .start,
 	.card,
 	.caption,
 	.hero,

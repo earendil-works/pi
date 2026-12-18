@@ -1,8 +1,7 @@
 /* Global's map (strip.tsx), in Home's look: no frame, the floor six medium squares across (0.375rem
  * apart, Home's floor gap), its dim cells as Home's dim squares, the session's frame below. The floor centred, the
- * title from its left edge. On `places` the floor gets a ring in the information blue, then Global its card;
- * on the first screen the map waits for the logo to build, then draws itself in: a fade and a small grow (a fade alone
- * with reduced motion). Home's sizes where Elanor has none (in rem); Elanor's tokens, the logo's among them. */
+ * title from its left edge. On `places` the floor gets a ring in the information blue, then Global its card.
+ * Home's sizes where Elanor has none (in rem); Elanor's tokens, the logo's among them. */
 
 .box {
 	/* A cell: the squares' size (`BOX_SQUARE`). */
@@ -112,33 +111,5 @@
 	from {
 		opacity: 0;
 		transform: translateY(14px);
-	}
-}
-
-.box[data-first="building"] {
-	visibility: hidden;
-}
-
-/* As the reference's: with "This is your Pi.", at its pace. */
-.box[data-first="built"] {
-	animation: draw-in 1600ms cubic-bezier(0.16, 1, 0.3, 1) 900ms backwards;
-}
-
-@keyframes draw-in {
-	from {
-		opacity: 0;
-		transform: scale(0.94);
-	}
-}
-
-@keyframes fade-in {
-	from {
-		opacity: 0;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.box[data-first="built"] {
-		animation: fade-in var(--semantic-transition-fade-duration) linear backwards;
 	}
 }

@@ -1,6 +1,5 @@
-// The tour's frame, the reference's layout in Home's look: the head (on the first screen the Pi Roam logo building
-// itself, then "This is your Pi." and the step's control rising under it; elsewhere Home's lockup with its tagline, at
-// Home's size), then the body: Global's map (`stage`, its title above it) and, under it, the step's card (`panel`), in
+// The tour's frame, the reference's layout in Home's look: the head (Home's lockup with its tagline, at Home's size),
+// then the body: Global's map (`stage`, its title above it) and, under it, the step's card (`panel`), in
 // one centred column; while the session talks (a talking step, the session live) there is no head, and the session
 // (`TourChat`, the card and Back and Next in it above its composer) and the map (a third wide, at its right) sit side by
 // side, the window's height and no more (the map above on a narrow screen); before the first ask on the make step (`ask`),
@@ -14,97 +13,54 @@ import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { HomeApp } from "@earendil-works/p4/v1/home";
 import { CloseIcon, ErrorLine, homePath, useLinkHref, useMessages } from "@earendil-works/p4/v1/web";
 import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
-import { BuildingLogo, Hero } from "@earendil-works/p4/v1/web/home";
+import { Hero } from "@earendil-works/p4/v1/web/home";
 import type { ComponentType, ReactNode } from "react";
 import styles from "./frame.module.css";
 import { messages } from "./messages.ts";
 import { FIRST_STEP, type TourStep } from "./steps.ts";
 
-/** What the frame takes (see the file's head): the step shown, its layout, the head's control, the box, the card, Back and Next. */
+/** What the frame takes (see the file's head): the step shown, its layout, the box, the card, Back and Next. */
 export type TourFrameProps = {
 	readonly step: TourStep;
 	readonly layout: TourLayout;
-	/** The first screen's logo (see `FirstLogo`). */
-	readonly logo: FirstLogo;
-	/** Under "This is your Pi." on the first screen (the step's control); none elsewhere. */
-	readonly start: ReactNode;
 	readonly box: ReactNode;
-	/** The card (`undefined`: none, the first screen). */
 	readonly card: ReactNode;
-	/** Back and Next (`TourNav`; none on the first screen). */
+	/** Back and Next (`TourNav`; none while the session talks: they stand in it). */
 	readonly nav: ReactNode;
 };
 
 /** How the frame lays a step out: the head over the box and card, the session beside the box, or the session alone. */
 export type TourLayout = "page" | "talk" | "ask";
 
-/**
- * The first screen's logo: whether it has built (the box draws in then, "This is your Pi." and the control after it),
- * whether it shows built from the start (the first screen reached again: Back after it played), and what
- * runs once it has built.
- */
-export type FirstLogo = { readonly built: boolean; readonly shownBuilt: boolean; readonly onBuilt: () => void };
-
 /** The frame (see the file's head). */
-export function TourFrame({ step, layout, logo, start, box, card, nav }: TourFrameProps) {
-	const first = step === "logo";
+export function TourFrame({ step, layout, box, card, nav }: TourFrameProps) {
 	const talking = layout !== "page";
 	return (
 		<div
 			className={styles.tour}
 			data-asking={layout === "ask" ? "" : undefined}
-			data-built={first && logo.built ? "" : undefined}
-			data-first={first ? "" : undefined}
 			data-talking={talking ? "" : undefined}
 			data-tour-frame={step}
 		>
-			{talking ? null : <TourHead first={first} logo={logo} start={start} />}
+			{talking ? null : (
+				<header className={styles.head}>
+					<div className={styles.logo}>
+						<Hero />
+					</div>
+				</header>
+			)}
 			<div className={styles.body}>
 				{layout === "ask" ? null : (
 					<div className={styles.stage} data-tour-box="">
 						{box}
 					</div>
 				)}
-				{card === undefined ? null : <div className={styles.panel}>{card}</div>}
+				<div className={styles.panel}>{card}</div>
 				{nav}
 			</div>
 		</div>
 	);
 }
-
-/** What the head takes: whether it is the first screen, its logo and its control there. */
-type TourHeadProps = { readonly first: boolean; readonly logo: FirstLogo; readonly start: ReactNode };
-
-/**
- * The head (see the file's head). On the first screen the logo builds itself (Home's `BuildingLogo`, 1.3 times as slow
- * as Home's intro); once built, it shrinks a little, "This is your Pi." rises, then the control (`frame.module.css`).
- * Elsewhere Home's lockup with its tagline, at Home's size.
- */
-function TourHead({ first, logo, start }: TourHeadProps) {
-	const { t } = useMessages(messages);
-	if (!first)
-		return (
-			<header className={styles.head}>
-				<div className={styles.logo}>
-					<Hero />
-				</div>
-			</header>
-		);
-	return (
-		<header className={styles.head}>
-			<div className={`${styles.logo} ${styles.building}`}>
-				<BuildingLogo built={logo.shownBuilt} onBuilt={logo.onBuilt} pace={BUILD_PACE} />
-			</div>
-			<h1 className={styles.yours} data-tour-heading="">
-				{t("thisIsYourPi")}
-			</h1>
-			<div className={styles.start}>{start}</div>
-		</header>
-	);
-}
-
-/** How many times as slow as Home's intro the first screen's logo builds (the reference's pace). */
-const BUILD_PACE = 1.3;
 
 /** What the card takes (see the file's head). */
 export type TourCardProps = {
@@ -194,8 +150,8 @@ export function TourBar({
 	restart,
 	error,
 }: {
-	/** For now, while the tour is built: the walked track again from a step (`undefined`: none walked). */
-	readonly restart: ((step: TourStep) => void) | undefined;
+	/** For now, while the tour is built: the track again from a step. */
+	readonly restart: (step: TourStep) => void;
 	readonly error: string | undefined;
 }) {
 	const { t } = useMessages(messages);
@@ -210,17 +166,13 @@ export function TourBar({
 			>
 				{t("close")}
 			</ButtonLink>
-			{restart === undefined ? null : (
-				<>
-					<Button data-tour-start-over="" hierarchy="tertiary" onClick={() => restart(FIRST_STEP)}>
-						{t("startOver")}
-					</Button>
-					<Button data-tour-restart-craft="" hierarchy="tertiary" onClick={() => restart("make")}>
-						{t("restartAtCraft")}
-					</Button>
-					<ErrorLine text={error} />
-				</>
-			)}
+			<Button data-tour-start-over="" hierarchy="tertiary" onClick={() => restart(FIRST_STEP)}>
+				{t("startOver")}
+			</Button>
+			<Button data-tour-restart-craft="" hierarchy="tertiary" onClick={() => restart("make")}>
+				{t("restartAtCraft")}
+			</Button>
+			<ErrorLine text={error} />
 		</TitleBarItem>
 	);
 }

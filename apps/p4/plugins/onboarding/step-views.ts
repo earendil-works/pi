@@ -9,7 +9,6 @@ import { AgentStep } from "./steps/agent.tsx";
 import { AnywhereStep } from "./steps/anywhere.tsx";
 import { DefaultsStep } from "./steps/defaults.tsx";
 import { InstructionsStep } from "./steps/instructions.tsx";
-import { LogoStep } from "./steps/logo.tsx";
 import { MachineStep } from "./steps/machine.tsx";
 import { MakeStep } from "./steps/make.tsx";
 import { PlacesStep } from "./steps/places.tsx";
@@ -30,7 +29,6 @@ export type StepViews = { readonly [S in TourStep]: ComponentType<StepProps> };
 
 /** Each step's control, drawn in the card under its sentence and caption. */
 export const STEP_VIEWS: StepViews = {
-	logo: LogoStep,
 	things: ThingsStep,
 	provider: ProviderStep,
 	machine: MachineStep,

@@ -2,7 +2,7 @@
 // so they draw Global's things, the act, the lockup (still or building), the provider choice and the mark's flight as
 // Home does instead of copying them; and what other plugins add to Home (`HomeParts`), so Home names none of them.
 // Components are tokens, drawn by Home's web facet (one identity on the page, a live apply changes them everywhere);
-// besides them only types, the parts' registry and Craft an app's address, no code of Home's to copy.
+// besides them only types and the parts' registry, no code of Home's to copy.
 import { collect, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
 import type { ActProps } from "./act.tsx";
@@ -22,8 +22,6 @@ export type { ActHead, ActProps, SheetKind } from "./act.tsx";
 export type { MiniKind, MiniProps } from "./act-mini.tsx";
 export type { PixelGlyph } from "./app-tile.tsx";
 export type { BuildingLogoProps } from "./building-logo.tsx";
-/** Craft an app's destination (TBD: a placeholder, the coding app, until the app builder exists; it may move or go). */
-export { CRAFT_PATH } from "./destinations.ts";
 export type {
 	GlobalThing,
 	GlobalThings,

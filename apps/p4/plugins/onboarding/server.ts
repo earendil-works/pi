@@ -91,8 +91,8 @@ export default defineFacet((host) => {
 	);
 });
 
-/** How many tracks there are: the most rows a person has (one per track, the key). */
-const TRACKS = 2;
+/** How many tracks there are: the most rows a person's query answers (one per track, the key). */
+const TRACKS = 1;
 
 /** `workspace` where it is live (not archived, not removed); `undefined` for none or one that isn't. */
 async function liveSession(workspace: WorkspaceId | null, ctx: Ctx<P4Principal>): Promise<WorkspaceId | undefined> {

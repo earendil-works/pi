@@ -3,6 +3,7 @@
 // caller (`Onboarding` admits owners and names the person).
 
 import {
+	and,
 	bool,
 	eq,
 	type FacetHost,
@@ -72,8 +73,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					map: ({ track, workspace, step, finished }) => ({ track, workspace: workspace ?? null, step, finished }),
 				},
 				{
-					// The key's first column: a person's rows, in the key's order.
-					ofPerson: ({ person }: { person: PersonId }) => query(Progress).where((row) => eq(row.person, person)),
+					// A person's rows, in the key's order. A craft track row (the track is gone; a key can't be rewritten) stays
+					// stored and is left out.
+					ofPerson: ({ person }: { person: PersonId }) =>
+						query(Progress).where((row) => and(eq(row.person, person), eq(row.track, "coding"))),
 				},
 			),
 			workspaceOf: ({ person, track }, ctx) =>

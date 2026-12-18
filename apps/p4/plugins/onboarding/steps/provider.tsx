@@ -32,12 +32,10 @@ import {
 } from "@earendil-works/p4/v1/web/home";
 import { ProviderMark, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useCallback, useEffect, useState } from "react";
-import { Bolded } from "../bolded.tsx";
 import { type Flight, type Landing, NO_LANDING, type Stage, useGlobalStage } from "../global-stage.tsx";
 import { messages } from "../messages.ts";
 import { fadeMs, reducedMotion } from "../motion.ts";
 import type { StepProps } from "../step-props.ts";
-import type { Track } from "../steps.ts";
 import { BOX_SQUARE } from "../strip.tsx";
 import { DefaultsModelRows } from "./defaults.tsx";
 import styles from "./global-steps.module.css";
@@ -67,7 +65,7 @@ type ProviderProps = StepProps & {
  * The choice until a provider is placed in the box (at once when one was there on arrival), then the connected
  * providers.
  */
-function Provider({ pi, track, state, placed, providers, radius }: ProviderProps) {
+function Provider({ pi, state, placed, providers, radius }: ProviderProps) {
 	const stage = useGlobalStage();
 	const offered = useSessionModels(providers.length > 0 ? pi : undefined, "new");
 	const models = offered.kind === "ready" ? offered.rows : undefined;
@@ -87,7 +85,7 @@ function Provider({ pi, track, state, placed, providers, radius }: ProviderProps
 	}, [gone, setLanding, place]);
 	if (state.kind === "loading") return null;
 	if (providers.length > 0 && (placed || arrivedWith))
-		return <Connected models={models} pi={pi} providers={providers} track={track} />;
+		return <Connected models={models} pi={pi} providers={providers} />;
 	return (
 		<div className={styles.stack} data-tour-providers="">
 			{stage.landing.kind === "flying" && stage.landing.flight !== null && providers[0] !== undefined ? (
@@ -205,19 +203,17 @@ function MarkLanding({
 /**
  * Who is connected, as Home's Models card: each provider's row (its mark, name, models' count and Disconnect, asked
  * first as Home's: the provider deleted), Session defaults' model rows (Next waits for a pick: what to do said above
- * them while none is; in the craft track, once one is, the model new sessions start with), and Add another
+ * them while none is), and Add another
  * provider (Home's Sign in, for who may make one). Switching is picking another provider's model: nothing to disconnect first.
  */
 function Connected({
 	pi,
 	providers,
 	models,
-	track,
 }: {
 	readonly pi: WorkspaceId;
 	readonly providers: readonly GlobalThing[];
 	readonly models: readonly ProviderRows[] | undefined;
-	readonly track: Track;
 }) {
 	const { t } = useMessages(messages);
 	const held = useWorkspace(pi, NO_READ);
@@ -230,7 +226,7 @@ function Connected({
 	const [leaving, setLeaving] = useState<GlobalThing>();
 	const [adding, setAdding] = useState(false);
 	return (
-		<div className={styles.stack} data-tour-connected={track}>
+		<div className={styles.stack} data-tour-connected="">
 			<RowList data={{ "data-tour-provider-rows": "" }}>
 				{providers.map((provider) => (
 					<ValueRow
@@ -261,15 +257,7 @@ function Connected({
 				))}
 			</RowList>
 			<DefaultsModelRows
-				lead={(model) =>
-					model === undefined ? (
-						<p className={styles.line}>{t("providerPickModel")}</p>
-					) : track === "craft" ? (
-						<p className={styles.line}>
-							<Bolded text={t("providerCraftDoneLine", model)} />
-						</p>
-					) : null
-				}
+				lead={(model) => (model === undefined ? <p className={styles.line}>{t("providerPickModel")}</p> : null)}
 				pi={pi}
 			/>
 			{maker ? (

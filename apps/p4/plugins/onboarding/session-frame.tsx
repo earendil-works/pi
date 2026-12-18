@@ -3,8 +3,7 @@
 // shows (Home's copy look), the project's instructions come down to it, then what lives in it: the widget its agent made and its agent. Each shows from
 // its own step on, so going back hides what came later: the widget from the make step, the instructions from theirs;
 // the agent once the card's hero is placed on the agent step (its square takes the hero's view-transition name,
-// `thing-agent`, so the hero glides into it), on every step after it, and with the session in the craft track, which
-// walks no agent step.
+// `thing-agent`, so the hero glides into it), and on every step after it.
 // Once the session sits in a project, the project's frame (its name, its instructions) holds the session's.
 //
 // Motion, the reference's in Home's values: the frame rises in; on the session step the copies come in one after
@@ -50,17 +49,16 @@ export function SessionMap(props: MapProps) {
 
 /** The session's frame: Global's copies, then what lives in it. */
 function SessionFrame({ map, session }: { readonly map: MapProps; readonly session: WorkspaceId }) {
-	const { step, track, placed } = map;
+	const { step, placed } = map;
 	const { t } = useMessages(messages);
 	const labelId = useId();
 	const iconOf = useKindIcon();
-	const box = useBoxThings(step, track);
+	const box = useBoxThings(step);
 	const listed = useThings(session);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
 	const reached = (at: TourStep) => TOUR_STEPS.indexOf(step) >= TOUR_STEPS.indexOf(at);
 	// `placed` is true on every step without a thing: only the agent step's says the agent is placed.
-	const agentHere =
-		track === "craft" || TOUR_STEPS.indexOf(step) > TOUR_STEPS.indexOf("agent") || (step === "agent" && placed);
+	const agentHere = TOUR_STEPS.indexOf(step) > TOUR_STEPS.indexOf("agent") || (step === "agent" && placed);
 	const widgetHere = reached("make");
 	const instructionsHere = reached("instructions");
 	const squares = useMemo(

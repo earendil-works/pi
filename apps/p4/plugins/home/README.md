@@ -26,8 +26,7 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
   the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
   (`GlobalThingsOf`, handing them to its children) and the mark's flight (`MarkFlight`), all component tokens; besides
-  them only their props' types, the tile's (`HomeTile`, `PixelGlyph`) and Craft an app's address (`CRAFT_PATH`, the
-  tour's), no code to copy. The onboarding draws Home's
+  them only their props' types, the tile's (`HomeTile`, `PixelGlyph`), no code to copy. The onboarding draws Home's
   look through it.
 - **Its parts for other plugins** (`HomeParts`, `homePart` in the same contract): the tile beside Coding (`tile`:
   drawing nothing, it tells Home the tile's title, pixel icon and address; it asks for a model provider as Coding

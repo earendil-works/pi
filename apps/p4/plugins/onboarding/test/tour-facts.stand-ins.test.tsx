@@ -1,7 +1,7 @@
 // What the tour reads of the reader's Pi (`tour-facts.ts`, `useTourFacts`), on page stand-ins: a provider reaching new
 // sessions and the defaults' model; no session made reads every session fact false; a live session's agent, widget and
 // Global's coding tools disabled there; the session's project (its parent while that is a project), the project's
-// instructions and another party's role there; another party's role in the session (the craft track's share); a
+// instructions and another party's role there; another party's role in the session; a
 // session gone (archived, removed, out of reach) reads gone; a fact changes live (a widget made); and nothing read is
 // left unused (the page fails a case on such a warning).
 

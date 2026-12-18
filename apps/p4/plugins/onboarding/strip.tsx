@@ -6,8 +6,7 @@
 // labelled (`useCarded`: the lit floor first, then the card glides out around it), and stays one after it, holding
 // its floor and the session's (and its project's) card: places nested as cards. On the provider step, while none is connected or one is on its way, the slot stands
 // first, the flight's target (`GlobalStage`), and the provider lands there. A square opens the step that brought its
-// thing in (`open`), back or forward. The floor gets a ring on `places` until Global is its card (the reference lit Global's label) and on the
-// first screen draws itself in once the logo has built (`GlobalStage.built`).
+// thing in (`open`), back or forward. The floor gets a ring on `places` until Global is its card (the reference lit Global's label).
 
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { AgentsFilesKind, SkillsKind } from "@earendil-works/p4/v1/prompt";
@@ -25,7 +24,7 @@ import { type Landing, useGlobalStage } from "./global-stage.tsx";
 import { messages } from "./messages.ts";
 import { morph } from "./morph.ts";
 import type { MapProps } from "./step-props.ts";
-import { TOUR_STEPS, type TourStep, type Track } from "./steps.ts";
+import { TOUR_STEPS, type TourStep } from "./steps.ts";
 import styles from "./strip.module.css";
 
 /** The floor's squares' size: medium, so the map stays compact above the card (the flight lands at it: `MarkFlight`'s `size`). */
@@ -41,10 +40,10 @@ export type GlobalBoxProps = MapProps & {
 };
 
 /** Global's box (see the file's head). */
-export function GlobalBox({ step, track, placed, open, title, children }: GlobalBoxProps) {
+export function GlobalBox({ step, placed, open, title, children }: GlobalBoxProps) {
 	const { t } = useMessages(messages);
-	const { landing, slot, built } = useGlobalStage();
-	const box = useBox(step, track);
+	const { landing, slot } = useGlobalStage();
+	const box = useBox(step);
 	const carded = useCarded(step);
 	const providers = box.filter((each) => each.own === "provider");
 	const withSlot = slotShown(step, providers, landing);
@@ -54,7 +53,6 @@ export function GlobalBox({ step, track, placed, open, title, children }: Global
 	return (
 		<section
 			className={styles.box}
-			data-first={step === "logo" ? (built ? "built" : "building") : undefined}
 			data-lit={step === "things" || (step === "places" && !carded) ? "" : undefined}
 			data-tour-box=""
 		>
@@ -74,10 +72,8 @@ export function GlobalBox({ step, track, placed, open, title, children }: Global
 					{box.map(({ own, thing, waits }) => {
 						// Its cell kept, dim, while its hero is in the card: the squares after it stay put.
 						if (waits) return <li aria-hidden="true" className={styles.empty} key={thing.thing} />;
-						// Its step, where the track brings it in: every square shown is of a step done, the current one opens nothing.
-						const brings = bringsIn(own, track);
-						const onOpen =
-							open === undefined || brings === undefined || brings === step ? undefined : () => open(brings);
+						// Its step: every square shown is of a step done, the current one opens nothing.
+						const onOpen = open === undefined || own === step ? undefined : () => open(own);
 						return own === "provider" ? (
 							<ProviderSquare
 								active={step === "provider"}
@@ -89,12 +85,12 @@ export function GlobalBox({ step, track, placed, open, title, children }: Global
 							/>
 						) : (
 							<ThingSquare
-								active={OWN[own].step === step}
+								active={own === step}
 								hot={false}
 								key={thing.thing}
 								light={LIT}
 								// The card's hero takes this name until placed: the square takes it over (the provider's flew in).
-								morph={placed && OWN[own].step === step ? `thing-${step}` : undefined}
+								morph={placed && own === step ? `thing-${step}` : undefined}
 								onOpen={onOpen}
 								size={BOX_SQUARE}
 								thing={thing}
@@ -143,33 +139,18 @@ function slotShown(step: TourStep, providers: readonly BoxThing[], landing: Land
 	return step === "provider" && providers.length === 0;
 }
 
-/** The person's own things the box holds, in its order (the reference's). */
+/** The person's own things the box holds, each named after the step that brings it in. */
 type Own = "provider" | "machine" | "defaults" | "tools" | "agents" | "skills";
 
-/** Each own thing: the step that brings it in on the coding track, the craft track's (`undefined`: never shown there). */
-const OWN: { readonly [O in Own]: { readonly step: TourStep; readonly craft: TourStep | undefined } } = {
-	provider: { step: "provider", craft: "provider" },
-	machine: { step: "machine", craft: undefined },
-	// The craft track walks no defaults step: its provider screen shows the defaults' model.
-	defaults: { step: "defaults", craft: "provider" },
-	tools: { step: "tools", craft: undefined },
-	agents: { step: "agents", craft: undefined },
-	skills: { step: "skills", craft: undefined },
-};
-
+/** The box's order (the reference's). */
 const ORDER: readonly Own[] = ["provider", "machine", "defaults", "tools", "agents", "skills"];
 
-/** The step that brings `own` in on `track` (`undefined`: the track never shows it). */
-function bringsIn(own: Own, track: Track): TourStep | undefined {
-	return track === "craft" ? OWN[own].craft : OWN[own].step;
-}
-
 /**
- * The person's own things in Global the walk reached at `step` in `track`, in the box's order (see `useBox`): what the
+ * The person's own things in Global the walk reached at `step`, in the box's order (see `useBox`): what the
  * session's copies are made of. Inside `GlobalStage`.
  */
-export function useBoxThings(step: TourStep, track: Track): readonly GlobalThing[] {
-	const box = useBox(step, track);
+export function useBoxThings(step: TourStep): readonly GlobalThing[] {
+	const box = useBox(step);
 	return useMemo(() => box.filter((each) => !each.waits).map((each) => each.thing), [box]);
 }
 
@@ -177,11 +158,11 @@ export function useBoxThings(step: TourStep, track: Track): readonly GlobalThing
 type BoxThing = { readonly own: Own; readonly thing: GlobalThing; readonly waits: boolean };
 
 /**
- * The box's things at `step` in `track`, in its order: each own thing once the step that brings it in is done (the
+ * The box's things at `step`, in its order: each own thing once the step that brings it in is done (the
  * furthest reached or before it, but not `step`); `step`'s own waits (its cell kept, empty) until placed there, a
  * provider shown once done before or landed in the slot. Empty while Global's things are read (or can't be).
  */
-function useBox(step: TourStep, track: Track): readonly BoxThing[] {
+function useBox(step: TourStep): readonly BoxThing[] {
 	const { global, furthest, placedAt, landing } = useGlobalStage();
 	const landed = landing.kind === "landed" ? landing.thing : undefined;
 	return useMemo(() => {
@@ -189,9 +170,7 @@ function useBox(step: TourStep, track: Track): readonly BoxThing[] {
 		const at = TOUR_STEPS.indexOf(step);
 		const done = TOUR_STEPS.indexOf(furthest);
 		const placing = (own: Own, thing: GlobalThing): BoxThing | undefined => {
-			const brings = bringsIn(own, track);
-			if (brings === undefined) return undefined;
-			const from = TOUR_STEPS.indexOf(brings);
+			const from = TOUR_STEPS.indexOf(own);
 			if (from !== at) return from <= done ? { own, thing, waits: false } : undefined;
 			// The provider lands by flight: shown once landed, or done before.
 			if (own === "provider")
@@ -210,7 +189,7 @@ function useBox(step: TourStep, track: Track): readonly BoxThing[] {
 		return ORDER.flatMap((own) =>
 			owned.flatMap((each) => (each.own === own ? (placing(each.own, each.thing) ?? []) : [])),
 		);
-	}, [global, furthest, step, track, placedAt, landed]);
+	}, [global, furthest, step, placedAt, landed]);
 }
 
 const NONE: readonly BoxThing[] = [];

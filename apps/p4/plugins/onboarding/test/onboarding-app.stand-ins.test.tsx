@@ -3,8 +3,7 @@
 // the coding track at what a Pi is made of (no first screen); a track alone corrected in place to where its owner left it (its first step when new or finished); Next
 // and Back history steps, each step reached recorded on the server, never the end (its final press is the step view's);
 // a thing step's hero in its slot until its sentence could be read, then the step's control in its place, Next waiting
-// until then; Next waiting in the coding track on a gated step not made yet, never in the craft track; the craft track
-// in its own words, Back from screen 3 on; a talking step with no head. Home's lockup and building logo are stand-ins
+// until then; Next waiting on a gated step not made yet; a talking step with no head. Home's lockup and building logo are stand-ins
 // here (Home's own tests draw them).
 
 import assert from "node:assert/strict";
@@ -228,11 +227,11 @@ describe("the onboarding app's shell", () => {
 		assert.deepEqual(left.log.moves.at(-1), { kind: "replace", to: at("coding", "tools") });
 		await left.close(context);
 		page = undefined;
-		const done = await opened(at("craft"), {
-			tracks: [{ track: "craft", workspace: null, step: "plugins", finished: true }],
+		const done = await opened(at("coding"), {
+			tracks: [{ track: "coding", workspace: null, step: "plugins", finished: true }],
 		});
-		await waitFor(() => assert.equal(shown().card, "provider"));
-		assert.deepEqual(done.log.moves.at(-1), { kind: "replace", to: at("craft", "provider") });
+		await waitFor(() => assert.equal(shown().card, "things"));
+		assert.deepEqual(done.log.moves.at(-1), { kind: "replace", to: at("coding", "things") });
 	});
 
 	it("steps with Next and Back, and records each step reached on the server", async () => {
@@ -295,24 +294,9 @@ describe("the onboarding app's shell", () => {
 		assert.ok(document.querySelector("[data-tour-hero]") === null, "the hero gone into the box");
 	});
 
-	it("waits with Next in the coding track on a gated step not made yet, never in the craft track", async () => {
+	it("waits with Next on a gated step not made yet", async () => {
 		await opened(at("coding", "session"));
 		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "waits"]));
-		await page?.close(context);
-		page = undefined;
-		await opened(at("craft", "session"));
-		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "goes"]));
-	});
-
-	it("says the craft track's own words, with Back from screen 3 on", async () => {
-		await opened(at("craft", "provider"));
-		await waitFor(() => assert.equal(shown().card, "provider"));
-		assert.ok(document.querySelector("[data-tour-back]") === null, "no Back on screen 2");
-		await page?.close(context);
-		page = undefined;
-		await opened(at("craft", "session"));
-		await waitFor(() => assert.equal(shown().sentence, "Your first session, with its agent."));
-		assert.ok(document.querySelector("[data-tour-back]") !== null, "Back on screen 4");
 	});
 
 	it("talks on a talking step once the session is live: no head, the session in the card, Next still shown", async () => {

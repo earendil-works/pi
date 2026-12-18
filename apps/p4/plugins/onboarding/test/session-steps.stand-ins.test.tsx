@@ -2,8 +2,8 @@
 // stand-ins, Home's tokens, the transcript's and the things layer's drawn by stand-ins that show what they were given:
 // the session made on arrival once, made anew only on a press; nothing called before a press; the coding tools
 // disabled in the session; a project made at the session's folder and the session moved into it, in that order;
-// instructions made in the project; Share opened on the project (coding) or the session (craft); the end's ways on,
-// each finishing the track; each step's prompt (`promptOf`) filled into the embedded session's composer; the session's
+// instructions made in the project; Share opened on the project; the end's way on, finishing the
+// track; each step's prompt (`promptOf`) filled into the embedded session's composer; the session's
 // frame in Global's box with Global's copies flowing in, the agent once placed (its square taking the hero's name), the
 // copy disabled there struck through, the project's frame around it; nothing read is left unused (the page fails a
 // case on such a warning).
@@ -63,7 +63,7 @@ import { PluginsStep } from "../steps/plugins.tsx";
 import { ProjectStep } from "../steps/project.tsx";
 import { SessionStep } from "../steps/session.tsx";
 import { ShareStep } from "../steps/share.tsx";
-import type { StepState, TourStep, Track } from "../steps.ts";
+import type { StepState, TourStep } from "../steps.ts";
 import { promptOf, TourChat } from "../tour-chat.tsx";
 import type { ProjectFact, SessionFact, TourFacts } from "../tour-facts.ts";
 import { GLOBAL_THINGS } from "./global-things-stand-in.tsx";
@@ -224,14 +224,13 @@ function Around({ children }: { readonly children: ReactNode }) {
 	return children;
 }
 
-/** The moves a step made: Next, the choices, each `openSession` and `finish`. */
-type Moved = { next: number; chosen: Track[]; opened: number; finished: number };
+/** The moves a step made: Next, each `openSession` and `finish`. */
+type Moved = { next: number; opened: number; finished: number };
 
 /** The moves of a step, each counted in `moved`. */
 function movesOf(moved: Moved): TourMoves {
 	return {
 		next: () => moved.next++,
-		choose: (track) => moved.chosen.push(track),
 		openSession: () => moved.opened++,
 		finish: () => moved.finished++,
 	};
@@ -268,10 +267,9 @@ function factsOf(
 	};
 }
 
-/** The props of `step` in `track`, Now unless `state` says, its moves counted in `moved`. */
+/** The props of `step`, Now unless `state` says, its moves counted in `moved`. */
 function propsOf(
 	step: TourStep,
-	track: Track,
 	facts: TourFacts,
 	moved: Moved,
 	{ state = { kind: "now" }, opening = { kind: "idle" } }: { state?: StepState; opening?: Opening } = {},
@@ -279,7 +277,6 @@ function propsOf(
 	return {
 		pi,
 		step,
-		track,
 		state,
 		facts,
 		session: facts.sessionFact.kind === "live" ? session : null,
@@ -292,7 +289,7 @@ function propsOf(
 
 /** Fresh counts of the moves. */
 function noMoves(): Moved {
-	return { next: 0, chosen: [], opened: 0, finished: 0 };
+	return { next: 0, opened: 0, finished: 0 };
 }
 
 /** The session's frame on `step`, its thing placed or not, in the stage the shell draws it in. */
@@ -307,7 +304,7 @@ function InBox({
 }) {
 	return (
 		<GlobalStage furthest={step} pi={pi}>
-			<SessionMap facts={facts} pi={pi} placed={placed} step={step} track="coding" />
+			<SessionMap facts={facts} pi={pi} placed={placed} step={step} />
 		</GlobalStage>
 	);
 }
@@ -389,7 +386,7 @@ describe("the session steps", () => {
 		it("makes the session on arrival once, saying so while it is made", async () => {
 			const at = await opened();
 			const moved = noMoves();
-			at.render(<SessionStep {...propsOf("session", "coding", factsOf({ kind: "none" }), moved)} />);
+			at.render(<SessionStep {...propsOf("session", factsOf({ kind: "none" }), moved)} />);
 			await waitFor(() => assert.equal(moved.opened, 1));
 			// Once, also where React runs the effect twice (its development check).
 			await new Promise((resolve) => setTimeout(resolve, 20));
@@ -401,9 +398,7 @@ describe("the session steps", () => {
 			const at = await opened();
 			const moved = noMoves();
 			at.render(
-				<SessionStep
-					{...propsOf("session", "coding", factsOf({ kind: "none" }), moved, { state: { kind: "loading" } })}
-				/>,
+				<SessionStep {...propsOf("session", factsOf({ kind: "none" }), moved, { state: { kind: "loading" } })} />,
 			);
 			await new Promise((resolve) => setTimeout(resolve, 20));
 			assert.equal(moved.opened, 0);
@@ -412,7 +407,7 @@ describe("the session steps", () => {
 		it("makes a gone session anew only on the press", async () => {
 			const at = await opened();
 			const moved = noMoves();
-			at.render(<SessionStep {...propsOf("session", "coding", factsOf({ kind: "gone" }), moved)} />);
+			at.render(<SessionStep {...propsOf("session", factsOf({ kind: "gone" }), moved)} />);
 			const button = await waitFor(() => at.screen.getByRole("button", { name: "Make a new one" }));
 			assert.equal(moved.opened, 0);
 			await at.user.click(button);
@@ -423,7 +418,7 @@ describe("the session steps", () => {
 			const at = await opened();
 			const moved = noMoves();
 			const opening: Opening = { kind: "failed", error: "No room" };
-			at.render(<SessionStep {...propsOf("session", "coding", factsOf({ kind: "none" }), moved, { opening })} />);
+			at.render(<SessionStep {...propsOf("session", factsOf({ kind: "none" }), moved, { opening })} />);
 			await waitFor(() => assert.equal(document.querySelector("[data-error-line]")?.textContent, "No room"));
 			assert.ok(at.screen.getByRole("button", { name: "Make a new one" }));
 			assert.equal(moved.opened, 0);
@@ -433,7 +428,7 @@ describe("the session steps", () => {
 	describe("project", () => {
 		it("makes a project at the session's folder, then moves the session into it", async () => {
 			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])]);
-			at.render(<ProjectStep {...propsOf("project", "coding", factsOf(live()), noMoves())} />);
+			at.render(<ProjectStep {...propsOf("project", factsOf(live()), noMoves())} />);
 			const button = await waitFor(() => at.screen.getByRole("button", { name: "Make a project" }));
 			assert.deepEqual(
 				at.log.calls.map((call) => call.method).filter((method) => method.endsWith("Workspace")),
@@ -463,7 +458,7 @@ describe("the session steps", () => {
 
 		it("says so when the session works in no folder, making nothing", async () => {
 			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])], { location: null });
-			at.render(<ProjectStep {...propsOf("project", "coding", factsOf(live()), noMoves())} />);
+			at.render(<ProjectStep {...propsOf("project", factsOf(live()), noMoves())} />);
 			await waitFor(() => assert.ok(document.querySelector("[data-tour-no-folder]")));
 			assert.ok(at.screen.queryByRole("button") === null, "no press");
 		});
@@ -480,9 +475,7 @@ describe("the session steps", () => {
 					children: [sessionPlace([])],
 				},
 			]);
-			at.render(
-				<InstructionsStep {...propsOf("instructions", "coding", factsOf(live(project), IN_PROJECT), noMoves())} />,
-			);
+			at.render(<InstructionsStep {...propsOf("instructions", factsOf(live(project), IN_PROJECT), noMoves())} />);
 			const button = await waitFor(() => at.screen.getByRole("button", { name: "Add instructions to the project" }));
 			assert.deepEqual(callsOf(at, "makeThing"), []);
 			await at.user.click(button);
@@ -499,7 +492,7 @@ describe("the session steps", () => {
 		it("offers nothing more once they are there", async () => {
 			const at = await opened();
 			const facts = factsOf(live(project), IN_PROJECT, { instructions: true });
-			at.render(<InstructionsStep {...propsOf("instructions", "coding", facts, noMoves())} />);
+			at.render(<InstructionsStep {...propsOf("instructions", facts, noMoves())} />);
 			await new Promise((resolve) => setTimeout(resolve, 20));
 			assert.ok(at.screen.queryByRole("button") === null, "no press");
 		});
@@ -508,20 +501,12 @@ describe("the session steps", () => {
 	describe("share", () => {
 		it("opens the project's Share on the press, and closes it", async () => {
 			const at = await opened();
-			at.render(<ShareStep {...propsOf("share", "coding", factsOf(live(project), IN_PROJECT), noMoves())} />);
+			at.render(<ShareStep {...propsOf("share", factsOf(live(project), IN_PROJECT), noMoves())} />);
 			await at.user.click(await waitFor(() => at.screen.getByRole("button", { name: "Share the project" })));
 			const dialog = await waitFor(() => document.querySelector<HTMLButtonElement>("[data-manage]"));
 			assert.equal(dialog?.dataset.manage, project);
 			await at.user.click(dialog!);
 			assert.ok(document.querySelector("[data-manage]") === null, "Share closed");
-		});
-
-		it("shares the session itself in the craft track", async () => {
-			const at = await opened();
-			at.render(<ShareStep {...propsOf("share", "craft", factsOf(live()), noMoves())} />);
-			await at.user.click(await waitFor(() => at.screen.getByRole("button", { name: "Share the session" })));
-			const dialog = await waitFor(() => document.querySelector<HTMLButtonElement>("[data-manage]"));
-			assert.equal(dialog?.dataset.manage, session);
 		});
 	});
 
@@ -571,23 +556,14 @@ describe("the session steps", () => {
 	});
 
 	describe("plugins", () => {
-		it("offers the session in Coding in the coding track, finishing the track on the press", async () => {
+		it("offers the session in Coding, finishing the track on the press", async () => {
 			const at = await opened([sessionPlace([])]);
 			const moved = noMoves();
-			at.render(<PluginsStep {...propsOf("plugins", "coding", factsOf(live()), moved)} />);
+			at.render(<PluginsStep {...propsOf("plugins", factsOf(live()), moved)} />);
 			const open = await waitFor(() => at.screen.getByRole("link", { name: "Open it in Coding" }));
 			assert.match(open.getAttribute("href") ?? "", /session/);
 			assert.equal(moved.finished, 0);
 			await at.user.click(open);
-			assert.equal(moved.finished, 1);
-		});
-
-		it("opens Craft an app in the craft track, finishing the track on the press", async () => {
-			const at = await opened();
-			const moved = noMoves();
-			at.render(<PluginsStep {...propsOf("plugins", "craft", factsOf(live()), moved)} />);
-			const craft = await waitFor(() => at.screen.getByRole("link", { name: "Craft an app" }));
-			await at.user.click(craft);
 			assert.equal(moved.finished, 1);
 		});
 	});
