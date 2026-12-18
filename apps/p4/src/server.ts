@@ -300,13 +300,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		runner: undefined,
 		applying: undefined,
 	};
+	// This device's home as given: the one the policy's folder labels were made with (`serve` compiles with it).
+	const givenHome = options.home ?? homedir();
 	let dirs: PiDirs;
 	let home: FolderPath;
 	let taken: Awaited<ReturnType<typeof takeSocket>>;
 	try {
 		// The owner's plugin roots the device policy lets load are checked before anything is made; the others never.
 		dirs = await openPiDirs(options.dirs, ownRootsOf(options.policy, options.dirs.plugins));
-		home = await homeFolder(options.home ?? homedir());
+		home = await homeFolder(givenHome);
 		taken = await takeSocket(serverSocket(dirs.data), context, (request) => answer(request, answering, context));
 	} catch (error) {
 		reader.close();
@@ -644,7 +646,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			policy,
 			places: reader.adminPlaces,
 			// The home its start compiled the policy with: the labels of its folders the same.
-			home: options.home ?? homedir(),
+			home: givenHome,
 			config: reader,
 			listed: { has: (name: PluginName) => plugins.rows().byName(name) !== undefined },
 		});
