@@ -21,6 +21,15 @@
 	border-color: transparent;
 }
 
+/* On the make step once asked: the talk so far, above the intro, in a short box that scrolls. */
+.recent {
+	display: flex;
+	flex-direction: column;
+	flex: none;
+	block-size: 13rem;
+	min-block-size: 0;
+}
+
 .intro {
 	display: flex;
 	flex-direction: column;

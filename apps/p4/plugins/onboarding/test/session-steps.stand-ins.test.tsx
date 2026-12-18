@@ -448,7 +448,13 @@ describe("the session steps", () => {
 				serve: [conversation.standIn],
 			});
 			at.render(
-				<TourChat intro={null} onOpen={() => {}} session={session} share={<span data-share-here="" />}>
+				<TourChat
+					asked={false}
+					intro={null}
+					onOpen={() => {}}
+					session={session}
+					share={<span data-share-here="" />}
+				>
 					{null}
 				</TourChat>,
 			);

@@ -259,7 +259,8 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 		/>
 	);
 	// Talking, the card and Back and Next stand in the session, above its composer. The make step has none: the session
-	// alone, its intro over the composer in the middle of the screen until the person asks anything, and the tip on the
+	// alone, its intro over the composer in the middle of the screen, on every visit (once the person asked anything, the
+	// talk so far in a short box above it), until the agent opens what it made beside it; and the tip on the
 	// composer's Share, which goes on to the anywhere step. There a phone's box covers the window and shrinks into the
 	// phone, empty, the card in a sheet at its bottom, and the tour's bar's End the tour opens the session in Coding,
 	// the track finished.
@@ -272,7 +273,7 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 				<TourFrame box={box} card={card} layout="page" nav={narrow ? nav : null} step={step} />
 			</>
 		);
-	const asking = step === "make" && !facts.asked;
+	const asking = step === "make" && widget === undefined;
 	const chat = (
 		<TourChat
 			intro={
@@ -284,6 +285,7 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 				) : null
 			}
 			onOpen={openBeside}
+			asked={facts.asked}
 			session={live}
 			share={<TourShare pi={pi} session={live} tip={step === "make" ? { onDone: moves.next } : undefined} />}
 		>

@@ -1,8 +1,9 @@
 // The session on a talking step (`TourChat`), as the reference embeds it: the session's own view composed from its parts
 // (its main conversation's transcript, the composer in its dock), filling its place. The tour talks in it: the step's
 // card with Back and Next above the composer, the tour's alone, never in the session, and its Share on a line of its
-// own above the composer, at its end, where the coding app's session shows who is here. Until the person asks the agent anything on the make step, an intro stands in the transcript's
-// place, the composer under it, both centred. Showing it marks the answers read and counts the reader in the session's presence, as the
+// own above the composer, at its end, where the coding app's session shows who is here. On the make step an intro
+// stands in the transcript's place, the composer under it, both centred; once the agent was asked anything, the
+// transcript shows above the intro too, in a short box of its own that scrolls. Showing it marks the answers read and counts the reader in the session's presence, as the
 // session's own view does. The tour is the session's area (`SessionSideProvider`): a thing a card opens (the agent's
 // `open` card, its name and Open) shows in the tour's right column (`onOpen`); entries (a file, a terminal) open nowhere.
 
@@ -38,10 +39,12 @@ type TourChatProps = ChatProps & {
 	readonly onOpen: (thing: ThingId) => void;
 	/** The tour's Share, above the composer at its end. */
 	readonly share: ReactNode;
+	/** Whether the agent was asked anything: the intro shows the transcript above it. */
+	readonly asked: boolean;
 };
 
 /** The session on a talking step, the step's card in it (see the file's head). */
-export function TourChat({ session, intro, children, onOpen, share }: TourChatProps) {
+export function TourChat({ session, intro, children, onOpen, share, asked }: TourChatProps) {
 	const id = sessionOf(session);
 	const area = useId();
 	const side = useMemo<SessionSide>(
@@ -66,6 +69,15 @@ export function TourChat({ session, intro, children, onOpen, share }: TourChatPr
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	const { onShown, error } = useMarkRead(id);
 	useHeld(SessionPresence, { session: id }, NO_READ);
+	const transcript = (
+		<Transcript
+			conversation={main}
+			onPickModel={writes ? () => composer.current?.pickModel() : undefined}
+			onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined}
+			onShown={onShown}
+			session={id}
+		/>
+	);
 	return (
 		<SessionSideProvider value={side}>
 			<AttachDrop to={composer}>
@@ -79,17 +91,18 @@ export function TourChat({ session, intro, children, onOpen, share }: TourChatPr
 					{mainHold.kind === "failed" ? <ErrorLine text={mainHold.error} /> : null}
 					{mainHold.kind === "unavailable" ? <NotAvailable /> : null}
 					{intro === null ? (
-						<Transcript
-							conversation={main}
-							onPickModel={writes ? () => composer.current?.pickModel() : undefined}
-							onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined}
-							onShown={onShown}
-							session={id}
-						/>
+						transcript
 					) : (
-						<header className={styles.intro} data-tour-intro="">
-							{intro}
-						</header>
+						<>
+							{asked ? (
+								<div className={styles.recent} data-tour-recent="">
+									{transcript}
+								</div>
+							) : null}
+							<header className={styles.intro} data-tour-intro="">
+								{intro}
+							</header>
+						</>
 					)}
 					<TranscriptDock>
 						{/* None on the make and anywhere steps: the composer alone. */}
