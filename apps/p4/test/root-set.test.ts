@@ -274,11 +274,12 @@ describe("resolve", () => {
 		assert.throws(() => set.sourceOf(plugin(join(own, "old"), "mine")), /no plugin root of this start/);
 	});
 
-	// Astra, carry-over recheck 4: a worker's discovery judged while an Apply's waited to be adopted took its place.
-	it("adopts an installed discovery by its own roots, though another was judged since", async (t) => {
+	// Astra, carry-over recheck 4: a worker's discovery judged while an Apply's waited to be adopted took its place;
+	// recheck 5: adopting the earlier one dropped the later judgement's roots, which it still judged by.
+	it("adopts an installed discovery by its own roots, the one judged since keeping its own", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
-		for (const name of ["boot", "applied", "refused"]) await mkdir(join(own, name));
+		for (const name of ["boot", "applied", "later"]) await mkdir(join(own, name));
 		const root = join(own, "plugins");
 		const pointAt = async (name: string) => {
 			await unlink(root).catch(() => {});
@@ -292,11 +293,11 @@ describe("resolve", () => {
 		await pointAt("applied");
 		const applied = listing("applied");
 		await set.judging(applied, context);
-		await pointAt("refused");
-		await set.judging(listing("refused"), context);
+		await pointAt("later");
+		await set.judging(listing("later"), context);
 		set.adopt(applied);
-		await pointAt("applied");
 		assert.doesNotThrow(() => set.sourceOf(plugin(join(own, "applied"), "mine")), "the adopted discovery's roots");
+		assert.doesNotThrow(() => set.sourceOf(plugin(join(own, "later"), "mine")), "the later judgement's roots");
 		assert.throws(() => set.sourceOf(plugin(join(own, "boot"), "mine")), /no plugin root of this start/);
 	});
 
@@ -310,6 +311,8 @@ describe("resolve", () => {
 		})();
 		await judged.judging;
 		assert.ok(await collected([judged.discovery]), "the discovery is dropped with its roots");
+		// The root set, the cache's owner, still in use after the collection.
+		assert.equal(set.sourceOf(plugin("/p4/plugins", "notes")).kind, "shipped");
 	});
 
 	// Astra, carry-over review: a root moved after its listing judged its plugins under no root, with no layer.

@@ -1293,6 +1293,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the adopted discovery's roots",
 	},
 	{
+		rule: "ERNDL-1843: adopting a discovery keeps the roots of the one judged after it",
+		file: "src/root-set.ts",
+		find: "kinds = roots === latest ? roots : new Map([...roots, ...latest]);",
+		replace: "kinds = roots;",
+		tests: ["test/root-set.test.ts"],
+		fails: "the later judgement's roots",
+	},
+	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
 		file: "src/root-set.ts",
 		find: "return policy.ownFolder.on ? plugins : [];",

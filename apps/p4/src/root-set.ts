@@ -132,11 +132,14 @@ export function rootSetOf(input: RootSetInput): RootSet {
 	const { policy, links } = input;
 	const given: { readonly path: string; readonly kind: RootKind }[] = [];
 	// Each root's kind by its path, then by its real path: as the installed discovery's judgement found it (`installed`),
-	// with the last judged discovery's over it (`kinds`: what every lookup reads). A judgement refused never replaces
-	// `installed`, so the installed discovery's plugins keep their roots until another is installed.
+	// with the last judged discovery's (`latest`) over it (`kinds`: what every lookup reads), whatever was adopted since,
+	// so a judgement under way (an Apply's, while a worker's first set adopts the discovery before it) finds its own. A
+	// judgement refused never replaces `installed`, so the installed discovery's plugins keep their roots until another
+	// is installed.
 	const byPath = new Map<string, RootKind>();
 	let kinds: ReadonlyMap<string, RootKind> = byPath;
 	let installed: ReadonlyMap<string, RootKind> = byPath;
+	let latest: ReadonlyMap<string, RootKind> = byPath;
 	// Each judged discovery's roots, by the discovery: another judged meanwhile (a worker's first set discovering again
 	// while an Apply builds) never takes the place of one installed but not adopted yet. Dropped with the discovery.
 	const judged = new WeakMap<Discovery, ReadonlyMap<string, RootKind>>();
@@ -234,6 +237,7 @@ export function rootSetOf(input: RootSetInput): RootSet {
 			const moved = listed.find((root) => !now.has(root));
 			if (moved !== undefined) throw new RootMoved(moved);
 			judged.set(discovery, now);
+			latest = now;
 			kinds = new Map([...installed, ...now]);
 			return paths;
 		},
@@ -241,7 +245,7 @@ export function rootSetOf(input: RootSetInput): RootSet {
 			const roots = judged.get(discovery);
 			if (roots === undefined) return;
 			installed = roots;
-			kinds = roots;
+			kinds = roots === latest ? roots : new Map([...roots, ...latest]);
 		},
 		expectedAdmin() {
 			if (adminOrigin === undefined) return [];

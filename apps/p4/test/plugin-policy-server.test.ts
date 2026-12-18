@@ -22,6 +22,7 @@ import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
 import { inOneDirectory, piDirsOn } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
+import { PluginSelection } from "../src/plugin-selection.ts";
 import { BASE_REQUIRED } from "../src/required-plugins.ts";
 import { startServer } from "../src/server.ts";
 import { recording } from "./observer.ts";
@@ -355,6 +356,134 @@ describe("the owner's plugin roots on a running server", () => {
 			}
 			assert.deepEqual(await names(), ["acme.current", ...common, "acme.one"].sort());
 			await assert.doesNotReject(preview(), "a preview after the Apply that a refused discovery crossed");
+		});
+	}
+
+	/**
+	 * A server over the Pi's own root, a link to a folder with plugin `a` (`b` and `c` in two others; each with a server
+	 * and a worker facet), its page served. `pointAt` moves the link; `held` holds the first server facet build of a
+	 * folder, through the run's facet cache (the runner gives every test process one); `judging` holds the judgement of a
+	 * discovery listing a folder, once judged.
+	 */
+	async function threeRoots(t: TestContext) {
+		const { temp, clean } = folders();
+		t.after(clean);
+		const [dataDir, a, b, c] = [await temp(), await temp(), await temp(), await temp()];
+		const mine = join(dataDir, "plugins");
+		for (const [name, dir] of Object.entries({ a, b, c }))
+			await write(join(dir, name), { ...sourcePlugin(`acme.${name}`), "worker.ts": FACET });
+		const pointAt = async (target: string) => {
+			const link = join(dataDir, "new-link");
+			await symlink(target, link);
+			await rename(link, mine);
+		};
+		await pointAt(a);
+		const server = await testServer({ dataDir, leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		await listing(runtime.plugins.sources);
+		await pageHtml(server.port);
+		const held = (root: string) => {
+			const reached = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const facet = FacetCache.prototype.facet;
+			t.mock.method(
+				FacetCache.prototype,
+				"facet",
+				async function (this: FacetCache, ...args: Parameters<typeof facet>) {
+					if (args[0].root === root && args[1] === "server") {
+						reached.resolve();
+						await release.promise;
+					}
+					return facet.apply(this, args);
+				},
+			);
+			return { reached: reached.promise, release: () => release.resolve() };
+		};
+		const judging = (root: string) => {
+			const reached = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const judge = PluginSelection.prototype.judge;
+			t.mock.method(
+				PluginSelection.prototype,
+				"judge",
+				async function (this: PluginSelection, ...args: Parameters<typeof judge>) {
+					const judged = await judge.apply(this, args);
+					if (args[0].plugins.some((plugin) => plugin.root === root)) {
+						reached.resolve();
+						await release.promise;
+					}
+					return judged;
+				},
+			);
+			return { reached: reached.promise, release: () => release.resolve() };
+		};
+		return { server, runtime, pointAt, held, judging, roots: { b, c } };
+	}
+
+	// Astra, carry-over recheck 5: a worker's first set adopting its discovery while an Apply judged a later one dropped
+	// that one's roots, and the Apply failed ("no plugin root of this start").
+	it("applies a discovery judged while a worker's first set adopted an earlier one", async (t) => {
+		const { server, runtime, pointAt, held, judging, roots } = await threeRoots(t);
+		await pointAt(roots.b);
+		const build = held(roots.b);
+		const first = runtime.workerScripts(context);
+		await Promise.race([build.reached, first.then(() => assert.fail("the build was held"))]);
+		try {
+			await pointAt(roots.c);
+			const judged = judging(roots.c);
+			const applying = server.apply(context);
+			try {
+				await Promise.race([judged.reached, applying.then(() => assert.fail("the judgement was held"))]);
+				build.release();
+				assert.deepEqual(
+					(await first).map(({ plugin }) => plugin.name),
+					["b"],
+				);
+			} finally {
+				judged.release();
+				await applying;
+			}
+			assert.deepEqual(
+				runtime.plugins.rows().all.map(({ plugin }) => plugin),
+				["c"],
+				"the Apply's discovery runs",
+			);
+		} finally {
+			build.release();
+			await first;
+		}
+	});
+
+	// Astra, carry-over recheck 5: an Apply's discovery adopted (a read of the rows) while a worker's first set judged a
+	// later one dropped that one's roots: its discovery failed and the worker took the earlier set.
+	for (const read of [false, true]) {
+		it(`gives a worker's first set the files as they are while an Apply builds (rows read: ${read})`, async (t) => {
+			const { server, runtime, pointAt, held, judging, roots } = await threeRoots(t);
+			await pointAt(roots.b);
+			const build = held(roots.b);
+			const applying = server.apply(context);
+			await Promise.race([build.reached, applying.then(() => assert.fail("the build was held"))]);
+			try {
+				await pointAt(roots.c);
+				const judged = judging(roots.c);
+				const first = runtime.workerScripts(context);
+				await Promise.race([judged.reached, first.then(() => assert.fail("the judgement was held"))]);
+				if (read)
+					assert.deepEqual(
+						runtime.plugins.rows().all.map(({ plugin }) => plugin),
+						["b"],
+					);
+				judged.release();
+				assert.deepEqual(
+					(await first).map(({ plugin }) => plugin.name),
+					["c"],
+					"the worker's set is the files now",
+				);
+			} finally {
+				build.release();
+				await applying;
+			}
 		});
 	}
 
