@@ -110,7 +110,9 @@ export type RadiusWorld = {
 };
 
 /** Starts the stand-in and a server whose Radius it is (not connected). */
-export async function radiusWorld(options: Pick<TestServerOptions, "leaveOut" | "admin"> = {}): Promise<RadiusWorld> {
+export async function radiusWorld(
+	options: Pick<TestServerOptions, "leaveOut" | "admin" | "builtIn"> = {},
+): Promise<RadiusWorld> {
 	const radius = await startRadius();
 	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	const t = await testServer({ ...options, plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {

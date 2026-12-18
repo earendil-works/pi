@@ -2,7 +2,8 @@
 // writes, on a real server against a stand-in Radius: its document is left in the stopped store as the stop left it,
 // and the server started again on the same data. A removal the stop interrupted (`going`) is resumed at the next start.
 // Under device policy (a folder of the test's own): locked on meanwhile, the removal the lock refuses keeps the server
-// made, the switch on, failing nothing; one deleted whose word (`gone`) the stop lost is made again under its key.
+// made, the switch on, failing nothing; one deleted whose word (`gone`) the stop lost is made again under its key, and
+// when a restriction refuses that make at the start, once only the restriction lifts.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -10,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, withTicks } from "@earendil-works/p4/v1";
+import { McpServerKind } from "@earendil-works/p4/v1/mcp";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -64,9 +66,10 @@ describe("a stop between two of the plugin's writes", () => {
 
 describe("the tools switch under device policy", () => {
 	let admin: string;
+	/** Writes device policy's pi.json with `kinds`. */
+	const restrict = (kinds: object) => writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
 	/** Writes device policy's pi.json with the Radius account's entry `entry`. */
-	const policy = (entry: object) =>
-		writeFile(join(admin, "pi.json"), JSON.stringify({ kinds: { [RadiusAccount.name]: entry } }), { mode: 0o600 });
+	const policy = (entry: object) => restrict({ [RadiusAccount.name]: entry });
 
 	beforeEach(async () => {
 		// This describe's own world: the one the file's hook made has no device policy folder.
@@ -122,6 +125,30 @@ describe("the tools switch under device policy", () => {
 			const [again] = await serversUntil((now) => now.length === 1, next!);
 			assert.equal(again?.thing, made!.thing, "made again under its key");
 			assert.deepEqual(keptMcpIn(next.dataDir), { on: true, place: { kind: "made", thing: made!.thing } });
+		});
+
+		it("locked on, makes the server a restriction refused at the next start once the restriction lifts", async (t) => {
+			const reported = t.mock.method(console, "error", () => {});
+			await w.signIn();
+			const [made] = await serversUntil((now) => now.length === 1);
+			await removeByHand(made!.thing);
+			await serversUntil((now) => now.length === 0);
+			await w.t.stop(context);
+			leaveKeptMcp(w.t.dataDir, { on: true, place: { kind: "made", thing: made!.thing } });
+			// Locked on, and for now no MCP server may be made: the pass at the start is refused.
+			const lock = { [RadiusAccount.name]: { value: { tools: true }, lock: true } };
+			await restrict({ ...lock, [McpServerKind.name]: { make: "none" } });
+			next = await w.t.restart(context);
+			await lockedOn(next.host, RadiusAccount.name, "the tools switch locked on");
+			await eventually(
+				async () =>
+					reported.mock.calls.some(({ arguments: [line] }) => String(line).includes("MCP server was not made")),
+				(refused) => refused,
+			);
+			// Only the restriction lifts: no switch, sign-in or lock changes; the server is made under its key.
+			await restrict(lock);
+			const [again] = await serversUntil((now) => now.length === 1, next!);
+			assert.equal(again?.thing, made!.thing, "made under its key once the restriction lifted");
 		});
 	});
 });

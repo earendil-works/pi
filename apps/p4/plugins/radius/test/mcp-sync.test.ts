@@ -9,13 +9,17 @@
 // removal are refused, and removed with its workspace by server code both kept things are made again under their keys,
 // the switches kept on; held closed, no server is made and the plugin's sign-in source gives no address and no token,
 // until it is in force; locked off with its server in an archived workspace, the refused removal leaves the server made,
-// the switch off. A stop between two of the plugin's writes: `mcp-sync-stops.test.ts`.
+// the switch off. A lock coming in while the owner's switch-off removes the server (the removal held in a copy of the
+// plugin) keeps the server made and tells the owner why. A stop between two of the plugin's writes:
+// `mcp-sync-stops.test.ts`.
 
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import type { EventEmitter } from "node:events";
+import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
@@ -338,6 +342,61 @@ describe("the tools switch under device policy", () => {
 			async () => keptMcpIn(w.t.dataDir),
 			(kept) => !kept.on && kept.place.kind === "made" && kept.place.thing === made!.thing,
 		);
+	});
+});
+
+describe("a lock coming in while the owner's switch-off removes the server", () => {
+	/** The built-in plugins. */
+	const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
+	/** The event that lets the held removal go on, on the process the server shares with the test. */
+	const HOLD = "p4-test-radius-removal";
+	const events: EventEmitter = process;
+	let admin: string;
+	let copy: string;
+
+	beforeEach(async () => {
+		// This describe's own world: a device policy folder of the test's own, and a copy of the built-in plugins whose
+		// Radius plugin holds each removal of its kept thing until the test lets it go on.
+		await w.close();
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		copy = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-built-in-")));
+		await cp(PLUGINS, copy, {
+			recursive: true,
+			filter: (source) => !relative(PLUGINS, source).split(sep).includes("test"),
+		});
+		const path = join(copy, "radius", "kept-thing.ts");
+		const source = await readFile(path, "utf8");
+		const removal = "await things.remove({ thing }, ctx);";
+		assert.equal(source.split(removal).length, 2, "one removal to hold");
+		await writeFile(
+			path,
+			source.replace(removal, `await new Promise((go) => process.once("${HOLD}", go)); ${removal}`),
+		);
+		w = await radiusWorld({ admin: { folder: admin }, builtIn: copy });
+	});
+
+	afterEach(async () => {
+		events.emit(HOLD);
+		await rm(admin, { recursive: true, force: true });
+		await rm(copy, { recursive: true, force: true });
+	});
+
+	it("keeps it made and tells the owner the lock kept it", async () => {
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		const answer = refusal(setTools(false));
+		await eventually(
+			async () => events.listenerCount(HOLD),
+			(held) => held === 1,
+		);
+		assert.deepEqual(keptMcpIn(w.t.dataDir), { on: false, place: { kind: "going", thing: made!.thing } });
+		const lock = { kinds: { [RadiusAccount.name]: { value: { tools: true }, lock: true } } };
+		await writeFile(join(admin, "pi.json"), JSON.stringify(lock), { mode: 0o600 });
+		await lockedOn(w.t.host, RadiusAccount.name, "locked on before the removal");
+		events.emit(HOLD);
+		assert.equal(await answer, "policyKept", "the owner learns why turning tools off didn't remove the server");
+		assert.deepEqual(keptMcpIn(w.t.dataDir), { on: true, place: { kind: "made", thing: made!.thing } });
+		assert.deepEqual(await servers(), [made], "the server kept");
 	});
 });
 

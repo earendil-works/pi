@@ -298,6 +298,24 @@ describe("Radius's models under device policy", () => {
 			assert.equal((await ref.authorize!({}, ctx)).auth.apiKey, BEARER);
 		}, context);
 	});
+
+	it("locked on, are made once a restriction that refused their make lifts, with no other change", async (t) => {
+		const reported = t.mock.method(console, "error", () => {});
+		const restrict = (kinds: object) => writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+		const lock = { [RadiusAccount.name]: { value: { models: true }, lock: true } };
+		await restrict({ ...lock, [RadiusModels.name]: { make: "none" } });
+		await lockedOn(w.t.host, RadiusAccount.name, "the models switch locked on");
+		await w.signIn();
+		// The sign-in's pass is refused by the restriction: none made.
+		await eventually(
+			async () =>
+				reported.mock.calls.some(({ arguments: [line] }) => String(line).includes("model provider was not made")),
+			(refused) => refused,
+		);
+		assert.deepEqual(await providers(), [], "none made while restricted");
+		await restrict(lock);
+		await waitForModels();
+	});
 });
 
 describe("Radius's models with a gateway this Pi can't use", () => {

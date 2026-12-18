@@ -11,13 +11,16 @@
 // commit, and while it is locked on the thing is kept (`LockedKeeps`: its removal refused, wire and server alike). So a
 // thing deleted while locked on (by server code, or found missing at a start) clears only the place, and a pass makes
 // it again; a removal refused because a lock came in after the switch turned off puts the place back as made, the
-// switch as it stands, and fails nothing (a restart finding the removal going does the same). While a lock on the account is being applied or held closed (`effectsOpen`), Pi follows no
+// switch as it stands: the owner turning it off is told why, a pass nobody waits for (a restart finding the removal
+// going) reports nothing. A change of device policy's part for the kept kind runs a pass: a make a restriction refused
+// is tried again once it lifts. While a lock on the account is being applied or held closed (`effectsOpen`), Pi follows no
 // switch: nothing is made or deleted (a restored switch on isn't acted on before the lock's push lands); a pass runs
 // once it opens.
 
 import {
 	bool,
 	type Ctx,
+	type KindName,
 	lit,
 	obj,
 	type P4Principal,
@@ -29,7 +32,17 @@ import {
 	union,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { effectsOpen, isKeptRefusal, isLockRefusal, Things } from "@earendil-works/p4/v1/server";
+import {
+	effectsOpen,
+	isKeptRefusal,
+	isLockRefusal,
+	type PolicySlice,
+	policySlice,
+	policySnapshot,
+	sameSlice,
+	ThingKinds,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import { type AccountSwitch, accountLock } from "./account-lock.ts";
 import { RadiusAccess } from "./contract.server.ts";
 import { RadiusAccount } from "./contract.ts";
@@ -76,14 +89,15 @@ export type Keeping = {
 };
 
 /**
- * Keeps one thing in `self`'s object (see the file's head): its switch and place in `kept` (the object's document of
- * `Kept`), a thing made by `make` (in Pi under its key, the id the make answers; `undefined`: none made now), `what`
- * naming it in reports.
+ * Keeps one thing of kind `kind` in `self`'s object (see the file's head): its switch and place in `kept` (the object's
+ * document of `Kept`), a thing made by `make` (in Pi under its key, the id the make answers; `undefined`: none made
+ * now), `what` naming it in reports.
  */
 export function keepOne(
 	self: Self<P4Principal>,
 	kept: SingletonHandle<Kept>,
 	field: AccountSwitch,
+	kind: KindName,
 	what: string,
 	make: (ctx: Ctx<P4Principal>) => Promise<ThingId | undefined>,
 ): Keeping {
@@ -162,15 +176,15 @@ export function keepOne(
 	};
 
 	/**
-	 * Removes thing `thing`, going; refused, the place is made again: kept by a lock that came in after the switch turned
-	 * off, as device policy says (no failure), else (its place is archived) the refusal thrown.
+	 * Removes thing `thing`, going; refused (a lock keeping it came in after the switch turned off, or its place is
+	 * archived), the place is made again and the refusal thrown: an owner turning the switch off learns why.
 	 */
 	const removeGoing = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
 		try {
 			await removeOne(thing, ctx);
 		} catch (error) {
 			await keepMade(thing, ctx);
-			if (!isKeptRefusal(error)) throw error;
+			throw error;
 		}
 	};
 
@@ -217,14 +231,31 @@ export function keepOne(
 		return run;
 	};
 
-	// The access's first value (the start), each change (a connect) and the effects opening: a pass.
-	const passFor = async (ctx: Ctx<P4Principal>) => {
-		await pass(ctx).catch((error: unknown) => {
-			if (ctx.abortSignal?.aborted !== true) reportError(`radius: the ${what} was not made`, error, ctx);
+	/**
+	 * A pass nobody waits for, its failure reported as `failed`: not a removal a lock refused (the thing is kept, as
+	 * device policy says; a restart finding it going does the same), nor one its context's end cut short.
+	 */
+	const unawaited = (failed: string, ctx: Ctx<P4Principal>) =>
+		pass(ctx).catch((error: unknown) => {
+			if (ctx.abortSignal?.aborted !== true && !isKeptRefusal(error)) reportError(failed, error, ctx);
 		});
-	};
+
+	// The access's first value (the start), each change (a connect) and the effects opening: a pass.
+	const passFor = (ctx: Ctx<P4Principal>) => unawaited(`radius: the ${what} was not made`, ctx);
 	self.on(access, (_call, ctx) => passFor(ctx));
 	self.on(open, ({ value }, ctx) => (value ? passFor(ctx) : undefined));
+	// Device policy's part for the kept kind changed (a restriction that refused its make lifted, say): a pass. The last
+	// part seen is kept, so a change folded with others is never lost; an edit that changes nothing of it asks none.
+	const kinds = self.registry(ThingKinds);
+	let seen: PolicySlice | undefined;
+	self.on(policySnapshot(self), ({ value: now }, ctx) => {
+		const facts = kinds.value.get(kind)?.value.policy;
+		if (now === undefined || facts === undefined) return;
+		const slice = policySlice(now, facts);
+		const changed = seen !== undefined && !sameSlice(seen, slice);
+		seen = slice;
+		return changed ? passFor(ctx) : undefined;
+	});
 	return {
 		on: self.derive([kept], ([{ on }]) => on),
 		setOn: async (on, ctx) => {
@@ -234,7 +265,7 @@ export function keepOne(
 		},
 		writeSwitch: async (on, ctx) => {
 			await write({ on }, ctx);
-			void pass(ctx).catch((error: unknown) => reportError(`radius: a ${what} pass failed`, error, ctx));
+			void unawaited(`radius: a ${what} pass failed`, ctx);
 			return null;
 		},
 		gone: async (thing, ctx) => {
@@ -242,12 +273,11 @@ export function keepOne(
 			if (place.kind === "made" && place.thing === thing) {
 				// Deleted by hand: the switch turns off, so it isn't made again; while locked on, it is made again, the
 				// pass not awaited (it waits for this deletion's end).
-				if (await forget(thing, ctx))
-					void pass(ctx).catch((error: unknown) => reportError(`radius: a ${what} pass failed`, error, ctx));
+				if (await forget(thing, ctx)) void unawaited(`radius: a ${what} pass failed`, ctx);
 			} else if (place.kind === "going" && place.thing === thing) {
 				await write({ place: NONE }, ctx);
 				// Turned on again while it was going: one is made now, not awaited (the pass may wait on this hook).
-				if (on) void pass(ctx).catch((error: unknown) => reportError(`radius: a ${what} pass failed`, error, ctx));
+				if (on) void unawaited(`radius: a ${what} pass failed`, ctx);
 			}
 			return null;
 		},
