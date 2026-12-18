@@ -337,7 +337,7 @@ describe("the onboarding app's shell", () => {
 		await tour.user.keyboard("{Escape}");
 		await waitFor(() => tour.screen.getByText("Leave the tour?"));
 		await tour.user.click(tour.screen.getByRole("button", { name: "Cancel" }));
-		await waitFor(() => assert.equal(tour.screen.queryByText("Leave the tour?"), null));
+		await waitFor(() => assert.ok(tour.screen.queryByText("Leave the tour?") === null, "the confirm closed"));
 	});
 });
 

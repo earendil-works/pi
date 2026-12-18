@@ -755,6 +755,7 @@ describe("the entry points", () => {
 				"PluginTexts",
 				"Popover",
 				"PrivateChoice",
+				"QrCode",
 				"Recommended",
 				"RequestCard",
 				"RequestSheet",
