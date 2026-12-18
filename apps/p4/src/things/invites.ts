@@ -30,7 +30,7 @@ import {
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
 import type { Reads } from "./caches.ts";
 import { callerOf } from "./callers.ts";
-import { type Checked, type CheckIn, type Permission, shareCheck } from "./checks.ts";
+import { allOf, type Checked, type CheckIn, type Permission, shareCheck } from "./checks.ts";
 import type { Redeemed, RefusalReason, Spent } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import { NO_GROUP, NO_PERSON, partyKey, sourceKey } from "./contract.ts";
@@ -246,14 +246,21 @@ export class InviteWrites {
 	}
 
 	/**
-	 * Open link `invite` made at `workspace` as its link (`<invite>.<secret>`) to copy again; `undefined` for one gone
-	 * (revoked, used up, swept), made elsewhere, expired, or made before secrets were kept.
+	 * Open link `invite` made at `workspace` as its link (`<invite>.<secret>`) to copy again, with what handing it on
+	 * needs (`linkCheck`: its target and group); `undefined` for one gone (revoked, swept), made elsewhere, expired, used
+	 * up, or made before secrets were kept.
 	 */
-	async link(tx: Tx, workspace: WorkspaceId, invite: string): Promise<string | undefined> {
+	async link(tx: Tx, workspace: WorkspaceId, invite: string): Promise<ShownLink | undefined> {
 		const row = await tx.get(this.#t.invites, { invite: invite as InviteId });
-		if (row === undefined || row.workspace !== workspace || row.secret === "" || row.expiresAt <= epochNow())
-			return undefined;
-		return `${invite}.${row.secret}`;
+		if (row === undefined || row.workspace !== workspace || row.secret === "") return undefined;
+		if (row.expiresAt <= epochNow()) return undefined;
+		// Used up: a one-use link redeemed by a newcomer too, until `spend` (it would answer that newcomer again).
+		if (row.uses !== "unlimited" && row.used >= row.uses) return undefined;
+		return {
+			link: `${invite}.${row.secret}`,
+			...(row.target === NO_TARGET ? {} : { target: row.target }),
+			...(row.group === NO_GROUP ? {} : { group: row.group }),
+		};
 	}
 
 	/** The row of `link` when its secret matches; `undefined` for a text that is no link, or a wrong secret. */
@@ -345,6 +352,17 @@ export function inviteRefusal(
 export function revokeRefusal(c: Reads, { workspace, invite }: { workspace: WorkspaceId; invite: string }): void {
 	if (c.invites.get({ invite: invite as InviteId })?.workspace !== workspace)
 		throw invalid("args", `things: no link ${invite} here`);
+}
+
+/** An open link shown again (`InviteWrites.link`): the link, and its target and group, which `linkCheck` checks. */
+export type ShownLink = { readonly link: string; readonly target?: ThingId; readonly group?: GroupId };
+
+/**
+ * Whether `caller` may hand on `shown`: what making it asks (Share there, Admin on its thing, the group's manager
+ * check), so a link is shown again only to whoever could make it now.
+ */
+export function linkCheck(workspace: WorkspaceId, shown: ShownLink, caller: Caller): Permission {
+	return allOf(shareCheck({ workspace, thing: shown.target }, caller), makeCheck(shown.group, caller));
 }
 
 /** A redemption its check refused, with its reason: the write answers it (`refusedRedemption`). */

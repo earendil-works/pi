@@ -30,6 +30,7 @@ import {
 	ActionRow,
 	AddIcon,
 	CheckRow,
+	Invite,
 	LinkIcon,
 	locatedThing,
 	PickRow,
@@ -56,7 +57,6 @@ import { AddPeople, AddPeopleDialog } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromWords } from "./from-label.tsx";
 import { HoldError } from "./hold-error.tsx";
-import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";

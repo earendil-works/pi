@@ -55,7 +55,11 @@ describe("a store with version 1 of the invites table", () => {
 				[[old.invite, ""]],
 				"the old link migrated with no secret",
 			);
-			assert.equal(await store.inviteLink({ workspace: pi, invite: old.invite }, context), null);
+			assert.equal(
+				await store.inviteLink({ workspace: pi, invite: old.invite }, context),
+				null,
+				"no link to show for an old one",
+			);
 			const redeemed = await store.redeemInvite({ link: old.link, name: "Leo" }, context);
 			assert.equal(redeemed.kind, "made", "the old link still redeems by its hash");
 			const made = await store.createInvite({ workspace: pi, role: "viewer", by: BY }, context);

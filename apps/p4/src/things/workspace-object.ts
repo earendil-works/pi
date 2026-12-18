@@ -191,7 +191,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					return { url: inviteUrl(made.link, addresses.value), invite: made.invite as InviteId };
 				},
 				inviteLink: async ({ invite }, ctx) => {
-					const link = await store.inviteLink({ workspace, invite }, ctx);
+					const link = await store.inviteLink({ workspace, invite, caller }, ctx);
 					return link === null ? null : { url: inviteUrl(link, addresses.value) };
 				},
 				revokeInvite: ({ invite, removePeople }, ctx) =>

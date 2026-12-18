@@ -29,6 +29,7 @@ import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import {
 	GroupIcon,
 	InputRow,
+	locatedThing,
 	PickRow,
 	RowList,
 	RowNote,
@@ -36,6 +37,7 @@ import {
 	useAction,
 	useComponent,
 	useHeld,
+	useLocate,
 	useMessages,
 	useNames,
 	useSheet,
@@ -68,8 +70,13 @@ const ONE_DAY = "1";
 /** How long a link made without asking is valid (Copy invite link…): the sheet's default. */
 export const LINK_VALID_MS = 24 * 60 * 60 * 1000;
 
-/** How often a link made without asking may be used (Copy invite link…): the sheet's default. */
-export const LINK_USES: InviteUses = "unlimited";
+/**
+ * How often a link giving `role` made without asking may be used (Copy invite link…): the sheet's default, unlimited;
+ * one for an Admin link, as a link copied without a question can't warn that everyone opening it becomes an Admin.
+ */
+export function linkUses(role: Rung): InviteUses {
+	return role === "admin" ? 1 : "unlimited";
+}
 
 /** How many times the link may be used, as the sheet asks it. */
 type Uses =
@@ -109,6 +116,8 @@ export function Invite({
 	const held = useWorkspace(workspace, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const share = held.kind === "ready" ? held.held.can.share : undefined;
+	// A thing's link names the thing (the same hold its Share holds for its path), else the place.
+	const shared = locatedThing(useLocate(thing === undefined ? undefined : { kind: "thing", workspace, thing }));
 	const [note, setNote] = useState(initialNote);
 	const [role, setRole] = useState<Rung>(initialRole);
 	const [uses, setUses] = useState<Uses>({ kind: "unlimited" });
@@ -116,10 +125,8 @@ export function Invite({
 	const [group, setGroup] = useState<Joins | undefined>(initialGroup);
 	// Options folded to begin with (the defaults fit most links), unfolded when the opener chose a group: the group shows.
 	const [options, setOptions] = useState(initialGroup !== undefined);
-	// The link made, and the note it was made with.
-	const [made, setMade] = useState<
-		{ readonly url: string; readonly note: string; readonly local: boolean } | undefined
-	>(undefined);
+	// The link made, as the server answered it, and the note it was made with.
+	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
 	const action = useAction(share);
 	const validWords = useValidWords();
 	if (!open) return null;
@@ -129,7 +136,13 @@ export function Invite({
 	return (
 		<SheetFrame onClose={sheet.close} title={t("inviteTitle")}>
 			<div className={styles.sheet} data-things-invite={workspace}>
-				<p className={styles.place}>{info === undefined ? "" : names.place(info.kind, info.name)}</p>
+				<p className={styles.place} data-things-invite-to="">
+					{shared !== undefined
+						? names.thing(shared.kind, shared.name)
+						: info === undefined || thing !== undefined
+							? ""
+							: names.place(info.kind, info.name)}
+				</p>
 				{made === undefined ? (
 					<>
 						<div className={styles.note}>
@@ -156,7 +169,11 @@ export function Invite({
 							<FoldRow
 								count={undefined}
 								data={{ "data-things-invite-options": options ? "open" : "folded" }}
-								description={options ? undefined : <OptionsLine group={group} uses={uses} valid={valid} />}
+								description={
+									options ? undefined : (
+										<OptionsLine group={group} uses={uses} valid={valid} workspace={workspace} />
+									)
+								}
 								label={t("inviteOptions")}
 								onToggle={() => setOptions(!options)}
 								open={options}
@@ -176,7 +193,9 @@ export function Invite({
 							) : null}
 						</RowList>
 						{role === "admin" && count !== 1 ? (
-							<RowNote data={{ "data-things-invite-admin-many": "" }}>{t("inviteAdminMany")}</RowNote>
+							<RowNote data={{ "data-things-invite-admin-many": "" }}>
+								{t(thing === undefined ? "inviteAdminMany" : "inviteAdminManyThing")}
+							</RowNote>
 						) : null}
 						<SessionMachines share={share} workspace={workspace} />
 						<ErrorLine text={action.error} />
@@ -199,8 +218,7 @@ export function Invite({
 										},
 										ctx,
 									);
-									const url = new URL(link.url, location.origin);
-									setMade({ url: url.href, note: trimmed, local: !URL.canParse(link.url) && isLoopback(url) });
+									setMade({ url: link.url, note: trimmed });
 								})
 							}
 						>
@@ -212,13 +230,8 @@ export function Invite({
 						<Text data-things-invite-for="">
 							{made.note === "" ? t("inviteLink") : t("inviteLinkFor", made.note)}
 						</Text>
-						<Input data-things-invite-url="" readOnly value={made.url} />
-						<CopyButton data-things-invite-copy="" value={made.url}>
-							{t("copy")}
-						</CopyButton>
-						<Text className={styles.muted}>{t("inviteLinkOnce")}</Text>
-						{made.local ? <LocalOnly /> : null}
-						<QrImage text={made.url} />
+						<Text className={styles.muted}>{t("inviteLinkAgain")}</Text>
+						<LinkToCopy url={made.url} />
 					</Stack>
 				)}
 			</div>
@@ -234,10 +247,12 @@ function useValidWords(): (key: string) => string {
 
 /** The folded Options' line: what the link's uses, validity and group are now ("Unlimited uses · valid for 1 day"). */
 function OptionsLine({
+	workspace,
 	uses,
 	valid,
 	group,
 }: {
+	readonly workspace: WorkspaceId;
 	readonly uses: Uses;
 	readonly valid: string;
 	readonly group: Joins | undefined;
@@ -248,7 +263,43 @@ function OptionsLine({
 	const used =
 		count === "unlimited" ? t("usesUnlimitedLine") : count === undefined ? t("usesUnsetLine") : t("usesLine", count);
 	const line = t("inviteOptionsLine", used, validWords(valid));
-	return <>{group === undefined ? line : t("inviteOptionsGroup", line, group.name)}</>;
+	return group === undefined ? line : <GroupLine group={group} line={line} workspace={workspace} />;
+}
+
+/** The folded Options' line with the group it joins, named as Also into a group names it (`nameOf`). */
+function GroupLine({
+	workspace,
+	group,
+	line,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly group: Joins;
+	readonly line: string;
+}) {
+	const { t } = useMessages(page);
+	const name = nameOf(useJoinable(workspace), group);
+	return <>{t("inviteOptionsGroup", line, name)}</>;
+}
+
+/**
+ * Invite link `url` as the server answered it, to copy: completed with the page's origin when relative (the Pi has no
+ * public address), the note that it works only on this device where the page is on a loopback address (with a
+ * plugin's offer of a public address), and its QR code. The invite sheet's made link and a link's Show link both.
+ */
+export function LinkToCopy({ url, autoFocus = false }: { readonly url: string; readonly autoFocus?: boolean }) {
+	const { t } = useMessages(page);
+	const absolute = new URL(url, location.origin);
+	const local = !URL.canParse(url) && isLoopback(absolute);
+	return (
+		<Stack data-things-link-to-copy="" gap="small">
+			<Input autoFocus={autoFocus} data-things-invite-url="" readOnly value={absolute.href} />
+			<CopyButton data-things-invite-copy="" value={absolute.href}>
+				{t("copy")}
+			</CopyButton>
+			{local ? <LocalOnly /> : null}
+			<QrImage text={absolute.href} />
+		</Stack>
+	);
 }
 
 /**
@@ -355,27 +406,14 @@ function GroupRow({
 }) {
 	const { t } = useMessages(page);
 	const sheet = useSheet();
-	const listed = usePicker(workspace, { purpose: "inviteGroup" });
-	const groups = useMemo(
-		() =>
-			listed.kind !== "ready"
-				? []
-				: listed.rows.flatMap((row) =>
-						row.party.kind === "group" ? [{ group: row.party.group, name: row.name }] : [],
-					),
-		[listed],
-	);
+	const { listed, groups } = useJoinable(workspace);
 	return (
 		<>
 			<ValueRow
 				data={{ "data-things-invite-group": group?.group ?? "" }}
 				label={t("inviteGroup")}
 				onChoose={frozen ? undefined : () => sheet.open(GROUP)}
-				value={
-					group === undefined
-						? t("groupNone")
-						: (groups.find((each) => each.group === group.group)?.name ?? group.name)
-				}
+				value={group === undefined ? t("groupNone") : nameOf({ groups }, group)}
 			/>
 			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{sheet.isOpen(GROUP) ? (
@@ -402,6 +440,29 @@ function GroupRow({
 			) : null}
 		</>
 	);
+}
+
+/** The groups an invite from `workspace` may join (`usePicker`'s `inviteGroup`), held whole, by id and name. */
+function useJoinable(workspace: WorkspaceId) {
+	const listed = usePicker(workspace, { purpose: "inviteGroup" });
+	const groups = useMemo(
+		() =>
+			listed.kind !== "ready"
+				? []
+				: listed.rows.flatMap((row) =>
+						row.party.kind === "group" ? [{ group: row.party.group, name: row.name }] : [],
+					),
+		[listed],
+	);
+	return { listed, groups };
+}
+
+/**
+ * `group`'s name as the joinable groups name it now (renamed while the sheet is open), else the name it was chosen
+ * with (while they load, or once it left them: the pick stays).
+ */
+function nameOf(joinable: { readonly groups: readonly Joins[] }, group: Joins): string {
+	return joinable.groups.find((each) => each.group === group.group)?.name ?? group.name;
 }
 
 /** The uses the sheet's choice sends (`undefined`: a number not yet a whole count of at least one). */

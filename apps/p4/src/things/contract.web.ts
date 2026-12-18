@@ -381,18 +381,19 @@ export type MoveDialogProps = Moving & {
 export const MoveDialog = thingsWeb.component<MoveDialogProps>("move-dialog");
 
 /**
- * The invite sheet (target §10, §18): the role, the target (this place or one thing, `thing` to begin with), uses,
- * expiry, an optional group and note, a preview of what the newcomer would see; the link to copy.
+ * The invite sheet (target §10, §18), its link to the place or to `thing` there: a name (`note` to begin with), the
+ * role, under Options uses, expiry and an optional group; the link to copy.
  */
 export const Invite = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly thing?: ThingId;
+	readonly note?: string;
 	readonly onClose: () => void;
 }>("invite");
 
 /**
  * The people with a role at `workspace`, or on `thing` there (target §18): each party's role, where it is set and why;
- * for a Share holder the role menus, Add access, Invite link, the open links and (a workspace's) Private. With `here`
+ * for a Share holder the role menus, Add access, Share by link (Create link, the open links) and (a workspace's) Private. With `here`
  * (who has the place open now: a session's people), those first and marked "here now", the reader's row "(you)".
  * Set `inSheet` when Share is already inside a sheet so Add access can use the same surface.
  */

@@ -136,24 +136,26 @@ function PickerExit({
 }: PickerExits & { readonly tab: "people" | "groups"; readonly query: string }) {
 	const { t } = useMessages(page);
 	const name = query.trim();
-	if (tab === "groups" && onMakeGroup === undefined) return null;
-	return (
-		<RowList>
-			{tab === "people" ? (
+	if (tab === "people")
+		return (
+			<RowList>
 				<ActionRow
 					data={{ "data-things-picker-invite": "" }}
 					Icon={LinkIcon}
 					label={t("inviteByLink", name)}
 					onChoose={() => onInvite(name)}
 				/>
-			) : (
-				<ActionRow
-					data={{ "data-things-make-group-open": "" }}
-					Icon={GroupIcon}
-					label={t("newGroupNamed", name)}
-					onChoose={() => onMakeGroup?.(name)}
-				/>
-			)}
+			</RowList>
+		);
+	if (onMakeGroup === undefined) return null;
+	return (
+		<RowList>
+			<ActionRow
+				data={{ "data-things-make-group-open": "" }}
+				Icon={GroupIcon}
+				label={t("newGroupNamed", name)}
+				onChoose={() => onMakeGroup(name)}
+			/>
 		</RowList>
 	);
 }

@@ -1,13 +1,13 @@
 // The invite sheet (`invite-dialog.tsx`, target §10, §18) and Share's open links (`link-rows.tsx`) on page stand-ins
-// (`things-stand-ins.tsx`: the things probe's `share`): the sheet opening at Participant, unlimited uses and a day,
-// its Options folded; the link asked for as chosen (name, Admin, three uses, an hour, a group), Make waiting for a
-// number, the warning of an Admin link of more than one use, the link shown (an absolute one as the server made it, a
-// relative one completed with the page's origin, which is no loopback address here: no note that it works only on
-// this device, nor a plugin's offer of a public address, `PublicAddressSetup`, which the browser test shows on
-// loopback); Share by link there with no links; the open links' rows and sheets with their facts and people, Show
-// link answering the link again (or why not), Revoke asked to remove them too or to leave them. At the desktop's width.
-// In a browser (`invite-sheet.test.ts`): the phone's runs on the real store, the link redeemed and revoked as stored,
-// and a name typed at once as the sheet opens (ERNDL-1768).
+// (`things-stand-ins.tsx`: the things probe's `share` and `share-thing`): the sheet opening at Participant, unlimited
+// uses and a day, its Options folded; a thing's link naming the thing; the link asked for as chosen (name, Admin, three
+// uses, an hour, a group), Make waiting for a number, the warning of an Admin link of more than one use, the link shown
+// (an absolute one as the server made it, a relative one completed with the page's origin, which is no loopback address
+// here: no note that it works only on this device, nor a plugin's offer of a public address, `PublicAddressSetup`,
+// which the browser test shows on loopback); Share by link there with no links; the open links' rows and sheets with
+// their facts and people, Show link answering the link again (or why not), Revoke asked to remove them too or to leave
+// them. At the desktop's width. In a browser (`invite-sheet.test.ts`): the phone's runs on the real store, the link
+// redeemed and revoked as stored, and a name typed at once as the sheet opens (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -211,6 +211,27 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 			page!.log.calls.map(({ method, args }) => ({ method, args })),
 			[{ method: "invite", args: { role: "participant", uses: "unlimited", expires: 24 * 60 * 60 * 1000 } }],
 			"the link asked for with the sheet's defaults",
+		);
+	});
+
+	it("names the thing a thing's Share invites to, and an Admin link of it as its Admins'", async () => {
+		const plan = ids.thing("plan", DocumentKind);
+		page = await thingsProbe(
+			"share-thing",
+			{ t: plan },
+			{
+				tree: tree([{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"], shares: true }]),
+				kinds: [DocumentKind],
+				builtIns: DOCUMENTS,
+				viewport: DESKTOP,
+			},
+		);
+		await page.user.click(await present("[data-things-share-links] [data-things-invite-open]"));
+		await waitFor(async () => assert.equal((await present("[data-things-invite-to]")).textContent, "Plan"));
+		await pick("[data-things-invite-role]", "admin");
+		assert.equal(
+			(await present("[data-things-invite-admin-many]")).textContent,
+			"Everyone who opens this link becomes an Admin of this thing.",
 		);
 	});
 

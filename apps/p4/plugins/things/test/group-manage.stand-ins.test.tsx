@@ -120,5 +120,12 @@ describe("a group's Invite link on stand-ins", () => {
 		await waitFor(() =>
 			assert.ok(document.querySelector(`[data-things-invite-group="${kids}"]`)?.textContent?.includes("Children")),
 		);
+		// Folded, Options' line names it as the open row did.
+		await page.user.click(await present('[data-things-invite-options="open"]'));
+		assert.match(
+			(await present('[data-things-invite-options="folded"]')).textContent ?? "",
+			/into Children/,
+			"the folded line's group, renamed",
+		);
 	});
 });

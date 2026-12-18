@@ -188,7 +188,7 @@ export type RefusalReason = Static<typeof RefusalReason>;
 /**
  * What redeeming an invite link did (`InviteWrites.redeem`): refused, with its reason (nothing written); a newcomer
  * asked for their name first (`asks`: the link checked as a redemption would be, nothing written; `note` the
- * inviter's, `""` for none); a person signed in already given the link's role (`joined`); a new person made with the
+ * inviter's for a one-use link, else `""`); a person signed in already given the link's role (`joined`); a new person made with the
  * name they gave and given its role, or the one a one-use link made before whose sign-in is not issued yet (`made`;
  * `several`: the link is for more than one use, so there is nothing to spend). Both say where it opens: the link's
  * workspace (`thing` `""`), or its thing at the workspace it lives in, with the ids from Pi down to it (`path`).
@@ -513,8 +513,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// settle by what was read, a lock's expiry. 31: one typed worker raise replaces the Question-only worker raise
 	// and the two internal Role and Make raises (no stored changes).
 	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card. 34: a push
-	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`). 35: `inviteLink`.
-	version: 35,
+	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`). 35: `inviteLink`. 36: its `caller`.
+	version: 36,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -770,11 +770,6 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * answers `<invite>.<secret>` and the link's id. With `caller` (`Workspace.invite`), Share there (and Admin on the
 		 * thing) and the group's manager check asked at the write's turn.
 		 */
-		/**
-		 * Open invite link `invite` made at `workspace`, as `<invite>.<secret>` to copy again; `null` for one gone, made
-		 * elsewhere, expired or made before secrets were kept. Trusted: the caller's Share is the asking object's check.
-		 */
-		inviteLink: method(obj({ workspace: WorkspaceId, invite: str() }), union([str(), nul()])),
 		createInvite: method(
 			obj({
 				workspace: WorkspaceId,
@@ -789,6 +784,13 @@ export const ThingsStore = thingsPlugin.local("store", {
 			}),
 			obj({ link: str(), invite: str() }),
 		),
+		/**
+		 * Open invite link `invite` made at `workspace`, as `<invite>.<secret>` to copy again; `null` for one gone, made
+		 * elsewhere, expired, used up, waiting on its newcomer or made before secrets were kept. With `caller`
+		 * (`Workspace.inviteLink`), refused unless they could make it now: Share there, Admin on its thing, the group's
+		 * manager check.
+		 */
+		inviteLink: method(obj({ workspace: WorkspaceId, invite: str(), caller: opt(Caller) }), union([str(), nul()])),
 		/**
 		 * Ends invite link `invite`, made at `workspace`, at once (a newcomer mid-sign-in included: their sign-in is
 		 * refused); `removePeople` also removes the role rows it wrote. With `caller` (`Workspace.revokeInvite`), Share

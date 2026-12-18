@@ -11,7 +11,6 @@
 // the memberships the link added: `removePeople`), naming those it removes from the Pi as well (the people the link
 // made whom nothing else names: `goes`).
 
-import { CopyButton, Input, Stack } from "@earendil-works/elanor-react";
 import type { GroupId, LinkPerson, LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -32,6 +31,7 @@ import { useInviteLink, useInviteLinks } from "@earendil-works/p4/v1/web/kit";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
+import { LinkToCopy } from "./invite-dialog.tsx";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PersonRow } from "./person-row.tsx";
@@ -322,12 +322,13 @@ function LinkSheetOf({
 
 /**
  * Show link: the link's address again, asked when pressed (`Workspace.inviteLink`: it never changes, so its answer
- * stays shown), to copy; for a link made before links were kept, why there is none.
+ * stays shown), to copy as the invite sheet shows a made one (`LinkToCopy`); for a link made before links were kept,
+ * or one no longer to hand on, why there is none.
  */
 function ShowLink({ invite, share }: { readonly invite: LinkRow["invite"]; readonly share: ShareTicks }) {
 	const { t } = useMessages(page);
 	const action = useAction(share);
-	// `undefined`: not asked yet; `null`: the server keeps no link for it.
+	// `undefined`: not asked yet; `null`: the server keeps no link for it. Its answer, as the server gave it.
 	const [url, setUrl] = useState<string | null | undefined>(undefined);
 	if (url === undefined)
 		return (
@@ -341,7 +342,7 @@ function ShowLink({ invite, share }: { readonly invite: LinkRow["invite"]; reado
 						onChoose={() =>
 							action.run(async (ctx) => {
 								const shown = await share.inviteLink({ invite }, ctx);
-								setUrl(shown === null ? null : new URL(shown.url, location.origin).href);
+								setUrl(shown === null ? null : shown.url);
 							})
 						}
 					/>
@@ -350,13 +351,11 @@ function ShowLink({ invite, share }: { readonly invite: LinkRow["invite"]; reado
 			</>
 		);
 	if (url === null) return <RowNote data={{ "data-things-link-not-kept": invite }}>{t("linkNotKept")}</RowNote>;
+	// The pressed row goes: the focus moves on to the link it showed.
 	return (
-		<Stack data-things-link-url={invite} gap="small">
-			<Input data-things-invite-url="" readOnly value={url} />
-			<CopyButton data-things-invite-copy="" value={url}>
-				{t("copy")}
-			</CopyButton>
-		</Stack>
+		<div data-things-link-url={invite}>
+			<LinkToCopy autoFocus url={url} />
+		</div>
 	);
 }
 

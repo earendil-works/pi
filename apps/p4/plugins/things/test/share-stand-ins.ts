@@ -1,6 +1,6 @@
 // Share's page tests' parts on page stand-ins (`things-stand-ins.tsx`: the things probe's `share` and `share-thing`):
-// a party's row as Share lists it, seeded as the test's people of a place or a thing (`StandInShareRow`); the invite
-// sheet's previews and its agents' machines as the case answers them (`InvitePreview`, `InviteAgents`).
+// a party's row as Share lists it, seeded as the test's people of a place or a thing (`StandInShareRow`); a link's
+// previews and the invite sheet's agents' machines as the case answers them (`InvitePreview`, `InviteAgents`).
 
 import {
 	AgentsThing,
