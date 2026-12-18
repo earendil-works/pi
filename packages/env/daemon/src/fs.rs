@@ -3,8 +3,7 @@
 use crate::errors::Failure;
 use crate::sys;
 use serde_json::{Value, json};
-use std::ffi::OsStr;
-use std::fs::{self, File, Metadata};
+use std::fs::{self, DirEntry, File, Metadata};
 use std::io::{self, Read, Write};
 use std::path::Path;
 
@@ -249,19 +248,20 @@ pub fn read(mut file: &File, path: &str, length: usize) -> Outcome<Vec<u8>> {
     }
 }
 
-/// One directory entry as Node lists it: the name decoded as UTF-8 (invalid bytes replaced), and lstat of the
-/// directory joined with that decoded name, so a name that is not valid UTF-8 reports `ENOENT` as in Node. `raw`
-/// carries the original bytes of such a name, which libuv sorts by.
-pub fn dir_entry(dir: &str, file_name: &OsStr) -> Value {
+/// One directory entry as Node lists it: the name decoded as UTF-8 (invalid bytes replaced), and the metadata of the
+/// directory joined with that decoded name (`sys::entry_metadata`), so a name that is not valid UTF-8 reports `ENOENT`
+/// as in Node. `raw` carries the original bytes of such a name, which libuv sorts by.
+pub fn dir_entry(dir: &str, listed: &DirEntry) -> Value {
+    let file_name = listed.file_name();
     let name = file_name.to_string_lossy().into_owned();
     let entry_path = Path::new(dir).join(&name).to_string_lossy().into_owned();
-    let mut entry = match fs::symlink_metadata(&entry_path) {
+    let mut entry = match sys::entry_metadata(listed, &entry_path) {
         Ok(metadata) => json!({ "name": name, "info": info(&entry_path, &metadata) }),
         Err(error) => {
             json!({ "name": name, "error": Failure::io(&error, "lstat", &entry_path).to_json() })
         }
     };
-    if let Some(raw) = sys::raw_name(file_name).filter(|raw| *raw != name.as_bytes()) {
+    if let Some(raw) = sys::raw_name(&file_name).filter(|raw| *raw != name.as_bytes()) {
         entry["raw"] = json!(raw);
     }
     entry

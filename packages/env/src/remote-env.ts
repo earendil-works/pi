@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
 import {
 	type BinaryReader,
+	type DirPage,
 	type DirReader,
 	type ExecutionEnv,
 	type ExecutionError,
@@ -26,6 +27,7 @@ import {
 	StreamDecoder,
 	type TextLine,
 	type TextLineReader,
+	type UnreadableEntry,
 	type WatchTarget,
 } from "@earendil-works/pi-durable/env";
 import { type Connection, type Json, nodePlatform, RemoteError, type RemoteInfo } from "./connection.ts";
@@ -247,38 +249,40 @@ class RemoteDirReader implements DirReader {
 		this.#handle = handle;
 	}
 
-	async next(
-		maxEntries: number,
-		context: Context,
-	): Promise<Result<{ entries: FileInfo[]; done: boolean }, FileError>> {
+	async next(maxEntries: number, context: Context): Promise<Result<DirPage, FileError>> {
 		const path = this.#handle.path;
-		const aborted = abortResult<{ entries: FileInfo[]; done: boolean }>(context.abortSignal, path);
+		const aborted = abortResult<DirPage>(context.abortSignal, path);
 		if (aborted) return aborted;
 		if (this.#closed) return err(new FileError("invalid", "Directory reader is closed", path));
 		if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0) {
 			return err(new FileError("invalid", "maxEntries must be a positive safe integer", path));
 		}
 		const entries: FileInfo[] = [];
+		const unreadable: UnreadableEntry[] = [];
 		try {
 			const paths = await remotePath(this.#handle.env.connection);
-			// Like `NodeDirReader`, count only entries that are part of the listing.
-			while (!this.#done && entries.length < maxEntries) {
-				const { json } = await this.#handle.request("readdir", { max: maxEntries - entries.length });
-				const loopAbort = abortResult<{ entries: FileInfo[]; done: boolean }>(context.abortSignal, path);
+			// Like `NodeDirReader`, count only entries that are part of the page.
+			while (!this.#done && entries.length + unreadable.length < maxEntries) {
+				const max = maxEntries - entries.length - unreadable.length;
+				const { json } = await this.#handle.request("readdir", { max });
+				const loopAbort = abortResult<DirPage>(context.abortSignal, path);
 				if (loopAbort) return loopAbort;
 				for (const entry of json.entries as RemoteDirEntry[]) {
 					const entryPath = paths.resolve(path, entry.name);
 					if (entry.error !== undefined) {
 						// Removed between enumeration and lstat: not part of the listing any more.
 						if (entry.error.code === "ENOENT") continue;
-						return err(toFileError(new RemoteError(entry.error), entryPath));
+						const error = toFileError(new RemoteError(entry.error), entryPath);
+						unreadable.push({ name: entry.name, path: entryPath, error });
+						continue;
 					}
 					const info = toInfo(entryPath, entry.info!, paths);
 					if (info.ok) entries.push(info.value);
 				}
 				this.#done = json.done === true;
 			}
-			return ok({ entries, done: this.#done });
+			// Only when there is any, as `NodeDirReader`: a page where every entry was read stays `{ entries, done }`.
+			return ok(unreadable.length === 0 ? { entries, done: this.#done } : { entries, unreadable, done: this.#done });
 		} catch (error) {
 			return err(toFileError(error, path));
 		}

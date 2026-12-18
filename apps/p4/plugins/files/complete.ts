@@ -124,9 +124,10 @@ async function rankedIn(
 				caller.abortSignal?.throwIfAborted();
 				return { ranked, partial: true };
 			}
-			const { entries, done } = must(batch);
-			if (read >= COMPLETE_ENTRIES) return { ranked, partial: entries.length > 0 || !done };
-			read += entries.length;
+			// An entry the machine names but can't read is never offered (nothing could read it), but counts as read.
+			const { entries, unreadable = [], done } = must(batch);
+			if (read >= COMPLETE_ENTRIES) return { ranked, partial: entries.length + unreadable.length > 0 || !done };
+			read += entries.length + unreadable.length;
 			for (const { name, path, kind } of entries) {
 				const score = prefix === "" ? 1 : rankLabel(prefix, name);
 				if (score > 0) ranked.push({ name, path, kind, score, last: last && dotted(name) });

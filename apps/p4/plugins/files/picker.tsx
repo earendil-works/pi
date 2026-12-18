@@ -332,7 +332,7 @@ function Listing({
 		case "listed":
 			break;
 	}
-	const { rows: all, more, calls } = view;
+	const { rows: all, more, unreadable, calls } = view;
 	const rows = words === "" ? all : all.filter((row) => matchesWords(row.name, words));
 	return (
 		<>
@@ -368,9 +368,14 @@ function Listing({
 						/>
 					) : null}
 				</RowList>
-				{all.length === 0 ? (
+				{all.length === 0 && unreadable === 0 ? (
 					<Text className={styles.note}>{t(pick === "folder" ? "noFolders" : "empty")}</Text>
 				) : null}
+				{unreadable === 0 ? null : (
+					<Text className={styles.note} data-files-unreadable="">
+						{t("unreadable", unreadable)}
+					</Text>
+				)}
 				{action.error === undefined ? null : (
 					<Text className={styles.note} role="alert">
 						{action.error}

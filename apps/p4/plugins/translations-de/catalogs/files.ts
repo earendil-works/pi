@@ -15,6 +15,10 @@ export const catalog = {
 		openFolder: "In Dateien öffnen",
 		loading: "Wird geladen…",
 		empty: "Dieser Ordner ist leer.",
+		unreadable: (count: number) =>
+			count === 1
+				? "1 Eintrag hier kann nicht gelesen werden."
+				: `${count} Einträge hier können nicht gelesen werden.`,
 		more: "Mehr",
 		download: "Herunterladen",
 		folder: "Ordner",

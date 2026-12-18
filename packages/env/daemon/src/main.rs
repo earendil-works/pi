@@ -364,7 +364,7 @@ impl Server {
                     break;
                 }
                 Some(Err(error)) => return Err(Failure::io(&error, "readdir", &dir.path)),
-                Some(Ok(entry)) => entries.push(fs::dir_entry(&dir.path, &entry.file_name())),
+                Some(Ok(entry)) => entries.push(fs::dir_entry(&dir.path, &entry)),
             }
         }
         Ok(json!({ "entries": entries, "done": done }))

@@ -184,7 +184,7 @@ describe("Files at This device's home", () => {
 			});
 			const listed = await until(listing.entries, (rows) => rows !== undefined, within("the listing", ctx));
 			const read = await until(listing.status, (status) => status?.kind === "read", within("the read", ctx));
-			assert.deepEqual(read, { kind: "read", count: 1 });
+			assert.deepEqual(read, { kind: "read", count: 1, unreadable: 0 });
 			assert.deepEqual(
 				listed.rows.map(({ name, path, kind }) => [name, path, kind]),
 				[["src", src, "directory"]],

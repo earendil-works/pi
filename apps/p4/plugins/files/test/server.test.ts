@@ -6,7 +6,7 @@
 // listing (`FolderListing`) folders first, then by name, hidden entries left out but a project's dotfiles (all with
 // `hidden`), More widening it with no read (page audit round 2, M1: each
 // page read and sorted the folder again), a failed read its status's failure, never an empty folder, read again at
-// `refresh`; what a shown path names (`FileShown`), a path not there its failure until a `refresh` finds it; a file
+// `refresh`, entries the machine can't read counted in its status; what a shown path names (`FileShown`), a path not there its failure until a `refresh` finds it; a file
 // read as text up to the limit, else only its size; the home folder, followed (a failure its value); the route's ranges, its single-use URL (signed in as the calling sign-in, for its file only), one asked
 // to last an hour serving every request (a player's ranged reads), media typed by its name and everything else as
 // bytes, its 400 and 404; the page route: an HTML file inline under a CSP of its own (sandboxed, its styles only,
@@ -17,7 +17,7 @@
 // withheld per person), and what they share (Pi, This device, Pi's data folder) none of them changes.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
@@ -389,7 +389,7 @@ describe("a folder's listing", () => {
 		await symlink(join(dir, "b"), join(dir, "link"));
 		const ann = await someone();
 		const { status, rows, moreAfter } = await listed(await listingOf(ann, dir));
-		assert.deepEqual(status, { kind: "read", count: 5 });
+		assert.deepEqual(status, { kind: "read", count: 5, unreadable: 0 });
 		assert.deepEqual(names(rows), ["Z", "b", "C.txt", "a.txt", "link"], "the folders first, each by name");
 		assert.deepEqual(
 			rows.map((entry) => entry.kind),
@@ -413,7 +413,7 @@ describe("a folder's listing", () => {
 			[".github", "src", ".env.local", ".gitignore", "a.txt"],
 			"hidden entries left out",
 		);
-		assert.deepEqual(shown.status, { kind: "read", count: 5 });
+		assert.deepEqual(shown.status, { kind: "read", count: 5, unreadable: 0 });
 		const all = await listed(await listingOf(ann, dir, { folders: false, hidden: true }));
 		assert.deepEqual(names(all.rows), [
 			".git",
@@ -478,9 +478,31 @@ describe("a folder's listing", () => {
 		await writeFile(join(gone, "b.txt"), "");
 		await listing.refresh({}, context);
 		const again = await listed(listing);
-		assert.deepEqual(again.status, { kind: "read", count: 1 });
+		assert.deepEqual(again.status, { kind: "read", count: 1, unreadable: 0 });
 		assert.deepEqual(names(again.rows), ["b.txt"]);
 	});
+	// A folder the machine names entries of but can't read them (C:\ on Windows: the files it holds; here a folder that
+	// may be read but not entered): its rows are what can be read, the rest counted, never a failed read.
+	it(
+		"counts the entries it can't read beside its rows, leaving hidden ones out",
+		{ skip: process.platform === "win32" || process.getuid?.() === 0 },
+		async () => {
+			const closed = join(dir, "closed");
+			await mkdir(closed);
+			for (const name of ["a.txt", "b.txt", ".zsh_history"]) await writeFile(join(closed, name), "");
+			await chmod(closed, 0o444);
+			try {
+				const ann = await someone();
+				const shown = await listed(await listingOf(ann, closed));
+				assert.deepEqual(shown.status, { kind: "read", count: 0, unreadable: 2 });
+				assert.deepEqual(shown.rows, []);
+				const all = await listed(await listingOf(ann, closed, { folders: false, hidden: true }));
+				assert.deepEqual(all.status, { kind: "read", count: 0, unreadable: 3 });
+			} finally {
+				await chmod(closed, 0o755);
+			}
+		},
+	);
 });
 
 describe("a shown path", () => {
