@@ -79,8 +79,9 @@ function openTool(session: SessionId, locationOf: LocationOf) {
 		name: OPEN_TOOL,
 		subject: terminalSubject,
 		description:
-			"Open a new terminal window: a shell (the one your bash tool's commands run in) in your working directory (or " +
-			`\`cwd\`, relative to it), with \`command\` typed into it and Enter. ${READ_ANSWER} Waits for quiet by default ` +
+			"Open a new terminal window: a shell (the machine's shell for terminals, the one a person's new terminal opens) " +
+			`in your working directory (or \`cwd\`, relative to it), with \`command\` typed into it and Enter. ` +
+			`${READ_ANSWER} Waits for quiet by default ` +
 			"(timeout 10 s). Refused past 8 of the agents' terminals running in this session: close one first.",
 		parameters: obj({
 			name: opt(described(TerminalName, "A short name for the window; `window` takes it later.")),

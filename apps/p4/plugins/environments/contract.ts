@@ -169,23 +169,40 @@ export type ProfilesRead = Static<typeof ProfilesRead>;
 export const MachineV2 = evolveInterface(MachineV1, (e) => e.addState("shell", union([TerminalProfile, nul()])), {});
 
 /**
+ * What a machine's chosen shell is for: the agents' commands (its shell for commands), or the terminals that open with
+ * no shell named (its shell for terminals: New, the agents' `terminal__open`).
+ */
+export const ShellUse = union([lit("commands"), lit("terminals")]);
+
+/** What a machine's chosen shell is for (see `ShellUse`). */
+export type ShellUse = Static<typeof ShellUse>;
+
+/** A machine's chosen shells, each `null` for the machine's default. */
+export const ChosenShells = obj({
+	commands: union([TerminalProfile, nul()]),
+	terminals: union([TerminalProfile, nul()]),
+});
+
+/**
  * One machine's shells as reached from `workspace`, for a person with Use there (its Settings, the Terminals pane) and
  * the agents with Work (their terminals): the machine rule, live; admitted with the machine's kind. `listed` is the
  * machine's list (one source for every workspace: a refresh reaches them all), told again when the lookup completes;
- * `refresh` has the daemon look again; `chosen` the machine's shell for commands (`null`: its default); `execution` the
- * shell commands run in now (the chosen one, else the default; `null` where the machine can't list them); `choose`, for
- * people, sets the machine's shell for commands by its id (`null`: back to the default).
+ * `refresh` has the daemon look again; `chosen` the machine's shell for commands and its shell for terminals (`null`:
+ * its default, the daemon's `execution` and `interactive`); `execution` and `terminal` the shell each opens in now (the
+ * chosen one, else the default; `null` where the machine can't list them); `choose`, for people, sets one of them by
+ * its id (`null`: back to the default).
  */
 export const MachineProfiles = environmentsPlugin.remote("machine-profiles", {
 	version: 1,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({ kind: KindName }),
-	state: { chosen: union([TerminalProfile, nul()]), listed: whileFollowed(ProfilesRead) },
+	state: { chosen: ChosenShells, listed: whileFollowed(ProfilesRead) },
 	methods: {
 		refresh: method(obj({})),
 		execution: method(obj({}), union([TerminalProfile, nul()])),
-		choose: method(obj({ profile: union([TerminalProfileId, nul()]) })),
+		terminal: method(obj({}), union([TerminalProfile, nul()])),
+		choose: method(obj({ use: ShellUse, profile: union([TerminalProfileId, nul()]) })),
 	},
 });
 

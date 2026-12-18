@@ -23,10 +23,7 @@ export type PaneControls = {
 	readonly machines: MachineRows | undefined;
 	/** Whether an action is under way: New and the lines' buttons wait. */
 	readonly pending: boolean;
-	/**
-	 * Opens a new terminal at `at` and shows it (a step): its shell `profile` (which New opens there next), else the one
-	 * opened there last, else the machine's default.
-	 */
+	/** Opens a new terminal at `at` and shows it (a step): in shell `profile`, else the machine's shell for terminals. */
 	readonly open: (at: TerminalPlace, profile?: TerminalProfile) => void;
 	/** Shows `terminal` (a step). */
 	readonly show: (terminal: TerminalId) => void;

@@ -1,7 +1,8 @@
-// New at the top of the Terminals pane's list: + opens a terminal where the session works, in the shell opened there
-// last (else the machine's default); its menu offers each shell of the session's machine (the one picked is what +
-// opens next there) and every other place a terminal may open.
+// New at the top of the Terminals pane's list: + opens a terminal where the session works, in the shell last picked on
+// its machine on this device (`LastShells`), else the machine's shell for terminals; its menu offers each shell of the
+// session's machine (the one picked is what + opens next there) and every other place a terminal may open.
 
+import { nul, str, union } from "@earendil-works/p4/v1";
 import { MachineProfiles, type TerminalProfile } from "@earendil-works/p4/v1/environments";
 import {
 	AddIcon,
@@ -10,6 +11,7 @@ import {
 	TerminalIcon,
 	useHeld,
 	useMessages,
+	usePageSlot,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { memo } from "react";
@@ -18,6 +20,7 @@ import { messages } from "./messages.ts";
 import styles from "./pane.module.css";
 import { PaneButton, PaneIconButton } from "./pane-button.tsx";
 import { otherMachines, type PaneControls } from "./pane-controls.ts";
+import { terminalsWeb } from "./web-plugin.ts";
 
 /** The list's New: + and, with another machine to open on, its menu (see the file's head). */
 export function NewButton({ controls }: { readonly controls: PaneControls }) {
@@ -25,6 +28,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	const here = useHereWords(controls);
 	const others = otherMachines(controls);
 	const profiles = useProfiles(controls);
+	const opens = useNewHere(controls);
 	const popup = usePopup();
 	return (
 		<span className={styles.split}>
@@ -33,7 +37,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 					data={{ "data-terminals-new": "" }}
 					disabled={controls.where.kind === "loading" || controls.pending}
 					label={here === undefined ? t("newTerminal") : t("newTerminalAt", here.text)}
-					onClick={() => openHere(controls)}
+					onClick={opens.here}
 				>
 					<AddIcon />
 				</PaneButton>
@@ -64,9 +68,38 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	);
 }
 
-/** Opens a new terminal where the session works, as the pane says it (New is offered only then). */
-export function openHere(controls: PaneControls): void {
-	if (controls.where.kind === "somewhere") controls.open(controls.where.location);
+/**
+ * The shell New opens on each machine, on this device (per person, a part per machine): the id last picked in "New
+ * terminal with" there; `null` (none) opens the machine's shell for terminals.
+ */
+export const LastShells = terminalsWeb.pageSlot<string | null>("last-shells", {
+	initial: null,
+	stored: { version: 1, schema: union([str(), nul()]) },
+});
+
+/**
+ * New where the session works (offered only once the pane says where): `here` opens in the shell last picked on its
+ * machine while the machine still lists it, else in the machine's shell for terminals; `pick` opens in `profile` and
+ * remembers it for `here`.
+ */
+export function useNewHere(controls: PaneControls): {
+	readonly here: () => void;
+	readonly pick: (profile: TerminalProfile) => void;
+} {
+	const profiles = useProfiles(controls);
+	const where = controls.where.kind === "somewhere" ? controls.where.location : undefined;
+	const [last, setLast] = usePageSlot(LastShells, where?.machine ?? "");
+	const remembered = profiles.find((profile) => profile.id === last);
+	return {
+		here: () => {
+			if (where !== undefined) controls.open(where, remembered);
+		},
+		pick: (profile) => {
+			if (where === undefined) return;
+			setLast(profile.id);
+			controls.open(where, profile);
+		},
+	};
 }
 
 /** Where the session works, in words (`undefined` while unknown, or nowhere). */
@@ -99,6 +132,7 @@ export function NewItems({ controls }: { readonly controls: PaneControls }) {
 	const { t } = useMessages(messages);
 	const here = useHereWords(controls);
 	const profiles = useProfiles(controls);
+	const opens = useNewHere(controls);
 	return (
 		<>
 			{here === undefined || profiles.length < 2 ? null : (
@@ -110,9 +144,7 @@ export function NewItems({ controls }: { readonly controls: PaneControls }) {
 							disabled={controls.pending}
 							icon={<TerminalIcon />}
 							key={profile.id}
-							onClick={() => {
-								if (controls.where.kind === "somewhere") controls.open(controls.where.location, profile);
-							}}
+							onClick={() => opens.pick(profile)}
 						>
 							{profile.name}
 						</Menu.Item>
@@ -126,7 +158,7 @@ export function NewItems({ controls }: { readonly controls: PaneControls }) {
 						data-terminals-new-at="session"
 						disabled={controls.pending}
 						icon={<AddIcon />}
-						onClick={() => openHere(controls)}
+						onClick={opens.here}
 						title={here.full}
 					>
 						{here.text}

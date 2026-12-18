@@ -105,12 +105,12 @@ export function serveTerminalTools(host: FacetHost<P4Principal>): void {
 							.ofSession(session)
 							.filter((each) => each.row.opener.kind === "agent" && !each.ended);
 						if (theirs.length >= MAX_AGENT_TERMINALS) throw tooMany();
-						// The agents' terminals open the shell their commands run in (`MachineProfiles.execution`), so the
-						// prompt's line about the bash tool's language holds for them too. A choice of the agents' own (an
-						// argument naming one of the machine's profiles, and a tool listing them, as a tool takes a timeout)
-						// may come later.
+						// The agents' terminals open the machine's shell for terminals, as a person's New does
+						// (`MachineProfiles.terminal`): a terminal is the person's kind of shell, commands the agents' own. A
+						// choice of the agents' own (an argument naming one of the machine's profiles, and a tool listing
+						// them, as a tool takes a timeout) may come later.
 						const shells = await ctx.get(MachineProfiles, { workspace: session, machine: location.machine });
-						const profile = await shells.execution({}, ctx);
+						const profile = await shells.terminal({}, ctx);
 						const opening = {
 							session,
 							location,

@@ -29,12 +29,14 @@ machines), This device itself, and the machine rule that says who may use a mach
   when the machine is deleted or a change of its settings needs a new one. On a session's worker it gives the agents'
   tools their environment on the machine their conversation works on, and lets other plugins start programs, send HTTP
   requests and write uploads there (stdio MCP servers, `mcp.json` servers named by URL, generated images).
-- **Shell for commands** (a part of every machine's Settings): the machine's shells (terminal profiles) as its pi-env
-  daemon lists them, the one its agents' commands run in checked, "Look again" to have the daemon look anew. On
-  Windows: PowerShell, Command Prompt, Git Bash and each WSL distribution; elsewhere bash and the person's own shell.
-  One choice per machine for every session; none chosen: the daemon's default (bash; on Windows PowerShell).
+- **Shell for commands and Shell for terminals** (a part of every machine's Settings): the machine's shells (terminal
+  profiles) as its pi-env daemon lists them, twice: the one its agents' commands run in, and the one a terminal opens
+  when none is named (a person's New before they pick one, the agents' terminals), each checked, "Look again" to have
+  the daemon look anew. On Windows: PowerShell, Command Prompt, Git Bash and each WSL distribution; elsewhere bash and
+  the person's own shell. Each one choice per machine for every session; none chosen: the daemon's defaults (for
+  commands bash, for terminals the user's shell; on Windows PowerShell for both).
 - **A machine's Settings** end with the parts other plugins add to every machine (the terminals plugin's list of the
-  machine's terminals). This device's Settings show those and Shell for commands.
+  machine's terminals). This device's Settings show those and the shells.
 
 ## For agents
 
@@ -68,8 +70,9 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
   (Disable here).
 - **The start screen** and a session's location picker offer the machines you may use; an offline machine shows as
   offline.
-- **A machine's Settings → Shell for commands** picks the shell its agents' commands run in, for every session there;
-  only people with Use choose it. The machine's default stays a choice of its own, so a pick can be undone.
+- **A machine's Settings → Shell for commands** picks the shell its agents' commands run in, **Shell for terminals** the
+  one its terminals open (yours with New until you pick another in its menu, and the agents'), for every session
+  there; only people with Use choose them. The machine's default stays a choice of its own, so a pick can be undone.
 
 ## Rules
 

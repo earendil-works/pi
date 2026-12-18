@@ -4,8 +4,8 @@
 // signs in once, for its terminal only; opening at a place takes its folder or the machine's home, by the machine rule; Use withdrawn while attached closes the socket (`CLOSE_FORBIDDEN`); closing a
 // terminal with a job in front of its shell answers busy until forced, then kills it and removes its row, and one on a
 // machine that can't tell what is in front (Windows) answers busy with no program, telling the agents so; a rename
-// shows in the list; a terminal opens in the shell picked (`profile`), a login shell, and New opens that shell next on
-// the machine. Its declaration changes only with its version.
+// shows in the list; a terminal opens in the shell picked (`profile`), a login shell, and without one in the machine's
+// shell for terminals (`MachineProfiles`). Its declaration changes only with its version.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -27,6 +27,7 @@ import {
 	done,
 	here,
 	keptIn,
+	onProfiles,
 	profileOf,
 	signedIn,
 	someone,
@@ -169,20 +170,27 @@ describe("closing", () => {
 
 describe("opening in a shell", () => {
 	it(
-		"opens the profile picked as a login shell, which New opens next on the machine",
+		"opens the profile picked as a login shell, and without one the machine's shell for terminals",
 		{ skip: process.platform !== "linux" && "reads /proc" },
 		async () => {
 			const bash = await profileOf(w, "bash");
 			assert.ok(bash !== undefined, "This device lists bash");
 			const size = { cols: 80, rows: 24 };
-			await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size, profile: bash.id }, ctx));
+			const shells = async (count: number) => {
+				const kept = await eventually(
+					() => keptIn(w),
+					(listed) => listed.length === count,
+				);
+				return Promise.all(kept.map(async ({ pid }) => (await argvOf(pid))[0]));
+			};
+			// The servers' daemon's default for terminals is `/bin/sh` (`SHELL`).
 			await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size }, ctx));
-			const kept = await eventually(
-				() => keptIn(w),
-				(listed) => listed.length === 2,
-			);
-			// The servers' daemon opens `/bin/sh` by default (`SHELL`): both are the bash picked.
-			for (const { pid } of kept) assert.equal((await argvOf(pid))[0], "-bash");
+			assert.deepEqual(await shells(1), ["-sh"], "the machine's default");
+			await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size, profile: bash.id }, ctx));
+			assert.deepEqual((await shells(2)).sort(), ["-bash", "-sh"], "the shell picked");
+			await onProfiles(w, w.owner, (profiles, ctx) => profiles.choose({ use: "terminals", profile: bash.id }, ctx));
+			await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size }, ctx));
+			assert.deepEqual((await shells(3)).sort(), ["-bash", "-bash", "-sh"], "the machine's shell for terminals");
 		},
 	);
 });

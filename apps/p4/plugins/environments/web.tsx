@@ -17,7 +17,7 @@ import { environmentsPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(MachineSettingsParts, { compose: composeMachineSettingsParts });
-	// Every machine's shell for commands, first among the parts the plugins add.
+	// Every machine's shells (for commands, for terminals), first among the parts the plugins add.
 	self.contribute(MachineSettingsParts, [
 		{ slot: "end", part: environmentsPlugin.id("profiles"), component: MachineProfilesPart },
 	]);

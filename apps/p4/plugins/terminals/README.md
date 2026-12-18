@@ -22,8 +22,9 @@ Terminals are no thing kind: they belong to their session, and who may use one f
 free one when it opened) or by the name it was opened with. The agents see the people's windows too.
 - `open({ name?, cwd?, command?, wait?, match?, ignoreCase?, timeout? })`: a new window, a shell in your working
   directory (or `cwd`, relative to it or full; never `~`), with `command` typed into it and Enter. The shell is the
-  one your commands run in (the machine's Settings, "Shell for commands"); naming another of the machine's shells (an
-  argument, and a tool listing them) may come later. Waits for quiet by
+  machine's shell for terminals (its Settings, "Shell for terminals"), the one a person's new terminal opens, which may
+  differ from the one your `bash` commands run in; naming another of the machine's shells (an argument, and a tool
+  listing them) may come later. Waits for quiet by
   default (timeout 10 s).
 - `send({ window, keys, wait?, ... })`: types into a window. `keys` are tmux key names (`Enter`, `C-c`, `C-d`,
   `Escape`, `Tab`, `BSpace`, `Up`, `Down`, `M-x`, `F1`) sent as keys, any other element as text. Waits for quiet by
@@ -56,8 +57,9 @@ A call that opens a terminal shows its card in the transcript, even inside a scr
 
 ## For people
 - **The Terminals pane** of a session (its "+" menu, or Open terminal): New opens a terminal where the session works
-  (the footer says where), in the machine's shell opened there last (its terminal profiles: bash and your own shell;
-  on Windows PowerShell, Command Prompt, Git Bash and each WSL distribution), else its default; its menu offers "New terminal with" each of the machine's shells,
+  (the footer says where), in the shell you last picked on that machine on this device, else the machine's shell for
+  terminals (its Settings; its terminal profiles: bash and your own shell; on Windows PowerShell, Command Prompt, Git
+  Bash and each WSL distribution); its menu offers "New terminal with" each of the machine's shells,
   and "On another machine…" opens one on another machine you may use, in its home folder. A terminal starts as a login
   shell, as a person's own would. The list (on a phone, the switcher at the top) marks the terminals the agent opened and those with output you
   haven't seen; × kills one (removes an ended one), asking first while a program runs in it. An ended terminal says its

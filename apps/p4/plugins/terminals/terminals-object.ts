@@ -20,13 +20,12 @@ import {
 	sortedSplices,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type MachineId, MachineProfiles } from "@earendil-works/p4/v1/environments";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import type { TerminalId } from "./contract.ts";
-import { codeOf, liveHost, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
-import { LastProfiles } from "./last-profiles.ts";
+import { liveHost, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
 import { messages } from "./messages.ts";
 import { attachPath, type Closed, type TerminalScreen, TerminalScreenOrder, Terminals } from "./own.ts";
 import { terminalsPlugin } from "./plugin.ts";
@@ -94,7 +93,6 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 			const store = self.get(TerminalsStore, {});
 			const things = self.get(Things, {});
 			const signIns = self.get(SignIns, {});
-			const lastProfiles = self.get(LastProfiles, {});
 			const running = self.registry(RunningTerminalsRegistry);
 			/** Session `session`'s terminal `terminal`, the machine rule checked on its machine for the caller. */
 			const usable = async (terminal: TerminalId, ctx: Ctx): Promise<RunningTerminal> => {
@@ -114,29 +112,18 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 						machine: at.machine,
 						folder: at.folder ?? (await host.homeOf(session, at.machine, ctx)),
 					};
-					const last = profile === undefined ? await lastProfiles.last.get(at.machine, ctx) : undefined;
-					const opening = {
+					// No shell named: the machine's shell for terminals (none where it can't say: the daemon's default).
+					const shells = await ctx.get(MachineProfiles, { workspace: session, machine: at.machine });
+					const shell = profile ?? (await shells.terminal({}, ctx))?.id;
+					const opened = await host.open({
 						session,
 						location,
 						name: name ?? "",
 						opener: caller,
 						...size,
 						scheme: scheme ?? "dark",
-						profile: profile ?? last?.profile ?? undefined,
-					};
-					let opened: RunningTerminal;
-					try {
-						opened = await host.open(opening);
-					} catch (error) {
-						// The shell opened last there is gone (uninstalled): forget it and open the machine's default. A
-						// shell asked for by name is refused as it is.
-						if (profile !== undefined || opening.profile === undefined || codeOf(error) !== "shell_unavailable")
-							throw error;
-						await lastProfiles.forget({ machine: at.machine }, ctx);
-						opened = await host.open({ ...opening, profile: undefined });
-					}
-					// A profile picked is the one the machine's New opens next.
-					if (profile !== undefined) await lastProfiles.record({ machine: at.machine, profile }, ctx);
+						profile: shell,
+					});
 					return { terminal: opened.row.terminal };
 				},
 				attach: async ({ terminal }, ctx) => {

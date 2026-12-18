@@ -100,16 +100,23 @@ describe("opening", () => {
 		);
 	});
 
-	it("opens the shell the machine's commands run in, a login shell", async () => {
+	it("opens the machine's shell for terminals, a login shell, not its shell for commands", async () => {
+		const bash = await profileOf(w, "bash");
 		const sh = await profileOf(w, "sh");
-		assert.ok(sh !== undefined, "This device lists sh");
-		await onProfiles(w, w.owner, (profiles, ctx) => profiles.choose({ profile: sh.id }, ctx));
+		assert.ok(bash !== undefined && sh !== undefined, "This device lists bash and sh");
+		await onProfiles(w, w.owner, async (profiles, ctx) => {
+			await profiles.choose({ use: "terminals", profile: bash.id }, ctx);
+			await profiles.choose({ use: "commands", profile: sh.id }, ctx);
+		});
 		try {
-			const read = await open("open-sh", "echo ready-1 $0");
-			assert.match(read.output, /ready-1 -sh/);
+			const read = await open("open-bash", "echo ready-1 $0");
+			assert.match(read.output, /ready-1 -bash/);
 		} finally {
-			// One server for the file: the machine's choice goes back to its default.
-			await onProfiles(w, w.owner, (profiles, ctx) => profiles.choose({ profile: null }, ctx));
+			// One server for the file: the machine's choices go back to its defaults.
+			await onProfiles(w, w.owner, async (profiles, ctx) => {
+				await profiles.choose({ use: "terminals", profile: null }, ctx);
+				await profiles.choose({ use: "commands", profile: null }, ctx);
+			});
 		}
 	});
 

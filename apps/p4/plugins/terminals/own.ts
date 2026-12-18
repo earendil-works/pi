@@ -132,8 +132,8 @@ export const Terminals = terminalsPlugin.remote("terminals", {
 		 * A new terminal, a login shell at `at` (a machine and folder the session may use: where the pane says New opens,
 		 * "New terminal on…", "Start again here"), at `size` until a viewer resizes it; `scheme` (dark when left out)
 		 * tells programs that read only their environment (`COLORFGBG`) whether the page is light or dark. Its shell is
-		 * the profile whose id is `profile` (one of the machine's `MachineProfiles`), which the machine opens next too;
-		 * left out, the one opened last there, else the machine's default.
+		 * the profile whose id is `profile` (one of the machine's `MachineProfiles`); left out, the machine's shell for
+		 * terminals (`MachineProfiles.terminal`).
 		 */
 		open: method(
 			obj({

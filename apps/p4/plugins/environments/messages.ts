@@ -26,6 +26,9 @@ export const messages = environmentsPlugin.messages({
 		/** A machine's Settings: the shell its agents' commands run in. */
 		profilesHeading: "Shell for commands",
 		profilesNote: "Where the agents' commands run on this machine, in every session.",
+		/** A machine's Settings: the shell its terminals open in when none is named. */
+		terminalShellHeading: "Shell for terminals",
+		terminalShellNote: "What a new terminal on this machine opens, also the agents' terminals.",
 		profilesRefresh: "Look again",
 		profileDefault: "The machine's default",
 		profileDefaultIs: (name: string) => `The machine's default (${name})`,

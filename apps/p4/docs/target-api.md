@@ -2489,10 +2489,15 @@ contract, checked in the types and again at runtime, in the declaration and in e
   holds, without a server call; `machineShell(self, thing)` gives a kind's facet that state). `MachineProfiles
   { workspace, machine }` (`/v1/environments`) is a machine's profiles for a person with Use, the agents with Work and
   server code: `listed` (the daemon's list, read while followed and told again once the daemon's lookup is complete, a
-  failure as a value; `refresh` has the daemon look again), `chosen` (the same choice, one per machine for every
-  session, written by people only with `choose { profile: id | null }`: an id the machine lists, kept with the
-  daemon's own name and language; gone with the machine through `machineGone`) and `execution()` (the chosen one, else
-  the machine's default for commands; `null` where the machine can't say). Each machine's list is one object on the
+  failure as a value; `refresh` has the daemon look again), `chosen` (`{ commands, terminals }`: the machine's shell
+  for commands, the same choice as `shell`, and its shell for terminals, what a terminal opens with no shell named,
+  people's New and the agents' `terminal__open` alike; each one per machine for every session, written by people only
+  with `choose { use: "commands" | "terminals", profile: id | null }`: an id the machine lists, kept with the daemon's
+  own name and language; gone with the machine through `machineGone`), `execution()` and `terminal()` (the chosen one,
+  else the machine's default for each, the daemon's `execution` and `interactive`; `null` where the machine can't
+  say). The shell a person's New opens is theirs, on the page: the one they last picked in "New terminal with" on that
+  machine, kept per person and device (the terminals plugin's page slot `last-shells`), else the machine's shell for
+  terminals. Each machine's list is one object on the
   server (`MachineShells`, internal), so a refresh reaches every view of it. Without a choice the worker names the
   daemon's default, which `MachineEnvironment.shells` reads (`listTerminalProfiles` on its connection). The coding tool
   that runs commands keeps its name, `bash`, on every machine: the prompt's machine section names the shell and its

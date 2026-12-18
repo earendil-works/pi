@@ -1,6 +1,8 @@
 // New at the top of the Terminals pane's list on page stand-ins (`new-terminal.tsx`), the session's machine's
 // `MachineProfiles` served by the test. Pins: with more than one shell on the session's machine, New's menu offers each
-// by name, and picking one opens a terminal there in it; with one shell or none, and no other machine, New has no menu.
+// by name, and picking one opens a terminal there in it, which + then opens there on this device; + names no shell
+// before a pick (the machine's shell for terminals), nor once the shell picked is gone from the machine's list; with one
+// shell or none, and no other machine, New has no menu.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -8,7 +10,13 @@ import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/
 import type { MachineId, ProfilesRead, TerminalProfile } from "@earendil-works/p4/v1/environments";
 import { MachineProfiles } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	type StandInValue,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { NewButton } from "../new-terminal.tsx";
 import type { TerminalPlace } from "../own.ts";
@@ -53,8 +61,8 @@ function controlsFor(opened: (readonly [TerminalPlace, TerminalProfile | undefin
 	};
 }
 
-/** A page whose machine lists `profiles`. */
-async function open(profiles: readonly TerminalProfile[]): Promise<void> {
+/** A page whose machine lists `profiles` (changed through what it answers). */
+async function open(profiles: readonly TerminalProfile[]): Promise<StandInValue<ProfilesRead>> {
 	const listed = standInValue<ProfilesRead>({
 		kind: "found",
 		profiles: {
@@ -69,10 +77,11 @@ async function open(profiles: readonly TerminalProfile[]): Promise<void> {
 			host.serve(
 				MachineProfiles,
 				(_params, _principal, _admitted, self) => ({
-					chosen: standInValue<TerminalProfile | null>(null).watch(self),
+					chosen: standInValue({ commands: null, terminals: null }).watch(self),
 					listed: listed.watch(self),
 					refresh: async () => null,
 					execution: async () => null,
+					terminal: async () => null,
 					choose: async () => null,
 				}),
 				{ admit: () => constant(allow({ kind: ids.kind("test.box") })) },
@@ -82,6 +91,16 @@ async function open(profiles: readonly TerminalProfile[]): Promise<void> {
 		{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, serve: [served] },
 		context,
 	);
+	return listed;
+}
+
+/** The element `selector` finds, once drawn. */
+function drawn(selector: string): Promise<HTMLElement> {
+	return waitFor(() => {
+		const found = document.querySelector<HTMLElement>(selector);
+		assert.ok(found !== null, selector);
+		return found;
+	});
 }
 
 describe("New's shells", () => {
@@ -104,6 +123,31 @@ describe("New's shells", () => {
 		assert.equal(item.textContent, "zsh");
 		await page!.user.click(item);
 		assert.deepEqual(opened, [[location, zsh]]);
+	});
+
+	it("opens with + the shell picked last, on this device, until the machine no longer lists it", async () => {
+		const bash = profile("bash");
+		const zsh = profile("zsh");
+		const listed = await open([bash, zsh]);
+		const opened: (readonly [TerminalPlace, TerminalProfile | undefined])[] = [];
+		page!.render(<NewButton controls={controlsFor(opened)} />);
+		await page!.user.click(await drawn("[data-terminals-new]"));
+		await page!.user.click(await drawn("[data-terminals-new-on]"));
+		await page!.user.click(await drawn(`[data-terminals-new-profile="${zsh.id}"]`));
+		await page!.user.click(await drawn("[data-terminals-new]"));
+		const gone = { profiles: [bash, profile("fish")], execution: bash.id, interactive: bash.id, complete: true };
+		listed.set({ kind: "found", profiles: gone });
+		// The page has the new list once the menu shows it.
+		await page!.user.click(await drawn("[data-terminals-new-on]"));
+		await drawn('[data-terminals-new-profile="/bin/fish"]');
+		await page!.user.keyboard("{Escape}");
+		await page!.user.click(await drawn("[data-terminals-new]"));
+		assert.deepEqual(opened, [
+			[location, undefined],
+			[location, zsh],
+			[location, zsh],
+			[location, undefined],
+		]);
 	});
 
 	it("has no menu with one shell and no other machine", async () => {

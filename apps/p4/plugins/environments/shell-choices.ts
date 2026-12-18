@@ -1,7 +1,8 @@
-// Each machine's chosen shell for commands, a terminal profile of its own (`shell` on the machine, `MachineV2`): one keyed
-// document per machine, shared by every place the machine is reached from, never listed (so a document, not a table),
-// written by people only (`MachineProfiles.choose`), gone with the machine (`machineGone`). Server only: other plugins'
-// machine kinds read it through `machineShell`.
+// Each machine's chosen shells, terminal profiles of its own: its shell for commands (`shell` on the machine,
+// `MachineV2`) and its shell for terminals (what New and the agents' terminals open). One keyed document entry per
+// machine, shared by every place the machine is reached from, never listed (so a document, not a table), written by
+// people only (`MachineProfiles.choose`), gone with the machine (`machineGone`). Server only: other plugins' machine kinds
+// read the shell for commands through `machineShell`.
 
 import {
 	type FacetHost,
@@ -11,11 +12,12 @@ import {
 	obj,
 	type P4Principal,
 	type Self,
+	type Static,
 	str,
 	union,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { MachineId, type TerminalProfile } from "./contract.ts";
+import { MachineId, ShellUse, type TerminalProfile } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /**
@@ -25,16 +27,19 @@ import { environmentsPlugin } from "./plugin.ts";
  */
 const StoredProfile = obj({ id: str(), name: str(), language: str() });
 
-/** A machine's choice: its profile, `null` for the machine's default. */
-const Choice = obj({ profile: union([StoredProfile, nul()]) });
+/** A shell as chosen: its profile, `null` for the machine's default. */
+const Chosen = union([StoredProfile, nul()]);
 
-/** Each machine's choice, the machine's default until a person chooses. */
-const Choices = environmentsPlugin.document("execution-profiles", {
+/** A machine's choices: its shell for commands and its shell for terminals. */
+const Choice = obj({ commands: Chosen, terminals: Chosen });
+
+/** Each machine's choices, the machine's defaults until a person chooses. */
+const Choices = environmentsPlugin.document("shell-choices", {
 	schema: Choice,
 	version: 1,
 	keyed: true,
 	persist: true,
-	initial: () => ({ profile: null }),
+	initial: () => ({ commands: null, terminals: null }),
 	// One small value: each write stores it whole as a new base, so a load replays nothing.
 	checkpointWhen: () => true,
 });
@@ -46,8 +51,8 @@ export const ShellChoices = environmentsPlugin.local("shell-choices", {
 	members: {
 		/** Machine `key`'s choice: `get` answers `undefined` until first written, `at` the machine's default. */
 		choices: keyed(Choice),
-		/** Sets machine `machine`'s shell for commands (`null`: the machine's default), as its daemon lists it. */
-		choose: method(obj({ machine: MachineId, profile: union([StoredProfile, nul()]) })),
+		/** Sets machine `machine`'s shell for `use` (`null`: the machine's default), as its daemon lists it. */
+		choose: method(obj({ machine: MachineId, use: ShellUse, profile: Chosen })),
 		/** Removes machine `machine`'s choice. Safe to repeat. */
 		clear: method(obj({ machine: MachineId })),
 	},
@@ -59,9 +64,9 @@ export function serveShellChoices(host: FacetHost<P4Principal>): void {
 		const choices = self.document(Choices);
 		return {
 			choices,
-			choose: ({ machine, profile }, ctx) =>
+			choose: ({ machine, use, profile }, ctx) =>
 				self.tx(async (tx) => {
-					(await tx.draft(choices, machine)).profile = profile;
+					(await tx.draft(choices, machine))[use] = profile;
 					return null;
 				}, ctx),
 			clear: async ({ machine }, ctx) => {
@@ -80,6 +85,10 @@ export function machineShell(
 	self: Pick<Self, "get" | "derive">,
 	machine: MachineId,
 ): Watchable<TerminalProfile | null> {
-	const choice = self.get(ShellChoices, {}).choices.at(machine);
-	return self.derive([choice], ([{ profile }]) => profile);
+	return self.derive([chosenShells(self, machine)], ([{ commands }]) => commands);
+}
+
+/** Machine `machine`'s chosen shells, live (each `null`: the machine's default), as `self`'s object reads them. */
+export function chosenShells(self: Pick<Self, "get">, machine: MachineId): Watchable<Static<typeof Choice>> {
+	return self.get(ShellChoices, {}).choices.at(machine);
 }

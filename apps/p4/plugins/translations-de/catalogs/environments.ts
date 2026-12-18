@@ -26,6 +26,8 @@ export const catalog = {
 		noProfiles: "Dieser Rechner kann seine Shells nicht auflisten: sein pi-env ist zu alt, oder er hat keines.",
 		profilesHeading: "Shell für Befehle",
 		profilesNote: "Worin die Befehle der Agenten auf diesem Rechner laufen, in jeder Sitzung.",
+		terminalShellHeading: "Shell für Terminals",
+		terminalShellNote: "Was ein neues Terminal auf diesem Rechner öffnet, auch die Terminals der Agenten.",
 		profilesRefresh: "Erneut suchen",
 		profileDefault: "Standard des Rechners",
 		profileDefaultIs: (name: string) => `Standard des Rechners (${name})`,
