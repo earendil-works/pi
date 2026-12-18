@@ -8,15 +8,13 @@
 // the server goes; locked on, the owner's switch is refused, the server's removal and its workspace's archive and
 // removal are refused, and removed with its workspace by server code both kept things are made again under their keys,
 // the switches kept on; held closed, no server is made and the plugin's sign-in source gives no address and no token,
-// until it is in force. A stop between two of the plugin's writes (its document left so in the stopped store): a
-// removal it interrupted is resumed at the next start; locked on meanwhile, the server stays made instead, failing
-// nothing, and one deleted whose word was lost is made again under its key.
+// until it is in force; locked off with its server in an archived workspace, the refused removal leaves the server made,
+// the switch off. A stop between two of the plugin's writes: `mcp-sync-stops.test.ts`.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -29,16 +27,15 @@ import {
 import { type McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
 import { LockedKeeps, thingIdFor } from "@earendil-works/p4/v1/server";
 import { McpSignInSources } from "@earendil-works/p4/v1/server/mcp";
-import { ids, person, type TestServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { ids, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { RadiusAccount, RadiusModels } from "../contract.ts";
-import type { Kept } from "../kept-thing.ts";
 import { MCP_KEY, McpSync } from "../mcp-sync.ts";
 import { radiusPlugin } from "../plugin.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
-import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
+import { keptMcpIn, type McpInPi, mcpServersIn, type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
 let w: RadiusWorld;
 
@@ -53,44 +50,16 @@ afterEach(async () => {
 });
 
 /** An MCP server in Pi: its id and name. */
-type Server = { readonly thing: ThingId; readonly name: string };
+type Server = McpInPi;
 
-/** The MCP servers living in Pi on `t` (the world's server by default). */
-async function servers(t: TestServer = w.t): Promise<readonly Server[]> {
-	const store = await thingsStore(t.host, context);
-	const here = await store.placesIn(w.pi, context);
-	return here.filter((place) => place.kind === McpServerKind.name).map(({ thing, name }) => ({ thing, name }));
+/** The MCP servers living in Pi. */
+function servers(): Promise<readonly Server[]> {
+	return mcpServersIn(w.t.host, w.pi);
 }
 
-/** Waits until the MCP servers in Pi on `t` (the world's server by default) pass `done`. */
-function serversUntil(done: (now: readonly Server[]) => boolean, t: TestServer = w.t): Promise<readonly Server[]> {
-	return eventually(() => servers(t), done);
-}
-
-/**
- * The plugin's MCP server document (its switch and place) in the store at `dataDir`, read from the documents' table by
- * owner (no `/v1` read gives it): its one row, a checkpoint each write.
- */
-const KEPT_ROW = `SELECT d.id AS id, r.seq AS seq, r.content AS content FROM chord_documents d
-	JOIN chord_revisions r ON r.document_id = d.id
-	WHERE d.owner = 'pi.radius.mcp-sync' AND d.kind = 'pi.radius.mcp-server' AND d.retired_at IS NULL
-	ORDER BY r.seq DESC LIMIT 1`;
-
-/** The plugin's MCP server document in the store at `dataDir`. */
-function keptIn(dataDir: string): Kept {
-	using db = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
-	return JSON.parse((db.prepare(KEPT_ROW).get() as { content: string }).content) as Kept;
-}
-
-/** Leaves the plugin's MCP server document at `kept` in the stopped store at `dataDir`, as a stop between writes would. */
-function leaveKept(dataDir: string, kept: Kept): void {
-	using db = new DatabaseSync(join(dataDir, "server", "store.sqlite"));
-	const { id, seq } = db.prepare(KEPT_ROW).get() as { id: number; seq: number };
-	db.prepare("UPDATE chord_revisions SET content = ? WHERE document_id = ? AND seq = ?").run(
-		JSON.stringify(kept),
-		id,
-		seq,
-	);
+/** Waits until the MCP servers in Pi pass `done`. */
+function serversUntil(done: (now: readonly Server[]) => boolean): Promise<readonly Server[]> {
+	return eventually(servers, done);
 }
 
 /** Turns the switch as the owner, answered once Pi follows it. */
@@ -353,75 +322,21 @@ describe("the tools switch under device policy", () => {
 		assert.deepEqual(await w.managing(async (account) => [account.tools.value, account.models.value]), [true, true]);
 	});
 
-	describe("after a stop between two of the plugin's writes", () => {
-		let next: TestServer | undefined;
-
-		afterEach(async () => {
-			const errors = [...(next?.errors ?? [])];
-			await next?.close(context);
-			next = undefined;
-			assert.deepEqual(errors, [], "nothing failed after the restart");
-		});
-
-		it("locked on while its removal was going, keeps the server made at the next start, failing nothing", async (t) => {
-			const reported = t.mock.method(console, "error", () => {});
-			await w.signIn();
-			const [made] = await serversUntil((now) => now.length === 1);
-			await w.t.stop(context);
-			// Turned off and being removed at the stop; the lock came in while it was down.
-			leaveKept(w.t.dataDir, { on: false, place: { kind: "going", thing: made!.thing } });
-			await policy({ value: { tools: true }, lock: true });
-			next = await w.t.restart(context);
-			await lockedOn(next.host, RadiusAccount.name, "the tools switch locked on");
-			await eventually(
-				async () => keptIn(next!.dataDir),
-				(kept) => kept.on && kept.place.kind === "made" && kept.place.thing === made!.thing,
-			);
-			assert.deepEqual(await servers(next), [made], "the server kept");
-			const failures = reported.mock.calls
-				.map(({ arguments: [line] }) => String(line))
-				.filter((line) => line.includes("radius:"));
-			assert.deepEqual(failures, [], "the removal the lock refused reported as no failure");
-		});
-
-		it("locked on, makes its server again at the next start when the stop left it named though deleted", async () => {
-			await w.signIn();
-			const [made] = await serversUntil((now) => now.length === 1);
-			await removeByHand(made!.thing);
-			await serversUntil((now) => now.length === 0);
-			await w.t.stop(context);
-			// Its deletion's word (`gone`) lost at the stop: the document still names it, the switch on.
-			leaveKept(w.t.dataDir, { on: true, place: { kind: "made", thing: made!.thing } });
-			await policy({ value: { tools: true }, lock: true });
-			next = await w.t.restart(context);
-			await lockedOn(next.host, RadiusAccount.name, "the tools switch locked on");
-			const [again] = await serversUntil((now) => now.length === 1, next);
-			assert.equal(again?.thing, made!.thing, "made again under its key");
-			assert.deepEqual(keptIn(next.dataDir), { on: true, place: { kind: "made", thing: made!.thing } });
-		});
-	});
-});
-
-describe("a stop between two of the plugin's writes", () => {
-	let next: TestServer | undefined;
-
-	afterEach(async () => {
-		const errors = [...(next?.errors ?? [])];
-		await next?.close(context);
-		next = undefined;
-		assert.deepEqual(errors, [], "nothing failed after the restart");
-	});
-
-	it("resumes the server's removal it interrupted (going) at the next start", async () => {
+	it("locked off with its server in an archived workspace, keeps the server made, its switch off", async () => {
 		await w.signIn();
 		const [made] = await serversUntil((now) => now.length === 1);
-		await w.t.stop(context);
-		leaveKept(w.t.dataDir, { on: false, place: { kind: "going", thing: made!.thing } });
-		next = await w.t.restart(context);
-		await serversUntil((now) => now.length === 0, next);
+		const store = await thingsStore(w.t.host, context);
+		const area = await w.workspace(ids.session("area"));
+		await store.move({ workspace: area, from: w.pi, thing: made!.thing }, context);
+		await store.setArchived({ parent: w.pi, workspace: area, archived: true }, context);
+		// Turned off by the lock: the removal is refused (its place archived), so the place is made again, the switch
+		// as the lock keeps it.
+		await policy({ value: { tools: false }, lock: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "the tools switch locked off");
+		await toolsReads(false, "turned off by the lock");
 		await eventually(
-			async () => keptIn(next!.dataDir),
-			(kept) => kept.place.kind === "none",
+			async () => keptMcpIn(w.t.dataDir),
+			(kept) => !kept.on && kept.place.kind === "made" && kept.place.thing === made!.thing,
 		);
 	});
 });

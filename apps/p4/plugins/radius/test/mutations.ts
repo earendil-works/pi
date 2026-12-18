@@ -42,6 +42,7 @@ const CHANNEL = [`${R}/test/channel.test.ts`];
 const E2E = [`${R}/test/e2e.test.ts`];
 const REMOTE = [`${R}/test/remote.test.ts`];
 const MCP = [`${R}/test/mcp-sync.test.ts`];
+const STOPS = [`${R}/test/mcp-sync-stops.test.ts`];
 const PROVIDER = [`${R}/test/provider-sync.test.ts`];
 const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
@@ -106,15 +107,23 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${R}/kept-thing.ts`,
 		find: "\t\t\tawait keepMade(thing, ctx);\n\t\t\tif (!isKeptRefusal(error)) throw error;",
 		replace: "\t\t\tif (!isKeptRefusal(error)) throw error;",
-		tests: MCP,
+		tests: STOPS,
 		fails: "✖ locked on while its removal was going, keeps the server made at the next start",
+	},
+	{
+		rule: "a kept thing whose removal is refused while a lock keeps its switch off is made again, the switch off",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tif (!isLockRefusal(error)) throw error;\n\t\t\tawait write({ place: made }, ctx);",
+		replace: "\t\t\tthrow error;",
+		tests: MCP,
+		fails: "✖ locked off with its server in an archived workspace, keeps the server made, its switch off",
 	},
 	{
 		rule: "a kept thing's removal a lock refused once going fails nothing",
 		file: `${R}/kept-thing.ts`,
 		find: "\t\t\tif (!isKeptRefusal(error)) throw error;",
 		replace: "\t\t\tthrow error;",
-		tests: MCP,
+		tests: STOPS,
 		fails: "the removal the lock refused reported as no failure",
 	},
 	{
