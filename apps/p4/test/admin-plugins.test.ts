@@ -20,7 +20,8 @@
 // - a discovery problem is its listing's, never its path's: a broken device policy's source (a bad package.json at its
 //   link's target, a missing entry at its lexical path) refuses the start by its source, a broken owner's one is only
 //   shown; an owner's folder named like the device policy's link is the owner's duplicate, the source loading; an
-//   owner's folder source aliasing the device policy's folder is refused;
+//   owner's folder source aliasing the device policy's folder is refused, and one installed before it is the owner's
+//   problem, in the sources root, the device policy's plugin loading;
 // - a bad folder in an admin's folder of repositories refuses the start naming the source and file; a restart is
 //   refused when the device policy goes bad during its checks; the Pi's own keys and a section that can't apply refuse
 //   the start, as does a test's own folder that is no plugin, and every failed start closes its config reader; the
@@ -1021,6 +1022,34 @@ describe("attribution by listing", () => {
 		const result = await sources.stage(alias, undefined, context);
 		assert.equal(result.kind, "refused");
 		assert.equal((await rowOf(server, "acme.tools"))?.switch?.kind, "required", "the device policy's stays its own");
+	});
+
+	// Astra, carry-over review: the refusal at staging never reached discovery. An owner's alias installed before the
+	// device policy's folder appears: Chord's merge reports it in the sources root, at the device policy's plugin's path.
+	it("takes an owner's alias installed before the device policy's folder as the owner's problem, by its listing", async (t) => {
+		const at = await pi(t);
+		const acme = await folder(t, "p4-acme-plugins-");
+		await plugin(join(acme, "tools"), "acme.tools");
+		const alias = join(await folder(t, "p4-ana-alias-"), "tools");
+		await symlink(join(acme, "tools"), alias);
+		const first = await started(t, at);
+		const sources = await sourcesOf(first);
+		await listing(sources);
+		const added = await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(alias, undefined, context)), turnOn: [] }],
+			context,
+		);
+		assert.equal(added.changes[0]?.outcome.kind, "installed");
+		await policy(at.admin, { sources: [acme] });
+		const second = await first.restart(context);
+		t.after(() => second.close(context));
+		const { problems } = await followed((await runtimeOf(second)).plugins.discovery, () => true);
+		assert.deepEqual(
+			problems.map(({ root, error }) => ({ root, overlaps: /overlaps plugin/.test(error) })),
+			[{ root: sourceDirs(at.dataDir).sources, overlaps: true }],
+			"the owner's link's problem, in the sources root",
+		);
+		assert.equal((await rowOf(second, "acme.tools"))?.switch?.kind, "required", "the device policy's stays its own");
 	});
 });
 
