@@ -3,7 +3,8 @@
 // - `ownFolder: false` leaves the owner's plugin folders unlisted; an owner's folder linked to the device policy's own
 //   folder refuses the start, naming both;
 // - a denied plugin is listed, locked off with the file that denies it, whatever the Pi's own pi.json says; a denied
-//   name no plugin has is reported, again once a plugin has it, and still while another name's edit is pending; no
+//   name no plugin has is reported, again once a plugin has it, and still while another name's edit is pending (through
+//   an edit, a discovery and a kinds-only edit, the same through check); no
 //   facet of a denied plugin runs on the server, a session's worker or the page;
 // - an admin's folder of repositories loads, every plugin of it required; a required name no shipped or admin plugin
 //   holds refuses the start, also when only an owner's copy has it; a required plugin's requirement is turned on (its
@@ -180,6 +181,38 @@ describe("deny", () => {
 			["server", "worker", "web"].map((kind) => [kind, kinds[kind]?.map(({ name }) => name)]),
 		);
 		assert.deepEqual(names, { server: ["acme.notes"], worker: ["acme.notes"], web: ["acme.notes"] });
+	});
+
+	// Design §5 (Astra, carry-over review: no single case had it): generation 1 with an unmatched deny, a pending edit,
+	// a discovery, a kinds-only edit: each time the complete report, as `pi-roam config` and `config check` read it.
+	it("reports deny through an edit, a discovery and a kinds-only edit, the same through check", async (t) => {
+		const at = await pi(t);
+		const edit = (deny: readonly string[], kinds?: object) =>
+			writeFile(
+				join(at.admin, "pi.json"),
+				JSON.stringify({ plugins: { deny }, ...(kinds === undefined ? {} : { kinds }) }),
+			);
+		await edit(["acme.notes"]);
+		const server = await started(t, at);
+		const { config } = await runtimeOf(server);
+		const reported = async (expected: readonly string[]) => {
+			const checked = await config.check(context);
+			assert.ok(checked.checked);
+			for (const files of [checked.files, await config.reports(context)]) {
+				const entries = files
+					.find(({ name }) => name === "pi.json")
+					?.entries.filter(({ reporter }) => reporter === "pi.plugin-policy");
+				assert.deepEqual(entries?.map(({ at: pointer, status }) => `${pointer} ${status}`).sort(), expected);
+			}
+		};
+		await reported(["/plugins/deny applied", "/plugins/deny/0 not-applied"]);
+		await edit(["acme.notes", "acme.extra"]);
+		await reported(["/plugins/deny next-start", "/plugins/deny/0 not-applied"]);
+		await plugin(join(at.dataDir, "plugins", "notes"), "acme.notes");
+		await server.apply(context);
+		await reported(["/plugins/deny next-start"]);
+		await edit(["acme.notes", "acme.extra"], { "acme.notes.note": { make: "none" } });
+		await reported(["/plugins/deny next-start"]);
 	});
 
 	// Opus, W1 review: nothing showed the report made again after an installed discovery.
