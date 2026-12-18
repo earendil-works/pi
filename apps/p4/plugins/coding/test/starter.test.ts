@@ -142,13 +142,10 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = page;
 				await page.open("/");
-				const tile = `[data-app-tiles] [data-app-tile="pi.coding.app"]`;
+				const tile = `[data-home-app] [data-app-tile="coding"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(tile)}) !== null`);
-				// The tile names the coding app at home (its click is home's: `plugins/home/test/home-app.test.ts`).
-				assert.equal(
-					await browser.evaluate(`document.querySelector(${JSON.stringify(tile)}).getAttribute("href")`),
-					"/?app=pi.coding.app",
-				);
+				// On a fresh Pi the tile asks for a provider before opening Coding (`plugins/home/test/home-app.test.ts`).
+				assert.equal(await browser.text(tile), "Coding");
 				await page.open("/?app=pi.coding.app");
 				if (viewport.phone) {
 					await browser.click("[data-coding-rail-open]");
