@@ -128,29 +128,39 @@ async function restartedAgain(pi: SupervisedPi, before: number, settled: AbortSi
 }
 
 /**
- * Waits for the tool's own row to settle (the call is `standalone`): its card's words for a success (`card`) or for a
- * failure (`failed`), failing at once on the failure, with the row's lines; then for the model's `last` answer after
- * it. Answers the script's calls as its card counts them in the steps view.
+ * Checks the tool's item card once the call ends, then waits for the model's `last` answer. Checks the script too:
+ * its own assertion can fail after a successful call. Answers the script's call count in the steps view.
  */
 async function ranThrough(
 	browser: Browser,
-	{ last, card, failed }: { readonly last: string; readonly card: string; readonly failed: string },
+	{
+		last,
+		tool,
+		title,
+		state,
+	}: { readonly last: string; readonly tool: string; readonly title: string; readonly state: string },
 	shot: string,
 ): Promise<string> {
-	const shown = (said: string) =>
-		`document.querySelector("[data-coding-session]")?.innerText.includes(${JSON.stringify(said)}) === true`;
-	await browser.wait(`${shown(card)} || ${shown(failed)}`);
-	const row = await browser.evaluate<string>(
-		`document.querySelector("[data-control-call]")?.textContent ?? document.querySelector("[data-coding-session]").innerText`,
+	const card = `[data-coding-session] [data-control-item="${tool}"]`;
+	await browser.wait(
+		present(
+			`${card}:is([data-status="done"], [data-status="error"], [data-status="interrupted"], [data-status="cancelled"])`,
+		),
 	);
-	assert.equal(await browser.evaluate(shown(failed)), false, `the tool's call failed: ${row}`);
-	await browser.wait(shown(last));
+	const words = await browser.text(card);
+	assert.equal(await browser.evaluate(present(`${card}[data-status="done"]`)), true, words);
+	assert.ok(words.includes(title) && words.includes(state), `expected ${title} and ${state}, got ${words}`);
+	await browser.wait(
+		`document.querySelector("[data-coding-session]")?.innerText.includes(${JSON.stringify(last)}) === true`,
+	);
 	await browser.screenshot(join(SHOTS, shot));
 	// The run's line opens its steps beside the conversation; the script's step opens to its calls.
 	await browser.click("[data-transcript-activity]");
-	await browser.click('[data-transcript-steps] [data-transcript-step="codemode"] button');
-	await browser.wait(present("[data-transcript-script-calls]"));
-	return browser.evaluate<string>(`document.querySelector("[data-transcript-script-calls]").textContent`);
+	const step = '[data-transcript-steps] [data-transcript-step="codemode"]';
+	await browser.click(`${step} button`);
+	await browser.wait(present(`${step} [data-transcript-script]`));
+	assert.equal(await browser.evaluate(present(`${step}[data-status="done"]`)), true, await browser.text(step));
+	return browser.text(`${step} [data-transcript-script-calls]`);
 }
 
 describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP }, () => {
@@ -168,7 +178,7 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 			assert.equal(
 				await ranThrough(
 					browser,
-					{ last: AFTER_APPLY, card: "Applied plugin changes", failed: "Apply failed" },
+					{ last: AFTER_APPLY, tool: "pi__control__plugins__apply", title: "Plugin changes", state: "Applied" },
 					"agent-apply.png",
 				),
 				"1 call",
@@ -189,7 +199,7 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 		const calls = await Promise.race([
 			ranThrough(
 				browser,
-				{ last: AFTER, card: "Restarted the server", failed: "Restart failed" },
+				{ last: AFTER, tool: "pi__control__plugins__restart", title: "The server", state: "Restarted" },
 				"agent-restart.png",
 			),
 			restartedAgain(pi, before, settled.signal),
