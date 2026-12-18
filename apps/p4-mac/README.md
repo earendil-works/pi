@@ -153,18 +153,18 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 ```sh
 scripts/package-app.sh             # build/Pi Roam.app as it ships: build, payload, unsigned app, signed, smoke test
 scripts/dmg.sh "build/Pi Roam.app"  # build/dist/Pi-Roam.dmg of the signed app (volume "Pi Roam"), at most 150 MB
+scripts/nightly-daemons.sh ../../packages/env  # the nightly's pi-env daemons into packages/env/bin, which package-app.sh needs
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
 the `PATH`, Xcode, perl, jq, nodejs.org (the official Node archives of the four platforms with a Node piece) and the npm
-registry (esbuild's packages of those platforms and the pinned pi-env release), downloads kept in
-`$TMPDIR/p4-pieces-cache/`. `release:p4:local` refuses to build without every system's daemon in `packages/env/bin/`,
-but those do not ship: they need only be there, as CI puts them there (`npm pack @earendil-works/pi-env@<version>`
-of the pinned release, then the tarball's `package/bin/` into `packages/env/bin/`, each file mode 0755). The app ships
-the pi-env pieces `pieces:p4:local` makes of the release `scripts/pins/pi-env-daemons.txt` pins, every file checked
-against the list, and `sign-app.sh` refuses any other daemon. The pinned release need not be the checkout's pi-env
-version: every release bumps that before its daemons are on npm, and the daemons speak a versioned protocol. The pins
-move by hand, when the app should get newer daemons (the list's header says how).
+registry (esbuild's packages of those platforms), downloads kept in `$TMPDIR/p4-pieces-cache/`, and every system's
+pi-env daemon in `packages/env/bin/` (`pi-env-<system>/pi-env`, mode 0755): `scripts/nightly-daemons.sh
+../../packages/env` puts the latest nightly's there, each piece checked against its manifest. The app ships the pi-env
+pieces `pieces:p4:local` makes of them, and `sign-app.sh` refuses any other daemon than those of the folder it is given
+(here `packages/env`). CI builds them from the commit instead, in the same run (`env-daemons.yml` with `stamp`, their
+version `<version>-build.<build>`), and checks the app's against those artifacts before it signs: no daemon pin moves
+by hand, and no npm release of pi-env is needed for the app or dl's pieces.
 
 Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
 the kind of certificate, which `p4-mac-release.yml` sets from its `RELEASE_TEAM` and `RELEASE_IDENTITY` (ERNDL-1089)
@@ -205,9 +205,10 @@ test plan ("Starting the Pi", below):
   `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's
   (`scripts/build-version.sh`): `CFBundleVersion` the committer time in UTC to the minute (`202612100214`), which
   Sparkle orders builds by, the short version that day (`2026.12.10`).
-- `scripts/sign-app.sh <app>` first checks the artifact against the checkout, before anything in it changes, and
-  refuses what no list pins: links, Sparkle's files, the update policy, the bundle id, Node, pi-env's daemons, a Mach-O
-  file of the payload not in `scripts/pins/payload-code.txt`. Then it signs from the innermost code outwards, writing
+- `scripts/sign-app.sh <app> <pi-env folder>` first checks the artifact against the checkout, before anything in it
+  changes, and refuses what no list pins: links, Sparkle's files, the update policy, the bundle id, Node, a Mach-O file
+  of the payload not in `scripts/pins/payload-code.txt`; and pi-env's daemons other than those of the folder's `bin/`
+  (in CI the run's own build of them). Then it signs from the innermost code outwards, writing
   the payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: each signature and its entitlements (with
   `DEVELOPMENT_TEAM`, CI's, that they are that team's Developer ID with the hardened runtime and a secure timestamp),
@@ -375,8 +376,8 @@ The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha
 `publish-roam` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
 signing keychain is `scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run),
 `Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi-Roam.zip` (the stapled app)
-and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default
-retention). The files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`),
+and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days) and the `daemons` job's `pi-env-*` daemons (the repository's
+default retention), which `p4-build`, the release test and `release` take. The files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`),
 and one name serves the build, CI and dl.
 
 ### The contents report

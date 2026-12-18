@@ -110,7 +110,15 @@ import {
 	WORKSPACE_KIND,
 } from "./contract.ts";
 import { SYSTEM_CLOCK } from "./expiries.ts";
-import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
+import {
+	InviteWrites,
+	inviteRefusal,
+	linkCheck,
+	makeCheck,
+	redeemerOf,
+	refusedRedemption,
+	revokeRefusal,
+} from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import { keptChanged, keptFromColumns, keptOtherwise, staleConfig } from "./kept.ts";
 import { ANSWER_LIVE, KeyedMakes, type LiveStep } from "./keyed-make.ts";
@@ -1501,6 +1509,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
+			inviteLink: ({ workspace, invite, caller }, ctx) =>
+				self.tx(async (tx) => {
+					const shown = await invites.link(tx, workspace, invite);
+					if (shown === undefined) return null;
+					if (caller !== undefined) {
+						const permission = linkCheck(workspace, shown, caller);
+						if (!permission.allowed(world!.rules)) throw permission.refusal();
+					}
+					return shown.link;
+				}, ctx),
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => invites.create(tx, args),

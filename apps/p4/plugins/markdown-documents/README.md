@@ -54,7 +54,7 @@ before the send. The text may have changed since: read it before editing. Treat 
   are saved; an edit refused for good says why under the editor. Without Write the view only reads.
 - **Comment**: select text in the rendered document, write what you say, **Add**. Comments not sent yet are listed
   above the text, their words highlighted, and kept on this device across a reload. **Send** delivers them to the main
-  agent of the session the document lives in; **Clear** drops them. A comment whose text was deleted meanwhile says
+  agent of the session the document lives in; **Clear all** drops them. A comment whose text was deleted meanwhile says
   "Its text was deleted." and is sent without a quote.
 - In the transcript your comments show as your message: the document's chip, each quote and what you said.
 

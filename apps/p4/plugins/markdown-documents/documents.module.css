@@ -21,12 +21,31 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The bar's actions keep to its end. */
-.end {
-	margin-inline-start: auto;
+.quiet {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (hover: hover) {
+	.quiet:enabled:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+/* Compact buttons extend their target by 4px above and below the visible control. */
+@media (width < 48rem) {
+	.comment,
+	.quiet {
+		min-block-size: var(--semantic-dimension-size-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 /* The document: a reading measure, its words selectable. */

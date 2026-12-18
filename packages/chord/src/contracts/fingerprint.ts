@@ -20,7 +20,8 @@ export const NORMAL_FORM_VERSION = 2;
  * Materializes a version with its fingerprint: `hash64` of `JSON.stringify({ normalFormVersion, value })` over the
  * normal form `{ kind: "local", params, members }` or `{ kind: "remote", params, members, ticks }`, `ticks` sorted by
  * name, each `{ name, gives }` with `gives` sorted (a tick's label is not in it; a followed state member's node says
- * so).
+ * so). The fingerprint is computed at its first read, once: only a version a link binds or compares needs it, and a
+ * process declares thousands it never binds (every plugin's copy of every contract it imports, each version of each).
  */
 export function materialize(
 	kind: Kind,
@@ -31,17 +32,15 @@ export function materialize(
 	{ ticks, grantable, step }: VersionTicks,
 	changes: readonly Change[],
 ): VersionData {
-	const normalMembers = membersNormal(members, followed);
-	const normal: JsonValue =
-		kind === "local"
-			? { kind, params: params.normal, members: normalMembers }
-			: { kind, params: params.normal, members: normalMembers, ticks: ticksNormal(ticks) };
 	const tickNames = ticks.map(({ name }) => name);
 	const grants = [...tickNames, ...grantable].sort();
-	const fingerprint = fingerprintOf(normal);
+	let fingerprint: string | undefined;
 	return {
 		version,
-		fingerprint,
+		get fingerprint() {
+			fingerprint ??= fingerprintOf(versionNormal(kind, params, members, followed, ticks));
+			return fingerprint;
+		},
 		members,
 		ticks,
 		tickNames,
@@ -51,6 +50,20 @@ export function materialize(
 		changes,
 		tickStep: step,
 	};
+}
+
+/** A version's normal form, the fingerprint's input (see `materialize`). */
+function versionNormal(
+	kind: Kind,
+	params: ParamsData,
+	members: MembersData,
+	followed: ReadonlySet<string>,
+	ticks: readonly TickData[],
+): JsonValue {
+	const normalMembers = membersNormal(members, followed);
+	return kind === "local"
+		? { kind, params: params.normal, members: normalMembers }
+		: { kind, params: params.normal, members: normalMembers, ticks: ticksNormal(ticks) };
 }
 
 /** Ticks (sorted by name, their `gives` sorted) as the normal form has them: names and what they give, no labels. */
@@ -124,7 +137,10 @@ function sortedDict(entries: (readonly [string, JsonValue])[]): JsonValue {
 export function hash64(text: string): string {
 	let low = 0x811c9dc5;
 	let high = 0xcbf29ce4;
-	for (const byte of new TextEncoder().encode(text)) {
+	const bytes = new TextEncoder().encode(text);
+	// An indexed loop: `for…of` over the bytes runs the iterator protocol per byte, a third of this loop's speed.
+	for (let at = 0; at < bytes.length; at++) {
+		const byte = bytes[at]!;
 		low = Math.imul(low ^ byte, 0x01000193);
 		high = Math.imul(high ^ byte, 0x01000197);
 	}

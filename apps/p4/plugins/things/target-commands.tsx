@@ -9,9 +9,11 @@
 // it opens from this component's state once the handler ran, and a pick in the command menu closes the menu before it
 // runs the handler, so Share's sheet opens after the menu's closed and never closes with it. Copy invite link… answers
 // a menu page of the roles a link may give (the invite sheet's four rungs); a pick makes an invite link with the
-// server's defaults (one use, valid 7 days: `Workspace.invite`, Share's) to the place, or to the thing there, and
+// invite sheet's defaults (unlimited uses, one for an Admin link, which the sheet would warn about; valid a day:
+// `Workspace.invite`, Share's) to the place, or to the thing there, and
 // copies it, absolute (the server's when the Pi has a public address); it has a handler only where the reader may share (the place's Share tick), so it isn't offered
-// to anyone else. p4 has no reset of a link: each invite is a link of its own, ended by Revoke in Share's open links.
+// to anyone else. p4 has no reset of a link: each invite is a link of its own, shown again and ended by Revoke in
+// Share's open links.
 // Copy link and an invite's pick each answer their call's promise (its own action, so one still out never makes the
 // other busy): a refused clipboard write or invite is said in the base's failure notice, as nothing here draws the
 // menu's closed page. No default keys.
@@ -36,6 +38,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
 import { useState } from "react";
+import { LINK_VALID_MS, linkUses } from "./invite-dialog.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -99,7 +102,12 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 							invite={(role) =>
 								inviting.run(async (ctx) => {
 									const link = await share.invite(
-										{ role, ...(thing === undefined ? {} : { target: { thing } }) },
+										{
+											role,
+											uses: linkUses(role),
+											expires: LINK_VALID_MS,
+											...(thing === undefined ? {} : { target: { thing } }),
+										},
 										ctx,
 									);
 									await navigator.clipboard.writeText(new URL(link.url, location.origin).href);
@@ -123,7 +131,7 @@ function InvitePage({ invite }: { readonly invite: (role: Rung) => CommandResult
 		<CommandGroup title={page.message("inviteAs")}>
 			{RUNGS.filter((role) => rankLabel(query, t(RUNG_WORD[role])) > 0).map((role) => (
 				<CommandItem
-					hint={t("inviteDefaults")}
+					hint={t(role === "admin" ? "inviteDefaultsAdmin" : "inviteDefaults")}
 					icon={PersonAddIcon}
 					key={role}
 					onPick={() => invite(role)}

@@ -12,7 +12,7 @@ import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
 import type { AttemptId, FlowName, PromptId } from "@earendil-works/p4/v1/auth";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
+	builtInModelProviders,
 	CompatibleKind,
 	type ModelId,
 	ModelProviderV2,
@@ -26,14 +26,14 @@ import type { DeviceId } from "../own.server.ts";
 describe("the built-in kinds", () => {
 	it("are one per built-in provider, named pi.providers.<id>, none named like the interface", () => {
 		assert.deepEqual(
-			BUILT_IN_MODEL_PROVIDERS.map(({ name }) => name),
+			builtInModelProviders().map(({ name }) => name),
 			BUILT_IN_PROVIDERS.map(({ providerType }) => `pi.providers.${providerType}`),
 		);
-		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV2.name));
+		assert.ok(builtInModelProviders().every(({ name }) => name !== ModelProviderV2.name));
 	});
 
 	it("each implements the interface with its members and ticks, its own plain source and problem and its configuration, made by people from Editor", () => {
-		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
+		for (const Kind of builtInModelProviders()) {
 			assert.equal(Kind.info.interface?.name, ModelProviderV5.name);
 			assert.equal(Kind.info.interface?.version, 5);
 			assert.equal(Kind.contract.version, 9);
@@ -76,7 +76,7 @@ describe("the built-in kinds", () => {
 	});
 
 	it("leave the compatible kind as configurable as they are: the same members and ticks at its version 1", () => {
-		const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+		const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 		assert.equal(CompatibleKind.name, "pi.providers.compatible");
 		assert.equal(CompatibleKind.info.interface?.version, 5);
 		assert.equal(CompatibleKind.contract.version, 2);

@@ -37,7 +37,7 @@ export function linkPage(path: string, nonce: string): string {
 /**
  * An invite link's page at `path` (the invite address, `INVITE_PATH` under the prefix it was asked at), its stylesheets
  * under it: as `linkPage` (an invite link puts a person signed in already in as themself).
- * When the answer asks for a name (a newcomer), it shows "Your name", offering the inviter's note, and posts the token
+ * When the answer asks for a name (a newcomer), it shows "Your name", offering the inviter's note (a one-use link's), and posts the token
  * again with the name typed, trimmed. A refusal (403 with its reason) is worded by its reason; any other failure says to
  * try again.
  */

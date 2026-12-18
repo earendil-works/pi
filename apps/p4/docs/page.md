@@ -718,9 +718,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
   `max(var(--safe-area-inset-top, 0px), calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px)))`, so
   the window's buttons never cover it (`plugins/things/sheet-frame.module.css`, the coding app's `.drawer`). The
-  host's own controls (the Radius shell's switcher) don't reach the page yet: nothing keeps clear of them. A look only
-  a browser's page has (the coding rail's Pi mark) leaves an app's window with a style query on the bridge's flag,
-  `@container style(--host-bridge: on)`, set on `:root` while a host's values hold. A view whose
+  host's own controls (the Radius shell's switcher) don't reach the page yet: nothing keeps clear of them. A view whose
   foot keeps its own room to the window's bottom edge marks that element `data-main-foot`, and the chrome's main area
   leaves out its bottom padding while it holds one, so the two never add up (`plugins/chrome/frame.module.css`; the
   transcript's `TranscriptDock`).

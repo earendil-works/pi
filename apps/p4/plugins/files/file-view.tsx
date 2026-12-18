@@ -243,11 +243,11 @@ function ViewerMenu({ showing }: { readonly showing: FileShowing }) {
 						data-narrow={narrow ? "" : undefined}
 						density="compact"
 						hierarchy="tertiary"
+						iconEnd={<ExpandMoreIcon />}
 					/>
 				}
 			>
 				{text(viewer.title)}
-				<ExpandMoreIcon />
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>

@@ -11,7 +11,7 @@ import type { KindName } from "@earendil-works/p4/v1";
 import { NeurologyIcon, useComponent, useKindIcon } from "@earendil-works/p4/v1/web";
 import { RadiusMark } from "@earendil-works/p4/v1/web/radius";
 import type { ComponentType, CSSProperties } from "react";
-import { BUILT_IN_MODEL_PROVIDERS, builtInKindOf, CompatibleKind } from "./contract.ts";
+import { builtInKindOf, builtInModelProviders, CompatibleKind } from "./contract.ts";
 import type { ProviderMarkProps } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { LOGOS } from "./provider-logos.ts";
@@ -104,7 +104,7 @@ export function ProviderMarkView({
 
 /** Each built-in kind's entry of `BUILT_IN_PROVIDERS`, by the kind's name. */
 const BUILT_IN_OF_KIND: ReadonlyMap<KindName, (typeof BUILT_IN_PROVIDERS)[number]> = new Map(
-	BUILT_IN_MODEL_PROVIDERS.map((Kind, at) => [Kind.name, BUILT_IN_PROVIDERS[at]!]),
+	builtInModelProviders().map((Kind, at) => [Kind.name, BUILT_IN_PROVIDERS[at]!]),
 );
 
 /**

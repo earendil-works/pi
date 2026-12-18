@@ -227,9 +227,7 @@ describe("the model tools", () => {
 		assert.deepEqual(await managing(), own);
 		await store.switchTool({ modelTools: modelTools as ModelToolsId, tool: "manage", on: false }, context);
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === 0), []);
-		const refused = await script(
-			`return await tools.pi__model_tools__tools__config({ modelTools: "${modelTools}" });`,
-		);
+		const refused = await script(`return await tools.pi__model_tools__tools__config({ thing: "${modelTools}" });`);
 		assert.equal(refused.isError, true, refused.text);
 		await store.switchTool({ modelTools: modelTools as ModelToolsId, tool: "manage", on: true }, context);
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === 3), own);

@@ -7,10 +7,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type InterfaceRef } from "@earendil-works/p4/v1";
-import { BUILT_IN_MODEL_PROVIDERS, type ModelProviderV3 } from "../contract.ts";
+import { builtInModelProviders, type ModelProviderV3 } from "../contract.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer | undefined;
 

@@ -219,9 +219,8 @@ describe("the installed release", () => {
 
 	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async (t) => {
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, PI_ROAM_PI_ENV_DAEMONS: undefined };
-		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env release it was built for. Not
-		// necessarily the installed pi-env's: the macOS app ships a pinned release's daemons with the checkout's pi-env,
-		// whose version every release bumps first (apps/p4-mac/scripts/pins/pi-env-daemons.txt).
+		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env version it was built as: the
+		// checkout's, with its build (`-build.<build>`) where CI built it for the Mac app and dl's pieces.
 		const found = await run(process.execPath, ["--input-type=module", "-e", DAEMON_PROBE], { cwd: P4_RELEASE, env });
 		const [daemon, version] = found.stdout.trim().split("\n");
 		const system = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;

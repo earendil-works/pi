@@ -18,7 +18,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
-	type BUILT_IN_MODEL_PROVIDERS,
+	type BuiltInModelProvider,
 	builtInKindOf,
 	COMPATIBLE_APIS,
 	COMPATIBLE_TYPE,
@@ -36,8 +36,7 @@ import {
 import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
-/** A built-in model provider kind (see `BUILT_IN_MODEL_PROVIDERS`). */
-export type BuiltInModelProvider = (typeof BUILT_IN_MODEL_PROVIDERS)[number];
+export type { BuiltInModelProvider };
 
 /**
  * One model provider's models (`provider`: its thing's id), one object for every session and page that holds it: its

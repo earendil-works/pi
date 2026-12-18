@@ -15,6 +15,7 @@ export const catalog = {
 		frameTitle: "Das Widget",
 		version: (version: number) => `Version ${version}`,
 		newest: "Neueste",
+		goToNewest: "Zur neuesten",
 		errors: (count: number) => (count === 1 ? "1 Fehler" : `${count} Fehler`),
 		makeHtml: "HTML",
 		makeMissing: "Füge das HTML des Widgets ein.",

@@ -59,7 +59,7 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 };
 
 /** Where a coding tools thing's id comes from, as the tools' descriptions say it. */
-const CODING_TOOLS_FROM = `\`codingTools\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+const CODING_TOOLS_FROM = `\`thing\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /** The coding tools kind's tools for the agents, as `thingTools` takes them. */
 export const AGENT_TOOLS: KindToolsDeclaration = {
@@ -85,11 +85,11 @@ function make({ here, given }: SessionObjects) {
 			`Makes coding tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch or configure it instead), starting from those in effect there; `disabled` lists the switches " +
 			"off (tools, and `manage`: make, config, switch and configure), `maxLines` and `maxBytes` the most output read and bash return. Answers " +
-			"`{ codingTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
+			"`{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
 			"one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 			`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Disabled), ...CODING_CHANGE_FIELDS }),
-		structuredOutputSchema: obj({ codingTools: CodingToolsId, applies: Applies }),
+		structuredOutputSchema: obj({ thing: CodingToolsId, applies: Applies }),
 		execute: async ({ workspace, disabled, maxLines, maxBytes }, _api, context) => {
 			// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
 			const made = await chord(async (ctx) => {
@@ -104,12 +104,12 @@ function make({ here, given }: SessionObjects) {
 					maxBytes: maxBytes ?? from?.maxBytes.value ?? DEFAULT_MAX_BYTES,
 				};
 				return {
-					codingTools: await makeAsAgents(here, workspace, CodingToolsKind, { name: "Coding tools", input }, ctx),
+					thing: await makeAsAgents(here, workspace, CodingToolsKind, { name: "Coding tools", input }, ctx),
 					onPath,
 				};
 			}, context);
-			const applies = made.onPath ? APPLIES[await given(CodingToolsKind, made.codingTools, context)] : "elsewhere";
-			return answered({ codingTools: made.codingTools, applies });
+			const applies = made.onPath ? APPLIES[await given(CodingToolsKind, made.thing, context)] : "elsewhere";
+			return answered({ thing: made.thing, applies });
 		},
 	});
 }
@@ -119,13 +119,13 @@ function config() {
 	return defineTool({
 		name: "config",
 		description: `Reads which switches coding tools have off (tools, and \`manage\`: make, config, switch and configure) and the most output read and bash return (${CODING_TOOLS_FROM}).`,
-		parameters: obj({ codingTools: CodingToolsId }),
+		parameters: obj({ thing: CodingToolsId }),
 		structuredOutputSchema: Config,
 		replay: "safe",
-		execute: async ({ codingTools }, _api, context) =>
+		execute: async ({ thing }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
-					const read = await getThingWith(CodingToolsKind, codingTools, "read", ctx);
+					const read = await getThingWith(CodingToolsKind, thing, "read", ctx);
 					return { disabled: read.disabled.value, maxLines: read.maxLines.value, maxBytes: read.maxBytes.value };
 				}, context),
 			),
@@ -140,13 +140,12 @@ function switchOne() {
 			`Switches \`tool\` on (\`on: true\`) or off in coding tools you may edit (${CODING_TOOLS_FROM}): a tool, or ` +
 			"`manage` (off: agents there no longer get make, config, switch and configure); the others stay as they are. " +
 			"Answers `{ disabled }`: the switches off now.",
-		parameters: obj({ codingTools: CodingToolsId, tool: CodingSwitch, on: bool() }),
+		parameters: obj({ thing: CodingToolsId, tool: CodingSwitch, on: bool() }),
 		structuredOutputSchema: obj({ disabled: Disabled }),
-		execute: async ({ codingTools, tool, on }, _api, context) =>
+		execute: async ({ thing, tool, on }, _api, context) =>
 			answered({
 				disabled: await chord(
-					async (ctx) =>
-						(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx),
+					async (ctx) => (await getThingWith(CodingToolsKind, thing, "edit", ctx)).switchTool({ tool, on }, ctx),
 					context,
 				),
 			}),
@@ -161,12 +160,12 @@ function configure() {
 			`Changes the values you give of coding tools you may edit (${CODING_TOOLS_FROM}): \`maxLines\` and ` +
 			"`maxBytes`, the most output read and bash return (past them, read says where to go on and bash keeps the " +
 			"output's end, the whole of it in a file). Answers the values now.",
-		parameters: obj({ codingTools: CodingToolsId, ...CODING_CHANGE_FIELDS }),
+		parameters: obj({ thing: CodingToolsId, ...CODING_CHANGE_FIELDS }),
 		structuredOutputSchema: CodingValues,
-		execute: async ({ codingTools, ...change }, _api, context) =>
+		execute: async ({ thing, ...change }, _api, context) =>
 			answered(
 				await chord(
-					async (ctx) => (await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).configure(change, ctx),
+					async (ctx) => (await getThingWith(CodingToolsKind, thing, "edit", ctx)).configure(change, ctx),
 					context,
 				),
 			),

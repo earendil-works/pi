@@ -50,9 +50,7 @@ its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test aga
 
 The page sets them as CSS custom properties on `:root`: `--safe-area-inset-{top,right,bottom,left}` and
 `--titlebar-area-{x,y,width,height}`. With `titlebarAreaInsetRight` the width is `calc(100vw - x - inset)`: its text
-stays the same while the window resizes, so only the elements using it follow. Beside them it sets `--host-bridge: on`
-while it holds a host's values: the page is in a host's window (an app, the Radius shell), and a look only a browser's
-page has keeps out of it (`@container style(--host-bridge: on)`).
+stays the same while the window resizes, so only the elements using it follow.
 
 ## The handshake
 

@@ -51,7 +51,7 @@ export const messages = subagentsPlugin.messages({
 		calls: (count: number) => (count === 1 ? "1 subagent call" : `${count} subagent calls`),
 		messaged: "Messaged",
 		asked: "Asked",
-		configured: "Configured",
+		updated: "Updated",
 		stoppedAgent: "Stopped",
 		archivedAgent: "Archived",
 		called: "Subagent call",

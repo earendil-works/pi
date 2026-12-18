@@ -32,6 +32,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import type { InviteId } from "../../src/things/people.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { TestArea } from "./kinds.ts";
@@ -119,17 +120,19 @@ async function family() {
 }
 
 describe("making a link (`Workspace.invite`, Share)", () => {
-	it("answers the invite provider's path with the secret in the fragment, kept only hashed", async () => {
+	it("answers the invite provider's path with the secret in the fragment, the same again from `inviteLink`", async () => {
 		const { ws, anna } = await family();
-		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
+		const { url, invite } = await asManager(anna.principal, ws, (ref, ctx) =>
 			ref.invite!({ note: "Kim", role: "viewer" }, ctx),
 		);
 		assert.ok(url.startsWith(`${INVITE_PATH}#`));
 		const [row] = w.rows("invites");
 		const secret = linkOf(url).slice(String(row!.invite).length + 1);
 		assert.ok(secret.length > 20);
-		assert.equal(JSON.stringify(row).includes(secret), false);
+		assert.equal(row!.secret, secret, "kept, so Share can show the link again");
+		assert.notEqual(row!.hash, secret, "redeemed by its hash");
 		assert.equal(row!.byKey, `person/${anna.id}`);
+		assert.deepEqual(await asManager(anna.principal, ws, (ref, ctx) => ref.inviteLink!({ invite }, ctx)), { url });
 	});
 
 	it("checks a group: the inviter passes its manager check, and one a workspace manages is usable here", async () => {
@@ -154,6 +157,45 @@ describe("making a link (`Workspace.invite`, Share)", () => {
 			/managed by/,
 		);
 		assert.equal(w.rows("invites").length, 2);
+	});
+});
+
+describe("showing a link again (`Workspace.inviteLink`)", () => {
+	it("only to whoever could make it now: Admin on its thing, the group's manager check", async () => {
+		const { ws, anna } = await family();
+		const room = await plain("Room", ws);
+		const bob = await person("Bob", room, "admin");
+		const kids = await store.makeWorkspaceGroup({ workspace: ws, name: "Kids" }, context);
+		const plan = await store.make(
+			{ kind: ids.kind("test.board"), workspace: ws, name: "Plan", input: {}, by: BY },
+			context,
+		);
+		// Made at Room by server code: a link into Family's group, and one to Family's Plan, Admin both.
+		const grouped = await store.createInvite({ workspace: room, role: "admin", group: kids, by: BY }, context);
+		const planned = await store.createInvite({ workspace: room, role: "admin", target: plan, by: BY }, context);
+		// Bob holds Share at Room, but manages no group of Family's and is no Admin on a thing from above.
+		await asManager(bob.principal, room, async (ref, ctx) => {
+			await assert.rejects(ref.inviteLink!({ invite: grouped.invite as InviteId }, ctx), /may not add people/);
+			await assert.rejects(ref.inviteLink!({ invite: planned.invite as InviteId }, ctx), /no Share/);
+		});
+		// Anna, Admin at Family, could make both.
+		await asManager(anna.principal, room, async (ref, ctx) => {
+			assert.ok((await ref.inviteLink!({ invite: grouped.invite as InviteId }, ctx)) !== null);
+			assert.ok((await ref.inviteLink!({ invite: planned.invite as InviteId }, ctx)) !== null);
+		});
+	});
+
+	it("never for a one-use link waiting on the newcomer it brought: it would answer them again", async () => {
+		const { ws } = await family();
+		const made = await store.createInvite({ workspace: ws, role: "viewer", by: BY }, context);
+		assert.equal(await store.inviteLink({ workspace: ws, invite: made.invite }, context), made.link);
+		const redeemed = await store.redeemInvite({ link: made.link, name: "Leo" }, context);
+		assert.equal(redeemed.kind, "made");
+		assert.equal(
+			await store.inviteLink({ workspace: ws, invite: made.invite }, context),
+			null,
+			"no link while it waits on its newcomer",
+		);
 	});
 });
 
@@ -488,6 +530,15 @@ describe("the newcomer names themself", () => {
 			"without a name it asks, offering the note",
 		);
 		assert.deepEqual(await store.redeemInvite({ link: linkOf(bare.url) }, context), { kind: "asks", note: "" });
+		// A link many use names none of them: its note stays its Admins' name for it.
+		const crew = await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.invite!({ note: "the crew", role: "viewer", uses: "unlimited" }, ctx),
+		);
+		assert.deepEqual(
+			await store.redeemInvite({ link: linkOf(crew.url) }, context),
+			{ kind: "asks", note: "" },
+			"a link many use names none of them",
+		);
 		assert.deepEqual(
 			{ persons: w.rows("persons").length, rows: w.rows("roles").length },
 			before,
@@ -495,7 +546,7 @@ describe("the newcomer names themself", () => {
 		);
 		assert.deepEqual(
 			w.rows("invites").map((row) => row.redeemedBy),
-			["", ""],
+			["", "", ""],
 			"asking marks no link",
 		);
 	});

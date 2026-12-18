@@ -18,15 +18,19 @@
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick        the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
-#   p4-build    p4-build.yml (its header): the run's p4 build, tried as installed, every channel. No key.
+#   daemons     env-daemons.yml with `stamp`: every system's pi-env daemon, built from the commit by cargo with the
+#               repository's lock alone (no npm), its version naming the build. No key.
+#   p4-build    p4-build.yml (its header), after daemons: the run's p4 build of those daemons, tried as installed, every
+#               channel. No key.
 #   build       p4-mac-build.yml, after p4-build: the unsigned app of p4-build's tar with the channel's feed and key,
 #               its contents report and diff against the last signed build, any channel (scripts/contents.sh) before it
 #               is uploaded. No key.
 #   p4-release  p4-release.yml, beside p4-build: p4's release test on the picked commit; release and publish-roam wait
 #               for it, so no commit whose p4 fails its release test is signed or published (owner, 2026-12-12).
-#   release     the release environment (the certificate and the notary key): sign-app.sh, the app notarized and
-#               stapled, dmg.sh's DMG of the stapled app signed, notarized and stapled. It runs only Apple's tools and
-#               this checkout's scripts: no npm, no build, nothing of the app.
+#   release     the release environment (the certificate and the notary key): sign-app.sh, which signs the app's pi-env
+#               daemons only when they are daemons' artifacts byte for byte, the app notarized and stapled, dmg.sh's
+#               DMG of the stapled app signed, notarized and stapled. It runs only Apple's tools and this checkout's
+#               scripts: no npm, no build, nothing of the app.
 #   verify      verify-release.sh (Gatekeeper's view of both), smoke-app.sh (each signature, then the app's Pi), the
 #               contents report and its diff against the last signed build (scripts/contents.sh). No key.
 #   publish     the channel's Sparkle key: channel.sh asks again under the channel's lock, appcast.sh makes the
@@ -36,20 +40,22 @@
 #   publish-roam  the nightly only; the environment's OIDC claim for dl, none of its secrets: channel.sh asks
 #               pi-roam's nightly under its lock, publish-pieces.sh uploads the pieces, then the manifest. It runs only
 #               this workflow revision's scripts, curl and jq, on p4-build's tar, checked by its sha256 and its entries.
-# The app and the pieces share pick, p4-build and p4-release: a failed p4-build stops both. p4-build and p4-release run
-# side by side, so build does not wait for the release test. After them neither publish waits for the other, and a
-# failed signing does not hold back the pieces, nor the reverse.
+# The app and the pieces share pick, daemons, p4-build and p4-release: a failed daemons or p4-build stops both.
+# p4-build and p4-release run side by side, so build does not wait for the release test. After them neither publish
+# waits for the other, and a failed signing does not hold back the pieces, nor the reverse.
 # The app travels from build to release as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them),
 # uploaded and downloaded as it is (`archive: false`, `skip-decompress`); release checks its sha256 against build's,
 # then every entry, before it unpacks it. Pi-Roam.zip (the stapled app) and Pi-Roam.dmg go to verify the same way. The
-# artifacts named `pi-env-*` in a run are p4-release's daemons, which its release job downloads by that pattern: no job
-# here uploads one. p4's build travels from p4-build to build and publish-roam as one tar, `p4-build.tar`, the same way
-# (scripts/unpack-build.sh).
+# artifacts named `pi-env-*` in a run are daemons', which p4-build, p4-release's release job and release download by
+# that pattern: no other job uploads one (p4-release builds none, `daemons-built`). p4's build travels from p4-build to
+# build and publish-roam as one tar, `p4-build.tar`, the same way (scripts/unpack-build.sh).
 #
 # What this does not stop: whoever controls the build job (this commit's code, its npm dependencies, the runner image)
 # controls what the app does, and release signs and notarizes that. It checks the app's shape (sign-app.sh: no links,
-# the bundle id, the pinned Node, only the listed Mach-O files), not its JavaScript. Notarization is Apple's automated
-# scan, not a review. p4-release and p4-build run the picked commit's code too, without any secret or key.
+# the bundle id, the pinned Node, daemons' pi-env daemons, only the listed Mach-O files), not its JavaScript.
+# Notarization is Apple's automated scan, not a review. p4-release and p4-build run the picked commit's code too,
+# without any secret or key; daemons runs its Rust build (the commit's build scripts, the lock's crates), without
+# either too.
 #
 # The environment (owner, 2026-12-08), with deployments from the branch main only (no tags), the keys as its secrets
 # only: release and publish both run in p2-mac's p2-mac-release, which holds MACOS_CERTIFICATE_P12 (base64 of the
@@ -213,10 +219,23 @@ jobs:
             echo "feed=$DL_APP/$channel/appcast.xml"
           } >> "$GITHUB_OUTPUT"
 
-  # The run's p4 build, which the app and the command-line install ship (p4-build.yml).
-  p4-build:
+  # Every system's pi-env daemon, built from the picked commit with its build's version (env-daemons.yml with
+  # `stamp`), as artifacts named `pi-env-*`: what p4-build makes the pi-env pieces of, what p4-release tests with, and
+  # what release checks the app's daemons against before it signs them. No npm runs there, only cargo with the
+  # repository's lock.
+  daemons:
     needs: pick
     if: needs.pick.outputs.build == 'true'
+    uses: ./.github/workflows/env-daemons.yml # zizmor: ignore[self-repository]
+    with:
+      ref: ${{ needs.pick.outputs.sha }}
+      stamp: true
+    permissions:
+      contents: read
+
+  # The run's p4 build, which the app and the command-line install ship (p4-build.yml), of daemons' daemons.
+  p4-build:
+    needs: [pick, daemons]
     uses: ./.github/workflows/p4-build.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
@@ -238,13 +257,13 @@ jobs:
       actions: read # the last signed build's contents report
 
   # p4's release test on the picked commit (p4-release.yml), beside p4-build; the header says who waits for it. Its
-  # daemons are artifacts of this run named `pi-env-*`.
+  # daemons are daemons' (`daemons-built`).
   p4-release:
-    needs: pick
-    if: needs.pick.outputs.build == 'true'
+    needs: [pick, daemons]
     uses: ./.github/workflows/p4-release.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
+      daemons-built: true
     permissions:
       contents: read
 
@@ -252,7 +271,7 @@ jobs:
   # tools and this checkout's scripts on the app, nothing of the app itself. Skipped with build when pick found nothing
   # to build.
   release:
-    needs: [pick, build, p4-release]
+    needs: [pick, daemons, build, p4-release]
     runs-on: xcode-27
     environment: p2-mac-release
     timeout-minutes: 120
@@ -295,6 +314,17 @@ jobs:
           app="$(./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app")"
           echo "path=$app" >> "$GITHUB_OUTPUT"
 
+      # The daemons the app must carry, as daemons built them: sign-app.sh signs the app's daemons only when they are
+      # these, byte for byte. Only files are read here; nothing of them runs.
+      - name: Download pi-env's daemons
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pi-env-*
+          path: ${{ runner.temp }}/pi-env/bin
+
+      - name: Make the daemons executable
+        run: chmod -R 755 "$RUNNER_TEMP/pi-env/bin"
+
       - name: Create the signing keychain
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -309,7 +339,7 @@ jobs:
           PI_SPARKLE_PUBLIC_KEY: ${{ env.RELEASE_SPARKLE_PUBLIC_KEY }}
           APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/sign-app.sh "$APP"
+          ./scripts/sign-app.sh "$APP" "$RUNNER_TEMP/pi-env"
           ./scripts/app-zip.sh pack "$APP" "$RUNNER_TEMP/Pi-Roam-signed.zip"
 
       # The certificate is there only while something is signed, not through the notary service's waits.

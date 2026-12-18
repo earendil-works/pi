@@ -49,7 +49,7 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 };
 
 /** Where a model tools thing's id comes from, as the tools' descriptions say it. */
-const MODEL_TOOLS_FROM = `\`modelTools\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+const MODEL_TOOLS_FROM = `\`thing\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /** The model tools kind's tools for the agents, as `thingTools` takes them. */
 export const AGENT_TOOLS: KindToolsDeclaration = {
@@ -71,11 +71,11 @@ function make({ here, given }: SessionObjects) {
 		description:
 			`Makes model tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch its tools instead), starting from those in effect there; `disabled` lists the switches off " +
-			"(`classifiers`: classify, `images`: generate_images, `manage`: make, config and switch). Answers `{ modelTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
+			"(`classifiers`: classify, `images`: generate_images, `manage`: make, config and switch). Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
 			"one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 			`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Disabled) }),
-		structuredOutputSchema: obj({ modelTools: ModelToolsId, applies: Applies }),
+		structuredOutputSchema: obj({ thing: ModelToolsId, applies: Applies }),
 		execute: async ({ workspace, disabled }, _api, context) => {
 			// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
 			const made = await chord(async (ctx) => {
@@ -87,12 +87,12 @@ function make({ here, given }: SessionObjects) {
 				const onPath = located.value.path.some((row) => row.workspace === (workspace ?? session));
 				const input = { disabled: disabled ?? from };
 				return {
-					modelTools: await makeAsAgents(here, workspace, ModelToolsKind, { name: "Model tools", input }, ctx),
+					thing: await makeAsAgents(here, workspace, ModelToolsKind, { name: "Model tools", input }, ctx),
 					onPath,
 				};
 			}, context);
-			const applies = made.onPath ? APPLIES[await given(ModelToolsKind, made.modelTools, context)] : "elsewhere";
-			return answered({ modelTools: made.modelTools, applies });
+			const applies = made.onPath ? APPLIES[await given(ModelToolsKind, made.thing, context)] : "elsewhere";
+			return answered({ thing: made.thing, applies });
 		},
 	});
 }
@@ -102,13 +102,13 @@ function config() {
 	return defineTool({
 		name: "config",
 		description: `Reads which switches model tools have off (\`classifiers\`, \`images\`, \`manage\`: make, config and switch) (${MODEL_TOOLS_FROM}).`,
-		parameters: obj({ modelTools: ModelToolsId }),
+		parameters: obj({ thing: ModelToolsId }),
 		structuredOutputSchema: obj({ disabled: Disabled }),
 		replay: "safe",
-		execute: async ({ modelTools }, _api, context) =>
+		execute: async ({ thing }, _api, context) =>
 			answered({
 				disabled: await chord(
-					async (ctx) => (await getThingWith(ModelToolsKind, modelTools, "read", ctx)).disabled.value,
+					async (ctx) => (await getThingWith(ModelToolsKind, thing, "read", ctx)).disabled.value,
 					context,
 				),
 			}),
@@ -122,13 +122,12 @@ function switchOne() {
 		description:
 			`Switches \`tool\` (\`classifiers\`, \`images\`, or \`manage\`: off, agents there no longer get make, config and switch) on (\`on: true\`) or off in model tools you may edit (${MODEL_TOOLS_FROM}); the other ` +
 			"switches stay as they are. Answers `{ disabled }`: the switches off now.",
-		parameters: obj({ modelTools: ModelToolsId, tool: ModelSwitch, on: bool() }),
+		parameters: obj({ thing: ModelToolsId, tool: ModelSwitch, on: bool() }),
 		structuredOutputSchema: obj({ disabled: Disabled }),
-		execute: async ({ modelTools, tool, on }, _api, context) =>
+		execute: async ({ thing, tool, on }, _api, context) =>
 			answered({
 				disabled: await chord(
-					async (ctx) =>
-						(await getThingWith(ModelToolsKind, modelTools, "edit", ctx)).switchTool({ tool, on }, ctx),
+					async (ctx) => (await getThingWith(ModelToolsKind, thing, "edit", ctx)).switchTool({ tool, on }, ctx),
 					context,
 				),
 			}),

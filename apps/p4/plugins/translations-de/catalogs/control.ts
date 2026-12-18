@@ -101,6 +101,7 @@ export const catalog = {
 		itemWorking: "In Arbeit",
 		itemFailed: "Fehlgeschlagen",
 		itemPlugins: "Plugins",
+		itemOpenPlugins: "Plugins öffnen",
 		toolsTitle: "Plugin-Werkzeuge",
 		toolsNote:
 			"Agenten laden geänderte Plugins, starten den Server neu, schalten Plugins ein und aus und installieren, aktualisieren oder erstellen sie: Sie ändern, was auf diesem Pi läuft.",

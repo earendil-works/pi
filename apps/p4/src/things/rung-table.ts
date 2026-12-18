@@ -1,7 +1,6 @@
 // A kind's rung table (target §3, §11): per rung and audience the ticks it has, and the ticks each plugin role adds.
 // Computed once per kind, then looked up per admission. The one place a tick's `atLeast` and `for` are read as rungs,
-// so the declaration policy over rungs is checked here too. Data only, on every host: the page reads the same table
-// for Share's invite preview.
+// so the declaration policy over rungs is checked here too. Data only, on every host.
 
 import type { TickFor } from "./contract.ts";
 import { covers } from "./declaration.ts";

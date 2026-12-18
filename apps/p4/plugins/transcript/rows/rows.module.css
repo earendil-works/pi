@@ -17,6 +17,32 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
+/* Manual paging at the top of the transcript and in a run further back than the loaded steps. */
+.history {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.history::after {
+	inset-block: 0;
+}
+
+/* Only the steps view has room for a taller button: the list's top edge has a fixed height. */
+@media (width < 48rem) {
+	:not(.edge) > .history {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+@media (hover: hover) {
+	.history:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
 /*
  * A going run's comet (`WorkingMark`), at the start of its line in the place of the steps' icons (hidden while it
  * shows), as far from the words as an icon: the Line's gap is wider than an item's icon gap, so its end margin takes

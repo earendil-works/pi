@@ -39,8 +39,9 @@ While `manage` is on, the kind's own tools are there too: `make({ workspace?, di
 with the switches given), `config({ thing })` (the switches off) and `switch({ thing, tool, on })` (one switch, `manage`
 too; Edit only). With `manage` off where the thing is in effect they are withheld and a call of one is refused.
 
-The transcript shows each call as a card; an open's and a list's show the forwards' addresses (Open, Copy link), and
-an open's forward closed since shows as Closed.
+The transcript shows a forward the agents opened as a card. Its title and **Open in new tab** icon open the owner's
+address. The copy icon copies that address. When the forward is public, **Copy public link** copies the address anyone
+can use. A closed forward shows **Closed** without links.
 
 ## For people
 - **Settings → Things → Port forwards** (at Global, or wherever a nearer one lives): every machine the reader sees

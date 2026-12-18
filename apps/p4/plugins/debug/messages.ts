@@ -141,8 +141,8 @@ export const messages = debugPlugin.messages({
 		result: "Result",
 		images: "Images",
 		error: "Error",
-		showEntry: "Show the entry",
-		hideEntry: "Hide the entry",
+		showEntry: "Show entry",
+		hideEntry: "Hide entry",
 		task: "Task",
 
 		// Prompt

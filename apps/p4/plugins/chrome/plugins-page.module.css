@@ -110,7 +110,28 @@
 
 /* A plugin's view: "‹ Plugins" at the column's start. */
 .up {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
 	align-self: flex-start;
+	max-inline-size: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: start;
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (hover: hover) {
+	.up:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+@media (width < 48rem) {
+	.up {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
 }
 
 /* A plugin's README, Changelog or topic, rendered: selectable, at the rows' inset. */

@@ -98,7 +98,7 @@ async function opened(ticks: readonly string[]): Promise<PageStandIns> {
 					{ thing: models, kind: RadiusModels.name, name: "Radius", ticks },
 				],
 			},
-			builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
+			builtIns: ["things", "mentions", "transcript", "preferences", "providers", "environments"],
 			facets: [{ name: "radius", facet: radiusWeb }],
 			serve: [
 				rows,

@@ -13,16 +13,33 @@ export type Snapshot = { readonly schema: JsonSchema; readonly normal: JsonValue
 
 /** Snapshot of a state, result or params schema. Throws an Error naming `path` for anything outside the vocabulary. */
 export function snapshotSchema(source: unknown, path: string): Snapshot {
-	return walk(source, path, "open", new Set());
+	return snapshotOf(source, path, "open");
 }
 
 /** Snapshot of a method's arguments: every object schema inside must also be closed (records allowed). */
 export function snapshotArguments(source: unknown, path: string): Snapshot {
-	return walk(source, path, "closed", new Set());
+	return snapshotOf(source, path, "closed");
 }
 
 /** Whether object schemas must set `additionalProperties: false`. */
 type Objects = "open" | "closed";
+
+/**
+ * `source`'s snapshot, walked once per schema object and rule: a schema is plain data, immutable by convention, and one
+ * object is snapshotted again and again (a member every later version carries, an interface's members replayed into
+ * each kind implementing it). Only a walk that passed is kept: a refused schema throws naming its path each time.
+ */
+function snapshotOf(source: unknown, path: string, objects: Objects): Snapshot {
+	if (typeof source !== "object" || source === null) return walk(source, path, objects, new Set());
+	const kept = snapshots[objects].get(source);
+	if (kept !== undefined) return kept;
+	const snapshot = walk(source, path, objects, new Set());
+	snapshots[objects].set(source, snapshot);
+	return snapshot;
+}
+
+/** The snapshots of app schema objects by the rule they were walked under, each gone with its schema object. */
+const snapshots: Readonly<Record<Objects, WeakMap<object, Snapshot>>> = { open: new WeakMap(), closed: new WeakMap() };
 
 /** A copied keyword value, its normal form, and whether a schema inside it is a bytes leaf. */
 type Copy = { readonly schema: unknown; readonly normal: JsonValue; readonly bytes: boolean };

@@ -2,6 +2,7 @@
 // imports them.
 
 import {
+	bool,
 	listOf,
 	lit,
 	method,
@@ -10,13 +11,14 @@ import {
 	Server,
 	type Static,
 	str,
+	ThingId,
 	union,
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
-import { Listing, RadiusAccount, RadiusMachineId, RadiusMachineRow, RadiusServerId } from "./contract.ts";
+import { DeviceAgent, Listing, RadiusAccount, RadiusMachineId, RadiusMachineRow, RadiusServerId } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
@@ -33,14 +35,31 @@ export function filesOf(machine: RadiusMachineId): string {
  */
 export const RadiusMachines = radiusPlugin.remote("machines", {
 	// 2: `machines`, what owners' pages show (they called `list` once before). 3: `machines` a list, its state
-	// `listing`; no `list` (the sync lists). 4: no `enroll` (the Radius thing's).
-	version: 4,
+	// `listing`; no `list` (the sync lists). 4: no `enroll` (the Radius thing's). 5: a row's `inPi` may be `thisDevice`.
+	version: 5,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { listing: Listing, machines: listOf(RadiusMachineRow) },
 	methods: {
 		remove: method(obj({ server: RadiusServerId }), nul()),
+	},
+});
+
+/**
+ * This device's pi-env agent for This device's Settings: This device's thing (`machine`, `""` while it is made: the
+ * part draws only on its Settings), how the agent stands (`device`), and the Radius thing's `setDevice` and
+ * `replaceDevice` (`RadiusAccount`). Owners only.
+ */
+export const RadiusThisDevice = radiusPlugin.remote("this-device", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { machine: ThingId, device: DeviceAgent },
+	methods: {
+		setDevice: method(obj({ on: bool() }), nul()),
+		replaceDevice: method(obj({}), nul()),
 	},
 });
 

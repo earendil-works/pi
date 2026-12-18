@@ -18,6 +18,11 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
   agent, pi-env), made at Global by the plugin only: by its sync while "Show my Radius machines in Pi" is on, or when
   an owner adds it; it goes when it leaves Radius. Edit (people, Editor) shows its Radius id and last problem; an
   owner also sees its state at Radius and Remove from Radius.
+- **This device at Radius**: This device made one of the owner's machines at Radius through its own Radius agent
+  (pi-env's `pi-env agent`, the one of the computer's user), so the owner's other Pis reach it. An owner turns it on or
+  off at Global → Radius or on This device's Settings; the plugin drives the agent through this Pi's pi-env daemon
+  (`pi-env status`, `install`, `uninstall`). This device's agent is never a Radius machine as well: it shows as This
+  device in the machines Radius lists.
 - **Remote access**: the Pi registered with Radius's relay, so it opens at its own address at Radius from any browser,
   and invite links work from anywhere.
 - **The organization's people and groups**, synced into Pi while signed in: each member a person with their Radius
@@ -52,8 +57,12 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     Radius, Offline and trying again, with why), and **Name**: what Radius calls this Pi (one line, at most 63
     characters; empty: this device's name).
   - **Your machines at Radius:** "Show my Radius machines in Pi" (on by default), each machine with its status, last
-    seen and whether it is in Pi (Add to Pi, Add it back for one deleted in Pi), and **Add a machine**: a one-time
-    code with the commands that install Radius's agent on it (macOS and Linux; Windows PowerShell, experimental).
+    seen and whether it is in Pi (Add to Pi, Add it back for one deleted in Pi; This device for this device's own
+    agent), **Add a machine**: a one-time code with the commands that install Radius's agent on it (macOS and Linux;
+    Windows PowerShell, experimental), and **Add this device to Radius**: the switch, how its agent stands (online,
+    who installed it, its version) and the notes of its last install (on Linux, whether the agent keeps running after
+    you log out). An agent connected to another Radius account offers **Replace it with this Pi's account**.
+- **This device's Settings** (owners only): the same switch under "Radius".
 - Other Admins, and anyone seeing the settings from below, read the same without the controls.
 - **Radius models' Settings:** its models, "Models last refreshed" with Refresh (Manage), its prompt cache settings,
   and "Open Global → Radius" instead of a sign-in.
@@ -79,6 +88,24 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
   set to Radius at every connect and change; taking a role away takes them out. Turning it off, signing out or signing
   in with another account closes the link (Radius drops a Pi offline for 30 days; it has no removal). A new account or
   gateway gives the Pi a new server id, so a new address.
+- **This device at Radius:**
+  - **One agent per user of the computer.** Every Pi of that user, a manual install and the desktop apps share it: Pi
+    shows what `pi-env status` reports, never a copy in its store, and never starts a second agent.
+  - **On** asks Radius for a fresh code and installs the agent with it, recorded as installed by a Pi. **Off**
+    unregisters it at Radius with its own grant and uninstalls it; when it can't (offline, already revoked), the Pi's
+    sign-in removes it at Radius and it is uninstalled anyway. Sessions other Pis have on it stop.
+  - **Adopt:** an agent of the Pi's account installed by hand shows on ("Installed by hand"), is updated like a Pi's,
+    and Off removes it after a question naming that. An agent of another account or Radius is only replaced, after a
+    question.
+  - **Updates at the start:** once the agent reads on after the server started (a Pi update starts it anew), an agent
+    whose version differs from this Pi's pi-env is installed again; pi-env keeps a newer installed binary.
+  - **Removed at Radius:** an agent of this Pi's account that a Pi installed is uninstalled and shows off; one
+    installed by hand is left, the row says it was removed at Radius and offers its uninstall. Another account's agent
+    is never touched.
+  - The agent is read at the start, after each change and at every sync pass (about once a minute); its commands run
+    one at a time, each with a time limit. Signing out leaves the agent running with its own grant. Windows has no
+    switch yet (its service, a scheduled task, is not validated), nor has a Pi without a pi-env daemon for its
+    computer.
 - **Port forwards** of This device through Radius need the Pi signed in and remote access on (the ports plugin); a
   Radius machine's forwards are its agent's.
 - **The organization's groups** lose their access while the connection to Radius is lost.
@@ -105,6 +132,19 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
 - **`PI_ROAM_RADIUS_GATEWAY`**: the Radius gateway the Pi signs in to (its origin, `https:` or a loopback `http:`;
   Radius's own otherwise). A sign-in is bound to the gateway that issued it.
 - **`PI_ROAM_RADIUS_SHELL`**: the Radius shell's origin for a gateway other than Radius's own.
+
+## Open
+
+- **This device's port forwards through its agent.** While This device's agent is on, its forwards could be the
+  agent's (as a Radius machine's are: `forwards.json`, the `forwardSet` operations), so they work with remote access off
+  and survive a server restart. Needs the ports plugin's carrier for This device to switch to the agent while it is on,
+  and a move of existing forwards.
+- **Sessions on a deleted duplicate.** A Radius machine the sync made of This device's agent before it knew the agent
+  goes; sessions located on it keep that location (same disk, same paths) and could move to This device.
+- **Windows:** the switch once pi-env's scheduled task is validated.
+- **Two Pis on one computer** (the Mac app and a dev server, say) each run This device's agent commands one at a time,
+  but not one at a time with each other: both may run `pi-env install` at their start. pi-env should take a file lock
+  around `install` and `uninstall`.
 
 ## More
 

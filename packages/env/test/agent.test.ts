@@ -1,5 +1,6 @@
 // `pi-env agent` against a fake Radius (fixtures/agent-relay.ts): enrollment and refresh, env channels running pi-env
-// sessions, the forward operations and proxy, reconnecting, replacement and revocation.
+// sessions, the forward operations and proxy, reconnecting, replacement and revocation; installing again (no
+// downgrade, no restart without a change) and uninstalling (unregistering at the gateway).
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -174,6 +175,8 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 				public_origin: PUBLIC_ORIGIN,
 				service: "none",
 				linger: null,
+				changed: true,
+				binary: "replaced",
 			});
 			expect(output.notes).toEqual([expect.stringContaining("The service was skipped (--no-service)")]);
 			expect(statSync(state).mode & 0o777).toBe(0o700);
@@ -931,7 +934,8 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			expect(refused.code).toBe(1);
 			expect(refused.stderr).toContain("an agent runs with this state");
 			const exited = new Promise((done) => running.child.on("exit", done));
-			const again = await cli(["install", "--state", dir, "--no-service"]);
+			// --force: without a change, install would leave the running agent alone.
+			const again = await cli(["install", "--state", dir, "--no-service", "--force"]);
 			expect(again.code, again.stderr).toBe(0);
 			await exited;
 			const notes = lastJson(again.stdout).notes as string[];
@@ -960,6 +964,162 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 		}, 30_000);
 	});
 
+	describe("installing again", () => {
+		let fake: FakeRelay;
+		let dir: string;
+		let version: string;
+		const config = () => JSON.parse(readFileSync(join(dir, "agent.json"), "utf8")) as Record<string, unknown>;
+		const binary = () => join(dir, "bin", "pi-env");
+		const install = async (...args: string[]) => {
+			const result = await cli(["install", "--state", dir, "--no-service", ...args]);
+			expect(result.code, result.stderr).toBe(0);
+			return lastJson(result.stdout);
+		};
+		/** An installed binary of another build with `recorded` as its version in agent.json. */
+		const installedBinary = (recorded: string) => {
+			writeFileSync(binary(), "another build");
+			writeFileSync(join(dir, "agent.json"), JSON.stringify({ ...config(), version: recorded }));
+		};
+
+		beforeAll(async () => {
+			fake = await new FakeRelay().start();
+			cleanups.push(() => fake.close());
+			dir = stateDir();
+			version = (await cli(["--version"])).stdout.trim().replace(/^pi-env /, "");
+		});
+
+		it("records who installed it and the binary's version, and keeps both", async () => {
+			const first = await install("--gateway", fake.url, "--code", fake.code(), "--managed-by", "pi-roam");
+			expect(first).toMatchObject({ changed: true, binary: "replaced" });
+			expect(config()).toMatchObject({ managedBy: "pi-roam", version });
+			// Not running: installed again, but the binary and the manager stay.
+			expect(await install()).toMatchObject({ changed: true, binary: "kept" });
+			expect(config()).toMatchObject({ managedBy: "pi-roam", version });
+			const status = lastJson((await cli(["status", "--state", dir])).stdout);
+			expect(status).toMatchObject({
+				enrolled: true,
+				managedBy: "pi-roam",
+				version,
+				principalId: OWNER.id,
+				organizationId: OWNER.organization_id,
+				gateway: fake.url,
+			});
+			const none = lastJson((await cli(["status", "--state", stateDir()])).stdout);
+			expect(none).toMatchObject({ enrolled: false, managedBy: null, version: null, principalId: null });
+		});
+
+		it("changes nothing while the agent runs and nothing would change", async () => {
+			const connected = fake.waitForHost();
+			const running = startAgent(dir);
+			await connected;
+			const status = join(dir, "status.json");
+			await until(
+				() => existsSync(status) && JSON.parse(readFileSync(status, "utf8")).relay === "connected",
+				"status connected",
+			);
+			const connects = fake.connects.length;
+			const again = await install();
+			expect(again).toMatchObject({ server_id: fake.serverId, changed: false, binary: "kept", notes: [] });
+			expect(alive(running.child.pid as number)).toBe(true);
+			expect(running.child.exitCode).toBeNull();
+			expect(fake.connects.length).toBe(connects);
+			// Another name is a change: the agent is stopped (and, without a service, not started again).
+			const exited = new Promise((done) => running.child.on("exit", done));
+			expect(await install("--name", "renamed")).toMatchObject({ changed: true });
+			await exited;
+		}, 30_000);
+
+		it("replaces the binary only with a newer version, or with --force", async () => {
+			installedBinary("999.0.0");
+			expect(await install()).toMatchObject({ binary: "kept" });
+			expect(readFileSync(binary(), "utf8")).toBe("another build");
+			expect(config().version).toBe("999.0.0");
+			installedBinary(version);
+			expect(await install()).toMatchObject({ binary: "kept" });
+			expect(readFileSync(binary(), "utf8")).toBe("another build");
+			expect(await install("--force")).toMatchObject({ binary: "replaced" });
+			expect(readFileSync(binary()).equals(readFileSync(daemon))).toBe(true);
+			installedBinary("0.0.1");
+			expect(await install()).toMatchObject({ binary: "replaced" });
+			expect(readFileSync(binary()).equals(readFileSync(daemon))).toBe(true);
+			expect(config().version).toBe(version);
+		});
+	});
+
+	describe("uninstalling", () => {
+		let fake: FakeRelay;
+
+		beforeAll(async () => {
+			fake = await new FakeRelay().start();
+			cleanups.push(() => fake.close());
+		});
+
+		async function enrolled(): Promise<string> {
+			const dir = stateDir();
+			const result = await cli(["enroll", "--gateway", fake.url, "--code", fake.code(), "--state", dir]);
+			expect(result.code, result.stderr).toBe(0);
+			return dir;
+		}
+
+		const refreshToken = (dir: string) =>
+			(JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8")) as { refresh_token: string }).refresh_token;
+
+		it("unregisters the machine by revoking its grant", async () => {
+			const dir = await enrolled();
+			const token = refreshToken(dir);
+			const result = await cli(["uninstall", "--state", dir]);
+			expect(result.code, result.stderr).toBe(0);
+			expect(lastJson(result.stdout)).toEqual({ uninstalled: true, stateRemoved: true, unregistered: true });
+			expect(fake.revokeRequests.at(-1)).toEqual({
+				token,
+				client_id: "pi-env",
+				token_type_hint: "refresh_token",
+			});
+			expect(fake.revoked).toBe(true);
+			expect(existsSync(dir)).toBe(false);
+		});
+
+		it("keeps the registration with --keep-registration", async () => {
+			const dir = await enrolled();
+			const requests = fake.revokeRequests.length;
+			const result = await cli(["uninstall", "--state", dir, "--keep-registration"]);
+			expect(lastJson(result.stdout)).toEqual({ uninstalled: true, stateRemoved: true, unregistered: false });
+			expect(fake.revokeRequests.length).toBe(requests);
+		});
+
+		it("removes nothing when the gateway cannot unregister it, unless --force", async () => {
+			const dir = await enrolled();
+			fake.revokeStatus = 503;
+			const failed = await cli(["uninstall", "--state", dir]);
+			fake.revokeStatus = 200;
+			expect(failed.code).toBe(1);
+			expect(failed.stderr).toContain("503");
+			expect(failed.stderr).toContain("Nothing was removed");
+			expect(existsSync(join(dir, "agent.json"))).toBe(true);
+			// A gateway nobody answers at.
+			const closed = createNetServer();
+			await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
+			const port = (closed.address() as AddressInfo).port;
+			await new Promise<void>((done) => closed.close(() => done()));
+			writeFileSync(
+				join(dir, "agent.json"),
+				JSON.stringify({
+					...JSON.parse(readFileSync(join(dir, "agent.json"), "utf8")),
+					gateway: `http://127.0.0.1:${port}`,
+				}),
+			);
+			const unreachable = await cli(["uninstall", "--state", dir]);
+			expect(unreachable.code).toBe(1);
+			expect(unreachable.stderr).toContain("--force");
+			expect(existsSync(join(dir, "agent.json"))).toBe(true);
+			const forced = await cli(["uninstall", "--state", dir, "--force"]);
+			expect(forced.code, forced.stderr).toBe(0);
+			expect(lastJson(forced.stdout)).toEqual({ uninstalled: true, stateRemoved: true, unregistered: false });
+			expect(forced.stderr).toContain("stays listed at Radius");
+			expect(existsSync(dir)).toBe(false);
+		});
+	});
+
 	it("uninstalls, removing its state", async () => {
 		const exited = new Promise((done) => agent.child.on("exit", done));
 		agent.child.kill("SIGTERM");
@@ -970,11 +1130,12 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			join(dir, "agent.json"),
 			JSON.stringify({ gateway: relay.url, serverId: "s", organizationId: "o", principalId: "p" }),
 		);
+		// Without credentials there is no grant to revoke.
 		const kept = await cli(["uninstall", "--state", dir, "--keep-state"]);
-		expect(lastJson(kept.stdout)).toEqual({ uninstalled: true, stateRemoved: false });
+		expect(lastJson(kept.stdout)).toEqual({ uninstalled: true, stateRemoved: false, unregistered: false });
 		expect(existsSync(join(dir, "agent.json"))).toBe(true);
 		const removed = await cli(["uninstall", "--state", dir]);
-		expect(lastJson(removed.stdout)).toEqual({ uninstalled: true, stateRemoved: true });
+		expect(lastJson(removed.stdout)).toEqual({ uninstalled: true, stateRemoved: true, unregistered: false });
 		expect(existsSync(dir)).toBe(false);
 	});
 });

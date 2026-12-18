@@ -13,11 +13,16 @@
 - Terminals on Windows: `openTerminal` (`pty`) runs the program in a pseudo-console of Microsoft's console host, which the Windows daemon embeds (`OpenConsole.exe` and `conpty.dll` from the NuGet package `Microsoft.Windows.Console.ConPTY`, pinned in `daemon/build.rs`, written on first use to `conpty-<hash>` in the Tools folder). Unlike Windows' own `conhost.exe`, it passes the program's escape sequences through as written. The program runs in a job object of its own; the default shell is OpenSSH's `DefaultShell`, else PowerShell 7, Windows PowerShell or `ComSpec`. `ptyForeground` answers `unknown` on Windows. `hello.features` lists `pty`; `openTerminal` fails with `not_supported` on a Windows daemon released before it.
 - Kept terminals on Windows: the holder (`pi-env hold`) runs outside the daemon's job objects and console, keeps its metadata in `<TEMP>\pi-env-<user>` and is reached through a named pipe that only the user may open, so a kept terminal outlives the daemon and the process that started it, as on Unix. A program killed by `ptyClose` reports exit code 1 there (137 on Unix). A daemon started in a job that forbids leaving it (an SSH server's, say) keeps its holders in that job.
 - `DaemonCommandsExecutionEnv`: `LocalExecutionEnv` with its commands in the daemon, so a timeout, an abort or `cleanup()` ends everything a command started, also on Windows, where Node's `taskkill /T` misses processes whose parent exited. Files stay on Node.
+- `pi-env install --managed-by NAME` records who installed the agent (`managedBy` in `agent.json`), kept by later installs without it; `install` also records the installed binary's `version`. `status` reports `managedBy`, `version` and `principalId` (`docs/agent.md`).
+- `pi-env install --force` replaces the installed binary whatever its version. `pi-env uninstall --keep-registration` keeps the machine registered at Radius, and `uninstall --force` goes on when the gateway cannot unregister it.
+- `pi-env` without a command prints the setup commands' options too, so installers can tell which options a pi-env has.
 
 ### Changed
 
 - `piFoldersOn` puts the config family folder on Windows in `<home>\.config\pi`, as on macOS (`docs/paths.md`).
 - The folders below Pi's family folders are lower case on every system: `Pi/env` and `Pi/tools` on macOS, `Pi\env`, `Pi\tools`, `Pi\logs` and `Pi\cache` on Windows, as on Linux (`docs/paths.md`). macOS's and Windows' file systems ignore case by default, so existing folders keep working.
+- `pi-env install` no longer downgrades: it replaces the installed binary only when none is installed, its version is unknown, or the running binary is newer. A daemon built with `PI_ENV_BUILD=<YYYYMMDDhhmm>` (CI's builds for the Mac app and the command-line install) has the version `<release>-build.<build>`, newer than that release. When nothing would change (the enrollment and binary kept, the same name, the same service running), it neither stops nor restarts the agent. Its last line adds `changed` and `binary` (`replaced` or `kept`).
+- `pi-env uninstall` unregisters the machine at Radius by revoking its grant (`POST /v1/oauth/revoke`) before it removes anything, and fails without removing anything when the gateway can't do that. Its output adds `unregistered`.
 
 ### Fixed
 

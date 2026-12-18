@@ -12,12 +12,12 @@ import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
 import { eventually } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
+import { builtInModelProviders, SessionModels } from "../contract.ts";
 import { ModelProviderModels } from "../own.ts";
 import { type DrivenMode, drivenProvider, framesOf } from "./driven-provider.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer | undefined;
 

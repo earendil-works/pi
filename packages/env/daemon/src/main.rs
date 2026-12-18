@@ -653,6 +653,8 @@ fn main() {
             eprintln!(
                 "       pi-env agent|install|enroll|status|uninstall|paths [options] (docs/agent.md)"
             );
+            // The agent's options too: installers detect what this pi-env supports from them.
+            eprintln!("{}", agent::USAGE);
             std::process::exit(2);
         }
     }

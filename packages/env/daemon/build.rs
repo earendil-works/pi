@@ -1,4 +1,6 @@
-//! Exposes the npm package version as `PI_ENV_VERSION`, so `hello` reports the release the daemon shipped with. For a
+//! Exposes the npm package version as `PI_ENV_VERSION`, so `hello` reports the release the daemon shipped with; a build
+//! of CI's for dl (the Mac app and the command-line install, apps/p4/docs/install.md) gives `PI_ENV_BUILD`, its commit's
+//! time in UTC to the minute, and is `<version>-build.<build>`, which pi-env orders after that release. For a
 //! Windows daemon, also provides Microsoft's console host for pseudo-terminals (`src/pty/conpty.rs`): `conpty.dll` and
 //! `OpenConsole.exe` from the pinned NuGet package `Microsoft.Windows.Console.ConPTY`, checked against its SHA-256 and
 //! extracted to `OUT_DIR`, from where the daemon embeds them.
@@ -15,6 +17,17 @@ fn main() {
         .nth(1)
         .and_then(|rest| rest.split('"').nth(1))
         .expect("version in ../package.json");
+    println!("cargo:rerun-if-env-changed=PI_ENV_BUILD");
+    let version = match std::env::var("PI_ENV_BUILD") {
+        Ok(build) if !build.is_empty() => {
+            assert!(
+                build.len() == 12 && build.bytes().all(|byte| byte.is_ascii_digit()),
+                "PI_ENV_BUILD is a commit time in UTC to the minute (YYYYMMDDhhmm), not {build:?}"
+            );
+            format!("{version}-build.{build}")
+        }
+        _ => version.to_string(),
+    };
     println!("cargo:rustc-env=PI_ENV_VERSION={version}");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         console_host();

@@ -3,7 +3,7 @@
 // nothing scrolls down inside the pane that scrolls the steps (a wheel caught in a block).
 
 import { Button, CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
-import { CodeText, useMessages } from "@earendil-works/p4/v1/web";
+import { CodeText, ExpandLessIcon, ExpandMoreIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
 import type { StepCode } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -52,6 +52,7 @@ function CutCode({ code }: { readonly code: StepCode }) {
 					className={styles.toggle}
 					hierarchy="tertiary"
 					density="compact"
+					iconEnd={open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
 					aria-expanded={open}
 					onClick={() => setOpen(!open)}
 				>

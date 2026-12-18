@@ -27,11 +27,11 @@ import {
 import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { builtInModelProviders } from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 /** An OAuth provider whose login shows the provider's address and a device code, then asks for a pasted code. */
 const OAUTH: Provider = {

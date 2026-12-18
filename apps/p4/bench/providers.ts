@@ -34,8 +34,8 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
 	BUILT_IN_PROVIDERS,
+	builtInModelProviders,
 	type ProviderId,
 	SessionModels,
 } from "@earendil-works/p4/v1/providers";
@@ -46,7 +46,7 @@ import { benchResults } from "./support/result.ts";
 
 /** The kinds of the model providers made in Pi, in order: the 1-provider rows use the first. */
 const KINDS = ["anthropic", "openai", "google", "openrouter", "groq"].map(
-	(id) => BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `pi.providers.${id}`)!,
+	(id) => builtInModelProviders().find(({ name }) => name === `pi.providers.${id}`)!,
 );
 
 /**

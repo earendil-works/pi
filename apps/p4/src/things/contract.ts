@@ -253,10 +253,10 @@ export const THING_PARAMS = { workspace: WorkspaceId, thing: ThingId };
  */
 export const NEW_AGENTS = "agents" as CallerKey;
 
-/** No group: an invite's `group` when it joins none, a param's when none is asked (`InvitePreview`'s `group`). */
+/** No group: an invite's `group` when it joins none. */
 export const NO_GROUP = "" as GroupId;
 
-/** No thing: a param's when none is asked (`ShareList`'s, `PartyInherited`'s and `InvitePreview`'s `thing`). */
+/** No thing: a param's when none is asked (`ShareList`'s and `PartyInherited`'s `thing`). */
 export const NO_THING = "" as ThingId;
 
 /** No workspace: a param's when none is asked (`TargetNames`' `at`); `Workspace`'s `""` is Pi (`PI_WORKSPACE`). */

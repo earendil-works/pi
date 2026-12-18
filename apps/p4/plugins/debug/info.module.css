@@ -48,6 +48,54 @@
 	min-width: 0;
 }
 
+.earlier,
+.entry {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.earlier {
+	align-self: flex-end;
+}
+
+.detail > p {
+	margin: 0;
+}
+
+.entry {
+	align-self: flex-start;
+	margin-block-start: calc(var(--semantic-dimension-space-gap-xx-small) - var(--semantic-dimension-space-gap-small));
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-inline: 0;
+}
+
+/* Extend the compact target into the gap below, not over the selectable preview. */
+.entry::after {
+	inset-block: 0 calc(-1 * var(--semantic-dimension-space-gap-small));
+}
+
+@media (width < 48rem) {
+	.earlier,
+	.entry {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.earlier::after,
+	.entry::after {
+		inset-block: 0;
+	}
+}
+
+@media (hover: hover) {
+	.earlier:not([data-disabled]):hover,
+	.entry:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
 .heading {
 	display: flex;
 	align-items: baseline;

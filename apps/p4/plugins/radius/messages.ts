@@ -1,4 +1,4 @@
-// Texts for Global → Radius, machines, tools, remote access and port forwarding.
+// Texts for Global → Radius, machines, This device at Radius, tools, remote access and port forwarding.
 
 import { radiusPlugin } from "./plugin.ts";
 
@@ -99,6 +99,35 @@ export const messages = radiusPlugin.messages({
 		removeConfirm: "Remove",
 		removed: "Removed from Radius.",
 		notListed: "This machine isn't one of yours at Radius now.",
+		isThisDevice: "This machine is this device. It is in Pi as This device.",
+		// This device's own Radius agent (pi-env).
+		thisDevice: "This device",
+		deviceSwitch: "Add this device to Radius",
+		deviceHint:
+			"Installs the Radius agent (pi-env) on this device, so it is one of your machines at Radius and your other Pis reach it. Turning this off removes it from Radius.",
+		deviceSignedOut: "Sign this Pi in to Radius at Global → Radius to add this device to Radius.",
+		deviceStopped: "Not running",
+		deviceByHand: "Installed by hand",
+		deviceVersion: (version: string) => `pi-env ${version}`,
+		deviceOther: (gateway: string) =>
+			`This device's Radius agent is connected to another Radius account or Radius (${gateway}). Replace it to use this Pi's account.`,
+		deviceOtherNamed: (name: string, gateway: string) =>
+			`This device's Radius agent is connected as "${name}" to another Radius account or Radius (${gateway}). Replace it to use this Pi's account.`,
+		deviceReplace: "Replace it with this Pi's account",
+		deviceReplaceTitle: "Replace this device's Radius agent?",
+		deviceReplaceHint:
+			"Pi removes the agent connected to the other account (from Radius too, where it can) and adds this device with this Pi's account. Sessions other Pis have on this device stop.",
+		deviceReplaceConfirm: "Replace",
+		deviceRemoveTitle: "Remove this device from Radius?",
+		deviceRemoveHint:
+			"Its Radius agent was installed by hand. Pi removes this device from Radius and uninstalls the agent. Sessions other Pis have on this device stop.",
+		deviceRemoveConfirm: "Remove",
+		deviceRevoked:
+			"This device was removed at Radius. Its agent, installed by hand, is left as it is. Turn this on to add the device again, or uninstall the agent.",
+		deviceUninstall: "Uninstall the agent from this device",
+		deviceFailed: "Couldn't use this device's Radius agent (pi-env). The details say what went wrong.",
+		deviceChanged: "This device's Radius agent changed meanwhile. Look at it again, then try once more.",
+		ownerOnlyDevice: "Only an owner of this Pi can add this device to Radius or remove it there.",
 		signedInAgain: "This Pi signed in to Radius again meanwhile. Try again.",
 		notAgent: "Only a session's agent working on this machine may connect to it.",
 		staleTarget: "This connection to the machine is no longer valid. Ask for the machine again.",

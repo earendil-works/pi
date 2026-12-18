@@ -94,7 +94,8 @@ function UnknownReset({ command, write }: { readonly command: string; readonly w
 	return (
 		<div className={styles.acts}>
 			<Button
-				className={styles.touch}
+				aria-label={t("editorResetCommand", command)}
+				className={`${styles.touch} ${styles.quiet}`}
 				data-key-reset={command}
 				density="compact"
 				disabled={action.pending}

@@ -53,7 +53,10 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 	const backupOn =
 		backupHeld !== undefined && [backupHeld.data.enabled, backupHeld.data.target?.type === "radius"].every(Boolean);
 	const remoteOn = radiusHeld?.data.remote === true;
-	const fromRadius = radiusHeld?.data.machines.rows.filter((machine) => machine.inPi !== "made").length ?? 0;
+	// Machines at Radius not in Pi yet: This device's own agent is in Pi as This device.
+	const fromRadius =
+		radiusHeld?.data.machines.rows.filter((machine) => machine.inPi === "none" || machine.inPi === "deleted")
+			.length ?? 0;
 	if (radiusHeld === undefined || radiusId === undefined) return null;
 	const account = radiusHeld.data.account;
 	if (account.status !== "signedIn") return null;

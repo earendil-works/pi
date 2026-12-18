@@ -26,7 +26,7 @@ async function rowPage(first: RadiusLink): Promise<PageStandIns> {
 	link.set(first);
 	const page = await pageStandIns(
 		{
-			builtIns: ["chrome", "things", "preferences"],
+			builtIns: ["chrome", "things", "preferences", "environments"],
 			as: { person: ids.person("anna"), name: "Anna" },
 			facets: [{ name: "radius", facet: radiusWeb }],
 			serve: [

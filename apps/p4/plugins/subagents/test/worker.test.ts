@@ -752,7 +752,7 @@ describe("tools allowlists", () => {
 			[/spawn a scripter/, () => subagent("spawn", { name: "scripter", task: "Script", tools: ["codemode"] })],
 			[/spawn a namer/, () => subagent("spawn", { name: "namer", task: "Name", tools: [namespace] })],
 			[/spawn a bare one/, () => subagent("spawn", { name: "bare", task: "Bare", tools: ["nothing"] })],
-			[/narrow the namer/, () => subagent("configure", { name: "namer", tools: [] })],
+			[/narrow the namer/, () => subagent("update", { name: "namer", tools: [] })],
 			[/list them/, () => subagent("list", {})],
 			[/^(Script|Name|Bare)$/, say("Done.")],
 		]);
@@ -926,7 +926,7 @@ describe("configuring", () => {
 						model: { ...chosen, model: "faux-thinking" },
 					}),
 			],
-			[/reset the thinker/, () => subagent("configure", { name: "rethink", model: null })],
+			[/reset the thinker/, () => subagent("update", { name: "rethink", model: null })],
 		]);
 		await h.ask("spawn a thinker on another model", context);
 		await carriersDone();

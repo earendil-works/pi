@@ -13,7 +13,7 @@ import { useMemo } from "react";
 
 /**
  * The reference's members Share gives its holders: the plugin roles offered (`roles`) and the methods they call
- * (setRole, unsetRole, setPrivate, invite, revokeInvite, makeGroup, removeGroup).
+ * (setRole, unsetRole, setPrivate, invite, inviteLink, revokeInvite, makeGroup, removeGroup).
  */
 export type ShareTicks = Access<typeof Workspace, "share">;
 

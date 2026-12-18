@@ -221,7 +221,9 @@ describe("an answer's paths on stand-ins", () => {
 			assert.ok(read !== undefined, "the reader reports");
 			return read;
 		});
-		const [app, abc] = await Promise.all([ready("src/app.ts"), ready("zqabc.txt")]);
+		const [app, abc] = (await Promise.all([ready("src/app.ts"), ready("zqabc.txt")])).map((each) =>
+			each.kind === "found" ? each : undefined,
+		);
 		assert.deepEqual(
 			[app?.subject, abc?.subject],
 			[

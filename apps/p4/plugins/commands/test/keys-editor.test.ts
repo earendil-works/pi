@@ -179,6 +179,13 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 			return [caps.left, caps.right, source.left];
 		})`);
 		assert.equal(lines.length, 9, "a line per key");
+		const fold = await browser.evaluate<number>(`(() => {
+			const button = document.querySelector('[data-command-keys="${GO_TO_TAB}"] [data-keys-fold]');
+			const label = document.createRange();
+			label.selectNodeContents(button.firstChild);
+			return label.getBoundingClientRect().left;
+		})()`);
+		assert.equal(fold, lines[0]?.[0], "the disclosure's label starts at the first key");
 		await browser.screenshot(`${SHOTS}commands-keys-unfolded-desktop.png`);
 		const lefts = new Set(lines.map(([left]) => left));
 		assert.equal(lefts.size, 1, `every key's caps in the first column: ${[...lefts].join(", ")}`);

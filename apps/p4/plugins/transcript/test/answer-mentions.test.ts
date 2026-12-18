@@ -197,6 +197,9 @@ describe("a path's shape", () => {
 
 	it("leaves out a file:// scheme and a line after the path", () => {
 		for (const [written, path] of [
+			["file-path.ts:27", "file-path.ts"],
+			["tool-cards.tsx:40:1", "tool-cards.tsx"],
+			["README.md#L3", "README.md"],
 			["file:///Users/a/x%20y.txt", "/Users/a/x y.txt"],
 			["file://localhost/tmp/x", "/tmp/x"],
 			["src/app.ts:12", "src/app.ts"],

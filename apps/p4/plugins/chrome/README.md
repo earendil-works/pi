@@ -36,7 +36,7 @@ also gives the page its theme, language and text size.
 - **Switch app**: the command menu's Switch app… or the corner button's menu moves the place shown into another app.
 - **Text size**: Bigger text, Smaller text and Actual text size scale the page as a zoom does, kept per device.
 - **Plugins** (owners): open them from the Plugins chip, This Pi → Plugins in Pi's Settings, the command menu or the
-  corner button.
+  corner button. The link with a left chevron names the page above: Home, Plugins or the plugin itself.
   - The chip says, first that applies: plugins failed, Device policy has a problem, Restart needed, plugins changed,
     plugin updates.
   - The list groups plugins by origin (Earendil, Installed, Yours), failed first. A switch turns a plugin on or off,

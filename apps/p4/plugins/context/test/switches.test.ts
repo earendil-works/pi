@@ -183,13 +183,13 @@ describe("the context tools' switches", () => {
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === OWN.length), OWN);
 		assert.deepEqual(await flip("manage", false), ["manage"]);
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === 0), []);
-		const refused = await script(`return await tools.pi__context__tools__config({ contextTools: "${own}" });`);
+		const refused = await script(`return await tools.pi__context__tools__config({ thing: "${own}" });`);
 		assert.equal(refused.isError, true, refused.text);
 		// The context tools themselves stay.
 		assert.deepEqual(await offered(), ALL);
 		await flip("manage", true);
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === OWN.length), OWN);
-		const read = await script(`return await tools.pi__context__tools__config({ contextTools: "${own}" });`);
+		const read = await script(`return await tools.pi__context__tools__config({ thing: "${own}" });`);
 		assert.equal(read.isError, false, read.text);
 	});
 });

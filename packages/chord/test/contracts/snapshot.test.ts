@@ -1,9 +1,11 @@
-// Tests of schema snapshots: the vocabulary, closed arguments, copies and their normal forms, bytes leaves.
+// Tests of schema snapshots: the vocabulary, closed arguments, copies and their normal forms, bytes leaves, one walk
+// per schema object.
 
 import { compile } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import { arr, bytes, int, map, obj, opt, str, union } from "../../src/contracts/schema.ts";
 import { snapshotArguments, snapshotSchema } from "../../src/contracts/snapshot.ts";
+import { expectCollected } from "../support.ts";
 
 describe("vocabulary", () => {
 	it("accepts primitives, arrays, tuples, objects, records, unions, intersections, $defs/$ref, constraints", () => {
@@ -190,5 +192,33 @@ describe("bytes", () => {
 		expect(snapshotSchema(obj({ a: arr(obj({ b: bytes() })) }), "s").bytes).toBe(true);
 		expect(snapshotSchema(union([str(), bytes()]), "s").bytes).toBe(true);
 		expect(snapshotSchema({ type: "object", default: { type: "bytes" } }, "s").bytes).toBe(false);
+	});
+});
+
+describe("one walk per schema object", () => {
+	it("gives the same snapshot for the same object under one rule, and walks it again under the other", () => {
+		const schema = obj({ text: str() });
+		const open = snapshotSchema(schema, "a");
+		expect(snapshotSchema(schema, "b")).toBe(open);
+		const closed = snapshotArguments(schema, "c");
+		expect(closed).not.toBe(open);
+		expect(snapshotArguments(schema, "d")).toBe(closed);
+		// The same shape in another object is walked on its own.
+		expect(snapshotSchema(obj({ text: str() }), "e")).not.toBe(open);
+	});
+
+	it("keeps no refusal: a schema outside the vocabulary throws naming its path each time", () => {
+		const open = { type: "object", properties: {} };
+		expect(() => snapshotArguments(open, "first")).toThrow("first: argument objects must be closed");
+		expect(() => snapshotArguments(open, "second")).toThrow("second: argument objects must be closed");
+		expect(snapshotSchema(open, "state").normal).toEqual({ properties: {}, type: "object" });
+	});
+
+	it("lets a snapshot go with its schema object", async () => {
+		const snapshot = (() => {
+			const schema = obj({ text: str() });
+			return new WeakRef(snapshotSchema(schema, "s"));
+		})();
+		await expectCollected(snapshot);
 	});
 });

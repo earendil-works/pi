@@ -19,7 +19,7 @@ import {
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
 import { serveHarnessParts } from "../../../test/harness-parts.ts";
-import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, ModelProviderV2 } from "../contract.ts";
+import { builtInModelProviders, CompatibleKind, ModelProviderV2 } from "../contract.ts";
 import { ModelProviderCode } from "../contract.worker.ts";
 
 /** The providers plugin's root. */
@@ -65,7 +65,7 @@ const held = (thing: string, kind: string, granted: readonly string[]): HeldThin
 
 describe("the providers plugin on a worker", () => {
 	it("registers each built-in kind and the compatible kind with no part of its own, and its request code", async () => {
-		const names = [...BUILT_IN_MODEL_PROVIDERS.map(({ name }) => name), CompatibleKind.name];
+		const names = [...builtInModelProviders().map(({ name }) => name), CompatibleKind.name];
 		const kinds = (await tested.host.registry(ThingHarnessParts, context)).value;
 		assert.deepEqual(
 			[...kinds.values()].map(({ value }) => [value.kind, value.part]),

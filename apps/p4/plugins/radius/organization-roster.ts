@@ -1,6 +1,6 @@
 // Reads Radius's organization roster, validating people and group membership independently at the API boundary.
 
-import { arr, type Context, lit, obj, oneOf, opt, type Schema, type Static, str } from "@earendil-works/p4/v1";
+import { arr, type Context, lit, obj, opt, type Schema, type Static, str } from "@earendil-works/p4/v1";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import { checked, open, radiusRequest } from "./radius-api.ts";
 
@@ -14,7 +14,6 @@ const Roster = open(
 const Membership = open(
 	obj({
 		user_id: str({ min: 1 }),
-		role: oneOf("owner", "admin", "member"),
 		groups: arr(open(obj({ id: str({ min: 1 }) }))),
 	}),
 );
@@ -48,7 +47,7 @@ const Groups = open(
 	obj({ ok: lit(true), groups: arr(open(obj({ id: str({ min: 1 }), name: str({ min: 1, max: 200 }) }))) }),
 );
 
-/** A verified group snapshot, including empty groups and the built-in role groups. */
+/** A verified group snapshot, including empty groups and the built-in groups (`@owners`, `@admins`, `@members`). */
 export async function readGroups(
 	access: RadiusAccessValue,
 	bearer: string,
@@ -61,12 +60,8 @@ export async function readGroups(
 	for (const member of memberships) {
 		// A connecting account can still have an enrollment from an earlier connection by someone else.
 		if (member.user_id === access.principal) continue;
-		for (const { id } of member.groups) {
-			if (id !== "@owners" && id !== "@admins") found.get(id)?.members.push(member.user_id);
-		}
-		// Radius role groups follow the org role and are not listed in a member's group associations.
-		if (member.role === "owner") found.get("@owners")?.members.push(member.user_id);
-		if (member.role === "admin") found.get("@admins")?.members.push(member.user_id);
+		// Radius lists built-in group memberships with the rest, so no group needs the member's role.
+		for (const { id } of member.groups) found.get(id)?.members.push(member.user_id);
 	}
 	return [...found.values()];
 }

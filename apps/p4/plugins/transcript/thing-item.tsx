@@ -4,7 +4,7 @@
 // person likes. The thing is located as the reader: where it lives, and from the session only where that refuses (a
 // guest of the session sees a thing coming down to it).
 
-import { FileCard, IconButton } from "@earendil-works/elanor-react";
+import { FileCard, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
@@ -125,7 +125,8 @@ function Line({
 	readonly target: { readonly workspace: WorkspaceId; readonly thing: ThingId };
 }) {
 	const { t } = useMessages(messages);
-	const names = useNames();
+	const title = useNames().thing(kind, name);
+	const label = t("itemOpen", title);
 	const Icon = useKindIcon()(kind);
 	const side = useSessionSide();
 	const links = useLinks();
@@ -146,18 +147,29 @@ function Line({
 					)
 				}
 			>
-				{names.thing(kind, name)}
+				{title}
 			</FileCard.Title>
 			<FileCard.Description>{said}</FileCard.Description>
 			<FileCard.Actions>
-				<IconButton
-					aria-label={t("itemOpen")}
-					data-things-shown-open=""
-					hierarchy="tertiary"
-					onClick={href === undefined ? open : () => navigate(href)}
-				>
-					<OpenInFullIcon />
-				</IconButton>
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						render={
+							<IconButton
+								aria-label={label}
+								data-things-shown-open=""
+								hierarchy="tertiary"
+								onClick={href === undefined ? open : () => navigate(href)}
+							>
+								<OpenInFullIcon />
+							</IconButton>
+						}
+					/>
+					<Tooltip.Portal>
+						<Tooltip.Positioner>
+							<Tooltip.Popup>{label}</Tooltip.Popup>
+						</Tooltip.Positioner>
+					</Tooltip.Portal>
+				</Tooltip.Root>
 			</FileCard.Actions>
 		</FileCard.Root>
 	);

@@ -1,10 +1,12 @@
 // Marking a session read (`mark-read.ts`) against a real server's `MyMarks`, as a person whose read mark is already
 // further (another device read further): a lower answer is done and leaves the stored mark, a newer one is stored, any
-// other refusal (a session the person isn't present in) stays a failure.
+// other refusal (a session the person isn't present in) stays a failure; a write its link took down (`unavailable`) is
+// done too, `useMarkRead` writing again once the connection is back.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	ChordError,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
 	isChordError,
@@ -68,5 +70,10 @@ describe("marking a session read", () => {
 		assert.equal(stored(), 1500, "a newer answer is stored");
 		const failure = await mark(ids.session("no-such-session"), ids.epochMs(5));
 		assert.ok(isChordError(failure, "forbidden"), "a refusal other than markBelow stays a failure");
+	});
+
+	it("a write its link took down is done, not a failure the view would show for good", async () => {
+		const lost = { set: () => Promise.reject(new ChordError({ code: "unavailable", message: "the link closed" })) };
+		await markRead(lost, session, ids.epochMs(1500), context);
 	});
 });

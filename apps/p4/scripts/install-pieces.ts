@@ -1,12 +1,13 @@
 // The pieces of the command-line install (docs/install.md "The pieces", "The manifest") for this checkout, written into
 // a folder laid out as a dl channel: `manifest.json` and `files/<file>`. The Node pieces come from nodejs.org's official
 // archives checked against apps/p4-mac/scripts/pins/pins.env, each with esbuild's binary of p4's version from npm,
-// checked against the repository's package-lock.json; the pi-env pieces from the pinned pi-env release, checked against
-// apps/p4-mac/scripts/pins/pi-env-daemons.txt; the Pi Roam piece from `release:p4:local`'s install, built by the pinned
-// Node, with what is not the same on every platform taken out and replaced by relative links into the build's folder
-// (`pi-env`, `node`), which the installer makes. Downloads are cached in the system's temporary folder and checked
+// checked against the repository's package-lock.json; the pi-env pieces from the daemons in packages/env/bin (CI's run
+// built them from the commit, env-daemons.yml with `stamp`; their version, the host's daemon's, names the pieces); the
+// Pi Roam piece from `release:p4:local`'s install, built by the pinned Node, with what is not the same on every platform
+// taken out and replaced by relative links into the build's folder (`pi-env`, `node`), which the installer makes. Downloads are cached in the system's temporary folder and checked
 // again at every use; every download and command has a time limit. Run from the repository root (this machine must be
-// one of the Node pieces' platforms, and packages/env/bin must hold every daemon, as release:p4:local requires):
+// one of the Node pieces' platforms, and packages/env/bin must hold every system's daemon, as release:p4:local
+// requires; apps/p4-mac/scripts/nightly-daemons.sh puts the nightly's there):
 //   npm run pieces:p4:local -- --out /tmp/p4-pieces [--force]
 
 import { execFileSync } from "node:child_process";
@@ -128,23 +129,29 @@ export function nodePins(text: string): NodePins {
 	return { version: value("NODE_VERSION"), hashes };
 }
 
-/** pi-env-daemons.txt: the pinned release's version and the listing of its `bin/` (pi-env-daemons.sh's lines). */
-export type DaemonPins = { readonly version: string; readonly listing: readonly string[] };
+/** The systems pi-env ships a daemon for, as pi-env names them: the keys of the manifest's pi-env pieces. */
+export const DAEMON_SYSTEMS = [
+	"android-arm64",
+	"android-x64",
+	"darwin-arm64",
+	"darwin-x64",
+	"linux-arm64",
+	"linux-x64",
+	"windows-arm64",
+	"windows-x64",
+] as const;
 
-/** The pins of pi-env-daemons.txt: its `version` line and the listing below it, comments left out. */
-export function daemonPins(text: string): DaemonPins {
-	const lines = text.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
-	const version = lines.find((line) => line.startsWith("version "))?.slice("version ".length);
-	if (version === undefined) throw new Error("install-pieces: pi-env-daemons.txt has no version line");
-	return { version, listing: lines.filter((line) => !line.startsWith("version ")) };
+/** System `system`'s daemon in pi-env's `bin/`: `pi-env-<system>/pi-env`, `pi-env.exe` on Windows. */
+export function daemonPath(system: string): string {
+	return `pi-env-${system}/${system.startsWith("windows-") ? "pi-env.exe" : "pi-env"}`;
 }
 
-/** Every system's daemon of a pinned listing: the system as pi-env names it and the daemon's path in `bin/`. */
-export function pinnedDaemons(listing: readonly string[]): { readonly system: string; readonly path: string }[] {
-	return listing.flatMap((line) => {
-		const match = /^[0-9a-f]{64} 755 bin\/pi-env-([a-z]+-[a-z0-9]+)\/(pi-env(?:\.exe)?)$/.exec(line);
-		return match === null ? [] : [{ system: match[1]!, path: `pi-env-${match[1]}/${match[2]}` }];
-	});
+/** The version a daemon's `--version` prints (`pi-env <version>`). */
+export function daemonVersion(printed: string): string {
+	const version = /^pi-env (\S+)\n?$/.exec(printed)?.[1];
+	if (version === undefined)
+		throw new Error(`install-pieces: a daemon's --version printed ${JSON.stringify(printed)}`);
+	return version;
 }
 
 /** The entries of the Pi Roam piece: `bin/pi-roam` (the launcher) and `node_modules/`, as docs/install.md lays it out. */
@@ -338,55 +345,24 @@ async function nodePiece(
 	return { file, ...written };
 }
 
-/** The pi-env pieces, one per system the pinned release ships a daemon for, checked against the pins. */
-async function piEnvPieces(pins: DaemonPins, work: string, files: string): Promise<Record<string, Piece>> {
-	const url = `https://registry.npmjs.org/@earendil-works/pi-env/${pins.version}`;
-	const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_MS) });
-	if (!response.ok) throw new Error(`install-pieces: ${url}: ${response.status}`);
-	// The registry's answer: a trust boundary, checked for what is used.
-	const dist = ((await response.json()) as { dist?: { tarball?: unknown; integrity?: unknown } }).dist;
-	if (typeof dist?.tarball !== "string" || typeof dist.integrity !== "string") {
-		throw new Error(`install-pieces: ${url} names no tarball with an integrity`);
-	}
-	const integrity = dist.integrity;
-	const tgz = await cached(dist.tarball, `pi-env-${pins.version}.tgz`, (bytes) => hasIntegrity(bytes, integrity));
-	const folder = join(work, "pi-env");
-	await unpack(tgz, folder);
-	const listing = await binListing(join(folder, "package"));
-	if (listing.join("\n") !== pins.listing.join("\n")) {
-		throw new Error(`install-pieces: pi-env ${pins.version}'s bin/ is not what pi-env-daemons.txt pins`);
-	}
+/**
+ * The pi-env pieces of the daemons in `bin` (pi-env's `bin/` layout), one per system, named by `version`; every system
+ * must have its daemon there.
+ */
+async function piEnvPieces(bin: string, version: string, files: string): Promise<Record<string, Piece>> {
 	const pieces: Record<string, Piece> = {};
-	for (const { system, path } of pinnedDaemons(pins.listing)) {
-		const file = `pi-env-${pins.version}-${system}.tar.gz`;
+	for (const system of DAEMON_SYSTEMS) {
+		const path = daemonPath(system);
+		const found = await lstat(join(bin, path)).catch(() => undefined);
+		if (found?.isFile() !== true) throw new Error(`install-pieces: ${join(bin, path)} is missing`);
+		const file = `pi-env-${version}-${system}.tar.gz`;
 		const written = await writeTarGz(join(files, file), [
 			{ kind: "folder", path: `pi-env-${system}` },
-			{ kind: "file", path, source: join(folder, "package", "bin", path), executable: true },
+			{ kind: "file", path, source: join(bin, path), executable: true },
 		]);
 		pieces[system] = { file, ...written };
 	}
 	return pieces;
-}
-
-/**
- * A package's `bin/` listed as apps/p4-mac/scripts/pi-env-daemons.sh lists it: `<sha256> <mode> <path>` per file and
- * `folder <mode> <path>/` per folder, in byte order of the path.
- */
-async function binListing(packageFolder: string): Promise<string[]> {
-	const lines: { readonly path: string; readonly line: string }[] = [];
-	const visit = async (path: string): Promise<void> => {
-		const found = await lstat(join(packageFolder, path));
-		const mode = (found.mode & 0o7777).toString(8);
-		if (found.isDirectory()) {
-			lines.push({ path: `${path}/`, line: `folder ${mode} ${path}/` });
-			for (const name of await readdir(join(packageFolder, path))) await visit(`${path}/${name}`);
-		} else {
-			const hash = found.isFile() ? sha256(await readFile(join(packageFolder, path))) : "not-a-file";
-			lines.push({ path, line: `${hash} ${mode} ${path}` });
-		}
-	};
-	await visit("bin");
-	return lines.sort((a, b) => byBytes(a.path, b.path)).map(({ line }) => line);
 }
 
 /** The Pi Roam piece of `build`: `release:p4:local`'s install built by `host`'s pinned Node, made the same for every platform. */
@@ -465,8 +441,7 @@ async function prepareChannel(out: string, force: boolean): Promise<string> {
 }
 
 if (import.meta.main) {
-	// The modes the pins and the pieces give, whatever the caller's umask: tar makes a folder an archive does not list
-	// (the pi-env package's bin/) with this process's umask, and pi-env-daemons.txt pins `folder 755 bin/`.
+	// The modes the pieces give, whatever the caller's umask.
 	process.umask(0o022);
 	const { values } = parseArgs({
 		options: {
@@ -482,7 +457,12 @@ if (import.meta.main) {
 	const platform = hostPlatform();
 	const pins = join(REPOSITORY, "apps", "p4-mac", "scripts", "pins");
 	const node = nodePins(await readFile(join(pins, "pins.env"), "utf8"));
-	const daemons = daemonPins(await readFile(join(pins, "pi-env-daemons.txt"), "utf8"));
+	const daemons = join(REPOSITORY, "packages", "env", "bin");
+	// The host's daemon says the version: CI's carry their build's (`<version>-build.<build>`), as every system's of one
+	// run does; p4-build.yml checks it names this build.
+	const piEnvVersion = daemonVersion(
+		execFileSync(join(daemons, daemonPath(platform)), ["--version"], { encoding: "utf8", timeout: 60_000 }),
+	);
 	const p4 = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as {
 		readonly dependencies: Readonly<Record<string, string>>;
 	};
@@ -504,7 +484,7 @@ if (import.meta.main) {
 		for (const [at, folder] of packages) {
 			nodePieces[at] = await nodePiece(node, at, { version: esbuildVersion, folder }, work, files);
 		}
-		const piEnv = await piEnvPieces(daemons, work, files);
+		const piEnv = await piEnvPieces(daemons, piEnvVersion, files);
 		const built = await piRoamPiece(
 			build,
 			{ pins: node, platform },
@@ -518,7 +498,7 @@ if (import.meta.main) {
 			build,
 			sha,
 			node: node.version,
-			piEnv: daemons.version,
+			piEnv: piEnvVersion,
 			pieces: { "pi-roam": built, node: nodePieces, piEnv },
 		};
 		await writeFile(join(out, "manifest.json"), manifestText(manifest));

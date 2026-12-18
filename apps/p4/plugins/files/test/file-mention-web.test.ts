@@ -480,7 +480,7 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 	const CHIPS = '[data-transcript-answer="final"] [data-mention-type="pi.files.file"]';
 
 	for (const look of LOOKS)
-		it(`is a code span's chip at once, opening its file when pressed; one naming nothing then struck through (${look.name})`, async () => {
+		it(`is a code span's chip at once, opening its file when pressed; one naming nothing says so at the chip (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
 			try {
 				const { browser } = w.page;
@@ -502,9 +502,16 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(
 					`[...document.querySelectorAll(${JSON.stringify(chips)})].find((chip) => chip.querySelector('[data-file-chip="said"]').textContent === "@gone.txt").click()`,
 				);
-				await browser.wait(
-					`[...document.querySelectorAll('[data-transcript-answer="final"] [data-path-missing] code')].some((code) => code.textContent === "gone.txt")`,
-				);
+				// Nothing named gone.txt in the session's folder or below: said in a popover at the chip, the chip as it was.
+				await browser.wait(`document.querySelector("[data-path-none]")?.textContent.includes("gone.txt") === true`);
+				assert.equal(await browser.evaluate(`document.querySelectorAll(${JSON.stringify(CHIPS)}).length`), 2);
+				for (const type of ["keyDown", "keyUp"])
+					await browser.call("Input.dispatchKeyEvent", {
+						type,
+						key: "Escape",
+						code: "Escape",
+						windowsVirtualKeyCode: 27,
+					});
 				await browser.click(chips);
 				const file = join(w.dir, "src", "app.ts");
 				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];

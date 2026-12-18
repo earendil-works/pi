@@ -257,6 +257,29 @@
 	}
 }
 
+/* Compact review actions keep the button's focus ring and touch feedback. */
+:is(.allLines, .allFiles, .cancel) {
+	min-block-size: var(--semantic-dimension-size-small);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+@media (hover: hover) {
+	:is(.allLines, .allFiles, .cancel):hover:not([data-disabled]) {
+		color: var(--semantic-color-text-primary);
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.allLines[aria-pressed="true"]:hover {
+		box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-primary);
+	}
+}
+
+:is(.allLines, .allFiles, .cancel):active:not([data-disabled]) {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
 /* Back from one file's diff to every file's. */
 .allFiles {
 	align-self: flex-start;
@@ -456,6 +479,32 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-inline-start: auto;
+}
+
+.allLines {
+	padding-block: var(--semantic-dimension-space-control-padding-block-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-secondary);
+}
+
+/* Split the check's space across both sides to center the idle label without moving Viewed. */
+.allLines[aria-pressed="false"] {
+	--check-space: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-control-gap-small));
+	padding-inline: calc(var(--semantic-dimension-space-padding-small) + var(--check-space) / 2);
+}
+
+.allLines[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+@media (width < 48rem) {
+	.allLines,
+	.allFiles,
+	.cancel,
+	.viewed {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 .viewed {
@@ -737,6 +786,7 @@ button.number:hover {
 .formActions {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
 }

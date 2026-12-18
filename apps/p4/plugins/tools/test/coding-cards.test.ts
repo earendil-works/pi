@@ -8,7 +8,7 @@
 // fills across its block, its long lines wrapped, the edit and the write colored in their files' languages. Where the files are on
 // the session's machine (`~/p3`, Deploy fix's folder): a read picture's file chip opens the picture full screen;
 // Open in tab takes it to the File pane (the viewer gone), whose picture opens full screen in turn, Back closing it; a
-// command's path at a line opens its file there, the line marked and in sight (one naming no file stops linking). The
+// command's path at a line opens its file there, the line marked and in sight (one naming no file says so at the link). The
 // cards' words, blocks, toggles and marks at both widths are on page stand-ins (`coding-cards.stand-ins.test.tsx`,
 // ERNDL-1768). Shots
 // in `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -228,7 +228,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		});
 
 		it(
-			"a command's path at a line opens its file at that line, marked and in sight; one naming no file stops linking",
+			"a command's path at a line opens its file at that line, marked and in sight; one naming no file says so",
 			{ skip: viewport.phone },
 			async () => {
 				const { w } = await areaWorld(viewport);
@@ -246,9 +246,22 @@ for (const viewport of [PHONE, DESKTOP]) {
 					const link = `${step(0)} [data-tools-path="src/app.ts"]`;
 					const gone = `${step(0)} [data-tools-path="src/gone.ts"]`;
 					await page.browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
-					// Both link from their form; a press on the one naming no file opens nothing and takes its link away.
+					// Both link from their form; a press on the one naming no file searches, says so at the link, and keeps it.
 					await page.browser.click(gone);
-					await page.browser.wait(`document.querySelector(${JSON.stringify(gone)}) === null`);
+					await page.browser.wait(
+						`document.querySelector("[data-files-link-none]")?.textContent.includes("src/gone.ts") === true`,
+					);
+					assert.equal(
+						await page.browser.evaluate(`document.querySelector(${JSON.stringify(gone)}) !== null`),
+						true,
+					);
+					for (const type of ["keyDown", "keyUp"])
+						await page.browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "Escape",
+							code: "Escape",
+							windowsVirtualKeyCode: 27,
+						});
 					assert.equal(
 						await page.browser.evaluate(`document.querySelector("[data-files-file]") === null`),
 						true,
@@ -324,6 +337,16 @@ for (const viewport of [PHONE, DESKTOP]) {
 					for (let index = 0; index < COMMANDS.length; index++) await openStep(page, index);
 					assert.equal(await page.browser.evaluate(NO_SIDEWAYS), true, "nothing scrolls sideways but code");
 					await page.browser.settled("[data-transcript-steps]");
+					const fold = await page.browser.evaluate(`(() => {
+						const block = document.querySelector('${step(0)} [data-tools-code]');
+						const code = block.querySelector('[data-code-snippet]').getBoundingClientRect();
+						const button = block.querySelector('button[aria-expanded]');
+						const target = button.getBoundingClientRect();
+						const label = document.createRange();
+						label.selectNodeContents(button.firstChild);
+						return { inset: label.getBoundingClientRect().left - code.left, gap: target.top - code.bottom, height: target.height };
+					})()`);
+					assert.deepEqual(fold, { inset: 0, gap: 2, height: 48 }, "a flush disclosure with a full phone target");
 					await page.browser.screenshot(join(SHOTS, `coding-cards-command-${width}.png`));
 					await page.browser.click(`${step(0)} [data-tools-code] > button[aria-expanded]`);
 					await page.browser.wait(

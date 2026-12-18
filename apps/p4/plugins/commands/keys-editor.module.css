@@ -152,6 +152,25 @@
 	grid-column: 1 / 4;
 }
 
+.quiet {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Keep each target in its grid row: a removed key may follow the disclosure. */
+.quiet::after {
+	inset-block: 0;
+}
+
+@media (hover: hover) {
+	.quiet:enabled:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
 /* A removed key's line, its Restore at the end. */
 .removed {
 	grid-column: 1 / 3;
@@ -165,6 +184,8 @@
 /* "Show all N keys": a line of its own under the keys shown, at their start. */
 .fold.fold {
 	justify-self: start;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-inline: 0;
 }
 
 /* "Also on: …": its own line under the key. */

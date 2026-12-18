@@ -75,16 +75,10 @@ export async function reads(w: PageWorld, key: string, text: string): Promise<vo
 	);
 }
 
-/** Opens the invite sheet from Share (its Invite link row). */
+/** Opens the invite sheet from Share (Share by link's Create link). */
 export async function openInvite(w: PageWorld): Promise<void> {
 	await press(w, "[data-things-invite-open]");
 	await w.page.browser.settled("[data-things-invite]");
-}
-
-/** Unfolds the invite sheet's What they will see (folded as the sheet opens) and waits for its lines' panel. */
-export async function unfoldPreview(w: PageWorld): Promise<void> {
-	await press(w, '[data-things-invite-preview-fold="folded"]');
-	await w.shows("[data-things-invite-preview-lines]");
 }
 
 /** Makes the link as the sheet stands and answers its secret (the URL's fragment). */
@@ -144,7 +138,7 @@ export function marksNoAccess(w: PageWorld): Promise<boolean> {
 	return w.page.browser.evaluate<boolean>(`/no access|not let in/i.test(document.body.innerText)`);
 }
 
-/** Waits for Share drawn with a Share holder's controls (Add people and Invite link above its parties' rows). */
+/** Waits for Share drawn with a Share holder's controls (Add access above its parties' rows, Create link below). */
 export async function holder(w: PageWorld): Promise<void> {
 	await w.shows("[data-things-share-actions] [data-things-add-people]");
 	await w.shows("[data-things-share-actions] [data-things-invite-open]");

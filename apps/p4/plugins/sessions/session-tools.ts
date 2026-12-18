@@ -207,7 +207,10 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			"the main agent, `model` and `location` change the session (new " +
 			"conversations start with them) and your conversation; as a subagent, only your own, and the session's other " +
 			"settings are not yours to change. `location`: `folder`, a full path, and `machine`, a machine's id or a name " +
-			"exactly one machine here has (left out: the one you work on; needs Work there). `model` takes a model's " +
+			"exactly one machine here has (left out: the one you work on; needs Work there). `location: null`: as a " +
+			"subagent you work where the agent that spawned you works again; as the main agent the session and your " +
+			"conversation then work nowhere (no folder: file tools and commands cannot run), and so do new conversations " +
+			"and subagents without a location of their own. `model` takes a model's " +
 			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi__providers__model" …>\`, or a row of ` +
 			`${agentTool(ModelProviderV2.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
 			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +

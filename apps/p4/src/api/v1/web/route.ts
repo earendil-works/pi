@@ -325,7 +325,9 @@ export function modalRoutePath(page: string, modalRoute: ModalRouteId, piece: re
  * one that opens a modal route keeps the page's key, so the page under it stays its screen (its lists kept); one naming
  * the modal route open (another piece of it: a section) changes it in place (`replaceModalRoute`), one history entry
  * per modal route; one without the modal route closes it (`closeModalRoute`). With sheets open, the new page takes the
- * entry of their stack, which closes (`sheet.ts`). The modal route is written last, whatever order `path` gives.
+ * entry of their stack, which closes (`sheet.ts`). The modal route is written last, whatever order `path` gives. A
+ * step to the arrival address the page is at renews its entry also from under open sheets: the page may still be
+ * resolving it, and a new entry decides it anew (a tap on a row whose switch seems stuck tries it again).
  */
 export function navigate(path: string): void {
 	const to = addressParts(path);
@@ -333,7 +335,7 @@ export function navigate(path: string): void {
 	// The modal route over this very page, as written (also one naming none readably, which a link without it closes too).
 	const over = to.page === here.page ? here.modalRoute : undefined;
 	const open = modalRouteIdOf(over);
-	if (over === undefined) step(to);
+	if (over === undefined) step(to, routeOf(to.page).kind === "at");
 	else if (to.modalRoute === undefined) closeModalRoute();
 	else if (open !== undefined && modalRouteIdOf(to.modalRoute) === open) modalRouteInPlace(open, to.modalRoute);
 	else step(to);

@@ -88,14 +88,14 @@ public final class AppMove {
 			do {
 				copy = try await Self.move(bundle, into: folder)
 			} catch {
-				Logger.move.error("move: \(String(describing: error), privacy: .public)")
+				Logger.app.error("move: \(String(describing: error), privacy: .public)")
 				return stay(.failed(.move(reason: error.localizedDescription)), then: goOn)
 			}
 			phase = .relaunching
 			do {
 				try await actions.relaunch(copy.moved, copy.diskImage)
 			} catch {
-				Logger.move.error("relaunch: \(String(describing: error), privacy: .public)")
+				Logger.app.error("relaunch: \(String(describing: error), privacy: .public)")
 				return stay(.failed(.relaunch), then: goOn)
 			}
 			actions.quit()

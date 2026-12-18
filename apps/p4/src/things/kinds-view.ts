@@ -42,7 +42,7 @@ const IdentityValue = obj({ name: KindName, version: num(), fingerprint: str() }
 /** A version the server binds as data (see `BindingIdentity`). */
 const BindingValue = obj({ version: num(), fingerprint: str(), implements: opt(IdentityValue) });
 
-/** A kind's data as workers and pages read it: what Share's preview, "+ New" and harness parts need. */
+/** A kind's data as workers and pages read it: what Share, "+ New" and harness parts need. */
 export const KindView = obj({
 	name: KindName,
 	/** The plugin that declared it (its name's part before the short name, `pluginOfName`). */

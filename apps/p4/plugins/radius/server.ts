@@ -1,4 +1,5 @@
-// The Radius plugin on the server: the Pi's sign-in to Radius, its models, machines and MCP server, and remote access.
+// The Radius plugin on the server: the Pi's sign-in to Radius, its models, machines and MCP server, remote access, and
+// This device's own pi-env agent at Radius.
 // It syncs the connected organization's people and groups (`roster-sync.ts`) and carries the sign-in over a restore
 // (`restore-carry-over.ts`), and tells each person whether they are linked to Radius (`my-link.ts`).
 
@@ -13,6 +14,7 @@ import { serveCommands } from "./commands.ts";
 import { radiusConnector } from "./connector.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { serveCredential } from "./credential.ts";
+import { serveDeviceAgent } from "./device-agent.ts";
 import { serveDeviceForwards } from "./device-forwards.ts";
 import { serveMachine } from "./machine.ts";
 import { RadiusChannels, serveChannels } from "./machine-channels.ts";
@@ -31,6 +33,7 @@ import { serveRosterSync } from "./roster-sync.ts";
 import { serveStore } from "./store.ts";
 import { serveSync } from "./sync.ts";
 import { serveTargets } from "./targets.ts";
+import { serveThisDevice } from "./this-device.ts";
 
 export default defineFacet((host, self) => {
 	self.contribute(CredentialFlows, [RADIUS_SIGN_IN]);
@@ -40,6 +43,8 @@ export default defineFacet((host, self) => {
 	serveAccount(host);
 	serveApi(host);
 	serveSync(host);
+	serveDeviceAgent(host);
+	serveThisDevice(host);
 	serveStore(host);
 	serveMachines(host);
 	serveMachine(host);

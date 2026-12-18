@@ -143,6 +143,7 @@ export function SignInFormView({
 				<div className={styles.actions}>
 					{offersHelp && !help.unfolded ? <DoesntWorkButton onUnfold={help.unfold} /> : null}
 					<Button
+						className={styles.quiet}
 						data-providers-cancel=""
 						density="compact"
 						hierarchy="tertiary"

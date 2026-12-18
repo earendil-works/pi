@@ -1,12 +1,14 @@
 // The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius, its machines and switches as Manage shows
-// them. Every change (signing in or out, a switch, enrolling or adding a machine) is an owner's, since the sign-in is
-// the owner's; anyone else with Manage sees it all. Device policy may set and lock its four switches (`policy`).
+// them. Every change (signing in or out, a switch, enrolling or adding a machine, adding This device to Radius) is an
+// owner's, since the sign-in is the owner's; anyone else with Manage sees it all. Device policy may set and lock its
+// four switches (`policy`).
 
 import { bool, type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
 import { type Applied, thingServer } from "@earendil-works/p4/v1/server";
 import type { AccountSwitch } from "./account-lock.ts";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusAccount } from "./contract.ts";
+import { RadiusDeviceAgent } from "./device-agent.ts";
 import { McpSync } from "./mcp-sync.ts";
 import { messages } from "./messages.ts";
 import { ownerOnly } from "./owner.ts";
@@ -14,10 +16,11 @@ import { ProviderSync } from "./provider-sync.ts";
 import { RadiusApi } from "./radius-api.ts";
 import { RadiusRemote } from "./remote.ts";
 import { RadiusSync } from "./sync.ts";
+import { replaceDevice, setDevice } from "./this-device.ts";
 
 /**
- * What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools, remote access and the Pi's
- * name at Radius.
+ * What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools, remote access, the Pi's name
+ * at Radius and This device at Radius.
  */
 const SIGN_IN_OWNER_ONLY = messages.message("ownerOnly");
 const MACHINES_OWNER_ONLY = messages.message("ownerOnlyMachines");
@@ -25,6 +28,7 @@ const MODELS_OWNER_ONLY = messages.message("ownerOnlyModels");
 const TOOLS_OWNER_ONLY = messages.message("ownerOnlyTools");
 const REMOTE_OWNER_ONLY = messages.message("ownerOnlyRemote");
 const NAME_OWNER_ONLY = messages.message("ownerOnlyName");
+const DEVICE_OWNER_ONLY = messages.message("ownerOnlyDevice");
 
 /** Serves the Radius thing on `host`. */
 export function serveAccount(host: FacetHost<P4Principal>): void {
@@ -37,6 +41,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 			const provider = self.get(ProviderSync, {});
 			const mcp = self.get(McpSync, {});
 			const remote = self.get(RadiusRemote, {});
+			const device = self.get(RadiusDeviceAgent, {});
 			const person = caller.kind === "person" ? caller.person : undefined;
 			/** The caller, an owner, or a refusal saying `message`. */
 			const owner = async (message: MessageData, ctx: Ctx<P4Principal>) => {
@@ -55,6 +60,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				remote: () => remote.on,
 				remoteStatus: () => remote.status,
 				remoteName: () => remote.name,
+				device: () => device.device,
 				signIn: async ({ attempt }, ctx) =>
 					signIn.signIn({ person: await owner(SIGN_IN_OWNER_ONLY, ctx), attempt }, ctx),
 				signOut: async (_args, ctx) => {
@@ -90,6 +96,14 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				setRemoteName: async (args, ctx) => {
 					await owner(NAME_OWNER_ONLY, ctx);
 					return remote.setName(args, ctx);
+				},
+				setDevice: async ({ on }, ctx) => {
+					await owner(DEVICE_OWNER_ONLY, ctx);
+					return setDevice(device, sync, on, ctx);
+				},
+				replaceDevice: async (_args, ctx) => {
+					await owner(DEVICE_OWNER_ONLY, ctx);
+					return replaceDevice(device, sync, ctx);
 				},
 			};
 		},

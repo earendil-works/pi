@@ -113,7 +113,7 @@ export function CommentForm({
 				value={text}
 			/>
 			<div className={styles.actions}>
-				<Button density="compact" hierarchy="tertiary" onClick={onCancel}>
+				<Button className={styles.quiet} density="compact" hierarchy="tertiary" onClick={onCancel}>
 					{t("cancel")}
 				</Button>
 				<Button
@@ -200,6 +200,7 @@ export function CommentsPanel({
 			</ul>
 			<div className={styles.actions}>
 				<Button
+					className={styles.quiet}
 					data-markdown-documents-comments-clear=""
 					density="compact"
 					disabled={frozen}

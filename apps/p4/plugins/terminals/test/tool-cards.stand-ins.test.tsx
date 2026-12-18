@@ -44,8 +44,7 @@ function present(selector: string): Promise<HTMLElement> {
 
 for (const viewport of [PHONE, DESKTOP])
 	describe(`the terminal tools' cards on stand-ins (${viewport.phone ? "phone" : "desktop"})`, () => {
-		// Astra must 5: with the output only the tool's own text, a failure without any opened to its input alone.
-		it("a failed call without output of its own says so on its row", async () => {
+		async function opened() {
 			conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
 			page = await codingStandIns(
 				{
@@ -57,6 +56,38 @@ for (const viewport of [PHONE, DESKTOP])
 				},
 				context,
 			);
+			return { page, conversations };
+		}
+
+		it("names the terminal on the open icon and shows that name on keyboard focus until Escape", async () => {
+			const { page, conversations } = await opened();
+			await conversations.writes.call(
+				{
+					tool: OPEN_TOOL,
+					what: "",
+					result: "ok",
+					args: "{}",
+					details: JSON.stringify({ terminal: "dev", window: 3 }),
+				},
+				context,
+			);
+			await conversations.writes.answer({ text: "Opened." }, context);
+			const icon = await present('[data-terminals-open="dev"]');
+			assert.equal(icon.getAttribute("aria-label"), "Open Terminal 3");
+			// On desktop the composer takes focus as the session opens.
+			if (!viewport.phone) await present("[data-message]:focus-within");
+			page.screen.getByRole("button", { name: "Terminal 3" }).focus();
+			await page.user.tab();
+			assert.ok(document.activeElement === icon);
+			await page.screen.findByText("Open Terminal 3");
+			await page.user.keyboard("{Escape}");
+			await waitFor(() => assert.ok(page.screen.queryByText("Open Terminal 3") === null));
+			assert.ok(document.activeElement === icon);
+		});
+
+		// Astra must 5: with the output only the tool's own text, a failure without any opened to its input alone.
+		it("a failed call without output of its own says so on its row", async () => {
+			const { conversations } = await opened();
 			const message = "Could not open terminal\nNo window 2 in this workspace.";
 			await conversations.writes.call(
 				{

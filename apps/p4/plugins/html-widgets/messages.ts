@@ -13,6 +13,7 @@ export const messages = htmlWidgetsPlugin.messages({
 		frameTitle: "The widget",
 		version: (version: number) => `Version ${version}`,
 		newest: "Newest",
+		goToNewest: "Go to newest",
 		errors: (count: number) => (count === 1 ? "1 error" : `${count} errors`),
 		makeHtml: "HTML",
 		makeMissing: "Paste the widget's HTML.",

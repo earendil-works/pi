@@ -6,7 +6,7 @@
 // the server, the plugins switched, the source, the new plugin), where it stands, and Plugins, the owner's Plugins
 // page; what it answered is its step's, in the steps view.
 
-import { FileCard, IconButton } from "@earendil-works/elanor-react";
+import { FileCard, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import {
 	homePath,
@@ -275,6 +275,7 @@ function ControlItem({
 	readonly state: string;
 }) {
 	const { t } = useMessages(messages);
+	const label = t("itemOpenPlugins");
 	const description = failed(call)
 		? (firstLine(call.error ?? call.output) ?? t("itemFailed"))
 		: call.status === "done"
@@ -291,9 +292,20 @@ function ControlItem({
 			</FileCard.Title>
 			<FileCard.Description>{description}</FileCard.Description>
 			<FileCard.Actions>
-				<IconButton aria-label={t("itemPlugins")} hierarchy="tertiary" onClick={() => navigate(PLUGINS_PAGE)}>
-					<OpenInFullIcon />
-				</IconButton>
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						render={
+							<IconButton aria-label={label} hierarchy="tertiary" onClick={() => navigate(PLUGINS_PAGE)}>
+								<OpenInFullIcon />
+							</IconButton>
+						}
+					/>
+					<Tooltip.Portal>
+						<Tooltip.Positioner>
+							<Tooltip.Popup>{label}</Tooltip.Popup>
+						</Tooltip.Positioner>
+					</Tooltip.Portal>
+				</Tooltip.Root>
 			</FileCard.Actions>
 		</FileCard.Root>
 	);

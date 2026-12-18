@@ -45,7 +45,7 @@ export const catalog = {
 		calls: (count: number) => (count === 1 ? "1 Subagenten-Aufruf" : `${count} Subagenten-Aufrufe`),
 		messaged: "Geschrieben an",
 		asked: "Antwort gelesen von",
-		configured: "Eingestellt",
+		updated: "Aktualisiert",
 		stoppedAgent: "Gestoppt",
 		archivedAgent: "Archiviert",
 		called: "Subagenten-Aufruf",

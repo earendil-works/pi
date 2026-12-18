@@ -18,7 +18,7 @@ import { defineMentionType, type MentionWhere } from "@earendil-works/p4/v1/ment
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { DescriptionIcon, type EntryRecord } from "@earendil-works/p4/v1/web";
-import { mentionType, type PathSubject } from "@earendil-works/p4/v1/web/mentions";
+import { mentionType, type PathCheck } from "@earendil-works/p4/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
 import { KnownMentionsContext, PathChipPart } from "../answer-chips.tsx";
 import { resultPlacement } from "../cards.ts";
@@ -206,7 +206,10 @@ describe("PathChip", () => {
 		page = undefined;
 	});
 
-	/** The paths' reader: every path placed as the thing named by it; a check finds `notes.md` the thing `t-notes`. */
+	/**
+	 * The paths' reader: every path placed as the thing named by it; a check finds `notes.md` the thing `t-notes`,
+	 * `plan.md` in two places (`a/plan.md`, `b/plan.md`, the things `t-a` and `t-b`), and nothing else.
+	 */
 	function paths(): { readonly paths: PathMentions; readonly checks: string[] } {
 		const checks: string[] = [];
 		const label = (written: string) => written;
@@ -215,9 +218,19 @@ describe("PathChip", () => {
 			type: Probed.name,
 			reading: {
 				place: (path) => ({ subject: path === "notes.md" ? "t-notes" : "t-other", label }),
-				check: (path: string): Promise<PathSubject<JsonValue> | undefined> => {
+				check: (path: string): Promise<PathCheck<JsonValue>> => {
 					checks.push(path);
-					return Promise.resolve(path === "notes.md" ? { subject: "t-notes", label } : undefined);
+					if (path === "notes.md") return Promise.resolve({ kind: "found", subject: "t-notes", label });
+					if (path === "plan.md")
+						return Promise.resolve({
+							kind: "several",
+							found: [
+								{ subject: "t-a", label, shown: "a/plan.md" },
+								{ subject: "t-b", label, shown: "b/plan.md" },
+							],
+							partial: false,
+						});
+					return Promise.resolve({ kind: "none", searched: "/work", partial: false });
 				},
 			},
 		});
@@ -226,7 +239,7 @@ describe("PathChip", () => {
 
 	// The token's implementation from this source: the contexts a transcript provides are this module's (the built-in
 	// facet's bundle has its own copies); the token itself, drawn by the built-in, below and in the browser.
-	it("is a chip at once, asking nothing; a press checks it and opens what it names, or marks it missing", async () => {
+	it("is a chip at once, asking nothing; a press opens what it names, offers several, or says none was found", async () => {
 		page = await pageStandIns({ builtIns: BUILT_INS, facets: [{ name: "p4-results-probe", facet: cards }] }, context);
 		const opens: unknown[] = [];
 		const side: SessionSide = { area: "area", open: (...args: unknown[]) => void opens.push(args) };
@@ -238,6 +251,7 @@ describe("PathChip", () => {
 						<SessionSideProvider value={side}>
 							<PathChipPart path="notes.md" />
 							<PathChipPart label="other" path="/no/such" />
+							<PathChipPart path="plan.md" />
 						</SessionSideProvider>
 					</ChipsProvider>
 				</PathMentionsContext>
@@ -245,7 +259,7 @@ describe("PathChip", () => {
 		);
 		const chips = await waitFor(() => {
 			const open = [...document.querySelectorAll<HTMLElement>(`[data-mention-open="${Probed.name}"]`)];
-			assert.equal(open.length, 2);
+			assert.equal(open.length, 3);
 			return open;
 		});
 		assert.deepEqual(read.checks, [], "drawing asks nothing");
@@ -254,10 +268,23 @@ describe("PathChip", () => {
 		await waitFor(() => assert.deepEqual(opens, [[ids.thing("t-notes")]], "opened at the side, as an answer's chip"));
 		await page.user.click(chips[1]!);
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-path-missing] [data-path-written]")?.textContent, "other"),
+			assert.match(
+				document.querySelector("[data-path-none]")?.textContent ?? "",
+				/other.*\/work/,
+				"said, not struck",
+			),
 		);
-		assert.deepEqual(read.checks, ["notes.md", "/no/such"], "one check per press");
-		assert.equal(opens.length, 1, "a path naming nothing opens nothing");
+		assert.equal(document.querySelectorAll(`[data-mention-open="${Probed.name}"]`).length, 3, "still a chip");
+		await page.user.keyboard("{Escape}");
+		await page.user.click(chips[2]!);
+		const choice = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>('[data-path-choice="b/plan.md"]');
+			assert.ok(found !== null, "the choices offered");
+			return found;
+		});
+		await page.user.click(choice);
+		await waitFor(() => assert.deepEqual(opens.at(-1), [ids.thing("t-b")], "the one picked opened"));
+		assert.deepEqual(read.checks, ["notes.md", "/no/such", "plan.md"], "one check per press");
 		assert.deepEqual(page.errors, []);
 	});
 

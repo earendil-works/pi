@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bool, editor, lit, obj, str, union } from "@earendil-works/p4/v1";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
-import { BUILT_IN_MODEL_PROVIDERS, COMPATIBLE_TYPE, ModelProviderInput, ModelProviderV1 } from "../contract.ts";
+import { builtInModelProviders, COMPATIBLE_TYPE, ModelProviderInput, ModelProviderV1 } from "../contract.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider } from "../kinds.ts";
 import { providersPlugin } from "../plugin.ts";
 import { signInLabels } from "./server-world.ts";
@@ -57,7 +57,7 @@ describe("the built-in kinds' history", () => {
 				input: ModelProviderInput,
 			})
 			.evolve((e) => e.addState("source", PublishedSource));
-		const now = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+		const now = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 		const v2 = (
 			versions: readonly { readonly contract: { readonly version: number; readonly fingerprint: string } }[],
 		) => versions.find(({ contract }) => contract.version === 2)?.contract.fingerprint;

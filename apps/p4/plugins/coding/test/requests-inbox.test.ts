@@ -53,6 +53,13 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				const rail = phone ? DRAWER : "[data-coding-sidebar]";
 				const section = `${rail} [data-coding-section="pi.coding.inbox"]`;
 				await browser.wait(visible(`${section} ${ENTRY}`));
+				await browser.wait(visible(`${section} + [data-coding-archive] [data-coding-archive-name]`));
+				for (const name of [`${ENTRY} > span`, "[data-coding-archive-name]"]) {
+					assert.equal(
+						await browser.evaluate(`getComputedStyle(document.querySelector('${name}')).fontSize`),
+						"14px",
+					);
+				}
 				await browser.wait(visible("[data-coding-new]"));
 				assert.equal(await browser.evaluate(absent(`${rail} [data-coding-rail-foot] ${ENTRY}`)), true);
 				assert.equal((await browser.box(ENTRY)).width, (await browser.box(section)).width);

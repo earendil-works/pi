@@ -1,5 +1,5 @@
-/* The invite sheet (invite-dialog.tsx): its rows, What they will see folded (a muted block unfolded), one full-width
- * Create link. Elanor's tokens only. */
+/* The invite sheet (invite-dialog.tsx): its name, its role, Options folded, one full-width Create link. Elanor's
+ * tokens only. */
 
 .sheet {
 	display: flex;
@@ -21,30 +21,6 @@
 
 .note :is(ul, li) {
 	border-block: 0;
-}
-
-/* What they will see: its fold row, its reads' failures, and unfolded its lines. */
-.preview {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-/* What they will see unfolded: muted lines at the rows' inset, a soft panel. */
-.summary {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	padding: var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.summary p {
-	margin: 0;
-	overflow-wrap: anywhere;
 }
 
 .create {

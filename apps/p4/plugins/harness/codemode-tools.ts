@@ -50,7 +50,7 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 };
 
 /** Where a code mode thing's id comes from, as the tools' descriptions say it. */
-const CODEMODE_FROM = `\`codemode\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+const CODEMODE_FROM = `\`thing\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /** A code mode thing's switch, values and switches off, as `config` answers them. */
 const Config = obj({ enabled: bool(), maxOutputTokens: MaxOutputTokens, disabled: CodemodeDisabled });
@@ -91,7 +91,7 @@ function make({ here, given }: SessionObjects) {
 			"agents are Editor of it, so give a `workspace` where you are Admin; one place holds one: if one lives there, " +
 			"switch or configure it instead), starting from the one in effect there; `enabled`, `maxOutputTokens` " +
 			'(a script\'s output budget when it sets none) and `disabled` (`["manage"]`: the agents there lose these ' +
-			"tools) replace its values. Answers `{ codemode, applies }`: " +
+			"tools) replace its values. Answers `{ thing, applies }`: " +
 			"`in-effect` (your next request has it), `overridden` (a nearer one applies to you), `not-yet` (it applies " +
 			`at a later request, or is hidden in your session) or \`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
 		parameters: obj({
@@ -100,7 +100,7 @@ function make({ here, given }: SessionObjects) {
 			maxOutputTokens: opt(MaxOutputTokens),
 			disabled: opt(CodemodeDisabled),
 		}),
-		structuredOutputSchema: obj({ codemode: CodemodeId, applies: Applies }),
+		structuredOutputSchema: obj({ thing: CodemodeId, applies: Applies }),
 		execute: async ({ workspace, enabled, maxOutputTokens, disabled }, _api, context) => {
 			// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
 			const made = await chord(async (ctx) => {
@@ -120,7 +120,7 @@ function make({ here, given }: SessionObjects) {
 				};
 			}, context);
 			const applies = made.onPath ? APPLIES[await given(CodemodeKind, made.codemode, context)] : "elsewhere";
-			return answered({ codemode: made.codemode, applies });
+			return answered({ thing: made.codemode, applies });
 		},
 	});
 }
@@ -132,13 +132,13 @@ function config() {
 		description:
 			`Reads whether code mode is on, a script's default output budget and \`disabled\` (\`["manage"]\`: the ` +
 			`agents there lack these tools) (${CODEMODE_FROM}).`,
-		parameters: obj({ codemode: CodemodeId }),
+		parameters: obj({ thing: CodemodeId }),
 		structuredOutputSchema: Config,
 		replay: "safe",
-		execute: async ({ codemode }, _api, context) =>
+		execute: async ({ thing }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
-					const read = await getThingWith(CodemodeKind, codemode, "read", ctx);
+					const read = await getThingWith(CodemodeKind, thing, "read", ctx);
 					return {
 						enabled: read.enabled.value,
 						maxOutputTokens: read.maxOutputTokens.value,
@@ -158,11 +158,11 @@ function switchOne() {
 			"lose scripts and every tool behind them, these included: only a person switches it on again. Answers " +
 			'`{ enabled }`. With `tool: "manage"` it switches whether the agents there get these tools instead, ' +
 			"answering `{ disabled }`: the switches off now.",
-		parameters: obj({ codemode: CodemodeId, tool: opt(oneOf(MANAGE)), on: bool() }),
+		parameters: obj({ thing: CodemodeId, tool: opt(oneOf(MANAGE)), on: bool() }),
 		structuredOutputSchema: obj({ enabled: opt(bool()), disabled: opt(CodemodeDisabled) }),
-		execute: async ({ codemode, tool, on }, _api, context) =>
+		execute: async ({ thing, tool, on }, _api, context) =>
 			chord(async (ctx) => {
-				const edit = await getThingWith(CodemodeKind, codemode, "edit", ctx);
+				const edit = await getThingWith(CodemodeKind, thing, "edit", ctx);
 				if (tool === undefined) return answered({ enabled: await edit.switchCodemode({ on }, ctx) });
 				return answered({ disabled: await edit.switchTool({ tool, on }, ctx) });
 			}, context),
@@ -176,12 +176,12 @@ function configure() {
 		description:
 			`Changes code mode's values you give where you may edit it (${CODEMODE_FROM}): \`maxOutputTokens\`, a ` +
 			"script's output budget when its options line sets none. Answers the values now.",
-		parameters: obj({ codemode: CodemodeId, ...CODEMODE_CHANGE_FIELDS }),
+		parameters: obj({ thing: CodemodeId, ...CODEMODE_CHANGE_FIELDS }),
 		structuredOutputSchema: CodemodeValues,
-		execute: async ({ codemode, ...change }, _api, context) =>
+		execute: async ({ thing, ...change }, _api, context) =>
 			answered(
 				await chord(
-					async (ctx) => (await getThingWith(CodemodeKind, codemode, "edit", ctx)).configure(change, ctx),
+					async (ctx) => (await getThingWith(CodemodeKind, thing, "edit", ctx)).configure(change, ctx),
 					context,
 				),
 			),

@@ -12,7 +12,7 @@ import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath } from "../../../test/vault-key.ts";
-import { BUILT_IN_MODEL_PROVIDERS, type ProviderId } from "../contract.ts";
+import { builtInModelProviders, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { holdProviderSignIn, storedProvider } from "./server-world.ts";
@@ -20,7 +20,7 @@ import { holdProviderSignIn, storedProvider } from "./server-world.ts";
 /** The secrets plugin's records' owner on the things store: its name. */
 const SECRETS_OWNER = ids.plugin("pi.secrets");
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 // ERNDL-1282: An unreadable credential must not block key-independent retirement.
 it("opens the Provider store and retires an unreadable credential after restart", async () => {

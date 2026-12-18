@@ -89,7 +89,7 @@ cyclic objects, non-JSON data.
 
 ### Fingerprint
 
-Every version gets a fingerprint at declaration: `hash64` (a portable 64-bit hash, two FNV-style lanes, 16 hex
+Every version gets a fingerprint, computed at its first read (decision "A version's fingerprint at its first read"): `hash64` (a portable 64-bit hash, two FNV-style lanes, 16 hex
 characters; not a security boundary) of `JSON.stringify({ normalFormVersion, value })` over a **normal form**:
 
 - object keys sorted; `required` and `enum` sorted; union, intersection and tuple order **kept** (it is meaning);
@@ -119,8 +119,9 @@ e...)` appends the next version (`prev.version + 1`) with structured edits:
 - Params and the variant set never change by evolution. A change to either is a **new history base**: a new full
   declaration with an explicit version and no accepted older versions.
 - A member's kind never changes, also not after a removal and re-add. Checks run after every edit.
-- `evolve` must return the builder it was given (no foreign builders). Every version is materialized and
-  fingerprinted at declaration, so an old plugin's copy of v1 has the same fingerprint as the history's v1.
+- `evolve` must return the builder it was given (no foreign builders). Every version is materialized at
+  declaration (its fingerprint at its first read), so an old plugin's copy of v1 has the same fingerprint as the
+  history's v1.
 - The types track the whole history: `Contract` carries the version, the current description and every step with its
   edits, so `checkAccepts` can require exactly the right mappings at compile time.
 

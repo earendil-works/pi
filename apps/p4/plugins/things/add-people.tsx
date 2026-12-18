@@ -1,5 +1,7 @@
-// Share's Add access step: one recipient and one role, saved with one `setRole`. Picking a recipient closes its list
-// and shows the chosen name. Back returns to the previous step. A party Share lists
+// Share's Add access step: one recipient and one role (Participant to begin with), saved with one `setRole`. Picking a
+// recipient closes its list and shows the chosen name; someone it doesn't find is invited by link instead (`onInvite`,
+// with the search's words as the link's name), and a group it doesn't find is made (`onMakeGroup`). Back returns to
+// the previous step. A party Share lists
 // already keeps the plugin roles a row here may hold (`keptExtras`): only the rung changes. Add waits for Share's
 // list, whose failure or refusal it shows: only the list read can say the one picked has no row. A session's agents
 // given a role outside their session make that session Private in the same commit (target §11, "A setup agent"), so
@@ -41,17 +43,35 @@ type AddPeopleProps = {
 	/** Where the row sits: `workspace`, or the thing's home (where the World judges a session's agents' row). */
 	readonly home: WorkspaceId;
 	readonly share: ShareTicks;
+	/** Opens the invite sheet for someone the picker doesn't find, named `note` to begin with. */
+	readonly onInvite: (note: string) => void;
+	/** Opens Make group, named `name` to begin with (a workspace's Share only). */
+	readonly onMakeGroup: ((name: string) => void) | undefined;
 	readonly onClose: () => void;
 };
 
-/** Add access when the current Share is inline on a Settings page and has no sheet of its own. */
-export function AddPeopleDialog({ onClose, ...props }: AddPeopleProps) {
+/**
+ * Add access when the current Share is inline on a Settings page and has no sheet of its own. Invite by link and New
+ * group close its sheet first and open theirs once it ended: a sheet opened while this one closes would go with it.
+ */
+export function AddPeopleDialog({ onClose, onInvite, onMakeGroup, ...props }: AddPeopleProps) {
 	const { t } = useMessages(page);
-	const { sheet, open } = useDialog(onClose);
+	// The sheet a way on asked for, opened once this one ended; else Share's own list (`onClose`).
+	const next = useRef<(() => void) | undefined>(undefined);
+	const { sheet, open } = useDialog(() => (next.current ?? onClose)());
 	if (!open) return null;
+	const then = (step: () => void) => {
+		next.current = step;
+		sheet.close();
+	};
 	return (
 		<SheetFrame onClose={sheet.close} title={t("addPeople")}>
-			<AddPeople {...props} onClose={sheet.close} />
+			<AddPeople
+				{...props}
+				onClose={sheet.close}
+				onInvite={(note) => then(() => onInvite(note))}
+				onMakeGroup={onMakeGroup === undefined ? undefined : (name) => then(() => onMakeGroup(name))}
+			/>
 		</SheetFrame>
 	);
 }
@@ -64,6 +84,8 @@ export function AddPeople({
 	share,
 	people,
 	roles,
+	onInvite,
+	onMakeGroup,
 	onClose,
 	inSheet = false,
 }: AddPeopleProps & { readonly inSheet?: boolean }) {
@@ -73,7 +95,7 @@ export function AddPeople({
 	const action = useAction(share);
 	const [picked, setPicked] = useState<Recipient | undefined>();
 	const [browse, setBrowse] = useState(START_RECIPIENT_BROWSE);
-	const [role, setRole] = useState<Rung>("viewer");
+	const [role, setRole] = useState<Rung>("participant");
 	const { row, description } = picked ?? {};
 	const recipientId = useId();
 	const privacyNoteId = `${recipientId}-privacy`;
@@ -145,6 +167,8 @@ export function AddPeople({
 					browse={browse}
 					excludeSession={thing === undefined ? workspace : undefined}
 					onBrowse={setBrowse}
+					onInvite={onInvite}
+					onMakeGroup={onMakeGroup}
 					onPick={setPicked}
 					workspace={workspace}
 				/>

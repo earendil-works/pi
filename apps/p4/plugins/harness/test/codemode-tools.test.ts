@@ -126,7 +126,7 @@ describe("the code mode kind's own tools", () => {
 			{ enabled: true, maxOutputTokens: 5_000, disabled: ["manage"] },
 		);
 		assert.deepEqual(await eventually(managing, (tools) => tools.length === 0), []);
-		const refused = await script(`return await tools.pi__harness__codemode__config({ codemode: "${own}" });`);
+		const refused = await script(`return await tools.pi__harness__codemode__config({ thing: "${own}" });`);
 		assert.equal(refused.isError, true, refused.text);
 	});
 
@@ -136,7 +136,7 @@ describe("the code mode kind's own tools", () => {
 		assert.deepEqual(await edited((edit, ctx) => edit.configure({ maxOutputTokens: 20_000 }, ctx)), {
 			maxOutputTokens: 20_000,
 		});
-		const read = await script(`return await tools.pi__harness__codemode__config({ codemode: "${own}" });`);
+		const read = await script(`return await tools.pi__harness__codemode__config({ thing: "${own}" });`);
 		assert.equal(read.isError, false, read.text);
 		assert.match(read.text, /"enabled":true,"maxOutputTokens":20000,"disabled":\[\]/);
 		assert.deepEqual(await edited((edit, ctx) => edit.switchTool({ tool: "manage", on: false }, ctx)), ["manage"]);

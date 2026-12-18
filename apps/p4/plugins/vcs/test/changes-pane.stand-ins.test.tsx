@@ -30,7 +30,7 @@ import {
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { ChangesPane } from "../changes-pane.tsx";
-import { type ChangedFile, type ChangedFiles, type Revision, type Stack, Vcs } from "../contract.ts";
+import { type ChangedFile, type ChangedFiles, type FilePatch, type Revision, type Stack, Vcs } from "../contract.ts";
 import { messages } from "../messages.ts";
 
 /** What the pane says of a range with no changes. */
@@ -138,13 +138,23 @@ const NO_FILES: ChangedFiles = { files: [], folders: [], cut: false };
 function opened(
 	stack: Stack,
 	files: (folder: string | undefined) => ChangedFiles = () => NO_FILES,
+	patch?: (full: boolean) => FilePatch,
 ): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna" },
 			facets: [{ name: "vcs-texts", facet: TEXTS }],
-			answers: (call) =>
-				call.method === "files" ? files((call.args as { readonly folder?: string }).folder) : undefined,
+			answers: (call) => {
+				if (call.method === "files") {
+					// SAFETY: the files method records its schema-checked arguments in the untyped call log.
+					return files((call.args as { readonly folder?: string }).folder);
+				}
+				if (call.method === "patch") {
+					// SAFETY: FileSection supplies full on every patch call; the log erases its type.
+					return patch?.((call.args as { readonly full: boolean }).full);
+				}
+				return undefined;
+			},
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -223,6 +233,107 @@ const file = (path: string, lines = 1): ChangedFile => ({
 	binary: false,
 });
 
+describe("All lines", () => {
+	let page: PageStandIns | undefined;
+
+	afterEach(async () => {
+		await page?.close(context);
+		page = undefined;
+	});
+
+	it("offers context per file, even for one-sided edits, but only Viewed for added, deleted and binary files", async () => {
+		page = await opened(stackOf([COMMIT]), () => ({
+			files: [
+				{ ...file("src/a.ts"), status: "modified" },
+				{ ...file("src/b.ts", 0), status: "renamed", previous: "src/c.ts", deletions: 1 },
+				file("new.ts"),
+				{ ...file("removed.ts", 0), status: "deleted", deletions: 1 },
+				{ ...file("image.png", 0), status: "modified", binary: true },
+			],
+			folders: [],
+			cut: false,
+		}));
+		page.render(<ChangesPane {...PROPS} />);
+		const first = await page.screen.findByRole("button", { name: "All lines in src/a.ts", pressed: false });
+		const second = page.screen.getByRole("button", { name: "All lines in src/b.ts", pressed: false });
+		assert.equal(page.screen.getAllByRole("button", { name: /^All lines/ }).length, 2);
+		const viewed = page.screen.getAllByRole("checkbox", { name: "Viewed" });
+		assert.equal(viewed.length, 5);
+		await page.user.click(viewed[0]!);
+		await page.user.click(first);
+		assert.equal(first.textContent, "All lines");
+		assert.equal(first.getAttribute("aria-pressed"), "true");
+		assert.equal(second.getAttribute("aria-pressed"), "false");
+		assert.ok(page.screen.getByRole("checkbox", { name: "Viewed", checked: true }) === viewed[0]);
+		await page.user.click(viewed[0]!);
+		assert.ok(page.screen.getByRole("button", { name: "All lines in src/a.ts", pressed: true }) === first);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// jsdom has no layout. Report the section as visible in this page's own window only.
+	function VisibleSection(tell: (entries: { isIntersecting: boolean }[]) => void) {
+		return {
+			observe(target: Element) {
+				if (target.hasAttribute("data-vcs-file")) tell([{ isIntersecting: true }]);
+			},
+			disconnect() {},
+		};
+	}
+
+	it("keeps All lines hidden for a mode change through collapse and Viewed, but rechecks on refresh", async (test) => {
+		let modeOnly = true;
+		page = await opened(
+			stackOf([COMMIT]),
+			() => ({ files: [{ ...file("a.txt", 0), status: "modified" }], folders: [], cut: false }),
+			() => ({ text: modeOnly ? "old mode 100644\nnew mode 100755\n" : "@@ -1 +1 @@\n-old\n+new\n", cut: false }),
+		);
+		test.mock.method(window, "IntersectionObserver", VisibleSection);
+		page.render(<ChangesPane {...PROPS} />);
+		await page.screen.findByText("No change of the text (mode or name only).");
+		await page.user.click(page.screen.getByRole("button", { name: "Collapse" }));
+		assert.ok(page.screen.queryByRole("button", { name: "All lines in a.txt" }) === null);
+		await page.user.click(page.screen.getByRole("button", { name: "Expand" }));
+		await page.user.click(page.screen.getByRole("checkbox", { name: "Viewed" }));
+		assert.ok(page.screen.queryByRole("button", { name: "All lines in a.txt" }) === null);
+		modeOnly = false;
+		await page.user.click(page.screen.getByRole("button", { name: "Refresh" }));
+		await page.screen.findByRole("button", { name: "All lines in a.txt" });
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("requests full context and can switch back from a cut patch without saving a comment", async (test) => {
+		const requests: boolean[] = [];
+		page = await opened(
+			stackOf([COMMIT]),
+			() => ({ files: [{ ...file("a.txt"), status: "modified" }], folders: [], cut: false }),
+			(full) => {
+				requests.push(full);
+				return { text: full ? "@@ -1 +1,2 @@\n before\n+added\n" : "@@ -1,0 +2 @@\n+added\n", cut: full };
+			},
+		);
+		test.mock.method(window, "IntersectionObserver", VisibleSection);
+		page.render(<ChangesPane {...PROPS} />);
+		const toggle = await page.screen.findByRole("button", { name: "All lines in a.txt", pressed: false });
+		await waitFor(() => assert.ok(document.querySelector('[data-vcs-line="new:2"]')));
+		await page.user.click(toggle);
+		await page.screen.findByText("This diff is too large to show whole: it ends here.");
+		assert.ok(document.querySelector('[data-vcs-line="new:1"]'));
+		await page.user.click(document.querySelector('[data-vcs-line="new:2"]')!);
+		await page.user.type(page.screen.getByRole("textbox", { name: "Your comment" }), "draft");
+		await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+		assert.ok(page.screen.queryByRole("textbox", { name: "Your comment" }) === null);
+		assert.equal(
+			page.log.calls.some((call) => call.method === "comment"),
+			false,
+		);
+		await page.user.click(toggle);
+		await waitFor(() => assert.ok(document.querySelector('[data-vcs-line="new:1"]') === null));
+		assert.deepEqual(requests, [false, true, false]);
+		assert.equal(toggle.getAttribute("aria-pressed"), "false");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("large ranges", () => {
 	let page: PageStandIns | undefined;
 
@@ -269,6 +380,8 @@ describe("large ranges", () => {
 		);
 		await page.user.click(inner);
 		await waitFor(() => assert.deepEqual(sections(), ["out/README.md"]));
+		await page.user.click(page.screen.getByRole("button", { name: "All files" }));
+		await waitFor(() => assert.deepEqual(sections(), ["src/a.ts"]));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -281,6 +394,7 @@ describe("large ranges", () => {
 		await page.user.click(document.querySelector('[data-vcs-tree-file="gen/050.ts"]')!);
 		await waitFor(() => assert.deepEqual(sections(), ["gen/050.ts"]));
 		assert.equal(expanded("gen/050.ts"), "true");
+		assert.ok(page.screen.queryByRole("button", { name: "All files" }) === null);
 		assert.deepEqual(page.errors, []);
 	});
 

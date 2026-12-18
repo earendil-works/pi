@@ -62,7 +62,7 @@ for (const [form, viewport] of [
 				await press(w, `[data-things-pick="${key}"]`);
 				await w.shows("[data-things-add-recipient]");
 				assert.equal(await browser.evaluate('document.querySelector("[data-things-picker]") === null'), true);
-				await w.shows('[data-things-add-role="viewer"]');
+				await w.shows('[data-things-add-role="participant"]');
 				assert.equal(await browser.text("[data-things-add-go]"), "Grant access");
 				assert.equal(await browser.text("[data-things-add-recipient]"), name);
 				assert.equal(

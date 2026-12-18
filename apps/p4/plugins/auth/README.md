@@ -28,7 +28,8 @@ The form shows where the plugin using it puts it. Nothing starts until you press
 - Pick **How to sign in** when the flow offers several methods (on a provider's card, they open inside it once you
   press it; pressing it again or Escape folds them). A browser method opens the provider's page in a new
   tab ("Open <provider> to sign in" stays as a link for a browser that refuses the tab); a device code shows **Your
-  code** with **Copy**; a key or a question is a field (a secret one with **Show** and **Hide**).
+  code** with **Copy**; a key or a question is a field. Secret fields start masked. **Show** and **Hide** beside
+  the field change only what you see. **Cancel** stops the sign-in attempt.
 - Where the browser comes back to Pi by itself, the sign-in finishes on its own ("Waiting for you to sign in…"). Where
   it can't (a phone or another computer reaching Pi's public address, with a provider that returns only to
   `localhost`), the browser ends on a page that can't load: copy that page's address and paste it into the form.

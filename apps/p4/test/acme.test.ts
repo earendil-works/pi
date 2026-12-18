@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, ThingKindsView, until, Workspace } from "@earendil-works/p4/v1";
 import { McpServerKind } from "@earendil-works/p4/v1/mcp";
-import { BUILT_IN_MODEL_PROVIDERS, builtInKindOf, ModelProviderV5 } from "@earendil-works/p4/v1/providers";
+import { builtInKindOf, builtInModelProviders, ModelProviderV5 } from "@earendil-works/p4/v1/providers";
 import { makeThing, ThingBlocks, Things } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 
@@ -91,10 +91,10 @@ describe("Acme's device policy", () => {
 		const view = await server.host.get(ThingKindsView, {}, context);
 		await until(
 			view.policies,
-			(refused) => refused[BUILT_IN_MODEL_PROVIDERS[0]!.name]?.key === "policyNoMake",
+			(refused) => refused[builtInModelProviders()[0]!.name]?.key === "policyNoMake",
 			within("the kinds view names the providers' refusal", context),
 		);
-		for (const kind of BUILT_IN_MODEL_PROVIDERS) {
+		for (const kind of builtInModelProviders()) {
 			const expected = kind.name === RADIUS_PROVIDER ? undefined : "policyNoMake";
 			assert.equal(view.policies.value[kind.name]?.key, expected, `${kind.name}'s refusal in the kinds view`);
 		}

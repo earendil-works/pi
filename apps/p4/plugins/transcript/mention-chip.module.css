@@ -54,3 +54,37 @@
 .open[data-mention-after]::after {
 	content: attr(data-mention-after);
 }
+
+/* A checked chip's popover (`CheckedChip`): the paths to choose from, each its own line, or why nothing was found. */
+.found {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: min(36rem, calc(100vw - 2 * var(--semantic-dimension-space-padding-medium)));
+}
+
+.foundTitle {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.foundList {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	max-block-size: 18rem;
+	overflow-y: auto;
+}
+
+.foundChoice {
+	justify-content: flex-start;
+	font: var(--semantic-typography-code-primary);
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.foundNote {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}

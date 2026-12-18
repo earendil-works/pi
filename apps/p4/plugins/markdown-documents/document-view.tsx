@@ -195,10 +195,10 @@ function Reader({
 			<div className={styles.bar}>
 				{commentable ? (
 					<Button
-						className={styles.end}
+						className={styles.comment}
 						data-markdown-documents-comment=""
 						density="compact"
-						hierarchy="secondary"
+						hierarchy="tertiary"
 						onClick={() => start(selected)}
 						// The selection stays while the button is pressed: a press would collapse it first.
 						onMouseDown={keepSelection}
@@ -209,10 +209,10 @@ function Reader({
 				) : null}
 				{onEdit === undefined ? null : (
 					<Button
-						className={commentable ? undefined : styles.end}
+						className={styles.quiet}
 						data-markdown-documents-edit=""
 						density="compact"
-						hierarchy="secondary"
+						hierarchy="tertiary"
 						onClick={onEdit}
 					>
 						{t("edit")}
@@ -329,7 +329,6 @@ function Editing({
 		<div className={styles.view} data-markdown-documents-editing="">
 			<div className={styles.bar}>
 				<Button
-					className={styles.end}
 					data-markdown-documents-done=""
 					density="compact"
 					disabled={action.pending}

@@ -1,6 +1,4 @@
-// The confirmations' previews (target §10, §11, §14), lists the World keeps live while a sheet holds them: what a
-// newcomer coming in by an invite link would get (`InvitePreview`: each thing the inviter is let in on with the people
-// ticks the link's row and its group's rows give, `AccessRules.invitePreview`'s walk and rule (c)), the things a
+// The confirmations' previews (target §10, §11, §14), lists the World keeps live while a sheet holds them: the things a
 // place's own agents work on that an invite sheet shows apart (`InviteAgents`, the same whatever the link), and the
 // parties Private would stop coming in (`PrivatePreview`: those with a role there whose role were none with rows from
 // above stopping there, `whenPrivateRole`); and a value: what a party would have without its row on a Share list's
@@ -11,31 +9,12 @@
 // preview reads its report from the store instead (`move-preview.ts`); the World only tells it when to read again
 // (`pulses.ts`).
 
-import {
-	type GroupId,
-	isChordError,
-	type KindName,
-	type PartyKey,
-	type ThingId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { allOf, permitted, shareCheck } from "./checks.ts";
+import type { KindName, PartyKey, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { type Caller, partyOf } from "./contract.ts";
-import { inviteRefusal, makeCheck } from "./invites.ts";
 import { labelled, labelOf } from "./labels.ts";
 import { hereOf, type ListReads, onThing, personOf } from "./list-rows.ts";
-import type { AgentsThing, InheritedRole, PreviewedThing, PrivateLeaving } from "./lists.ts";
-import type { Rung } from "./rungs.ts";
+import type { AgentsThing, InheritedRole, PrivateLeaving } from "./lists.ts";
 import type { Computed, ComputedValue } from "./world-rows.ts";
-
-/** Which invite preview: the link's workspace, its target (`""`: the workspace), rung and group (`""`: none). */
-export type InvitePreviewSource = {
-	readonly workspace: WorkspaceId;
-	readonly asker: Caller;
-	readonly thing: ThingId | "";
-	readonly role: Rung;
-	readonly group: GroupId | "";
-};
 
 /** Which agents' things: the place and the interface. */
 export type InviteAgentsSource = {
@@ -47,31 +26,8 @@ export type InviteAgentsSource = {
 /** Which Private preview: the place. */
 export type PrivatePreviewSource = { readonly workspace: WorkspaceId; readonly asker: Caller };
 
-/** No rows: the caller holds no Share there, or may not make such a link. */
+/** No rows: the caller holds no Share there. */
 const NOTHING: Computed<never> = { rows: [], rowOf: () => undefined };
-
-/**
- * What a newcomer coming in by `source`'s link would get (see the file's head), for a caller who may make it: the
- * link's own check (Share there, Admin on its thing, the group's manager) and its structure (a thing available there, a
- * group usable there), as `Workspace.invite` checks them; else nothing.
- */
-export function invitePreview(r: ListReads, source: InvitePreviewSource): Computed<PreviewedThing> {
-	const { workspace, asker, role } = source;
-	const target = source.thing === "" ? undefined : source.thing;
-	const group = source.group === "" ? undefined : source.group;
-	const permission = permitted(asker, (c) => allOf(shareCheck({ workspace, thing: target }, c), makeCheck(group, c)));
-	if (permission !== undefined && !permission.allowed(r.rules)) return NOTHING;
-	try {
-		inviteRefusal(r.c, { workspace, target, group });
-	} catch (error) {
-		// A link the write would refuse previews nothing: no thing named, no group usable here.
-		if (isChordError(error)) return NOTHING;
-		throw error;
-	}
-	const rows = r.rules.invitePreview(workspace, { target, role, group }, r.rules.who(asker));
-	// Not patched by key: asked again whole (`world.ts`).
-	return { rows, rowOf: () => undefined };
-}
 
 /** The things implementing `source.agentsOn` its place's own agents work on (see the file's head), for a Share holder. */
 export function inviteAgents(r: ListReads, { workspace, asker, agentsOn }: InviteAgentsSource): Computed<AgentsThing> {

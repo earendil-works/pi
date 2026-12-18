@@ -15,7 +15,6 @@ import { bool } from "@earendil-works/p4/v1";
 import {
 	DockToRightIcon,
 	MenuIcon,
-	PiMark,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
@@ -192,12 +191,7 @@ function DesktopSidebar({
 			>
 				{/* The rail's background reaches the window's top; its content starts below the title row, where the host's
 				    controls sit over the rail, and the compact rail scrolls below it (coding.module.css). */}
-				<TitleRowSpacer>
-					{/* Pi's mark starts the rail in a browser's page; an app's window keeps the room for its own controls. */}
-					<span className={styles.railMark}>
-						<PiMark size={22} />
-					</span>
-				</TitleRowSpacer>
+				<TitleRowSpacer />
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
@@ -270,14 +264,9 @@ export function BelowTitleRow({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * The window's title row's room at the top of a screen or the rail, holding no control (the rail's: Pi's mark, in a
- * browser's page), and the window drags from it. An element of its own, since `--app-region` inherits: marking the
- * screen would make its content drag. No room where the chrome draws its own bar (a phone): then it publishes no row.
+ * Empty space for dragging the window above a screen or the rail. It needs its own element since `--app-region`
+ * inherits: marking the screen would make its content drag. On a phone the chrome draws its own bar and publishes no row.
  */
-function TitleRowSpacer({ children }: { readonly children?: ReactNode }) {
-	return (
-		<div className={styles.titleRow} data-coding-title-row="">
-			{children}
-		</div>
-	);
+function TitleRowSpacer() {
+	return <div className={styles.titleRow} data-coding-title-row="" />;
 }

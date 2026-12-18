@@ -1,16 +1,14 @@
 // Share's page tests' parts on page stand-ins (`things-stand-ins.tsx`: the things probe's `share` and `share-thing`):
 // a party's row as Share lists it, seeded as the test's people of a place or a thing (`StandInShareRow`); the invite
-// sheet's previews and its agents' machines as the case answers them (`InvitePreview`, `InviteAgents`).
+// sheet's agents' machines as the case answers them (`InviteAgents`).
 
 import {
 	AgentsThing,
 	allow,
 	constant,
 	InviteAgents,
-	InvitePreview,
 	ordered,
 	type Party,
-	PreviewedThing,
 	partyKey,
 	type ShareRow,
 	type ThingId,
@@ -47,24 +45,8 @@ export function shareRow(
 	};
 }
 
-/** An invite's preview's things in its order: by thing. */
-const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
-
-/** A preview's key in `invitePreviews`' table: the link's rung, its thing (`""`: this place) and its group (`""`: none). */
-export const previewKey = (role: string, thing = "", group = "") => `${role} ${thing} ${group}`;
-
-/**
- * Each link's preview by `table`, per `previewKey` (a link it doesn't name previews nothing); the place's own agents
- * working on `agents` (none: no session), the same whatever the link.
- */
-export function invitePreviews(
-	table: Readonly<Record<string, readonly PreviewedThing[]>>,
-	agents: readonly ThingId[] = [],
-): StandIn {
-	const lists = new Map(
-		Object.entries(table).map(([name, rows], at) => [name, standInRows(`preview-${at}`, PreviewedThingOrder, rows)]),
-	);
-	const none = standInRows("preview-none", PreviewedThingOrder, []);
+/** The place's own agents working on `agents` (none: no session), the invite sheet's machines (`InviteAgents`). */
+export function inviteAgents(agents: readonly ThingId[]): StandIn {
 	const working = standInRows(
 		"invite-agents",
 		ordered(AgentsThing, { key: ["thing"] }),
@@ -72,19 +54,10 @@ export function invitePreviews(
 	);
 	return {
 		serve: (host) => {
-			for (const list of lists.values()) list.serve(host);
-			none.serve(host);
 			working.serve(host);
 			host.serve(
 				InviteAgents,
 				(_params, _principal, _admitted, self) => ({ agents: working.list(self, "agents").value }),
-				{ admit: () => constant(allow({})) },
-			);
-			host.serve(
-				InvitePreview,
-				({ thing, role, group }, _principal, _admitted, self) => ({
-					things: (lists.get(previewKey(role, thing, group)) ?? none).list(self, "things").value,
-				}),
 				{ admit: () => constant(allow({})) },
 			);
 		},

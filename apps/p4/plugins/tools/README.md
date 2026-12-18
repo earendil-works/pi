@@ -31,26 +31,29 @@ The switches are behind code mode, in `pi__tools__coding`:
   from `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes,
   and are Admin of what they make. `disabled` lists the switches off (tools, and `manage`); each field left out starts
   from the one in effect there. A place holding one already refuses: switch its
-  tools instead. Answers `{ codingTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer
+  tools instead. Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer
   one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or `elsewhere` (not on
   your session's path).
-- `config({ codingTools })`: the switches off (tools, and `manage`) and the most output read and bash return (Read,
+- `config({ thing })`: the switches off (tools, and `manage`) and the most output read and bash return (Read,
   Viewer). Answers `{ disabled, maxLines, maxBytes }`.
-- `switch({ codingTools, tool, on })`: one tool on or off, the others kept (Edit: Admin for agents). Answers
+- `switch({ thing, tool, on })`: one tool on or off, the others kept (Edit: Admin for agents). Answers
   `{ disabled }`, the tools switched off now. `tool: "manage"` is the switch of these tools themselves: off where
   the coding tools are in effect, the agents there don't get `make`, `config`, `switch` and `configure` (a call is
   refused) until a person switches it on again.
-- `configure({ codingTools, maxLines?, maxBytes? })`: the values given, the others kept (Edit: Admin for agents).
+- `configure({ thing, maxLines?, maxBytes? })`: the values given, the others kept (Edit: Admin for agents).
   `maxLines` 100 to 100,000, `maxBytes` 4 KB to 10 MB: the most output read and bash return. Answers
   `{ maxLines, maxBytes }`.
 
-A coding tools thing's id comes from `pi__things__workspace__things` (`codingTools`) or a make's answer.
+A coding tools thing's id comes from `pi__things__workspace__things` (`thing`) or a make's answer.
 
 ```ts
-const { disabled } = await tools.pi__tools__coding__switch({ codingTools: id, tool: "bash", on: false });
+const { disabled } = await tools.pi__tools__coding__switch({ thing: id, tool: "bash", on: false });
 ```
 
 ## For people
+
+Open a call in Steps to see its code. Long blocks show the first 12 lines, or the last 10 for command output.
+**Show all** expands the block; the same button returns to the first or last lines. Copy always takes the full block.
 
 Coding tools show in a place's Settings: a short note and one switch per tool ("Read files",
 "Write files", "Edit files", "Run commands", the last noting it can also change files), then "Agents pick their own

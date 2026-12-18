@@ -1,8 +1,10 @@
 // A thing's or a workspace's Share as rows, the one Share there is (target §18 `Share`): the Settings faces draw it
 // (`thing-settings.tsx`, `workspace-settings.tsx`) and the `Share` token is it, in the sheet every other way in opens
 // (a rail row's ⋯ Share…, `ManageDialog`, a session's people). People with access lists each party with a role
-// (`usePeople`). Add access replaces that list inside its sheet, or opens a sheet from Settings. The other sharing
-// controls follow the list. With `here` (who has the place open now), those first, marked "here now" (a dot on
+// (`usePeople`). Add access replaces that list inside its sheet, or opens a sheet from Settings; its picker also leads
+// to an invite link for someone it doesn't find, and on a workspace to a new group. Share by link follows the list,
+// always there for a Share holder: Create link opens the invite sheet, the open links (`LinkRows`) under it; then a
+// workspace's Private. With `here` (who has the place open now), those first, marked "here now" (a dot on
 // their initial) and the reader's
 // own row named "(you)"; then by role, owners first, then by name (`hereFirst`, `shareOrder`). Each row has its kind's
 // icon, its name, its role and where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's
@@ -10,7 +12,7 @@
 // its role (the role menu for a Share holder, an owner's locked), where it is set, and why, its removal from here, and
 // for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`) and Remove from this Pi
 // (`RemovePersonAct`). Past `FILTER_FROM` parties a filter by name above
-// the list; the list scrolls in a box of its own. Open invite links (`LinkRows`) sit with the other sharing controls.
+// the list; the list scrolls in a box of its own.
 
 import { Button, Heading, Stack } from "@earendil-works/elanor-react";
 import {
@@ -28,7 +30,6 @@ import {
 	ActionRow,
 	AddIcon,
 	CheckRow,
-	GroupIcon,
 	Invite,
 	LinkIcon,
 	locatedThing,
@@ -122,7 +123,7 @@ export const ShareRows = memo(function ShareRows({
 	const reader = here !== undefined && me?.kind === "person" ? me.person : undefined;
 	const label = usePartyLabel();
 	const [query, setQuery] = useState("");
-	const [open, setOpen] = useState<"add" | "group" | "invite" | undefined>(undefined);
+	const [open, setOpen] = useState<Opened | undefined>(undefined);
 	const addButton = useRef<HTMLButtonElement>(null);
 	const restoreAddFocus = useRef(false);
 	const backToAccess = () => {
@@ -142,7 +143,20 @@ export const ShareRows = memo(function ShareRows({
 	const filtering = sorted !== undefined && sorted.length > FILTER_FROM;
 	const found =
 		filtering && query !== "" ? sorted.filter((row) => matchesWords(label(row.party, row.name), query)) : sorted;
-	const adding = share !== undefined && open === "add" ? { home, people, roles, share, thing, workspace } : undefined;
+	const adding =
+		share !== undefined && open?.kind === "add"
+			? {
+					home,
+					people,
+					roles,
+					share,
+					thing,
+					workspace,
+					onInvite: (note: string) => setOpen({ kind: "invite", note }),
+					// A group is made at a workspace: a thing's Share offers none.
+					onMakeGroup: thing === undefined ? (name: string) => setOpen({ kind: "group", name }) : undefined,
+				}
+			: undefined;
 	if (adding !== undefined && inSheet) {
 		return <AddPeople {...adding} inSheet onClose={backToAccess} />;
 	}
@@ -163,7 +177,7 @@ export const ShareRows = memo(function ShareRows({
 							className={styles.touchTarget}
 							data-things-add-people=""
 							iconStart={<AddIcon />}
-							onClick={() => setOpen("add")}
+							onClick={() => setOpen(ADD)}
 							ref={addButton}
 						>
 							{t("addPeople")}
@@ -200,36 +214,32 @@ export const ShareRows = memo(function ShareRows({
 				<ErrorLine text={people.kind === "failed" ? people.error : undefined} />
 			</Stack>
 			{share === undefined ? null : (
-				<Stack align="stretch" gap="small">
-					<Heading level={3} size={6}>
-						{t("sharingOptions")}
-					</Heading>
-					<RowList>
-						{thing === undefined ? (
-							<ActionRow
-								data={{ "data-things-make-group-open": "" }}
-								Icon={GroupIcon}
-								label={t("makeGroup")}
-								onChoose={() => setOpen("group")}
-							/>
-						) : null}
-						<ActionRow
-							data={{ "data-things-invite-open": "" }}
-							Icon={LinkIcon}
-							label={t("inviteLinkOpen")}
-							onChoose={() => setOpen("invite")}
-						/>
-					</RowList>
-					{thing === undefined ? <PrivateSwitch share={share} workspace={workspace} /> : null}
+				<Stack align="stretch" data-things-share-links="" gap="small">
+					<Stack align="center" direction="row" gap="auto" wrap="wrap">
+						<Heading level={3} size={5}>
+							{t("shareByLink")}
+						</Heading>
+						<Button
+							className={styles.touchTarget}
+							data-things-invite-open=""
+							hierarchy="secondary"
+							iconStart={<LinkIcon />}
+							onClick={() => setOpen(NEW_LINK)}
+						>
+							{t("createLink")}
+						</Button>
+					</Stack>
+					<RowNote>{t("shareByLinkNote")}</RowNote>
 					<LinkRows share={share} thing={thing} workspace={workspace} />
 				</Stack>
 			)}
+			{share !== undefined && thing === undefined ? <PrivateSwitch share={share} workspace={workspace} /> : null}
 			{adding === undefined ? null : <AddPeopleDialog {...adding} onClose={backToAccess} />}
-			{share !== undefined && open === "group" ? (
-				<MakeGroup onClose={() => setOpen(undefined)} workspace={workspace} />
+			{share !== undefined && open?.kind === "group" ? (
+				<MakeGroup name={open.name} onClose={() => setOpen(undefined)} workspace={workspace} />
 			) : null}
-			{share !== undefined && open === "invite" ? (
-				<Invite onClose={() => setOpen(undefined)} thing={thing} workspace={workspace} />
+			{share !== undefined && open?.kind === "invite" ? (
+				<Invite note={open.note} onClose={() => setOpen(undefined)} thing={thing} workspace={workspace} />
 			) : null}
 			{shown === undefined ? null : (
 				<PartySheet
@@ -246,6 +256,17 @@ export const ShareRows = memo(function ShareRows({
 		</Stack>
 	);
 });
+
+/** What Share has open over its list: Add access, the invite sheet (its name to begin with), Make group (its name). */
+type Opened =
+	| { readonly kind: "add" }
+	| { readonly kind: "invite"; readonly note: string }
+	| { readonly kind: "group"; readonly name: string };
+
+const ADD: Opened = { kind: "add" };
+
+/** Create link's opening: a link with no name yet. */
+const NEW_LINK: Opened = { kind: "invite", note: "" };
 
 /** Past this many parties, a filter by name above their list. */
 const FILTER_FROM = 8;

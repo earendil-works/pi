@@ -23,7 +23,8 @@ Open a session, press "+" in its area and pick **Session Info**. The sections:
   its duration, with tokens in, cache reads and writes, tokens out, cost and stop reason), its tool calls and the calls
   a script made inside them (a call still waiting for its result striped up to now), with the prompt's changes,
   compactions and resets between them. A chart above shows each model call's input and its cached part, so a prompt
-  change that broke the provider's cache stands out. A row opens to its figures and its whole entry.
+  change that broke the provider's cache stands out. Open a row to see its figures. **Show entry** loads the
+  full entry as JSON; **Hide entry** closes it.
 - **Prompt**: the system prompt the model has, section by section in its order, replayed from the context's `pi.system`
   entries (what was sent, never a fresh render), with **Copy the prompt**; the tools declared to it; the agent Durable
   resolves now, its extensions with their tools, sections and hooks, and the sections it renders that show nothing.
@@ -34,7 +35,8 @@ Open a session, press "+" in its area and pick **Session Info**. The sections:
   the agent thing's rows, and every entry as stored (images' bytes left out).
 
 The pane follows Durable's task graph and loads its sections again a moment after it changes, so a running agent's
-trace grows as it works; **Refresh** loads them at once.
+trace grows as it works; **Refresh** loads them at once. In Trace and Data, **Load earlier entries** fetches the next
+page of older entries.
 
 ## Rules
 - The pane needs Configure on the session's agent thing (Editor of the session): the prompt holds the agents'

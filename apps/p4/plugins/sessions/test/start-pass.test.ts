@@ -441,7 +441,11 @@ describe("while no runner is contributed", () => {
 		const session = await s.session("Working");
 		await reported(session, 1, null);
 		const calls: string[] = [];
-		const root = async () => void calls.push("start");
+		// The server's other roots (the policy pusher's, for the things store) go through `root` too: only this
+		// session's start counts.
+		const root = async (
+			fn: (root: { get(type: unknown, params: { session?: string }): Promise<unknown> }) => Promise<void>,
+		) => fn({ get: async (_type, params) => void (params.session === session && calls.push("start")) });
 		const next: WorkerRunner = {
 			...testRunner(),
 			stored: async () => {

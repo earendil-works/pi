@@ -24,5 +24,8 @@ const asWritten = (written: string) => written;
 /** Places and checks only paths under `known/` (full, from home, or relative). */
 const reading: PathReading<{ readonly path: string }> = {
 	place: (path) => (/^(?:~\/|\/)?known\//.test(path) ? { subject: { path }, label: asWritten } : undefined),
-	check: async (path) => (/^(?:~\/|\/)?known\//.test(path) ? { subject: { path }, label: asWritten } : undefined),
+	check: async (path) =>
+		/^(?:~\/|\/)?known\//.test(path)
+			? { kind: "found", subject: { path }, label: asWritten }
+			: { kind: "none", searched: undefined, partial: false },
 };

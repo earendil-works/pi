@@ -1,6 +1,6 @@
 # Sparkle 2.10.1 as the app embeds it (ERNDL-1383), read by scripts/sign-app.sh and contents.ts:
 # Contents/Frameworks/Sparkle.framework as scripts/pinned-files.sh lists a folder (the format of
-# scripts/pins/pi-env-daemons.txt): `<sha256> <mode> <path>` for each file, `folder <mode> <path>/` for each folder, and
+# scripts/pi-env-daemons.sh's): `<sha256> <mode> <path>` for each file, `folder <mode> <path>/` for each folder, and
 # `link <target> <path>` for each of its six links, which scripts/pins/bundle-links.txt lists for the whole bundle too.
 # Sparkle's checksum-pinned Swift package artifact, as Xcode embeds it (without Headers, Modules and PrivateHeaders),
 # with Sparkle's own signatures; the five executables 755, the other files 644 and every folder 755, as Xcode writes

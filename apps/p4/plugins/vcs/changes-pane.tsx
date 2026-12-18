@@ -11,6 +11,7 @@ import { type SessionId, uuidv7 } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import {
 	CallSplitIcon,
+	ChevronLeftIcon,
 	ChevronRightIcon,
 	ErrorLine,
 	ExpandMoreIcon,
@@ -453,6 +454,7 @@ function Diffs({
 							data-vcs-all-files=""
 							density="compact"
 							hierarchy="tertiary"
+							iconStart={<ChevronLeftIcon />}
 							onClick={onAll}
 						>
 							{t("allFiles")}

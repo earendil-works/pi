@@ -2,6 +2,8 @@
 # (apps/p4/docs/install.md, "The build"; p4-release.yml still builds its own for its release test).
 #
 #   p4  the Node, pi-env and Pi Roam pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts),
+#       the pi-env pieces of the daemons the caller's run built from the commit (env-daemons.yml with `stamp`: artifacts
+#       named `pi-env-*`, which the caller's job calling this one waits for),
 #       tried as installed on this runner (`pieces:p4:trial`, install-trial.ts), then packed as one tar,
 #       `p4-build.tar` (the manifest and files/), checked as its takers check it, and uploaded as it is
 #       (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the commit's
@@ -79,17 +81,17 @@ jobs:
           npm ci --ignore-scripts
           npm run hydrate:model-data
 
-      # release:p4:local refuses to build without every daemon in packages/env/bin; the Pi Roam piece leaves them out, and
-      # the pi-env pieces are the pinned release's: the same release here.
-      - name: Get pi-env's daemons
-        run: |
-          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
-          mkdir "$RUNNER_TEMP/pi-env"
-          npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
-          tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
-          mkdir -p packages/env/bin
-          cp -R "$RUNNER_TEMP/pi-env/package/bin/." packages/env/bin
-          chmod -R 755 packages/env/bin
+      # The daemons of the commit, which the caller's run built (env-daemons.yml with `stamp`): the pi-env pieces are
+      # made of them, and release:p4:local refuses to build without every one in packages/env/bin (the Pi Roam piece
+      # leaves them out). Artifacts lose the files' modes.
+      - name: Download pi-env's daemons
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pi-env-*
+          path: packages/env/bin
+
+      - name: Make the daemons executable
+        run: chmod -R 755 packages/env/bin
 
       # dl takes a manifest only with the publish's commit as its `sha`: a checkout the install changed would say
       # `-dirty`.
@@ -100,6 +102,10 @@ jobs:
           npm run pieces:p4:local -- --out "$RUNNER_TEMP/pieces"
           built="$(jq -r .sha "$RUNNER_TEMP/pieces/manifest.json")"
           [ "$built" = "$SHA" ] || { echo "::error::The manifest names $built, not $SHA"; exit 1; }
+          # The daemons are this build's: their version names it (env-daemons.yml's `stamp`).
+          want="$(jq -r .version packages/env/package.json)-build.$(jq -r .build "$RUNNER_TEMP/pieces/manifest.json")"
+          got="$(jq -r .piEnv "$RUNNER_TEMP/pieces/manifest.json")"
+          [ "$got" = "$want" ] || { echo "::error::The daemons are pi-env $got, not $want"; exit 1; }
 
       # This runner's pieces installed as the installer lays them out, p4 run through its launcher (start, apply, a
       # session's worker, stop; none of its processes has PI_ROAM_PI_ENV_DAEMONS or ESBUILD_BINARY_PATH), then p4's

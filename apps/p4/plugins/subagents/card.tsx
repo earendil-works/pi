@@ -3,10 +3,10 @@
 // thing's): its name, "Started", and a press opening the conversation the call resolved, in its tab (the host's opener,
 // as the summary's list opens it). A running script's call has it in its details, a settled script's in the spawn's
 // subject (a settled script keeps no details); a call with neither finds the subagent by its name, the one not
-// archived that has it now. The other actions (send, answer, configure, stop, archive) name their subagent in the
+// archived that has it now. The other actions (send, answer, update, stop, archive) name their subagent in the
 // run's line alone: a script archiving twelve put twelve rows under its line.
 
-import { FileCard, IconButton } from "@earendil-works/elanor-react";
+import { FileCard, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { OpenInFullIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
@@ -69,6 +69,7 @@ function SpawnedCard({
 	readonly conversation: ConversationKey | undefined;
 }) {
 	const { t } = useMessages(messages);
+	const label = t("openAgent", name);
 	const open = useOpenConversation();
 	const press = open === undefined || conversation === undefined ? undefined : () => open(conversation);
 	return (
@@ -82,14 +83,25 @@ function SpawnedCard({
 			<FileCard.Description>{t("itemStarted")}</FileCard.Description>
 			{press === undefined ? null : (
 				<FileCard.Actions>
-					<IconButton
-						aria-label={t("openAgent", name)}
-						data-subagent-card-open={name}
-						hierarchy="tertiary"
-						onClick={press}
-					>
-						<OpenInFullIcon />
-					</IconButton>
+					<Tooltip.Root>
+						<Tooltip.Trigger
+							render={
+								<IconButton
+									aria-label={label}
+									data-subagent-card-open={name}
+									hierarchy="tertiary"
+									onClick={press}
+								>
+									<OpenInFullIcon />
+								</IconButton>
+							}
+						/>
+						<Tooltip.Portal>
+							<Tooltip.Positioner>
+								<Tooltip.Popup>{label}</Tooltip.Popup>
+							</Tooltip.Positioner>
+						</Tooltip.Portal>
+					</Tooltip.Root>
 				</FileCard.Actions>
 			)}
 		</FileCard.Root>

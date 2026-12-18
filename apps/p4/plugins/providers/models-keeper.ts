@@ -27,8 +27,8 @@ import {
 import { type CheckKind, checkConfig } from "./check-config.ts";
 import { ModelProviderTypes } from "./contract.server.ts";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
 	BUILT_IN_PROVIDERS,
+	builtInModelProviders,
 	CompatibleKind,
 	type ProviderId,
 	type ProviderTypeId,
@@ -68,7 +68,7 @@ export function serveModelsKeeper(host: FacetHost<P4Principal>): void {
 			keeper: providersPlugin.name,
 			reporter: providersPlugin.id("keeper"),
 			// Its kinds' registration is part of the pass's wake.
-			kinds: [...BUILT_IN_MODEL_PROVIDERS.map((Kind) => Kind.name), CompatibleKind.name],
+			kinds: [...builtInModelProviders().map((Kind) => Kind.name), CompatibleKind.name],
 			// The preparation reads nothing but the file (and the providers it loads, never refused for long).
 			dependencies: [],
 			// A built-in kind's making needs a person: the machine's owner makes the kept ones.
@@ -125,7 +125,7 @@ async function entryOf(
 ): Promise<LayerEntry> {
 	// The built-in provider named `key` (its place in the list is its kind's): one walk of the list.
 	const at = BUILT_IN_PROVIDERS.findIndex(({ providerType }) => providerType === key);
-	const BuiltIn = at < 0 ? undefined : BUILT_IN_MODEL_PROVIDERS[at];
+	const BuiltIn = at < 0 ? undefined : builtInModelProviders()[at];
 	const kind = BuiltIn === undefined ? ({ kind: "compatible" } as const) : await builtInCheck(key);
 	if (kind === undefined)
 		return { kind: "waiting", reason: messages.in(undefined).render(messages.message("keeperWaiting")) };

@@ -29,9 +29,9 @@ export function UploadCard({
 			<FileCard.Icon>
 				<UploadFileIcon />
 			</FileCard.Icon>
-			<FileCard.Title>{name}</FileCard.Title>
+			<FileCard.Title className={styles.title}>{name}</FileCard.Title>
 			<FileCard.Description
-				className={state.kind === "failed" ? styles.error : undefined}
+				className={state.kind === "failed" ? styles.error : state.kind === "asking" ? styles.question : undefined}
 				role={state.kind === "failed" ? "alert" : undefined}
 			>
 				{state.kind === "failed"
@@ -42,9 +42,16 @@ export function UploadCard({
 							? t("sentOf", sent, size)
 							: t("size", size)}
 			</FileCard.Description>
-			<FileCard.Actions>
+			<FileCard.Actions className={styles.actions}>
 				{state.kind === "asking" ? (
-					<Button data-files-replace="" density="compact" hierarchy="secondary" onClick={() => onReplace(id)}>
+					<Button
+						aria-label={t("replaceFile", name)}
+						className={styles.replace}
+						data-files-replace=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => onReplace(id)}
+					>
 						{t("replaceYes")}
 					</Button>
 				) : null}

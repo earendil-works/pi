@@ -17,12 +17,12 @@ import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
+import { builtInModelProviders, SessionModels } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 const PLUGIN = "pi.providers";
 const TEST_FLOW = own.flow("test.oauth");
 

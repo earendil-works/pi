@@ -15,7 +15,6 @@ import {
 	callerKeyOf,
 	compareNames,
 	BACKGROUND_CONTEXT as context,
-	type GroupId,
 	type LinkRow,
 	Locate,
 	type LocateAnswer,
@@ -29,7 +28,6 @@ import {
 	PI_WORKSPACE,
 	type Reference,
 	type Role,
-	type Rung,
 	type Source,
 	sessionOf,
 	type ThingId,
@@ -40,19 +38,16 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, within } from "@earendil-works/p4/v1/testing";
-import { SERVER } from "../../src/things/callers.ts";
 import { GroupAccess, ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
-import { NO_GROUP, partyKey, sourceKey } from "../../src/things/contract.ts";
+import { partyKey, sourceKey } from "../../src/things/contract.ts";
 import { hereOf, shareList, shareRow } from "../../src/things/list-rows.ts";
 import {
 	InviteAgents,
 	InviteLink,
-	InvitePreview,
 	type LinkPerson,
 	PartyInherited,
 	type PersonRoleRow,
 	PersonRoles,
-	type PreviewedThing,
 	type PrivateLeaving,
 	PrivatePreview,
 	ShareList,
@@ -1841,80 +1836,10 @@ describe("Share's answers from the World", () => {
 		);
 		assert.equal((await shareRowOf(ann.principal, team, kim.party))?.rowHere, true);
 	});
-
-	it("previews a link by the World's rules: its rung with the rows of the group it joins; a thing link where the thing lives", async () => {
-		const team = await plain(pi, "Team");
-		const ann = await person("Ann", team, "admin");
-		const plan = await board(team, "Plan");
-		const above = await board(pi, "From Pi");
-		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
-		await role(team, { kind: "group", group: crew }, "admin");
-		const preview = async (args: {
-			role: Role & ("viewer" | "participant" | "editor" | "admin");
-			group?: typeof crew;
-			target?: ThingId;
-		}) =>
-			Object.fromEntries(
-				(await previewed(ann.principal, { workspace: team, ...args })).map(({ thing, ticks }) => [
-					thing === plan ? "Plan" : thing === above ? "From Pi" : thing,
-					[...ticks].sort().join(","),
-				]),
-			);
-		const viewer = await preview({ role: "viewer" });
-		const withCrew = await preview({ role: "viewer", group: crew });
-		assert.notEqual(viewer.Plan, withCrew.Plan, "the group's Admin row gives more than the link's Viewer");
-		assert.ok(withCrew.Plan?.includes("write"), "the preview includes what the group gives");
-		assert.ok(!viewer.Plan?.includes("write"));
-		// A link to Pi's thing from Team: the newcomer has only that row, read where the thing lives.
-		await role(pi, ann.party, "admin", above);
-		assert.deepEqual(Object.keys(await preview({ role: "editor", target: above })), ["From Pi"]);
-	});
 });
 
-// Astra, step 3 round 2 (items 25, 28, 30): the invite preview of one thing with a group, its cost, Locate's own fields.
+// Astra, step 3 round 2 (item 30): Locate's own fields.
 describe("Share's answers from the World, round 2", () => {
-	it("previews a link to one thing with a group: the other things the group gives come too", async () => {
-		const team = await plain(pi, "Team");
-		const ann = await person("Ann", team, "admin");
-		const one = await board(team, "One");
-		const two = await board(team, "Two");
-		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
-		await role(team, { kind: "group", group: crew }, "editor");
-		const spec = { workspace: team, target: one, role: "viewer", group: crew } as const;
-		const predicted = await previewed(ann.principal, spec);
-		const made = await store.createInvite({ ...spec, caller: ann.caller, by: ann.party }, context);
-		const joined = await store.redeemInvite({ link: made.link, name: "Kim" }, context);
-		if (joined.kind !== "made") throw new Error(joined.kind);
-		const kim = callerKeyOf({ kind: "person", person: joined.person });
-		const actual = await store.answerOf({ workspace: team, thing: two, callerKey: kim }, context);
-		assert.ok(actual?.ticks.includes("write"));
-		assert.ok(
-			predicted.some((row) => row.thing === two && row.ticks.includes("write")),
-			"the preview names what the group gives on the other things",
-		);
-	});
-
-	it("reads a link to one thing without a group by key: no other thing's answer", async (t) => {
-		const boards: ThingId[] = [];
-		for (let i = 0; i < 24; i++) boards.push(await board(pi, `Board ${i}`));
-		const answers = t.mock.method(engine.rules, "thingAnswer");
-		const source = {
-			list: "invitePreview",
-			workspace: pi,
-			asker: SERVER,
-			thing: boards[0]!,
-			role: "viewer",
-		} as const;
-		const held = (await engine.attachList({ ...source, group: NO_GROUP }, {
-			advance: () => {},
-			end: () => {},
-		} as never))!;
-		assert.equal((held.value as readonly PreviewedThing[]).length, 1);
-		held.detach();
-		const others = answers.mock.calls.filter(({ arguments: args }) => args[1] !== boards[0]);
-		assert.equal(others.length, 0, "no answer read for another thing");
-	});
-
 	it("gives a person Locate finds through a group their own fields: no row of theirs here, their page opening; their own inherited", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "admin");
@@ -1947,27 +1872,6 @@ describe("Share's answers from the World, round 2", () => {
 });
 
 /**
- * The things a link from `workspace` to `target` (none: the place), giving `role` and joining `group`, would give, as
- * `InvitePreview` held by `principal` answers them now.
- */
-async function previewed(
-	principal: P4Principal,
-	{
-		workspace,
-		target,
-		role,
-		group,
-	}: { readonly workspace: WorkspaceId; readonly target?: ThingId; readonly role: Rung; readonly group?: GroupId },
-): Promise<readonly PreviewedThing[]> {
-	let found: readonly PreviewedThing[] = [];
-	const params = { workspace, thing: target ?? "", role, group: group ?? NO_GROUP };
-	await holdingRows<PreviewedThing>(principal, InvitePreview, params, "things", async (rows) => {
-		found = rows();
-	});
-	return found;
-}
-
-/**
  * Runs `fn` as `principal` holding list object `List` with `params`, its list member `member` followed; its rows now.
  * Rejects as the hold does (a denied caller).
  */
@@ -1997,38 +1901,6 @@ function holdingRows<R>(
 // Page audit round 2, §5.9: the confirmations' facts as objects the sheets hold, live while they show (target §10, §11),
 // a selected link's people and a person's roles held alone (things-a M1, M2, M3; things-b M2).
 describe("the confirmations' previews and the selected rows", () => {
-	it("previews an invite link live: a role of its group's changed, a thing made here; nothing for a link the caller may not make", async () => {
-		const team = await plain(pi, "Team");
-		const ann = await person("Ann", team, "admin");
-		const plan = await board(team, "Plan");
-		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
-		const params = { workspace: team, thing: "", role: "viewer", group: crew };
-		await holdingRows<PreviewedThing>(ann.principal, InvitePreview, params, "things", async (rows, list, ctx) => {
-			const ticksOf = (thing: ThingId) => rows().find((row) => row.thing === thing)?.ticks ?? [];
-			assert.ok(!ticksOf(plan).includes("write"), "the link's Viewer reads only");
-			await role(team, { kind: "group", group: crew }, "admin");
-			await until(list, () => ticksOf(plan).includes("write"), within("the group's Admin row", ctx));
-			const notes = await board(team, "Notes");
-			await until(list, () => ticksOf(notes).length > 0, within("a thing made here", ctx));
-		});
-		// A group a Share holder here doesn't manage (an owners' group): such a link would be refused, so it previews nothing.
-		const owners = await store.makeGroup({ name: "Owners' crew", managedBy: { kind: "people" } }, context);
-		await holdingRows<PreviewedThing>(
-			ann.principal,
-			InvitePreview,
-			{ ...params, group: owners },
-			"things",
-			async (rows) => {
-				assert.deepEqual(rows(), [], "no rows for a link its write would refuse");
-			},
-		);
-		const bob = await person("Bob", team, "editor");
-		await assert.rejects(
-			holdingRows(bob.principal, InvitePreview, params, "things", async () => {}),
-			/nothing given here/,
-		);
-	});
-
 	it("lists no agents' things outside a session, for a Share holder; denies anyone else", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "admin");

@@ -25,15 +25,15 @@ import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderId } from "../contract.ts";
+import { builtInModelProviders, ModelProviderV2, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
 import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 /** The Anthropic kind (an API key or OAuth). */
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
-const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openai")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
+const OpenAI = builtInModelProviders().find(({ name }) => name === "pi.providers.openai")!;
 const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, ticks: {} });
 
 let s: ProvidersServer;

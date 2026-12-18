@@ -219,7 +219,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a coding tools make on the session's path answers where it applies from the harness's give",
 		file: "plugins/tools/agent-tools.ts",
-		find: 'const applies = made.onPath ? APPLIES[await given(CodingToolsKind, made.codingTools, context)] : "elsewhere";',
+		find: 'const applies = made.onPath ? APPLIES[await given(CodingToolsKind, made.thing, context)] : "elsewhere";',
 		replace: 'const applies = made.onPath ? "in-effect" : "in-effect";',
 		tests: ["plugins/tools/test/agent-tools.test.ts"],
 	},
@@ -233,9 +233,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a coding tools switch flips only its own tool, in the store's commit",
 		file: "plugins/tools/agent-tools.ts",
-		find: '(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx),',
+		find: '(await getThingWith(CodingToolsKind, thing, "edit", ctx)).switchTool({ tool, on }, ctx),',
 		replace:
-			'(async (edit) => { const off = on ? edit.disabled.value.filter((name) => name !== tool) : [...edit.disabled.value, tool]; for (const name of ["read", "write", "edit", "bash"] as const) await edit.switchTool({ tool: name, on: !off.includes(name) }, ctx); return off; })(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)),',
+			'(async (edit) => { const off = on ? edit.disabled.value.filter((name) => name !== tool) : [...edit.disabled.value, tool]; for (const name of ["read", "write", "edit", "bash"] as const) await edit.switchTool({ tool: name, on: !off.includes(name) }, ctx); return off; })(await getThingWith(CodingToolsKind, thing, "edit", ctx)),',
 		tests: ["plugins/tools/test/agent-tools.test.ts"],
 	},
 	{

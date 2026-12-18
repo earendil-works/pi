@@ -146,4 +146,14 @@ async function view(w: HooksWorld, look: Look): Promise<void> {
 	await w.page.browser.evaluate(`document.querySelector("[data-html-widgets-older]").click()`);
 	await w.shows('iframe[data-html-widgets-frame="1"]');
 	await w.shows("[data-html-widgets-newest]");
+	const newest = 'document.querySelector("[data-html-widgets-newest]")';
+	assert.equal(await w.value(`${newest}.innerText`), "Go to newest");
+	await w.page.browser.evaluate(`document.querySelector("[data-html-widgets-view]").style.inlineSize = "228px"`);
+	assert.equal(await w.value(`${newest}.innerText`), "Newest");
+	const older = await w.page.browser.box("[data-html-widgets-older]");
+	const jump = await w.page.browser.box("[data-html-widgets-newest]");
+	assert.ok(jump.y < older.y + older.height, "the jump stays on the version row in a narrow pane");
+	await w.page.browser.click("[data-html-widgets-newest]");
+	await w.shows('iframe[data-html-widgets-frame="2"]');
+	assert.equal(await w.gone("[data-html-widgets-newest]"), true);
 }

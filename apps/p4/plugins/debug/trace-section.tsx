@@ -7,7 +7,7 @@
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, ExpandLessIcon, ExpandMoreIcon, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import styles from "./info.module.css";
 import { type Debug, pageOf, useLoad } from "./loads.ts";
@@ -77,8 +77,9 @@ export function TraceSection({
 			earlier={
 				<>
 					<Button
+						className={styles.earlier}
 						density="compact"
-						hierarchy="secondary"
+						hierarchy="tertiary"
 						onClick={() => void loadEarlier()}
 						pending={earlier.pending}
 					>
@@ -384,11 +385,16 @@ function SpanDetail({
 				<p className={styles.mono}>{span.message.preview}</p>
 			) : null}
 			{span.kind === "model" && span.message.preview !== "" ? <p>{span.message.preview}</p> : null}
-			<div>
-				<Button density="compact" hierarchy="secondary" onClick={() => setShown(!shown)}>
-					{shown ? t("hideEntry") : t("showEntry")}
-				</Button>
-			</div>
+			<Button
+				aria-expanded={shown}
+				className={styles.entry}
+				density="compact"
+				hierarchy="tertiary"
+				iconEnd={shown ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+				onClick={() => setShown(!shown)}
+			>
+				{shown ? t("hideEntry") : t("showEntry")}
+			</Button>
 			{shown ? <EntryJson conversation={conversation} debug={debug} entry={span.entry} /> : null}
 		</div>
 	);

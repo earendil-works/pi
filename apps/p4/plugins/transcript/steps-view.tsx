@@ -49,6 +49,7 @@ import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { plainText } from "./quote-text.ts";
 import { Reveals } from "./reveals.ts";
+import { LoadEarlier } from "./rows/edge-row.tsx";
 import { type CallRef, goingIndex, type Step, stepId } from "./rows.ts";
 import { ShownTracker } from "./shown.ts";
 import * as Timeline from "./stand-ins/timeline.tsx";
@@ -269,22 +270,25 @@ function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> 
 	const { t } = useMessages(messages);
 	const { model, feed } = useTranscript();
 	const { overlap } = useAction(feed);
+	const failed = earlier === "failed";
 	return (
 		<div className={styles.empty} data-transcript-steps="" data-transcript-further={earlier}>
-			<Text className={styles.muted} role={earlier === "failed" ? "alert" : undefined}>
-				{earlier === "failed" ? t("earlierFailed") : t("runFurther")}
+			<Text className={styles.muted} role={failed ? "alert" : undefined}>
+				{failed ? t("earlierFailed") : t("runFurther")}
 			</Text>
 			{earlier === "loading" ? (
 				<Text className={styles.muted}>{t("loadingEarlier")}</Text>
-			) : (
+			) : failed ? (
 				<Button
 					data-transcript-load-earlier=""
 					density="compact"
 					hierarchy="secondary"
-					onClick={() => (earlier === "failed" ? model.retryEarlier(overlap) : model.loadEarlier(overlap))}
+					onClick={() => model.retryEarlier(overlap)}
 				>
-					{earlier === "failed" ? t("retry") : t("loadEarlier")}
+					{t("retry")}
 				</Button>
+			) : (
+				<LoadEarlier onClick={() => model.loadEarlier(overlap)} />
 			)}
 		</div>
 	);

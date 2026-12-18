@@ -144,6 +144,7 @@ export function Bar(props: {
 			{props.send}
 			{props.onClear === undefined ? null : (
 				<Button
+					className={styles.clear}
 					data-canvas-clear=""
 					density="compact"
 					hierarchy="tertiary"

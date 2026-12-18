@@ -1,5 +1,6 @@
 // Invite links (target §10): made from Share (Admin) to a workspace or one thing there, redeemed by newcomers.
-// A link is `<invite>.<secret>`, the secret kept only as its hash. Making and redeeming both check, at the write's
+// A link is `<invite>.<secret>`, checked by the secret's hash; the secret is kept too, so the link's Share holders can
+// copy it again (`link`, read by key, never cached). Making and redeeming both check, at the write's
 // turn, that the inviter (still) holds Share there (Admin on the thing for a link to one) and passes the group's
 // manager check, and that a group a workspace manages is used only at or below it. A redemption writes all the link
 // says or nothing (a link whose group is gone is refused), and a refused one names its reason to whoever holds the
@@ -29,7 +30,7 @@ import {
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
 import type { Reads } from "./caches.ts";
 import { callerOf } from "./callers.ts";
-import { type Checked, type CheckIn, type Permission, shareCheck } from "./checks.ts";
+import { allOf, type Checked, type CheckIn, type Permission, shareCheck } from "./checks.ts";
 import type { Redeemed, RefusalReason, Spent } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import { NO_GROUP, NO_PERSON, partyKey, sourceKey } from "./contract.ts";
@@ -56,7 +57,7 @@ export type InviteArgs = {
 	/** How often it may be used (1 when left out). */
 	readonly uses?: InviteUses;
 	readonly expires?: number;
-	/** The inviter's note ("for Leo"), offered to the newcomer as their name. */
+	/** The inviter's note ("for Leo"), the link's name; a one-use link offers it to the newcomer as their name. */
 	readonly note?: string;
 	readonly group?: GroupId;
 	/** Who makes it: a person or an agent (their Share is checked again at redemption), or an automated source. */
@@ -127,6 +128,7 @@ export class InviteWrites {
 		tx.put(this.#t.invites, {
 			invite,
 			hash: hashToken(secret),
+			secret,
 			workspace,
 			target: args.target ?? NO_TARGET,
 			role: args.role,
@@ -171,7 +173,8 @@ export class InviteWrites {
 	/**
 	 * Redeems `link` for `who`: a person signed in, or a new person made with the name they gave. Gives them the link's
 	 * role at its target (a higher row of theirs there kept), and joins them to the link's group. A newcomer who gave no
-	 * name is asked for one (`asks`, with the inviter's note): the link checked as for a redemption, nothing written.
+	 * name is asked for one (`asks`, with the inviter's note for a one-use link: a link many use names none of them):
+	 * the link checked as for a redemption, nothing written.
 	 * A one-use link goes when a signed-in person redeems it; redeemed by a new person it is marked with them (`spend`
 	 * removes it once their sign-in is issued), and a link so marked answers that person again to a newcomer without
 	 * redeeming, whatever name comes. A link used up goes (a one-use link redeemed by a new person once spent).
@@ -202,7 +205,7 @@ export class InviteWrites {
 			return made(row, marked.person, marked.name, opens);
 		}
 		check(redeemable(row, who.kind === "signed-in" ? who.person : undefined));
-		if (who.kind === "unnamed") return { kind: "asks", note: row.note };
+		if (who.kind === "unnamed") return { kind: "asks", note: row.uses === 1 ? row.note : "" };
 		const person =
 			who.kind === "signed-in"
 				? who.person
@@ -240,6 +243,24 @@ export class InviteWrites {
 		if (row === undefined || row.redeemedBy !== person) return LOST;
 		tx.delete(this.#t.invites, { invite: row.invite });
 		return SPENT;
+	}
+
+	/**
+	 * Open link `invite` made at `workspace` as its link (`<invite>.<secret>`) to copy again, with what handing it on
+	 * needs (`linkCheck`: its target and group); `undefined` for one gone (revoked, swept), made elsewhere, expired, used
+	 * up, or made before secrets were kept.
+	 */
+	async link(tx: Tx, workspace: WorkspaceId, invite: string): Promise<ShownLink | undefined> {
+		const row = await tx.get(this.#t.invites, { invite: invite as InviteId });
+		if (row === undefined || row.workspace !== workspace || row.secret === "") return undefined;
+		if (row.expiresAt <= epochNow()) return undefined;
+		// Used up: a one-use link redeemed by a newcomer too, until `spend` (it would answer that newcomer again).
+		if (row.uses !== "unlimited" && row.used >= row.uses) return undefined;
+		return {
+			link: `${invite}.${row.secret}`,
+			...(row.target === NO_TARGET ? {} : { target: row.target }),
+			...(row.group === NO_GROUP ? {} : { group: row.group }),
+		};
 	}
 
 	/** The row of `link` when its secret matches; `undefined` for a text that is no link, or a wrong secret. */
@@ -331,6 +352,17 @@ export function inviteRefusal(
 export function revokeRefusal(c: Reads, { workspace, invite }: { workspace: WorkspaceId; invite: string }): void {
 	if (c.invites.get({ invite: invite as InviteId })?.workspace !== workspace)
 		throw invalid("args", `things: no link ${invite} here`);
+}
+
+/** An open link shown again (`InviteWrites.link`): the link, and its target and group, which `linkCheck` checks. */
+export type ShownLink = { readonly link: string; readonly target?: ThingId; readonly group?: GroupId };
+
+/**
+ * Whether `caller` may hand on `shown`: what making it asks (Share there, Admin on its thing, the group's manager
+ * check), so a link is shown again only to whoever could make it now.
+ */
+export function linkCheck(workspace: WorkspaceId, shown: ShownLink, caller: Caller): Permission {
+	return allOf(shareCheck({ workspace, thing: shown.target }, caller), makeCheck(shown.group, caller));
 }
 
 /** A redemption its check refused, with its reason: the write answers it (`refusedRedemption`). */

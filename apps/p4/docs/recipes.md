@@ -1596,9 +1596,10 @@ describe("people", () => {
 - Who wins: a party's own nearest row decides over group rows farther up; a nearer group row only raises; its own
   None takes them out here and below; an Admin row from above passes None and Private (target §11).
 - A row for a session's agents outside their session makes that session Private in the same commit.
-- Links expire (7 days by default, at most 90); `uses` is a count or `"unlimited"`; `revokeInvite({ invite,
-  removePeople })` ends one (its people's rows too with `removePeople`). `note` is only for the inviter ("for Bo"); the
-  newcomer types their own name on the link's page, which offers it.
+- Links expire (7 days by default, at most 90); `uses` is a count or `"unlimited"`; `inviteLink({ invite })` answers an
+  open link's address again (`null` for one made before links were kept); `revokeInvite({ invite, removePeople })`
+  ends one (its people's rows too with `removePeople`). `note` names the link for its Admins ("for Bo"); the newcomer
+  types their own name on the link's page, which offers the note for a one-use link.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites), [§11](target-api.md#11-roles-who-may).
 
@@ -1614,9 +1615,9 @@ no second link; a refusal on its `ErrorLine`). Test: `rc-team/test/team-page.tes
 
 - An invite gives a rung (Viewer, Participant, Editor or Admin; an Admin link of more than one use makes everyone who
   opens it an Admin here: share it with care); a guest is a person with a role, nothing more.
-- `Invite { workspace, thing?, onClose }` is the built-in sheet (rung, target, uses, expiry, group, note, a preview
-  per thing of what the newcomer would see); `useInviteLinks(workspace)` lists the open links (for Admins there), as
-  the built-in `Share` does with Revoke.
+- `Invite { workspace, thing?, note?, onClose }` is the built-in sheet (a link to the place or to `thing`: name, rung,
+  and under Options uses, expiry, group); `useInviteLinks(workspace)` lists the open links (for Admins there), as the
+  built-in `Share` does with Show link and Revoke.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
@@ -1676,8 +1677,8 @@ a time (`action.pending`), a refusal on its `ErrorLine`.
   party would have without its own row (`PartyInherited`) and who Private would stop (`usePrivatePreview`) are objects
   of their own, held only where a sheet shows them.
 - Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
-- `<Share workspace thing? />` is the built-in one with role menus, Why?, Add access for one recipient, Invite link,
-  the open links, and Private.
+- `<Share workspace thing? />` is the built-in one with role menus, Why?, Add access for one recipient, Share by link
+  (Create link, the open links), and Private.
 
 Test: `rc-team/test/team-page.test.tsx`, "the may write switch".
 

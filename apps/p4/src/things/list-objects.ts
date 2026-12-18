@@ -80,7 +80,6 @@ import {
 	InviteAgents,
 	InviteLink,
 	InviteLinks,
-	InvitePreview,
 	LinkPersonOrder,
 	LinkRowOrder,
 	ManagedRowOrder,
@@ -92,7 +91,6 @@ import {
 	PiGroupRowOrder,
 	PiLinkRowOrder,
 	PiPersonRowOrder,
-	PreviewedThingOrder,
 	PrivateLeavingOrder,
 	PrivatePreview,
 	Query,
@@ -106,7 +104,6 @@ import { admitOwner } from "./owner-access.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
-import { Rung } from "./rungs.ts";
 import { idsOfText, TARGET_NAMES_CHUNK, TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "./target-names.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 
@@ -231,13 +228,6 @@ const PersonRoleRows = thingsPlugin.local("person-role-rows", {
 	version: 1,
 	params: { callerKey: CallerKey, person: PersonId },
 	members: { rows: PersonRoleRowOrder },
-});
-
-/** What a newcomer by one link would get, for one caller who may make it (`InvitePreview`). */
-const InvitePreviewRows = thingsPlugin.local("invite-preview-rows", {
-	version: 1,
-	params: { workspace: WorkspaceId, callerKey: CallerKey, thing: ThingId, role: Rung, group: GroupId },
-	members: { rows: PreviewedThingOrder },
 });
 
 /** The things a place's own agents work on, of one interface, for one caller holding Share there (`InviteAgents`). */
@@ -751,19 +741,6 @@ function servePreviews(host: FacetHost<P4Principal>): void {
 			roles: self.list("rows", self.get(PersonRoleRows, { callerKey: callerKey(principal), person }).rows).value,
 		}),
 		{ admit: admitOwner },
-	);
-	host.serve(InvitePreviewRows, ({ workspace, callerKey: caller, thing, role, group }, self) => ({
-		rows: rowsOf(self, { list: "invitePreview", workspace, asker: callerOfKey(caller), thing, role, group }),
-	}));
-	host.serve(
-		InvitePreview,
-		({ workspace, thing, role, group }, principal, _admitted, self) => ({
-			things: self.list(
-				"rows",
-				self.get(InvitePreviewRows, { workspace, callerKey: callerKey(principal), thing, role, group }).rows,
-			).value,
-		}),
-		{ admit: admitSharer },
 	);
 	host.serve(InviteAgentsRows, ({ workspace, callerKey: caller, agentsOn }, self) => ({
 		rows: rowsOf(self, { list: "inviteAgents", workspace, asker: callerOfKey(caller), agentsOn }),

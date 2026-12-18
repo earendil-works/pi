@@ -95,7 +95,7 @@ public final class Downloads {
 		do {
 			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		} catch {
-			Logger.downloads.error("no Downloads folder: \(error, privacy: .public)")
+			Logger.window.error("no Downloads folder: \(error, privacy: .public)")
 			return nil
 		}
 		let running = Set(items.compactMap { $0.isRunning ? $0.file?.lastPathComponent : nil })
@@ -247,7 +247,7 @@ final class Download: NSObject, Identifiable, WKDownloadDelegate {
 
 	func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
 		guard isRunning else { return }
-		Logger.downloads.error("a download failed: \(error, privacy: .public)")
+		Logger.window.error("a download failed: \(error, privacy: .public)")
 		ended(.failed)
 	}
 

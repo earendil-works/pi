@@ -48,13 +48,14 @@ use std::sync::{Arc, Mutex};
 
 const DEFAULT_GATEWAY: &str = "https://radius.pi.dev";
 
-const USAGE: &str = "usage:
+/// The setup commands and their options; installers look for an option here to learn whether this pi-env has it.
+pub const USAGE: &str = "usage:
   pi-env install [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR] [--no-service]
-                 [--service-name NAME]
+                 [--service-name NAME] [--managed-by NAME] [--force]
   pi-env enroll [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR]
   pi-env agent [--state DIR]
   pi-env status [--state DIR]
-  pi-env uninstall [--state DIR] [--keep-state]
+  pi-env uninstall [--state DIR] [--keep-state] [--keep-registration] [--force]
   pi-env paths [--state DIR] [--json]";
 
 /// Run `pi-env <command> <args>`; returns the exit code.
@@ -104,6 +105,11 @@ struct Options {
     keep_state: bool,
     service_name: Option<String>,
     json: bool,
+    managed_by: Option<String>,
+    /// `install`: replace the installed binary even with an older or the same version. `uninstall`: go on when the
+    /// gateway cannot unregister the machine.
+    force: bool,
+    keep_registration: bool,
 }
 
 impl Options {
@@ -117,9 +123,11 @@ impl Options {
                 "--state",
                 "--no-service",
                 "--service-name",
+                "--managed-by",
+                "--force",
             ],
             "enroll" => &["--gateway", "--code", "--code-stdin", "--name", "--state"],
-            "uninstall" => &["--state", "--keep-state"],
+            "uninstall" => &["--state", "--keep-state", "--keep-registration", "--force"],
             "paths" => &["--state", "--json"],
             _ => &["--state"],
         };
@@ -133,6 +141,9 @@ impl Options {
             keep_state: false,
             service_name: None,
             json: false,
+            managed_by: None,
+            force: false,
+            keep_registration: false,
         };
         let mut code_stdin = false;
         let mut rest = args.iter();
@@ -151,9 +162,14 @@ impl Options {
                 "--code" => options.code = Some(value()?),
                 "--name" => options.name = Some(value()?).filter(|name| !name.trim().is_empty()),
                 "--service-name" => options.service_name = Some(value()?),
+                "--managed-by" => {
+                    options.managed_by = Some(value()?).filter(|name| !name.trim().is_empty())
+                }
                 "--code-stdin" => code_stdin = true,
                 "--no-service" => options.no_service = true,
                 "--json" => options.json = true,
+                "--force" => options.force = true,
+                "--keep-registration" => options.keep_registration = true,
                 _ => options.keep_state = true,
             }
         }
@@ -227,7 +243,12 @@ fn enroll(options: &Options) -> Result<AgentConfig, String> {
         principal_id,
         public_origin: grant.public_origin.clone(),
         name,
-        service: existing.and_then(|config| config.service),
+        // The binary and who installed the agent stay what they were.
+        service: existing.as_ref().and_then(|config| config.service.clone()),
+        managed_by: existing
+            .as_ref()
+            .and_then(|config| config.managed_by.clone()),
+        version: existing.and_then(|config| config.version),
     };
     state.write_agent(&config)?;
     Ok(config)
@@ -299,8 +320,15 @@ fn enroll_command(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
+/// `install`: enroll, put the binary in place and (re)start the service; nothing at all when the installed agent
+/// already is what it would make (`unchanged`).
 fn install(options: &Options) -> Result<(), String> {
+    // TODO: take a file lock in the data directory around `install` and `uninstall`: two Pis on one computer (the Mac
+    // app and a dev server, say) may both run `install` at their start, and nothing keeps them apart yet.
     let state = &options.state;
+    if let Some(config) = unchanged(options)? {
+        return install_nothing(options, config);
+    }
     let previous = state.agent()?.and_then(|config| config.service);
     // Stopped before enrolling, so it cannot write its old grant over the new one, and before the binary is replaced
     // (on Windows a running binary cannot be).
@@ -315,7 +343,14 @@ fn install(options: &Options) -> Result<(), String> {
             return Err(error);
         }
     };
-    copy_binary(state)?;
+    let binary = copy_binary(state, config.version.as_deref(), options.force)?;
+    // A kept binary without a recorded version is this one, run from its installed place.
+    if binary == Binary::Replaced || config.version.is_none() {
+        config.version = Some(crate::VERSION.into());
+    }
+    if options.managed_by.is_some() {
+        config.managed_by = options.managed_by.clone();
+    }
     let mut installed = if options.no_service {
         service::Installed {
             record: state::ServiceRecord {
@@ -342,23 +377,142 @@ fn install(options: &Options) -> Result<(), String> {
     let mut line = enrollment_json(&config, Some(&installed.record.kind));
     line["notes"] = json!(installed.notes);
     line["linger"] = json!(installed.linger);
+    line["changed"] = json!(true);
+    line["binary"] = json!(binary.text());
     println!("{line}");
     Ok(())
 }
 
-/// Copy the running binary to `<state>/bin/pi-env`, through a new file: a running binary is never written over.
-fn copy_binary(state: &State) -> Result<(), String> {
+/// The installed agent when `install` would change nothing: no `--force`, the enrollment is kept (`kept`), the binary
+/// too, the name is the same, and the service it would install (same kind and name) runs. Running an installer again
+/// then leaves the agent and its sessions alone.
+fn unchanged(options: &Options) -> Result<Option<AgentConfig>, String> {
+    let state = &options.state;
+    let Some(config) = kept(options)? else {
+        return Ok(None);
+    };
+    let same_name = options.name.is_none() || options.name == config.name;
+    let same_service = config.service.as_ref().is_some_and(|record| {
+        let same = if options.no_service {
+            record.kind == service::NONE
+        } else {
+            record.kind != service::NONE
+                && record.name
+                    == options
+                        .service_name
+                        .as_deref()
+                        .unwrap_or(service::default_name())
+        };
+        same && service::status(state, record) == "running"
+    });
+    let same = !options.force
+        && same_name
+        && same_service
+        && !replaces_binary(state, config.version.as_deref(), false);
+    Ok(same.then_some(config))
+}
+
+/// `install` when nothing changes: only a new `--managed-by` is recorded, which needs no restart.
+fn install_nothing(options: &Options, mut config: AgentConfig) -> Result<(), String> {
+    if options.managed_by.is_some() && options.managed_by != config.managed_by {
+        config.managed_by = options.managed_by.clone();
+        options.state.write_agent(&config)?;
+    }
+    let kind = config.service.as_ref().map(|record| record.kind.as_str());
+    let mut line = enrollment_json(&config, kind);
+    line["notes"] = json!([]);
+    line["linger"] = Value::Null;
+    line["changed"] = json!(false);
+    line["binary"] = json!(Binary::Kept.text());
+    println!("{line}");
+    Ok(())
+}
+
+/// What `install` did with the binary at `<data>/bin/pi-env`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Binary {
+    Replaced,
+    Kept,
+}
+
+impl Binary {
+    fn text(self) -> &'static str {
+        match self {
+            Binary::Replaced => "replaced",
+            Binary::Kept => "kept",
+        }
+    }
+}
+
+/// Whether `install` replaces the installed binary, whose version is `installed`: when there is none or its version is
+/// unknown, when this one is newer, or with `force`. Never with an older or the same version, so two pi-envs on one
+/// machine (an app and a checkout, say) do not keep replacing each other's binary; and never by itself.
+fn replaces_binary(state: &State, installed: Option<&str>, force: bool) -> bool {
+    let target = state.binary();
+    let source = match std::env::current_exe() {
+        Ok(source) => source,
+        // `copy_binary` reports it.
+        Err(_) => return true,
+    };
+    if same_file(&source, &target) {
+        return false;
+    }
+    match installed {
+        _ if force || !target.exists() => true,
+        Some(installed) => newer(crate::VERSION, installed),
+        None => true,
+    }
+}
+
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Whether version `a` is newer than `b`. The release (`1.10.0`) compares as dotted numbers, a part that is no number
+/// counting as 0; of one release, a build of CI's (`1.10.0-build.202612181130`, build.rs), made from the commits after
+/// it, is newer than the release, and of two builds the later one. Any other suffix (from a `-` or `+` on) is ignored.
+fn newer(a: &str, b: &str) -> bool {
+    let (a, b) = (ordered(a), ordered(b));
+    for index in 0..a.0.len().max(b.0.len()) {
+        let (x, y) = (
+            a.0.get(index).copied().unwrap_or(0),
+            b.0.get(index).copied().unwrap_or(0),
+        );
+        if x != y {
+            return x > y;
+        }
+    }
+    a.1 > b.1
+}
+
+/// A version as `newer` orders it: its release's numbers, then its build (`0` for the release itself).
+fn ordered(version: &str) -> (Vec<u64>, u64) {
+    let mut parts = version.splitn(2, ['-', '+']);
+    let core = parts.next().unwrap_or_default();
+    let build = parts
+        .next()
+        .and_then(|suffix| suffix.strip_prefix("build."))
+        .and_then(|build| build.parse().ok())
+        .unwrap_or(0);
+    let numbers = core
+        .split('.')
+        .map(|part| part.trim().parse().unwrap_or(0))
+        .collect();
+    (numbers, build)
+}
+
+/// Copy the running binary to `<state>/bin/pi-env` when `replaces_binary` says so, through a new file: a running
+/// binary is never written over.
+fn copy_binary(state: &State, installed: Option<&str>, force: bool) -> Result<Binary, String> {
+    if !replaces_binary(state, installed, force) {
+        return Ok(Binary::Kept);
+    }
     let source =
         std::env::current_exe().map_err(|error| format!("finding this binary: {error}"))?;
     let target = state.binary();
-    let same = |a: &std::path::Path, b: &std::path::Path| match (a.canonicalize(), b.canonicalize())
-    {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    };
-    if same(&source, &target) {
-        return Ok(());
-    }
     let directory = target.parent().unwrap();
     std::fs::create_dir_all(directory)
         .map_err(|error| format!("{}: {error}", directory.display()))?;
@@ -374,7 +528,8 @@ fn copy_binary(state: &State) -> Result<(), String> {
     copied.map_err(|error| {
         let _ = std::fs::remove_file(&temporary);
         format!("installing {}: {error}", target.display())
-    })
+    })?;
+    Ok(Binary::Replaced)
 }
 
 fn enrollment_json(config: &AgentConfig, service: Option<&str>) -> Value {
@@ -408,18 +563,47 @@ fn status(state: &State) -> Value {
         "stateDir": state.state_dir,
         "serverId": config.as_ref().map(|config| &config.server_id),
         "organizationId": config.as_ref().map(|config| &config.organization_id),
+        "principalId": config.as_ref().map(|config| &config.principal_id),
         "gateway": config.as_ref().map(|config| &config.gateway),
         "name": config.as_ref().and_then(|config| config.name.as_ref()),
         "publicOrigin": config.as_ref().and_then(|config| config.public_origin.as_ref()),
         "service": service,
         "relay": state.status(),
+        "managedBy": config.as_ref().and_then(|config| config.managed_by.as_ref()),
+        "version": config.as_ref().and_then(|config| config.version.as_ref()),
     })
 }
 
+/// `uninstall`: unregister the machine at Radius (unless `--keep-registration`), then stop and remove the service
+/// and (unless `--keep-state`) the directories. When the gateway cannot unregister it, nothing is removed unless
+/// `--force`.
 fn uninstall(options: &Options) -> Result<(), String> {
     let state = &options.state;
-    if let Some(record) = state.agent()?.and_then(|config| config.service) {
-        service::uninstall(state, &record)?;
+    let config = state.agent()?;
+    let record = config.as_ref().and_then(|config| config.service.clone());
+    // Stopped first, so the agent cannot refresh the token while it is revoked.
+    service::stop_agent(state, record.as_ref());
+    let unregistered = match unregister(options, config.as_ref()) {
+        Ok(unregistered) => unregistered,
+        Err(error) if options.force => {
+            eprintln!(
+                "Could not unregister this machine ({error}); it stays listed at Radius: remove it in Radius's Machines view."
+            );
+            false
+        }
+        Err(error) => {
+            // The machine keeps running as it was.
+            if let Some(record) = record.filter(|record| record.kind != service::NONE) {
+                let _ = service::install(state, Some(&record.name));
+            }
+            return Err(format!(
+                "could not unregister this machine ({error}). Nothing was removed; \
+                 pass --force to uninstall anyway (the machine then stays listed at Radius)"
+            ));
+        }
+    };
+    if let Some(record) = &record {
+        service::uninstall(state, record)?;
     }
     if !options.keep_state {
         for dir in [&state.dir, &state.state_dir] {
@@ -433,9 +617,26 @@ fn uninstall(options: &Options) -> Result<(), String> {
     }
     println!(
         "{}",
-        json!({ "uninstalled": true, "stateRemoved": !options.keep_state })
+        json!({
+            "uninstalled": true,
+            "stateRemoved": !options.keep_state,
+            "unregistered": unregistered,
+        })
     );
     Ok(())
+}
+
+/// Revoke the machine's grant, which removes its registration at Radius; whether it did (`false` with
+/// `--keep-registration` or without an enrollment with credentials).
+fn unregister(options: &Options, config: Option<&AgentConfig>) -> Result<bool, String> {
+    let Some(config) = config.filter(|_| !options.keep_registration) else {
+        return Ok(false);
+    };
+    let Some(credentials) = options.state.credentials()? else {
+        return Ok(false);
+    };
+    oauth::revoke(&Origin::parse(&config.gateway)?, &credentials.refresh_token)?;
+    Ok(true)
 }
 
 fn run_agent(options: &Options) -> Result<(), String> {
@@ -558,4 +759,38 @@ pub fn hostname() -> String {
         }
     }
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "pi-env".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_versions_as_dotted_numbers() {
+        assert!(newer("1.10.0", "1.9.9"));
+        assert!(newer("2.0", "1.99.99"));
+        assert!(newer("1.10.1", "1.10"));
+        assert!(!newer("1.10.0", "1.10.0"));
+        assert!(!newer("1.10", "1.10.0"));
+        assert!(!newer("1.9.0", "1.10.0"));
+        assert!(!newer("1.10.0-dev.3", "1.10.0"));
+        assert!(!newer("1.10.0", "1.10.0+build.7"));
+        assert!(newer("1.10.0", "garbage"));
+    }
+
+    #[test]
+    fn orders_ci_builds_after_their_release_and_by_their_time() {
+        assert!(newer("1.10.0-build.202612181130", "1.10.0"));
+        assert!(!newer("1.10.0", "1.10.0-build.202612181130"));
+        assert!(newer(
+            "1.10.0-build.202612190800",
+            "1.10.0-build.202612181130"
+        ));
+        assert!(!newer(
+            "1.10.0-build.202612181130",
+            "1.10.0-build.202612181130"
+        ));
+        assert!(newer("1.11.0", "1.10.0-build.202612181130"));
+        assert!(!newer("1.10.0-build.202612181130", "1.11.0"));
+    }
 }

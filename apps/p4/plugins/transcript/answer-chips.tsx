@@ -4,14 +4,11 @@
 
 import { InlineCode } from "@earendil-works/elanor-react";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { useMessages } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, use } from "react";
-import styles from "./answer-chips.module.css";
 import { codeMention, type Known, type KnownLabels, type Run } from "./answer-mentions.ts";
 import type { PathChipProps } from "./contract.web.ts";
 import type { KnownMentions } from "./known-mentions.ts";
 import { MentionChipView } from "./mention-chip.tsx";
-import { messages } from "./messages.ts";
 import { checked, usePathShown } from "./path-mentions.ts";
 
 /** The mentions a transcript's answers know by label; none outside a transcript. */
@@ -48,8 +45,8 @@ function KnownChip({ known, where }: { readonly known: Known; readonly where: Me
 
 /**
  * Path `path`, its chip labelled `label` as its reader labels what it names (`PathFound.label`), drawn from its form
- * alone, asking nothing (`path-mentions.ts`): a press asks what it names now and opens that; one found naming nothing
- * shows `written`, marked as missing. `written` too where no reader places it and outside a transcript.
+ * alone, asking nothing (`path-mentions.ts`): a press asks what it names now and opens that, or says at the chip what to
+ * choose from or that nothing was found. `written` where no reader places it and outside a transcript.
  */
 export function PathChip(props: {
 	readonly path: string;
@@ -58,15 +55,8 @@ export function PathChip(props: {
 	readonly where: MentionWhere;
 }) {
 	const { path, label, written, where } = props;
-	const { t } = useMessages(messages);
 	const chip = usePathShown(path);
 	if (chip === undefined) return written;
-	if (chip.shown.kind === "missing")
-		return (
-			<span className={styles.missing} data-path-missing="" title={t("pathMissing", path)}>
-				{written}
-			</span>
-		);
 	const { found } = chip.shown;
 	return (
 		<MentionChipView

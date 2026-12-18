@@ -368,6 +368,7 @@ export function PromptField({
 				/>
 				{secret ? (
 					<Button
+						className={styles.quiet}
 						data-providers-show
 						density="compact"
 						hierarchy="tertiary"

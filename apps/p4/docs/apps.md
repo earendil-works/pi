@@ -137,7 +137,7 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
 - **Desktop and phone.** From 48rem the rail is a sidebar (Elanor's `Sidebar`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
-  sidebar's control (`Sidebar.Trigger`), at the start of the rail's foot, collapses it to a narrow rail and opens it
+  sidebar's control (`Sidebar.Trigger`) in the rail's foot collapses it to a narrow rail and opens it
   again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
   Inbox, ⚙ and Expand, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
   wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
@@ -148,9 +148,9 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   either while the row is hovered, focused or its menu is open, no box kept for a mark a row hasn't, so the marks and the
   times all end at the rows' edge; on a phone ⋯ after the cell; a failed session's menu starts with its failure, as ⋯
   covers its mark on a hover), a level nesting one icon and its gap (28 px), so a
-  place's sessions, folders and things start under its name, its lead 22 px and its end 16 px from the rail's edges
-  (Elanor's sidebar inset and a row's padding, wider at its start). No lines divide the rail. The gap between Pinned
-  and the tree is 12 px, as is the gap between Archive and Global (`coding/rail.module.css`).
+  place's sessions, folders and things start under its name. On desktop, root rows leave 22 px at the start and 16 px
+  at the end. In the phone drawer they leave 16 px on both sides (8 px inset and 8 px row padding). No lines divide
+  the rail. The gap between Pinned and the tree is 12 px, as is the gap between Archive and Global (`coding/rail.module.css`).
 
   An open place with no rows shows a note, as does the empty Archive. A place with no sessions or places says
   "Nothing here yet". With things on, the note appears only if there are no things either. The tree leaves out
@@ -163,13 +163,15 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
   things switch: a window's width is the device's). A phone has no collapse: the drawer is already out of the way,
   behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row).
-- **The rail's foot** (`coding/rail-foot.tsx`) shows Collapse, Things and Settings on an expanded desktop and
-  Things and Settings in the phone drawer. The person is the chrome's account in the title bar, as in every app.
+- **The rail's foot** (`coding/rail-foot.tsx`) keeps a decorative monochrome Pi mark at the bottom left. Collapse
+  sits to its right on an expanded desktop, Expand above it in the compact rail. Things and Settings sit at the
+  right on an expanded desktop and in the phone drawer. As in every app, the account is in the title bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row below the toolbar, before Pinned and Places. It remains
+- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row after the root's sessions and places, directly above
+  Archive in the expanded sidebar and the phone drawer. Both labels use the session names' type (14 px). Inbox stays
   available when the reader cannot create sessions. The row and the compact sidebar icon share the frame's
   `useInbox(person)` through a Coding context. The blue badge hides at zero and shows `99+` above 99.
   The accessible name gives the exact count.
@@ -265,8 +267,8 @@ component (a game) gets nothing new and keeps `useChrome(visible)`; one of compo
 coding app: the rail and a session's grid) and one of a composition alone decide what lies under the row. The coding
 app shares the row: a session's top bands of tabs go up into it while the row's free space over the grid is at least
 200 px, all of them or none (`PaneLayout`'s `titleRow`), and drag the window from their empty parts; the rail's part
-of the row is empty and drags the window (Pi's mark there in a browser only). Every other screen starts with an empty
-room of the row's height that the window drags from (`TitleRowSpacer`, `coding/app-frame.tsx`). Settings and hosted
+of the row is empty and drags the window. Every other screen starts with the same empty, draggable space
+(`TitleRowSpacer`, `coding/app-frame.tsx`). Settings and hosted
 views have the app's inset below it (`Inset`); Start and Inbox keep their own spacing (`BelowTitleRow`), as do a
 session loading, refused or failed and Pi refused or failed at home. While the app's root is unknown (Pi loading at
 home) it draws nothing. The main area still scrolls in this form, from the row's top: an app
@@ -456,7 +458,8 @@ starts with the requested workspace and role, even if you previously picked a br
 
 - **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin
   gives Inbox (`pi.coding.inbox`) order 4, Pinned (`pi.coding.pinned-section`) order 10 and Places
-  (`pi.coding.places`) order 50. Order 2 is reserved for Search. Your `section` gets
+  (`pi.coding.places`) order 50. Order 2 is reserved for Search. The default `RailView` draws Inbox inside Places
+  just before Archive; a replacement rail gets the two sections separately in registry order. Your `section` gets
   `{ root, model }` and holds what it draws. The rail stays mounted for the app's life, so the holds stay even with
   the phone drawer closed. Draw rows through `RailRowView` so they open and have the menu.
 

@@ -128,6 +128,8 @@ describe("the plugin roles a role write keeps", () => {
 					<AddPeople
 						home={team}
 						onClose={() => {}}
+						onInvite={() => {}}
+						onMakeGroup={undefined}
 						roles={{ people: offered, agents: [] }}
 						people={{ kind: "ready", rows: [fromTeam] }}
 						share={share}

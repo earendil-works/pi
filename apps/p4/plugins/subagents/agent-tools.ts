@@ -48,7 +48,7 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 };
 
 /** Where a subagent tools thing's id comes from, as the tools' descriptions say it. */
-const SUBAGENT_TOOLS_FROM = `\`subagentTools\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+const SUBAGENT_TOOLS_FROM = `\`thing\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /** What `disabled` holds, as the tools' descriptions say it. */
 const DISABLED_IS =
@@ -90,11 +90,11 @@ function make({ here, given }: SessionObjects) {
 			`Makes subagent tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch it instead), switched as those in effect there unless `enabled` (the subagent tools) and " +
 			`\`disabled\` say (${DISABLED_IS}). Answers ` +
-			"`{ subagentTools, applies }`: `in-effect` (your next request follows its switch), `overridden` (a nearer one " +
+			"`{ thing, applies }`: `in-effect` (your next request follows its switch), `overridden` (a nearer one " +
 			"applies to you), `not-yet` (it applies at a later request, or is hidden in your session) or `elsewhere` (not " +
 			`on your session's path). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), enabled: opt(bool()), disabled: opt(SubagentToolsDisabled) }),
-		structuredOutputSchema: obj({ subagentTools: SubagentToolsId, applies: Applies }),
+		structuredOutputSchema: obj({ thing: SubagentToolsId, applies: Applies }),
 		execute: async ({ workspace, enabled, disabled }, _api, context) => {
 			// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
 			const made = await chord(async (ctx) => {
@@ -109,14 +109,12 @@ function make({ here, given }: SessionObjects) {
 					disabled: disabled ?? [...(from?.disabled.value ?? [])],
 				};
 				return {
-					subagentTools: await makeAsAgents(here, workspace, SubagentToolsKind, { name: "Subagents", input }, ctx),
+					thing: await makeAsAgents(here, workspace, SubagentToolsKind, { name: "Subagents", input }, ctx),
 					onPath,
 				};
 			}, context);
-			const applies = made.onPath
-				? APPLIES[await given(SubagentToolsKind, made.subagentTools, context)]
-				: "elsewhere";
-			return answered({ subagentTools: made.subagentTools, applies });
+			const applies = made.onPath ? APPLIES[await given(SubagentToolsKind, made.thing, context)] : "elsewhere";
+			return answered({ thing: made.thing, applies });
 		},
 	});
 }
@@ -127,14 +125,14 @@ function config() {
 		name: "config",
 		description:
 			`Reads subagent tools' switches (${SUBAGENT_TOOLS_FROM}). Answers \`{ enabled, disabled }\`: \`enabled\` ` +
-			`whether the subagent tools (spawn, send, answer, configure, stop, list) are on; ${DISABLED_IS}.`,
-		parameters: obj({ subagentTools: SubagentToolsId }),
+			`whether the subagent tools (spawn, send, answer, update, stop, list) are on; ${DISABLED_IS}.`,
+		parameters: obj({ thing: SubagentToolsId }),
 		structuredOutputSchema: Switches,
 		replay: "safe",
-		execute: async ({ subagentTools }, _api, context) =>
+		execute: async ({ thing }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
-					const read = await getThingWith(SubagentToolsKind, subagentTools, "read", ctx);
+					const read = await getThingWith(SubagentToolsKind, thing, "read", ctx);
 					return { enabled: read.enabled.value, disabled: [...read.disabled.value] };
 				}, context),
 			),
@@ -150,12 +148,12 @@ function switchOne() {
 			"`subagent` (left out) the subagent tools, `manage` whether the agents may manage subagent tools (off, these " +
 			"tools are withheld where they apply); the other stays as it is. Answers `{ enabled, disabled }`: the " +
 			"switches now.",
-		parameters: obj({ subagentTools: SubagentToolsId, tool: opt(oneOf("subagent", MANAGE)), on: bool() }),
+		parameters: obj({ thing: SubagentToolsId, tool: opt(oneOf("subagent", MANAGE)), on: bool() }),
 		structuredOutputSchema: Switches,
-		execute: async ({ subagentTools, tool, on }, _api, context) =>
+		execute: async ({ thing, tool, on }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
-					const edit = await getThingWith(SubagentToolsKind, subagentTools, "edit", ctx);
+					const edit = await getThingWith(SubagentToolsKind, thing, "edit", ctx);
 					if (tool === MANAGE)
 						return { enabled: edit.enabled.value, disabled: await edit.switchTool({ tool, on }, ctx) };
 					await edit.set({ enabled: on }, ctx);

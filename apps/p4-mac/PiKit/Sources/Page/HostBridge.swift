@@ -56,7 +56,7 @@ final class HostBridge {
 		case .ignore:
 			break
 		case .report(let why):
-			Logger.bridge.error("bridge: a malformed message from the page: \(why, privacy: .public)")
+			Logger.window.error("bridge: a malformed message from the page: \(why, privacy: .public)")
 		}
 	}
 

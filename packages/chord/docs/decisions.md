@@ -652,7 +652,8 @@ validation and copies the v2 kernel added around Delta.
   full with an explicit version (`remote()`/`local()`; `local` keeps its own kind with flat `members`, C1 rejected),
   `evolve(prev, e => …)` always continues the history with structured edits (`state`, `addState`, `removeState`,
   `args`, `result`, `method(name, args, result)`, `addMethod`, `removeMethod`); every version is materialized and
-  fingerprinted at declaration. Input or variant-set changes start a new history (a new declaration with an explicit
+  fingerprinted at declaration (fingerprinted at its first read since 2026-12-18: decision "A version's fingerprint at
+  its first read"). Input or variant-set changes start a new history (a new declaration with an explicit
   version; no older accepts). Mappings only with the provider, in the pure `checkAccepts(contract, accepts)` (no
   `serve` in this layer): required at type level and at runtime for every member of the old version that changed or
   was removed; removed state from the whole current variant state or `"refuse"`. Fingerprint: `hash64` over a
@@ -6099,3 +6100,21 @@ and "A watch waits through a first failure" (natives).
   - a cheaper read with the package's own imports external, following each `export *` (about 0.3 s against 1.56 s
     for p4's reads one after another): it adds a resolver of its own for the follow, for a cost paid once per server
     process.
+
+## A version's fingerprint at its first read; one walk per schema object (2026-12-18; the owner said yes)
+
+- **Problem:** a p4 session worker spent about 550 ms of its start declaring contracts. Every version of every contract
+  was fingerprinted at declaration (`materialize`: the whole version's normal form stringified and hashed byte by
+  byte), and every member schema was walked again for every version carrying it and every kind an interface's steps
+  were replayed into. p4's providers plugin declares 44 kinds of 9 versions; four plugin bundles of a worker carry a
+  copy of them (a plugin's imports are its own copies), so a worker materialized 2,185 versions, hashed 2,748 normal
+  forms and snapshotted 7,280 schemas (148,000 nodes) at its start. A link compares only the version it binds and the
+  older ones a holder asks for.
+- **Rule:** `VersionData.fingerprint` and a contract handle's `fingerprint` are computed at their first read and kept
+  (the same string as before: the normal form and `NORMAL_FORM_VERSION` are unchanged). `snapshotSchema` and
+  `snapshotArguments` keep a passed walk per schema object and rule in a `WeakMap` (a schema is plain data, immutable
+  by convention); a refused schema throws naming its path each time. `hash64` loops over the bytes by index (the same
+  hash, about 3 times the speed of `for…of`).
+- **Measured** (on a loaded machine): declaring the providers' 44 built-in kinds took 51-58 ms warm, now 13-21 ms.
+- (Tests: `fingerprint.test.ts`, "of an older version, read after later versions were declared, are the ones the
+  version has declared alone"; `snapshot.test.ts`, "one walk per schema object".)

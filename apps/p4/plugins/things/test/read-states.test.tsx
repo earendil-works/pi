@@ -2,7 +2,7 @@
 // that failed or was refused says so in words where its data shows, while it is asked for (a refusal without words as
 // the neutral "Not available"), never as empty or as still loading: Share's "Use inherited" on an open party sheet
 // (`PartyInherited`), an open link's people (`InviteLink`), a person's roles (`PersonRoles`), the invite sheet's
-// preview (`InvitePreview`, `InviteAgents`) and Private's question (`PrivatePreview`). On page stand-ins; a sibling
+// agents' machines (`InviteAgents`) and Private's question (`PrivatePreview`). On page stand-ins; a sibling
 // hold of the same object confirms its state before a case looks at what the component drew.
 
 import assert from "node:assert/strict";
@@ -13,7 +13,6 @@ import {
 	deny,
 	type EpochMs,
 	InviteAgents,
-	InvitePreview,
 	type LinkRow,
 	MovePreview,
 	PartyInherited,
@@ -84,7 +83,7 @@ const TREE: PageStandInsOptions["tree"] = {
  * A stand-in serving `Type` refused, with `words` (a message of the things plugin's: `notGiven` by default) or none.
  */
 function refused(
-	Type: typeof InviteAgents | typeof InvitePreview | typeof MovePreview,
+	Type: typeof InviteAgents | typeof MovePreview,
 	words: boolean,
 	key: Parameters<typeof thingsMessages.message>[0] = "notGiven",
 ) {
@@ -189,9 +188,8 @@ describe("the things plugin's reads, refused or failed", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-error-line]"), "a person's roles refused, in words"));
 	});
 
-	it("say on the invite sheet that the agents' read was refused, beside the preview's failure", async () => {
+	it("say on the invite sheet that the agents' read was refused", async () => {
 		const page = await open({ serve: [refused(InviteAgents, true)] });
-		page.behavior.failHolds(InvitePreview, "The preview failed.");
 		function Sheet() {
 			const held = useHeld(InviteAgents, { workspace: team, agentsOn: MachineV1.name }, ["agents"]);
 			return (
@@ -205,21 +203,17 @@ describe("the things plugin's reads, refused or failed", () => {
 		await drawn('[data-sibling="unavailable"]');
 		await waitFor(() =>
 			assert.equal(
-				document.querySelectorAll("[data-things-invite-preview] [data-error-line]").length,
-				2,
-				"the invite preview's two reads, each in words",
+				document.querySelectorAll("[data-things-invite-machines] [data-error-line]").length,
+				1,
+				"the agents' read refused, in words",
 			),
 		);
 	});
 
-	it("say Not available for the invite preview refused without words", async () => {
-		const page = await open({ serve: [refused(InvitePreview, false)] });
+	it("say Not available on the invite sheet for the agents' read refused without words", async () => {
+		const page = await open({ serve: [refused(InviteAgents, false)] });
 		function Sheet() {
-			const held = useHeld(
-				InvitePreview,
-				{ workspace: team, role: "participant", thing: "" as never, group: "" as never },
-				["things"],
-			);
+			const held = useHeld(InviteAgents, { workspace: team, agentsOn: MachineV1.name }, ["agents"]);
 			return (
 				<>
 					<p data-sibling={held.kind} />
@@ -231,8 +225,8 @@ describe("the things plugin's reads, refused or failed", () => {
 		await drawn('[data-sibling="unavailable"]');
 		await waitFor(() =>
 			assert.ok(
-				textOf("[data-things-invite-preview]").includes("Not available"),
-				"the invite preview refused, worded",
+				textOf("[data-things-invite-machines]").includes("Not available"),
+				"the agents' read refused without words, worded",
 			),
 		);
 	});
@@ -295,7 +289,16 @@ describe("the things plugin's reads, refused or failed", () => {
 		page.behavior.failHolds({ name: "pi.things.agents-picker" }, "Could not read agents.");
 		function Picker() {
 			const [browse, setBrowse] = useState(START_RECIPIENT_BROWSE);
-			return <RecipientPicker browse={browse} onBrowse={setBrowse} onPick={() => {}} workspace={team} />;
+			return (
+				<RecipientPicker
+					browse={browse}
+					onBrowse={setBrowse}
+					onInvite={() => {}}
+					onMakeGroup={undefined}
+					onPick={() => {}}
+					workspace={team}
+				/>
+			);
 		}
 		page.render(<Picker />);
 		await drawn(`[data-things-pick="${ROW.partyKey}"]`);

@@ -89,7 +89,7 @@ public final class Updater {
 		guard let url = URL(string: feed), ["http", "https"].contains(url.scheme?.lowercased()),
 			url.host?.isEmpty == false
 		else {
-			Logger.updater.error(
+			Logger.app.error(
 				"the updater did not start: the feed \(self.feed, privacy: .public) is no http(s) URL with a host")
 			apply(.startFailed)
 			return
@@ -97,7 +97,7 @@ public final class Updater {
 		do {
 			try sparkle.start()
 		} catch {
-			Logger.updater.error("the updater did not start: \(String(describing: error), privacy: .public)")
+			Logger.app.error("the updater did not start: \(String(describing: error), privacy: .public)")
 			apply(.startFailed)
 		}
 	}
@@ -123,7 +123,7 @@ public final class Updater {
 	/// Other ends (no update found, a failed check) are Sparkle's to log.
 	fileprivate func aborted(_ error: any Error) {
 		if case .ready = machine.state {
-			Logger.updater.error("the update that waited ended: \(String(describing: error), privacy: .public)")
+			Logger.app.error("the update that waited ended: \(String(describing: error), privacy: .public)")
 		}
 		apply(.aborted)
 	}

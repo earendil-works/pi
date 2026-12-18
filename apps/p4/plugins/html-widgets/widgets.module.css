@@ -15,10 +15,46 @@
 }
 
 .bar {
+	container-type: inline-size;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.newest {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.short {
+	display: none;
+}
+
+@container (inline-size < 17rem) {
+	.full {
+		display: none;
+	}
+
+	.short {
+		display: inline;
+	}
+}
+
+@media (hover: hover) {
+	.newest:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+@media (width < 48rem) {
+	.newest {
+		min-block-size: var(--semantic-dimension-size-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 .errors {

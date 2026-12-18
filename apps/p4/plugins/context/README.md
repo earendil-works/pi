@@ -53,14 +53,14 @@ agents don't get them, and a call is refused):
 
 - `make({ workspace?, disabled?, searchLimit? })`: context tools in your session, or in a place (`workspace` from
   `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes, and
-  are Admin of what they make. Answers `{ contextTools, applies }` (`in-effect`, `overridden`, `not-yet` or
+  are Admin of what they make. Answers `{ thing, applies }` (`in-effect`, `overridden`, `not-yet` or
   `elsewhere`).
-- `config({ contextTools })`: which switches these context tools have off, and `searchLimit` (Read, Viewer).
-- `switch({ contextTools, tool, on })`: one switch (`search`, `read`, `handoff` or `manage`) on or off, the others
+- `config({ thing })`: which switches these context tools have off, and `searchLimit` (Read, Viewer).
+- `switch({ thing, tool, on })`: one switch (`search`, `read`, `handoff` or `manage`) on or off, the others
   kept (Edit: Admin for agents). Answers `{ disabled }`.
-- `configure({ contextTools, searchLimit? })`: the values given, the others kept (Edit). Answers the values.
+- `configure({ thing, searchLimit? })`: the values given, the others kept (Edit). Answers the values.
 
-A context tools thing's id comes from `pi__things__workspace__things` (`contextTools`) or a make's answer.
+A context tools thing's id comes from `pi__things__workspace__things` (`thing`) or a make's answer.
 
 ## For people
 
