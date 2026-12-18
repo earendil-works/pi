@@ -13,8 +13,19 @@
 // field's removal reads as absent (a field named again is pushed again even while the delete waits), and a receipt of a
 // step older than its field's removal is refused (an answer from before a re-add). A removal is forgotten once nothing
 // older than it is left: no row, no receipt and no step of that kind from before it.
+// A kind's steps run one at a time across its pushers: a step of a registration gone (its plugin reloaded or removed
+// while it pushed) ends, its answers kept, before the next registration's step reads the records, so a field it pushed
+// is never pushed again over a person's later edit.
 
-import { type Context, type JsonValue, type KindName, query, type TableOf, type Tx } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	type Context,
+	type JsonValue,
+	type KindName,
+	query,
+	type TableOf,
+	type Tx,
+} from "@earendil-works/p4/v1";
 import { isRestoreRefusal } from "./restores.ts";
 import { PolicyPushed } from "./tables.ts";
 
@@ -41,6 +52,8 @@ export class PushRecords {
 	#named: ReadonlyMap<KindName, ReadonlySet<string>> = new Map();
 	/** The steps running, by kind: each step's generation, by its number. */
 	readonly #steps = new Map<KindName, Map<number, number>>();
+	/** The end of each kind's step running now, by kind: the kind's next step begins after it. */
+	readonly #ends = new Map<KindName, PromiseWithResolvers<void>>();
 	#step = 0;
 
 	constructor(table: TableOf<typeof PolicyPushed>, transact: GatedTransact) {
@@ -56,20 +69,26 @@ export class PushRecords {
 	}
 
 	/**
-	 * A step of kind `kind` at `generation` begins: its number, what ends it (`endStep`). While it runs, a removal newer
-	 * than its generation is kept, so its receipts are refused.
+	 * A step of kind `kind` at `generation` begins, once the kind's step running now ended (waited for under
+	 * `context`): its number, what ends it (`endStep`). While it runs, a removal newer than its generation is kept, so
+	 * its receipts are refused.
 	 */
-	beginStep(kind: KindName, generation: number): number {
+	async beginStep(kind: KindName, generation: number, context: Context): Promise<number> {
+		for (let running = this.#ends.get(kind); running !== undefined; running = this.#ends.get(kind))
+			await awaitWithContext(running.promise, context);
+		this.#ends.set(kind, Promise.withResolvers());
 		const step = ++this.#step;
 		rowsOf(this.#steps, kind).set(step, generation);
 		return step;
 	}
 
-	/** Step `step` of kind `kind` ended: the removals it kept may be forgotten. */
+	/** Step `step` of kind `kind` ended: the removals it kept may be forgotten, the kind's next step begins. */
 	endStep(kind: KindName, step: number): void {
 		const steps = this.#steps.get(kind);
-		steps?.delete(step);
-		if (steps?.size === 0) this.#steps.delete(kind);
+		if (steps?.delete(step) !== true) return;
+		if (steps.size === 0) this.#steps.delete(kind);
+		this.#ends.get(kind)?.resolve();
+		this.#ends.delete(kind);
 		this.#release(kind);
 	}
 

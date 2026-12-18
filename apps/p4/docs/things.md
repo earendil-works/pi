@@ -235,8 +235,10 @@ the rest are [testing.md](testing.md)'s.
   ([things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) 271).
 - **A seeded kind's values and locks** (`policy-values.ts`, `policy-push.ts`, `policy-locks.ts`, `policy-records.ts`;
   target §4 "Device policy: a seeded kind's values and locks"): a pusher per seeded kind with a value hook pushes what
-  the files set, per field, when the file's field changes; a lock is checked in every store write's commit and gates
-  the seed until the store reads the locked values
+  the files set, per field, when the file's field changes (a push answered after its kind's plugin went is still
+  recorded, and the kind's steps run one at a time across its pushers, so a plugin back pushes nothing again over a
+  person's later edit); a lock is checked in every store write's commit and gates the seed until the store reads the
+  locked values
   ([things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) 272).
 - **Kinds by their registration:** after a plugin reload the World reads the new kinds, with the policy installed over
   them first (a locked kind's new registration is gated from its first answer, never offered or answered ungated

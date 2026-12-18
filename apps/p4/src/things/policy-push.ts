@@ -74,6 +74,10 @@ export function servePolicyPush(host: FacetHost<P4Principal>): void {
 			hook: () => hooks.value.get(kind)?.value.policy?.value,
 			restoring: () => restores.value.active(),
 			root: (fn, context) => runtime.value.host.root(fn, context),
+			missed: () => {
+				seen = undefined;
+				follow();
+			},
 		});
 		// The inputs, each compared by identity: a change raises the wake (`self.on` folds what came meanwhile).
 		const wake = self.writable(0);
@@ -131,6 +135,8 @@ type PusherSources = {
 	readonly restoring: () => boolean;
 	/** Runs `fn` under a scoped root of the server's host (its holds released at its end), cancelled with `context`. */
 	readonly root: <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, context: Context) => Promise<T>;
+	/** Raises the wake though no input changed: a seed the step waits on was made while it converted. */
+	readonly missed: () => void;
 };
 
 /** A pusher's inputs at one moment, compared by identity (see the file's head). */
@@ -368,14 +374,16 @@ class Pusher {
 			// The live input again before the push: a restore begun or a newer wake meanwhile pushes nothing now.
 			if (this.#s.restoring() || context.abortSignal?.aborted === true) return false;
 			const values = Object.fromEntries([...s.due].map(([field, { stored }]) => [field, stored]));
-			// Never cancelled: once `apply` started, its answer is recorded.
-			s.results = await this.#s.root((scoped) => s.hook.apply(s.seed, values, scoped), ctx);
-			// Every field the push answered kept at once, before any record is written.
+			// Never cancelled, not even by this pusher's end: once `apply` started, its answer is recorded.
+			s.results = await this.#s.root((scoped) => s.hook.apply(s.seed, values, scoped), withoutAbortSignal(ctx));
+			// Every field the push answered kept at once, before any record is written; under a context nobody cancels:
+			// an answer that came after this pusher's end (its kind's plugin reloaded or removed) is kept too, so the next
+			// registration's step, which begins after this one ended, never pushes the field again.
 			const answered = [...s.due].flatMap(([field, { file }]) => {
 				const answer = s.results[field];
 				return answer?.kind === "written" || answer?.kind === "overtaken" ? [{ field, file }] : [];
 			});
-			await this.#record(answered, s.generation, ctx);
+			await this.#record(answered, s.generation, withoutAbortSignal(ctx));
 		} catch (error) {
 			if (context.abortSignal?.aborted === true && s.results === NO_RESULTS) throw error;
 			s.failure = { error };
@@ -442,6 +450,11 @@ class Pusher {
 			if (result.kind === "waiting" && !waits.includes(result.on)) waits.push(result.on);
 		}
 		this.#waits = waits;
+		// A seed made while `convert` ran, after it read that seed missing, raised no wake: the inputs followed the
+		// kinds the conversion before waited on. Once that conversion is known, a seed it waits on that is there now
+		// wakes the next step (one still missing doesn't: its making will).
+		const seeds = this.#s.store.seeds.value;
+		if (waits.some((kind) => seeds[kind] !== undefined)) this.#s.missed();
 		return converted;
 	}
 
@@ -555,11 +568,11 @@ class Pusher {
 	async #record(
 		pushed: readonly { readonly field: string; readonly file: JsonValue }[],
 		generation: number,
-		ctx: Ctx<P4Principal>,
+		context: Context,
 	): Promise<void> {
 		if (pushed.length === 0) return;
 		const values = Object.fromEntries(pushed.map(({ field, file }) => [field, file]));
-		await this.#s.store.setPushed({ kind: this.#kind, values, generation }, ctx);
+		await this.#s.store.setPushed({ kind: this.#kind, values, generation }, context);
 	}
 
 	/**

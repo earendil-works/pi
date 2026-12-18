@@ -1258,7 +1258,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			seeds: self.derive([seeds], ([now]) => now),
 			pushStep: async ({ kind, generation }, ctx) => {
 				if (generation !== policy.now?.compiled.generation) return null;
-				const step = pushRecords.beginStep(kind, generation);
+				const step = await pushRecords.beginStep(kind, generation, ctx);
+				// A newer generation installed while an older step ran: this one is stale.
+				if (generation !== policy.now?.compiled.generation) {
+					pushRecords.endStep(kind, step);
+					return null;
+				}
 				try {
 					await pushRecords.flush(kind, ctx);
 				} catch (error) {
