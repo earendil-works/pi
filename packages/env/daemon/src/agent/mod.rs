@@ -471,26 +471,37 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
     }
 }
 
-/// Whether version `a` is newer than `b`, compared as dotted numbers; anything from a `-` or `+` on is ignored, and a
-/// part that is no number counts as 0.
+/// Whether version `a` is newer than `b`. The release (`1.10.0`) compares as dotted numbers, a part that is no number
+/// counting as 0; of one release, a build of CI's (`1.10.0-build.202612181130`, build.rs), made from the commits after
+/// it, is newer than the release, and of two builds the later one. Any other suffix (from a `-` or `+` on) is ignored.
 fn newer(a: &str, b: &str) -> bool {
-    let parts = |version: &str| -> Vec<u64> {
-        let core = version.split(['-', '+']).next().unwrap_or_default();
-        core.split('.')
-            .map(|part| part.trim().parse().unwrap_or(0))
-            .collect()
-    };
-    let (a, b) = (parts(a), parts(b));
-    for index in 0..a.len().max(b.len()) {
+    let (a, b) = (ordered(a), ordered(b));
+    for index in 0..a.0.len().max(b.0.len()) {
         let (x, y) = (
-            a.get(index).copied().unwrap_or(0),
-            b.get(index).copied().unwrap_or(0),
+            a.0.get(index).copied().unwrap_or(0),
+            b.0.get(index).copied().unwrap_or(0),
         );
         if x != y {
             return x > y;
         }
     }
-    false
+    a.1 > b.1
+}
+
+/// A version as `newer` orders it: its release's numbers, then its build (`0` for the release itself).
+fn ordered(version: &str) -> (Vec<u64>, u64) {
+    let mut parts = version.splitn(2, ['-', '+']);
+    let core = parts.next().unwrap_or_default();
+    let build = parts
+        .next()
+        .and_then(|suffix| suffix.strip_prefix("build."))
+        .and_then(|build| build.parse().ok())
+        .unwrap_or(0);
+    let numbers = core
+        .split('.')
+        .map(|part| part.trim().parse().unwrap_or(0))
+        .collect();
+    (numbers, build)
 }
 
 /// Copy the running binary to `<state>/bin/pi-env` when `replaces_binary` says so, through a new file: a running
@@ -765,5 +776,21 @@ mod tests {
         assert!(!newer("1.10.0-dev.3", "1.10.0"));
         assert!(!newer("1.10.0", "1.10.0+build.7"));
         assert!(newer("1.10.0", "garbage"));
+    }
+
+    #[test]
+    fn orders_ci_builds_after_their_release_and_by_their_time() {
+        assert!(newer("1.10.0-build.202612181130", "1.10.0"));
+        assert!(!newer("1.10.0", "1.10.0-build.202612181130"));
+        assert!(newer(
+            "1.10.0-build.202612190800",
+            "1.10.0-build.202612181130"
+        ));
+        assert!(!newer(
+            "1.10.0-build.202612181130",
+            "1.10.0-build.202612181130"
+        ));
+        assert!(newer("1.11.0", "1.10.0-build.202612181130"));
+        assert!(!newer("1.10.0-build.202612181130", "1.11.0"));
     }
 }

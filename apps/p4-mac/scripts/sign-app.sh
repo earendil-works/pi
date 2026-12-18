@@ -6,15 +6,18 @@
 # write lands outside it; Sparkle.framework exactly as scripts/pins/sparkle-files.txt pins it (ERNDL-1383), so no code
 # the build supplied gets signed; with an identity, the update policy (below); the app's bundle id is
 # Config/App.xcconfig's; Node is the pinned official binary (scripts/pins/pins.env), since it is the file that gets the
-# JIT entitlements; pi-env's daemons are those of the pinned pi-env release (scripts/pins/pi-env-daemons.txt). Then:
+# JIT entitlements; pi-env's daemons are exactly those of <pi-env folder> (its bin/, laid out as pi-env's), in CI the
+# daemons the run built from the commit itself (env-daemons.yml), compared file by file with their sha256 and modes
+# (scripts/pi-env-daemons.sh), so the build job cannot get any other native code signed. Then:
 #
 #   1. the payload's code, by name, and nothing else: the files of scripts/pins/payload-code.txt, each with its
 #      identifier, Node alone with entitlements (node.entitlements: V8's JIT under the hardened runtime).
 #      scripts/payload-code.sh checks first that each listed file is a Mach-O file of its architecture and that no other
 #      Mach-O file is in the payload, found by content whatever its mode or name: this is the allowlist of CI's release
 #      job (ERNDL-1089), so a build job that added a binary gets nothing signed, and native code nobody listed is never
-#      shipped unsigned. A listed file's bytes are pinned for Node and pi-env's daemons (above); esbuild is the Node
-#      piece's binary, which p4's build checked against the lock's integrity (apps/p4/scripts/install-pieces.ts);
+#      shipped unsigned. A listed file's bytes are pinned for Node, and pi-env's daemons are <pi-env folder>'s (above);
+#      esbuild is the Node piece's binary, which p4's build checked against the lock's integrity
+#      (apps/p4/scripts/install-pieces.ts);
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
@@ -23,7 +26,7 @@
 #      under the hardened runtime, ERNDL-1326);
 #   5. codesign --verify --deep --strict.
 #
-#   ./scripts/sign-app.sh <Pi Roam.app>
+#   ./scripts/sign-app.sh <Pi Roam.app> <pi-env folder>
 #
 # The identity comes from DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY (scripts/release-env.sh: CI's environment, else
 # apps/p4-mac/.env): the one valid identity of that kind and team, by its SHA-1, with --options runtime and a secure
@@ -45,8 +48,8 @@
 # app half signed, and Node no longer the pinned binary: sign the build job's artifact again, never the half-signed one.
 set -euo pipefail
 unset CDPATH
-[ $# = 1 ] || {
-	echo "usage: sign-app.sh <Pi Roam.app> (the identity: scripts/release-env.sh)" >&2
+[ $# = 2 ] || {
+	echo "usage: sign-app.sh <Pi Roam.app> <pi-env folder> (the identity: scripts/release-env.sh)" >&2
 	exit 1
 }
 given="$1"
@@ -54,6 +57,8 @@ fail() {
 	echo "sign-app: $*" >&2
 	exit 1
 }
+[ -d "$2/bin" ] || fail "$2 has no bin/ of pi-env's daemons"
+daemons="$(cd "$2" && pwd -P)"
 # The app itself is no link either (the walk below starts inside it): one would have this script sign whatever it
 # points to.
 [ ! -L "${given%/}" ] || fail "$given is a link"
@@ -112,9 +117,10 @@ found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Content
 [ "$found_id" = "$bundle_id" ] || fail "the app's bundle id is $found_id, not $bundle_id"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
-[ "$(./scripts/pi-env-daemons.sh "$runtime/pi-roam/node_modules/@earendil-works/pi-env")" = \
-	"$(grep -v -e '^#' -e '^version ' scripts/pins/pi-env-daemons.txt)" ] ||
-	fail "pi-env's daemons are not those scripts/pins/pi-env-daemons.txt pins"
+expected="$(./scripts/pi-env-daemons.sh "$daemons")"
+[ -n "$expected" ] || fail "$daemons/bin holds no daemons"
+[ "$(./scripts/pi-env-daemons.sh "$runtime/pi-roam/node_modules/@earendil-works/pi-env")" = "$expected" ] ||
+	fail "pi-env's daemons are not those of $daemons"
 for entitlements in App/Pi.entitlements scripts/pins/node.entitlements; do
 	plutil -lint -s "$entitlements" || fail "$entitlements is no valid property list"
 done

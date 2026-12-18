@@ -9,12 +9,14 @@
 #             the app, its UI tests and the packaged app's tests compiled (xcodebuild build-for-testing: every test plan
 #             of the scheme), contents.ts checked (scripts/check-ts.sh) and the release scripts' tests
 #             (scripts/test-scripts.sh)
-#   p4-build  p4-build.yml, on Ubuntu: the commit's p4, the one build the app and the command-line install ship,
-#             tried as installed (p4's release test against it), uploaded as one tar
+#   daemons   env-daemons.yml with `stamp`: every system's pi-env daemon of the commit, as artifacts named `pi-env-*`
+#   p4-build  p4-build.yml, on Ubuntu, after daemons: the commit's p4 of those daemons, the one build the app and the
+#             command-line install ship, tried as installed (p4's release test against it), uploaded as one tar
 #   build     p4-mac-build.yml, after p4-build: the unsigned app of that build, without an updater, its contents
 #             report and diff against the last signed build (any channel), uploaded as scripts/app-zip.sh's zip
-#   smoke     the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. The zip is downloaded as it is
-#             (`skip-decompress`) and checked by its sha256, then every entry, before it is unpacked.
+#   smoke     the app signed ad hoc (its daemons checked against daemons' as release checks them), smoke-app.sh without
+#             a team, dmg.sh's size limit. The zip is downloaded as it is (`skip-decompress`) and checked by its sha256,
+#             then every entry, before it is unpacked.
 
 name: p4-mac-ci
 
@@ -130,7 +132,16 @@ jobs:
       - name: The release scripts' tests
         run: ./scripts/test-scripts.sh
 
+  daemons:
+    uses: ./.github/workflows/env-daemons.yml # zizmor: ignore[self-repository]
+    with:
+      ref: ${{ github.sha }}
+      stamp: true
+    permissions:
+      contents: read
+
   p4-build:
+    needs: daemons
     uses: ./.github/workflows/p4-build.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
@@ -152,7 +163,7 @@ jobs:
   # The check that the app runs: signed ad hoc (no key), the smoke test without a team, the DMG's size.
   # p4-mac-release.yml runs the same checks on the signed app in verify.
   smoke:
-    needs: build
+    needs: [daemons, build]
     runs-on: xcode-27
     timeout-minutes: 60
     permissions:
@@ -176,8 +187,17 @@ jobs:
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app"
 
+      - name: Download pi-env's daemons
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pi-env-*
+          path: ${{ runner.temp }}/pi-env/bin
+
+      - name: Make the daemons executable
+        run: chmod -R 755 "$RUNNER_TEMP/pi-env/bin"
+
       - name: Sign the app ad hoc
-        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
+        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/pi-env"
 
       - name: Read the payload's Node version
         id: node

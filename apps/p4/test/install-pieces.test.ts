@@ -1,6 +1,6 @@
 // The pieces of the command-line install (`scripts/install-pieces.ts`): the manifest laid out as the `sh` installer
-// reads it, the pins it reads from the Mac app's scripts, and what the Pi Roam piece takes from a release's `node_modules`,
-// leaves out, refuses and adds.
+// reads it, the Node pins it reads from the Mac app's scripts, where each system's pi-env daemon is and which version it
+// says, and what the Pi Roam piece takes from a release's `node_modules`, leaves out, refuses and adds.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -9,12 +9,13 @@ import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	daemonPins,
+	DAEMON_SYSTEMS,
+	daemonPath,
+	daemonVersion,
 	type Manifest,
 	manifestText,
 	NODE_PLATFORMS,
 	nodePins,
-	pinnedDaemons,
 	piRoamEntries,
 	piRoamFileCheck,
 } from "../scripts/install-pieces.ts";
@@ -101,23 +102,19 @@ describe("the pins", () => {
 		);
 	});
 
-	it("reads the pinned pi-env release and each system's daemon from pi-env-daemons.txt", async () => {
-		const pins = daemonPins(await readFile(join(MAC_PINS, "pi-env-daemons.txt"), "utf8"));
-		assert.match(pins.version, /^\d+\.\d+\.\d+$/);
-		assert.equal(pins.listing[0], "folder 755 bin/");
-		assert.deepEqual(
-			pinnedDaemons(pins.listing).map(({ system, path }) => `${system} ${path}`),
-			[
-				"android-arm64 pi-env-android-arm64/pi-env",
-				"android-x64 pi-env-android-x64/pi-env",
-				"darwin-arm64 pi-env-darwin-arm64/pi-env",
-				"darwin-x64 pi-env-darwin-x64/pi-env",
-				"linux-arm64 pi-env-linux-arm64/pi-env",
-				"linux-x64 pi-env-linux-x64/pi-env",
-				"windows-arm64 pi-env-windows-arm64/pi-env.exe",
-				"windows-x64 pi-env-windows-x64/pi-env.exe",
-			],
-		);
+	it("finds each system's daemon in pi-env's bin/ layout, and reads the version a daemon prints", () => {
+		assert.deepEqual(DAEMON_SYSTEMS.map(daemonPath), [
+			"pi-env-android-arm64/pi-env",
+			"pi-env-android-x64/pi-env",
+			"pi-env-darwin-arm64/pi-env",
+			"pi-env-darwin-x64/pi-env",
+			"pi-env-linux-arm64/pi-env",
+			"pi-env-linux-x64/pi-env",
+			"pi-env-windows-arm64/pi-env.exe",
+			"pi-env-windows-x64/pi-env.exe",
+		]);
+		assert.equal(daemonVersion("pi-env 1.10.0-build.202612181130\n"), "1.10.0-build.202612181130");
+		assert.throws(() => daemonVersion("something else\n"), /--version printed/);
 	});
 });
 

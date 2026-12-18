@@ -37,7 +37,10 @@ or stay in `~/.pi/env` on a machine enrolled there ("Files" below).
   then it enrolls, replaces the binary and starts the service again. With `--no-service` a stopped agent stays stopped
   (a note says so). If the enrollment fails, the previous service is started again.
   - The binary: the installed one is replaced only when there is none, when `agent.json` records no `version`, or
-    when the running binary's version is newer (dotted numbers compared; anything from a `-` or `+` on is ignored).
+    when the running binary's version is newer: the release's dotted numbers compared, then, of one release, a build
+    of CI's (`1.10.0-build.202612181130`: `PI_ENV_BUILD` at build time, the commit's time in UTC to the minute; what
+    the Mac app and dl's pieces ship) after the release itself and the later build after the earlier one; any other
+    suffix is ignored.
     An installed binary of the same or a newer version is kept, so two pi-envs on one machine (an app and a
     checkout) never replace each other's binary back and forth. `--force` always replaces it; a development
     checkout, which carries the release version, installs its build that way.

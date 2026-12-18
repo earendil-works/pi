@@ -21,7 +21,7 @@
 
 - `piFoldersOn` puts the config family folder on Windows in `<home>\.config\pi`, as on macOS (`docs/paths.md`).
 - The folders below Pi's family folders are lower case on every system: `Pi/env` and `Pi/tools` on macOS, `Pi\env`, `Pi\tools`, `Pi\logs` and `Pi\cache` on Windows, as on Linux (`docs/paths.md`). macOS's and Windows' file systems ignore case by default, so existing folders keep working.
-- `pi-env install` no longer downgrades: it replaces the installed binary only when none is installed, its version is unknown, or the running binary is newer. When nothing would change (the enrollment and binary kept, the same name, the same service running), it neither stops nor restarts the agent. Its last line adds `changed` and `binary` (`replaced` or `kept`).
+- `pi-env install` no longer downgrades: it replaces the installed binary only when none is installed, its version is unknown, or the running binary is newer. A daemon built with `PI_ENV_BUILD=<YYYYMMDDhhmm>` (CI's builds for the Mac app and the command-line install) has the version `<release>-build.<build>`, newer than that release. When nothing would change (the enrollment and binary kept, the same name, the same service running), it neither stops nor restarts the agent. Its last line adds `changed` and `binary` (`replaced` or `kept`).
 - `pi-env uninstall` unregisters the machine at Radius by revoking its grant (`POST /v1/oauth/revoke`) before it removes anything, and fails without removing anything when the gateway can't do that. Its output adds `unregistered`.
 
 ### Fixed

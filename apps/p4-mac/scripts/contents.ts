@@ -14,7 +14,8 @@
 //   report.json    the build (runtime/build.json), the app's team, the totals and each component's, failures, notices
 //   summary.md     all of it for people
 // It fails (exit 1, after writing everything) on native code that no list pins (the app's executable,
-// scripts/pins/payload-code.txt, the files of scripts/pins/pi-env-daemons.txt and scripts/pins/sparkle-files.txt) or
+// scripts/pins/payload-code.txt, pi-env's daemons (one per system in its bin/, which sign-app.sh checks against the
+// run's own build of them) and the files of scripts/pins/sparkle-files.txt) or
 // that lipo cannot read. sign-app.sh refuses unlisted Mach-O files in the payload already; ELF and PE files anywhere,
 // and Mach-O files outside the payload and Sparkle, only this sees. Sizes and file counts are tracked, not limited: the
 // diff says how each component moved. It notes the third-party packages at versions the checkout's lock does not hold,
@@ -195,7 +196,7 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 		});
 		if (kind === "mach-o" || kind === "elf" || kind === "pe") {
 			natives.push(...nativeOf(path, full, kind, bytes, failures));
-			if (!pinned.has(path)) failures.push(`${path} is native code (${kind}) that no list pins`);
+			if (!pinned.has(path) && !isDaemon(path)) failures.push(`${path} is native code (${kind}) that no list pins`);
 		}
 	}
 	const total = totalsOf(entries);
@@ -248,21 +249,24 @@ function byBytes(a: string, b: string): number {
 	return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 
-/** The paths in the app of the native code the release's lists pin. */
+/** The paths in the app of the native code the release's lists pin (pi-env's daemons apart: `isDaemon`). */
 async function pinnedNatives(): Promise<Set<string>> {
 	const pinned = new Set(["Contents/MacOS/Pi Roam"]);
 	for (const line of await listLines("payload-code.txt")) pinned.add(RUNTIME + line.split("\t")[0]);
-	// `<sha256> <mode> <path>` for files; `folder …`, `link …` and `version …` lines name none.
-	for (const [list, prefix] of [
-		["pi-env-daemons.txt", PI_ENV],
-		["sparkle-files.txt", "Contents/Frameworks/"],
-	] as const) {
-		for (const line of await listLines(list)) {
-			const match = /^[0-9a-f]{64} \d+ (.+)$/.exec(line);
-			if (match !== null) pinned.add(prefix + match[1]);
-		}
+	// `<sha256> <mode> <path>` for files; `folder …` and `link …` lines name none.
+	for (const line of await listLines("sparkle-files.txt")) {
+		const match = /^[0-9a-f]{64} \d+ (.+)$/.exec(line);
+		if (match !== null) pinned.add(`Contents/Frameworks/${match[1]}`);
 	}
 	return pinned;
+}
+
+/** A daemon's path in pi-env's bin/. */
+const DAEMON = /^pi-env-(linux|android|darwin|windows)-(x64|arm64)\/pi-env(\.exe)?$/;
+
+/** Whether `path` is one of pi-env's daemons, `bin/pi-env-<system>/pi-env[.exe]`: sign-app.sh checked each. */
+function isDaemon(path: string): boolean {
+	return path.startsWith(`${PI_ENV}bin/`) && DAEMON.test(path.slice(`${PI_ENV}bin/`.length));
 }
 
 /** A list of scripts/pins/ without its comments and blank lines. */

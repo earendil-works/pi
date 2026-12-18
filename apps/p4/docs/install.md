@@ -39,7 +39,7 @@ small file:
 | Piece | File | One per | Changes when | Machine | Both |
 | --- | --- | --- | --- | --- | --- |
 | Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>.tar.gz` | platform | the Node pin or Pi Roam's esbuild moves | no | its platform's |
-| pi-env | `pi-env-<version>-<system>.tar.gz` | system pi-env ships for | the daemon pin moves | its system's | all eight |
+| pi-env | `pi-env-<version>-<system>.tar.gz` | system pi-env ships for | every build (its version names it) | its system's | all eight |
 | Pi Roam | `pi-roam-<build>.tar.gz` | build | every build | no | yes |
 
 - **Node:** `bin/node` and `LICENSE` of the official build from nodejs.org, checked against the pinned hashes, the
@@ -56,9 +56,12 @@ small file:
   and fails without it. A git source without git on the machine is refused ("git isn't installed on this computer"),
   an npm source likewise without tar.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
-  version unpack into one folder, which the Pi Roam piece reaches as pi-env's `bin/` (below). The version and the
-  daemons are the ones `apps/p4-mac/scripts/pins/pi-env-daemons.txt` pins. A server needs every system's daemon, because
-  it deploys them to SSH hosts; a machine needs its own.
+  version unpack into one folder, which the Pi Roam piece reaches as pi-env's `bin/` (below). The daemons are the
+  build's own: CI builds them from the commit in the same run (`env-daemons.yml` with `stamp`), with the version
+  `<pi-env's version>-build.<build>` (`1.10.0-build.202612140837`), which pi-env orders after that release and by the
+  build, so an installed agent takes each newer build (`packages/env/docs/agent.md`); no npm release of pi-env is
+  needed. The Mac app's signing checks the app's daemons against the same run's (`sign-app.sh`). A server needs every
+  system's daemon, because it deploys them to SSH hosts; a machine needs its own.
 - **Pi Roam:** the `node_modules` of `npm run release:p4:local`'s install (`scripts/release-local.ts`), without npm's
   `.bin` links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and
   the same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
@@ -108,7 +111,7 @@ tested.
 	"build": "202612140837",
 	"sha": "<the build's full commit SHA>",
 	"node": "v26.13.1",
-	"piEnv": "1.9.0",
+	"piEnv": "1.10.0-build.202612140837",
 	"pieces": {
 		"pi-roam": { "file": "pi-roam-202612140837.tar.gz", "sha256": "<hex>", "size": 37910354 },
 		"node": {
@@ -116,8 +119,8 @@ tested.
 			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", "sha256": "<hex>", "size": 53929869 }
 		},
 		"piEnv": {
-			"android-arm64": { "file": "pi-env-1.9.0-android-arm64.tar.gz", "sha256": "<hex>", "size": 2611216 },
-			"linux-x64": { "file": "pi-env-1.9.0-linux-x64.tar.gz", "sha256": "<hex>", "size": 2872168 }
+			"android-arm64": { "file": "pi-env-1.10.0-build.202612140837-android-arm64.tar.gz", "sha256": "<hex>", "size": 2611216 },
+			"linux-x64": { "file": "pi-env-1.10.0-build.202612140837-linux-x64.tar.gz", "sha256": "<hex>", "size": 2872168 }
 		}
 	}
 }
@@ -186,7 +189,9 @@ it checks.
    folder laid out as the channel (`manifest.json`, `files/<file>`):
    - the Node pieces from nodejs.org's archives, checked against `pins.env`, with esbuild's binary of Pi Roam's version
      for each platform from npm, checked against the repository's `package-lock.json` integrity;
-   - the pi-env pieces from the pinned pi-env release, its `bin/` checked against `pi-env-daemons.txt`;
+   - the pi-env pieces from the daemons in `packages/env/bin/`: in CI the run's own build of them from the commit
+     (`env-daemons.yml` with `stamp`, the artifacts `pi-env-*`, which `p4-build.yml` checks name this build), locally
+     the latest nightly's (`apps/p4-mac/scripts/nightly-daemons.sh`);
    - the Pi Roam piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every
      daemon (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the
      release's folder;
@@ -212,10 +217,10 @@ not used: a server started from there is the app's.
 ```
 install/
   node/node-v26.13.1-esbuild-0.28.2-darwin-arm64/bin/{node,esbuild}
-  pi-env/1.9.0/pi-env-<system>/pi-env           every system's daemon
+  pi-env/1.10.0-build.202612140837/pi-env-<system>/pi-env   every system's daemon
   pi-roam/202612140837/{bin/pi-roam,node_modules/…}
   pi-roam/202612140837/node   -> ../../node/node-v26.13.1-esbuild-0.28.2-darwin-arm64
-  pi-roam/202612140837/pi-env -> ../../pi-env/1.9.0
+  pi-roam/202612140837/pi-env -> ../../pi-env/1.10.0-build.202612140837
   current                     -> pi-roam/202612140837
   previous                    -> pi-roam/202612131015     the build current named before
 ```
