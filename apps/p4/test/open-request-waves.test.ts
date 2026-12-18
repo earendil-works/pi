@@ -28,9 +28,10 @@
 // round trips of the link pass before the page holds the conversation's `AgentConversation` and before the transcript
 // is drawn, by times after the press in round trips (answers arriving one by one split a round trip into waves, so
 // waves would count the same round twice). The row's press holds ahead (`preHold`) the address's `Locate`, the
-// session's workspace with its row facts (its summary names its main conversation) and that conversation, so the
-// transcript is drawn after one round trip; it was four (`Locate`, the agent thing's list, the agent thing for `main`,
-// then the conversation).
+// session's workspace with its row facts (its summary names its main conversation), that conversation and what the
+// composer reads first (its choice, the models offered), so the transcript is drawn after one round trip, its
+// composer's footer with it; it was four (`Locate`, the agent thing's list, the agent thing for `main`, then the
+// conversation), the composer's holds one more after.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -511,6 +512,15 @@ describe("request waves of a switch between sessions in the coding app", { skip:
 			const frames = await b.evaluate<Frame[]>(`window.__frames.slice(${mark})`);
 			const hold = frames.find((frame) => frame.kind === "hold" && frame.text?.includes(CONVERSATION));
 			assert.ok(hold?.at !== undefined, "the conversation held anew");
+			// What the composer reads first is held on the press too: its footer comes with the transcript.
+			const heldAt = (contract: string) => {
+				const at = frames.find((frame) => frame.kind === "hold" && frame.text?.includes(contract))?.at;
+				return at === undefined ? undefined : Math.round((at - clicked) / (2 * DELAY));
+			};
+			assert.deepEqual(
+				{ choice: heldAt("pi.sessions.conversation-choice"), models: heldAt("pi.providers.session-models") },
+				{ choice: 0, models: 0 },
+			);
 			// Times in round trips of the link (its two delays): the hold's rounded, the drawing's whole round trips
 			// passed (the server's and the page's own work, well under one, after the last).
 			const roundTrip = 2 * DELAY;

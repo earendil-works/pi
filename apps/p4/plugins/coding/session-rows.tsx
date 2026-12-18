@@ -3,13 +3,13 @@
 import { sessionOf, Workspace } from "@earendil-works/p4/v1";
 import {
 	AgentConversation,
-	ConversationChoice,
 	ROOT_MAIN,
 	type SessionSummary,
 	messages as sessionsMessages,
 } from "@earendil-works/p4/v1/sessions";
 import { type PreHold, useMessages } from "@earendil-works/p4/v1/web";
 import { markOf, reasonOf, TimeAgo } from "@earendil-works/p4/v1/web/sessions";
+import { preHoldSessionComposer } from "@earendil-works/p4/v1/web/transcript";
 import type { RailRow } from "./contract.web.ts";
 import { SessionStatusMark } from "./session-status.tsx";
 
@@ -44,8 +44,8 @@ export function useFailure(row: RailRow): string | null {
 /**
  * What a press on a session row holds ahead of the session's screen: its workspace with its row facts (where the frame
  * reads its main conversation, `useMainConversation`), that conversation (the transcript's and the composer's feed) and
- * its choice (the composer's model), so they answer while the page still locates the address. Its main conversation is
- * the row's summary's, as the frame's.
+ * what the composer reads first (`preHoldSessionComposer`), so they answer while the page still locates the address.
+ * Its main conversation is the row's summary's, as the frame's.
  */
 export function preholdSession(row: RailRow, preHold: PreHold): void {
 	if (row.kind !== "workspace" || row.presence.kind !== "present") return;
@@ -54,8 +54,7 @@ export function preholdSession(row: RailRow, preHold: PreHold): void {
 	const session = sessionOf(row.workspace);
 	preHold(Workspace, { workspace: row.workspace }, ROW_FACTS);
 	preHold(AgentConversation, { session, conversation: main }, NO_READ);
-	// The composer's model picker reads the conversation's choice (its members are no followed ones: any read set).
-	preHold(ConversationChoice, { session, conversation: main }, NO_READ);
+	preHoldSessionComposer(preHold, session, main);
 }
 
 /** What the frame reads of the session's workspace for its main conversation: its row facts. */

@@ -8,14 +8,22 @@
 import { Notice } from "@earendil-works/elanor-react";
 import { sessionOf } from "@earendil-works/p4/v1";
 import { AgentConversation, SessionPresence } from "@earendil-works/p4/v1/sessions";
-import { ErrorLine, NotAvailable, type RouteShape, useHeld, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
+import {
+	ErrorLine,
+	NotAvailable,
+	type RouteShape,
+	useHeld,
+	usePreHold,
+	type WorkspaceViewProps,
+} from "@earendil-works/p4/v1/web";
 import {
 	MainConversationOf,
 	type MainConversationTold,
 	NOT_TOLD,
 	SessionPlaceCommands,
 } from "@earendil-works/p4/v1/web/sessions";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { preHoldSessionComposer } from "./composer-ahead.ts";
 import { AttachDrop, SessionComposer, type SessionComposerHandle, Transcript, TranscriptDock } from "./contract.web.ts";
 import { useMarkRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
@@ -37,6 +45,11 @@ export function SessionScreen({ workspace }: WorkspaceViewProps<readonly [], und
 	const [{ main, agent }, setTold] = useState<MainConversationTold>(NOT_TOLD);
 	// The same object the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
 	const feed = useHeld(AgentConversation, main === undefined ? undefined : { session, conversation: main }, NO_READ);
+	// The composer mounts once the feed's Send is known, a round trip later: what it reads first is asked for now.
+	const preHold = usePreHold();
+	useEffect(() => {
+		if (main !== undefined) preHoldSessionComposer(preHold, session, main);
+	}, [preHold, session, main]);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	const { onShown, error } = useMarkRead(session);
 	// Showing the session is being here (target §9, "Who is here"): the reader counts in its presence while it shows.

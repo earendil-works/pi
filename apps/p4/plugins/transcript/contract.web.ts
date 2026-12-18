@@ -37,6 +37,8 @@ import { type ComponentType, createElement, type ReactNode, type Ref, type RefOb
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
 
+// What the session's composer holds first, held ahead by a screen or a press before it mounts.
+export { preHoldSessionComposer } from "./composer-ahead.ts";
 // A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
 export { useMarkRead } from "./mark-read.ts";
 // The same optimistic model pick wherever a view can change a conversation's model.
