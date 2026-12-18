@@ -74,31 +74,20 @@ function matchQuery(normalizedQuery: string, textLower: string): FuzzyMatch {
 
 	let score = scorePositions(textLower, positions);
 
-	// The greedy alignment can also take the letters of a word followed by a version from unrelated words,
-	// e.g. "opus55" in "anthropic anthropic/claude-opus-5-5" takes o, p from "anthropic" and u from "claude",
-	// so it scores worse than "claude-sonnet-5-5". Also align from every occurrence of the query's leading
-	// run of letters or digits ("opus").
-	const lead = normalizedQuery.match(/^(?:[a-z]+|[0-9]+)/)?.[0];
-	if (lead !== undefined && lead.length > 1 && lead.length < normalizedQuery.length) {
-		const anchored: number[] = [];
-		for (let start = textLower.indexOf(lead); start !== -1; start = textLower.indexOf(lead, start + 1)) {
-			anchored.length = 0;
-			if (!alignFrom(normalizedQuery, textLower, start, anchored)) break;
-			score = Math.min(score, scorePositions(textLower, anchored));
-		}
-	}
-
-	// The greedy alignment can scatter the query over an earlier, unrelated part of the text,
-	// e.g. "opus" in "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter".
-	// Also score every contiguous occurrence and keep the best alignment.
+	// The greedy alignment can scatter the query over an earlier, unrelated part of the text:
+	// "opus" in "openrouter openrouter/anthropic/claude-opus" takes o, p, u from "openrouter", and
+	// "opus55" in "anthropic anthropic/claude-opus-5-5" takes o, p from "anthropic" and u from "claude".
+	// Also align from every occurrence of an anchor and keep the best score. The anchor is the query's
+	// leading run of at least two letters or digits ("opus" for "opus55"), else the whole query.
+	// Every contiguous occurrence of the query starts with the anchor, so it is among these alignments.
+	const anchor = normalizedQuery.match(/^(?:[a-z]{2,}|[0-9]{2,})/)?.[0] ?? normalizedQuery;
 	for (
-		let start = textLower.indexOf(normalizedQuery);
+		let start = textLower.indexOf(anchor, positions[0]! + 1);
 		start !== -1;
-		start = textLower.indexOf(normalizedQuery, start + 1)
+		start = textLower.indexOf(anchor, start + 1)
 	) {
-		for (let k = 0; k < positions.length; k++) {
-			positions[k] = start + k;
-		}
+		positions.length = 0;
+		if (!alignFrom(normalizedQuery, textLower, start, positions)) break;
 		score = Math.min(score, scorePositions(textLower, positions));
 	}
 
@@ -117,19 +106,12 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch {
 
 	// Also try the swapped query when the query matches: in a long text it nearly always matches
 	// somewhere, e.g. "55opus" takes 5, 5 from "sonnet-5-5" and o, p, u, s from the words after it.
-	const alphaNumericMatch = queryLower.match(/^(?<letters>[a-z]+)(?<digits>[0-9]+)$/);
-	const numericAlphaMatch = queryLower.match(/^(?<digits>[0-9]+)(?<letters>[a-z]+)$/);
-	const swappedQuery = alphaNumericMatch
-		? `${alphaNumericMatch.groups?.digits ?? ""}${alphaNumericMatch.groups?.letters ?? ""}`
-		: numericAlphaMatch
-			? `${numericAlphaMatch.groups?.letters ?? ""}${numericAlphaMatch.groups?.digits ?? ""}`
-			: "";
-
-	if (!swappedQuery) {
+	const parts = queryLower.match(/^([a-z]+)([0-9]+)$/) ?? queryLower.match(/^([0-9]+)([a-z]+)$/);
+	if (!parts) {
 		return primaryMatch;
 	}
 
-	const swappedMatch = matchQuery(swappedQuery, textLower);
+	const swappedMatch = matchQuery(`${parts[2]}${parts[1]}`, textLower);
 	if (!swappedMatch.matches) {
 		return primaryMatch;
 	}
