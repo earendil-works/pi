@@ -40,10 +40,17 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The tour's Share, the who-is-here chip (share.tsx), in a box of its corners; ringed while its tip points at it. */
+/* The tour's Share, the who-is-here chip (share.tsx), in a box of its corners; ringed while its tip points at it.
+ * Coding hangs the chip past the line's end into the composer's inset (a negative end margin), which left this box 0px
+ * wide and the chip squeezed to nothing in it: the box hangs instead, the chip in it at its full size. */
 .share {
 	display: flex;
+	margin-inline-end: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.share > [data-coding-here] {
+	margin-inline-end: 0;
 }
 
 .share[data-tour-tipped] {

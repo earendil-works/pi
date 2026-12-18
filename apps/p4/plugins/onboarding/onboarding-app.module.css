@@ -77,7 +77,9 @@
 	/* biome-ignore lint/correctness/noUnknownProperty: corner-shape is new (Chrome 139); Biome does not know it yet. */
 	corner-shape: squircle;
 	background: var(--semantic-color-background-canvas);
-	box-shadow: 0 -0.5rem 2rem rgb(0 0 0 / 0.45);
+	/* Upwards only: pulled in by its blur on the sides, so none spills past the phone while it animates (the phone's
+	 * edge clips it only at rest). Light in light mode, stronger in dark. */
+	box-shadow: 0 -1.5rem 2rem -2rem light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.5));
 }
 
 @media (prefers-reduced-motion: reduce) {
