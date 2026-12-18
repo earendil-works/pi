@@ -1,21 +1,25 @@
 // The device policy's plugins section on p4's real server (`src/plugin-policy.ts`, `src/root-set.ts`,
-// `src/required-plugins.ts`, target §28): `ownFolder: false` leaves the owner's plugin folder unlisted; a denied plugin
-// is listed, locked off with the file that denies it, whatever the Pi's own pi.json says; an admin's folder of
-// repositories loads, every plugin of it required; a required name no shipped or admin plugin holds refuses the start,
-// also when only an owner's copy has it; a required plugin's requirement is turned on (its row says by whom), and
-// denied it refuses the start with the chain; a denied name no plugin has is reported, and reported again once a plugin
-// has it. An admin's one-repository folder, and a git source into a copy, are installed and linked by the plugin
-// sources' start before discovery, required and recorded as the device policy's, also under `ownFolder: false` or
-// `allowSources: []`, which gate only the owner's sources (a changed request it can't install
-// keeps the earlier copy serving); one the start can't install, with nothing earlier serving, refuses the start; its
-// folder gone, the next apply is refused by name while the set that runs stays, and the folder back, accepted. An owner's
-// source the device policy no longer admits keeps its link and record but runs nowhere, after a restart and an Apply,
-// and satisfies no requirement: an admin's update needing it is put back at the start and refused live; a
-// bad folder in an admin's folder of repositories refuses the start naming the source and file; a restart is refused
-// when the device policy goes bad during its checks. The Pi's own keys and a section that can't apply refuse the start,
-// as does a test's own folder that is no plugin; the last device policy file removed is reported as running until a
-// restart. None of the built-ins is loaded: each case starts a server of its
-// own, on its own files.
+// `src/required-plugins.ts`, target §28):
+// - `ownFolder: false` leaves the owner's plugin folders unlisted; an owner's folder linked to the device policy's own
+//   folder refuses the start, naming both;
+// - a denied plugin is listed, locked off with the file that denies it, whatever the Pi's own pi.json says; a denied
+//   name no plugin has is reported, again once a plugin has it, and still while another name's edit is pending;
+// - an admin's folder of repositories loads, every plugin of it required; a required name no shipped or admin plugin
+//   holds refuses the start, also when only an owner's copy has it; a required plugin's requirement is turned on (its
+//   row says by whom), and denied it refuses the start with the chain;
+// - an admin's one-repository folder and a git source are installed and linked by the plugin sources' start before
+//   discovery, required and recorded as the device policy's, also under `ownFolder: false` or `allowSources: []`, which
+//   gate only the owner's sources; a changed request it can't install, or whose plugins would break the set, keeps the
+//   earlier copy serving; one the start can't install, with nothing earlier serving, refuses the start; its folder
+//   gone, the next apply is refused by name while the set that runs stays, and the folder back, accepted;
+// - an owner's source the device policy no longer admits keeps its link, record and switch but runs nowhere (after a
+//   restart and an Apply), runs as its switch says once admitted again, and satisfies no requirement: an admin's update
+//   needing it is put back at the start and refused live;
+// - a bad folder in an admin's folder of repositories refuses the start naming the source and file; a restart is
+//   refused when the device policy goes bad during its checks; the Pi's own keys and a section that can't apply refuse
+//   the start, as does a test's own folder that is no plugin; the last device policy file removed is reported as
+//   running until a restart.
+// None of the built-ins is loaded: each case starts a server of its own, on its own files.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readlink, realpath, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
@@ -742,6 +746,57 @@ describe("the owner's sources", () => {
 			assert.deepEqual(await running(again), [], "not after a restart, nor after Apply");
 		});
 	}
+
+	// Design §5: permitted → refused → permitted keeps the owner's switch.
+	it("keep the owner's switch while refused, and run as it says once admitted again", async (t) => {
+		const at = await pi(t);
+		const repositories = await folder(t, "p4-ana-sources-");
+		for (const name of ["ana.off", "ana.on"]) await write(join(repositories, name), sourcePlugin(name));
+		let server = await started(t, at);
+		const sources = await sourcesOf(server);
+		await listing(sources);
+		for (const name of ["ana.off", "ana.on"]) {
+			const added = staged(await sources.stage(join(repositories, name), undefined, context));
+			await sources.submit([{ kind: "add", staged: added, turnOn: [] }], context);
+		}
+		const switched = await (await runtimeOf(server)).plugins.change(
+			{ kind: "switch", request: { plugins: ["ana.off" as PluginName], on: false } },
+			context,
+		);
+		assert.notEqual(switched.kind, "refused");
+		const state = async () => {
+			const runtime = await runtimeOf(server);
+			const rows = runtime.plugins.rows().all.filter(({ manifest }) => manifest?.name?.startsWith("ana.") === true);
+			const applied = await followed(runtime.plugins.applied, () => true);
+			return {
+				rows: rows.map(({ manifest, verdict, switch: on }) => ({
+					name: manifest?.name,
+					verdict: verdict.kind,
+					on,
+				})),
+				running: applied.kinds.server?.map(({ name }) => name),
+			};
+		};
+		const off = { kind: "free", on: false, from: "app" };
+		const before = await state();
+		assert.deepEqual(before.running, ["ana.on"]);
+		assert.deepEqual(before.rows.find(({ name }) => name === "ana.off")?.on, off);
+		await policy(at.admin, { allowSources: [] });
+		server = await server.restart(context);
+		t.after(() => server.close(context));
+		const refused = await state();
+		assert.deepEqual(refused.running, [], "neither runs while refused");
+		assert.deepEqual(
+			refused.rows.map(({ verdict }) => verdict),
+			["refused", "refused"],
+		);
+		// Admitted again, by a pattern this time, while the owner's folders aren't loaded.
+		await policy(at.admin, { ownFolder: false, allowSources: [{ folder: repositories }] });
+		server = await server.restart(context);
+		const again = await state();
+		assert.deepEqual(again.running, ["ana.on"], "the one switched on runs, the one switched off doesn't");
+		assert.deepEqual(again.rows.find(({ name }) => name === "ana.off")?.on, off, "the switch kept");
+	});
 });
 
 describe("an owner's source the device policy doesn't admit", () => {
