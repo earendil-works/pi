@@ -35,8 +35,9 @@ on macOS `~/Library/Application Support/Pi/uploads`), under a name with a short 
 as a mention of that path.
 
 ## For people
-- **The Files pane**: the folder's path as crumbs; on a desktop a tree whose folders expand in place, on a phone one
-  folder at a time. A tap opens a file in the File pane's pending tab (in italics: the next file takes its place), a
+- **The Files pane**: the current folder and, where it fits, a shortcut to its parent. The folder icon opens the full
+  path and a menu of parent folders, nearest first. On a desktop, folders expand in a tree; on a phone, one folder
+  opens at a time. A tap opens a file in the File pane's pending tab (in italics: the next file takes its place), a
   double-click keeps it. Large folders show 200 entries at first, More adds as many.
 - **Uploads**: drop files from the device onto a folder's row or the tree's free space (desktop), or a folder's
   "Upload here…". A name already there asks first (Replace). Each upload shows as a card until it landed, with Cancel

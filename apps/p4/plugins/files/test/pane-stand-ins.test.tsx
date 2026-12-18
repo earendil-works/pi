@@ -196,6 +196,18 @@ describe("the Files pane on stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("goes up to the root, with no parent folders there", async () => {
+		await open();
+		page.render(<Frame start={{ part: "pane", spot: undefined }} />);
+		await showing(DIR);
+		await page.user.click(document.querySelector<HTMLElement>('[data-files-crumb="/"]')!);
+		await showing("/");
+		assert.equal(document.querySelector('[aria-current="location"]')?.textContent, "/");
+		assert.ok(document.querySelector("[data-files-parents]") === null, "the root has no parent");
+		assert.deepEqual(went, [{ machine, path: "/" }]);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("shows a spot naming a file as its folder, the file the tree's current row", async () => {
 		await open();
 		page.render(<Frame start={{ part: "pane", spot: { machine, path: `${DIR}/src/app.ts` } }} />);
@@ -258,6 +270,8 @@ describe("the Files pane on stand-ins", () => {
 			await open("nowhere");
 			page.render(<Frame start={{ part: "pane", spot: undefined }} />);
 			await showing("/home/anna", "This device's home");
+			assert.equal(document.querySelector('[aria-current="location"]')?.textContent, "~");
+			assert.ok(document.querySelector("[data-files-parents]") === null, "the trail starts at home");
 			assert.deepEqual(
 				page.frames
 					.holds()

@@ -35,6 +35,7 @@ export const messages = filesPlugin.messages({
 		retryUpload: (name: string) => `Try the upload of ${name} again`,
 		uploadHere: "Upload here…",
 		folderMenu: (name: string) => `More for ${name}`,
+		parentFolders: "Parent folders",
 		downloadFile: (name: string) => `Download ${name}`,
 		/** The File pane's "…" menu at its foot, and its items. */
 		fileMenu: (name: string) => `More for ${name}`,

@@ -1,5 +1,4 @@
-/* A path as crumbs (crumbs.tsx): a wrapping line of compact steps with a › between them, the one here plain.
-   Elanor's tokens only. */
+/* A path as crumbs (crumbs.tsx): a wrapping line in a picker, one line in the Files pane. */
 
 .crumbs {
 	display: flex;
@@ -23,4 +22,77 @@
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 	color: var(--semantic-color-icon-secondary);
+}
+
+.path {
+	container-type: inline-size;
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.trail {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.trigger,
+.parent {
+	display: flex;
+	align-items: center;
+}
+
+.parent {
+	flex: none;
+	max-inline-size: 40%;
+}
+
+.up {
+	min-inline-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+}
+
+.parent .crumbGap {
+	flex: none;
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.folders {
+	max-inline-size: min(calc(var(--semantic-dimension-size-max-width-popover) / 2), var(--available-width));
+}
+
+.fullPath {
+	font: var(--semantic-typography-ui-tertiary);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* When the shortcut would crowd the current folder, the menu still reaches every parent. */
+@container (inline-size < 15rem) {
+	.parent {
+		display: none;
+	}
+}
+
+@media (width < 48rem) {
+	.up,
+	.ancestor {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
 }

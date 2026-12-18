@@ -28,6 +28,7 @@ export const catalog = {
 		retryUpload: (name: string) => `Upload von ${name} erneut versuchen`,
 		uploadHere: "Hier hochladen…",
 		folderMenu: (name: string) => `Mehr zu ${name}`,
+		parentFolders: "Übergeordnete Ordner",
 		downloadFile: (name: string) => `${name} herunterladen`,
 		fileMenu: (name: string) => `Mehr zu ${name}`,
 		showInFiles: "In Dateien zeigen",
