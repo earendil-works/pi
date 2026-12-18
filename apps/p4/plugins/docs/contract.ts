@@ -1,5 +1,5 @@
-// The docs tools kind (`pi.docs.tools`, target §6): whether the session's agents get the docs tools (`docs__list`,
-// `docs__read`), one switch each. The plugin seeds one in Pi, so every session has them unless a place hides it or a
+// The docs tools kind (`pi.docs.tools`, target §6): whether the session's agents get the docs tools (`pi__docs__tools__list`,
+// `pi__docs__tools__read`), one switch each. The plugin seeds one in Pi, so every session has them unless a place hides it or a
 // nearer one overrides it. Data only (`@earendil-works/p4/v1/docs`): every facet imports it.
 
 import type { IdOf } from "@earendil-works/p4/v1";

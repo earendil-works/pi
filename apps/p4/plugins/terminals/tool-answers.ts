@@ -1,5 +1,5 @@
 // The agents' terminal tools' answers as scripts get them: the contract's shapes with each field described for the
-// model (code mode shows the text beside the field's type in what `api("terminal")` answers).
+// model (code mode shows the text beside the field's type in what `api("pi__terminals__tools")` answers).
 
 import { arr, bool, described, int, lit, obj, oneOf, opt, str } from "@earendil-works/p4/v1";
 import { Location } from "@earendil-works/p4/v1/harness";

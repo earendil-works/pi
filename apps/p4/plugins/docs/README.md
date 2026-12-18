@@ -9,8 +9,8 @@ outline).
 - **The `identity` section**: one short, fixed section in every request of every conversation: what the agent is, where
   it runs, and that the docs answer questions about Pi Roam (start with `pi:pi-roam`). The rest costs nothing until it
   is read.
-- **The docs tools** (namespace `docs`, behind code mode): given through the docs tools thing in effect (`pi.docs.tools`,
-  one of the agent tools, seeded in Pi), one switch per tool. Code mode lists the namespace in one line; `api("docs")`
+- **The docs tools** (namespace `pi__docs__tools`, behind code mode): given through the docs tools thing in effect (`pi.docs.tools`,
+  one of the agent tools, seeded in Pi), one switch per tool. Code mode lists the namespace in one line; `api("pi__docs__tools")`
   explains it.
 - **The docs object** (`pi.docs.docs`, on the server): what the tools read, for sessions' agents only.
 
@@ -18,19 +18,19 @@ outline).
 
 `docs`:
 
-- `docs__list({ prefix? })`: the docs with their titles, summaries and sizes: Pi Roam's own first, in their reading
+- `pi__docs__tools__list({ prefix? })`: the docs with their titles, summaries and sizes: Pi Roam's own first, in their reading
   order, then each plugin's (its title, description and state on the Plugins page, on or off, and its README and
   topics). `prefix` lists only the plugins whose name starts with it. Answers `{ base, plugins }`.
-- `docs__read({ doc, section?, part?, outline?, page? })`: one doc whole, a section of it (a key from the outline,
+- `pi__docs__tools__read({ doc, section?, part?, outline?, page? })`: one doc whole, a section of it (a key from the outline,
   `h1`, `h2`, ..., or a heading's exact text), a part of either (`part`: the n-th of `parts` pieces of at most 30,000
   characters, which joined are the text exactly), or its outline (`outline: true`: the headings with their keys and
   sizes, paged by `page`).
 
 ```ts
-const listed = await tools.docs__list({ prefix: "pi.canvas" });
-const outline = await tools.docs__read({ doc: "pi:recipes", outline: true }); // { headings, page, pages }
-const { text } = await tools.docs__read({ doc: "pi:recipes", section: "h12" }); // a section by key or heading text
-const piece = await tools.docs__read({ doc: "pi:recipes", part: 1 }); // { text, part, parts, chars }
+const listed = await tools.pi__docs__tools__list({ prefix: "pi.canvas" });
+const outline = await tools.pi__docs__tools__read({ doc: "pi:recipes", outline: true }); // { headings, page, pages }
+const { text } = await tools.pi__docs__tools__read({ doc: "pi:recipes", section: "h12" }); // a section by key or heading text
+const piece = await tools.pi__docs__tools__read({ doc: "pi:recipes", part: 1 }); // { text, part, parts, chars }
 return text;
 ```
 

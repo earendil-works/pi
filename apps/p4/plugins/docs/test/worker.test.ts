@@ -1,6 +1,6 @@
 // The docs plugin on a session's worker (`worker.ts`), run by a real session's agents on a faux model (`testHarness`)
 // against a real server: every request carries the `identity` section, once in the conversation's system entries
-// since its text is fixed; code mode lists the `docs` namespace and `api("docs")` gives its instructions; scripts
+// since its text is fixed; code mode lists the `pi__docs__tools` namespace and `api("pi__docs__tools")` gives its instructions; scripts
 // list the docs and read Pi Roam's overview, an outline and a section by its key, a part of a long doc whole under the
 // script answer's limit, the API reference's outline in one page; a plugin's topic of 5,000 headings pages its outline,
 // each page whole under the script answer's limit, the keys of all pages joined h1 to h5000 with no gap or repeat; an
@@ -104,7 +104,7 @@ describe("the agents' identity and docs", () => {
 		await h.ask("who are you?", context);
 		await h.ask("and now?", context);
 		assert.equal(h.sections().get("identity"), `<identity>\n${IDENTITY_TEXT}\n</identity>`);
-		assert.match(h.sections().get("codemode")!, /\bdocs\b.*Pi Roam's documentation/);
+		assert.match(h.sections().get("codemode")!, /\bpi__docs__tools\b.*Pi Roam's documentation/);
 		const root = await (await h.harness(context)).durable.root(context);
 		const entries = (await root.entries({ order: "ascending" }, 100, undefined, context)).items;
 		const identities = entries.filter(
@@ -117,14 +117,14 @@ describe("the agents' identity and docs", () => {
 
 	it("explains the namespace on demand, its instructions within code mode's 400 characters", async () => {
 		assert.ok(DOCS_INSTRUCTIONS.length <= 400, `${DOCS_INSTRUCTIONS.length} characters`);
-		assert.ok((await script('return api("docs");')).includes("start: pi:pi-roam"));
+		assert.ok((await script('return api("pi__docs__tools");')).includes("start: pi:pi-roam"));
 	});
 
 	it("lists the docs and reads Pi Roam's overview, with no family folder on the machine", async () => {
 		assert.equal(existsSync(join(root, "no-config")), false, "no family folder");
 		const read = await returned<{ listed: string[]; title: string; text: string }>(
-			"const listed = await tools.docs__list({});\n" +
-				"const read = await tools.docs__read({ doc: 'pi:pi-roam' });\n" +
+			"const listed = await tools.pi__docs__tools__list({});\n" +
+				"const read = await tools.pi__docs__tools__read({ doc: 'pi:pi-roam' });\n" +
 				"return { listed: listed.base.map((d) => d.doc), title: read.title, text: read.text };",
 		);
 		assert.deepEqual(read.listed.slice(0, 3), ["pi:pi-roam", "pi:writing-plugins", "pi:plugins"]);
@@ -135,10 +135,10 @@ describe("the agents' identity and docs", () => {
 	it("reads an outline, then a section by its key", async () => {
 		const recipes = await doc("recipes");
 		const read = await returned<{ key: string; text: string }>(
-			"const outline = await tools.docs__read({ doc: 'pi:recipes', outline: true });\n" +
+			"const outline = await tools.pi__docs__tools__read({ doc: 'pi:recipes', outline: true });\n" +
 				// The shortest second-level section: a long one passes the script answer's limit.
 				"const heading = outline.headings.filter((h) => h.level === 2).sort((a, b) => a.span - b.span)[0];\n" +
-				"const { text } = await tools.docs__read({ doc: 'pi:recipes', section: heading.key });\n" +
+				"const { text } = await tools.pi__docs__tools__read({ doc: 'pi:recipes', section: heading.key });\n" +
 				"return { key: heading.key, text };",
 		);
 		assert.match(read.key, /^h\d+$/);
@@ -146,7 +146,7 @@ describe("the agents' identity and docs", () => {
 	});
 
 	it("returns a long doc's part whole, under the script answer's limit", async () => {
-		const text = await script("return (await tools.docs__read({ doc: 'pi:recipes', part: 1 })).text;");
+		const text = await script("return (await tools.pi__docs__tools__read({ doc: 'pi:recipes', part: 1 })).text;");
 		const first = (await doc("recipes")).slice(0, PART_CHARS);
 		const lastLine = first.slice(0, first.lastIndexOf("\n")).split("\n").at(-1)!;
 		assert.ok(text.includes(lastLine), "the part's last line reached the model");
@@ -154,8 +154,8 @@ describe("the agents' identity and docs", () => {
 
 	it("gives the API reference's outline in one page, and refuses it whole", async () => {
 		const read = await returned<{ pages: number; count: number; refused: string }>(
-			"const outline = await tools.docs__read({ doc: 'pi:target-api', outline: true });\n" +
-				"const refused = await tools.docs__read({ doc: 'pi:target-api' }).then(() => 'read', (e) => String(e));\n" +
+			"const outline = await tools.pi__docs__tools__read({ doc: 'pi:target-api', outline: true });\n" +
+				"const refused = await tools.pi__docs__tools__read({ doc: 'pi:target-api' }).then(() => 'read', (e) => String(e));\n" +
 				"return { pages: outline.pages, count: outline.headings.length, refused };",
 		);
 		assert.equal(read.pages, 1);
@@ -168,7 +168,7 @@ describe("the agents' identity and docs", () => {
 		const read = await returned<{ pages: number; count: number; joined: boolean }>(
 			`let page = 1, pages = 1; const keys = [];
 			do {
-				const outline = await tools.docs__read({ doc: "${doc}", outline: true, page });
+				const outline = await tools.pi__docs__tools__read({ doc: "${doc}", outline: true, page });
 				pages = outline.pages;
 				keys.push(...outline.headings.map((heading) => heading.key));
 				page++;
@@ -177,15 +177,15 @@ describe("the agents' identity and docs", () => {
 		);
 		assert.ok(read.pages > 1, `${read.pages} pages`);
 		assert.deepEqual([read.count, read.joined], [HEADINGS + 1, true]);
-		const text = await script(`return await tools.docs__read({ doc: "${doc}", outline: true, page: 2 });`);
+		const text = await script(`return await tools.pi__docs__tools__read({ doc: "${doc}", outline: true, page: 2 });`);
 		const page = JSON.parse(text.slice(text.indexOf("{"))) as { headings: { key: string }[] };
 		assert.ok(page.headings.length > 0, "page 2 reached the model whole");
 	});
 
 	it("refuses an unknown doc, naming a near id and where the ids are", async () => {
 		assert.match(
-			await script("return await tools.docs__read({ doc: 'pi.testing' });"),
-			/no doc "pi\.testing" \(did you mean "pi:testing"\?\): docs__list lists the docs/,
+			await script("return await tools.pi__docs__tools__read({ doc: 'pi.testing' });"),
+			/no doc "pi\.testing" \(did you mean "pi:testing"\?\): pi__docs__tools__list lists the docs/,
 		);
 	});
 });

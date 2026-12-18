@@ -1,4 +1,4 @@
-// tmux key names (the agents' `terminal__send`: `Enter`, `C-c`, `M-x`) as key presses for libghostty's encoder.
+// tmux key names (the agents' `pi__terminals__tools__send`: `Enter`, `C-c`, `M-x`) as key presses for libghostty's encoder.
 // The server encodes them in the terminal's current modes (application cursor keys, the kitty protocol), as the page
 // encodes a browser's key presses.
 

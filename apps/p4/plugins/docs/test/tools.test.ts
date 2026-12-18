@@ -1,6 +1,6 @@
 // The docs tools kind (`pi.docs.tools`), a tool switches kind (`toolSwitches`), in a real session (`testHarness`):
-// Pi's, seeded with both switches on, gives `docs__list` and `docs__read`; a session's own, made with `read` off,
-// overrides it, so the next request lacks `docs__read` and a call of it is refused; a switch a person flips (the kind's
+// Pi's, seeded with both switches on, gives `pi__docs__tools__list` and `pi__docs__tools__read`; a session's own, made with `read` off,
+// overrides it, so the next request lacks `pi__docs__tools__read` and a call of it is refused; a switch a person flips (the kind's
 // `switchTool`) gives the tool back or takes another away at the next request; the agents read the switches with
 // `config` and, a session's own being Editor of it, may not `switch` them; Pi's coming back once the session's own is
 // gone.
@@ -50,7 +50,7 @@ async function offered(): Promise<string[]> {
 	const agent = await (await harness.durable.root(context)).agent(context);
 	return agent.callable
 		.map(({ name }) => name)
-		.filter((name) => name.startsWith("docs__"))
+		.filter((name) => name === "pi__docs__tools__list" || name === "pi__docs__tools__read")
 		.sort();
 }
 
@@ -70,7 +70,10 @@ async function script(code: string): Promise<{ readonly text: string; readonly i
 
 describe("the docs tools", () => {
 	it("are both given by Pi's seeded docs tools", async () => {
-		assert.deepEqual(await eventually(offered, (tools) => tools.length === 2), ["docs__list", "docs__read"]);
+		assert.deepEqual(await eventually(offered, (tools) => tools.length === 2), [
+			"pi__docs__tools__list",
+			"pi__docs__tools__read",
+		]);
 	});
 
 	it("lack read once the session's own docs tools switch it off, and refuse a call of it", async () => {
@@ -93,8 +96,10 @@ describe("the docs tools", () => {
 			context,
 		);
 		await h.held(own, (held) => held.granted.has("use"), within("the session's docs tools", context));
-		assert.deepEqual(await eventually(offered, (tools) => !tools.includes("docs__read")), ["docs__list"]);
-		const refused = await script('return await tools.docs__read({ doc: "pi:pi-roam" });');
+		assert.deepEqual(await eventually(offered, (tools) => !tools.includes("pi__docs__tools__read")), [
+			"pi__docs__tools__list",
+		]);
+		const refused = await script('return await tools.pi__docs__tools__read({ doc: "pi:pi-roam" });');
 		assert.equal(refused.isError, true, refused.text);
 	});
 
@@ -109,9 +114,10 @@ describe("the docs tools", () => {
 			await switches.switchTool({ tool: "read", on: true }, ctx);
 			await switches.switchTool({ tool: "list", on: false }, ctx);
 		}, context);
-		assert.deepEqual(await eventually(offered, (tools) => tools.length === 1 && tools[0] === "docs__read"), [
-			"docs__read",
-		]);
+		assert.deepEqual(
+			await eventually(offered, (tools) => tools.length === 1 && tools[0] === "pi__docs__tools__read"),
+			["pi__docs__tools__read"],
+		);
 	});
 
 	it("let the session's own agents read the switches but not switch them", async () => {
@@ -127,6 +133,9 @@ describe("the docs tools", () => {
 
 	it("come from Pi's again once the session's own is gone", async () => {
 		await t.host.root(async (ctx) => (await ctx.get(Things, {})).remove({ thing: own }, ctx), context);
-		assert.deepEqual(await eventually(offered, (tools) => tools.length === 2), ["docs__list", "docs__read"]);
+		assert.deepEqual(await eventually(offered, (tools) => tools.length === 2), [
+			"pi__docs__tools__list",
+			"pi__docs__tools__read",
+		]);
 	});
 });

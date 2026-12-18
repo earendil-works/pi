@@ -273,8 +273,9 @@ await host.root(async (root) =>
   A part's own tools behind code mode carry their full name under the form
   (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
   `<noun>__<verb>` ([names.md](names.md)). The exception: a part's tool in a namespace of its own (Durable's
-  `ToolRegistration.namespace`) is named under that namespace: a switched tool keeps the name it had when always
-  installed (`docs__list` in `docs`, "Agent tools" below), and the MCP server kind's
+  `ToolRegistration.namespace`) is named under that namespace, an MCP server's or the one its part declares
+  (`ownNamespace`: `pi__things__workspace`, `pi__control__plugins`, names kept from before a kind gave them, "Agent
+  tools" below; no other part may name a tool in it, also while those are switched off), and the MCP server kind's
   servers' tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>` (the kind's own tools are
   `pi__mcp__server__<verb>`), as are those of the servers of `mcp.json` files the mcp plugin runs where the agents work
   (the things' first, names.md). A name that fails the
@@ -436,16 +437,18 @@ it (none of its tools there), and a quiet place holds none.
 A plugin whose tools only switch on and off takes the harness's building blocks, one call per facet:
 
 ```ts
-// contract.ts: one switch per tool, each the last part of its tool's name (`docs__list` → `list`)
+// contract.ts: one switch per tool, each the last part of its tool's name (`pi__docs__tools__list` → `list`)
 export const DOCS_SWITCHES = ["list", "read"] as const;
 export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHES, "Docs")); // `/v1/harness`
 
 // server.ts: the switches, in the harness's store (one row per thing, a flip one switch in its commit)
 serveToolSwitches(host, DocsToolsKind, DOCS_SWITCHES); // `/v1/server/harness`
 
-// worker.ts: the tools, under the names and namespace they had, each while its switch is on; the kind's own tools
-switchedTools(self, DocsToolsKind, { name: "docs", description, instructions }, [listTool(), readTool()]);
-switchesTools(self, DocsToolsKind, { description: "Docs tools: ...", names: DOCS_SWITCHES, seed: "Docs" });
+// worker.ts: the tools, named under the kind (`pi__docs__tools__list`), each while its switch is on; the kind's own tools
+// beside them, in its namespace, its line and instructions what `api("pi__docs__tools")` answers
+switchedTools(self, DocsToolsKind, [listTool(), readTool()]);
+switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWITCHES, seed: "Docs" });
+// tools that kept older names keep their namespace, the part's own: switchedTools(self, Kind, tools, { name, description })
 
 // web.tsx: its Settings part and make form, one switch row per tool
 switchesPage(self, DocsToolsKind, { title: messages.message("kindTitle"), icon: DescriptionIcon, tools: [DOCS_LIST, DOCS_READ] });
@@ -458,8 +461,8 @@ own tools are always `make`, `config` (read its switches and values), `switch` (
 values, `configure` (the values given); made and switched by people at Editor and agents at Admin, so a session's own
 agents use the tools but don't switch them. A kind with values of its own (coding tools' output limits, code mode's
 budget, context tools' search hits) declares them beside `disabled` and serves its own part (`plugins/tools`,
-`plugins/context`). Off, a tool is gone with no trace for the agents but the kind's own tools; with the places and things
-tools or code mode off, an agent can't switch them back on: only a person can, in Settings.
+`plugins/context`). Off, a tool is gone with no trace for the agents but the kind's own tools. A switch applies from the
+next request: a script already running keeps its tools until it ends.
 
 The kinds: coding tools (`pi.tools.coding`), model tools (`pi.model-tools.tools`), subagents (`pi.subagents.tools`),
 code mode (`pi.harness.codemode`), context tools (`pi.context.tools`: search, read, handoff), places and things
@@ -484,7 +487,7 @@ providers) and no `tool_search`. Whether the agents get it is the nearest code m
 of the agent tools, seeded on in Pi): on while that thing switches it on and the agents hold it with Use; off (or none
 held, a quiet place) it is left out of Durable's base selection (`settings.ts` `selection`), so no conversation has it,
 a subagent whose allowlist names it neither, and every tool behind it is out of reach with it, the code mode kind's own
-tools included: only a person switches it back on, in Settings. Its `maxOutputTokens` is a script's output budget when
+tools included, from the next request (a script already running keeps them until it ends). Its `maxOutputTokens` is a script's output budget when
 the script's options line sets none (`codemode-choice.ts`, read at each request and script). Tools behind code mode are deferred: the `codemode` section lists each namespace in one
 line, the model looks up its tools with `api("pi__markdown_documents__document")` and calls them from scripts
 (`await tools.pi__markdown_documents__document__read({ document })`, or dotted,
@@ -502,11 +505,11 @@ word errors so they say the fix (`invalid(...)`).
 
 ### Reading docs in Code Mode
 
-The docs plugin's namespace `docs` (one line in the `codemode` section; `api("docs")` gives its instructions) serves
+The docs plugin's namespace `pi__docs__tools` (one line in the `codemode` section; `api("pi__docs__tools")` gives its instructions) serves
 Pi Roam's own docs, `pi:<topic>` (the base's `SHIPPED_DOCS`: `pi:pi-roam` first, the plugin guides, the references),
 and every plugin's: its `README.md` by its name (`pi.markdown-documents`), its `docs/<topic>.md` as `<name>:<topic>`, for every plugin the last discovery
-chose, on or off. `tools.docs__list({ prefix? })` lists each doc's id, title, summary and size, and each plugin's
-title, description and Plugins page state (`prefix`: only plugins whose name starts with it). `tools.docs__read({ doc })` answers the
+chose, on or off. `tools.pi__docs__tools__list({ prefix? })` lists each doc's id, title, summary and size, and each plugin's
+title, description and Plugins page state (`prefix`: only plugins whose name starts with it). `tools.pi__docs__tools__read({ doc })` answers the
 text whole within the script; `section` (an outline key `h<n>` or a heading's exact text) only that section, to the next
 heading of its level; `part` the n-th of `parts` pieces of at most 30,000 characters, which joined are the decoded text exactly (a byte order mark is no text)
 (a script's answer is cut past 40,000 characters, so return a part or what you searched out, not a whole doc);
@@ -515,9 +518,9 @@ read by section only, their title's key answering only their introduction. Paths
 whose agents hold Work on This device.
 
 ```ts
-const outline = await tools.docs__read({ doc: "pi:recipes", outline: true });
+const outline = await tools.pi__docs__tools__read({ doc: "pi:recipes", outline: true });
 const tool = outline.headings.find((h) => h.title === "I want an agent tool for my kind");
-return (await tools.docs__read({ doc: "pi:recipes", section: tool.key })).text;
+return (await tools.pi__docs__tools__read({ doc: "pi:recipes", section: tool.key })).text;
 ```
 
 ### Reading history in Code Mode

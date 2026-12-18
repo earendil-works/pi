@@ -32,7 +32,7 @@ export default defineFacet((host, self) => {
 	// The places and things tools read the session (`WorkerRuntime`): a facet's setup only contributes, so they come
 	// from a host-lifetime object of their own.
 	contribute(host, harnessPlugin.id("places"), (self) =>
-		switchedTools(self, PlacesToolsKind, PLACES_NAMESPACE, placesTools(self.registry(WorkerRuntime).value.session)),
+		switchedTools(self, PlacesToolsKind, placesTools(self.registry(WorkerRuntime).value.session), PLACES_NAMESPACE),
 	);
 	serveInputs(host);
 	serveShownThings(host);

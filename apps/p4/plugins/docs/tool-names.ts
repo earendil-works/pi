@@ -1,11 +1,14 @@
-// The agents' docs tools' installed names (names.md: an always-installed extension's tools are `<noun>__<verb>`), for
-// the worker facet that installs them and the texts that name them. Data only.
+// The agents' docs tools' installed names: named under the docs tools kind (`pi.docs.tools`), beside its own make,
+// config and switch, for the worker facet that installs them and the texts that name them. Data only.
 
-/** The tools' namespace: what they work on. */
-export const DOCS_TOOLS = "docs";
+import { agentKind, agentTool } from "@earendil-works/p4/v1";
+import { DocsToolsKind } from "./contract.ts";
 
-/** `docs__list`: Pi Roam's docs and every plugin's, each with its title, summary and size. */
-export const DOCS_LIST = "docs__list";
+/** The tools' namespace: the docs tools kind's. */
+export const DOCS_TOOLS = agentKind(DocsToolsKind.name);
 
-/** `docs__read`: one doc's text, a section of it, a part of either, or its outline. */
-export const DOCS_READ = "docs__read";
+/** `list`: Pi Roam's docs and every plugin's, each with its title, summary and size. */
+export const DOCS_LIST = agentTool(DocsToolsKind.name, "list");
+
+/** `read`: one doc's text, a section of it, a part of either, or its outline. */
+export const DOCS_READ = agentTool(DocsToolsKind.name, "read");

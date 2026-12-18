@@ -1,7 +1,7 @@
 # Terminals
 
 A session's terminals: shells on the machines it works on, which people watch and type into in the Terminals pane
-and the agents drive with their `terminal` tools (given through the terminal tools thing in effect, `pi.terminals.tools`,
+and the agents drive with their terminal tools (`pi__terminals__tools`, given through the terminal tools thing in effect, `pi.terminals.tools`,
 one of the agent tools: a switch per tool). Each terminal is kept by its machine's pi-env daemon, so its program
 outlives the page, a plugin apply, a server restart and a dropped connection.
 
@@ -10,7 +10,7 @@ outlives the page, a plugin apply, a server restart and a dropped connection.
   listed beside it (a switcher on a phone), and New. Opens below the transcript, which keeps most of the height.
 - **A machine's terminals** (a part at the end of every machine's Settings): this Pi's terminals kept on that machine,
   in sessions or not, so none runs unseen.
-- **The agents' terminal tools** (namespace `terminal`), installed in every session.
+- **The agents' terminal tools** (namespace `pi__terminals__tools`), installed in every session.
 - **Commands**: Open terminal, New terminal (Cmd+Shift+T, Ctrl+Shift+T off a Mac) and Paste into terminal.
 
 Terminals are no thing kind: they belong to their session, and who may use one follows the machine it runs on.
@@ -38,9 +38,9 @@ reads as `ignoreCase`) instead; `timeout` is at most 120 s, and a timeout is no 
 a call a restart cut off is done once and answers its first result.
 
 ```ts
-const dev = await tools.terminal__open({ name: "dev", command: "npm run dev", match: "ready in" });
+const dev = await tools.pi__terminals__tools__open({ name: "dev", command: "npm run dev", match: "ready in" });
 if (!dev.running) return dev.output;
-await tools.terminal__send({ window: "dev", keys: ["C-c"], wait: "exit" });
+await tools.pi__terminals__tools__send({ window: "dev", keys: ["C-c"], wait: "exit" });
 ```
 
 The terminal tools are for interactive programs, dev servers, REPLs and editors; plain commands go through `bash`.

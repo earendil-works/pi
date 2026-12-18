@@ -1,23 +1,27 @@
-// The agents' terminal tools' installed names (names.md: an always-installed extension's tools are `<noun>__<verb>`),
-// for the worker facet that installs them and the web facet whose cards draw their calls. Data only.
+// The agents' terminal tools' installed names: named under the terminal tools kind (`pi.terminals.tools`), beside its
+// own make, config and switch, for the worker facet that installs them and the web facet whose cards draw their calls.
+// Data only.
 
-/** The tools' namespace: what they work on. */
-export const TERMINAL_TOOLS = "terminal";
+import { agentKind, agentTool } from "@earendil-works/p4/v1";
+import { TerminalToolsKind } from "./contract.ts";
 
-/** `terminal__open`: a new terminal, a command typed into its shell. */
-export const OPEN_TOOL = "terminal__open";
+/** The tools' namespace: the terminal tools kind's. */
+export const TERMINAL_TOOLS = agentKind(TerminalToolsKind.name);
 
-/** `terminal__send`: keys and text typed into a terminal. */
-export const SEND_TOOL = "terminal__send";
+/** `pi__terminals__tools__open`: a new terminal, a command typed into its shell. */
+export const OPEN_TOOL = agentTool(TerminalToolsKind.name, "open");
 
-/** `terminal__read`: a terminal's output since the agents' last read. */
-export const READ_TOOL = "terminal__read";
+/** `pi__terminals__tools__send`: keys and text typed into a terminal. */
+export const SEND_TOOL = agentTool(TerminalToolsKind.name, "send");
 
-/** `terminal__capture`: a terminal's screen. */
-export const CAPTURE_TOOL = "terminal__capture";
+/** `pi__terminals__tools__read`: a terminal's output since the agents' last read. */
+export const READ_TOOL = agentTool(TerminalToolsKind.name, "read");
 
-/** `terminal__list`: the session's terminals. */
-export const LIST_TOOL = "terminal__list";
+/** `pi__terminals__tools__capture`: a terminal's screen. */
+export const CAPTURE_TOOL = agentTool(TerminalToolsKind.name, "capture");
 
-/** `terminal__close`: closes a terminal, killing its program. */
-export const CLOSE_TOOL = "terminal__close";
+/** `pi__terminals__tools__list`: the session's terminals. */
+export const LIST_TOOL = agentTool(TerminalToolsKind.name, "list");
+
+/** `pi__terminals__tools__close`: closes a terminal, killing its program. */
+export const CLOSE_TOOL = agentTool(TerminalToolsKind.name, "close");

@@ -442,7 +442,7 @@ export const ShownPart = obj({ part: str({ max: 200 }), value: str({ max: 200 })
 export type ShownPart = Static<typeof ShownPart>;
 
 /**
- * Version 2: also `shownPart`, a side entry the agents opened (a terminal `terminal__open` opened), which every session
+ * Version 2: also `shownPart`, a side entry the agents opened (a terminal `pi__terminals__tools__open` opened), which every session
  * area showing the session opens beside it, without taking the focus, as a shown thing.
  */
 export const ShownThings = evolve(ShownThingsV1, (e) =>

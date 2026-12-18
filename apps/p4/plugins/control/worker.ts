@@ -116,14 +116,6 @@ export default defineFacet((host, self) => {
 		switchedTools(
 			self,
 			PluginToolsKind,
-			{
-				name: CONTROL_TOOLS,
-				description:
-					"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
-					"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
-					"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
-					"folder), and make a new plugin; each needs Work on This device.",
-			},
 			[
 				applyTool(session),
 				restartTool(session),
@@ -133,6 +125,14 @@ export default defineFacet((host, self) => {
 				...sourceTools(session),
 				newTool(session),
 			],
+			{
+				name: CONTROL_TOOLS,
+				description:
+					"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
+					"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
+					"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
+					"folder), and make a new plugin; each needs Work on This device.",
+			},
 		);
 	});
 });
@@ -445,7 +445,7 @@ type NewToolAnswer = Static<typeof NewToolAnswer>;
 /** What the new plugin tool says after the made folder: the commands to run there, and the guide. */
 const NEXT_STEPS =
 	"Next, in a shell in that folder: npm install --ignore-scripts, npm run format, npm run check, npm test, npm run " +
-	'test:page. Read the guide: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+	'test:page. Read the guide: pi__docs__tools__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
 	`Pi Roam's folder). Edit, then ${APPLY_TOOL}.`;
 
 /**
@@ -459,7 +459,7 @@ function newTool(session: SessionId) {
 		description:
 			"Creates a new Pi Roam plugin in a new folder on the server's machine and installs it as a plugin source: " +
 			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config. " +
-			'Read the guide first: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+			'Read the guide first: pi__docs__tools__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
 			"Pi Roam's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test. " +
 			"`folder` is a full path or ~/…, new and outside every plugin root; `name` dot-separated kebab-case parts " +
 			'(acme.reading-list). Answers `{ kind: "made", folder, files, install, lines, failed }`: the folder always, ' +

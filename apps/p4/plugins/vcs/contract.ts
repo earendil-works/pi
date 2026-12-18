@@ -7,6 +7,7 @@
 // stack. The page parses patches itself (`patch.ts`): a unified diff is what every backend writes.
 
 import {
+	agentKind,
 	arr,
 	type Brand,
 	bool,
@@ -295,9 +296,6 @@ export type ReviewCommentsData = {
 /** A person's review comments in a session's transcript (see `ReviewCommentsData`). */
 export const ReviewComments = vcsPlugin.entry<ReviewCommentsData>("comments");
 
-/** The review tools' namespace; their installed names are `<namespace>__<verb>` (names.md). */
-export const REVIEW_TOOLS = "review";
-
 /** The review tools' switches, in the order Settings shows them: each the last part of its tool's name. */
 export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve"] as const;
 
@@ -306,3 +304,6 @@ export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve"] as co
  * switched on (`toolSwitches`).
  */
 export const ReviewToolsKind = vcsPlugin.thing("tools", toolSwitches(REVIEW_SWITCHES, "Review tools"));
+
+/** The review tools' namespace: the review tools kind's; their installed names are `<namespace>__<verb>`. */
+export const REVIEW_TOOLS = agentKind(ReviewToolsKind.name);

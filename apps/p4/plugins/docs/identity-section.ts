@@ -19,7 +19,7 @@ export const IDENTITY_TEXT =
 
 /**
  * The `identity` section (`<identity>…</identity>`): the docs named only while the agent's scripts can read them (code
- * mode the model's, `docs__read` callable): the docs tools are switched per place.
+ * mode the model's, `pi__docs__tools__read` callable): the docs tools are switched per place.
  */
 export const IDENTITY = section("identity", ({ agent }) =>
 	agent.tools.some(({ name }) => name === CODEMODE_TOOL_NAME) && agent.callable.some(({ name }) => name === DOCS_READ)

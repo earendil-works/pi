@@ -495,7 +495,7 @@ describe("pi.docs.docs", () => {
 				read({ doc }),
 				(error) =>
 					isChordError(error, "invalid") &&
-					error.message === `docs: no doc "${doc}"${near}: docs__list lists the docs`,
+					error.message === `docs: no doc "${doc}"${near}: pi__docs__tools__list lists the docs`,
 				doc,
 			);
 	});

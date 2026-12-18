@@ -2,7 +2,7 @@
 
 A session's changes as a review, like a pull request: the revisions from the base branch to the working copy, the
 diff of one of them or of a span, and comments on lines that people send to the session's agent and that the agent
-leaves for people (the `review` tools, given through the review tools thing in effect, `pi.vcs.tools`, one of the agent
+leaves for people (the review tools, `pi__vcs__tools`, given through the review tools thing in effect, `pi.vcs.tools`, one of the agent
 tools: a switch per tool). The repository's own commands come from a backend plugin (`pi.git`).
 
 ## What it adds
@@ -22,27 +22,27 @@ tools: a switch per tool). The repository's own commands come from a backend plu
 
 `review` (behind code mode):
 
-- `review__comments({ all? })`: the session's comments, oldest first, as
+- `pi__vcs__tools__comments({ all? })`: the session's comments, oldest first, as
   `{ comment, thread?, path, side, line, endLine, quote, body, author, state }`. Open threads only; `all: true` adds
   resolved ones. People's drafts never show until they send them. A reply names its thread's first comment in
   `thread`.
-- `review__comment({ path, line, endLine?, body })`: a new comment on lines `line` to `endLine` (1-based, both
+- `pi__vcs__tools__comment({ path, line, endLine?, body })`: a new comment on lines `line` to `endLine` (1-based, both
   included) of `path` (relative to the repository's root) as the file is on disk now. It lands in the repository your
   conversation works in; working in no folder, it is refused. Comments on the old side are made from the pane only.
-- `review__reply({ comment, body })`: a reply in the thread of `comment` (any comment of it).
-- `review__resolve({ comment, resolved? })`: resolves the thread; `resolved: false` opens it again.
+- `pi__vcs__tools__reply({ comment, body })`: a reply in the thread of `comment` (any comment of it).
+- `pi__vcs__tools__resolve({ comment, resolved? })`: resolves the thread; `resolved: false` opens it again.
 
 Bodies are Markdown, at most 8,000 characters. A person's sent comments reach the main agent as one message, a
 `<review-comments root="…">` block with each comment's path, side, lines, quoted text and id: answer in their threads
-with `review__reply`, and resolve what is done.
+with `pi__vcs__tools__reply`, and resolve what is done.
 
 ```ts
-const { comments } = await tools.review__comments({});
+const { comments } = await tools.pi__vcs__tools__comments({});
 for (const c of comments.filter((c) => c.author !== "agent" && c.thread === undefined)) {
-	await tools.review__reply({ comment: c.comment, body: "Fixed: the width now resets the room." });
-	await tools.review__resolve({ comment: c.comment });
+	await tools.pi__vcs__tools__reply({ comment: c.comment, body: "Fixed: the width now resets the room." });
+	await tools.pi__vcs__tools__resolve({ comment: c.comment });
 }
-await tools.review__comment({ path: "src/move.ts", line: 40, endLine: 52, body: "Two moves can race here: …" });
+await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52, body: "Two moves can race here: …" });
 ```
 
 ## For people

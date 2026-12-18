@@ -193,7 +193,7 @@ first apply; a release records none, its code changes by an upgrade).
   skills on the session's machine listed in the agents' prompt and offered by `@`, by two switches, one seeded in Pi;
   prompt templates: the templates on the session's machine a person picks, by two switches, one seeded in Pi; Settings
   lists the files, the skills and the templates at the place);
-  `docs` (the agents' `identity` section, what Pi and Pi Roam are, and their `docs__list` and `docs__read` tools over
+  `docs` (the agents' `identity` section, what Pi and Pi Roam are, and their `pi__docs__tools__list` and `pi__docs__tools__read` tools over
   Pi Roam's shipped docs, `pi:<topic>`, and every plugin's README and `docs/`);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections, HTTP
   requests sent from a machine); `ssh` (the SSH host machine kind: its connections, keys, the owners' ssh aliases);

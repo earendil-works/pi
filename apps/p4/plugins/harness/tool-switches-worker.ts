@@ -1,7 +1,8 @@
 // Tool switches on a session's worker (`toolSwitches`, target §6, §8): a plugin's tools given through the nearest
 // thing of its tool switches kind held with Use, each only while its switch is on, and the kind's own tools for the
-// agents (`make`, `config`, `switch`). The tools keep their names and namespace (`docs__list` in `docs`): only who gets
-// them changed. A switch is followed, not only the grant: the part is given again when the switched-off set changes,
+// agents (`make`, `config`, `switch`). The tools are named under the kind (`pi__docs__tools__list`), beside its own; tools
+// that kept the names they had before a kind gave them (`pi__things__workspace__things`) keep their namespace, which the
+// part declares as its own (`ownNamespace`). A switch is followed, not only the grant: the part is given again when the switched-off set changes,
 // so the next request lacks a tool switched off; a call is checked again (its thing still the nearest given, its
 // reference live with Use, its switch on now), so a call the model emitted before the harness dropped a tool is
 // refused; a call already running finishes. No thing held (a quiet place, or Pi's hidden): none of the tools.
@@ -69,14 +70,15 @@ function withTick(ref: object | undefined, tick: "read" | "use" | "edit"): Switc
 }
 
 /**
- * Gives the session's agents `tools` (in `namespace`) through tool switches kind `Kind`: the nearest held with Use
- * decides, each tool only while its switch (`switchOf`) is on (see the file's head).
+ * Gives the session's agents `tools` through tool switches kind `Kind`: the nearest held with Use decides, each tool
+ * only while its switch (`switchOf`) is on (see the file's head). Named under the kind, or in `namespace`, the part's
+ * own, for tools that kept older names.
  */
 export function switchedTools(
 	self: FacetSelf,
 	Kind: AnyKind,
-	namespace: SwitchedNamespace,
 	tools: readonly CodeModeTool[],
+	namespace?: SwitchedNamespace,
 ): void {
 	// The thing the part was last given as the nearest: a nearer one made since (or none held any more) calls the part
 	// again, and a tool built from the one before refuses its call from then on.
@@ -92,6 +94,7 @@ export function switchedTools(
 			tools: tools
 				.filter((tool) => !off.includes(switchOf(tool.name)))
 				.map((tool) => guarded(tool, namespace, nearest, inEffect)),
+			...(namespace === undefined ? {} : { ownNamespace: namespace.name }),
 			// The switches off as one string in the kind's order, compared with `===`: an exception to the repo's
 			// no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.
 			again: againWhen([use.disabled], (now) =>
@@ -105,19 +108,19 @@ export function switchedTools(
 }
 
 /**
- * `tool` in `namespace`, refusing a call once `held` is no longer the thing in effect (`inEffect`), its reference no
+ * `tool` (in `namespace` when given), refusing a call once `held` is no longer the thing in effect (`inEffect`), its reference no
  * longer gives the agents Use, or its switch is off.
  */
 function guarded(
 	tool: CodeModeTool,
-	namespace: SwitchedNamespace,
+	namespace: SwitchedNamespace | undefined,
 	held: HeldThing,
 	inEffect: (thing: ThingId) => boolean,
 ): HarnessTool {
 	const name = switchOf(tool.name);
 	return {
 		...tool,
-		namespace,
+		...(namespace === undefined ? {} : { namespace }),
 		execute: async (args, api, context) => {
 			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles. In every
 			// other state but live the grant and the switches are only their last values: refused, on purpose.
@@ -154,17 +157,24 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 };
 
 /**
- * Gives the session's agents tool switches kind `Kind`'s own tools (`make`, `config`, `switch`, its namespace's
- * `description` the kind's line), over switches `names`, made things named `seed`.
+ * Gives the session's agents tool switches kind `Kind`'s own tools (`make`, `config`, `switch`), over switches `names`,
+ * made things named `seed`; its namespace's `description` and `instructions` (`api()`'s) are the kind's line, for the
+ * switched tools named under the kind too.
  */
 export function switchesTools(
 	self: FacetSelf,
 	Kind: AnyKind,
 	{
 		description,
+		instructions,
 		names,
 		seed,
-	}: { readonly description: string; readonly names: readonly string[]; readonly seed: string },
+	}: {
+		readonly description: string;
+		readonly instructions?: string;
+		readonly names: readonly string[];
+		readonly seed: string;
+	},
 ): void {
 	const Tool = oneOf(...(names as [string, ...string[]]));
 	const Disabled = arr(Tool);
@@ -172,6 +182,7 @@ export function switchesTools(
 	const from = `\`thing\` from ${agentTool(Workspace.name, "things")}({ kind: "${agentKind(Kind.name)}" }) or a make's answer`;
 	thingTools(self, Kind, {
 		description,
+		...(instructions === undefined ? {} : { instructions }),
 		tools: ({ here, given }: SessionObjects) => [
 			defineTool({
 				name: "make",

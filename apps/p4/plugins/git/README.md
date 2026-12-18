@@ -17,7 +17,7 @@ shows them.
 
 ## For agents
 
-No tools of its own: agents read and comment on its diffs with `pi.vcs`'s `review` tools. A review's git never takes
+No tools of its own: agents read and comment on its diffs with `pi.vcs`'s review tools (`pi__vcs__tools`). A review's git never takes
 a lock, so the agents' own git commands never wait on it.
 
 ## For people

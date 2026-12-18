@@ -551,7 +551,12 @@ export class AgentParts {
 		}
 		const { result } = given;
 		const refused = new Map<string, unknown>();
-		given.partTools = this.#named(result.tools ?? NO_TOOLS, { kind: "under", name }, refused);
+		const naming = {
+			kind: "under" as const,
+			name,
+			...(result.ownNamespace === undefined ? {} : { own: result.ownNamespace }),
+		};
+		given.partTools = this.#named(result.tools ?? NO_TOOLS, naming, refused);
 		this.#reports.refused(kind, "tools", refused);
 		const effect = this.#running.get(kind);
 		const fresh = effect?.part !== part || effect.objects !== objects;

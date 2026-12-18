@@ -92,5 +92,5 @@ await tools.pi__things__workspace__open({ thing: docs[0].thing });
 
 `pi:harness` (for plugin authors: tools on a kind, parts, prompt sections, hooks, code mode), `pi:target-api` ("What the
 agent can reach: the harness's things tools", "Code mode", "Who sent an input"). Related plugins: `pi.sessions`,
-`pi.subagents`, `pi.docs` (`docs__list`, `docs__read`), `pi.context` (search, read, `handoff`), `pi.tools`,
+`pi.subagents`, `pi.docs` (`pi__docs__tools__list`, `pi__docs__tools__read`), `pi.context` (search, read, `handoff`), `pi.tools`,
 `pi.model-tools`, `pi.mentions`, `pi.prompt`.

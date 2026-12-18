@@ -1,4 +1,4 @@
-// The agents' terminal tools, behind code mode in the namespace `terminal`.
+// The agents' terminal tools, behind code mode in the namespace `pi__terminals__tools`.
 // Each call holds `TerminalTools { session }` as the session's worker, so the server checks the machine rule (Work) at
 // the call. Every write passes the call's task id as `key`: a call a restart cut off runs again and the server answers
 // its first result instead of doing it twice. The waits are the server's.
@@ -69,7 +69,7 @@ const READ_ANSWER =
 const WINDOW = described(WindowName, "The window's number (1, 2, ...) or the name it was opened with.");
 
 /**
- * `terminal__open`: a new terminal where the calling conversation works, `command` typed into its shell, shown beside the
+ * `pi__terminals__tools__open`: a new terminal where the calling conversation works, `command` typed into its shell, shown beside the
  * conversation on the pages viewing the session (the Terminals pane, without taking the focus).
  */
 function openTool(session: SessionId, locationOf: LocationOf) {
@@ -122,7 +122,7 @@ function openTool(session: SessionId, locationOf: LocationOf) {
 	});
 }
 
-/** `terminal__send`: keys and text typed into a window, then what followed. */
+/** `pi__terminals__tools__send`: keys and text typed into a window, then what followed. */
 function sendTool(session: SessionId) {
 	return defineTool({
 		name: SEND_TOOL,
@@ -164,7 +164,7 @@ function sendTool(session: SessionId) {
 	});
 }
 
-/** `terminal__read`: a window's output since the agents' last read, after an optional wait. */
+/** `pi__terminals__tools__read`: a window's output since the agents' last read, after an optional wait. */
 function readTool(session: SessionId) {
 	return defineTool({
 		name: READ_TOOL,
@@ -194,7 +194,7 @@ function readTool(session: SessionId) {
 	});
 }
 
-/** `terminal__capture`: a window's screen, with scrollback lines before it. */
+/** `pi__terminals__tools__capture`: a window's screen, with scrollback lines before it. */
 function captureTool(session: SessionId) {
 	return defineTool({
 		name: CAPTURE_TOOL,
@@ -228,7 +228,7 @@ function captureTool(session: SessionId) {
 	});
 }
 
-/** `terminal__list`: the session's windows, the agents' and the people's. */
+/** `pi__terminals__tools__list`: the session's windows, the agents' and the people's. */
 function listTool(session: SessionId) {
 	return defineTool({
 		name: LIST_TOOL,
@@ -245,7 +245,7 @@ function listTool(session: SessionId) {
 	});
 }
 
-/** `terminal__close`: closes a window, killing what runs in it. */
+/** `pi__terminals__tools__close`: closes a window, killing what runs in it. */
 function closeTool(session: SessionId) {
 	return defineTool({
 		name: CLOSE_TOOL,

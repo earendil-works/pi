@@ -1,6 +1,6 @@
 // What the agents show the people viewing a session (target §6, "Looking around"): the session frame's area opens each
 // thing the agents' `open` emits for its session (`ShownThings`), and each side entry a tool opened (a terminal
-// `terminal__open` opened), without taking the focus, whichever conversation the
+// `pi__terminals__tools__open` opened), without taking the focus, whichever conversation the
 // frame shows (a subagent's too). An event: only the pages showing the session then; a page opening it later has the
 // call's card.
 

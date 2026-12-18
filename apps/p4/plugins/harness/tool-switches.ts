@@ -39,7 +39,7 @@ export function toolSwitches<const N extends string>(tools: readonly [N, ...N[]]
 	} as const;
 }
 
-/** A tool's switch: the last part of its name (`docs__list`'s is `list`). */
+/** A tool's switch: the last part of its name (`pi__docs__tools__list`'s is `list`). */
 export function switchOf(tool: string): string {
 	return tool.slice(tool.lastIndexOf("__") + 2);
 }
