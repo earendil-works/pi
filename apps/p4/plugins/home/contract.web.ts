@@ -7,6 +7,7 @@ import { collect, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
 import type { ActProps } from "./act.tsx";
 import type { MiniProps } from "./act-mini.tsx";
+import type { PixelGlyph } from "./app-tile.tsx";
 import type { BuildingLogoProps } from "./building-logo.tsx";
 import type { GlobalThingsOfProps } from "./global-things.ts";
 import type { HeroProps } from "./hero.tsx";
@@ -19,6 +20,7 @@ import { homeWeb } from "./web-plugin.ts";
 
 export type { ActHead, ActProps, SheetKind } from "./act.tsx";
 export type { MiniKind, MiniProps } from "./act-mini.tsx";
+export type { PixelGlyph } from "./app-tile.tsx";
 export type { BuildingLogoProps } from "./building-logo.tsx";
 /** Craft an app's destination (TBD: a placeholder, the coding app, until the app builder exists; it may move or go). */
 export { CRAFT_PATH } from "./destinations.ts";
@@ -87,22 +89,25 @@ export const GlobalThingsOf = homeWeb.component<GlobalThingsOfProps>("global-thi
  */
 export const MarkFlight = homeWeb.component<MarkFlightProps>("mark-flight");
 
-/** What a `craft` part takes: where Craft an app's next tap goes now, told at each change (`null`: Craft an app itself). */
-export type CraftWayProps = { readonly onPath: (path: string | null) => void };
+/**
+ * Another plugin's tile beside Coding: its title in the reader's language, its icon on the brand's pixel grid (lit in
+ * the logo's colours once a model provider is in), and the address it opens.
+ */
+export type HomeTile = { readonly title: string; readonly glyph: PixelGlyph; readonly path: string };
+
+/** What a `tile` part takes: its tile, told at each change (`null`: none for this reader now). */
+export type HomeTileProps = { readonly onTile: (tile: HomeTile | null) => void };
 
 /**
- * One plugin's part of Home, by the place it takes: a chip under the returning Home's welcome (`welcome`: every one, in
- * plugin order), or where Craft an app's next tap goes (`craft`: drawing nothing, it tells Home through `onPath`; the
- * first in plugin order counts). A first run's Craft an app tap a `craft` part sends elsewhere goes there at once,
- * without asking for a model provider: that way in brings its own.
+ * One plugin's part of Home, by the place it takes: the tile beside Coding (`tile`: drawing nothing, it tells Home its
+ * tile through `onTile`; the first in plugin order counts), drawn as Coding's is: on a new Pi it asks for a model
+ * provider first, then opens; Session defaults' act offers it as the way out beside Continue.
  */
-export type HomePart =
-	| { readonly slot: "welcome"; readonly part: string; readonly component: ComponentType }
-	| { readonly slot: "craft"; readonly part: string; readonly way: ComponentType<CraftWayProps> };
+export type HomePart = { readonly slot: "tile"; readonly part: string; readonly way: ComponentType<HomeTileProps> };
 
 /** Every plugin's parts of Home, by part name in plugin order (the first wins a name; a second is reported). */
 export const HomeParts = homePlugin.registry<readonly HomePart[], ReadonlyMap<string, TableItem<HomePart>>>("parts", {
-	version: 1,
+	version: 2,
 });
 
 /** Contributes `part` to Home. */

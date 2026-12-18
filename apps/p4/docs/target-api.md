@@ -8673,7 +8673,8 @@ only while none is set; a default once set never goes back to none, so an owner'
 component: HomeAppView })`, and a fresh Pi's home: at its server's start the plugin offers it as the install's default
 (`offerDefaultApp`, above). For Pi's owner while no model provider reaches a new session in Pi (`SessionModels` of a new
 session's agents at Pi complete and listing none) it draws the first run, one screen with the choice open: the lockup,
-the app tiles (Coding, Craft an app; Coding asks until the other is pressed), Global's things around an empty slot and
+the app tiles (Coding and another plugin's tile, the onboarding's Show me around; Coding asks until the other is
+pressed), Global's things around an empty slot and
 the model provider choice beside them, each provider a card that is Auth's `SignInPress`; a signed-in provider's mark
 flies into the slot and Session defaults takes the model new
 sessions start with. While the Pi is new it offers the owner a restore from a backup (the backup plugin's
@@ -8681,9 +8682,9 @@ sessions start with. While the Pi is new it offers the owner a restore from a ba
 gets the returning Home, the first run's page in its returning mode (nothing they share moves between them): "Welcome,
 <name>" in the hero's room, the two app tiles, and the same act holding Models (the providers with Disconnect, Session
 defaults, Sign in, the Radius plugin's rows). Its look is component tokens other plugins draw (`/v1/web/home`), and
-other plugins add to it through `HomeParts` (`homePart(self, part)`: a chip under the welcome, `welcome`; where Craft an
-app's next tap goes, `craft`), so Home names none of them:
-the onboarding plugin adds Show me around and its craft track there. Before all of this, a new Pi's first start opens
+other plugins add to it through `HomeParts` (`homePart(self, part)`: the tile beside Coding, `tile`, its title, pixel
+icon and address told to Home, asking for a model provider as Coding does), so Home names none of them: the onboarding
+plugin adds Show me around there. Before all of this, a new Pi's first start opens
 with the Pi Roam intro (`intro.tsx`):
 when home opens for Pi's owner present in Pi while that same list is complete and lists no provider (the first run will
 show), pi.dev's block logo is built from the corners into "Pi" at its old size and place (about 2.2 seconds), takes the
