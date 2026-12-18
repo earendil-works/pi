@@ -27,6 +27,7 @@ import {
 	type ConversationId,
 	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
+	ExecutionError,
 	envPathsOn,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -76,6 +77,7 @@ export default defineFacet((host, self) => {
 				thisDeviceEnvs(mode, {
 					Connection,
 					DaemonCommandsExecutionEnv,
+					ExecutionError,
 					NodeExecutionEnv,
 					LocalExecutionEnv,
 					RemoteExecutionEnv,

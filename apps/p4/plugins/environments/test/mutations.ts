@@ -280,7 +280,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "This device has no listFiles without a daemon, on the server",
 		file: `${E}/local-mode.ts`,
-		find: "at: (cwd) => new classes.NodeExecutionEnv({ cwd }),",
+		find: "at: (cwd) => withNodePrograms(new classes.NodeExecutionEnv({ cwd }), programs, classes.ExecutionError),",
 		replace:
 			'at: (cwd) => new classes.LocalExecutionEnv({ cwd, connection: new classes.Connection({ command: ["pi-env"] }) }),',
 		tests: THIS_DEVICE,
@@ -289,7 +289,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "This device has no listFiles without a daemon, on the worker",
 		file: `${E}/local-mode.ts`,
-		find: "at: (cwd) => new classes.NodeExecutionEnv({ cwd }),",
+		find: "at: (cwd) => withNodePrograms(new classes.NodeExecutionEnv({ cwd }), programs, classes.ExecutionError),",
 		replace:
 			'at: (cwd) => new classes.LocalExecutionEnv({ cwd, connection: new classes.Connection({ command: ["pi-env"] }) }),',
 		tests: WORKER,

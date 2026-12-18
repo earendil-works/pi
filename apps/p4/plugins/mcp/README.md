@@ -81,7 +81,8 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
 
 - **+ New → MCP server** in a place's Settings: "Connects through" a Web address (`https://example.com/mcp`) or a
   Program on This device (a command such as `npx -y @modelcontextprotocol/server-everything`, and a full folder path,
-  the home folder without one). Pi starts the program on This device, as the account Pi runs as, and talks to it over
+  the home folder without one). Pi starts the program on This device, as the account Pi runs as (through its pi-env
+  daemon where it runs one, always on Windows, so ending the program ends all it started), and talks to it over
   its input and output. The command is split as a shell reads it (quotes, backslashes), with no variables or globs.
 - **Its Settings:** the status ("Connecting…", "Connected · 3 tools", "Needs you to sign in", "Can't connect" with
   Details; it tries again by itself), how it is reached, its **Alias** ("Its tools are named after the alias

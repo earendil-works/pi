@@ -20,6 +20,7 @@ import type {
 	Connection,
 	DaemonCommandsExecutionEnv,
 	ExecutionEnv,
+	ExecutionError,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
@@ -42,6 +43,7 @@ export type LocalMode =
 export type EnvClasses = {
 	readonly Connection: typeof Connection;
 	readonly DaemonCommandsExecutionEnv: typeof DaemonCommandsExecutionEnv;
+	readonly ExecutionError: typeof ExecutionError;
 	readonly NodeExecutionEnv: typeof NodeExecutionEnv;
 	readonly LocalExecutionEnv: typeof LocalExecutionEnv;
 	readonly RemoteExecutionEnv: typeof RemoteExecutionEnv;
@@ -50,7 +52,8 @@ export type EnvClasses = {
 
 /**
  * This device's environments and programs in one mode: one environment per folder, all on one daemon connection where
- * the mode has one.
+ * the mode has one. Every environment starts programs (`process`): through the daemon where the mode has one, else on
+ * Node (`NodeProcesses`).
  */
 export type ThisDeviceEnvs = {
 	/** The environment in folder `cwd`. */
@@ -116,7 +119,7 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 	if (mode.kind === "node") {
 		const programs = new NodeProcesses();
 		return {
-			at: (cwd) => new classes.NodeExecutionEnv({ cwd }),
+			at: (cwd) => withNodePrograms(new classes.NodeExecutionEnv({ cwd }), programs, classes.ExecutionError),
 			process: (cwd, options) => programs.start(cwd, options),
 			ready: async () => {},
 			close: () => programs.close(),
@@ -134,6 +137,31 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 		close: () => connection.close(),
 		connection,
 	};
+}
+
+/**
+ * `env` with `process` through `programs` (Node's own starts, in a process group each), as the daemon's environments
+ * have it: a start that fails is `spawn_error` (the folder or the program missing), `unknown` after `programs` closed.
+ */
+function withNodePrograms(
+	env: NodeExecutionEnv,
+	programs: NodeProcesses,
+	Failure: typeof ExecutionError,
+): ExecutionEnv {
+	const start: ExecutionEnv["process"] = async (options, context) => {
+		if (context.abortSignal?.aborted) return { ok: false, error: new Failure("aborted", "aborted") };
+		const cwd = await env.absolutePath(options.cwd || env.cwd, context);
+		if (!cwd.ok) return { ok: false, error: new Failure("spawn_error", cwd.error.message, cwd.error) };
+		try {
+			return { ok: true, value: await programs.start(cwd.value, options) };
+		} catch (error) {
+			const cause = error instanceof Error ? error : new Error(String(error));
+			// A trust boundary: Node's spawn fails with its error code; `NodeProcesses` refuses a start with none.
+			const code = "code" in cause ? "spawn_error" : "unknown";
+			return { ok: false, error: new Failure(code, cause.message, cause) };
+		}
+	};
+	return Object.assign(env, { process: start });
 }
 
 /** This device's environment in folder `cwd` in a mode with a daemon, on its `connection`. */

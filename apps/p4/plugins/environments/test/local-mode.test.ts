@@ -15,6 +15,7 @@ import {
 	Connection,
 	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
+	ExecutionError,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
@@ -76,6 +77,7 @@ describe("This device's mode", () => {
 const CLASSES = {
 	Connection,
 	DaemonCommandsExecutionEnv,
+	ExecutionError,
 	NodeExecutionEnv,
 	LocalExecutionEnv,
 	RemoteExecutionEnv,

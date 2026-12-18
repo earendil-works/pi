@@ -99,7 +99,7 @@ export { OAUTH_PAGE_STYLE, type OAuthPageOptions, oauthPageHtml } from "@earendi
 export * from "@earendil-works/pi-durable";
 // Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
 // target and its data directory).
-export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
+export { type ExecutionEnv, ExecutionError, FileError, type Result } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 // pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
 // connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there with
@@ -138,7 +138,7 @@ export {
 	type TransportEvents,
 } from "@earendil-works/pi-env";
 // pi-mcp's client, for the MCP servers Pi's server connects to (the mcp plugin): over HTTP or as a program on This
-// device, with the errors a failed connect tells apart and the revision whose tool changes need a subscription; and a
+// device (`PipeTransport` over its host's `process`), with the errors a failed connect tells apart and the revision whose tool changes need a subscription; and a
 // server's namespace as pi names it, which a server's key (its sign-in's) starts with; the check of one entry of pi's
 // `mcpServers` shape (this Pi's `mcp.json`).
 export {
@@ -152,8 +152,8 @@ export {
 	McpTimeoutError,
 	type McpTransport,
 	mcpNamespace,
+	PipeTransport,
 	STATELESS_PROTOCOL_VERSION,
-	StdioTransport,
 	StreamableHttpTransport,
 	validateMcpServerConfig,
 } from "@earendil-works/pi-mcp";

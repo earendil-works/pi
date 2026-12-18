@@ -12,6 +12,7 @@ import {
 	Connection,
 	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
+	ExecutionError,
 	envPathsOn,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -54,6 +55,7 @@ async function connectThisDevice(
 	const envs = thisDeviceEnvs(mode, {
 		Connection,
 		DaemonCommandsExecutionEnv,
+		ExecutionError,
 		NodeExecutionEnv,
 		LocalExecutionEnv,
 		RemoteExecutionEnv,
