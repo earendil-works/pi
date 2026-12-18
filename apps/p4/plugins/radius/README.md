@@ -53,7 +53,7 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     characters; empty: this device's name).
   - **Your machines at Radius:** "Show my Radius machines in Pi" (on by default), each machine with its status, last
     seen and whether it is in Pi (Add to Pi, Add it back for one deleted in Pi), and **Add a machine**: a one-time
-    code with the commands that install Radius's agent on it (macOS and Linux, Windows PowerShell).
+    code with the commands that install Radius's agent on it (macOS and Linux; Windows PowerShell, experimental).
 - Other Admins, and anyone seeing the settings from below, read the same without the controls.
 - **Radius models' Settings:** its models, "Models last refreshed" with Refresh (Manage), its prompt cache settings,
   and "Open Global → Radius" instead of a sign-in.

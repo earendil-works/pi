@@ -3,10 +3,11 @@
 How a person installs Pi Roam with one command, `curl … | sh`, from `dl.earendil.com`. The command can install the
 whole thing (the Pi Roam server and its machine) or only the machine (pi-env, enrolled with Radius). Built: the pieces
 and their manifest and the release workflow that builds and publishes them ("The build"), dl's manifest kind and the
-`sh` installer; not yet: the PowerShell installer and Radius's switch ([ERNDL-1827 Install Pi Roam from a
-terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the Windows app
-(`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and Linux first,
-then Windows.
+`sh` installer, and Radius's switch for macOS and Linux (its "Add machine" gives the machine mode's `sh` command);
+not yet: the PowerShell installer, so Radius's Windows command is still its own, marked experimental ([ERNDL-1827
+Install Pi Roam from a terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the
+Windows app (`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and
+Linux first, then Windows.
 
 ## The two modes
 
@@ -253,11 +254,14 @@ install/
 Radius's control plane serves pi-env's installers today (`radius/packages/control-plane/src/web/views/pi/install.ts`,
 `install-sh.ts`, `install-ps1.ts` at `/pi-env/install.sh` and `/pi-env/install.ps1`): they download the whole
 `@earendil-works/pi-env` package (every system's daemon) from npm, check its integrity, take one daemon out and run
-`pi-env install`. Once the machine mode ships, in `sh` and in PowerShell:
+`pi-env install`. The switch:
 
-1. `mintPiServerEnrollment` (`radius/packages/control-plane/src/pi-servers.ts`) gives pi.dev's commands;
-2. Radius's two routes redirect to pi.dev's scripts (`curl -L` and `irm` follow redirects, so commands already shown
-   keep working);
+1. `mintPiServerEnrollment` (`radius/packages/control-plane/src/pi-servers.ts`) gives pi.dev's commands: done for `sh`
+   (`curl -fsSL https://pi.dev/roam/install.sh | PI_ENV_CODE=CODE sh -s -- --machine --gateway URL`); the PowerShell
+   command stays Radius's `/pi-env/install.ps1`, shown as experimental in Pi and in Radius, until pi.dev has
+   `install.ps1`;
+2. once pi.dev has both scripts, Radius's two routes redirect to them (`curl -L` and `irm` follow redirects, so
+   commands already shown keep working);
 3. once the shown commands have expired with their enrollment codes, the routes, the scripts and their tests are
    removed.
 

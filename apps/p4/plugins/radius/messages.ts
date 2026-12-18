@@ -84,7 +84,7 @@ export const messages = radiusPlugin.messages({
 		asking: "Asking Radius for a code…",
 		expires: (when: string) => `The code works once, until ${when}.`,
 		shell: "macOS and Linux",
-		powershell: "Windows (PowerShell)",
+		powershell: "Windows (PowerShell, experimental)",
 		newCode: "New code",
 		machine: "Machine",
 		machineId: "Radius ID",

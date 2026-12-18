@@ -90,7 +90,7 @@ export const catalog = {
 		asking: "Code wird bei Radius angefragt…",
 		expires: (when: string) => `Der Code ist einmalig bis ${when} gültig.`,
 		shell: "macOS und Linux",
-		powershell: "Windows (PowerShell)",
+		powershell: "Windows (PowerShell, experimentell)",
 		newCode: "Neuer Code",
 		machine: "Rechner",
 		machineId: "Radius-ID",
