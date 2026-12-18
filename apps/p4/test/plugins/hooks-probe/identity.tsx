@@ -62,6 +62,7 @@ import {
 	usePeople,
 	usePerson,
 	usePopup,
+	usePreHold,
 	usePublicHref,
 	useRegistry,
 	useRequest,
@@ -345,6 +346,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	usePicker: ({ w }) => usePicker(w, { purpose: "people" }),
 	usePlaceAt: () => usePlaceAt(),
 	usePopup: () => usePopup(),
+	usePreHold: () => usePreHold(),
 	usePreference: () => usePreference(Flag),
 	usePrivatePreview: ({ w }) => usePrivatePreview(w),
 	// `undefined` until `PublicOrigin` answered, then the function while the origin stays.
