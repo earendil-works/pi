@@ -197,6 +197,39 @@ describe("Add plugin", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	// Astra, ERNDL-1737 review r7: a double press queued behind a close opened two openings; the shown one's preview was
+	// never declined, since the other one's end ran.
+	it("declines the shown preview on Back after a double press waited behind a close", async () => {
+		stand.answers.lookUp = async ({ source }) => ({ ...POLLS, ticket: source });
+		await page.user.click(await found("[data-chrome-add-plugin]"));
+		await found("[data-chrome-add-plugin-source]");
+		// The close's traversal held, as a real one on its way: the presses wait behind it.
+		const navigation = window.navigation!;
+		const real = navigation.traverseTo;
+		const gate = Promise.withResolvers<void>();
+		navigation.traverseTo = (key, options) => {
+			// The held traversal's own entry once it commits.
+			const committed = gate.promise.then(
+				() => real.call(navigation, key, options).committed as Promise<NavigationHistoryEntry>,
+			);
+			return { committed, finished: committed };
+		};
+		try {
+			await page.user.click(await found("[data-sheet-close]"));
+			await waitFor(() => assert.ok(document.querySelector("[data-chrome-add-plugin-source]") === null));
+			await page.user.dblClick(await found("[data-chrome-add-plugin]"));
+		} finally {
+			navigation.traverseTo = real;
+			gate.resolve();
+		}
+		await page.user.type(await found("[data-chrome-add-plugin-source]"), "npm:a");
+		await page.user.click(await found("[data-chrome-add-plugin-look]"));
+		await found("[data-chrome-add-plugin-install]");
+		page.back();
+		await waitFor(() => assert.deepEqual(cancels(), ["npm:a"]));
+		assert.deepEqual(page.errors, []);
+	});
+
 	// Astra, ERNDL-1737 review r6 (2): the field edited back to a replaced preview's text offered its cancelled ticket.
 	it("never offers a replaced preview again, also once the field says its text again", async () => {
 		const ab = Promise.withResolvers<SourcePreview>();
