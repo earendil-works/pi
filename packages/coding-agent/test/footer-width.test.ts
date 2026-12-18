@@ -1,7 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.ts";
-import { recordBilling } from "../src/core/billing.ts";
+import { handleBillingResponse } from "../src/core/billing.ts";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.ts";
 import { FooterComponent, formatCwdForFooter } from "../src/modes/interactive/components/footer.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -263,7 +263,7 @@ describe("FooterComponent width handling", () => {
 		const footer = new FooterComponent(session, createFooterData(1));
 		const stats = () => stripAnsi(footer.render(120)[1]);
 		expect(stats()).not.toMatch(/\((sub|payg)\)/);
-		recordBilling(session, session.state.model, { status: 200, headers: {} });
+		handleBillingResponse(session, session.state.model, { status: 200, headers: {} });
 		expect(stats()).not.toMatch(/\((sub|payg)\)/);
 	});
 
@@ -271,16 +271,16 @@ describe("FooterComponent width handling", () => {
 		const session = createSession({ sessionName: "", provider: "radius" });
 		const footer = new FooterComponent(session, createFooterData(1));
 		const model = session.state.model;
-		recordBilling(session, model, { status: 200, headers: { "x-radius-credit-pool": "payg" } });
+		handleBillingResponse(session, model, { status: 200, headers: { "x-radius-credit-pool": "payg" } });
 		expect(stripAnsi(footer.render(120)[1])).toContain("(payg)");
-		recordBilling(session, model, { status: 200, headers: {} });
+		handleBillingResponse(session, model, { status: 200, headers: {} });
 		expect(stripAnsi(footer.render(120)[1])).not.toMatch(/\((sub|payg)\)/);
 	});
 
 	it("keeps the last Radius response local to its session", () => {
 		const first = createSession({ sessionName: "", provider: "radius" });
 		const second = createSession({ sessionName: "", provider: "radius" });
-		recordBilling(first, first.state.model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
+		handleBillingResponse(first, first.state.model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
 		const footer = new FooterComponent(second, createFooterData(1));
 		expect(stripAnsi(footer.render(120)[1])).not.toContain("(sub)");
 	});
@@ -295,9 +295,9 @@ describe("FooterComponent width handling", () => {
 			{ ...model, provider: "radius-dev" },
 			{ ...model, api: "openai-responses" },
 		]) {
-			recordBilling(session, model, plan);
+			handleBillingResponse(session, model, plan);
 			expect(stripAnsi(footer.render(120)[1])).toContain("(sub)");
-			recordBilling(session, other, plan);
+			handleBillingResponse(session, other, plan);
 			expect(stripAnsi(footer.render(120)[1])).not.toMatch(/\((sub|payg)\)/);
 		}
 	});
@@ -312,13 +312,13 @@ describe("FooterComponent width handling", () => {
 		const stats = () => stripAnsi(footer.render(120)[1]);
 		const model = session.state.model;
 		const payg = { status: 200, headers: { "x-radius-credit-pool": "payg" } };
-		recordBilling(session, model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
+		handleBillingResponse(session, model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
 		expect(stats()).toContain("$0.500 (sub)");
-		recordBilling(session, model, payg);
+		handleBillingResponse(session, model, payg);
 		expect(stats()).toContain("$0.500 (payg)");
-		recordBilling(session, model, { status: 502, headers: {} });
+		handleBillingResponse(session, model, { status: 502, headers: {} });
 		expect(stats()).toContain("$0.500 (payg)");
-		recordBilling(session, model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
+		handleBillingResponse(session, model, { status: 200, headers: { "x-radius-credit-pool": "plan" } });
 		expect(stats()).toContain("$0.500 (sub)");
 	});
 

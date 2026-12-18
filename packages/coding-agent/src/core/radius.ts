@@ -10,10 +10,14 @@ export const RADIUS_MCP_URL = `${normalizeRadiusGatewayUrl(DEFAULT_RADIUS_GATEWA
 type CreditPool = "plan" | "payg";
 
 // Only the latest observed HTTP 2xx response counts. Requests that bypass onResponse
-// (such as WebSocket requests) leave the previous observation intact.
+// (such as WebSocket requests) neither replace the label nor break a warning sequence.
 const lastPool = new WeakMap<AgentSession, { provider: string; modelId: string; pool: CreditPool }>();
 
-export function recordRadiusCreditPool(session: AgentSession, model: Model<Api>, response: ProviderResponse): void {
+export function handleRadiusBillingResponse(
+	session: AgentSession,
+	model: Model<Api>,
+	response: ProviderResponse,
+): string | undefined {
 	const pool = model.api === "pi-messages" ? response.headers["x-radius-credit-pool"] : undefined;
 	// Other providers and BYOK routes don't report a Radius credit pool.
 	if (pool !== "plan" && pool !== "payg") {
@@ -21,7 +25,12 @@ export function recordRadiusCreditPool(session: AgentSession, model: Model<Api>,
 		return;
 	}
 
+	const previous = getRadiusCreditPool(session, model);
 	lastPool.set(session, { provider: model.provider, modelId: model.id, pool });
+	if (previous === "plan" && pool === "payg") {
+		return "Your Radius membership credits have been used up. This model is now using pay-as-you-go credits.";
+	}
+	return undefined;
 }
 
 export function getRadiusCreditPool(session: AgentSession, model: Model<Api>): CreditPool | undefined {

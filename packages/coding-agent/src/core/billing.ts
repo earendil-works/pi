@@ -1,11 +1,15 @@
 import type { Api, Model, ProviderResponse } from "@earendil-works/pi-ai";
 import type { AgentSession } from "./agent-session.ts";
-import { getRadiusCreditPool, recordRadiusCreditPool } from "./radius.ts";
+import { getRadiusCreditPool, handleRadiusBillingResponse } from "./radius.ts";
 
-/** HTTP 2xx means the provider accepted the request, even if the stream later fails. */
-export function recordBilling(session: AgentSession, model: Model<Api>, response: ProviderResponse): void {
+/** Return any billing warning at HTTP 2xx, without waiting for the stream to finish. */
+export function handleBillingResponse(
+	session: AgentSession,
+	model: Model<Api>,
+	response: ProviderResponse,
+): string | undefined {
 	if (response.status < 200 || response.status >= 300) return;
-	recordRadiusCreditPool(session, model, response);
+	return handleRadiusBillingResponse(session, model, response);
 }
 
 /** The selected model's billing label, not a breakdown of the session total. */

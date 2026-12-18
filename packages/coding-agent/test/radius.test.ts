@@ -2,7 +2,11 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryModelsStore } from "@earendil-works/pi-ai";
-import { DEFAULT_RADIUS_GATEWAY, getRadiusAllModelsFromConfig } from "@earendil-works/pi-ai/providers/radius-config";
+import {
+	DEFAULT_RADIUS_GATEWAY,
+	getRadiusAllModelsFromConfig,
+	getRadiusModelsFromConfig,
+} from "@earendil-works/pi-ai/providers/radius-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
@@ -157,6 +161,46 @@ describe("Radius provider", () => {
 
 		expect(runtime.getAvailableSnapshot().filter((model) => model.provider === RADIUS_PROVIDER_ID)).toEqual([]);
 		expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("radius.pi.dev/v1/config"))).toBe(false);
+	});
+
+	it("warns once per switch from membership to PAYG on the same Radius model", async () => {
+		const [model] = getRadiusModelsFromConfig(RADIUS_PROVIDER_ID, radiusConfig("https://radius.example.com/v1"));
+		const { session } = await createAgentSession({
+			cwd: tempDir,
+			agentDir: tempDir,
+			model,
+			sessionManager: SessionManager.inMemory(tempDir),
+		});
+		try {
+			const notify = vi.spyOn(session.extensionRunner.getUIContext(), "notify");
+			const respond = session.agent.onResponse!;
+			const plan = { status: 200, headers: { "x-radius-credit-pool": "plan" } };
+			const payg = { status: 200, headers: { "x-radius-credit-pool": "payg" } };
+
+			await respond(payg, model);
+			await respond(plan, model);
+			await respond(payg, { ...model, id: "another-model" });
+			await respond(payg, model);
+			await respond(plan, model);
+			await respond(payg, { ...model, provider: "radius-dev" });
+			await respond(plan, model);
+			await respond({ ...payg, status: 502 }, model);
+			expect(notify).not.toHaveBeenCalled();
+
+			await respond(payg, model);
+			expect(notify).toHaveBeenCalledExactlyOnceWith(
+				"Your Radius membership credits have been used up. This model is now using pay-as-you-go credits.",
+				"warning",
+			);
+			await respond(payg, model);
+			expect(notify).toHaveBeenCalledTimes(1);
+
+			await respond(plan, model);
+			await respond(payg, model);
+			expect(notify).toHaveBeenCalledTimes(2);
+		} finally {
+			session.dispose();
+		}
 	});
 
 	it("supports custom Radius gateways from models.json", async () => {
