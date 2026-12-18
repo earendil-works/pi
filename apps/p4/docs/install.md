@@ -50,8 +50,10 @@ small file:
 - **Plugin sources** (target-api §21) run npm from beside Node (`lib/node_modules/npm` or `node_modules/npm` next to
   its binary), git and tar from the system. Until the Node piece ships npm ([ERNDL-1375 Node and p4 in the desktop
   apps (bundling)](https://linear.app/earendil/issue/ERNDL-1375)), an installed Pi Roam refuses npm sources ("npm isn't
-  available to this Pi") and installs git and folder sources; a git source without git on the machine is refused
-  ("git isn't installed on this computer"), an npm source likewise without tar.
+  available to this Pi"). It installs folder sources (npm never runs in them) and git sources whose repository has no
+  `package.json`; a git repository with one has its dependencies installed by npm, which there is the one on `PATH`,
+  and fails without it. A git source without git on the machine is refused ("git isn't installed on this computer"),
+  an npm source likewise without tar.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
   version unpack into one folder, which the Pi Roam piece reaches as pi-env's `bin/` (below). The version and the
   daemons are the ones `apps/p4-mac/scripts/pins/pi-env-daemons.txt` pins. A server needs every system's daemon, because
