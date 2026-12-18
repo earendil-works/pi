@@ -31,7 +31,7 @@ import {
 	useMessages,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./add-plugin.module.css";
 import { type ChromeWords, messages } from "./messages.ts";
 
@@ -42,40 +42,77 @@ type Installing = PlainAccess<typeof ControlPlugins>;
 export function AddPluginRow({ plugins }: { readonly plugins: Installing }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
-	// The ticket of the preview shown and not installed: the sheet closed (×, Back) drops it, its copy deleted at once.
-	const waiting = useRef<string | undefined>(undefined);
+	// Each cancellation its own call: one waiting for its copy's deletion never holds back the next.
 	const cancel = useAction(plugins);
-	const open = sheet.isOpen(ADD);
-	const declined = useEffectEvent(() => {
-		const ticket = waiting.current;
-		waiting.current = undefined;
-		if (ticket !== undefined) void cancel.run((ctx) => plugins.cancel({ ticket }, ctx));
+	const drop = useRef((_ticket: string) => {});
+	useLayoutEffect(() => {
+		drop.current = (ticket) => void cancel.overlap((ctx) => plugins.cancel({ ticket }, ctx));
 	});
-	useEffect(() => {
-		if (!open) declined();
-	}, [open]);
+	// This opening of the sheet: the previews it received, each declined once the sheet ends.
+	const [opening, setOpening] = useState<Opening | undefined>(undefined);
+	const openSheet = () => {
+		if (sheet.isOpen(ADD)) return;
+		const next = newOpening((ticket) => drop.current(ticket));
+		setOpening(next);
+		sheet.open(ADD, { ended: () => next.end() });
+	};
 	return (
 		<>
 			<ActionRow
 				data={{ "data-chrome-add-plugin": "" }}
 				Icon={AddIcon}
 				label={t("addPlugin")}
-				onChoose={() => sheet.open(ADD)}
+				onChoose={openSheet}
 			/>
-			{sheet.isOpen(ADD) ? (
+			{sheet.isOpen(ADD) && opening !== undefined ? (
 				<SheetFrame onClose={sheet.close} title={t("addPlugin")}>
 					<AddPlugin
 						onInstalled={() => {
 							// Only while its own sheet is still open: an answer landing after Back closes nothing else.
 							if (sheet.isOpen(ADD)) sheet.close();
 						}}
+						opening={opening}
 						plugins={plugins}
-						waiting={waiting}
 					/>
 				</SheetFrame>
 			) : null}
 		</>
 	);
+}
+
+/**
+ * One opening of Add plugin's sheet: the tickets of the previews it received that no install took and nobody declined
+ * yet. A preview replaced is declined at once; the sheet ended declines the rest, and a preview arriving after it ended
+ * (its lookup outlived the sheet) on arrival: no declined copy waits for its hour.
+ */
+type Opening = {
+	received(ticket: string): void;
+	declined(ticket: string): void;
+	taken(ticket: string): void;
+	end(): void;
+};
+
+/** A new opening, `drop` cancelling a ticket. */
+function newOpening(drop: (ticket: string) => void): Opening {
+	let ended = false;
+	const waiting = new Set<string>();
+	return {
+		received: (ticket) => {
+			if (ended) drop(ticket);
+			else waiting.add(ticket);
+		},
+		declined: (ticket) => {
+			if (waiting.delete(ticket)) drop(ticket);
+		},
+		taken: (ticket) => {
+			waiting.delete(ticket);
+		},
+		end: () => {
+			ended = true;
+			for (const ticket of waiting) drop(ticket);
+			waiting.clear();
+		},
+	};
 }
 
 /** Add plugin's sheet. */
@@ -88,11 +125,11 @@ type Looked = { readonly text: string; readonly preview: SourcePreview };
 function AddPlugin({
 	plugins,
 	onInstalled,
-	waiting,
+	opening,
 }: {
 	readonly plugins: Installing;
 	readonly onInstalled: () => void;
-	readonly waiting: RefObject<string | undefined>;
+	readonly opening: Opening;
 }) {
 	const { t } = useMessages(messages);
 	const lookUp = useAction(plugins);
@@ -101,14 +138,15 @@ function AddPlugin({
 	const source = text.trim();
 	const shown = looked !== undefined && looked.text === source ? looked.preview : undefined;
 	const look = () => {
-		if (source === "") return;
+		if (source === "" || lookUp.pending) return;
+		// The preview this lookup replaces goes now, never offered again (a field edited back to its text shows nothing
+		// until this lookup answers).
+		const replaced = looked?.preview.kind === "ready" ? looked.preview.ticket : undefined;
+		setLooked(undefined);
+		if (replaced !== undefined) opening.declined(replaced);
 		void lookUp.run(async (ctx) => {
-			// The preview this one replaces is declined.
-			const replaced = waiting.current;
-			waiting.current = undefined;
-			if (replaced !== undefined) await plugins.cancel({ ticket: replaced }, ctx);
 			const preview = await plugins.lookUp({ source }, ctx);
-			if (preview.kind === "ready") waiting.current = preview.ticket;
+			if (preview.kind === "ready") opening.received(preview.ticket);
 			setLooked({ text: source, preview });
 		});
 	};
@@ -134,7 +172,7 @@ function AddPlugin({
 				</div>
 			)}
 			{shown === undefined ? null : (
-				<Looked onInstalled={onInstalled} plugins={plugins} preview={shown} waiting={waiting} />
+				<Looked onInstalled={onInstalled} opening={opening} plugins={plugins} preview={shown} />
 			)}
 		</Stack>
 	);
@@ -145,12 +183,12 @@ function Looked({
 	preview,
 	plugins,
 	onInstalled,
-	waiting,
+	opening,
 }: {
 	readonly preview: SourcePreview;
 	readonly plugins: Installing;
 	readonly onInstalled: () => void;
-	readonly waiting: RefObject<string | undefined>;
+	readonly opening: Opening;
 }) {
 	const { t } = useMessages(messages);
 	switch (preview.kind) {
@@ -162,7 +200,7 @@ function Looked({
 					onInstalled={onInstalled}
 					plugins={plugins}
 					preview={preview}
-					waiting={waiting}
+					opening={opening}
 				/>
 			);
 		case "listed":
@@ -181,12 +219,12 @@ function Preview({
 	preview,
 	plugins,
 	onInstalled,
-	waiting,
+	opening,
 }: {
 	readonly preview: Ready;
 	readonly plugins: Installing;
 	readonly onInstalled: () => void;
-	readonly waiting: RefObject<string | undefined>;
+	readonly opening: Opening;
 }) {
 	const { t } = useMessages(messages);
 	const install = useAction(plugins);
@@ -198,7 +236,7 @@ function Preview({
 		void install.run(async (ctx: Context) => {
 			const turnOn = preview.offered.filter((name) => !leftOff.has(name));
 			// The install takes the ticket whole: nothing is left to decline.
-			if (waiting.current === preview.ticket) waiting.current = undefined;
+			opening.taken(preview.ticket);
 			const answer = await plugins.install({ ticket: preview.ticket, turnOn }, ctx);
 			const said = installTrouble(answer, t);
 			setTrouble(said);
