@@ -35,7 +35,9 @@ export const catalog = {
 		editorAlso: (titles: string) => `Auch auf: ${titles}`,
 		editorRemoved: (key: string) => `Entfernt: ${key}`,
 		editorRestore: "Wiederherstellen",
+		editorRestoreKey: (key: string) => `${key} wiederherstellen`,
 		editorReset: "Zurücksetzen",
+		editorResetCommand: (command: string) => `Tastenkürzel für ${command} zurücksetzen`,
 		editorAdd: "Taste hinzufügen",
 		editorNewKey: "Neue Taste",
 		editorRecordHint:

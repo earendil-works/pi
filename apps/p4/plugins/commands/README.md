@@ -25,6 +25,7 @@ with their editor, and the Pi's and the device policy's `keybindings.json`, whic
   title becomes a chip in the field, and Backspace in the empty field goes back. Escape or Back closes the menu.
 - **Keyboard shortcuts** (your settings, "Your preferences"): every command by plugin, with its keys as key caps and
   where each comes from (From device policy, From this Pi, Yours), "Also on: …" when a key runs other commands too.
+  For a command with more than three keys, **Show all** reveals the rest and **Show fewer keys** folds them again.
   + records a key (a press with Cmd, Ctrl, Alt or the Windows key, or a function key; a second press within a second
   makes a two-step key such as `mod+k s`), or type its name (`escape`); × removes one, Restore brings a removed
   default back, Reset drops your changes to a command. Search by title, or by pressing keys. The ⋯ beside the search:

@@ -13,7 +13,15 @@
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { type Context, parseKey } from "@earendil-works/p4/v1";
-import { AddIcon, CloseIcon, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	AddIcon,
+	CloseIcon,
+	ErrorLine,
+	ExpandLessIcon,
+	ExpandMoreIcon,
+	useAction,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { type KeyLayer, keyLabel } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
 import type { EditorRow, RowKey } from "./editor-rows.ts";
@@ -147,10 +155,12 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 			))}
 			{folds ? (
 				<Button
-					className={`${styles.touch} ${styles.fold}`}
+					aria-expanded={unfolded}
+					className={`${styles.touch} ${styles.quiet} ${styles.fold}`}
 					data-keys-fold={unfolded ? "open" : "folded"}
 					density="compact"
 					hierarchy="tertiary"
+					iconEnd={unfolded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
 					onClick={() => setUnfolded(!unfolded)}
 				>
 					{unfolded ? t("editorShowFewerKeys") : t("editorShowAllKeys", row.keys.length)}
@@ -158,13 +168,13 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 			) : null}
 			{row.removed.map((text) => {
 				const parsed = parseKey(text);
+				const label = parsed.kind === "key" ? keyLabel(parsed.steps, apple) : text;
 				return (
 					<div className={styles.key} data-key-removed={text} key={`removed:${text}`}>
-						<span className={styles.removed}>
-							{t("editorRemoved", parsed.kind === "key" ? keyLabel(parsed.steps, apple) : text)}
-						</span>
+						<span className={styles.removed}>{t("editorRemoved", label)}</span>
 						<Button
-							className={`${styles.touch} ${styles.restore}`}
+							aria-label={t("editorRestoreKey", label)}
+							className={`${styles.touch} ${styles.quiet} ${styles.restore}`}
 							data-key-restore={text}
 							density="compact"
 							disabled={action.pending}
@@ -188,7 +198,8 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 				row.changed ? (
 					<div className={styles.acts}>
 						<Button
-							className={styles.touch}
+							aria-label={t("editorResetCommand", row.title)}
+							className={`${styles.touch} ${styles.quiet}`}
 							data-key-reset={command}
 							density="compact"
 							disabled={action.pending}

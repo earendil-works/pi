@@ -28,7 +28,8 @@ their own entries and tool cards.
   steps while it works and then sums them up ("used web_fetch 3 times", its step count and time); pressing it shows
   the run in the Steps view. What a turn's calls made (files written, pictures) shows after the answer. Markers show
   where the context was compacted, handed off or begun anew, and where a run stopped. A picture opens in a viewer.
-  Earlier messages load as you scroll up (Load earlier messages); a failed load says so with Retry.
+  Earlier messages load as you scroll up. When you open a search result or an older run in Steps, use **Load earlier
+  messages** to go further back. A failed load offers **Retry**.
 - **Detail level** (Answers only, Standard, With thinking, Every step): set in your own settings or with Detail
   level… in the command menu.
 - **Writing.** "Message Pi…": Send (Enter) steers a working agent, taken at its next step; Queue (Alt+Enter, or Send's

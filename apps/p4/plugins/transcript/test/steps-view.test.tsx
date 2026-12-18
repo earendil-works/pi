@@ -1,7 +1,7 @@
 // The steps view's run (`steps-view.tsx`, `Steps`) on page stand-ins, counting renders: with 20 settled steps, a later
 // run's start and end render none of them (each step a memo, a settled call's status its result's), and a step
 // appended to a going run renders that step alone. A run the loaded entries don't hold is further back, with Load
-// earlier, never "Press a run…".
+// earlier and Retry on failure, never "Press a run…".
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -185,13 +185,18 @@ describe("the steps view's run", () => {
 			entry("pi.user", { role: "user", content: "go", timestamp: 1 }),
 		]);
 		let loads = 0;
+		let retries = 0;
 		const shared = {
 			model: {
 				live,
 				subscribe: conversation.subscribe,
 				items: conversation.items,
-				earlier: () => "more",
-				loadEarlier: () => loads++,
+				earlier: () => (loads === 0 ? "more" : "failed"),
+				loadEarlier: () => {
+					loads++;
+					conversation.set(conversation.items());
+				},
+				retryEarlier: () => retries++,
 			},
 			session: ids.session("session"),
 			conversation: ids.conversation("1"),
@@ -205,8 +210,14 @@ describe("the steps view's run", () => {
 			);
 			await page.screen.findByText("This run is further back in the conversation.");
 			assert.ok(!document.body.textContent?.includes("Press a run"));
-			await page.user.click(page.screen.getByRole("button", { name: "Load earlier messages" }));
+			const load = page.screen.getByRole("button", { name: "Load earlier messages" });
+			assert.ok(load.querySelector("svg") !== null);
+			await page.user.click(load);
+			const retry = await page.screen.findByRole("button", { name: "Retry" });
+			assert.ok(retry.querySelector("svg") === null);
+			await page.user.click(retry);
 			assert.equal(loads, 1);
+			assert.equal(retries, 1);
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);

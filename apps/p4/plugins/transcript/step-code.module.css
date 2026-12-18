@@ -8,12 +8,12 @@
 .section {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 }
 
 .head {
 	display: flex;
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -45,7 +45,37 @@
 }
 
 .toggle {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
 	align-self: flex-start;
+	margin-block: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-inline: 0;
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Extend the compact target into its bottom margin, not over the selectable code. */
+.toggle::after {
+	inset-block: 0 calc(-1 * var(--semantic-dimension-space-gap-small));
+}
+
+@media (width < 48rem) {
+	.toggle {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		margin-block-end: 0;
+	}
+
+	.toggle::after {
+		inset-block: 0;
+	}
+}
+
+@media (hover: hover) {
+	.toggle:hover {
+		color: var(--semantic-color-text-primary);
+	}
 }
 
 /* Elanor's snippet keeps each line whole (`white-space: pre` on its `code`): wrapped here instead. */

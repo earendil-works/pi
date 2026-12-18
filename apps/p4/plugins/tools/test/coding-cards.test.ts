@@ -337,6 +337,16 @@ for (const viewport of [PHONE, DESKTOP]) {
 					for (let index = 0; index < COMMANDS.length; index++) await openStep(page, index);
 					assert.equal(await page.browser.evaluate(NO_SIDEWAYS), true, "nothing scrolls sideways but code");
 					await page.browser.settled("[data-transcript-steps]");
+					const fold = await page.browser.evaluate(`(() => {
+						const block = document.querySelector('${step(0)} [data-tools-code]');
+						const code = block.querySelector('[data-code-snippet]').getBoundingClientRect();
+						const button = block.querySelector('button[aria-expanded]');
+						const target = button.getBoundingClientRect();
+						const label = document.createRange();
+						label.selectNodeContents(button.firstChild);
+						return { inset: label.getBoundingClientRect().left - code.left, gap: target.top - code.bottom, height: target.height };
+					})()`);
+					assert.deepEqual(fold, { inset: 0, gap: 2, height: 48 }, "a flush disclosure with a full phone target");
 					await page.browser.screenshot(join(SHOTS, `coding-cards-command-${width}.png`));
 					await page.browser.click(`${step(0)} [data-tools-code] > button[aria-expanded]`);
 					await page.browser.wait(

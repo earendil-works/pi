@@ -4,7 +4,7 @@
 // file links its line numbers to the file's lines.
 
 import { Button, CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
-import { CodeText, useMessages } from "@earendil-works/p4/v1/web";
+import { CodeText, ExpandLessIcon, ExpandMoreIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import styles from "./code-block.module.css";
 import { type DiffForm, DiffLines } from "./diff-lines.tsx";
@@ -89,6 +89,7 @@ export function CodeBlock(props: CodeBlockProps) {
 					className={styles.toggle}
 					hierarchy="tertiary"
 					density="compact"
+					iconEnd={open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
 					aria-expanded={open}
 					onClick={() => setOpen(!open)}
 				>

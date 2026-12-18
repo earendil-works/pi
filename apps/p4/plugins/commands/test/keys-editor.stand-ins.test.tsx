@@ -228,6 +228,7 @@ describe("the keys editor", () => {
 		assert.ok(rowOf(Find.id).startsWith("FindCtrl+FFrom this Pi"), rowOf(Find.id));
 		assert.ok(rowOf(Save.id).startsWith("Save allCtrl+SFrom device policy"), rowOf(Save.id));
 		assert.ok(rowOf("acme.gone.cmd").startsWith("acme.gone.cmdReset"), rowOf("acme.gone.cmd"));
+		assert.equal(found('[data-key-reset="acme.gone.cmd"]').ariaLabel, "Reset shortcuts for acme.gone.cmd");
 		const acme = groups().find(([heading]) => heading === "Acme tools");
 		assert.deepEqual(
 			acme?.[1],
@@ -337,8 +338,9 @@ describe("the keys editor", () => {
 		const open = await opened();
 		await listsCommands();
 		assert.equal(rowOf(Slot.id), "Go to slotCtrl+1→ 1Ctrl+2→ 2Ctrl+3→ 3Show all 5 keys");
-		await open.user.click(found(`[data-key-command="${Slot.id}"] [data-keys-fold]`));
+		await open.user.click(open.screen.getByRole("button", { name: "Show all 5 keys", expanded: false }));
 		await waitFor(() => assert.ok(rowOf(Slot.id).endsWith("Ctrl+5→ 5Show fewer keys"), rowOf(Slot.id)));
+		assert.ok(open.screen.getByRole("button", { name: "Show fewer keys", expanded: true }));
 		await open.user.click(found(`[data-key-add="${Slot.id}"]`));
 		await open.user.type(found("[data-key-input]"), "ctrl+alt+9");
 		assert.ok(found("[data-key-args]").textContent?.includes("1"), "the first value offered");
@@ -388,11 +390,11 @@ describe("the keys editor", () => {
 		);
 		await waitFor(() => assert.deepEqual(written(open).at(-1), { [NewTerminal.id]: { remove: ["mod+shift+t"] } }));
 		await waitFor(() => assert.ok(rowOf(NewTerminal.id).includes("Removed: Ctrl+Shift+T")));
-		await open.user.click(found(`[data-key-command="${NewTerminal.id}"] [data-key-restore="mod+shift+t"]`));
+		await open.user.click(open.screen.getByRole("button", { name: "Restore Ctrl+Shift+T" }));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), {}));
 		await open.user.click(await waitFor(() => found(`[data-key-command="${Find.id}"] [data-key-remove="mod+f"]`)));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), { [Find.id]: { remove: ["mod+f"] } }));
-		await open.user.click(await waitFor(() => found(`[data-key-reset="${Find.id}"]`)));
+		await open.user.click(await open.screen.findByRole("button", { name: "Reset shortcuts for Find" }));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), {}));
 	});
 

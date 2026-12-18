@@ -2,7 +2,7 @@
 // A gap's failed load waits for Retry: the list draws the gap again at every frame it stays in range.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { HistoryIcon, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { messages } from "../messages.ts";
 import type { Gap } from "../rows.ts";
@@ -32,13 +32,28 @@ export function EdgeRow() {
 			if (deferEarlier)
 				return (
 					<div className={styles.edge} data-transcript-edge="more">
-						<Button density="compact" hierarchy="tertiary" onClick={() => model.loadEarlier(overlap)}>
-							{t("loadEarlier")}
-						</Button>
+						<LoadEarlier onClick={() => model.loadEarlier(overlap)} />
 					</div>
 				);
 			return <Edge text={t("earlier")} value={earlier} />;
 	}
+}
+
+/** Manual history loading, at the edge and in the steps view of an older run. */
+export function LoadEarlier({ onClick }: { readonly onClick: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<Button
+			className={styles.history}
+			data-transcript-load-earlier=""
+			density="compact"
+			hierarchy="tertiary"
+			iconStart={<HistoryIcon />}
+			onClick={onClick}
+		>
+			{t("loadEarlier")}
+		</Button>
+	);
 }
 
 /** The edge's words in one of its states. */

@@ -115,11 +115,15 @@ function Entries({ conversation, debug }: { readonly conversation: ConversationK
 				))
 			)}
 			{loaded?.more === true ? (
-				<div>
-					<Button density="compact" hierarchy="secondary" onClick={() => void more()} pending={action.pending}>
-						{t("loadEarlier")}
-					</Button>
-				</div>
+				<Button
+					className={styles.earlier}
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => void more()}
+					pending={action.pending}
+				>
+					{t("loadEarlier")}
+				</Button>
 			) : null}
 			<ErrorLine text={action.error} />
 		</Block>
