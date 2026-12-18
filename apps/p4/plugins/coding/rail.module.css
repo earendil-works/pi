@@ -401,7 +401,7 @@
 	min-inline-size: 0;
 }
 
-/* A status mark (a session's comet, unread dot, failed mark) in its words' place, at the cell's end: the marks and the
+/* A status mark (a session's working mark, unread dot, failed mark) in its words' place, at the cell's end: the marks and the
  * words of a column of rows all end at the rows' edge, where a place's ⋯ and a thing's words end. No box is kept for a
  * row without one (an idle session's: its time shows). */
 .status {
