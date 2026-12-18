@@ -1,5 +1,6 @@
 import type { OAuthAuth } from "../types.ts";
 import type { GoogleAiUltraClient } from "./google-ai-ultra.ts";
+import type { RadiusOAuthOptions } from "./radius.ts";
 
 /**
  * Loads an OAuth flow module through a variable specifier so bundlers cannot
@@ -25,7 +26,7 @@ type OAuthFlowLoaders = {
 	kimiCoding: () => OAuthAuth | Promise<OAuthAuth>;
 	meta: () => OAuthAuth | Promise<OAuthAuth>;
 	xai: () => OAuthAuth | Promise<OAuthAuth>;
-	radius: (options: { name: string; gateway: string }) => OAuthAuth | Promise<OAuthAuth>;
+	radius: (options: RadiusOAuthOptions) => OAuthAuth | Promise<OAuthAuth>;
 };
 
 let bundledLoaders: OAuthFlowLoaders | undefined;
@@ -84,11 +85,11 @@ export const loadXaiOAuth = async (): Promise<OAuthAuth> => {
 	return ((await importOAuthModule("./xai.ts")) as { xaiOAuth: OAuthAuth }).xaiOAuth;
 };
 
-export const loadRadiusOAuth = async (options: { name: string; gateway: string }): Promise<OAuthAuth> => {
+export const loadRadiusOAuth = async (options: RadiusOAuthOptions): Promise<OAuthAuth> => {
 	if (bundledLoaders) return bundledLoaders.radius(options);
 	return (
 		(await importOAuthModule("./radius.ts")) as {
-			createRadiusOAuth: (input: { name: string; gateway: string }) => OAuthAuth;
+			createRadiusOAuth: (input: RadiusOAuthOptions) => OAuthAuth;
 		}
 	).createRadiusOAuth(options);
 };

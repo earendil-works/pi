@@ -139,10 +139,14 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 		(
 			await import("@earendil-works/pi-ai/providers/qwen-token-plan-individual-cn")
 		).qwenTokenPlanIndividualCnProvider(),
-	// The gateway this Pi uses (`radiusGateway`): the same one the Radius plugin connects through.
+	// The gateway this Pi uses (`radiusGateway`): the same one the Radius plugin connects through. Its sign-ins name
+	// Pi Roam, so Radius sends a new account straight back here instead of offering it a membership first.
 	radius: async () =>
 		withDefaultIssuer(
-			(await import("@earendil-works/pi-ai/providers/radius")).radiusProvider({ gateway: radiusGateway() }),
+			(await import("@earendil-works/pi-ai/providers/radius")).radiusProvider({
+				gateway: radiusGateway(),
+				product: "pi-roam",
+			}),
 		),
 	together: async () => (await import("@earendil-works/pi-ai/providers/together")).togetherProvider(),
 	typesafe: async () => (await import("@earendil-works/pi-ai/providers/typesafe")).typesafeProvider(),

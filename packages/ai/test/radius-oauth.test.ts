@@ -108,6 +108,7 @@ describe("Radius OAuth", () => {
 				if (url === `${GATEWAY}/v1/oauth/device`) {
 					expect(form.get("client_id")).toBe("pi-gateway");
 					expect(form.get("scope")).toBe("gateway offline_access");
+					expect(form.has("product")).toBe(false);
 					return jsonResponse({
 						device_code: "device-code",
 						user_code: "ABCD-1234",
@@ -150,6 +151,40 @@ describe("Radius OAuth", () => {
 			},
 		]);
 		expect(urls).toEqual([`${GATEWAY}/v1/oauth/device`, `${GATEWAY}/v1/oauth/token`]);
+	});
+
+	it("names the app's product on the authorization request and the device flow", async () => {
+		const devices: URLSearchParams[] = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: unknown, init?: RequestInit) => {
+				const url = requestUrl(input);
+				if (url === `${GATEWAY}/v1/oauth`) return jsonResponse({ authorizationEndpoint: `${GATEWAY}/authorize` });
+				if (url === `${GATEWAY}/v1/oauth/device`) {
+					devices.push(new URLSearchParams(String(init?.body)));
+					return jsonResponse({ error: "invalid_request" }, 400);
+				}
+				throw new Error(`Unexpected request: ${url}`);
+			}),
+		);
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: GATEWAY, product: "pi-roam" });
+
+		const aborter = new AbortController();
+		let authorize: URL | undefined;
+		const login = oauth.login({
+			...interaction("browser"),
+			signal: aborter.signal,
+			notify: (event) => {
+				if (event.type !== "auth_url") return;
+				authorize = new URL(event.url);
+				aborter.abort();
+			},
+		});
+		await expect(login).rejects.toThrow();
+		expect(authorize?.searchParams.get("product")).toBe("pi-roam");
+
+		await expect(oauth.login(interaction("device-code"))).rejects.toThrow();
+		expect(devices.map((form) => form.get("product"))).toEqual(["pi-roam"]);
 	});
 
 	it("names the browser login its method choice's default", async () => {
