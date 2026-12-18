@@ -539,7 +539,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a menu holds the levels its row needs while it is open",
 		file: `${C}/rail-menu.tsx`,
-		find: "const own = menus.source.useFacts(state.held ? levels.own : undefined);",
+		find: "const own = menus.source.useFacts(state.held || checking ? levels.own : undefined);",
 		replace: "const own = menus.source.useFacts(undefined);",
 		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},

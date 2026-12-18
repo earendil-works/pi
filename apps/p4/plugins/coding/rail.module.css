@@ -293,6 +293,24 @@
 	border-radius: inherit;
 }
 
+/* A desktop rename keeps the link mounted for focus, but gives its grid cell to the field. */
+.line .link[hidden] {
+	display: none;
+}
+
+.rename {
+	min-inline-size: 0;
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
+}
+
+.renameField {
+	min-inline-size: 0;
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
+	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 /* The line's controls, a link in its end and the link's own parts above its click area: a hit on the fold or ⋯ finds
  * them. Of the status marks only a failed one, whose reason is its tooltip; a click on any other mark opens the row. */
 .line :is(button:not(.restoreLine), input, [role="button"], .status:has([data-session-mark="failed"]), .end a),

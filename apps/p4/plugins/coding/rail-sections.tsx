@@ -56,6 +56,7 @@ import type {
 	HeldLevel,
 	LevelAnswer,
 	LevelThings,
+	Opening,
 	RailDialog,
 	RailModel,
 	RowMenu,
@@ -318,25 +319,27 @@ function OwnLevel({
 	);
 }
 
-/** An open present place the person opened: its row holds its `Workspace` already; this watches its children. */
-function RowLevel({
-	row,
-	model,
-}: {
+type PlaceLevelProps = {
 	readonly row: RailRow & { readonly kind: "workspace" };
 	readonly model: RailModel;
-}) {
+};
+
+/**
+ * Keep the reader that opened the level until it folds. If the address reaches a manually expanded place, switching
+ * readers would remount its rows and lose the rename started by the same double click.
+ */
+function OpenLevel({ opening, row, model }: PlaceLevelProps & { readonly opening: Exclude<Opening, "folded"> }) {
+	const [openedBy] = useState(opening);
+	return openedBy === "path" ? <PathLevel model={model} row={row} /> : <RowLevel model={model} row={row} />;
+}
+
+/** An open present place the person opened: its row holds its `Workspace` already; this watches its children. */
+function RowLevel({ row, model }: PlaceLevelProps) {
 	return <LevelOf answer={model.source.useRowLevel(row.workspace, row.path)} model={model} />;
 }
 
 /** An open present place the address's path opened: its children read, so its first answer carries them. */
-function PathLevel({
-	row,
-	model,
-}: {
-	readonly row: RailRow & { readonly kind: "workspace" };
-	readonly model: RailModel;
-}) {
+function PathLevel({ row, model }: PlaceLevelProps) {
 	return <LevelOf answer={model.source.usePathLevel(row.workspace, row.path)} model={model} />;
 }
 
@@ -514,7 +517,7 @@ const WorkspaceItem = memo(function WorkspaceItem({
 });
 
 /** What shows below a workspace's row: its level while open (see `WorkspaceItem`), nothing while folded. */
-function Below({ row, model }: { readonly row: RailRow & { readonly kind: "workspace" }; readonly model: RailModel }) {
+function Below({ row, model }: PlaceLevelProps) {
 	const opening = model.state.useOpening(row.workspace);
 	if (row.presence.kind === "inert")
 		return (
@@ -525,7 +528,7 @@ function Below({ row, model }: { readonly row: RailRow & { readonly kind: "works
 	if (!model.folds(row) || opening === "folded") return null;
 	return (
 		<Nested>
-			{opening === "path" ? <PathLevel model={model} row={row} /> : <RowLevel model={model} row={row} />}
+			<OpenLevel model={model} opening={opening} row={row} />
 		</Nested>
 	);
 }

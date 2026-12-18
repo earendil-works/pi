@@ -131,37 +131,44 @@ const RowLine = memo(function RowLine({
 		<RowActions
 			Icon={SheetIcon}
 			link={link}
+			lead={lead}
+			away={opensIn !== undefined}
 			end={<RowEnd Line={Line} row={row} source={source} />}
 			menus={menus}
 			row={row}
 			status={Mark === undefined ? undefined : <Mark row={row} />}
 		>
-			{lead}
-			<SideNavigation.Link
-				active={selected}
-				ref={link}
-				className={styles.link}
-				href={href}
-				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
-				// The primary button's or a touch's press: the click that follows opens the row.
-				onPointerDown={(event) => {
-					if (event.button === 0) press();
-				}}
-				// The mark's span is hidden from assistive technology: the link says where it opens.
-				aria-description={description}
-				iconEnd={
-					AppIcon === undefined || opensIn === undefined ? undefined : <OpensIn Icon={AppIcon} label={opensIn} />
-				}
-				{...marker}
-			>
-				{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
-				<span className={styles.nameLine}>
-					<span className={styles.name} data-coding-row-name="">
-						{row.name}
+			{(events) => (
+				<SideNavigation.Link
+					{...events}
+					active={selected}
+					ref={link}
+					className={styles.link}
+					href={href}
+					onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
+					// The primary button's or a touch's press: the click that follows opens the row.
+					onPointerDown={(event) => {
+						events.onPointerDown?.(event);
+						if (event.button === 0) press();
+					}}
+					// The mark's span is hidden from assistive technology: the link says where it opens.
+					aria-description={description}
+					iconEnd={
+						AppIcon === undefined || opensIn === undefined ? undefined : (
+							<OpensIn Icon={AppIcon} label={opensIn} />
+						)
+					}
+					{...marker}
+				>
+					{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
+					<span className={styles.nameLine}>
+						<span className={styles.name} data-coding-row-name="">
+							{row.name}
+						</span>
+						{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
 					</span>
-					{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
-				</span>
-			</SideNavigation.Link>
+				</SideNavigation.Link>
+			)}
 		</RowActions>
 	);
 });

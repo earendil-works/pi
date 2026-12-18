@@ -13,7 +13,8 @@
 // archiving the shown session opens the one below it in place; a plugin's section, its rows open and
 // have their menus, a row menu's Settings opens the Settings face and Back returns; a plugin's thing rows and sessions
 // below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
-// session linked as the rail knows it; a folded session renamed from its menu; a redesign replacing `RailView` with
+// session linked as the rail knows it; a folded session renamed from its menu; inline edits by double click or keyboard,
+// a cold or refused permission, a moved focus, a concurrent rename, an IME and refused writes; a redesign replacing `RailView` with
 // `replaces`. The rest in a browser on the real server: `rail-view.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -318,6 +319,209 @@ describe("a place opening with another app in the rail", () => {
 		assert.ok(document.querySelector("[data-coding-action='pi.coding.open-in']") === null, "no Open in");
 		assert.deepEqual(page.errors, []);
 	});
+});
+
+describe("inline rename in the rail", () => {
+	const session = `[data-coding-row='${LOOSE}']`;
+	const project = `[data-coding-row='${P3}']`;
+	const field = "[data-coding-rename]";
+	const writes = () => page!.log.calls.filter(({ method }) => method === "setName" || method === "renameThing");
+
+	for (const outcome of ["granted", "refused", "left"] as const) {
+		it(`a double click opens the session at once but waits for its own Rename (${outcome})`, async () => {
+			page = await codingStandIns({ address: at([PI]), viewport: DESKTOP }, context);
+			const link = await present(session);
+			const other = await present(project);
+			if (outcome === "refused") page.behavior.setTicks(LOOSE, []);
+			const { frames } = page;
+			const before = page.log.moves.length;
+			frames.gate(LOOSE);
+			try {
+				await page.user.dblClick(link);
+				await present(`${session}[aria-busy='true']`);
+				assert.ok(document.querySelector(field) === null, "no field before permission");
+				assert.equal(page.log.moves[before]?.kind, "push");
+				if (outcome === "left") other.focus();
+			} finally {
+				frames.release();
+			}
+			await present(`[data-coding-session='${LOOSE}']`);
+			await present(`${session}:not([aria-busy])`);
+			assert.deepEqual(
+				page.log.moves.slice(before).map(({ kind }) => kind),
+				["push", "replace"],
+			);
+			if (outcome === "granted") {
+				const input = await present(field);
+				assert.ok(input instanceof HTMLInputElement && document.activeElement === input);
+				assert.equal(input.value.slice(input.selectionStart!, input.selectionEnd!), "Loose ends");
+				await page.user.keyboard("Not saved{Escape}");
+				assert.ok(document.activeElement === link, "Escape returns to the row");
+			} else {
+				assert.ok(document.querySelector(field) === null);
+				if (outcome === "left") assert.ok(document.activeElement === other);
+			}
+			assert.deepEqual(writes(), []);
+			assert.deepEqual(page.errors, []);
+		});
+	}
+
+	it("the keyboard menu edits a place opening in another app without navigating; IME keys leave its field alone", async () => {
+		page = await codingStandIns(
+			{
+				address: at([PI]),
+				viewport: DESKTOP,
+				facets: TEST_APP,
+				p3OpensWith: { kind: "app", app: BOARD },
+			},
+			context,
+		);
+		await present(`${project} [data-coding-opens-in]`);
+		const link = await present(project);
+		link.focus();
+		await page.user.keyboard("{ContextMenu}");
+		const rename = await present("[data-coding-menu] [data-coding-action='pi.coding.rename']");
+		rename.focus();
+		await page.user.keyboard("{Enter}");
+		const input = await present(`[data-coding-item='${P3}'] ${field}:focus`);
+		await page.user.keyboard("New name");
+		for (const key of ["Enter", "Escape"]) {
+			assert.ok(fireEvent.keyDown(input, { key, isComposing: true }));
+			assert.ok(fireEvent.keyDown(input, { key, keyCode: 229 }));
+		}
+		assert.ok(fireEvent.keyDown(input, { key: "F10", code: "F10", shiftKey: true }), "native keyboard menu");
+		assert.ok(fireEvent.contextMenu(input), "native text menu");
+		const shortcuts: string[] = [];
+		const pressed = (event: KeyboardEvent) => {
+			if (event.ctrlKey && !event.defaultPrevented) shortcuts.push(event.key);
+		};
+		document.body.addEventListener("keydown", pressed);
+		try {
+			fireEvent.keyDown(input, { key: "k", ctrlKey: true });
+		} finally {
+			document.body.removeEventListener("keydown", pressed);
+		}
+		assert.deepEqual(shortcuts, ["k"], "global shortcuts still bubble");
+		assert.ok(document.activeElement === input);
+		await page.user.keyboard("{Escape}");
+		assert.ok(document.activeElement === link);
+		assert.equal(page.history.url, at([PI]));
+		assert.deepEqual(writes(), []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a live rename cannot turn an untouched draft into a write; blank and unchanged names also save nothing", async () => {
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP }, context);
+		const link = await present(project);
+		await page.user.dblClick(link);
+		await present(field);
+		page.behavior.rename(P3, "Changed elsewhere");
+		await waitFor(() => assert.equal(link.textContent, "Changed elsewhere"));
+		await page.user.keyboard("{Enter}");
+		for (const value of ["   ", " Changed elsewhere "]) {
+			await page.user.dblClick(link);
+			await present(field);
+			await page.user.keyboard(`${value}{Enter}`);
+			assert.ok(document.activeElement === link);
+		}
+		assert.deepEqual(writes(), []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("Enter then blur writes once, leaves focus elsewhere and keeps a refused draft and its error for correction", async () => {
+		const answer = Promise.withResolvers<null>();
+		page = await codingStandIns(
+			{
+				address: at([PI]),
+				viewport: DESKTOP,
+				answers: ({ method }) =>
+					method === "setName" ? (writes().length === 1 ? answer.promise : null) : undefined,
+			},
+			context,
+		);
+		const link = await present(project);
+		const other = await present(session);
+		await page.user.dblClick(link);
+		const input = await present(field);
+		assert.ok(input instanceof HTMLInputElement);
+		await page.user.keyboard("  Proposed  {Enter}{Enter}");
+		await waitFor(() => assert.equal(writes().length, 1));
+		assert.ok(input.readOnly);
+		other.focus();
+		answer.reject(new Error("Name refused"));
+		const alert = await present(`[data-coding-item='${P3}'] [role=alert]`);
+		assert.ok(document.activeElement === other);
+		assert.equal(input.value, "  Proposed  ");
+		assert.equal(input.getAttribute("aria-invalid"), "true");
+		assert.ok(document.getElementById(input.getAttribute("aria-describedby")!)?.contains(alert));
+		assert.equal(alert.textContent, "That didn't work: Name refused");
+		await page.user.clear(input);
+		await page.user.keyboard("  Corrected  ");
+		other.focus();
+		await waitFor(() => assert.ok(!input.isConnected));
+		assert.ok(document.activeElement === other);
+		assert.deepEqual(
+			writes().map(({ args }) => args),
+			[{ name: "Proposed" }, { name: "Corrected" }],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a local thing uses its menu's renameThing; a late success does not take focus back", async () => {
+		const answer = Promise.withResolvers<null>();
+		page = await codingStandIns(
+			{
+				address: at([PI]),
+				viewport: DESKTOP,
+				thingsInPi: [{ thing: tools, kind: CodingToolsKind.name, name: "Tools", ticks: ["read"] }],
+				answers: ({ method }) => (method === "renameThing" ? answer.promise : undefined),
+			},
+			context,
+		);
+		await page.user.click(await present("[data-coding-things-switch='off']"));
+		await page.user.dblClick(await present(`[data-coding-thing='${tools}']`));
+		const input = await present(field);
+		await page.user.keyboard("New tools{Enter}");
+		await waitFor(() => assert.equal(writes().length, 1));
+		const other = await present(session);
+		other.focus();
+		answer.resolve(null);
+		await waitFor(() => assert.ok(!input.isConnected));
+		assert.ok(document.activeElement === other);
+		assert.deepEqual(
+			writes().map(({ params, args }) => ({ params, args })),
+			[{ params: { workspace: PI }, args: { thing: tools, name: "New tools" } }],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`leaves touch and modified clicks to the link (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			page = await codingStandIns({ address: at([PI]), viewport }, context);
+			await openRail(page, viewport);
+			const link = await present(project);
+			// Observe clicks after React, before the document follows the link or the browser opens another tab.
+			const prevented: boolean[] = [];
+			const observe = (event: MouseEvent) => {
+				prevented.push(event.defaultPrevented);
+				event.preventDefault();
+			};
+			document.body.addEventListener("click", observe);
+			try {
+				for (const pointerType of ["touch", "mouse"]) {
+					for (const detail of [1, 2]) {
+						fireEvent.pointerDown(link, { pointerType });
+						fireEvent.click(link, { detail, ctrlKey: pointerType === "mouse" && !viewport.phone });
+					}
+				}
+			} finally {
+				document.body.removeEventListener("click", observe);
+			}
+			assert.deepEqual(prevented, [false, false, false, false]);
+			assert.ok(document.querySelector(field) === null);
+			assert.deepEqual(page.errors, []);
+		});
+	}
 });
 
 /** Six sessions in Pi, newest first, after which Loose ends (never touched) is the oldest. */
@@ -809,8 +1013,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await openRail(page, viewport);
 			await page.user.click(await present(`[data-coding-item='${LOOSE}'] [data-coding-more]`));
 			await page.user.click(await present("[data-coding-action='pi.coding.rename']"));
-			// The name a field in place (a rename-only sheet on a desktop, the sheet's head on a phone): Enter saves.
-			const field = await present("[data-things-row-rename]");
+			// The name a field in place (the row on a desktop, the sheet's head on a phone): Enter saves.
+			const field = await present(viewport.phone ? "[data-things-row-rename]" : "[data-coding-rename]");
 			await page.user.clear(field);
 			await page.user.type(field, "Renamed loose{Enter}");
 			await waitFor(() =>

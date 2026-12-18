@@ -1026,7 +1026,7 @@ function settingsItem(href: string, title: "settings" | "openSettings"): Slotted
 	};
 }
 
-/** Rename: in place (a phone's sheet head, a desktop's rename sheet), ending with `rename`. */
+/** Rename: in place (a phone's sheet head, a desktop's rail row), ending with `rename`. */
 function renameItem(row: RailRow, rename: (name: string, ctx: Context) => Promise<unknown>): Slotted {
 	return {
 		order: SLOT.rename,

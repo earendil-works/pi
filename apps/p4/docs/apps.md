@@ -375,6 +375,15 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test -- plugins/coding/test/rail-view.test.ts --name "draws every state"` (in
   `apps/p4`).
 
+### Renaming in the rail
+
+On a desktop, choose **Rename** from a row's menu to edit its name without opening it. To open it too,
+double-click its link: the first click opens it at once, the second selects its name for editing if the menu
+offers Rename. For a place that opens in another app, use the menu. On a phone, Rename edits the sheet's title.
+
+Enter or leaving the field saves a changed name. Escape cancels. A refusal leaves the draft in the field and
+says why below it.
+
 ### Searching sessions and messages from the rail
 
 Choose the magnifying glass between **+ New** and ⋯ in the Coding sidebar or phone drawer. The focused search field
