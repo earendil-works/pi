@@ -88,11 +88,12 @@ function useTaglineFit(lockup: RefObject<HTMLSpanElement | null>, text: string):
 		const box = lockup.current;
 		if (box === null) return;
 		const context = document.createElement("canvas").getContext("2d");
+		if (context === null) return;
 		const fit = () => {
 			const symbol = box.querySelector("[data-symbol]");
 			const wordmark = box.querySelector<SVGSVGElement>("[data-wordmark]");
 			const tagline = box.querySelector<HTMLElement>("[data-tagline]");
-			if (symbol === null || wordmark === null || tagline === null || context === null) return;
+			if (symbol === null || wordmark === null || tagline === null) return;
 			const view = wordmark.viewBox.baseVal;
 			const ink = wordmark.getBBox();
 			const drawn = wordmark.getBoundingClientRect();
@@ -114,7 +115,8 @@ function useTaglineFit(lockup: RefObject<HTMLSpanElement | null>, text: string):
 		};
 		fit();
 		let live = true;
-		void document.fonts.ready.then(() => live && fit());
+		// Older WebViews and jsdom lack the CSS Font Loading API. The initial fit and resizes still work without it.
+		void document.fonts?.ready.then(() => live && fit());
 		const observer = new ResizeObserver(fit);
 		observer.observe(box);
 		return () => {

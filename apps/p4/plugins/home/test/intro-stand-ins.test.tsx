@@ -50,7 +50,7 @@ describe("home's intro", () => {
 	afterEach(() => page?.close(context));
 
 	// Live warning: with a provider in, home read `complete` and never used it.
-	it("skips the intro once a provider reaches a new session, reading nothing it never uses", async () => {
+	it("skips the intro once a provider reaches a new session, reading nothing it never uses", async (t) => {
 		page = await pageStandIns(
 			{
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi" },
@@ -60,6 +60,8 @@ describe("home's intro", () => {
 			context,
 		);
 		animationsDoneAtOnce();
+		// No canvas for the hero's tagline: jsdom also logs an error when asked for a context.
+		t.mock.method(HTMLCanvasElement.prototype, "getContext", () => null);
 		page.render(<HomeAppView {...AT_HOME} />);
 		await waitFor(() => assert.ok(document.querySelector(`[data-home-view="skip"]`) !== null, "decided: no intro"), {
 			timeout: 10_000,
