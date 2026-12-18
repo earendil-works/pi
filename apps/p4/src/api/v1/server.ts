@@ -176,6 +176,9 @@ export {
 	startMcpSignIn,
 	waitForLoopbackSignIn,
 } from "@earendil-works/pi-mcp/oauth";
+// Marked, the Markdown reader the page's Markdown is built on, for server code reading Markdown's blocks as the page
+// does (the docs plugin's headings): a parser of its own (`new Marked()`) and its token shapes.
+export { Marked, type Tokens } from "marked";
 // `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the
 // response's status): a Radius machine's channel.
 export { WebSocket } from "ws";

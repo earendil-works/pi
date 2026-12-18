@@ -1,4 +1,6 @@
-// A doc's text rules (`doc-text.ts`): a head's title and summary; headings outside fenced code with their keys `h<n>`;
+// A doc's text rules (`doc-text.ts`): a head's title and summary; headings as Marked reads them (none in code, lists or
+// quotes; in lists, fences at their items' content, as Marked reads them; setext too; every shipped doc's at its line),
+// with their keys `h<n>`;
 // a section by key or by its one heading's text, to the next heading of its level; a section-only doc's title answering
 // only its introduction, and every section within one method answer (against the real `target-api.md`, `things.md`,
 // `sessions.md`); lossless parts (the real `recipes.md`, a section of it, one 100,000-character line with surrogate
@@ -136,6 +138,14 @@ describe("headings", () => {
 			"a number after a wrapped top-level paragraph is its text",
 			"Prepare the\nworking directory for version\n2. Then run:\n\n   ```sh\n   make install\n```",
 		],
+		[
+			"a nested sibling four columns in opens a fence on its marker line",
+			"- Setup:\n    1. Prepare\n    2. ```sh\n       # comment\n       ```",
+		],
+		[
+			"a nested sibling two columns in opens a fence on its marker line",
+			"- Setup:\n  1. Prepare\n  2. ```sh\n     # comment\n     ```",
+		],
 		["a bullet item interrupting a paragraph opens a fence on its marker line", "Run:\n- ```sh\n  # comment\n  ```"],
 		[
 			"a fence in a nested list item is read at the nested item's content",
@@ -170,6 +180,17 @@ describe("headings", () => {
 		);
 	});
 
+	it("a setext heading is a heading too, at its text's line; one inside a quote or a list item none", () => {
+		const text = "Guide\r\n=====\r\n\r\n> # Quoted\r\n\r\n- # Listed\r\n\r\nInstall\r\n-------\r\nSteps.\r\n";
+		assert.deepEqual(
+			treeOf(text).headings.map(({ level, title, at }) => [level, title, at]),
+			[
+				[1, "Guide", 0],
+				[2, "Install", text.indexOf("Install")],
+			],
+		);
+	});
+
 	it("lines end at CRLF, LF or a lone CR, the offsets the text's own", () => {
 		const text = "# Guide\r\r## Install\r\nSteps.\n## Run\r";
 		const tree = treeOf(text);
@@ -185,14 +206,12 @@ describe("headings", () => {
 	});
 
 	for (const { topic } of SHIPPED_DOCS)
-		it(`in pi:${topic}, are the top-level ATX headings Marked reads`, async () => {
+		it(`in pi:${topic}, are the top-level headings Marked reads, each at its line`, async () => {
 			const text = await doc(topic);
 			const ours = treeOf(text).headings.map(({ at }) => text.slice(at).split(/\r\n|\n|\r/, 1)[0]);
 			const marked = new Marked()
 				.lexer(text)
-				.flatMap((token) =>
-					token.type === "heading" && /^ {0,3}#/.test(token.raw) ? [token.raw.split(/\r\n|\n|\r/, 1)[0]] : [],
-				);
+				.flatMap((token) => (token.type === "heading" ? [token.raw.split(/\r\n|\n|\r/, 1)[0]] : []));
 			assert.deepEqual(ours, marked);
 		});
 

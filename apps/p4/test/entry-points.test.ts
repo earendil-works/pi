@@ -387,6 +387,7 @@ describe("the entry points", () => {
 			"LinkOpened",
 			"LocalExecutionEnv",
 			"LockedKeeps",
+			"Marked",
 			"McpAuthRequiredError",
 			"McpClient",
 			"McpConnectionClosedError",
