@@ -12,6 +12,7 @@ import {
 	type Ctx,
 	defineFacet,
 	int,
+	type JsonObject,
 	lit,
 	obj,
 	opt,
@@ -22,7 +23,7 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { chord } from "@earendil-works/p4/v1/worker";
+import { chord, type ToolOutcome } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
 	defineTool,
@@ -99,6 +100,22 @@ const PAGE_FETCH = 600;
 /** A page of items as the tools answer it: the items, and where the next page starts while more follow. */
 const ItemsPage = { items: arr(ShownItem), more: int(), next: opt(int()) };
 
+/**
+ * A call's subject, for a script's list of its calls: the board it acted on (its `board` argument), so its card finds
+ * it after the script settled.
+ */
+function onBoard({ board }: { readonly board: BoardId }): JsonObject {
+	return { board };
+}
+
+/** A make's subject: the board it made, from its answer (none for a make that failed or was stopped). */
+function madeBoard(_args: object, outcome: ToolOutcome | undefined): JsonObject {
+	const answer = outcome?.structuredOutput;
+	// The tool's own answer (`{ board }`), as Durable kept it.
+	const board = answer !== null && typeof answer === "object" && !Array.isArray(answer) ? answer.board : undefined;
+	return typeof board === "string" ? { board } : {};
+}
+
 /** `make`: a board in the session or at `workspace`. */
 function make(here: SessionObjects["here"]) {
 	return defineTool({
@@ -108,6 +125,7 @@ function make(here: SessionObjects["here"]) {
 			`${OPEN}. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }) }),
 		structuredOutputSchema: obj({ board: BoardId }),
+		subject: madeBoard,
 		execute: async ({ workspace, name }, _api, context) =>
 			answered({
 				board: await chord((ctx) => makeAsAgents(here, workspace, BoardKind, { name, input: {} }, ctx), context),
@@ -119,6 +137,7 @@ function make(here: SessionObjects["here"]) {
 function view() {
 	return defineTool({
 		name: "view",
+		subject: onBoard,
 		description:
 			`Shows a board (${BOARD_FROM}) as a picture with a coordinate grid labelled in board units, and the items in ` +
 			"it as JSON: `{ region, items, more, next? }`. `region` (`{ x, y, w, h }`) looks at part of the board, " +
@@ -149,6 +168,7 @@ function view() {
 function read() {
 	return defineTool({
 		name: "read",
+		subject: onBoard,
 		description:
 			`Reads the items of a board (${BOARD_FROM}) as JSON, by stacking order (the lowest first): ` +
 			"`{ items, more, next? }`, each item with its id, kind, box, rotation, look, who drew it, a text's words; 50 " +
@@ -171,6 +191,7 @@ function read() {
 function draw() {
 	return defineTool({
 		name: "draw",
+		subject: onBoard,
 		description:
 			`Draws items on a board you may draw on (${BOARD_FROM}), above everything there, in order: rect, ellipse, ` +
 			"line, pencil, text (see the namespace's instructions). People with the board open watch your cursor draw " +
@@ -194,6 +215,7 @@ function draw() {
 function change() {
 	return defineTool({
 		name: "change",
+		subject: onBoard,
 		description:
 			`Changes items of a board you may draw on (${BOARD_FROM}) by id (from view or read): only the fields given ` +
 			"change (x, y, w, h, rotation; color, stroke, fill; a text's text), all at once: words for an item that is no " +
@@ -214,6 +236,7 @@ function change() {
 function erase() {
 	return defineTool({
 		name: "erase",
+		subject: onBoard,
 		description:
 			`Erases items of a board you may draw on (${BOARD_FROM}) by id (from view or read), anyone's. Answers ` +
 			"`{ items }`: the ids erased.",

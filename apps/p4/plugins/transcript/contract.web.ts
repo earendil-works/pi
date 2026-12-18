@@ -16,6 +16,7 @@ import type {
 	SessionId,
 	TableItem,
 	ThingId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { collect } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
@@ -366,6 +367,26 @@ export type PathChipProps = { readonly path: string; readonly label?: string };
  * tool's).
  */
 export const PathChip = transcriptWeb.component<PathChipProps>("path-chip");
+
+/**
+ * What `ThingItem` is placed with: the session the transcript shows (where a thing coming down to it is seen from), the
+ * thing, what a call did to it as its card's description says it once the reader sees it (`said`, "Shown", "Made"),
+ * and its title for a reader who may not see it (`unseen`, "Showed something", "Made something").
+ */
+export type ThingItemProps = {
+	readonly session: WorkspaceId;
+	readonly thing: ThingId;
+	readonly said: string;
+	readonly unseen: string;
+};
+
+/**
+ * A thing a tool call made or acted on as an item card (Elanor's `FileCard`): its kind's icon, its name as the reader
+ * sees it (a press opens it) and Open, in the session area around the transcript where there is one, else links to it;
+ * `unseen` and "Not available" for a reader not let in on it. The thing is located as the reader: where it lives, and
+ * from the session only where that refuses. A card's `item` draws it (the agents' `open`, a kind's `make`).
+ */
+export const ThingItem = transcriptWeb.component<ThingItemProps>("thing-item");
 
 /** What `MessageMention` is placed with: a mention's type, its subject (checked against the type's schema) and label. */
 export type MessageMentionProps = {

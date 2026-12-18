@@ -1,9 +1,9 @@
 // The board tools' cards (`tool-calls.ts`): the items a call names counted (a draw's or an erase's `items`, a change's
-// `changes`), and the board a call was on, from its `board` argument or a make's answer (none for anything else).
+// `changes`), and the board a make made, from its subject (a settled script's call) or its answer (none for a failure).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { boardOf, countOf } from "../tool-calls.ts";
+import { countOf, madeOf } from "../tool-calls.ts";
 
 describe("a board tool's card", () => {
 	it("counts the items a call names", () => {
@@ -12,12 +12,10 @@ describe("a board tool's card", () => {
 		assert.equal(countOf({ kind: "object", value: { board: "b" } }), undefined);
 	});
 
-	it("finds the board in the arguments, or a make's answer", () => {
-		assert.equal(boardOf({ args: { kind: "object", value: { board: "b1" } }, output: "" }, false), "b1");
-		assert.equal(
-			boardOf({ args: { kind: "object", value: { name: "Plan" } }, output: '{"board":"b2"}' }, true),
-			"b2",
-		);
-		assert.equal(boardOf({ args: { kind: "object", value: { name: "Plan" } }, output: "refused" }, true), undefined);
+	it("finds a make's board in its subject, else its answer", () => {
+		assert.equal(madeOf({ subject: { board: "b1" }, output: '{"board":"b9"}' }), "b1");
+		assert.equal(madeOf({ output: '{"board":"b2"}' }), "b2");
+		assert.equal(madeOf({ subject: {}, output: "refused" }), undefined);
+		assert.equal(madeOf({}), undefined);
 	});
 });

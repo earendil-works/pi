@@ -1,4 +1,4 @@
-// What the board tools' cards (`tool-cards.tsx`) read of a call: how many items it names, and the board it was on.
+// What the board tools' cards (`tool-cards.tsx`) read of a call: how many items it names, and the board a make made.
 
 import type { CardCall } from "@earendil-works/p4/v1/web/transcript";
 import type { BoardId } from "./contract.ts";
@@ -10,15 +10,18 @@ export function countOf(args: CardCall["args"]): number | undefined {
 	return Array.isArray(listed) ? listed.length : undefined;
 }
 
-/** The board a call was on: its `board` argument, or a make's answer (`{ board }`). */
-export function boardOf(
-	call: { readonly args: CardCall["args"]; readonly output: string },
-	made: boolean,
-): BoardId | undefined {
-	if (!made) {
-		const board = call.args.kind === "object" ? call.args.value.board : undefined;
-		return typeof board === "string" ? (board as BoardId) : undefined;
-	}
+/**
+ * The board a make made: its subject's (a settled script's call keeps only that), else its answer's (`{ board }`, the
+ * output of a call of the run or a running script's); none for a make that failed.
+ */
+export function madeOf(call: {
+	readonly subject?: CardCall["subject"];
+	readonly output?: string;
+}): BoardId | undefined {
+	// A stored list's subject and an answer's text: data, checked.
+	const kept = call.subject?.board;
+	if (typeof kept === "string") return kept as BoardId;
+	if (call.output === undefined) return undefined;
 	try {
 		const answer = JSON.parse(call.output) as { board?: unknown };
 		return typeof answer.board === "string" ? (answer.board as BoardId) : undefined;

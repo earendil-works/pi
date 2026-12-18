@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.harness",
 	locale: "de",
 	messages: {
-		notAvailable: "Nicht verfügbar",
 		workEnded: "Die Arbeit dieser Sitzung ist beendet: Sie wurde archiviert oder entfernt.",
 		agentTools: "Agentenwerkzeuge",
 		tickSwitchesRead: "Ansehen, welche Werkzeuge aktiv sind",
@@ -35,7 +34,6 @@ export const catalog = {
 		cardMovedThing: "Ein Ding verschoben",
 		cardMovedTimes: (count: number) => (count === 1 ? "Eines verschoben" : `${count} verschoben`),
 		cardMoving: "Wird verschoben",
-		cardOpen: "Öffnen",
 		cardRemovedPlace: "Einen Ort entfernt",
 		cardRemovedThing: "Ein Ding entfernt",
 		cardRemovedTimes: (count: number) => (count === 1 ? "Eines entfernt" : `${count} entfernt`),

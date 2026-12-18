@@ -33,6 +33,7 @@ import {
 	StepsPane,
 	type StepsSpot,
 	sidePart,
+	ThingItem,
 	type ToolCardEntry,
 	ToolCards,
 	Transcript,
@@ -63,6 +64,7 @@ import { composedSessionParts } from "./session-parts.ts";
 import { SessionScreen, sessionRoute } from "./session-view.tsx";
 import { stepsRoute } from "./steps-route.ts";
 import { StepsView } from "./steps-view.tsx";
+import { ThingItemPart } from "./thing-item.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
@@ -92,6 +94,7 @@ export default defineFacet((host, self) => {
 		componentOf(AttachDrop, AttachDropZone),
 		componentOf(SessionCommands, SessionCommandsView),
 		componentOf(PathChip, PathChipPart),
+		componentOf(ThingItem, ThingItemPart),
 		componentOf(MessageMention, MessageMentionPart),
 	]);
 	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, detail: ScriptDetail });

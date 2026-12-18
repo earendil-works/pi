@@ -70,7 +70,9 @@ export const messages = canvasPlugin.messages({
 		cardErasing: "Erasing from the board",
 		cardItems: (count: number) => (count === 1 ? "1 item" : `${count} items`),
 		cardBoardSteps: (count: number) => (count === 1 ? "1 board step" : `${count} board steps`),
-		cardOpen: "Open board",
+		/** A make's item card: what the call did, and its title for a reader not let in on the board. */
+		itemMade: "Made",
+		cardMadeSomething: "Made something",
 		clearTitle: "Clear this board?",
 		clearText: "Every item on it goes, for everyone.",
 		clearAct: "Clear",

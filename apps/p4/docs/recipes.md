@@ -3281,7 +3281,11 @@ import { messages } from "./messages.ts";
   one look: the call's line as the steps view shows it (its words, how it failed, › to its step), and below it the
   card's `item`, an item card (Elanor's `FileCard`): what the call made or acted on (the thing shown, the terminal, the
   forward, the plugin, the server) and its Open. A script's call is that row right after the script's; a top-level call
-  outside the activity. Its output stays its step's.
+  outside the activity. Its output stays its step's. A thing's item is the transcript's `ThingItem { session, thing,
+  said, unseen }` (`/v1/web/transcript`): its kind's icon, its name as the reader sees it, `said` ("Made") and Open, or
+  `unseen` ("Made something") and "Not available" for a reader not let in on it; a script's call finds the thing in its
+  `subject` (the tool's `subject(args, outcome)`: a make's from its answer), as the board tools' `make` does
+  (`apps/p4/plugins/canvas/tool-cards.tsx`).
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { side })`, once per call
   that ends without error, in each transcript of the call's conversation that watched it; no built-in card uses it now.
   (What must reach every page

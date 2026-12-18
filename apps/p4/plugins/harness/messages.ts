@@ -36,8 +36,6 @@ export const messages = harnessPlugin.messages({
 		cardMovedThing: "Moved a thing",
 		cardMovedTimes: (count: number) => (count === 1 ? "Moved one" : `Moved ${count}`),
 		cardMoving: "Moving",
-		cardOpen: "Open",
-		notAvailable: "Not available",
 		cardRemovedPlace: "Removed a place",
 		cardRemovedThing: "Removed a thing",
 		cardRemovedTimes: (count: number) => (count === 1 ? "Removed one" : `Removed ${count}`),

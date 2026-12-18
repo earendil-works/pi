@@ -295,6 +295,9 @@ export const messages = transcriptPlugin.messages({
 		pictureOpen: "Open in tab",
 		/** An answer's path a press found naming nothing: its tooltip. */
 		pathMissing: (path: string) => `${path} isn't there`,
+		/** A thing's item card (`ThingItem`): its button, and its words for a reader not let in on it. */
+		itemOpen: "Open",
+		itemNotAvailable: "Not available",
 		pictureClose: "Close",
 		picturePrevious: "Previous image",
 		pictureNext: "Next image",
