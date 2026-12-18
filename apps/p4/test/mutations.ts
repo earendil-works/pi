@@ -1261,6 +1261,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a moved root refuses the discovery",
 	},
 	{
+		rule: "ERNDL-1843: a refused discovery leaves the installed discovery's roots in force",
+		file: "src/root-set.ts",
+		find: "kinds = new Map([...installed, ...now]);",
+		replace: "kinds = now;\n\t\t\tinstalled = now;",
+		tests: ["test/plugin-policy-server.test.ts"],
+		fails: "a preview after the refused discovery",
+	},
+	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
 		file: "src/root-set.ts",
 		find: "return policy.ownFolder.on ? plugins : [];",

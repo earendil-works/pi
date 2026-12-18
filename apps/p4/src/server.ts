@@ -512,7 +512,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// The roots resolved once, for the root set and the selection alike; a root moved since the listing refuses it.
 				return selection.judge(discovery, ctx, await rootSet.judging(discovery, ctx));
 			},
-			adopt: (snapshot: SelectionSnapshot) => selection.adopt(snapshot),
+			adopt: (snapshot: SelectionSnapshot) => {
+				rootSet.adopt(snapshot.discovery);
+				selection.adopt(snapshot);
+			},
 		};
 		const hook = new SelectionHook(
 			judged,

@@ -8,13 +8,13 @@
 
 import assert from "node:assert/strict";
 import { renameSync } from "node:fs";
-import fs, { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import fs, { chmod, mkdir, mkdtemp, realpath, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginsPolicy, withAbortSignal } from "@earendil-works/p4/v1";
-import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { type PluginSources, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { testServer } from "@earendil-works/p4/v1/testing";
 import { openConfig } from "../src/config/config-reader.ts";
 import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
@@ -24,7 +24,7 @@ import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { BASE_REQUIRED } from "../src/required-plugins.ts";
 import { startServer } from "../src/server.ts";
 import { recording } from "./observer.ts";
-import { folders, followed, plugin as sourcePlugin, write } from "./plugin-sources/sources-server.ts";
+import { folders, followed, listing, plugin as sourcePlugin, staged, write } from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
 
@@ -86,6 +86,12 @@ describe("the device policy over plugins on a running server", () => {
 		);
 	});
 });
+
+/** A preview of a folder source of one plugin (`acme.extra`) made in `dir`: staged and discarded, throwing if it fails. */
+async function previewing(sources: PluginSources, dir: string): Promise<() => Promise<void>> {
+	await write(dir, sourcePlugin("acme.extra"));
+	return async () => sources.discard(staged(await sources.stage(dir, undefined, context)), context);
+}
 
 describe("the owner's plugin roots on a running server", () => {
 	/**
@@ -149,6 +155,8 @@ describe("the owner's plugin roots on a running server", () => {
 		const running = async () =>
 			(await followed(plugins.applied, () => true)).kinds.server?.map(({ plugin, name }) => `${plugin} ${name}`);
 		assert.deepEqual(await running(), ["local acme.notes"]);
+		const preview = await previewing(plugins.sources, await temp());
+		await preview();
 		// The Pi's root moves once Chord listed the roots: when the root set next resolves it.
 		const real = fs.realpath;
 		let moved = false;
@@ -168,9 +176,45 @@ describe("the owner's plugin roots on a running server", () => {
 		}
 		assert.equal(moved, true);
 		assert.deepEqual(await running(), ["local acme.notes"], "what ran still runs");
+		// Astra, carry-over recheck: the refused discovery's roots replaced the installed one's, and a preview's check
+		// over what runs threw until the next Apply.
+		await assert.doesNotReject(preview(), "a preview after the refused discovery");
 		// Listed again as it is now: the family's copy is the one there is.
 		await server.apply(context);
 		assert.deepEqual(await running(), ["fallback acme.notes"]);
+		await preview();
+	});
+
+	// Astra, carry-over recheck: with no timing hook, a discovery refused for another reason (an admin's source gone)
+	// after an owner's root moved left the refused roots in force: a preview threw, the disk back as it was.
+	it("keeps the installed discovery's roots through a refused one, for a preview of another source", async (t) => {
+		const { temp, clean } = folders();
+		t.after(clean);
+		const [dataDir, old, next, admin, dir] = [await temp(), await temp(), await temp(), await temp(), await temp()];
+		const mine = join(dataDir, "plugins");
+		const one = join(dir, "one");
+		await write(join(old, "notes"), sourcePlugin("acme.notes"));
+		await write(one, sourcePlugin("acme.one"));
+		await symlink(old, mine);
+		await writeFile(join(admin, "pi.json"), JSON.stringify({ plugins: { sources: [one] } }));
+		const server = await testServer(
+			{ dataDir, admin: { folder: admin }, leaveOut: onlyBuiltIns(), bases: "installed" },
+			context,
+		);
+		t.after(() => server.close(context));
+		const { sources } = (await server.host.registry(ServerRuntime, context)).value.plugins;
+		await listing(sources);
+		const preview = await previewing(sources, await temp());
+		await preview();
+		await rename(mine, join(dataDir, "previous"));
+		await symlink(next, mine);
+		await rename(one, join(dir, "away"));
+		await assert.rejects(server.apply(context), /supplied no plugin/);
+		// The disk as it was: neither the installed discovery nor its plugins changed.
+		await rename(join(dir, "away"), one);
+		await rm(mine);
+		await rename(join(dataDir, "previous"), mine);
+		await assert.doesNotReject(preview(), "a preview after the refused discovery");
 	});
 
 	/** A named Pi's directories in `own` as a release lays them out (`piDirsOn`): its own plugin root, then the family's. */
