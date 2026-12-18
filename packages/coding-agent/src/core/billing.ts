@@ -2,7 +2,7 @@ import type { Api, Model, ProviderResponse } from "@earendil-works/pi-ai";
 import type { AgentSession } from "./agent-session.ts";
 import { getRadiusCreditPool, recordRadiusCreditPool } from "./radius.ts";
 
-/** Failed attempts don't change which credits funded the last successful request. */
+/** HTTP 2xx means the provider accepted the request, even if the stream later fails. */
 export function recordBilling(session: AgentSession, model: Model<Api>, response: ProviderResponse): void {
 	if (response.status < 200 || response.status >= 300) return;
 	recordRadiusCreditPool(session, model, response);

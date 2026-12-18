@@ -9,7 +9,8 @@ export const RADIUS_MCP_URL = `${normalizeRadiusGatewayUrl(DEFAULT_RADIUS_GATEWA
 
 type CreditPool = "plan" | "payg";
 
-// Only the last successful response counts, not earlier requests on the selected model.
+// Only the latest observed HTTP 2xx response counts. Requests that bypass onResponse
+// (such as WebSocket requests) leave the previous observation intact.
 const lastPool = new WeakMap<AgentSession, { provider: string; modelId: string; pool: CreditPool }>();
 
 export function recordRadiusCreditPool(session: AgentSession, model: Model<Api>, response: ProviderResponse): void {
