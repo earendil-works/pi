@@ -22,9 +22,16 @@ import {
 	visible,
 	writeCall,
 } from "../../../test/coding-area.ts";
-import { codingWorld } from "../../../test/coding-world.ts";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { at, pathTo, press } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
+
+/** Wait for the sheet itself to finish sliding in: its items can be hit before they reach their final positions. */
+async function recall(w: CodingWorld, thing: ThingId, frame = ""): Promise<void> {
+	await press(w, `${frame} [data-coding-recall]`);
+	await w.page.browser.settled("[role=dialog]:has([data-coding-recall-menu])");
+	await press(w, `[data-coding-recall-item='${thing}']`);
+}
 
 /** The transcript's pane id. */
 const CHAT = "transcript";
@@ -48,8 +55,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await checkSides("[data-coding-strip]", 0);
 			await checkSides("[data-transcript-spacer='top']", 12);
 			await checkSides("[data-coding-session] [data-composer-field]", 12);
-			await press(w, "[data-coding-recall]");
-			await press(w, `[data-coding-recall-item='${doc}']`);
+			await recall(w, doc);
 			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 16);
 			noErrors(w);
 		} finally {
@@ -65,8 +71,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			const first = await makeDocument(w, "Release notes");
 			const more = await makeDocument(w, "More");
 			await page.open(address(deployFix, ["~thing", first]));
-			await press(w, "[data-coding-recall]");
-			await press(w, `[data-coding-recall-item='${more}']`);
+			await recall(w, more);
 			await at(page, address(deployFix, ["~thing", more]));
 			await browser.click(`[data-coding-chip='${thingPane(first)}'] [role=tab]`);
 			await at(page, address(deployFix, ["~thing", first]));
@@ -100,8 +105,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await makeDocument(w, "More");
 			await w.page.open(pathTo([w.pi, w.p3], "?app=p4-coding-frame-probe.app"));
 			const frame = `[data-coding-session='${w.deployFix}']`;
-			await press(w, `${frame} [data-coding-recall]`);
-			await press(w, `[data-coding-recall-item='${first}']`);
+			await recall(w, first, frame);
 			const { browser } = w.page;
 			const close = `${frame} [data-coding-chip-close]`;
 			await browser.settled(close);
@@ -132,8 +136,13 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				"Metrics",
 			];
 			for (const name of names) things.push(await makeDocument(w, name));
+			// Stay in this session. Reloading after each selection races the previous page's save of its open tabs.
+			const select = (thing: ThingId) =>
+				page.browser.evaluate(
+					`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(address(deployFix, ["~thing", thing]))})`,
+				);
 			for (const [at, thing] of things.slice(0, 8).entries()) {
-				await page.open(address(deployFix, ["~thing", thing]));
+				await select(thing);
 				await page.browser.wait(
 					`document.querySelector("[data-coding-chip='${thingPane(thing)}'][data-active]") !== null`,
 				);
@@ -176,9 +185,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual([width, height], [24, 24], selector);
 			}
 			// The shown view changes to the first one, out of sight at the row's start.
-			await page.browser.evaluate(
-				`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(address(deployFix, ["~thing", things[0]!]))})`,
-			);
+			await select(things[0]!);
 			await page.browser.wait(
 				`document.querySelector("[data-coding-chip='${thingPane(things[0]!)}'][data-active]") !== null`,
 			);
