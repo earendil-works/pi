@@ -73,10 +73,13 @@ describe("pi-roam plugin install", () => {
 		);
 	});
 
-	it("installs nothing on a no, exiting 1", async () => {
-		const { pi, asked } = standIn({ "plugin-look-up": PREVIEW }, { confirm: async () => false });
+	it("installs nothing on a no, exiting 1, and drops the looked-up ticket", async () => {
+		const { pi, asked } = standIn({ "plugin-look-up": PREVIEW, "plugin-cancel": {} }, { confirm: async () => false });
 		assert.deepEqual(await installCommand("npm:@acme/polls", false, pi), { output: "not installed\n", code: 1 });
-		assert.equal(asked.length, 1);
+		assert.deepEqual(
+			asked.map((request) => (request.kind === "command" ? request.name : request.kind)),
+			["plugin-look-up", "plugin-cancel"],
+		);
 	});
 
 	it("installs at once with --yes, a relative folder from the working folder", async () => {

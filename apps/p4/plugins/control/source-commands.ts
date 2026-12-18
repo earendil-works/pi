@@ -33,6 +33,9 @@ import { SourcesObject } from "./sources-object.ts";
 /** A lookup's arguments: the source as written, a relative folder from `base` (the command's working folder). */
 const LookUpArgs = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) });
 
+/** A declined lookup's arguments: its ticket, whose copy goes at once. */
+const CancelArgs = obj({ ticket: str({ max: 64 }) });
+
 /** An install's arguments: a looked-up ticket (the person said yes), or a source installed without asking (`--yes`). */
 const InstallArgs = union([
 	obj({ kind: lit("ticket"), ticket: str({ max: 64 }), turnOn: arr(PluginName) }),
@@ -53,6 +56,10 @@ export function serveSourceCommands(host: FacetHost<P4Principal>): void {
 	command(host, "plugin-look-up", async (sources, args, ctx) => {
 		const { source, base } = checked(LookUpArgs, args);
 		return json(await sources.lookUp(base === undefined ? { source } : { source, base }, ctx));
+	});
+	command(host, "plugin-cancel", async (sources, args, ctx) => {
+		const { ticket } = checked(CancelArgs, args);
+		return json(await sources.cancel({ ticket }, ctx));
 	});
 	command(host, "plugin-install", async (sources, args, ctx) => {
 		const given = checked(InstallArgs, args);

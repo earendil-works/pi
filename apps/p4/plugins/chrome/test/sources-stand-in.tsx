@@ -165,6 +165,7 @@ export function sourcesStandIn() {
 						file.kind === "changelog" ? (changelogs.get(plugin) ?? { kind: "none" }) : { kind: "none" },
 					topics: async () => ({ topics: [], more: false }),
 					lookUp: recorded("lookUp", (args) => answers.lookUp(args)),
+					cancel: recorded("cancel", async (_args: { readonly ticket: string }) => ({})),
 					install: recorded("install", (args) => answers.install(args)),
 					removeSource: recorded("removeSource", () => answers.removeSource()),
 					update: recorded("update", () => answers.update()),

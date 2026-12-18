@@ -56,7 +56,11 @@ export async function installCommand(source: string, yes: boolean, pi: SourcePi)
 	if (preview.kind !== "ready") return failed(`${preview.kind}: ${preview.why}`);
 	const lines = previewLines(preview);
 	process.stdout.write(`${lines.join("\n")}\n`);
-	if (!(await pi.confirm("Install? [y/N] "))) return { output: "not installed\n", code: 1 };
+	if (!(await pi.confirm("Install? [y/N] "))) {
+		// Declined: the looked-up copy goes now, not at its ticket's hour (nothing to say if that fails).
+		await command(pi, "plugin-cancel", { ticket: preview.ticket }, CHANGE_MS);
+		return { output: "not installed\n", code: 1 };
+	}
 	return changeRun(
 		await command(pi, "plugin-install", { kind: "ticket", ticket: preview.ticket, turnOn: [] }, CHANGE_MS),
 	);

@@ -196,7 +196,7 @@ export const catalog = {
 		sourceFailed: (why: string) => `Konnte nicht installiert werden: ${why}`,
 		sourceMissing: "Sein Ordner fehlt",
 		sourceRefused: (why: string) => `Von der Geräterichtlinie nicht erlaubt: ${why}`,
-		sourceNeedsPiRoam: (range: string) => `Braucht Pi Roam ${range}`,
+		sourceNeedsPiRoam: (range: string, runs: string) => `Braucht Pi Roam ${range}, läuft unter ${runs}`,
 		sourceDepsChanged: (folder: string) =>
 			`Abhängigkeiten geändert: npm install in ${folder} ausführen, dann dieses Pi neu starten`,
 		upToDate: "Aktuell",

@@ -862,6 +862,7 @@ export class SourcesBase implements PluginSources {
 	/** Publishes the list as listed sources. */
 	#publishListing(): void {
 		const facts = {
+			version: this.#options.version,
 			failed: this.#failed,
 			needsP4: this.#needsP4,
 			installMarks: this.#installMarks,

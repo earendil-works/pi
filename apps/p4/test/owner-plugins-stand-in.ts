@@ -35,6 +35,7 @@ export const QUIET_SOURCES = {
 	sources: constant({ rows: [], moreAfter: false }),
 	updates: constant({ lastRunAt: NO_TIME, automatic: true, setIn: null, running: false }),
 	lookUp: async () => ({ kind: "refused", why: NO_SOURCES }) as const,
+	cancel: async () => ({}),
 	install: async () => ({ kind: "refused", why: NO_SOURCES }) as const,
 	removeSource: async () => NOTHING_CHANGED,
 	update: async () => NOTHING_CHANGED,

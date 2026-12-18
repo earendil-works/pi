@@ -31,7 +31,7 @@ import {
 	useMessages,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import styles from "./add-plugin.module.css";
 import { type ChromeWords, messages } from "./messages.ts";
 
@@ -42,6 +42,18 @@ type Installing = PlainAccess<typeof ControlPlugins>;
 export function AddPluginRow({ plugins }: { readonly plugins: Installing }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
+	// The ticket of the preview shown and not installed: the sheet closed (×, Back) drops it, its copy deleted at once.
+	const waiting = useRef<string | undefined>(undefined);
+	const cancel = useAction(plugins);
+	const open = sheet.isOpen(ADD);
+	const declined = useEffectEvent(() => {
+		const ticket = waiting.current;
+		waiting.current = undefined;
+		if (ticket !== undefined) void cancel.run((ctx) => plugins.cancel({ ticket }, ctx));
+	});
+	useEffect(() => {
+		if (!open) declined();
+	}, [open]);
 	return (
 		<>
 			<ActionRow
@@ -58,6 +70,7 @@ export function AddPluginRow({ plugins }: { readonly plugins: Installing }) {
 							if (sheet.isOpen(ADD)) sheet.close();
 						}}
 						plugins={plugins}
+						waiting={waiting}
 					/>
 				</SheetFrame>
 			) : null}
@@ -72,7 +85,15 @@ const ADD = "add-plugin";
 type Looked = { readonly text: string; readonly preview: SourcePreview };
 
 /** The sheet's content: the field, Look up, then the preview or the refusal. */
-function AddPlugin({ plugins, onInstalled }: { readonly plugins: Installing; readonly onInstalled: () => void }) {
+function AddPlugin({
+	plugins,
+	onInstalled,
+	waiting,
+}: {
+	readonly plugins: Installing;
+	readonly onInstalled: () => void;
+	readonly waiting: RefObject<string | undefined>;
+}) {
 	const { t } = useMessages(messages);
 	const lookUp = useAction(plugins);
 	const [text, setText] = useState("");
@@ -81,7 +102,15 @@ function AddPlugin({ plugins, onInstalled }: { readonly plugins: Installing; rea
 	const shown = looked !== undefined && looked.text === source ? looked.preview : undefined;
 	const look = () => {
 		if (source === "") return;
-		void lookUp.run(async (ctx) => setLooked({ text: source, preview: await plugins.lookUp({ source }, ctx) }));
+		void lookUp.run(async (ctx) => {
+			// The preview this one replaces is declined.
+			const replaced = waiting.current;
+			waiting.current = undefined;
+			if (replaced !== undefined) await plugins.cancel({ ticket: replaced }, ctx);
+			const preview = await plugins.lookUp({ source }, ctx);
+			if (preview.kind === "ready") waiting.current = preview.ticket;
+			setLooked({ text: source, preview });
+		});
 	};
 	return (
 		<Stack data-chrome-add-plugin-sheet="" gap="small">
@@ -104,7 +133,9 @@ function AddPlugin({ plugins, onInstalled }: { readonly plugins: Installing; rea
 					<ErrorLine text={lookUp.error} />
 				</div>
 			)}
-			{shown === undefined ? null : <Looked onInstalled={onInstalled} plugins={plugins} preview={shown} />}
+			{shown === undefined ? null : (
+				<Looked onInstalled={onInstalled} plugins={plugins} preview={shown} waiting={waiting} />
+			)}
 		</Stack>
 	);
 }
@@ -114,16 +145,26 @@ function Looked({
 	preview,
 	plugins,
 	onInstalled,
+	waiting,
 }: {
 	readonly preview: SourcePreview;
 	readonly plugins: Installing;
 	readonly onInstalled: () => void;
+	readonly waiting: RefObject<string | undefined>;
 }) {
 	const { t } = useMessages(messages);
 	switch (preview.kind) {
 		case "ready":
 			// Keyed by its ticket: another lookup's preview starts with its own choices.
-			return <Preview key={preview.ticket} onInstalled={onInstalled} plugins={plugins} preview={preview} />;
+			return (
+				<Preview
+					key={preview.ticket}
+					onInstalled={onInstalled}
+					plugins={plugins}
+					preview={preview}
+					waiting={waiting}
+				/>
+			);
 		case "listed":
 			return <RowNote data={{ "data-chrome-add-plugin-listed": "" }}>{t("sourceListed")}</RowNote>;
 		case "refused":
@@ -140,10 +181,12 @@ function Preview({
 	preview,
 	plugins,
 	onInstalled,
+	waiting,
 }: {
 	readonly preview: Ready;
 	readonly plugins: Installing;
 	readonly onInstalled: () => void;
+	readonly waiting: RefObject<string | undefined>;
 }) {
 	const { t } = useMessages(messages);
 	const install = useAction(plugins);
@@ -154,6 +197,8 @@ function Preview({
 	const go = () =>
 		void install.run(async (ctx: Context) => {
 			const turnOn = preview.offered.filter((name) => !leftOff.has(name));
+			// The install takes the ticket whole: nothing is left to decline.
+			if (waiting.current === preview.ticket) waiting.current = undefined;
 			const answer = await plugins.install({ ticket: preview.ticket, turnOn }, ctx);
 			const said = installTrouble(answer, t);
 			setTrouble(said);

@@ -368,7 +368,7 @@ export function sourceStateText(state: SourceState, label: string, t: ChromeWord
 		case "refused":
 			return t("sourceRefused", state.why);
 		case "needs_p4":
-			return t("sourceNeedsPiRoam", state.range);
+			return t("sourceNeedsPiRoam", state.range, state.runs);
 		case "deps_changed":
 			return t("sourceDepsChanged", label);
 	}

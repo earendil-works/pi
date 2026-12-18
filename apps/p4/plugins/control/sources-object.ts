@@ -63,7 +63,7 @@ import { checkSources } from "./update-checks.ts";
 
 /** The plugin sources' object: the rows, the checks' schedule, and every source method (with `add`: look up and install). */
 export const SourcesObject = controlPlugin.local("sources", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		rows: SourceRowOrder,
@@ -415,6 +415,14 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 					ctx,
 				);
 			},
+			cancel: async ({ ticket }) => {
+				const entry = tickets.get(ticket);
+				if (entry === undefined) return {};
+				tickets.delete(ticket);
+				clearTimeout(entry.timer);
+				await sources().discard(entry.staged, own);
+				return {};
+			},
 			install: async ({ ticket, turnOn }, ctx) => {
 				const entry = tickets.get(ticket);
 				if (entry === undefined)
@@ -634,7 +642,7 @@ function stateOf(source: ListedSource, step: Step | undefined): SourceState {
 		case "failed":
 			return { kind: "failed", why: state.why, at: state.at };
 		case "needs_p4":
-			return { kind: "needs_p4", range: state.range };
+			return { kind: "needs_p4", range: state.range, runs: state.runs };
 		default:
 			return state;
 	}

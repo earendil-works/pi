@@ -245,7 +245,7 @@ export type SourceListing = Static<typeof SourceListing>;
  * attempt failed; its folder gone; refused by device policy; its copy asking for another Pi Roam version; a folder source whose
  * dependencies changed (run npm install there, then restart).
  */
-export const SourceState = union([
+const SourceStateV1 = union([
 	obj({ kind: lit("ready") }),
 	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
 	obj({ kind: lit("pending"), pending: oneOf("install", "remove"), why: str() }),
@@ -253,6 +253,18 @@ export const SourceState = union([
 	obj({ kind: lit("missing") }),
 	obj({ kind: lit("refused"), why: str() }),
 	obj({ kind: lit("needs_p4"), range: str() }),
+	obj({ kind: lit("deps_changed") }),
+]);
+
+/** How a plugin source stands (see `SourceStateV1`); `needs_p4` says the p4 that runs (`runs`) beside the range. */
+export const SourceState = union([
+	obj({ kind: lit("ready") }),
+	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
+	obj({ kind: lit("pending"), pending: oneOf("install", "remove"), why: str() }),
+	obj({ kind: lit("failed"), why: str(), at: EpochMs }),
+	obj({ kind: lit("missing") }),
+	obj({ kind: lit("refused"), why: str() }),
+	obj({ kind: lit("needs_p4"), range: str(), runs: str() }),
 	obj({ kind: lit("deps_changed") }),
 ]);
 
@@ -265,6 +277,21 @@ export type SourceState = Static<typeof SourceState>;
  * under it (declared names), What's new's boundary per plugin, its state, and its last update check (while it judged
  * what is listed now).
  */
+export const SourceRowV1 = obj({
+	source: PluginSourceKey,
+	label: str(),
+	listing: SourceListing,
+	pinned: bool(),
+	running: union([nul(), Artifact]),
+	wanted: union([nul(), Artifact]),
+	repository: str(),
+	plugins: arr(PluginName),
+	boundary: arr(obj({ plugin: PluginName, version: str() })),
+	state: SourceStateV1,
+	update: union([nul(), obj({ checkedAt: EpochMs, result: UpdateCheck })]),
+});
+
+/** One plugin source (see `SourceRowV1`), its state `SourceState`. */
 export const SourceRow = obj({
 	source: PluginSourceKey,
 	label: str(),
@@ -381,6 +408,8 @@ export const SOURCE_TEXT = str({ max: SOURCE_TEXT_MAX });
 export const SOURCE_METHODS = {
 	/** Looks a source up: the inert preview and its ticket (an hour), or why not. A relative folder needs `base`. */
 	lookUp: method(obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) }), SourcePreview),
+	/** Drops a looked-up source's ticket the person declined: its staged copy is deleted at once (none waiting: nothing). */
+	cancel: method(obj({ ticket: str({ max: 64 }) }), obj({})),
 	/** Installs a looked-up source by its ticket, turning on `turnOn` (within its preview's `offered`). */
 	install: method(obj({ ticket: str({ max: 64 }), turnOn: arr(PluginName) }), InstallAnswer),
 	/** Removes an app source: its plugins stop, their data stays. */
@@ -455,14 +484,14 @@ const ControlPluginsV6 = evolve(ControlPluginsV5, (e) => e.addMethod("switch", S
  */
 const ControlPluginsV7 = evolve(ControlPluginsV6, (e) =>
 	e
-		.addState("sources", listOf(SourceRow))
+		.addState("sources", listOf(SourceRowV1))
 		.addState("updates", UpdatesState)
 		.addMethod("lookUp", SOURCE_METHODS.lookUp.args, SOURCE_METHODS.lookUp.result)
 		.addMethod("install", SOURCE_METHODS.install.args, SOURCE_METHODS.install.result)
 		.addMethod("removeSource", SOURCE_METHODS.removeSource.args, SOURCE_METHODS.removeSource.result)
 		.addMethod("update", SOURCE_METHODS.update.args, SOURCE_METHODS.update.result)
 		.addMethod("retrySource", SOURCE_METHODS.retrySource.args, SOURCE_METHODS.retrySource.result)
-		.addMethod("checkUpdates", SOURCE_METHODS.checkUpdates.args, SOURCE_METHODS.checkUpdates.result)
+		.addMethod("checkUpdates", SOURCE_METHODS.checkUpdates.args, arr(SourceRowV1))
 		.addMethod("setAutomatic", SOURCE_METHODS.setAutomatic.args, SOURCE_METHODS.setAutomatic.result),
 );
 
@@ -479,7 +508,18 @@ const ControlPluginsV8 = evolve(ControlPluginsV7, (e) =>
  * Version 9 adds `recheck`: Check again on one plugin folder (`ServerRuntime.plugins.recheck`), a targeted apply of it
  * and the folders claiming its name, answered applied or refused with why (`RecheckAnswer`: nothing built).
  */
-export const ControlPlugins = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", PluginRowKey, RecheckAnswer));
+const ControlPluginsV9 = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", PluginRowKey, RecheckAnswer));
+
+/**
+ * Version 10: `cancel` drops a declined preview's ticket (its copy deleted at once, not at its hour), and a source's
+ * `needs_p4` state says the p4 that runs beside the range it asks for (`SourceRow`'s `SourceState`).
+ */
+export const ControlPlugins = evolve(ControlPluginsV9, (e) =>
+	e
+		.state("sources", listOf(SourceRow))
+		.result("checkUpdates", arr(SourceRow))
+		.addMethod("cancel", SOURCE_METHODS.cancel.args, SOURCE_METHODS.cancel.result),
+);
 
 /**
  * Whether an apply's record failed somewhere: it stopped, a host failed, or a plugin failed on one (a host that stopped

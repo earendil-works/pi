@@ -2,7 +2,8 @@
 // test (`sources-stand-in.ts`): a lookup shows the preview (its plugins, what they require and how it stands, the trust
 // line) and Install installs its ticket, turning on the offered plugins left checked; an install that went through
 // closes the sheet, one that wasn't rolled out says why in it; a refusal and a source added already say so and offer no
-// Install; an edit of the field takes the preview away; Back closes the sheet.
+// Install; an edit of the field takes the preview away; Back closes the sheet; a preview replaced or left in a closed
+// sheet has its ticket dropped.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -167,6 +168,27 @@ describe("Add plugin", () => {
 		page.back();
 		await waitFor(() => assert.ok(document.querySelector("[data-chrome-add-plugin-sheet]") === null));
 		await waitFor(() => assert.equal(page.history.index, at));
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Design §2.3 (Opus, ERNDL-1737 5a/5b review S3): a declined preview's copy waited for its hour.
+	it("drops the ticket of a preview it replaces or the sheet closes on, never one it installed", async () => {
+		let lookups = 0;
+		stand.answers.lookUp = async () => ({ ...POLLS, ticket: `t${++lookups}` });
+		await lookUp("npm:@acme/polls");
+		await found("[data-chrome-add-plugin-preview]");
+		await page.user.type(await found("[data-chrome-add-plugin-source]"), "@2");
+		await page.user.click(await found("[data-chrome-add-plugin-look]"));
+		await waitFor(() =>
+			assert.deepEqual(stand.calls.at(-1), { method: "lookUp", args: { source: "npm:@acme/polls@2" } }),
+		);
+		page.back();
+		await waitFor(() => assert.deepEqual(stand.calls.at(-1), { method: "cancel", args: { ticket: "t2" } }));
+		assert.deepEqual(
+			stand.calls.map(({ method }) => method),
+			["lookUp", "cancel", "lookUp", "cancel"],
+		);
+		assert.deepEqual(stand.calls[1], { method: "cancel", args: { ticket: "t1" } });
 		assert.deepEqual(page.errors, []);
 	});
 });

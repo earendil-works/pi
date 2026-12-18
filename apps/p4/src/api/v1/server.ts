@@ -633,8 +633,9 @@ export type WorkerPluginsReport =
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
 // config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
 // `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`; version 16: `startCheck` may answer
-// `policy` (a reader of the older union would take it for ready and restart into a refused start).
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 16 });
+// `policy` (a reader of the older union would take it for ready and restart into a refused start); version 17: a listed
+// source's `needs_p4` state says the p4 that runs (`runs`).
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 17 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

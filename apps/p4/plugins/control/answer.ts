@@ -371,7 +371,7 @@ function rowState(row: SourceRow): string {
 		case "refused":
 			return `refused: ${state.why}`;
 		case "needs_p4":
-			return `needs Pi Roam ${state.range}`;
+			return `needs Pi Roam ${state.range} (this is ${state.runs})`;
 		case "deps_changed":
 			return "dependencies changed: run npm install in its folder, then restart this Pi";
 		case "ready":
