@@ -15,12 +15,22 @@
 // step throws. A third routine gives a gated lock its deadline: `STEP_DEADLINE` after its attempt began it fails the
 // lock with the reason the step last found (the Pi's own lock released, a stronger layer's held closed); a lock gated
 // again begins a new attempt, and a read made before the release is read again under it.
+//
+// The seeded things it waits on count only while their kind is registered (the store keeps a seed's id after its
+// plugin went): one made while a conversion that found it missing ran wakes the next step, one still missing doesn't.
+// A step takes its kind's claim at the store under a name of its own and ends it whatever came of it, through the
+// server's own root, as it records what `apply` answered: a step may outlive this pusher (its kind's plugin went), and
+// this pusher's references go with its object. An `apply` that hasn't answered `STEP_DEADLINE` after the pusher ended
+// is given up: its fields count as unanswered, the kind is freed, a later answer changes nothing.
 
 import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
 import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
 	type Context,
 	type Ctx,
 	type FacetHost,
+	type Host,
 	type JsonValue,
 	KindName,
 	type MessageData,
@@ -30,6 +40,7 @@ import {
 	type Static,
 	type ThingId,
 	until,
+	uuidv7,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
@@ -74,6 +85,7 @@ export function servePolicyPush(host: FacetHost<P4Principal>): void {
 			hook: () => hooks.value.get(kind)?.value.policy?.value,
 			restoring: () => restores.value.active(),
 			root: (fn, context) => runtime.value.host.root(fn, context),
+			host: () => runtime.value.host,
 			missed: () => {
 				seen = undefined;
 				follow();
@@ -135,6 +147,11 @@ type PusherSources = {
 	readonly restoring: () => boolean;
 	/** Runs `fn` under a scoped root of the server's host (its holds released at its end), cancelled with `context`. */
 	readonly root: <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, context: Context) => Promise<T>;
+	/**
+	 * The server's host, for what a step does at the store once it may have outlived this pusher (its references go
+	 * with the pusher's object, at the end of its drain).
+	 */
+	readonly host: () => Host<P4Principal>;
 	/** Raises the wake though no input changed: a seed the step waits on was made while it converted. */
 	readonly missed: () => void;
 };
@@ -285,7 +302,7 @@ class Pusher {
 			generation: now?.compiled.generation,
 			registration,
 			hook: this.#s.hook(),
-			seeds: [seeds[this.#kind], ...this.#waits.map((kind) => seeds[kind])],
+			seeds: [seeds[this.#kind], ...this.#waits.map((kind) => this.#available(kind, seeds))],
 			request: requests[this.#kind]?.serial,
 			restoring,
 		};
@@ -308,9 +325,13 @@ class Pusher {
 		const request = store.lockRequests.value[this.#kind];
 		const lock =
 			request === undefined || policy?.lock === undefined ? undefined : { ...policy.lock, serial: request.serial };
-		const begun = await store.pushStep({ kind: this.#kind, generation }, ctx);
-		if (begun === null) return;
+		// The step's claim on its kind at the store, named here: ended below whatever happens, also when the answer to
+		// `pushStep` never came (cancelled after the store took the claim).
+		const claim = uuidv7();
+		const host = this.#s.host();
 		try {
+			const begun = await store.pushStep({ kind: this.#kind, generation, claim }, ctx);
+			if (begun === null) return;
 			const { inputs, layers } = this.#fieldInputs(policy, begun.records);
 			if (inputs.size === 0 && lock === undefined) return;
 			const seed = store.seeds.value[this.#kind];
@@ -333,15 +354,16 @@ class Pusher {
 				results: NO_RESULTS,
 				failure: undefined,
 			};
-			if (!(await this.#push(s, ctx, context))) return;
+			if (!(await this.#push(s, ctx, context, host))) return;
 			if (lock !== undefined) await this.#settle(s, lock, ctx, context);
 			await this.#report(generation, statesOf(s), ctx);
 			if (s.failure !== undefined) throw s.failure.error;
 			if ([...s.due.keys()].some((field) => mayRetry(s.results[field])))
 				throw new Error(`things: a push to ${this.#kind} may succeed again`);
 		} finally {
-			// Under a context nobody cancels: a step cancelled by its routine's end still ends at the store.
-			await store.endPushStep({ kind: this.#kind, step: begun.step }, withoutAbortSignal(ctx));
+			// Under a context nobody cancels, through the server's own root: a step cancelled by its routine's end, or one
+			// that outlived its pusher, still ends at the store.
+			await atStore(host, (things, scoped) => things.endPushStep({ kind: this.#kind, claim }, scoped), ctx);
 		}
 	}
 
@@ -350,7 +372,7 @@ class Pusher {
 	 * record that throws ends it as `s.failure`. `false` when it stopped short with nothing to settle or report (a
 	 * restore begun or a newer wake before `apply`). A newer wake's cancelling of a wait is thrown.
 	 */
-	async #push(s: Step, ctx: Ctx<P4Principal>, context: Context): Promise<boolean> {
+	async #push(s: Step, ctx: Ctx<P4Principal>, context: Context, host: Host<P4Principal>): Promise<boolean> {
 		const { store } = this.#s;
 		try {
 			s.converted = await this.#convert(s.hook, s.seed, s.inputs, context);
@@ -368,22 +390,26 @@ class Pusher {
 					else if (!input.recorded) equal.push({ field, file: input.value });
 				} else if (!input.recorded) s.due.set(field, { file: input.value, stored });
 			}
-			await this.#record(equal, s.generation, ctx);
+			await this.#record(equal, s.generation, host, ctx);
 			if (s.due.size === 0) return true;
 			await store.clearPushed({ kind: this.#kind, fields: [...s.due.keys()] }, ctx);
 			// The live input again before the push: a restore begun or a newer wake meanwhile pushes nothing now.
 			if (this.#s.restoring() || context.abortSignal?.aborted === true) return false;
 			const values = Object.fromEntries([...s.due].map(([field, { stored }]) => [field, stored]));
-			// Never cancelled, not even by this pusher's end: once `apply` started, its answer is recorded.
-			s.results = await this.#s.root((scoped) => s.hook.apply(s.seed, values, scoped), withoutAbortSignal(ctx));
+			// Never cancelled, not even by this pusher's end: once `apply` started, its answer is recorded, unless it
+			// comes later than `STEP_DEADLINE` after the pusher ended (then given up: the fields count as unanswered).
+			s.results = await answered(
+				host.root((scoped) => s.hook.apply(s.seed, values, scoped), withoutAbortSignal(ctx)),
+				ctx,
+			);
 			// Every field the push answered kept at once, before any record is written; under a context nobody cancels:
 			// an answer that came after this pusher's end (its kind's plugin reloaded or removed) is kept too, so the next
 			// registration's step, which begins after this one ended, never pushes the field again.
-			const answered = [...s.due].flatMap(([field, { file }]) => {
+			const kept = [...s.due].flatMap(([field, { file }]) => {
 				const answer = s.results[field];
 				return answer?.kind === "written" || answer?.kind === "overtaken" ? [{ field, file }] : [];
 			});
-			await this.#record(answered, s.generation, withoutAbortSignal(ctx));
+			await this.#record(kept, s.generation, host, ctx);
 		} catch (error) {
 			if (context.abortSignal?.aborted === true && s.results === NO_RESULTS) throw error;
 			s.failure = { error };
@@ -454,7 +480,7 @@ class Pusher {
 		// kinds the conversion before waited on. Once that conversion is known, a seed it waits on that is there now
 		// wakes the next step (one still missing doesn't: its making will).
 		const seeds = this.#s.store.seeds.value;
-		if (waits.some((kind) => seeds[kind] !== undefined)) this.#s.missed();
+		if (waits.some((kind) => this.#available(kind, seeds) !== undefined)) this.#s.missed();
 		return converted;
 	}
 
@@ -544,6 +570,14 @@ class Pusher {
 		return failed === undefined ? undefined : { kind: "failed", why: failed };
 	}
 
+	/**
+	 * Kind `kind`'s seeded thing while it is there to resolve: its kind registered and its seed made (the store's map
+	 * keeps a seed's id after its kind's plugin went), else `undefined`.
+	 */
+	#available(kind: KindName, seeds: Readonly<Record<string, ThingId>>): ThingId | undefined {
+		return this.#s.seedName(kind) === undefined ? undefined : seeds[kind];
+	}
+
 	/** Why the lock waits on kind `kind`'s seeded thing, named as the kind's seed is named ("This device"). */
 	#waitingFor(kind: KindName): MessageData {
 		return messages.message("policyLockWaiting", this.#s.seedName(kind) ?? kind);
@@ -568,11 +602,12 @@ class Pusher {
 	async #record(
 		pushed: readonly { readonly field: string; readonly file: JsonValue }[],
 		generation: number,
-		context: Context,
+		host: Host<P4Principal>,
+		ctx: Ctx<P4Principal>,
 	): Promise<void> {
 		if (pushed.length === 0) return;
 		const values = Object.fromEntries(pushed.map(({ field, file }) => [field, file]));
-		await this.#s.store.setPushed({ kind: this.#kind, values, generation }, context);
+		await atStore(host, (things, scoped) => things.setPushed({ kind: this.#kind, values, generation }, scoped), ctx);
 	}
 
 	/**
@@ -612,4 +647,39 @@ function mayRetry(answer: Applied | undefined): boolean {
 /** A JSON pointer segment unescaped (`~1` a slash, `~0` a tilde). */
 function unescapedSegment(segment: string): string {
 	return segment.replaceAll("~1", "/").replaceAll("~0", "~");
+}
+
+/**
+ * Runs `fn` with the things store, through a root of the server's host `host` under `ctx` uncancelled: what a step
+ * does at the store once it may have outlived its pusher, whose own references go with its object.
+ */
+async function atStore<T>(
+	host: Host<P4Principal>,
+	fn: (things: Reference<typeof ThingsStore>, scoped: Ctx<P4Principal>) => Promise<T>,
+	ctx: Ctx<P4Principal>,
+): Promise<T> {
+	return host.root(async (scoped) => fn(await scoped.get(ThingsStore, {}), scoped), withoutAbortSignal(ctx));
+}
+
+/** Why a push was given up: it hadn't answered `STEP_DEADLINE` after its pusher ended. */
+const UNANSWERED = new Error("things: a push didn't answer after its pusher ended");
+
+/**
+ * `applying`'s answer; once its pusher ended (`ctx` aborted), waited for at most `STEP_DEADLINE` more, then given up
+ * (`UNANSWERED`: its fields count as unanswered, pushed again by the next step), a later answer ignored.
+ */
+async function answered<T>(applying: Promise<T>, ctx: Context): Promise<T> {
+	const ended = ctx.abortSignal;
+	if (ended === undefined) return applying;
+	const giveUp = new AbortController();
+	const deadline = () => {
+		AbortSignal.timeout(STEP_DEADLINE).addEventListener("abort", () => giveUp.abort(UNANSWERED), { once: true });
+	};
+	if (ended.aborted) deadline();
+	else ended.addEventListener("abort", deadline, { once: true });
+	try {
+		return await awaitWithContext(applying, withAbortSignal(giveUp.signal, BACKGROUND_CONTEXT));
+	} finally {
+		ended.removeEventListener("abort", deadline);
+	}
 }

@@ -1,11 +1,16 @@
 // A seeded kind's pusher (`policy-push.ts`, `policy-records.ts`) where its kind's plugin and the seeds it waits on come
-// and go, through a real config reader of the test host's own `pi.json`: a push answered after the kind's plugin went
-// away (the pusher ended meanwhile) is still recorded, and the plugin back with the same file pushes nothing again, so
-// a person's later edit stands, whether it answered before the plugin was back or after (the new pusher's step begins
-// once the old one's ended), as it does when the plugin is reloaded straight away; a seed a field references, made
-// while the conversion that found it missing still ran, wakes the next step with no other file event. A kind's steps
-// begin one at a time at the store (`PushRecords.beginStep`): the next once the running one ended, another kind's at
-// once, a wait its context ends refused. A host per case: each loads its own fixture plugin.
+// and go, through a real config reader of the test host's own `pi.json`. A push that outlives its pusher: answered
+// after the kind's plugin went (also after the pusher's object drained and lost its references), it is still recorded
+// and the kind freed, so the plugin back with the same file pushes nothing again and a person's later edit stands,
+// whether it answered before the plugin was back or after, as when the plugin is reloaded straight away; one that
+// doesn't answer within `STEP_DEADLINE` after its pusher ended is given up (the kind freed, the field pushed again, a
+// later answer changing nothing); a pusher ending while it takes the kind's claim leaves the kind free. A seed a field
+// references: made while the conversion that found it missing still ran, it wakes the next step with no other file
+// event; one whose kind's plugin went is waited for without a spin while an independent field is pushed, and the
+// plugin back wakes it. A kind's steps at the store (`PushRecords.beginStep`): one at a time by their pushers' claims,
+// another kind's at once; no claim is left behind by a wait its context ends, a claim ended while it waits, a context
+// ended before the turn, or a caller cancelled after the store took the claim (it ends the claim by its name).
+// A host per case: each loads its own fixture plugin.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -26,9 +31,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { type Applied, thingNamed, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../src/things/contract.server.ts";
+import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
+import { STEP_DEADLINE } from "../../src/things/policy-push.ts";
 import { PushRecords } from "../../src/things/policy-records.ts";
-import { LAMP_HOLDS, LAMP_OFF, LAMP_PATH, Lamp, lampFacet, resetLamp } from "./lamp.ts";
+import { deadlines, eventually } from "../until.ts";
+import { LAMP, LAMP_HOLDS, LAMP_OFF, LAMP_PATH, Lamp, lampFacet, resetLamp } from "./lamp.ts";
 import { world } from "./world.ts";
 
 const prefsPlugin = plugin("acme.prefs");
@@ -78,6 +85,153 @@ function pushed(store: Awaited<ReturnType<typeof hostWith>>["store"], field: str
 		within(what, context),
 	);
 }
+
+/**
+ * The prefs' facet as `label` registers it, its value `on` kept in `stored`: `apply` writes, records its label in
+ * `applies`, then holds its answer until `release` (and tells `answered` when it answers).
+ */
+function heldPrefs(
+	label: string,
+	stored: { on: boolean },
+	applies: string[],
+	gates: { readonly committed: () => void; readonly release: Promise<void>; readonly answered: () => void },
+) {
+	return defineFacet((host) =>
+		thingServer(host, Prefs, {
+			implement: () => ({}),
+			policy: {
+				value: {
+					fields: { on: bool() },
+					read: async () => ({ ...stored }),
+					apply: async (_prefs, given) => {
+						Object.assign(stored, given);
+						applies.push(label);
+						gates.committed();
+						await gates.release;
+						gates.answered();
+						return allWritten(given);
+					},
+				},
+			},
+		}),
+	);
+}
+
+/** A drain's report for the pushers' objects (their end waited past the host's drain bound). */
+const pusherDrained = (error: { readonly kind: string; readonly object?: string }) =>
+	error.kind === "drain_timeout" && error.object?.includes("policy-push") === true;
+
+describe("a push that outlives its pusher", () => {
+	// Waits out the host's close drain of the pusher's object (Chord's `closeTimeout`, 30 s): only then does it lose its
+	// references, which a late answer must not need.
+	it("records an answer that came after its pusher's drain ended, and frees the kind: the plugin back pushes nothing again (slow)", async (t) => {
+		const stored = { on: false };
+		const applies: string[] = [];
+		const committed = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const answered = Promise.withResolvers<void>();
+		t.after(() => release.resolve());
+		const gates = { committed: committed.resolve, release: release.promise, answered: answered.resolve };
+		const { w, store, file } = await hostWith(t, [{ name: PREFS, facet: heldPrefs("A", stored, applies, gates) }]);
+		await until(store.seeds, (seeds) => seeds[Prefs.name] !== undefined, within("the prefs made", context));
+		await file({ [Prefs.name]: { value: { on: true } } });
+		await committed.promise;
+		stored.on = false;
+		await w.reload(
+			PREFS,
+			context,
+			defineFacet(() => {}),
+		);
+		await eventually(
+			async () => w.errors.some(pusherDrained),
+			(drained) => drained,
+		);
+		await w.reload(PREFS, context, heldPrefs("B", stored, applies, gates));
+		release.resolve();
+		await answered.promise;
+		await pushed(store, "on", "the field reported pushed under the new registration");
+		assert.deepEqual(applies, ["A"], "the late answer recorded: pushed once");
+		assert.equal(stored.on, false, "the person's edit stands");
+		assert.deepEqual(
+			w.errors.filter((error) => !pusherDrained(error)),
+			[],
+		);
+	});
+
+	it("gives up an answer that doesn't come within the deadline after its pusher ended: the kind freed, pushed again", async (t) => {
+		const armed = deadlines(t);
+		const stored = { on: false };
+		const applies: string[] = [];
+		const committed = Promise.withResolvers<void>();
+		const never = Promise.withResolvers<void>();
+		const answered = Promise.withResolvers<void>();
+		t.after(() => never.resolve());
+		const a = { committed: committed.resolve, release: never.promise, answered: answered.resolve };
+		const { w, store, file } = await hostWith(t, [{ name: PREFS, facet: heldPrefs("A", stored, applies, a) }]);
+		await until(store.seeds, (seeds) => seeds[Prefs.name] !== undefined, within("the prefs made", context));
+		await file({ [Prefs.name]: { value: { on: true } } });
+		await committed.promise;
+		stored.on = false;
+		await w.reload(
+			PREFS,
+			context,
+			defineFacet(() => {}),
+		);
+		const deadline = (await eventually(
+			async () => armed.findLast(({ ms }) => ms === STEP_DEADLINE),
+			(found) => found !== undefined,
+		))!;
+		const b = { committed: () => {}, release: Promise.resolve(), answered: () => {} };
+		await w.reload(PREFS, context, heldPrefs("B", stored, applies, b));
+		deadline.pass();
+		await pushed(store, "on", "pushed again by the new registration");
+		assert.deepEqual(applies, ["A", "B"], "the unanswered push pushed again");
+		assert.equal(stored.on, true);
+		// The old answer coming at last changes nothing.
+		never.resolve();
+		await answered.promise;
+		await turn();
+		assert.equal(stored.on, true);
+	});
+
+	it("frees the kind when its pusher ends while it takes the kind's claim (the answer never reaching it)", async (t) => {
+		const flush = PushRecords.prototype.flush;
+		const taking = Promise.withResolvers<void>();
+		const hold = Promise.withResolvers<void>();
+		t.after(() => hold.resolve());
+		const { w, store, file } = await hostWith(t, [LAMP]);
+		await until(store.seeds, (seeds) => seeds[Lamp.name] !== undefined, within("the lamp made", context));
+		let first = true;
+		t.mock.method(
+			PushRecords.prototype,
+			"flush",
+			async function (this: PushRecords, ...args: Parameters<typeof flush>) {
+				await flush.call(this, ...args);
+				// The first step of the lamp after the file: held while the store answers it.
+				if (args[0] === Lamp.name && first) {
+					first = false;
+					taking.resolve();
+					await hold.promise;
+				}
+			},
+		);
+		await file({ [Lamp.name]: { value: { on: true } } });
+		await taking.promise;
+		await w.reload(LAMP_PATH, context, LAMP_OFF.facet);
+		hold.resolve();
+		await w.reload(LAMP_PATH, context, lampFacet);
+		await until(
+			store.policyValues,
+			(values) =>
+				values?.entries.some(
+					(entry) =>
+						entry.key === Lamp.name &&
+						entry.fields.some((row) => row.field === "on" && row.state.kind === "pushed"),
+				) === true,
+			within("the lamp's field pushed by the plugin back", context),
+		);
+	});
+});
 
 describe("a push answered while its kind's plugin goes", () => {
 	for (const [away, answer] of [
@@ -197,29 +351,110 @@ describe("a seed a field references, made while the conversion that found it mis
 	});
 });
 
+describe("a seed a field references, whose kind's plugin went", () => {
+	it("waits without spinning while an independent field is pushed, and wakes once the plugin is back", async (t) => {
+		const stored = { reference: "", other: false };
+		const conversions: string[] = [];
+		const facet = defineFacet((host) =>
+			thingServer(host, Prefs, {
+				implement: () => ({}),
+				policy: {
+					value: {
+						fields: { reference: str(), other: bool() },
+						file: { reference: ThingByKey },
+						convert: async (_prefs, _inputs, ctx) => {
+							const reference = await thingNamed({ thing: Lamp.name }, ctx);
+							conversions.push(reference.kind);
+							return { reference, other: { kind: "converted", value: true } };
+						},
+						read: async () => ({ ...stored }),
+						apply: async (_prefs, given) => {
+							Object.assign(stored, given);
+							return allWritten(given);
+						},
+					},
+				},
+			}),
+		);
+		const { w, store, file } = await hostWith(t, [{ name: PREFS, facet }, LAMP]);
+		const made = (
+			await until(
+				store.seeds,
+				(seeds) => seeds[Prefs.name] !== undefined && seeds[Lamp.name] !== undefined,
+				within("the prefs and the lamp made", context),
+			)
+		)[Lamp.name];
+		// The lamp's plugin goes: its seed's id stays in the store's map, but nothing resolves it.
+		await w.reload(LAMP_PATH, context, LAMP_OFF.facet);
+		await file({ [Prefs.name]: { value: { reference: { thing: Lamp.name }, other: true } } });
+		await pushed(store, "other", "the independent field pushed");
+		await turn();
+		const waited = conversions.length;
+		assert.ok(waited <= 2, `converted ${waited} times while the reference waits: no spin`);
+		assert.equal(stored.other, true);
+		await w.reload(LAMP_PATH, context, lampFacet);
+		await pushed(store, "reference", "the reference pushed once the lamp's plugin is back");
+		assert.equal(stored.reference, made);
+	});
+});
+
 describe("a kind's steps at the store", () => {
-	it("begin one at a time: the next once the running one ended, another kind's at once, a wait its context ends refused", async () => {
+	it("begin one at a time by their claims: the next once the running one ended, another kind's at once", async () => {
 		// Beginning and ending a step touch neither the table nor a transaction.
 		const records = new PushRecords({} as never, (() => Promise.reject(new Error("no transaction"))) as never);
 		const kind = ids.kind("acme.prefs.prefs");
-		const first = await records.beginStep(kind, 1, context);
-		let second: number | undefined;
-		const next = records.beginStep(kind, 1, context).then((step) => {
-			second = step;
-			return step;
+		await records.beginStep(kind, 1, "first", context);
+		let begun = false;
+		const next = records.beginStep(kind, 1, "second", context).then(() => {
+			begun = true;
 		});
-		assert.ok(
-			typeof (await records.beginStep(ids.kind("acme.other.thing"), 1, context)) === "number",
-			"another kind at once",
-		);
+		await records.beginStep(ids.kind("acme.other.thing"), 1, "other", context);
 		await turn();
-		assert.equal(second, undefined, "the kind's next step waits for the running one");
-		records.endStep(kind, first);
-		const begun = await next;
+		assert.equal(begun, false, "the kind's next step waits for the running one");
+		records.endStep(kind, "first");
+		await next;
+		assert.equal(begun, true);
+		records.endStep(kind, "second");
+	});
+
+	it("leave no claim behind: a wait its context ends, a claim ended while it waits, a context ended before the turn", async () => {
+		const records = new PushRecords({} as never, (() => Promise.reject(new Error("no transaction"))) as never);
+		const kind = ids.kind("acme.prefs.prefs");
+		await records.beginStep(kind, 1, "running", context);
 		const { context: waiting, cancel } = withCancel(context);
-		const refused = records.beginStep(kind, 1, waiting);
+		const cancelled = records.beginStep(kind, 1, "cancelled", waiting);
 		cancel(new Error("test: the waiting step's context ended"));
-		await assert.rejects(refused, /ended/);
-		records.endStep(kind, begun);
+		await assert.rejects(cancelled, /ended/);
+		let stopped = false;
+		const ended = records.beginStep(kind, 1, "ended", context).catch((error: unknown) => {
+			stopped = String(error).includes("claim ended");
+		});
+		records.endStep(kind, "ended");
+		await turn();
+		assert.ok(stopped, "a claim ended while it waits stops its wait");
+		await ended;
+		const { context: gone, cancel: end } = withCancel(context);
+		end(new Error("test: the caller went"));
+		await assert.rejects(records.beginStep(kind, 1, "gone", gone), /went/);
+		records.endStep(kind, "unknown");
+		records.endStep(kind, "running");
+		// Nothing of those is left: the next claim begins at once.
+		await records.beginStep(kind, 1, "next", context);
+		records.endStep(kind, "next");
+	});
+
+	it("are freed by the caller's end of a claim whose answer it never got (cancelled after the store took it)", async (t) => {
+		const { w, store } = await hostWith(t, [{ name: PREFS, facet: defineFacet(() => {}) }]);
+		const snapshot = await w.host.registry(PolicySnapshots, context);
+		const at = { kind: Prefs.name, generation: snapshot.value!.compiled.generation };
+		const { context: caller, cancel } = withCancel(context);
+		const taking = store.pushStep({ ...at, claim: "first" }, caller);
+		cancel(new Error("test: the pusher ended"));
+		await assert.rejects(taking);
+		// The pusher ends its claim whatever came of it.
+		await store.endPushStep({ kind: Prefs.name, claim: "first" }, context);
+		const next = await store.pushStep({ ...at, claim: "next" }, context);
+		assert.ok(next !== null, "the next step begins");
+		await store.endPushStep({ kind: Prefs.name, claim: "next" }, context);
 	});
 });

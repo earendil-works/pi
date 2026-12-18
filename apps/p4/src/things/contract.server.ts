@@ -436,16 +436,17 @@ const PUSH_MEMBERS = {
 	/** Each seeded kind's seeded thing, once made (what a pusher and a conversion wait on). */
 	seeds: map(ThingId),
 	/**
-	 * A step of kind `kind`'s pusher at `generation` begins: the answers kept from earlier steps written first, then the
-	 * kind's records by field (the file value last pushed to each, a removed field's older record absent) and the step's
-	 * number (`endPushStep`); `null` when `generation` isn't the installed one (a newer step follows).
+	 * A step of kind `kind`'s pusher at `generation` begins, under claim `claim` (its caller's own name for it), once the
+	 * kind's step running now ended: the answers kept from earlier steps written first, then the kind's records by field
+	 * (the file value last pushed to each, a removed field's older record absent); `null` when `generation` isn't the
+	 * installed one (a newer step follows). The caller ends the claim (`endPushStep`) whatever came of this call.
 	 */
 	pushStep: method(
-		obj({ kind: KindName, generation: int() }),
-		union([nul(), obj({ step: int(), records: map(unknown()) })]),
+		obj({ kind: KindName, generation: int(), claim: str() }),
+		union([nul(), obj({ records: map(unknown()) })]),
 	),
-	/** Step `step` of kind `kind`'s pusher ended. */
-	endPushStep: method(obj({ kind: KindName, step: int() })),
+	/** Claim `claim` on kind `kind` ended: the kind's next step may begin (one never taken, or ended already: nothing). */
+	endPushStep: method(obj({ kind: KindName, claim: str() })),
 	/** Clears kind `kind`'s records of `fields` (before their push). */
 	clearPushed: method(obj({ kind: KindName, fields: arr(str()) })),
 	/**
@@ -511,8 +512,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 29: the internal Make request raise and the Make target in request heads. 30: a push step's begin and end, a
 	// settle by what was read, a lock's expiry. 31: one typed worker raise replaces the Question-only worker raise
 	// and the two internal Role and Make raises (no stored changes).
-	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card.
-	version: 33,
+	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card. 34: a push
+	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`).
+	version: 34,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
