@@ -227,7 +227,7 @@ function FrameBody({
 						session={session}
 					/>
 					<TranscriptDock>
-						{/* One line above the composer: the subagents' summary, then who else is here (to every reader). */}
+						{/* Keep the subagents' summary and Share above the composer, even for readers without Send. */}
 						{loading ? null : (
 							<div className={styles.dockLine}>
 								<div className={styles.dockStart}>
