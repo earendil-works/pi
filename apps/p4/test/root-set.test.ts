@@ -271,7 +271,9 @@ describe("resolve", () => {
 		await set.resolve(context);
 		assert.deepEqual(set.sourceOf(plugin(join(own, "new"), "mine")), { kind: "own_folder", root });
 		// The discovery judged now was listed before the move: its plugins at the target before still have their root.
-		assert.deepEqual(set.sourceOf(plugin(join(own, "old"), "mine")), { kind: "own_folder", root }, "listed before");
+		const before = plugin(join(own, "old"), "mine");
+		assert.doesNotThrow(() => set.sourceOf(before), "listed before");
+		assert.deepEqual(set.sourceOf(before), { kind: "own_folder", root });
 		await set.resolve(context);
 		assert.throws(() => set.sourceOf(plugin(join(own, "old"), "mine")), /no plugin root of this start/);
 	});
@@ -292,12 +294,16 @@ describe("resolve", () => {
 			},
 		};
 		const set = rootSetOf(input(admin, list, { ownRoots: [root] }));
-		await assert.rejects(set.resolve(context), (error: unknown) => {
-			assert.ok(error instanceof UntrustedFolder);
-			assert.equal(error.path, root);
-			assert.match(error.reason, new RegExp(`same folder as the plugin root ${acme}`));
-			return true;
-		});
+		await assert.rejects(
+			set.resolve(context),
+			(error: unknown) => {
+				assert.ok(error instanceof UntrustedFolder);
+				assert.equal(error.path, root);
+				assert.match(error.reason, new RegExp(`same folder as the plugin root ${acme}`));
+				return true;
+			},
+			"a root at another root's folder refused",
+		);
 	});
 
 	it("takes the owner's two roots at one folder as one stack's, the Pi's own first", async (t) => {

@@ -1164,6 +1164,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "every failed start's reader closed",
 	},
 	{
+		rule: "ERNDL-1843: a plugin root at another root's folder of another sort is refused",
+		file: "src/root-set.ts",
+		find: "if (!(ownFolder(earlier) && ownFolder(kind))) throw sameFolder(path, pathOf.get(real)!);",
+		replace: "",
+		tests: ["test/root-set.test.ts"],
+		fails: "a root at another root's folder refused",
+	},
+	{
+		rule: "ERNDL-1843: a root moved between a listing and its judgement still names its root",
+		file: "src/root-set.ts",
+		find: "kinds = new Map([...last, ...now]);",
+		replace: "kinds = now;",
+		tests: ["test/root-set.test.ts"],
+		fails: "listed before",
+	},
+	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
 		file: "src/root-set.ts",
 		find: "return policy.ownFolder.on ? plugins : [];",
