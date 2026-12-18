@@ -1,6 +1,6 @@
 // The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
 // address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
-// sidebar's collapse control the frame gives it first, then the things switch and ⚙ (the collapsed sidebar's: Inbox and ⚙
+// decorative Pi mark, then Collapse, the things switch and ⚙ (the collapsed sidebar's: Inbox and ⚙
 // over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
 // the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
 // closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
@@ -122,7 +122,7 @@ function inboxEntry(): HTMLElement | null {
 
 /** The foot's controls in order. */
 function controls(): string[] {
-	return [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot] > *")].map((e) =>
+	return [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot] > button")].map((e) =>
 		e.dataset.testCollapse !== undefined
 			? "collapse"
 			: e.dataset.codingThingsSwitch !== undefined
@@ -142,10 +142,13 @@ describe("the rail's foot", () => {
 		switched = [];
 	});
 
-	it("starts with the sidebar's collapse control, the things switch and ⚙ at its end, no account (desktop)", async () => {
+	it("shows a decorative Pi mark before Collapse, Things and Settings, no account (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
+		const mark = document.querySelector("[data-coding-rail-foot] > [data-coding-pi-mark]");
+		assert.equal(mark?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
+		assert.ok(mark?.nextElementSibling?.hasAttribute("data-test-collapse"), "the mark precedes Collapse");
 		assert.deepEqual(controls(), ["collapse", "things", "⚙"]);
 		assert.ok(document.querySelector("[data-account]") === null, "no account: the title bar has it");
 		assert.deepEqual(page.errors, []);

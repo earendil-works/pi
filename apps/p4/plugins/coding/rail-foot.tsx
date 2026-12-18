@@ -1,10 +1,18 @@
-// The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the sidebar's collapse control (a desktop's),
+// The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the Pi mark, Collapse (desktop only),
 // the things switch and Settings. The gear opens Pi's Settings face, whose You group leads to the person's
 // settings. In the compact rail, Inbox and Settings sit above the expand control. The control keeps its JSX slot.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
-import { InboxIcon, LayersIcon, SettingsIcon, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import {
+	InboxIcon,
+	LayersIcon,
+	PiMark,
+	SettingsIcon,
+	useLinks,
+	useMessages,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -51,6 +59,9 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
 	return (
 		<div className={styles.railFoot} data-coding-rail-foot="">
+			<span className={styles.footMark} data-coding-pi-mark="">
+				<PiMark size={20} />
+			</span>
 			{compact ? <CompactInbox /> : null}
 			{compact ? settings : null}
 			{frame.kind === "sidebar" ? frame.collapse : null}

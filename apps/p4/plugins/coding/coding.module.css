@@ -89,15 +89,41 @@
 	content-visibility: hidden;
 }
 
-/* Keep the collapse target as large as the icon buttons beside it in the foot, independent of the glyph inside.
- * Expanded, it starts the foot, the switch and ⚙ at its end. */
+/* The mark and collapse control get the same box as the foot's icon buttons. */
+.footMark,
 .collapse {
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);
+}
+
+.footMark {
+	display: grid;
+	place-items: center;
+	flex: none;
+	color: var(--semantic-color-icon-primary);
+}
+
+.footMark > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+/* Only the rail uses PiMark in monochrome. */
+.footMark [fill] {
+	fill: currentColor;
+}
+
+.drawer .footMark {
+	margin-inline-end: auto;
+}
+
+.collapse {
 	margin: 0;
 }
 
+/* Leave a large gap after the mark and push the switch and Settings to the end. */
 .sidebar:not([data-collapsed]) .collapse {
+	margin-inline-start: calc(var(--semantic-dimension-space-gap-large) - var(--semantic-dimension-space-gap-small));
 	margin-inline-end: auto;
 }
 
@@ -149,7 +175,11 @@
 	padding-inline-start: var(--foot-start);
 }
 
-/* Centre the compact column without moving the toggle when the sidebar collapses. */
+/* Only the decorative mark changes order, so the controls stay in tab order. */
+.sidebar[data-collapsed] .footMark {
+	order: 1;
+}
+
 .sidebar[data-collapsed] .railFoot {
 	flex-direction: column;
 	padding-inline-end: var(--foot-start);
@@ -394,6 +424,8 @@
  * window's own buttons never cover its head (as the chrome's sheets: things/sheet-frame.module.css). Its rows' fills
  * stand as the sidebar's do, a row's icon 16 px from its edge. */
 .drawer {
+	--rail-row-start: var(--rail-row-end);
+
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);

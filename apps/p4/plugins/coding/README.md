@@ -51,9 +51,9 @@ return workspace;
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
-- **The rail's foot** has Collapse on desktop, Things to show each level's things, and Settings to open or close
-  Global settings. The collapsed sidebar keeps Inbox and Settings above Expand. The sidebar's width and collapse
-  are kept per person on the device.
+- **The rail's foot** has the Pi mark on the left, with Collapse beside it on desktop. On the right, Things shows
+  each level's things and Settings opens or closes Global settings. The collapsed sidebar stacks Inbox, Settings and
+  Expand above the mark. The sidebar's width and collapse are kept per person on the device.
 - **The start screen** ("What do you want to do?"): its Where says where the session is made and works: "Work without
   a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
   the first message and Send: the session is made and the message is its first input. Attached files upload into the

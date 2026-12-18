@@ -1,5 +1,5 @@
 // The coding app's frame (`app-frame.tsx`) on page stand-ins (`coding-stand-ins.tsx`): the sidebar's collapse control in
-// the rail's foot, first while expanded, under ⚙ while collapsed, named by what a press does with `aria-expanded`;
+// the rail's foot, first button when expanded, under ⚙ when compact, its action named and state in `aria-expanded`;
 // collapsing and opening the sidebar moves no history (neither is a step); a desktop's title bar holds no item of the
 // app, the owner's Plugins chip at its end while a plugin changed; the title bar names the session shown only while the
 // rail is out of view (a collapsed sidebar, a phone), its place under it, none for Global. The frame in a browser on the real server:
@@ -37,7 +37,7 @@ const RAIL = "[data-coding-sidebar] [data-coding-rail]";
 
 /** The rail foot's controls in order, by their marks. */
 function foot(): string[] {
-	return [...document.querySelectorAll<HTMLElement>(`${FOOT} > *`)].map((e) =>
+	return [...document.querySelectorAll<HTMLElement>(`${FOOT} > button`)].map((e) =>
 		e.dataset.codingRailCollapse !== undefined
 			? "collapse"
 			: e.dataset.codingThingsSwitch !== undefined
@@ -51,7 +51,7 @@ function foot(): string[] {
 }
 
 describe("the coding app's sidebar", () => {
-	it("has its collapse control in the rail's foot: first while expanded, under ⚙ while collapsed (desktop)", async () => {
+	it("has Collapse as the first button when expanded and Expand below Settings when compact (desktop)", async () => {
 		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
 		await present(`${FOOT} [data-coding-pi-settings]`);
 		assert.deepEqual(foot(), ["collapse", "things", "⚙"]);
