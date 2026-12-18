@@ -57,7 +57,8 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
   (folders open, a chain of single folders as one row, each file with how it changed and its lines). The diffs: every
   file's, a click on a file in the tree jumping to it. In a wide pane the navigator is a column beside the diffs; in a
   narrow one (beside the chat, a phone) it folds into a bar over them ("20 files changed +1368 −182"), open while there
-  are no diffs to show. Refresh reads it again.
+  are no diffs to show. Refresh reads it again. In the same range it keeps the file you picked, even inside a new
+  folder. If the file is gone and the range needs a pick, the navigator opens again.
 - **Line counts**: the file tree shortens counts of 1,000 or more (K for thousands, M for millions). Hover over a
   file or focus its row with the keyboard for the exact counts. The range summary and diff headers always show
   exact counts.
@@ -73,8 +74,11 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
   until opened. A diff over 256 KB says its size and shows on Show diff.
 - **Comments**: Comment on a line or a span of lines, then Save: it is a draft until Send ("Send 2 comments") delivers
   your drafts to the session's main agent as one message. Reply, Edit, Remove (your own), Resolve and Reopen on a
-  thread. Cancel closes a comment, reply or edit without saving. A thread whose lines changed or left the range shows
-  as Outdated, or under "Comments on files not in this range".
+  thread. Switching between Unified and Split keeps what you are typing. Cancel closes a comment, reply or edit
+  without saving. While a diff is refreshing, its old lines are for reading only. If the lines you picked change or
+  leave the diff in the same range, your note appears above the diff as Outdated. You can copy it or cancel, but
+  it won't save against different lines. A saved thread whose lines changed or left the range shows as Outdated,
+  or under "Comments on files not in this range".
 
 ## Rules
 

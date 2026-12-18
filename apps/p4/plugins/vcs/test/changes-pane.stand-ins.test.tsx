@@ -2,7 +2,8 @@
 // working copy at its base) says nothing changed and asks for no files, rather than showing Loading for ever; one with
 // a commit asks for that range's files. The layout picker always keeps one view selected. A new folder is a node of
 // the file tree alone, its files asked only when it opens, a file picked in it shown alone; a range of many files shows
-// no diffs until one is picked, and a file of many lines waits for a click to open its diff.
+// no diffs until one is picked, and a file of many lines waits for a click to open its diff. A refresh reconciles
+// the picked file. Comment forms follow their lines and threads, never stale reads or the layout.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -27,10 +28,20 @@ import {
 	standIn,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
+import { componentOf, ErrorLine } from "@earendil-works/p4/v1/web";
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { ChangesPane } from "../changes-pane.tsx";
-import { type ChangedFile, type ChangedFiles, type FilePatch, type Revision, type Stack, Vcs } from "../contract.ts";
+import {
+	type ChangedFile,
+	type ChangedFiles,
+	type Comment,
+	type CommentId,
+	type FilePatch,
+	type Revision,
+	type Stack,
+	Vcs,
+} from "../contract.ts";
 import { messages } from "../messages.ts";
 
 /** What the pane says of a range with no changes. */
@@ -92,8 +103,8 @@ const stackOf = (revisions: readonly Revision[]): Stack => ({
 	cut: false,
 });
 
-/** The review: no comments, `stack` as the repository; its other calls recorded and answered by the case. */
-function review(stack: Stack): StandIn {
+/** The review: `stack` as the repository; its other calls recorded and answered by the case. */
+function review(stack: Stack, comments: Comment[]): StandIn {
 	return {
 		serve: (host, calls) => {
 			// Every call names the contract and the session's review.
@@ -101,7 +112,7 @@ function review(stack: Stack): StandIn {
 			host.serve(
 				Vcs,
 				() => ({
-					comments: constant({ rows: [], moreAfter: false }),
+					comments: constant({ rows: comments, moreAfter: false }),
 					list: async () => [],
 					stack: async () => ({ kind: "repository", stack }),
 					files: (args, ctx) => calls.answer({ ...of, method: "files", args }, ctx),
@@ -137,14 +148,17 @@ const NO_FILES: ChangedFiles = { files: [], folders: [], cut: false };
 /** The page with the review of `stack`; `files` answered with `files` (`folder`: the files under it). */
 function opened(
 	stack: Stack,
-	files: (folder: string | undefined) => ChangedFiles = () => NO_FILES,
-	patch?: (full: boolean) => FilePatch,
+	files: (folder: string | undefined) => ChangedFiles | Promise<ChangedFiles> = () => NO_FILES,
+	patch?: (full: boolean) => FilePatch | Promise<FilePatch>,
+	comments: Comment[] = [],
+	saving?: Promise<void>,
 ): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna" },
 			facets: [{ name: "vcs-texts", facet: TEXTS }],
-			answers: (call) => {
+			components: [componentOf(ErrorLine, ({ text }) => (text === undefined ? null : <p>{text}</p>))],
+			answers: async (call) => {
 				if (call.method === "files") {
 					// SAFETY: the files method records its schema-checked arguments in the untyped call log.
 					return files((call.args as { readonly folder?: string }).folder);
@@ -153,6 +167,9 @@ function opened(
 					// SAFETY: FileSection supplies full on every patch call; the log erases its type.
 					return patch?.((call.args as { readonly full: boolean }).full);
 				}
+				if (call.method === "reply" || call.method === "edit") await saving;
+				if (call.method === "comment" || call.method === "reply") return { comment: "c" };
+				if (call.method === "edit") return null;
 				return undefined;
 			},
 			tree: {
@@ -168,7 +185,7 @@ function opened(
 					},
 				],
 			},
-			serve: [conversations, AGENT, review(stack)],
+			serve: [conversations, AGENT, review(stack, comments)],
 		},
 		context,
 	);
@@ -233,6 +250,357 @@ const file = (path: string, lines = 1): ChangedFile => ({
 	binary: false,
 });
 
+// jsdom has no layout. Report the section as visible in this page's own window only.
+function VisibleSection(tell: (entries: { isIntersecting: boolean }[]) => void) {
+	return {
+		observe(target: Element) {
+			if (target.hasAttribute("data-vcs-file")) tell([{ isIntersecting: true }]);
+		},
+		disconnect() {},
+	};
+}
+
+const OTHER = { ...COMMIT, revision: "abc123", short: "abc123" };
+const ONE_FILE: ChangedFiles = { ...NO_FILES, files: [{ ...file("a.txt"), status: "modified" }] };
+const PATCH: FilePatch = { text: "@@ -1 +1 @@\n-old\n+first\n", cut: false };
+
+describe("inline drafts", () => {
+	const comment: Comment = {
+		// SAFETY: a valid stand-in for the id the server minted.
+		comment: "a" as CommentId,
+		parent: "",
+		body: "original",
+		at: ids.epochMs(1),
+		authorName: "Anna",
+		state: "draft",
+		author: { kind: "person", person: ids.person("anna") },
+		anchor: {
+			machine: where.machine,
+			root: where.folder,
+			path: "a.txt",
+			side: "new",
+			line: 1,
+			endLine: 1,
+			quote: ["first"],
+			range: { from: COMMIT.revision, to: COMMIT.revision },
+		},
+	};
+	let page: PageStandIns;
+
+	afterEach(async () => {
+		await page.close(context);
+	});
+
+	async function startNote() {
+		page.render(<ChangesPane {...PROPS} />);
+		await page.screen.findByText("first");
+		await page.user.click(document.querySelector('[data-vcs-line="new:1"]')!);
+		assert.ok(document.activeElement === document.querySelector("[data-vcs-comment-text]"));
+		await page.user.keyboard("new note");
+	}
+
+	const saves = () => page.log.calls.filter((call) => call.method === "comment").map((call) => call.args);
+	const save = () => page.user.click(document.querySelector("[data-vcs-comment-save]")!);
+
+	it("cannot save old lines against the next revision during either read or after it arrives", async (test) => {
+		const files = Promise.withResolvers<ChangedFiles>();
+		const patch = Promise.withResolvers<FilePatch>();
+		let switched = false;
+		page = await opened(
+			stackOf([OTHER, COMMIT]),
+			() => (switched ? files.promise : ONE_FILE),
+			() => (switched ? patch.promise : PATCH),
+		);
+		test.mock.method(window, "IntersectionObserver", VisibleSection);
+		await startNote();
+		switched = true;
+		try {
+			await page.user.click(document.querySelector('[data-vcs-revision="abc123"]')!);
+			await waitFor(() => assert.ok(document.querySelector("[data-vcs-file-list][data-stale]")));
+			const oldNote = document.querySelector("textarea")!;
+			assert.ok(oldNote.closest("[inert]"), "the previous file list cannot take edits");
+			await save();
+			files.resolve(ONE_FILE);
+			await waitFor(() => assert.ok(document.querySelector("[data-vcs-file-list]:not([data-stale])")));
+			assert.ok(oldNote.isConnected && oldNote.closest("[inert]"), "the previous patch cannot take edits");
+			await page.user.click(document.querySelector('[data-vcs-line="old:1"]')!);
+			await save();
+			assert.deepEqual(saves(), []);
+			assert.equal(document.querySelector("textarea")?.value, "new note");
+		} finally {
+			files.resolve(ONE_FILE);
+			patch.resolve({ text: "@@ -1 +1 @@\n-old\n+second\n", cut: false });
+		}
+		await page.screen.findByText("second");
+		assert.ok(!document.querySelector("textarea, [data-selected]"));
+		await page.user.click(document.querySelector('[data-vcs-line="new:1"]')!);
+		await page.user.keyboard("next");
+		await save();
+		await waitFor(() =>
+			assert.deepEqual(saves(), [
+				{
+					at: where,
+					body: "next",
+					anchor: {
+						path: "a.txt",
+						side: "new",
+						line: 1,
+						endLine: 1,
+						quote: ["second"],
+						range: { from: "abc123", to: "abc123" },
+					},
+				},
+			]),
+		);
+	});
+
+	for (const form of ["note", "reply"] as const) {
+		it(`keeps typing in a ${form} through a background refresh without reclaiming focus`, async (test) => {
+			const files = Promise.withResolvers<ChangedFiles>();
+			const patch = Promise.withResolvers<FilePatch>();
+			let refreshing = false;
+			page = await opened(
+				stackOf([COMMIT]),
+				() => (refreshing ? files.promise : ONE_FILE),
+				() => (refreshing ? patch.promise : PATCH),
+				[comment],
+			);
+			test.mock.method(window, "IntersectionObserver", VisibleSection);
+			page.render(<ChangesPane {...PROPS} />);
+			await page.screen.findByText("first");
+			await page.user.click(
+				document.querySelector(form === "note" ? '[data-vcs-line="new:1"]' : "[data-vcs-reply]")!,
+			);
+			await page.user.keyboard("new text");
+			const editor = document.querySelector("textarea")!;
+			editor.setSelectionRange(0, 3);
+			const button = document.querySelector<HTMLButtonElement>("[data-vcs-comment-save]")!;
+			const refresh = document.querySelector<HTMLButtonElement>("[data-vcs-refresh]")!;
+			const edit = document.querySelector<HTMLButtonElement>("[data-vcs-edit]")!;
+			// jsdom reports support but doesn't apply CSS interactivity. Exercise the native fallback.
+			test.mock.method(window.CSS, "supports", () => false);
+			const line = document.querySelector<HTMLButtonElement>('[data-vcs-line="old:1"]')!;
+			refreshing = true;
+			try {
+				// Unlike a pointer click, a background refresh doesn't move focus to Refresh.
+				refresh.click();
+				await waitFor(() => assert.ok(document.querySelector("[data-vcs-file-list][data-stale]")));
+				// Browsers blur a field when its ancestor becomes inert. jsdom doesn't.
+				assert.ok(!editor.closest("[inert]"));
+				assert.ok(button.disabled && edit.disabled);
+				assert.ok(line.disabled);
+				assert.ok(document.activeElement === editor);
+				await page.user.keyboard("more");
+				assert.equal(editor.value, "more text");
+				files.resolve(ONE_FILE);
+				await waitFor(() => assert.ok(document.querySelector("[data-vcs-file-list]:not([data-stale])")));
+				assert.ok(!editor.closest("[inert]"));
+				assert.ok(button.disabled && edit.disabled);
+				assert.ok(line.disabled);
+				assert.ok(document.activeElement === editor);
+				await page.user.keyboard("!");
+				assert.equal(editor.value, "more! text");
+				if (form === "reply") refresh.focus();
+			} finally {
+				files.resolve(ONE_FILE);
+				patch.resolve(PATCH);
+			}
+			await waitFor(() => assert.equal(button.disabled, false));
+			assert.equal(line.disabled, false);
+			assert.ok(document.activeElement === (form === "reply" ? refresh : editor));
+			assert.equal(editor.selectionStart, 5);
+			assert.equal(editor.selectionEnd, 5);
+		});
+	}
+
+	it("keeps independent new, reply and edit forms through both layouts until cancelled or saved", async (test) => {
+		page = await opened(
+			stackOf([COMMIT]),
+			() => ONE_FILE,
+			() => PATCH,
+			[comment],
+		);
+		test.mock.method(window, "IntersectionObserver", VisibleSection);
+		await startNote();
+		await page.user.click(document.querySelector("[data-vcs-reply]")!);
+		await page.user.keyboard("answer");
+		await page.user.click(document.querySelector("[data-vcs-edit]")!);
+		await page.user.keyboard("{End} edited");
+		const texts = () => [...document.querySelectorAll("textarea")].map((area) => area.value);
+		for (const layout of ["split", "unified"]) {
+			await page.user.click(document.querySelector(`[data-vcs-layout="${layout}"]`)!);
+			assert.deepEqual(texts(), ["original edited", "answer", "new note"]);
+		}
+		await save();
+		await waitFor(() => assert.deepEqual(texts(), ["answer", "new note"]));
+		await save();
+		await waitFor(() => assert.deepEqual(texts(), ["new note"]));
+		await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+		await page.user.click(document.querySelector('[data-vcs-line="new:1"]')!);
+		assert.deepEqual(texts(), [""]);
+		assert.deepEqual(saves(), []);
+		assert.deepEqual(
+			page.log.calls.filter((call) => call.method === "edit" || call.method === "reply").map((call) => call.args),
+			[
+				{ comment: "a", body: "original edited" },
+				{ comment: "a", body: "answer" },
+			],
+		);
+	});
+
+	for (const form of ["reply", "edit", "edit reply"] as const) {
+		it(`a late ${form} save cannot close a new opening`, async (test) => {
+			const saving = Promise.withResolvers<void>();
+			// SAFETY: the stand-in server's id for the reply.
+			const reply = { ...comment, comment: "b" as CommentId, parent: comment.comment };
+			page = await opened(
+				stackOf([COMMIT]),
+				() => ONE_FILE,
+				() => PATCH,
+				[comment, reply],
+				saving.promise,
+			);
+			test.mock.method(window, "IntersectionObserver", VisibleSection);
+			page.render(<ChangesPane {...PROPS} />);
+			await page.screen.findByText("first");
+			const open = () =>
+				page.user.click(
+					document.querySelector(
+						form === "reply"
+							? "[data-vcs-reply]"
+							: form === "edit"
+								? "[data-vcs-edit]"
+								: "[data-vcs-thread] article [data-vcs-edit]",
+					)!,
+				);
+			let disabled: boolean | undefined;
+			try {
+				await open();
+				await page.user.keyboard("{End}earlier");
+				await save();
+				await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+				await page.user.click(document.querySelector('[data-vcs-layout="split"]')!);
+				await open();
+				await page.user.clear(document.querySelector("textarea")!);
+				await page.user.keyboard("subsequent");
+				disabled = document.querySelector<HTMLButtonElement>("[data-vcs-comment-save]")?.disabled;
+			} finally {
+				saving.resolve();
+			}
+			await page.user.click(document.querySelector('[data-vcs-layout="unified"]')!);
+			assert.equal(document.querySelector("textarea")?.value, "subsequent");
+			assert.equal(disabled, false);
+			await save();
+			await waitFor(() => assert.ok(!document.querySelector("textarea")));
+			const method = form === "reply" ? "reply" : "edit";
+			const target = form === "edit reply" ? reply.comment : comment.comment;
+			assert.deepEqual(
+				page.log.calls.filter((call) => call.method === method).map((call) => call.args),
+				[
+					{ comment: target, body: form === "reply" ? "earlier" : "originalearlier" },
+					{ comment: target, body: "subsequent" },
+				],
+			);
+		});
+	}
+
+	it("keeps a picked file's draft when a refresh crosses the many-file threshold", async (test) => {
+		let files = ONE_FILE;
+		page = await opened(
+			stackOf([COMMIT]),
+			() => files,
+			() => PATCH,
+		);
+		test.mock.method(window, "IntersectionObserver", VisibleSection);
+		page.render(<ChangesPane {...PROPS} />);
+		await page.screen.findByText("first");
+		await page.user.click(document.querySelector('[data-vcs-tree-file="a.txt"]')!);
+		await page.user.click(document.querySelector('[data-vcs-line="new:1"]')!);
+		await page.user.keyboard("keep");
+		files = {
+			...NO_FILES,
+			files: [...ONE_FILE.files, ...Array.from({ length: 100 }, (_, index) => file(`gen/${index}.txt`))],
+		};
+		await page.user.click(document.querySelector("[data-vcs-refresh]")!);
+		await page.screen.findByText("99.txt");
+		assert.equal(document.querySelector("textarea")?.value, "keep");
+		await waitFor(() =>
+			assert.equal(document.querySelector<HTMLButtonElement>("[data-vcs-comment-save]")?.disabled, false),
+		);
+	});
+
+	it("keeps the original span through a delayed All lines read and the large diff gate", async (test) => {
+		const full = Promise.withResolvers<FilePatch>();
+		const text = "@@ -1 +1,2 @@\n-old\n+first\n+last\n";
+		page = await opened(
+			stackOf([COMMIT]),
+			() => ONE_FILE,
+			(whole) => (whole ? full.promise : { text, cut: false }),
+		);
+		test.mock.method(window, "IntersectionObserver", VisibleSection);
+		await startNote();
+		await page.user.keyboard("{Shift>}");
+		await page.user.click(document.querySelector('[data-vcs-line="new:2"]')!);
+		await page.user.keyboard("{/Shift}");
+		try {
+			await page.user.click(document.querySelector("[data-vcs-whole]")!);
+			await save();
+			assert.deepEqual(saves(), []);
+		} finally {
+			full.resolve({ text: `${text} ${"x".repeat(256 * 1024)}`, cut: false });
+		}
+		await page.user.click(await page.screen.findByRole("button", { name: "Show diff" }));
+		assert.equal(document.querySelector("textarea")?.value, "new note");
+		await save();
+		await waitFor(() => assert.ok(!document.querySelector("textarea")));
+		assert.deepEqual(saves(), [
+			{
+				at: where,
+				body: "new note",
+				anchor: {
+					path: "a.txt",
+					side: "new",
+					line: 1,
+					endLine: 2,
+					quote: ["first", "last"],
+					range: { from: COMMIT.revision, to: COMMIT.revision },
+				},
+			},
+		]);
+	});
+
+	it("keeps a note across All lines, separating it if a refresh replaces the selected text", async (test) => {
+		let changed = false;
+		page = await opened(
+			stackOf([COMMIT]),
+			() => ONE_FILE,
+			(full) => ({
+				text: changed
+					? "@@ -1 +1 @@\n-old\n+second\n"
+					: full
+						? "@@ -1,2 +1,2 @@\n-old\n+first\n context\n"
+						: PATCH.text,
+				cut: false,
+			}),
+		);
+		test.mock.method(window, "IntersectionObserver", VisibleSection);
+		await startNote();
+		await page.user.click(document.querySelector("[data-vcs-whole]")!);
+		await page.screen.findByText("context");
+		assert.equal(document.querySelector("textarea")?.value, "new note");
+		changed = true;
+		await page.user.click(document.querySelector("[data-vcs-refresh]")!);
+		await page.screen.findByText("second");
+		assert.ok(!document.querySelector("[data-selected]"));
+		assert.equal(document.querySelector("textarea")?.value, "new note");
+		assert.ok(page.screen.getByText("first"));
+		await save();
+		assert.deepEqual(saves(), []);
+		await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+		assert.ok(!document.querySelector("textarea"));
+	});
+});
+
 describe("All lines", () => {
 	let page: PageStandIns | undefined;
 
@@ -269,16 +637,6 @@ describe("All lines", () => {
 		assert.ok(page.screen.getByRole("button", { name: "All lines in src/a.ts", pressed: true }) === first);
 		assert.deepEqual(page.errors, []);
 	});
-
-	// jsdom has no layout. Report the section as visible in this page's own window only.
-	function VisibleSection(tell: (entries: { isIntersecting: boolean }[]) => void) {
-		return {
-			observe(target: Element) {
-				if (target.hasAttribute("data-vcs-file")) tell([{ isIntersecting: true }]);
-			},
-			disconnect() {},
-		};
-	}
 
 	it("keeps All lines hidden for a mode change through collapse and Viewed, but rechecks on refresh", async (test) => {
 		let modeOnly = true;
@@ -396,6 +754,138 @@ describe("large ranges", () => {
 		assert.equal(expanded("gen/050.ts"), "true");
 		assert.ok(page.screen.queryByRole("button", { name: "All files" }) === null);
 		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps a single pick on refresh with new metadata and reopens the picker if it disappears", async () => {
+		const many = Array.from({ length: 101 }, (_, index) => file(`gen/${index}.txt`));
+		let selected = file("extra.txt");
+		page = await opened(stackOf([COMMIT]), () => ({ ...NO_FILES, files: [...many, selected] }));
+		page.render(<ChangesPane {...PROPS} />);
+		await page.screen.findByText("extra.txt");
+		await page.user.click(document.querySelector('[data-vcs-tree-file="extra.txt"]')!);
+		assert.deepEqual(sections(), ["extra.txt"]);
+		selected = { ...file("extra.txt", 8), status: "renamed", previous: "before.txt" };
+		await page.user.click(document.querySelector("[data-vcs-refresh]")!);
+		await waitFor(() =>
+			assert.match(document.querySelector('[data-vcs-tree-file="extra.txt"]')?.textContent ?? "", /\+8$/),
+		);
+		assert.deepEqual(sections(), ["extra.txt"]);
+		assert.match(document.querySelector("[data-vcs-file]")!.textContent, /before.txt/);
+		selected = file("other.txt");
+		await page.user.click(document.querySelector("[data-vcs-refresh]")!);
+		await page.screen.findByText("other.txt");
+		assert.deepEqual(sections(), []);
+		assert.equal(document.querySelector("[data-vcs-navigator]")?.getAttribute("aria-expanded"), "true");
+	});
+
+	it("refreshes the file picked inside a lazy folder even after closing the folder", async () => {
+		let lines = 1;
+		page = await opened(stackOf([COMMIT]), (folder) =>
+			folder === undefined
+				? { ...NO_FILES, files: [file("x", lines)], folders: [{ path: "out", files: 100 }] }
+				: { ...NO_FILES, files: [file("out/a.txt", lines)] },
+		);
+		page.render(<ChangesPane {...PROPS} />);
+		await waitFor(() => assert.deepEqual(sections(), ["x"]));
+		const row = document.querySelector("[data-vcs-tree-folder=out]")!;
+		await page.user.click(row);
+		await page.user.click(await page.screen.findByText("a.txt"));
+		await page.user.click(row);
+		lines = 9;
+		await page.user.click(document.querySelector("[data-vcs-refresh]")!);
+		await waitFor(() => assert.match(document.querySelector('[data-vcs-tree-file="x"]')?.textContent ?? "", /\+9$/));
+		assert.deepEqual(sections(), ["out/a.txt"]);
+		await waitFor(() => assert.match(document.querySelector("[data-vcs-file]")?.textContent ?? "", /\+9/));
+	});
+
+	it("keeps the refreshed root usable when reading the picked file's folder fails", async () => {
+		let failed = false;
+		let failures = 0;
+		page = await opened(stackOf([COMMIT]), (folder) => {
+			if (!folder)
+				return { ...NO_FILES, files: [file("x", failed ? 2 : 1)], folders: [{ path: "out", files: 100 }] };
+			if (failed) {
+				failures++;
+				throw new Error("folder unavailable");
+			}
+			return { ...NO_FILES, files: [file("out/a.txt")] };
+		});
+		page.render(<ChangesPane {...PROPS} />);
+		await waitFor(() => assert.deepEqual(sections(), ["x"]));
+		await page.user.click(document.querySelector("[data-vcs-tree-folder=out]")!);
+		await page.user.click(await page.screen.findByText("a.txt"));
+		assert.deepEqual(sections(), ["out/a.txt"]);
+		failed = true;
+		await page.user.click(document.querySelector("[data-vcs-refresh]")!);
+		await page.screen.findByText(/folder unavailable/);
+		assert.deepEqual(sections(), ["x"]);
+		assert.match(document.querySelector('[data-vcs-tree-file="x"]')?.textContent ?? "", /\+2$/);
+		assert.equal(failures, 1);
+		failed = false;
+		const row = document.querySelector("[data-vcs-tree-folder=out]")!;
+		await page.user.click(row);
+		await page.user.click(row);
+		assert.ok(!page.screen.queryByText(/folder unavailable/));
+		await page.screen.findByText("a.txt");
+	});
+
+	it("keeps a lazy sibling's rows visible but read-only until their own refresh finishes", async () => {
+		const next = Promise.withResolvers<ChangedFiles>();
+		let refreshing = false;
+		let nested = 0;
+		page = await opened(stackOf([COMMIT]), (folder) => {
+			if (!folder)
+				return { ...NO_FILES, files: [file("x", refreshing ? 2 : 1)], folders: [{ path: "out", files: 101 }] };
+			if (folder === "out")
+				return refreshing
+					? next.promise
+					: { ...NO_FILES, files: [file("out/a.txt")], folders: [{ path: "out/sub", files: 100 }] };
+			nested++;
+			return NO_FILES;
+		});
+		page.render(<ChangesPane {...PROPS} />);
+		await waitFor(() => assert.deepEqual(sections(), ["x"]));
+		await page.user.click(document.querySelector("[data-vcs-tree-folder=out]")!);
+		await page.screen.findByText("a.txt");
+		const child = () => document.querySelector<HTMLButtonElement>('[data-vcs-tree-file="out/a.txt"]');
+		const button = child()!;
+		try {
+			refreshing = true;
+			await page.user.click(document.querySelector("[data-vcs-refresh]")!);
+			await waitFor(() =>
+				assert.match(document.querySelector('[data-vcs-tree-file="x"]')?.textContent ?? "", /\+2$/),
+			);
+			assert.ok(child() === button, "same lazy row while loading");
+			assert.ok(button.closest('[aria-disabled="true"]'));
+			await page.user.click(button);
+			await page.user.click(document.querySelector('[data-vcs-tree-folder="out/sub"]')!);
+			assert.deepEqual(sections(), ["x"]);
+			assert.equal(nested, 0);
+		} finally {
+			next.resolve({ ...NO_FILES, files: [file("out/a.txt", 3)] });
+		}
+		await waitFor(() => assert.match(child()?.textContent ?? "", /\+3$/));
+		await page.user.click(child()!);
+		assert.deepEqual(sections(), ["out/a.txt"]);
+	});
+
+	it("does not pick the same path in a different revision", async () => {
+		const many = Array.from({ length: 101 }, (_, index) => file(`gen/${index}.txt`));
+		let lines = 1;
+		page = await opened(stackOf([OTHER, COMMIT]), () => ({
+			...NO_FILES,
+			files: [...many, file("extra.txt", lines)],
+		}));
+		page.render(<ChangesPane {...PROPS} />);
+		await page.user.click(await page.screen.findByText("extra.txt"));
+		assert.deepEqual(sections(), ["extra.txt"]);
+		lines = 2;
+		await page.user.click(document.querySelector('[data-vcs-revision="abc123"]')!);
+		await waitFor(() =>
+			assert.match(document.querySelector('[data-vcs-tree-file="extra.txt"]')?.textContent ?? "", /\+2$/),
+		);
+		assert.deepEqual(sections(), []);
+		assert.equal(document.querySelector("[data-vcs-navigator]")?.getAttribute("aria-expanded"), "true");
 	});
 
 	it("keeps keyboard focus on a file when a refresh starts or stops abbreviating its count", async () => {

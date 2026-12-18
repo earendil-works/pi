@@ -5,12 +5,12 @@
 
 import { Text, Tooltip } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, ErrorLine, ExpandMoreIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { type CSSProperties, memo, useMemo } from "react";
+import { type CSSProperties, memo, useMemo, useState } from "react";
 import type { Thread } from "./anchors.ts";
 import type { Review } from "./comments.tsx";
-import type { ChangedFile } from "./contract.ts";
+import type { ChangedFile, ChangedFiles } from "./contract.ts";
 import { type SectionPlace, StatusLetter } from "./file-section.tsx";
-import { useLoad } from "./load.ts";
+import { type Loaded, useLoad } from "./load.ts";
 import { messages, treeLineCount } from "./messages.ts";
 import { type TreeNode, treeOf } from "./tree-model.ts";
 import styles from "./vcs.module.css";
@@ -18,6 +18,8 @@ import styles from "./vcs.module.css";
 /** What every row of a tree shares: where it reads, the reader's choices, and what a pick does. */
 export type TreeShared = {
 	readonly place: SectionPlace;
+	readonly branch: ReadonlyMap<string, Loaded<ChangedFiles>>;
+	readonly stale: boolean;
 	readonly review: Review;
 	readonly byFile: ReadonlyMap<string, readonly Thread[]>;
 	readonly viewed: ReadonlySet<string>;
@@ -51,7 +53,7 @@ export function FileTree({
 							depth={depth}
 							listed={listed}
 							node={node}
-							onPick={shared.onPick}
+							onPick={shared.stale ? undefined : shared.onPick}
 							picked={shared.picked === node.path}
 							threads={shared.byFile.get(node.path)}
 							viewed={shared.viewed.has(node.path)}
@@ -100,7 +102,7 @@ const FileRow = memo(function FileRow({
 	readonly node: Extract<TreeNode, { kind: "file" }>;
 	readonly depth: number;
 	readonly listed: boolean;
-	readonly onPick: TreeShared["onPick"];
+	readonly onPick: TreeShared["onPick"] | undefined;
 	readonly picked: boolean;
 	readonly threads: readonly Thread[] | undefined;
 	readonly viewed: boolean;
@@ -124,7 +126,7 @@ const FileRow = memo(function FileRow({
 			data-vcs-tree-file={file.path}
 			data-viewed={viewed || undefined}
 			disabled={detail === undefined}
-			onClick={() => onPick(file, listed)}
+			onClick={() => onPick?.(file, listed)}
 			payload={detail}
 			style={indentStyle(depth)}
 			type="button"
@@ -162,7 +164,7 @@ const FolderRow = memo(function FolderRow({
 				aria-expanded={open}
 				className={styles.treeRow}
 				data-vcs-tree-folder={node.path}
-				onClick={() => shared.onFolder(node.path, !open)}
+				onClick={() => !shared.stale && shared.onFolder(node.path, !open)}
 				style={indentStyle(depth)}
 				type="button"
 			>
@@ -192,31 +194,39 @@ function NewFolderRows({
 	readonly shared: TreeShared;
 }) {
 	const { t } = useMessages(messages);
-	const { at, range, generation } = shared.place;
-	const changed = useLoad(`${generation}\n${range.from}\n${range.to}\n${path}`, (ctx) =>
-		shared.review.files({ at, range, folder: path }, ctx),
+	const { place, branch, review, stale } = shared;
+	// Reuse a refresh's failure only in a folder that was already open. Reopening retries.
+	const [openedAt] = useState(place);
+	const known = branch.get(path);
+	const failed = known?.kind === "failed" && place !== openedAt;
+	// Feed even a preloaded answer through useLoad, so it remains visible while the next
+	// refresh loads this folder independently (the reader may have picked a different file).
+	const changed = useLoad(
+		place,
+		({ at, range }, ctx) =>
+			known?.kind === "ready" ? Promise.resolve(known.value) : review.files({ at, range, folder: path }, ctx),
+		!stale && !failed,
 	);
 	const value = changed.kind === "ready" ? changed.value : undefined;
 	const nodes = useMemo(() => (value === undefined ? [] : treeOf(value, path)), [value, path]);
-	switch (changed.kind) {
-		case "loading":
-			return (
+	const waiting = !stale && changed.kind === "ready" && changed.stale;
+	const children = useMemo(() => (waiting ? { ...shared, stale: true } : shared), [shared, waiting]);
+	if (failed) return <ErrorLine text={known.error} />;
+	if (changed.kind === "failed") return <ErrorLine text={changed.error} />;
+	if (value === undefined)
+		return (
+			<Text className={styles.treeNote} style={indentStyle(depth)}>
+				{t("loading")}
+			</Text>
+		);
+	return (
+		<div aria-disabled={waiting || undefined} data-stale={waiting || undefined}>
+			<FileTree depth={depth} listed={false} nodes={nodes} shared={children} />
+			{value.cut ? (
 				<Text className={styles.treeNote} style={indentStyle(depth)}>
-					{t("loading")}
+					{t("filesCut")}
 				</Text>
-			);
-		case "failed":
-			return <ErrorLine text={changed.error} />;
-		case "ready":
-			return (
-				<>
-					<FileTree depth={depth} listed={false} nodes={nodes} shared={shared} />
-					{changed.value.cut ? (
-						<Text className={styles.treeNote} style={indentStyle(depth)}>
-							{t("filesCut")}
-						</Text>
-					) : null}
-				</>
-			);
-	}
+			) : null}
+		</div>
+	);
 }

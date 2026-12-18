@@ -5,6 +5,7 @@
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, FileCard, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	DeleteIcon,
@@ -20,14 +21,17 @@ import {
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { memo, useCallback, useState } from "react";
+import { createContext, memo, use, useCallback, useRef, useState } from "react";
 import type { Thread } from "./anchors.ts";
-import { COMMENT_MAX, type Comment, type Vcs } from "./contract.ts";
+import { COMMENT_MAX, type Comment, type CommentId, type Vcs } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./vcs.module.css";
 
 /** The review's methods as a page calls them. */
 export type Review = PlainAccess<typeof Vcs>;
+
+/** Disable actions, not the editor: making its ancestors inert would blur it on every background refresh. */
+export const StaleReview = createContext(false);
 
 /**
  * Where a thread shows apart from its lines: `outdated`, its file is in the diff but its lines are not any more;
@@ -52,6 +56,7 @@ export const ThreadCard = memo(function ThreadCard({
 	const { t } = useMessages(messages);
 	const linesText = useLinesText();
 	const action = useAction(review);
+	const stale = use(StaleReview);
 	const [replying, setReplying] = useState(false);
 	const [editing, setEditing] = useState(false);
 	const { start, replies } = thread;
@@ -85,6 +90,7 @@ export const ThreadCard = memo(function ThreadCard({
 				<IconButton
 					aria-label={t("reply")}
 					data-vcs-reply=""
+					disabled={stale}
 					density="default"
 					hierarchy="tertiary"
 					onClick={() => setReplying(true)}
@@ -96,7 +102,7 @@ export const ThreadCard = memo(function ThreadCard({
 						aria-label={resolved ? t("reopen") : t("resolve")}
 						data-vcs-resolve={resolved ? "reopen" : "resolve"}
 						density="default"
-						disabled={action.pending}
+						disabled={stale || action.pending}
 						hierarchy="tertiary"
 						onClick={() =>
 							void action.run((ctx) => review.resolve({ comment: start.comment, resolved: !resolved }, ctx))
@@ -119,17 +125,12 @@ export const ThreadCard = memo(function ThreadCard({
 					{replying ? (
 						<CommentForm
 							label={t("replyLabel")}
-							onCancel={() => setReplying(false)}
-							onSave={async (body) => {
-								const done = await action.run((ctx) => review.reply({ comment: start.comment, body }, ctx));
-								if (done.kind === "done") setReplying(false);
-							}}
-							pending={action.pending}
-							refused={action.error}
+							review={review}
+							onClose={() => setReplying(false)}
+							onSave={(body, ctx) => review.reply({ comment: start.comment, body }, ctx)}
 						/>
-					) : (
-						<ErrorLine text={action.error} />
-					)}
+					) : null}
+					<ErrorLine text={action.error} />
 				</div>
 			</FileCard.Media>
 		</FileCard.Root>
@@ -157,16 +158,24 @@ function OwnActions({
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(review);
+	const stale = use(StaleReview);
 	return (
 		<>
-			<IconButton aria-label={t("edit")} data-vcs-edit="" density="default" hierarchy="tertiary" onClick={onEdit}>
+			<IconButton
+				aria-label={t("edit")}
+				data-vcs-edit=""
+				disabled={stale}
+				density="default"
+				hierarchy="tertiary"
+				onClick={onEdit}
+			>
 				<EditIcon />
 			</IconButton>
 			<IconButton
 				aria-label={t("remove")}
 				data-vcs-remove=""
 				density="default"
-				disabled={action.pending}
+				disabled={stale || action.pending}
 				hierarchy="tertiary"
 				onClick={() => void action.run((ctx) => review.remove({ comment: comment.comment }, ctx))}
 			>
@@ -189,19 +198,14 @@ function CommentText({
 	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(review);
 	if (editing)
 		return (
 			<CommentForm
 				initial={comment.body}
 				label={t("commentLabel")}
-				onCancel={onDone}
-				onSave={async (body) => {
-					const done = await action.run((ctx) => review.edit({ comment: comment.comment, body }, ctx));
-					if (done.kind === "done") onDone();
-				}}
-				pending={action.pending}
-				refused={action.error}
+				review={review}
+				onClose={onDone}
+				onSave={(body, ctx) => review.edit({ comment: comment.comment, body }, ctx)}
 			/>
 		);
 	return (
@@ -257,29 +261,38 @@ export function useLinesText(): (line: number, endLine: number) => string {
 }
 
 /**
- * The form a comment or a reply is written in: its text (from `initial`), Save (off while blank or out) and Cancel,
- * and why it was refused (`refused`), the words kept.
+ * Each opening owns its text, pending save and refusal. Cancel closes just this opening;
+ * an outstanding save can finish but must not close a later one.
  */
 export function CommentForm({
 	label,
 	initial = "",
 	heading,
+	review,
 	onSave,
-	onCancel,
-	pending,
-	refused,
+	onClose,
 }: {
 	readonly label: string;
 	readonly initial?: string;
 	readonly heading?: string;
-	readonly onSave: (body: string) => Promise<void>;
-	readonly onCancel: () => void;
-	readonly pending: boolean;
-	readonly refused: string | undefined;
+	readonly review: Review;
+	readonly onSave: ((body: string, ctx: Context) => Promise<{ comment: CommentId } | null>) | undefined;
+	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const [text, setText] = useState(initial);
-	const blank = text.trim() === "";
+	const action = useAction(review);
+	const stale = use(StaleReview);
+	const cancelled = useRef(false);
+	const cancel = () => {
+		cancelled.current = true;
+		onClose();
+	};
+	const save = async () => {
+		if (stale || !onSave) return;
+		const done = await action.run((ctx) => onSave(text.trim(), ctx));
+		if (done.kind === "done" && !cancelled.current) onClose();
+	};
 	return (
 		<div className={styles.form} data-vcs-comment-form="">
 			{heading === undefined ? null : <Text className={styles.formHeading}>{heading}</Text>}
@@ -293,19 +306,19 @@ export function CommentForm({
 				value={text}
 			/>
 			<div className={styles.formActions}>
-				<Button className={styles.cancel} density="compact" hierarchy="tertiary" onClick={onCancel}>
+				<Button className={styles.cancel} disabled={stale} density="compact" hierarchy="tertiary" onClick={cancel}>
 					{t("cancel")}
 				</Button>
 				<Button
 					data-vcs-comment-save=""
 					density="compact"
-					disabled={blank || pending}
-					onClick={() => void onSave(text.trim())}
+					disabled={stale || !onSave || action.pending || !text.trim()}
+					onClick={() => void save()}
 				>
 					{t("save")}
 				</Button>
 			</div>
-			<ErrorLine text={refused} />
+			<ErrorLine text={action.error} />
 		</div>
 	);
 }

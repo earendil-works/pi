@@ -374,7 +374,8 @@
 
 .files[data-stale],
 .fileBody[data-stale],
-[data-vcs-file-list][data-stale] {
+[data-vcs-file-list][data-stale],
+[data-vcs-file-list] [data-stale] {
 	opacity: 0.6;
 }
 
@@ -822,6 +823,13 @@
 
 button.number {
 	cursor: pointer;
+}
+
+/* Block stale gutters without making the inline editors inert or redrawing the rows. */
+:is(.files, .fileBody)[data-stale] button.number {
+	/* biome-ignore lint/correctness/noUnknownProperty: CSS UI 4, with native disabled fallback in FileBody. */
+	interactivity: inert;
+	pointer-events: none;
 }
 
 button.number:hover {

@@ -7,7 +7,7 @@
 // reads the repository as it opens, on Refresh and at each end of the agent's turn.
 
 import { Button, IconButton, SegmentedControl, Text, Tooltip } from "@earendil-works/elanor-react";
-import { type SessionId, uuidv7 } from "@earendil-works/p4/v1";
+import { type Context, type SessionId, uuidv7 } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import {
 	CallSplitIcon,
@@ -18,6 +18,7 @@ import {
 	NotAvailable,
 	RefreshIcon,
 	useAction,
+	useErrorText,
 	useHeld,
 	useMe,
 	useMessages,
@@ -29,7 +30,7 @@ import { TimeAgo, useConversationLocation } from "@earendil-works/p4/v1/web/sess
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Thread, threadsOf } from "./anchors.ts";
-import { type Review, ThreadCard } from "./comments.tsx";
+import { type Review, StaleReview, ThreadCard } from "./comments.tsx";
 import {
 	type ChangedFile,
 	type ChangedFiles,
@@ -40,9 +41,9 @@ import {
 	type VcsRange,
 } from "./contract.ts";
 import type { Layout } from "./diff-lines.tsx";
-import { FileSection, type SectionPlace, sectionId } from "./file-section.tsx";
+import { FileSection, type SectionPlace, sameRange, sectionId } from "./file-section.tsx";
 import { FileTree, type TreeShared } from "./file-tree.tsx";
-import { LoadSlots, useLoad } from "./load.ts";
+import { type Loaded, LoadSlots, useLoad } from "./load.ts";
 import { messages } from "./messages.ts";
 import { treeOf } from "./tree-model.ts";
 import { useTurnEnds } from "./turns.ts";
@@ -94,7 +95,7 @@ function RepositoryReview({
 	const [refreshes, setRefreshes] = useState(0);
 	const generation = turns + refreshes;
 	const review = hold.kind === "ready" ? hold.held.plain : undefined;
-	const stack = useLoad(review === undefined ? undefined : `${generation}`, (ctx) =>
+	const stack = useLoad(review === undefined ? undefined : generation, (_key, ctx) =>
 		review!.stack({ at: location }, ctx),
 	);
 	switch (hold.kind) {
@@ -126,6 +127,8 @@ function RepositoryReview({
 	if (stack.value.kind === "none") return <Text className={styles.note}>{t("noRepository", location.folder)}</Text>;
 	return (
 		<StackView
+			key={stack.value.stack.root}
+			refreshing={stack.stale}
 			comments={hold.held.data.comments.rows}
 			generation={generation}
 			location={location}
@@ -146,11 +149,15 @@ const ALL: Picked = { kind: "all" };
 /**
  * What the diffs side shows: every listed file's diff, scrolled to `jump` (a file picked in the list: `count` tells
  * one pick of it from the next), or one file's alone (a pick in a long list, or inside a new folder); each for the
- * range read as `range` (a key), so a pick of another range's file is no pick.
+ * files read at `place`. A refresh keeps the path, not the old file metadata.
  */
 type Shown =
-	| { readonly kind: "all"; readonly range: string; readonly jump: { readonly path: string; readonly count: number } }
-	| { readonly kind: "one"; readonly range: string; readonly file: ChangedFile };
+	| {
+			readonly kind: "all";
+			readonly place: SectionPlace;
+			readonly jump: { readonly path: string; readonly count: number };
+	  }
+	| { readonly kind: "one"; readonly place: SectionPlace; readonly file: ChangedFile };
 
 /** More files than this in a range: no list of every diff, a pick in the file list shows one. */
 const MANY_FILES = 100;
@@ -163,6 +170,7 @@ const MANY_LINES = 2000;
  * scrolling on its own; side by side in a wide pane, else the navigator folds into a bar over the diffs.
  */
 function StackView({
+	refreshing,
 	stack,
 	location,
 	review,
@@ -171,6 +179,7 @@ function StackView({
 	onRefresh,
 }: {
 	readonly stack: Stack;
+	readonly refreshing: boolean;
 	readonly location: Location;
 	readonly review: Review;
 	readonly comments: readonly Comment[];
@@ -187,9 +196,8 @@ function StackView({
 	// The navigator on a narrow pane: open or closed by the reader, else open while the diffs side lists no diffs.
 	const [navigating, setNavigating] = useState<boolean>();
 	const [slots] = useState(() => new LoadSlots(PATCHES_AT_ONCE));
-	const range = useMemo(() => rangeOf(stack.revisions, picked), [stack.revisions, picked]);
-	const rangeKey = range === undefined ? undefined : `${generation}\n${range.from}\n${range.to}`;
-	const files = useLoad(rangeKey, (ctx) => review.files({ at: location, range: range! }, ctx));
+	const { from, to } = rangeOf(stack.revisions, picked) ?? {};
+	const range = useMemo(() => (from === undefined || to === undefined ? undefined : { from, to }), [from, to]);
 	// The comments of this repository, as threads by file.
 	const byFile = useMemo(() => threadsByFile(comments, stack), [comments, stack]);
 	const place = useMemo(
@@ -199,6 +207,17 @@ function StackView({
 				: { at: location, machine: location.machine, root: stack.root, range, generation, slots },
 		[location, stack.root, range, generation, slots],
 	);
+	// Keep the list and the place it came from together: the old list is for display only.
+	const errorText = useErrorText();
+	const files = useLoad(place, (source, ctx) => readFiles(review, source, shown, errorText, ctx), !refreshing);
+	const listing = files.kind === "ready" ? files.value : undefined;
+	const changed = listing?.changed;
+	const stale = refreshing || (files.kind === "ready" && files.stale);
+	const many = changed !== undefined && changed.files.length > MANY_FILES;
+	if (shown !== undefined && !stale && shown.place !== place) {
+		setShown(listing?.retained);
+		if (!listing?.retained) setNavigating(undefined);
+	}
 	const onViewed = useCallback(
 		(path: string, on: boolean) =>
 			setViewed((now) => {
@@ -211,24 +230,22 @@ function StackView({
 	);
 	const onOpen = useCallback((path: string, open: boolean) => setOpened((now) => new Map(now).set(path, open)), []);
 	const onFolder = useCallback((path: string, open: boolean) => setFolders((now) => new Map(now).set(path, open)), []);
-	const changed = files.kind === "ready" ? files.value : undefined;
-	const many = changed !== undefined && changed.files.length > MANY_FILES;
 	const onPick = useCallback(
 		(file: ChangedFile, listed: boolean) => {
-			if (rangeKey === undefined) return;
+			if (place === undefined || stale) return;
 			setNavigating(false);
 			setOpened((now) => new Map(now).set(file.path, true));
 			setShown((now) =>
 				listed && !many
 					? {
 							kind: "all",
-							range: rangeKey,
+							place,
 							jump: { path: file.path, count: (now?.kind === "all" ? now.jump.count : 0) + 1 },
 						}
-					: { kind: "one", range: rangeKey, file },
+					: { kind: "one", place, file },
 			);
 		},
-		[rangeKey, many],
+		[place, stale, many],
 	);
 	const pick = useCallback(
 		(revision: string, extend: boolean) =>
@@ -241,22 +258,24 @@ function StackView({
 	);
 	const nodes = useMemo(() => (changed === undefined ? [] : treeOf(changed, undefined)), [changed]);
 	const navigatorOpen = navigating ?? (changed !== undefined && (many || changed.files.length === 0));
-	const current = shown?.range === rangeKey ? shown : undefined;
+
 	const tree = useMemo(
 		(): TreeShared | undefined =>
-			place === undefined
+			listing === undefined
 				? undefined
 				: {
-						place,
+						place: listing.place,
+						branch: listing.branch,
+						stale,
 						review,
 						byFile,
 						viewed,
-						picked: current?.kind === "one" ? current.file.path : current?.jump.path,
+						picked: shown?.kind === "one" ? shown.file.path : shown?.jump.path,
 						folders,
 						onFolder,
 						onPick,
 					},
-		[place, review, byFile, viewed, current, folders, onFolder, onPick],
+		[listing, stale, review, byFile, viewed, shown, folders, onFolder, onPick],
 	);
 	return (
 		<div className={styles.pane} data-vcs-pane="">
@@ -281,7 +300,7 @@ function StackView({
 							{navigatorOpen ? <ExpandMoreIcon /> : <ChevronRightIcon />}
 						</span>
 						{changed === undefined ? <Text>{t("files")}</Text> : <Summary changed={changed} />}
-						{current?.kind === "one" ? <span className={styles.navigatorFile}>{current.file.path}</span> : null}
+						{shown?.kind === "one" ? <span className={styles.navigatorFile}>{shown.file.path}</span> : null}
 					</button>
 					<div className={styles.navigatorBody}>
 						<Revisions onAll={() => setPicked(ALL)} onPick={pick} picked={picked} range={range} stack={stack} />
@@ -291,36 +310,37 @@ function StackView({
 							</div>
 						) : null}
 						{changed !== undefined && tree !== undefined ? (
-							<div data-stale={files.kind === "ready" && files.stale ? "" : undefined} data-vcs-file-list="">
+							<div data-stale={stale ? "" : undefined} aria-disabled={stale || undefined} data-vcs-file-list="">
 								<FileTree depth={0} listed nodes={nodes} shared={tree} />
 								{changed.cut ? <Text className={styles.note}>{t("filesCut")}</Text> : null}
 							</div>
 						) : null}
 					</div>
 				</nav>
-				<div className={styles.diffs} data-vcs-diffs="">
+				<div
+					className={styles.diffs}
+					data-vcs-diffs=""
+					inert={listing !== undefined && range !== undefined && !sameRange(listing.place.range, range)}
+				>
 					{range === undefined ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
 					{range !== undefined && files.kind === "loading" ? (
 						<Text className={styles.note}>{t("loading")}</Text>
 					) : null}
 					{files.kind === "failed" ? <ErrorLine text={files.error} /> : null}
-					{changed !== undefined && place !== undefined ? (
+					{listing !== undefined ? (
 						<Diffs
 							byFile={byFile}
-							changed={changed}
+							changed={listing.changed}
 							layout={layout}
 							many={many}
-							onAll={() =>
-								rangeKey !== undefined &&
-								setShown({ kind: "all", range: rangeKey, jump: { path: "", count: 0 } })
-							}
+							onAll={() => setShown(undefined)}
 							onOpen={onOpen}
 							onViewed={onViewed}
 							opened={opened}
-							place={place}
+							place={listing.place}
 							review={review}
-							shown={current}
-							stale={files.kind === "ready" && files.stale}
+							shown={shown}
+							stale={stale}
 							viewed={viewed}
 						/>
 					) : null}
@@ -328,6 +348,48 @@ function StackView({
 			</div>
 		</div>
 	);
+}
+
+/**
+ * On a refresh of the same range, find the picked file by path. Follow only its branch of
+ * the lazy tree (even if now closed); an open folder uses the same answer in the file list.
+ */
+async function readFiles(
+	review: Review,
+	place: SectionPlace,
+	shown: Shown | undefined,
+	errorText: ReturnType<typeof useErrorText>,
+	ctx: Context,
+) {
+	const { at, range } = place;
+	const changed = await review.files({ at, range }, ctx);
+	const branch = new Map<string, Loaded<ChangedFiles>>();
+	let retained: Shown | undefined;
+	if (shown && sameRange(shown.place.range, range)) {
+		const path = shown.kind === "one" ? shown.file.path : shown.jump.path;
+		let within = changed;
+		for (;;) {
+			// machine-paths: the repository's own slash-separated paths.
+			const folder = within.folders.find((folder) => path.startsWith(`${folder.path}/`));
+			if (!folder) break;
+			try {
+				within = await review.files({ at, range, folder: folder.path }, ctx);
+				branch.set(folder.path, { kind: "ready", value: within, stale: false });
+			} catch (error) {
+				ctx.abortSignal?.throwIfAborted();
+				// A folder failure belongs in its row, not in place of the whole range.
+				branch.set(folder.path, { kind: "failed", error: errorText(error) });
+				return { place, changed, branch, retained: undefined };
+			}
+		}
+		const file = within.files.find((file) => file.path === path);
+		if (file)
+			retained =
+				shown.kind === "all" && changed.files.length <= MANY_FILES && within === changed
+					? { ...shown, place }
+					: { kind: "one", file, place };
+	}
+	return { place, changed, branch, retained };
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
@@ -410,7 +472,7 @@ function Diffs({
 	useEffect(() => {
 		const content = list.current;
 		const scroller = content?.parentElement;
-		const target = jump === undefined || jump.path === "" ? null : document.getElementById(sectionId(jump.path));
+		const target = jump === undefined ? null : document.getElementById(sectionId(jump.path));
 		if (content === null || scroller == null || target === null) return;
 		const place = () => target.scrollIntoView({ block: "start" });
 		const observer = new ResizeObserver(place);
@@ -432,14 +494,18 @@ function Diffs({
 			.filter(([path]) => !paths.has(path) && !folders.some((folder) => path.startsWith(folder)))
 			.flatMap(([, threads]) => threads);
 	}, [byFile, changed]);
-	const section = (file: ChangedFile, open: boolean) => (
+	// Keep a picked section in the same keyed list when a refresh crosses the file limit.
+	const one = shown?.kind === "one";
+	const files = one ? [shown.file] : many ? [] : changed.files;
+	const section = (file: ChangedFile) => (
 		<FileSection
 			file={file}
 			key={file.path}
 			layout={layout}
 			onOpen={onOpen}
 			onViewed={onViewed}
-			opened={opened.get(file.path) ?? open}
+			opened={opened.get(file.path) ?? (one || file.additions + file.deletions <= MANY_LINES)}
+			stale={stale}
 			place={place}
 			review={review}
 			threads={byFile.get(file.path) ?? NO_THREADS}
@@ -448,39 +514,35 @@ function Diffs({
 	);
 	return (
 		<div className={styles.files} data-stale={stale || undefined} ref={list}>
-			{shown?.kind === "one" ? (
-				<>
-					{many || changed.files.length === 0 ? null : (
-						<Button
-							className={styles.allFiles}
-							data-vcs-all-files=""
-							density="compact"
-							hierarchy="tertiary"
-							iconStart={<ChevronLeftIcon />}
-							onClick={onAll}
-						>
-							{t("allFiles")}
-						</Button>
-					)}
-					{section(shown.file, true)}
-				</>
-			) : many ? (
-				<Text className={styles.note}>{t("manyFiles")}</Text>
-			) : (
-				<>
-					{changed.files.length === 0 && changed.folders.length === 0 ? (
-						<Text className={styles.note}>{t("noChanges")}</Text>
-					) : null}
-					{changed.files.map((file) => section(file, file.additions + file.deletions <= MANY_LINES))}
-					{changed.folders.length > 0 ? <Text className={styles.note}>{t("foldersInList")}</Text> : null}
-				</>
-			)}
+			{one && !many && changed.files.length > 0 ? (
+				<Button
+					className={styles.allFiles}
+					data-vcs-all-files=""
+					disabled={stale}
+					density="compact"
+					hierarchy="tertiary"
+					iconStart={<ChevronLeftIcon />}
+					onClick={onAll}
+				>
+					{t("allFiles")}
+				</Button>
+			) : null}
+			{!one && many ? <Text className={styles.note}>{t("manyFiles")}</Text> : null}
+			{changed.files.length === 0 && changed.folders.length === 0 ? (
+				<Text className={styles.note}>{t("noChanges")}</Text>
+			) : null}
+			{files.map(section)}
+			{!one && !many && changed.folders.length > 0 ? (
+				<Text className={styles.note}>{t("foldersInList")}</Text>
+			) : null}
 			{elsewhere.length > 0 ? (
 				<section className={styles.elsewhere} data-vcs-elsewhere="">
 					<Text className={styles.sectionTitle}>{t("elsewhere")}</Text>
-					{elsewhere.map((thread) => (
-						<ThreadCard apart="elsewhere" key={thread.start.comment} review={review} thread={thread} />
-					))}
+					<StaleReview value={stale}>
+						{elsewhere.map((thread) => (
+							<ThreadCard apart="elsewhere" key={thread.start.comment} review={review} thread={thread} />
+						))}
+					</StaleReview>
 				</section>
 			) : null}
 		</div>

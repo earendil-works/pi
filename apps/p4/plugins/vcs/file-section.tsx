@@ -13,19 +13,26 @@ import {
 	CheckIcon,
 	ChevronRightIcon,
 	codeLanguage,
+	createPortal,
 	ErrorLine,
 	ExpandMoreIcon,
-	useAction,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { FilePane } from "@earendil-works/p4/v1/web/files";
 import { useSessionSide } from "@earendil-works/p4/v1/web/transcript";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { placeThreads, type Thread } from "./anchors.ts";
-import { CommentForm, type Review, ThreadCard, useLinesText } from "./comments.tsx";
-import type { ChangedFile, FileStatus, VcsRange } from "./contract.ts";
+import { CommentForm, dedented, type Review, StaleReview, ThreadCard, useLinesText } from "./comments.tsx";
+import {
+	type ChangedFile,
+	type CommentId,
+	type FilePatch,
+	type FileStatus,
+	QUOTE_LINES_MAX,
+	type VcsRange,
+} from "./contract.ts";
 import { DiffLines, type Layout, type Selection } from "./diff-lines.tsx";
-import { type LoadSlots, useLoad } from "./load.ts";
+import { type Loaded, type LoadSlots, useLoad } from "./load.ts";
 import { messages } from "./messages.ts";
 import { type DiffRow, type ParsedPatch, parsePatch } from "./patch.ts";
 import styles from "./vcs.module.css";
@@ -42,9 +49,15 @@ export type SectionPlace = {
 	readonly slots: LoadSlots;
 };
 
+/** Whether two reads show the same revisions, even after a refresh. */
+export function sameRange(a: VcsRange, b: VcsRange): boolean {
+	return a.from === b.from && a.to === b.to;
+}
+
 /** One changed file (see the file's head). */
 export const FileSection = memo(function FileSection({
 	file,
+	stale,
 	place,
 	review,
 	threads,
@@ -55,6 +68,7 @@ export const FileSection = memo(function FileSection({
 	onOpen,
 }: {
 	readonly file: ChangedFile;
+	readonly stale: boolean;
 	readonly place: SectionPlace;
 	readonly review: Review;
 	readonly threads: readonly Thread[];
@@ -72,19 +86,17 @@ export const FileSection = memo(function FileSection({
 	const side = useSessionSide();
 	const commentCount = threads.reduce((sum, thread) => sum + 1 + thread.replies.length, 0);
 	const { path, previous } = file;
-	const { at, range, generation, slots } = place;
-	const key =
-		near.seen && !file.binary
-			? `${generation}\n${range.from}\n${range.to}\n${path}\n${previous ?? ""}\n${whole}`
-			: undefined;
+	const request = useMemo(() => ({ place, path, previous, whole }), [place, path, previous, whole]);
 	const patch = useLoad(
-		key,
-		(ctx) =>
-			slots.run(
+		near.seen && !file.binary ? request : undefined,
+		async ({ place: { at, range, slots }, path, previous, whole }, ctx) => {
+			const patch = await slots.run(
 				() => review.patch({ at, range, path, ...(previous === undefined ? {} : { previous }), full: whole }, ctx),
 				ctx.abortSignal,
-			),
-		open,
+			);
+			return { ...patch, range };
+		},
+		open && !stale,
 	);
 	// The header stays when the body closes. Only a complete, current patch can rule out context
 	// for a mode change or rename; even a one-sided change can still have unchanged lines.
@@ -113,6 +125,7 @@ export const FileSection = memo(function FileSection({
 					aria-expanded={open}
 					aria-label={open ? t("collapse") : t("expand")}
 					className={styles.chevron}
+					disabled={stale}
 					hierarchy="tertiary"
 					onClick={() => (viewed ? onViewed(path, false) : onOpen(path, !open))}
 				>
@@ -123,6 +136,7 @@ export const FileSection = memo(function FileSection({
 					<button
 						className={styles.filePath}
 						data-vcs-open-file=""
+						disabled={stale}
 						onClick={openFile}
 						title={`${t("openFile")}: ${path}`}
 						type="button"
@@ -141,6 +155,7 @@ export const FileSection = memo(function FileSection({
 							aria-label={t("allLinesFor", path)}
 							aria-pressed={whole}
 							className={styles.allLines}
+							disabled={stale}
 							data-vcs-whole={whole ? "on" : "off"}
 							density="compact"
 							hierarchy="tertiary"
@@ -154,6 +169,7 @@ export const FileSection = memo(function FileSection({
 						<input
 							checked={viewed}
 							data-vcs-viewed=""
+							disabled={stale}
 							onChange={(event) => onViewed(path, event.target.checked)}
 							type="checkbox"
 						/>
@@ -163,15 +179,17 @@ export const FileSection = memo(function FileSection({
 			</header>
 			{previous === undefined || !open ? null : <Text className={styles.note}>{t("renamedFrom", previous)}</Text>}
 			{open ? (
-				<FileBody
-					file={file}
-					preview={parsed}
-					patch={patch}
-					place={place}
-					review={review}
-					threads={threads}
-					layout={layout}
-				/>
+				<StaleReview value={stale || (patch.kind === "ready" && patch.stale)}>
+					<FileBody
+						file={file}
+						preview={parsed}
+						patch={patch}
+						place={place}
+						review={review}
+						threads={threads}
+						layout={layout}
+					/>
+				</StaleReview>
 			) : null}
 		</section>
 	);
@@ -194,16 +212,15 @@ function FileBody({
 }: {
 	readonly file: ChangedFile;
 	readonly preview: ParsedPatch | undefined;
-	readonly patch: ReturnType<typeof useLoad<{ readonly text: string; readonly cut: boolean }>>;
+	readonly patch: Loaded<FilePatch & { readonly range: VcsRange }>;
 	readonly place: SectionPlace;
 	readonly review: Review;
 	readonly threads: readonly Thread[];
 	readonly layout: Layout;
 }) {
 	const { t } = useMessages(messages);
-	const linesText = useLinesText();
-	const action = useAction(review);
-	const [selection, setSelection] = useState<Selection>();
+	const stale = use(StaleReview);
+	const [draft, setDraft] = useState<Draft>();
 	const [large, setLarge] = useState<"held" | "shown">("held");
 	const text = patch.kind === "ready" ? patch.value.text : undefined;
 	const held = text !== undefined && text.length > LARGE_PATCH && large === "held";
@@ -215,89 +232,110 @@ function FileBody({
 		() => (parsed === undefined ? undefined : placeThreads(parsed.rows, threads)),
 		[parsed, threads],
 	);
+	const cards = useThreadContainers(threads, parsed);
 	const rows = parsed?.rows;
+	// The draft belongs to the range and the actual lines the reader picked, not whatever
+	// happens to be at the same line numbers when the next patch arrives.
+	const { at, range } = place;
+	const here = draft !== undefined && sameRange(draft.range, range);
 	const selectionRow = useMemo(
-		() => (rows === undefined || selection === undefined ? undefined : endRow(rows, selection)),
-		[rows, selection],
+		() => (rows && draft && draft.previous === file.previous ? matchingEnd(rows, draft) : undefined),
+		[rows, draft, file.previous],
 	);
-	const onSelect = useCallback((next: Selection, extend: boolean) => {
-		setSelection((now) =>
-			extend && now !== undefined && now.side === next.side
-				? { side: now.side, from: Math.min(now.from, next.from), to: Math.max(now.to, next.to) }
-				: next,
-		);
-	}, []);
-	const save = useCallback(
-		async (body: string) => {
-			if (rows === undefined || selection === undefined) return;
-			const anchor = {
+	if (draft && !here && !stale) setDraft(undefined);
+	// A stale-only change must not redraw every block of code. Check the last committed
+	// state when a line is pressed instead of changing the handler passed to DiffLines.
+	const blocked = useRef(stale);
+	const body = useRef<HTMLDivElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a layout switch replaces the gutter buttons.
+	useLayoutEffect(() => {
+		blocked.current = stale;
+		// Browsers without CSS interactivity need native disabled buttons instead.
+		if (!stale || !rows || window.CSS.supports("interactivity: inert")) return;
+		const buttons = body.current!.querySelectorAll<HTMLButtonElement>("[data-vcs-line]");
+		for (const button of buttons) button.disabled = true;
+		return () => {
+			for (const button of buttons) button.disabled = false;
+		};
+	}, [stale, rows, layout]);
+	const onSelect = useCallback(
+		(next: Selection, extend: boolean) => {
+			if (blocked.current || rows === undefined) return;
+			const now = selectionRow === undefined || !here ? undefined : draft;
+			const extending = extend && now?.side === next.side;
+			const selection = extending
+				? { side: next.side, from: Math.min(now.from, next.from), to: Math.max(now.to, next.to) }
+				: next;
+			if (now?.side === selection.side && now.from === selection.from && now.to === selection.to) return;
+			setDraft({
+				...selection,
+				at,
+				range,
 				path: file.path,
-				side: selection.side,
-				line: selection.from,
-				endLine: selection.to,
-				quote: quoteOf(rows, selection),
-				range: place.range,
-			};
-			const done = await action.run((ctx) => review.comment({ at: place.at, anchor, body }, ctx));
-			if (done.kind === "done") setSelection(undefined);
+				previous: file.previous,
+				lines: selectedLines(rows, selection),
+				container: extending ? now.container : document.createElement("div"),
+			});
 		},
-		[rows, selection, file.path, place, review, action],
+		[draft, at, range, file.path, file.previous, rows, selectionRow, here],
 	);
 	const under = useCallback(
 		(row: number): ReactNode => (
 			<>
-				{(placed?.at.get(row) ?? []).map((thread) => (
-					<ThreadCard key={thread.start.comment} review={review} thread={thread} />
+				{placed?.at.get(row)?.map(({ start }) => (
+					<Slot key={start.comment} container={cards.get(start.comment)!} />
 				))}
-				{row === selectionRow && selection !== undefined ? (
-					<CommentForm
-						heading={t("commentOn", linesText(selection.from, selection.to))}
-						label={t("commentLabel")}
-						onCancel={() => setSelection(undefined)}
-						onSave={save}
-						pending={action.pending}
-						refused={action.error}
-					/>
-				) : null}
+				{row === selectionRow && draft !== undefined ? <Slot container={draft.container} /> : null}
 			</>
 		),
-		[placed, review, selectionRow, selection, save, action.pending, action.error, t, linesText],
+		[placed, cards, selectionRow, draft],
 	);
 	const underRows = useMemo(() => {
 		const found = new Set<number>(placed?.at.keys() ?? []);
 		if (selectionRow !== undefined) found.add(selectionRow);
 		return found;
 	}, [placed, selectionRow]);
-	if (file.binary) return <Text className={styles.note}>{t("binary")}</Text>;
-	switch (patch.kind) {
-		case "loading":
-			return <Text className={styles.note}>{t("loading")}</Text>;
-		case "failed":
-			return <ErrorLine text={patch.error} />;
-		case "ready":
-			break;
-	}
-	if (held)
-		return (
+	let notice: ReactNode;
+	if (file.binary) notice = <Text className={styles.note}>{t("binary")}</Text>;
+	else if (patch.kind === "loading") notice = <Text className={styles.note}>{t("loading")}</Text>;
+	else if (patch.kind === "failed") notice = <ErrorLine text={patch.error} />;
+	else if (held)
+		notice = (
 			<div className={styles.largeLine}>
 				<Text className={styles.note}>{t("largeDiff", Math.round(patch.value.text.length / 1024))}</Text>
-				<Button data-vcs-show-large="" density="compact" hierarchy="secondary" onClick={() => setLarge("shown")}>
+				<Button
+					data-vcs-show-large=""
+					disabled={stale}
+					density="compact"
+					hierarchy="secondary"
+					onClick={() => setLarge("shown")}
+				>
 					{t("showDiff")}
 				</Button>
 			</div>
 		);
-	if (parsed === undefined || placed === undefined) return null;
-	const binary = parsed.notes.some((note) => note.kind === "binary");
+
+	const apart = new Set(placed?.outdated);
+	const outdated = draft !== undefined && selectionRow === undefined;
+	const binary = parsed?.notes.some((note) => note.kind === "binary");
 	return (
-		<div className={styles.fileBody} data-stale={patch.stale || undefined}>
-			{placed.outdated.length === 0 ? null : (
+		<div
+			className={styles.fileBody}
+			data-stale={(patch.kind === "ready" && patch.stale) || undefined}
+			inert={patch.kind === "ready" && !sameRange(patch.value.range, range)}
+			ref={body}
+		>
+			{apart.size === 0 && !outdated ? null : (
 				<div className={styles.apart}>
-					{placed.outdated.map((thread) => (
-						<ThreadCard apart="outdated" key={thread.start.comment} review={review} thread={thread} />
+					{placed?.outdated.map(({ start }) => (
+						<Slot key={start.comment} container={cards.get(start.comment)!} />
 					))}
+					{outdated ? <Slot container={draft.container} /> : null}
 				</div>
 			)}
-			{binary ? (
+			{parsed === undefined ? (
+				notice
+			) : binary ? (
 				<Text className={styles.note}>{t("binary")}</Text>
 			) : parsed.rows.length === 0 ? (
 				<Text className={styles.note}>{t("noTextChange")}</Text>
@@ -307,14 +345,102 @@ function FileBody({
 					layout={layout}
 					onSelect={onSelect}
 					parsed={parsed}
-					selection={selection}
+					selection={selectionRow === undefined ? undefined : draft}
 					under={under}
 					underRows={underRows}
 				/>
 			)}
-			{patch.value.cut ? <Text className={styles.note}>{t("patchCut")}</Text> : null}
+			{/* After the rows: the first render of a form can focus its field in place. */}
+			{threads.map((thread) => {
+				const container = cards.get(thread.start.comment);
+				return (
+					container &&
+					createPortal(
+						<ThreadCard apart={apart.has(thread) ? "outdated" : undefined} review={review} thread={thread} />,
+						container,
+						thread.start.comment,
+					)
+				);
+			})}
+			{draft &&
+				createPortal(
+					<NewComment
+						draft={draft}
+						review={review}
+						outdated={outdated}
+						close={() => setDraft((now) => (now === draft ? undefined : now))}
+					/>,
+					draft.container,
+				)}
+			{patch.kind === "ready" && parsed !== undefined && patch.value.cut ? (
+				<Text className={styles.note}>{t("patchCut")}</Text>
+			) : null}
 		</div>
 	);
+}
+
+/** A form and its save belong to one draft, even when it moves between rows or its lines disappear. */
+function NewComment({
+	draft,
+	review,
+	outdated,
+	close,
+}: {
+	readonly draft: Draft;
+	readonly review: Review;
+	readonly outdated: boolean;
+	readonly close: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const linesText = useLinesText();
+	const quote = draft.lines.slice(0, QUOTE_LINES_MAX).map((line) => line.text);
+	const anchor = {
+		path: draft.path,
+		side: draft.side,
+		line: draft.from,
+		endLine: draft.to,
+		quote,
+		range: draft.range,
+	};
+	return (
+		<>
+			{outdated ? (
+				<>
+					<Text>{t("outdated")}</Text>
+					<pre className={styles.quote}>{dedented(quote)}</pre>
+				</>
+			) : null}
+			<CommentForm
+				heading={t("commentOn", linesText(draft.from, draft.to))}
+				label={t("commentLabel")}
+				review={review}
+				onClose={close}
+				onSave={outdated ? undefined : (body, ctx) => review.comment({ at: draft.at, anchor, body }, ctx)}
+			/>
+		</>
+	);
+}
+
+/**
+ * As for panes moving between groups, a change of layout moves only the containers.
+ * Keep one per thread while it is here; a render React drops changes none.
+ */
+function useThreadContainers(threads: readonly Thread[], parsed: ParsedPatch | undefined) {
+	const previous = useRef<ReadonlyMap<CommentId, HTMLElement>>(undefined);
+	const visible = parsed !== undefined;
+	const containers = useMemo(() => {
+		const next = new Map<CommentId, HTMLElement>();
+		for (const { start } of threads) {
+			const kept = previous.current?.get(start.comment);
+			if (kept) next.set(start.comment, kept);
+			else if (visible) next.set(start.comment, document.createElement("div"));
+		}
+		return next;
+	}, [threads, visible]);
+	useLayoutEffect(() => {
+		previous.current = containers;
+	}, [containers]);
+	return containers;
 }
 
 /**
@@ -323,24 +449,46 @@ function FileBody({
  */
 const LARGE_PATCH = 256 * 1024;
 
-/** The row the selection's last line is on, on its side. */
-function endRow(rows: readonly DiffRow[], selection: Selection): number | undefined {
-	for (let index = 0; index < rows.length; index++) {
-		const row = rows[index]!;
-		if (row.kind === "line" && row[selection.side] === selection.to) return index;
-	}
-	return undefined;
+/** A thread or form's place under a line or above the diff. */
+function Slot({ container }: { readonly container: HTMLElement }) {
+	const attach = useCallback(
+		(node: HTMLDivElement | null) => {
+			// Strict Mode replays refs. Re-attaching an already mounted form loses focus.
+			if (node && container.parentElement !== node) node.replaceChildren(container);
+		},
+		[container],
+	);
+	return <div ref={attach} />;
 }
 
-/** The text of the selected lines, in order. */
-function quoteOf(rows: readonly DiffRow[], selection: Selection): string[] {
-	const found: string[] = [];
-	for (const row of rows) {
-		if (row.kind !== "line") continue;
+type Line = Extract<DiffRow, { kind: "line" }>;
+
+type Draft = Selection & {
+	readonly at: LocationInput;
+	readonly path: string;
+	readonly range: VcsRange;
+	readonly previous: string | undefined;
+	readonly lines: readonly Line[];
+	readonly container: HTMLElement;
+};
+
+function selectedLines(rows: readonly DiffRow[], selection: Selection): Line[] {
+	return rows.filter((row): row is Line => {
+		if (row.kind !== "line") return false;
 		const number = row[selection.side];
-		if (number !== undefined && number >= selection.from && number <= selection.to) found.push(row.text);
+		return number !== undefined && number >= selection.from && number <= selection.to;
+	});
+}
+
+/** Match the full selection, including line numbers across hunk gaps, not just its capped quote. */
+function matchingEnd(rows: readonly DiffRow[], draft: Draft): number | undefined {
+	const lines = selectedLines(rows, draft);
+	if (lines.length !== draft.lines.length) return undefined;
+	for (const [index, line] of lines.entries()) {
+		const old = draft.lines[index]!;
+		if (line[draft.side] !== old[draft.side] || line.text !== old.text) return undefined;
 	}
-	return found.slice(0, 50);
+	return rows.indexOf(lines.at(-1)!);
 }
 
 /** A file's status as a letter, its word as its title. */

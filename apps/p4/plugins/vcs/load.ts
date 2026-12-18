@@ -21,15 +21,21 @@ const LOADING = { kind: "loading" } as const;
  * What `load` answers for `key` (`undefined`: nothing to ask): asked again when the key changes, the answer for an
  * earlier key kept as `stale` meanwhile. A closed section can read its previous answer without asking again.
  */
-export function useLoad<T>(key: string | undefined, load: (ctx: Context) => Promise<T>, active = true): Loaded<T> {
+export function useLoad<Key, T>(
+	key: Key | undefined,
+	load: (key: Key, ctx: Context) => Promise<T>,
+	active = true,
+): Loaded<T> {
 	const action = useAction();
-	const [answer, setAnswer] = useState<{ readonly key: string; readonly loaded: Loaded<T> }>();
+	const [answer, setAnswer] = useState<{ readonly key: Key; readonly loaded: Loaded<T> }>();
 	// The latest `load` (a closure over the key's inputs) and run, without asking again for a new closure.
-	const ask = useEffectEvent((signal: AbortSignal) => action.overlap((ctx) => load(withAbortSignal(signal, ctx))));
+	const ask = useEffectEvent((request: Key, signal: AbortSignal) =>
+		action.overlap((ctx) => load(request, withAbortSignal(signal, ctx))),
+	);
 	useEffect(() => {
 		if (key === undefined || !active) return;
 		const aborted = new AbortController();
-		void ask(aborted.signal).then((result) => {
+		void ask(key, aborted.signal).then((result) => {
 			if (aborted.signal.aborted) return;
 			setAnswer({
 				key,
