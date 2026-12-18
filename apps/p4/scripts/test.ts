@@ -385,8 +385,12 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 function endLeftovers(marker: string, log: string): void {
 	const leftovers = endJobLeftovers(marker);
 	// Armed also when it sent none: the group's own SIGTERM came first, and a process that outlives it still gets its
-	// SIGKILL (the group's own is cleared once the job's process ends).
-	setTimeout(leftovers.kill, GRACE_MS).unref();
+	// SIGKILL (the group's own is cleared once the job's process ends). One found later gets a grace of its own.
+	const escalate = (): void => {
+		const next = leftovers.escalate();
+		if (next !== undefined) setTimeout(escalate, next).unref();
+	};
+	setTimeout(escalate, GRACE_MS).unref();
 	if (leftovers.sent === 0) return;
 	const sent = `${leftovers.sent} process${leftovers.sent === 1 ? "" : "es"}`;
 	appendFileSync(log, `✖ p4 tests: sent SIGTERM to ${sent} the job left running\n`);

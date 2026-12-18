@@ -46,6 +46,9 @@ const A_DAY_MS = 24 * 60 * 60 * 1000;
 export const GRACE_MS = 5000;
 const KILL_MS = 2000;
 
+/** How soon a timed-out job's escalation tries again when it couldn't tell which processes are alive. */
+const UNKNOWN_RETRY_MS = 1000;
+
 /** The file in a run's folder naming the runner that made it: `<pid> <start>`, the start as `startOf` says it. */
 const OWNER = "owner";
 
@@ -196,11 +199,16 @@ export function endRun(
 /**
  * Starts ending what a stopped job left running outside its process group (a launched copy's supervisor), by its
  * `P4_TEST_JOB` (Linux only: elsewhere no process says its environment, and the run's end ends them): SIGTERM now
- * (`sent`: how many it sent), SIGKILL with `kill` once the grace is over. What is still alive when the run ends, the
- * run's end takes over.
+ * (`sent`: how many it sent). `escalate`, once the grace is over, sends SIGTERM to any found since and SIGKILL to
+ * those whose SIGTERM is `graceMs` old; it returns how long until the next is due (`undefined`: none waits). What is
+ * still alive when the run ends, the run's end takes over.
  */
-export function endJobLeftovers(marker: string, table: ProcessTable = PROCESSES): { sent: number; kill(): void } {
-	if (process.platform !== "linux" && table === PROCESSES) return { sent: 0, kill: () => {} };
+export function endJobLeftovers(
+	marker: string,
+	table: ProcessTable = PROCESSES,
+	graceMs = GRACE_MS,
+): { sent: number; escalate(): number | undefined } {
+	if (process.platform !== "linux" && table === PROCESSES) return { sent: 0, escalate: () => undefined };
 	const entry = `P4_TEST_JOB=${marker}`;
 	const ending = new Ending(table, (seen) => seen.env.includes(entry), {
 		withArgs: false,
@@ -210,9 +218,11 @@ export function endJobLeftovers(marker: string, table: ProcessTable = PROCESSES)
 	ending.sweep();
 	return {
 		sent: ending.terms,
-		kill: () => {
+		escalate: () => {
 			const alive = ending.sweep();
-			if (alive !== undefined) ending.kill(alive);
+			// Can't tell now: again a while later.
+			if (alive === undefined) return UNKNOWN_RETRY_MS;
+			return ending.escalate(alive, graceMs, Date.now());
 		},
 	};
 }
@@ -304,8 +314,22 @@ class Ending {
 		return alive;
 	}
 
-	kill(alive: readonly Seen[]): void {
-		this.signal(alive, "SIGKILL");
+	/**
+	 * SIGKILL to those of `alive` whose SIGTERM is `graceMs` old (one with none recorded counts from `since`); returns how
+	 * long until the next is due, `undefined` when none waits.
+	 */
+	escalate(alive: readonly Seen[], graceMs: number, since: number): number | undefined {
+		const now = Date.now();
+		const due: Seen[] = [];
+		let next: number | undefined;
+		for (const seen of alive) {
+			const sent = this.sent.get(seen.pid);
+			const wait = (sent?.start === seen.start ? sent.at : since) + graceMs - now;
+			if (wait <= 0) due.push(seen);
+			else next = Math.min(next ?? wait, wait);
+		}
+		this.signal(due, "SIGKILL");
+		return next;
 	}
 
 	/**
@@ -323,10 +347,8 @@ class Ending {
 				continue;
 			}
 			empty = 0;
-			const now = Date.now();
-			if (now - began >= graceMs + KILL_MS) return alive;
-			if (alive !== undefined)
-				this.kill(alive.filter((seen) => now - (this.sent.get(seen.pid)?.at ?? began) >= graceMs));
+			if (Date.now() - began >= graceMs + KILL_MS) return alive;
+			if (alive !== undefined) this.escalate(alive, graceMs, began);
 			sleep(100);
 		}
 	}
@@ -464,7 +486,8 @@ const PS: ProcessTable = {
 					line,
 				);
 			// A line it can't read: the listing can't be told.
-			if (!match) throw new Error(`ps said ${JSON.stringify(line)}`);
+			// Never the row itself: it may be another user's command line.
+			if (!match) throw new Error("ps returned an unreadable process row");
 			if (Number(match[1]) !== uid || match[6].startsWith("Z")) continue;
 			all.push({
 				pid: Number(match[2]),

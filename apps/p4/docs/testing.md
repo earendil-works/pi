@@ -108,7 +108,7 @@ file except for slow cases and grouped stand-ins. What it does:
   signals no one new; `ps` counts only when it says nothing on stderr. The run's end sweeps until two scans in a row
   find nothing; a folder whose processes did not all end, or that it couldn't list or check, stays, named on stderr.
   On Linux a timed-out job's leftovers (its `P4_TEST_JOB`) get their SIGTERM at the job's end and their SIGKILL 5 s
-  later, also those its group's SIGTERM already reached. A run killed hard (SIGKILL) leaves its folder with an
+  later, also those its group's SIGTERM already reached; one found only then gets its SIGTERM and a grace of its own. A run killed hard (SIGKILL) leaves its folder with an
   `owner` file naming its runner (pid and start as the system says it): the next run's start ends the run's
   processes and removes the folder once that pid no longer runs or has another start (on Windows, which says no
   start, once the pid no longer runs); an owner file it can't read or parse, or an owner it can't check, keeps the

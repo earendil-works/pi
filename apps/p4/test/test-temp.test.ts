@@ -606,7 +606,8 @@ describe("which processes a run's end takes", () => {
 			[909, { ppid: 908 }],
 		]);
 		const stand = table(processes, { ends: false });
-		const leftovers = endJobLeftovers(marker, stand);
+		// No grace: escalation is due at once.
+		const leftovers = endJobLeftovers(marker, stand, 0);
 		assert.equal(leftovers.sent, 2);
 		assert.deepEqual(stand.sent, [
 			[908, "SIGTERM"],
@@ -616,8 +617,21 @@ describe("which processes a run's end takes", () => {
 		processes.delete(908);
 		processes.set(909, { ppid: 1 });
 		stand.sent.length = 0;
-		leftovers.kill();
+		assert.equal(leftovers.escalate(), undefined);
 		assert.deepEqual(stand.sent, [[909, "SIGKILL"]]);
+	});
+
+	it("a process first seen on the job escalation pass gets a grace of its own", () => {
+		const marker = join(sep, "run-w", "job-1");
+		const processes = new Map<number, Partial<Seen>>();
+		const stand = table(processes, { ends: false });
+		const leftovers = endJobLeftovers(marker, stand, 5000);
+		assert.equal(leftovers.sent, 0);
+		// It shows up only by the escalation.
+		processes.set(1014, { env: [`P4_TEST_JOB=${marker}`] });
+		const next = leftovers.escalate();
+		assert.deepEqual(stand.sent, [[1014, "SIGTERM"]]);
+		assert.ok(next !== undefined && next > 0 && next <= 5000, `its SIGKILL due in ${next} ms`);
 	});
 
 	it("a process its job's stop already sent SIGTERM is not sent another", () => {
@@ -701,7 +715,7 @@ describe("which processes a run's end takes", () => {
 			rows.set(19001, { env: [`P4_TEST_JOB=${marker}`] });
 			sweeps = 0;
 			stand.list = list;
-			endJobLeftovers(marker, stand).kill();
+			endJobLeftovers(marker, stand).escalate();
 			assert.deepEqual(stand.sent, []);
 		} finally {
 			rmSync(run, { recursive: true, force: true });
@@ -763,7 +777,7 @@ describe("macOS's ps answers", () => {
 	 * Whether a run folder whose owner file says `owner` survives the next run's start as on macOS, `ps` answering
 	 * with `answer` (code of a function from its arguments to `{ status, stdout, stderr }`); no signal is sent.
 	 */
-	const kept = (owner: string, answer: string): boolean => {
+	const startAsMac = (owner: string, answer: string): { kept: boolean; stderr: string } => {
 		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
 		try {
 			const dir = join(base, "home");
@@ -794,11 +808,12 @@ describe("macOS's ps answers", () => {
 			);
 			assert.ifError(start.error);
 			assert.equal(start.status, 0, start.stderr);
-			return existsSync(run);
+			return { kept: existsSync(run), stderr: start.stderr };
 		} finally {
 			rmSync(base, { recursive: true, force: true });
 		}
 	};
+	const kept = (owner: string, answer: string): boolean => startAsMac(owner, answer).kept;
 	const LIVE = "1234 Mon Dec  1 10:00:00 2025\n";
 
 	it("a ps error with diagnostics does not remove a live run", () => {
@@ -819,6 +834,14 @@ describe("macOS's ps answers", () => {
 	it("ps output it can't read is no answer that the owner is gone", () => {
 		const answer = `(args) => ({ status: 0, stdout: args.includes("-p") ? "garbage\\n" : "", stderr: "" })`;
 		assert.equal(kept(LIVE, answer), true);
+	});
+
+	it("a listing's row it can't read is not shown in the warning", () => {
+		const answer = `(args) => args.includes("-p") ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: "a row with SOMEONE_ELSES_COMMAND\\n", stderr: "" }`;
+		const { kept, stderr } = startAsMac(LIVE, answer);
+		assert.equal(kept, true);
+		assert.match(stderr, /ps returned an unreadable process row/);
+		assert.doesNotMatch(stderr, /SOMEONE_ELSES_COMMAND/);
 	});
 
 	it("a stale run whose processes can't be listed keeps its folder", () => {
