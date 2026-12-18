@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
+import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { BROWSER_SKIP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { EVERY_ROLE, gatedFrames, gateFrames, onPages, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
@@ -164,6 +165,7 @@ const PLACE = "pi.test-places.place";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
 const TOOLS = "pi.tools.coding";
+const AGENT_TOOLS = `[data-things-interface="${AgentToolsV1.name}"]`;
 const BOARD = "pi.canvas.board";
 const WIDGET = "pi.html-widgets.widget";
 const DOCUMENT = "pi.markdown-documents.document";
@@ -324,7 +326,7 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				// document is, never configuration.
 				const fold = `${sheet} [data-things-configuration-fold]`;
 				await w.shows(`${fold}[data-things-configuration-fold="folded"][aria-expanded="false"]`);
-				assert.ok(await w.gone(`${sheet} [data-things-make="${TOOLS}"]`), "coding tools folded away");
+				assert.ok(await w.gone(`${sheet} ${AGENT_TOOLS}`), "agent tools folded away");
 				await w.shows(`${sheet} [data-things-things] [data-things-make="${WIDGET}"]`);
 				assert.deepEqual(
 					await listed(w, `${sheet} [data-things-things]`, "data-things-make"),
@@ -339,7 +341,7 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal(count, 3, "the document, board and widget drawn, the configuration folded");
 				await browser.click(fold);
-				const tools = `${sheet} [data-things-configuration] [data-things-make="${TOOLS}"]`;
+				const tools = `${sheet} [data-things-configuration] ${AGENT_TOOLS}`;
 				await w.shows(tools);
 				await w.shows(`${fold}[data-things-configuration-fold="open"][aria-expanded="true"]`);
 				assert.ok(await w.gone(`${tools}[data-things-configuration-mark]`), "no mark inside the fold");
@@ -347,11 +349,14 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 					await w.gone(`${sheet} [data-things-configuration] [data-things-make="${WIDGET}"]`),
 					"the widget not in the fold",
 				);
-				// A kind's make step and back: the fold still open.
+				// Through Agent tools to a kind's make step and back: the fold still open.
 				await browser.click(tools);
+				await browser.click(`[data-things-interface-step="${AgentToolsV1.name}"] [data-things-make="${TOOLS}"]`);
 				await w.shows(`[data-things-make-step="${TOOLS}"]`);
 				await browser.settled("[data-things-make-back]");
 				await browser.click("[data-things-make-back]");
+				await browser.settled("[data-things-interface-back]");
+				await browser.click("[data-things-interface-back]");
 				await w.shows(tools);
 				// The search ignores the fold: the matching kind in Things, marked; the fold's row gone.
 				await browser.type("[data-things-add-query]", "coding");
@@ -371,9 +376,11 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			await w.probe("add");
-			await w.shows(`[data-things-things] [data-things-make="${TOOLS}"]`);
+			await w.shows(`[data-things-things] ${AGENT_TOOLS}`);
 			assert.ok(await w.gone("[data-things-configuration-fold]"));
 			assert.ok(await w.gone("[data-things-configuration-mark]"));
+			await w.page.browser.click(AGENT_TOOLS);
+			await w.shows(`[data-things-make="${TOOLS}"]`);
 		} finally {
 			await w.close();
 		}
