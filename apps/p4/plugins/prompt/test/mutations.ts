@@ -471,7 +471,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/prompt/loads.ts",
 		find: "if (env !== undefined) return this.#filesThrough(switches, env, context);",
 		replace:
-			"if (env !== undefined || this.#binding !== undefined) return this.#filesThrough(switches, env ?? this.#binding!.env, context);",
+			"if (env === undefined && this.#read !== undefined) return this.#read.files; if (env !== undefined) return this.#filesThrough(switches, env, context);",
 		tests: ["plugins/prompt/test/loads.test.ts"],
 		fails: "no environment: not the folder's file",
 	},

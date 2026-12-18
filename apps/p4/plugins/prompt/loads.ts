@@ -278,8 +278,8 @@ type Read = { readonly switches: AgentsFilesSwitches; readonly files: readonly C
 /** Watchers started for one purpose (the server's file, or a binding's location), and whether one stopped for good. */
 type Watching = { readonly watchers: Watcher[]; failed: boolean };
 
-/** The location's environment a load watches through: its watchers, and whether they started. */
-type Binding = { readonly env: ExecutionEnv; readonly into: Watching; readonly watching: Promise<boolean> };
+/** Keep the file namespace, not the environment: the watch can outlive the plugin that gave it. */
+type Binding = { readonly fileSystemId: string; readonly into: Watching; readonly watching: Promise<boolean> };
 
 /** One location's load (see the file's head). */
 class Load {
@@ -440,7 +440,7 @@ class Load {
 	 */
 	async #watched(env: ExecutionEnv, context: Context): Promise<boolean> {
 		const server = this.#serverWatched(context);
-		if (this.#binding !== undefined && this.#binding.env.id !== env.id) await this.#unbind();
+		if (this.#binding !== undefined && this.#binding.fileSystemId !== env.id) await this.#unbind();
 		if (this.#binding === undefined) {
 			const into: Watching = { watchers: [], failed: false };
 			const own = this.#own;
@@ -449,7 +449,8 @@ class Load {
 					env,
 					targets,
 					into,
-					() => this.changed(),
+					// An arrow here would keep the surrounding callback's scope, including env, for the whole watch.
+					this.changed.bind(this),
 					// One that starts once its binding was let go (or the load closed) stops at once.
 					() => !this.#closed && this.#binding?.into === into,
 					own,
@@ -457,7 +458,7 @@ class Load {
 			);
 			// A caller that left doesn't wait on it: its failure is never unhandled (the next caller meets it).
 			watching.catch(() => {});
-			this.#binding = { env, into, watching };
+			this.#binding = { fileSystemId: env.id, into, watching };
 			// What was read before had no environment: it lacks the location's files.
 			this.#dirty = true;
 		}
