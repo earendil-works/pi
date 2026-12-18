@@ -2,7 +2,8 @@
 // relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
 // Pi connects as a v6 host with its name, the bridge, its join prefix and `replace=1`, and the Radius thing shows it
 // online with the Pi's page in the shell; turned off or signed out, the link closes, and while a lock on the account is
-// held closed, until it is in force. One server id is kept across
+// held closed, until it is in force; a lock from pi.json survives a reload of the plugin while the owner holds the
+// account (in force again for the new registration, the owner's turn refused). One server id is kept across
 // reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
 // the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
 // are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
@@ -21,6 +22,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	INVITE_PATH,
+	isChordError,
 	type PersonId,
 	until,
 	Workspace,
@@ -32,7 +34,7 @@ import { ids, owner, person, thingsStore, within } from "@earendil-works/p4/v1/t
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
-import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
+import { heldClosedOn, lockedAnewOn, lockedOn, lockRegistration } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccount } from "../contract.ts";
 import { rosterProvider } from "../remote-identities.ts";
@@ -438,6 +440,30 @@ describe("a reload of the Radius plugin", () => {
 		await relay?.close();
 		delete process.env.PI_ROAM_RADIUS_GATEWAY;
 		delete process.env.PI_ROAM_RADIUS_SHELL;
+	});
+
+	it("keeps a lock from pi.json while the owner holds the account: in force again, remote access still refused", async () => {
+		const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
+		try {
+			const kinds = { [RadiusAccount.name]: { value: { remote: false }, lock: true } };
+			await writeFile(join(e.t.dataDir, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+			await lockedOn(e.t.host, RadiusAccount.name, "in force");
+			const before = await lockRegistration(e.t.host, RadiusAccount.name);
+			const turned = await managing(e.t, async (account, ctx) => {
+				const reloaded = await e.reload("radius");
+				assert.equal(reloaded.stopped, undefined, "the reload applied");
+				await lockedAnewOn(e.t.host, RadiusAccount.name, before, "in force again for the new registration");
+				await until(account.state, (state) => state.kind === "live", within("the account live again", ctx));
+				return account.setRemote({ on: true }, ctx).then(
+					() => "turned on",
+					(error: unknown) => (isChordError(error) ? error.code : String(error)),
+				);
+			});
+			assert.equal(turned, "forbidden", "the owner's turn refused by the lock");
+			assert.deepEqual(e.t.errors, []);
+		} finally {
+			await e.close();
+		}
 	});
 
 	it("connects again as the same server, the old link closed", async () => {
