@@ -1,8 +1,6 @@
-/* Home's value rows (radius-rows.tsx, models-act.tsx): the provider choice's rows (provider-choice.module.css), so an
- * act's rows read alike wherever they are: a list under a rule, each at least 3rem, its icon or mark in a 1.75rem grey
- * square, its title (1rem) taking the room, its value muted at the end (0.875rem; the value's own words in the text
- * colour), a press's chevron; a way to add something in the link's colour. A row that is a button takes the ghost
- * hover. The design's sizes; Elanor's tokens. */
+/* Home's value rows (radius-rows.tsx, models-act.tsx, provider-choice.tsx): a list under a rule, each at least 3rem,
+ * its mark in a 1.75rem square, its detail below the title or a short status at the end. Only a button takes the
+ * ghost fill: the whole row for navigation, just the control beside a provider's name. */
 
 .rows {
 	display: flex;
@@ -15,24 +13,55 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-padding-large);
 	inline-size: 100%;
-	min-block-size: 3rem;
+	min-block-size: var(--semantic-dimension-size-x-large);
 	margin: 0;
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
 	border: 0;
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: none;
 	color: var(--semantic-color-text-primary);
 	font: inherit;
 	text-align: start;
 }
 
-button.row {
-	cursor: pointer;
-	transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+/* Keep the rule straight across the rounded fill. Provider choice draws it under the whole item, fold included. */
+.rows > .row {
+	position: relative;
 }
 
-button.row:hover {
-	background: var(--semantic-color-background-fill-ghost-hover);
+.rows > .row::after {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	pointer-events: none;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	content: "";
+}
+
+button.row {
+	border-radius: var(--semantic-dimension-radius-small);
+	-webkit-tap-highlight-color: transparent;
+}
+
+button.row:enabled {
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	button.row:enabled:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+button.row:enabled:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+/* Leave room for the name even when a translated status or action needs a second line. */
+.value,
+.disconnect {
+	flex: none;
+	max-inline-size: 45%;
+	overflow-wrap: anywhere;
 }
 
 /* Keyboard focus Elanor's halo, inside the row: the list's hairlines and the act's edge would cut one outside it. */
@@ -49,11 +78,12 @@ button.row:focus-visible {
 }
 
 .key {
-	flex: 1 0 auto;
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
 	font-family: var(--semantic-font-family-ui);
 	font-size: 1rem;
 	line-height: 1.5rem;
-	white-space: nowrap;
 }
 
 /* A way to add something (Add provider), as the choice's All model providers. */
@@ -61,24 +91,26 @@ button.row:focus-visible {
 	color: var(--semantic-color-text-link);
 }
 
-.value {
-	min-inline-size: 0;
-	overflow: hidden;
+.value,
+.detail {
 	color: var(--semantic-color-text-secondary);
 	font-family: var(--semantic-font-family-ui);
 	font-size: 0.875rem;
-	font-weight: 500;
 	line-height: 1.25rem;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
-.value b {
-	color: var(--semantic-color-text-primary);
-	font-weight: 550;
+.detail {
+	display: block;
+	font-weight: 400;
+}
+
+.value {
+	text-align: end;
+	font-weight: 500;
 }
 
 .disconnect {
+	white-space: normal;
 	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
 	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
 	min-block-size: var(--semantic-dimension-size-small);
@@ -89,12 +121,6 @@ button.row:focus-visible {
 @media (hover: hover) {
 	.disconnect:hover {
 		color: var(--semantic-color-text-primary);
-	}
-}
-
-@media (width < 48rem) {
-	.disconnect {
-		min-block-size: var(--semantic-dimension-size-large);
 	}
 }
 
@@ -115,4 +141,16 @@ button.row:focus-visible {
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 	fill: currentColor;
+}
+
+@media (width < 48rem) {
+	.row > button {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		margin-block: calc(-1 * var(--semantic-dimension-space-padding-small));
+	}
+
+	/* Elanor extends compact buttons above and below their box. The box already takes the whole row. */
+	.row > button[data-density="compact"]::after {
+		inset-block: 0;
+	}
 }

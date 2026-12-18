@@ -1,7 +1,5 @@
-/* The act (act.tsx): a column beside the map on a desktop (up to 26rem), a sheet docked at the bottom on a phone (its
- * handle, its head, its scrolling body; at most 92 % of the screen; the provider choice's featured size shows Radius
- * and OpenRouter whole and fades out over the top of the next row). Its head's mini square is the thing's look (act-
- * mini.tsx). Elanor's tokens; the sheet's shadow is the design's own lift. */
+/* The act is a column beside the map on desktop. In a drawer only its body scrolls. Elanor owns
+ * the backdrop and swipe. The grip sits in the popup's top padding. */
 
 .act {
 	position: relative;
@@ -42,113 +40,84 @@
 	line-height: 1.25rem;
 }
 
-.scrim {
-	position: fixed;
-	inset: 0;
-	z-index: 40;
-	background: var(--semantic-color-background-scrim);
+/* The keyboard can push even a short drawer up to the host's window controls. */
+.viewport {
+	inset-block-start: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	inset-block-end: var(--drawer-keyboard-inset, 0px);
 }
 
 .sheet {
-	--row: 3rem;
-	position: fixed;
-	z-index: 41;
-	inset-inline: 0;
-	inset-block-end: 0;
 	display: flex;
 	flex-direction: column;
-	align-items: stretch;
-	max-block-size: 92dvh;
-	border-radius: var(--semantic-dimension-radius-medium) var(--semantic-dimension-radius-medium) 0 0;
-	background: var(--semantic-color-background-canvas);
-	box-shadow: 0 -8px 30px -10px rgb(0 0 0 / 0.3);
+	inline-size: 100%;
+	max-block-size: min(100%, 92dvh);
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	padding-block-end: max(
+		var(--semantic-dimension-space-padding-x-large),
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+	border-start-start-radius: var(--semantic-dimension-radius-large);
+	border-start-end-radius: var(--semantic-dimension-radius-large);
 }
 
-.grab {
-	display: grid;
-	place-items: center;
-	align-self: center;
-	flex: none;
-	inline-size: 4rem;
-	block-size: 1.25rem;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	background: none;
-}
-
-.grab::before {
+.sheet::before {
 	content: "";
-	inline-size: 2.5rem;
-	block-size: 0.25rem;
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-border-secondary);
-}
-
-button.grab {
-	cursor: pointer;
-	touch-action: none;
+	flex: none;
+	align-self: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-border-width-focus-halo);
+	margin-block-end: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-border-primary);
 }
 
 .sheetHead {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding: 0 var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-medium);
+	/* Centre Close on the same axis as the trailing chevrons, opposite the mini square. */
+	margin-inline-end: calc(-1 * var(--semantic-dimension-space-padding-medium));
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.sheetHead .title {
+	min-inline-size: 0;
+	/* The mini and its gap take the same 3rem as a row's inset, mark and gap. Keep the controls closer. */
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+	overflow-wrap: anywhere;
+}
+
+.action {
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
 .sheetHead [data-mini] {
-	inline-size: 2rem;
-	block-size: 2rem;
-}
-
-.close {
-	display: grid;
-	place-items: center;
-	inline-size: 3rem;
-	block-size: 3rem;
-	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: none;
-	color: var(--semantic-color-text-primary);
-	cursor: pointer;
-}
-
-.close:hover {
-	background: var(--semantic-color-background-fill-ghost-hover);
-}
-
-.close svg {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	fill: currentColor;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
 }
 
 .sheetBody {
-	flex: 1 1 auto;
-	min-block-size: 0;
-	overflow: auto;
-	/* Room above the first card for its keyboard ring (5.5px outside it), which the scroller would cut. */
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large)
-		calc(var(--semantic-dimension-space-padding-x-large) + env(safe-area-inset-bottom, 0px));
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	/* The provider card's glow extends beyond the rows; it must not make the drawer scroll sideways. */
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	/* Make room in the scroller for the cards' keyboard rings. */
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-small));
+	padding: var(--semantic-dimension-space-padding-small);
 }
 
-.sheetBody .act {
-	flex: none;
-	gap: 0.875rem;
+.sheetBody > * {
+	flex-shrink: 0;
 }
 
-/* Featured: Radius (two rows) and OpenRouter (one) whole, the top of the next row fading out. */
-.sheet[data-size="featured"] .sheetBody {
-	flex: none;
-	block-size: calc(
-		var(--semantic-dimension-space-padding-small) +
-		3 *
-		var(--row) +
-		2 *
-		var(--semantic-dimension-space-gap-small) +
-		1.625rem
-	);
-	overflow: hidden;
-	mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75rem), transparent);
+/* Radius and OpenRouter (three 3rem rows), plus a glimpse of the next row. */
+.sheetBody[data-featured] {
+	max-block-size: 12rem;
 }

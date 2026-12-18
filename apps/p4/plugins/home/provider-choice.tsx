@@ -27,7 +27,12 @@ import {
 	useMessages,
 	useThing,
 } from "@earendil-works/p4/v1/web";
-import { SignInPress, type SignInPressProps, type SignInPressState } from "@earendil-works/p4/v1/web/auth";
+import {
+	SignInPress,
+	type SignInPressProps,
+	type SignInPressState,
+	SignInResume,
+} from "@earendil-works/p4/v1/web/auth";
 import {
 	type ComponentType,
 	createContext,
@@ -45,6 +50,7 @@ import {
 import { messages } from "./messages.ts";
 import styles from "./provider-choice.module.css";
 import { Mark } from "./provider-mark.tsx";
+import rows from "./value-rows.module.css";
 
 /** The common providers shown as rows, by pi-ai's id. */
 const COMMON = ["anthropic", "openai", "github-copilot", "google"] as const;
@@ -76,31 +82,32 @@ export function ProviderChoice({ pi, radius, models, onSignedIn }: ProviderChoic
 	return (
 		<OpenWays value={ways}>
 			<div className={styles.providers} data-home-providers="">
-				{Press === undefined ? null : (
-					<>
-						{radius === undefined ? null : (
-							<RadiusCard models={models} onSignedIn={onSignedIn} pi={pi} Press={Press} radius={radius} />
-						)}
-						<BuiltInCard models={models} onSignedIn={onSignedIn} pi={pi} Press={Press} />
-					</>
+				{Press === undefined || radius === undefined ? null : (
+					<RadiusCard models={models} onSignedIn={onSignedIn} pi={pi} Press={Press} radius={radius} />
 				)}
-				<ul aria-label={t("moreProviders")} className={styles.rows}>
-					{Press === undefined
-						? null
-						: COMMON.map((type) => (
-								<CommonRow key={type} onSignedIn={onSignedIn} pi={pi} Press={Press} providerType={type} />
-							))}
-					<li>
-						<button className={`${styles.row} ${styles.more}`} onClick={() => setAdding(true)} type="button">
-							<span aria-hidden="true" className={styles.letter}>
-								<KeyIcon />
-							</span>
-							<span className={styles.name}>{t("allProviders")}</span>
-							<span className={styles.how}>{t("orCompatible")}</span>
-							<ChevronRightIcon />
-						</button>
-					</li>
-				</ul>
+				{/* These presses also create providers. They must not take the sign-in of All model providers. */}
+				<SignInResume value="started-here">
+					{Press === undefined ? null : (
+						<BuiltInCard models={models} onSignedIn={onSignedIn} pi={pi} Press={Press} />
+					)}
+					<ul aria-label={t("moreProviders")} className={styles.rows}>
+						{Press === undefined
+							? null
+							: COMMON.map((type) => (
+									<CommonRow key={type} onSignedIn={onSignedIn} pi={pi} Press={Press} providerType={type} />
+								))}
+						<li>
+							<button className={`${rows.row} ${styles.more}`} onClick={() => setAdding(true)} type="button">
+								<span aria-hidden="true" className={rows.mark}>
+									<KeyIcon />
+								</span>
+								<span className={styles.name}>{t("allProviders")}</span>
+								<span className={styles.how}>{t("orCompatible")}</span>
+								<ChevronRightIcon />
+							</button>
+						</li>
+					</ul>
+				</SignInResume>
 				{adding ? (
 					<AddThing
 						kind={ModelProviderV5}
@@ -448,6 +455,7 @@ function CancelButton({
 function foldOnEscape(event: KeyboardEvent, fold: FoldState, via: RefObject<Via>): void {
 	if (event.key !== "Escape" || fold.close === undefined) return;
 	event.preventDefault();
+	event.stopPropagation();
 	via.current = "keyboard";
 	fold.close();
 }
@@ -542,7 +550,7 @@ function CommonRowFace({
 	useFocusFollows(press.kind, button, cancel, via);
 	useOneOpen(press);
 	const letter = (
-		<span aria-hidden="true" className={styles.letter}>
+		<span aria-hidden="true" className={rows.mark}>
 			<span className={styles.rowMark} data-mark-of={kind} ref={markRef}>
 				<Mark kind={kind} name={name} />
 			</span>
@@ -551,7 +559,7 @@ function CommonRowFace({
 	if (press.kind === "waiting" || press.kind === "done")
 		return (
 			<li aria-label={name} data-state={press.kind}>
-				<div className={styles.row}>
+				<div className={rows.row}>
 					{letter}
 					<span className={styles.name}>{name}</span>
 					{press.kind === "waiting" ? (
@@ -575,7 +583,7 @@ function CommonRowFace({
 		<li data-state={fold.open ? "choosing" : undefined}>
 			<button
 				aria-expanded={fold.options === null ? undefined : fold.open}
-				className={styles.row}
+				className={rows.row}
 				disabled={fold.press === undefined}
 				onClick={(event) => {
 					via.current = viaOf(event);

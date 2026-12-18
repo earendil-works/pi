@@ -68,9 +68,6 @@ export const M = {
 	lockupHold: 400,
 	lockupMove: 900,
 	appear: 600,
-	sheetIn: 450,
-	sheetOut: 300,
-	sheetSize: 350,
 	fade: 160,
 } as const;
 
@@ -115,17 +112,17 @@ export function rise(
 	);
 }
 
-/** A quieter exit than the arrival (none for no element): a fade that settles 4 px, faster; it stays out (fills forwards). */
-export function sink(element: Element | null, duration: number = M.actOut): Promise<void> {
+/** A quieter exit than the arrival: a fade that settles 4 px, faster; it stays out until aborted, even once finished. */
+export function sink(element: Element | null, duration: number = M.actOut, signal?: AbortSignal): Promise<void> {
 	if (element === null) return Promise.resolve();
-	return settled(
-		element.animate(
-			reducedMotion()
-				? [{ opacity: 1 }, { opacity: 0 }]
-				: [{ opacity: 1 }, { opacity: 0, transform: "translateY(4px)" }],
-			{ duration, easing: EASE_IN, fill: "forwards" },
-		),
+	const animation = element.animate(
+		reducedMotion()
+			? [{ opacity: 1 }, { opacity: 0 }]
+			: [{ opacity: 1 }, { opacity: 0, transform: "translateY(4px)" }],
+		{ duration, easing: EASE_IN, fill: "forwards" },
 	);
+	signal?.addEventListener("abort", () => animation.cancel(), { once: true });
+	return settled(animation);
 }
 
 /**

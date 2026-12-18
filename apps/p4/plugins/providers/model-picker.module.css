@@ -123,13 +123,14 @@
 	content: "";
 }
 
-.row:hover,
-.row[data-popup-open] {
-	background: none;
+@media (hover: hover) {
+	.row:hover::after {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
 }
 
-.row:hover::after {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+.row:active::after {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 .row:focus-visible {
@@ -166,8 +167,19 @@
 	cursor: pointer;
 }
 
-.noModel:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+@media (hover: hover) {
+	.noModel:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.noModel:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.noModel:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 
 .noModel > svg {
