@@ -709,6 +709,32 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		);
 	};
 
+	it("grants a namespace's tools behind code mode, never a direct tool its extension gives beside them", async () => {
+		const t = await opened(settingsOf(null));
+		install(t);
+		// The context tools' shape: search and read behind code mode, handoff direct, in one extension.
+		t.registry.install(
+			defineExtension({
+				name: "test.context",
+				namespace: { name: "pi__context__tools", description: "Context." },
+				tools: [member("pi__context__tools__search"), { ...tool("handoff"), callers: ["model" as const] }],
+			}),
+		);
+		await t.durable.root(context);
+		const sub = await subagentOf(t.durable);
+		const own = (tools: string[]) => settingsOf(null, new Map([[conversationKey(sub), { tools }]]));
+		// The tools the model is offered: handoff is the model's alone, never in `callable` (what scripts call).
+		const offered = async () =>
+			(await (await t.durable.conversation(sub, context))!.agent(context)).tools.map(({ name }) => name).sort();
+		t.state.settings = own(["pi__context__tools"]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), ["codemode", "pi__context__tools__search", "subagent"]);
+		assert.ok(!(await offered()).includes("handoff"), "no handoff through the namespace");
+		t.state.settings = own(["pi__context__tools", "handoff"]);
+		await t.settings.follow(context);
+		assert.ok((await offered()).includes("handoff"), "handoff by its own name");
+	});
+
 	it("enables what it names, a namespace's tools, code mode when named or with a namespace, subagent always; null everything again", async () => {
 		const t = await opened(settingsOf(null));
 		install(t);

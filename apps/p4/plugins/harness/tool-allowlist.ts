@@ -1,6 +1,7 @@
 // A conversation's tools allowlist in Durable (target §9, "Subagents"): the tools the main agent gives a subagent.
 // It is made from the tools installed now, so a namespace's tools installed later reach it at the next follow.
-// Namespaces are granted whole: a member's own name grants nothing. Code mode comes only when named or when a
+// Namespaces are granted whole, their tools behind code mode: a member's own name grants nothing, and a direct tool comes
+// only by its own name. Code mode comes only when named or when a
 // namespace it serves is named. `null` clears the filter (everything the main agent has).
 // `subagent` is never counted: every subagent keeps it, so it can always message the main agent and its siblings.
 
@@ -38,7 +39,9 @@ export function allowedTools(
 			tool.name === REPLY_TOOL ||
 			// An exact name grants only a tool the model calls (a namespace's member is granted by its namespace alone).
 			(names.has(tool.name) && direct(tool)) ||
-			(namespace !== undefined && names.has(namespace)) ||
+			// A namespace grants the tools behind code mode in it, never a direct tool its extension also gives (`handoff` beside
+			// the context tools' search): that one only by its own name.
+			(namespace !== undefined && names.has(namespace) && !direct(tool)) ||
 			(withCodemode && (extension.name === codemode.name || tool.name === CODEMODE_TOOL_NAME));
 		if (!given) continue;
 		taken.add(tool.name);
