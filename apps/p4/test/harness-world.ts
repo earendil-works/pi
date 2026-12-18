@@ -49,7 +49,7 @@ import {
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, placesTools, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { fauxProvider, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import {
 	type ExactPart,
@@ -68,7 +68,6 @@ import {
 import type { Extension } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { placesTools } from "../plugins/harness/agent-tools.ts";
 import { workerRuntime } from "../src/worker.ts";
 import { agentThingOf, type SessionsServer, sessionsServer } from "./sessions-server.ts";
 

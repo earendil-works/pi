@@ -1,13 +1,14 @@
 // The docs tools kind (`pi.docs.tools`), a tool switches kind (`toolSwitches`), in a real session (`testHarness`):
 // Pi's, seeded with both switches on, gives `docs__list` and `docs__read`; a session's own, made with `read` off,
-// overrides it, so the next request lacks `docs__read` and a call of it is refused; a switch flipped in the store
-// gives the tool back or takes another away at the next request; the agents read the switches with `config` and, a
-// session's own being Editor of it, may not `switch` them; Pi's coming back once the session's own is gone.
+// overrides it, so the next request lacks `docs__read` and a call of it is refused; a switch a person flips (the kind's
+// `switchTool`) gives the tool back or takes another away at the next request; the agents read the switches with
+// `config` and, a session's own being Editor of it, may not `switch` them; Pi's coming back once the session's own is
+// gone.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type ThingId, withTicks } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -21,8 +22,7 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { harnessBuiltIns } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
-import { ToolSwitchesStore } from "../../harness/tool-switches-server.ts";
-import { DocsToolsKind } from "../contract.ts";
+import { type DocsToolsId, DocsToolsKind } from "../contract.ts";
 
 /** The docs plugin's folder: its worker facet is the session's. */
 const DOCS = fileURLToPath(new URL("../", import.meta.url));
@@ -98,10 +98,17 @@ describe("the docs tools", () => {
 		assert.equal(refused.isError, true, refused.text);
 	});
 
-	it("give a tool back and take another away as the store flips their switches", async () => {
-		const store = await t.host.get(ToolSwitchesStore, {}, context);
-		await store.switchTool({ thing: own, tool: "read", on: true }, context);
-		await store.switchTool({ thing: own, tool: "list", on: false }, context);
+	it("give a tool back and take another away as a person flips their switches", async () => {
+		const owner = await t.client(await machineOwner(t, context), context);
+		await owner.root(async (ctx) => {
+			const switches = withTicks(
+				await ctx.get(DocsToolsKind.contract, { workspace: h.workspace, thing: own as DocsToolsId }),
+				"edit",
+			);
+			assert.ok(switches !== undefined, "the owner switches them");
+			await switches.switchTool({ tool: "read", on: true }, ctx);
+			await switches.switchTool({ tool: "list", on: false }, ctx);
+		}, context);
 		assert.deepEqual(await eventually(offered, (tools) => tools.length === 1 && tools[0] === "docs__read"), [
 			"docs__read",
 		]);

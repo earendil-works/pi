@@ -3,7 +3,11 @@
 // p4's base or another plugin's files.
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
+// The agents' places and things tools as a worker makes them for its session, for a test world assembling a harness.
+export { placesTools } from "../../../plugins/harness/agent-tools.ts";
 export type { ServerError } from "../../server.ts";
+// The base's policy registry, for a test serving a host without the things plugin's own facet (a store's migration).
+export { PolicySnapshots } from "../../things/contract.server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./testing/browser.ts";
 export { callAnswer, callsAnswer } from "./testing/faux-model-provider/contract.ts";
 export { type HotSwapProbeOptions, type HotSwapReport, hotSwapProbe } from "./testing/hot-swap/probe.ts";

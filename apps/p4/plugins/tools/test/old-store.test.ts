@@ -23,8 +23,7 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { PolicySnapshots } from "../../../src/things/contract.server.ts";
+import { ids, PolicySnapshots } from "@earendil-works/p4/v1/testing";
 import { CodingToolsId, CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../contract.ts";
 import { toolsPlugin } from "../plugin.ts";
 import { CodingToolsStore, RowsV1, serveCodingToolsStore } from "../server.ts";
