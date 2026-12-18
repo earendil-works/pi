@@ -92,6 +92,7 @@ export const messages = controlPlugin.messages({
 		itemUpdated: "Updated",
 		itemRetried: "Retried",
 		itemAllSources: "Every plugin source",
+		itemSource: "A plugin source",
 		itemWorking: "Working on it",
 		itemFailed: "Failed",
 		itemPlugins: "Plugins",

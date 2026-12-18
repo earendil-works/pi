@@ -3,7 +3,7 @@
 // closed since shows as closed from the call's arguments (its address is gone with it), so the open's row never stands
 // empty.
 
-import { ButtonLink, CopyButton, FileCard, Stack } from "@earendil-works/elanor-react";
+import { Button, CopyButton, FileCard, Stack } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ErrorLine, LanIcon, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
@@ -153,16 +153,14 @@ function ForwardLine({ row }: { readonly row: Forward }) {
 			</FileCard.Description>
 			{row.url === null ? null : (
 				<FileCard.Actions>
-					<ButtonLink
+					<Button
 						data-ports-card-open=""
 						density="compact"
 						hierarchy="secondary"
-						href={row.url}
-						rel="noopener noreferrer"
-						target="_blank"
+						onClick={() => window.open(row.url ?? undefined, "_blank", "noopener,noreferrer")}
 					>
 						{t("open")}
-					</ButtonLink>
+					</Button>
 					<CopyButton aria-label={t("copyLink")} copiedLabel={t("copied")} value={row.url}>
 						{t("copyLink")}
 					</CopyButton>

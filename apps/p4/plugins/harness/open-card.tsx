@@ -7,13 +7,14 @@
 // the thing is located as the reader: where it lives, and from the session only where that refuses (a guest of the
 // session sees a thing coming down to it).
 
-import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
+import { Button, FileCard } from "@earendil-works/elanor-react";
 import type { JsonValue, KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type Hold,
 	locatedThing,
+	navigate,
 	useHeld,
 	useKindIcon,
 	useLinks,
@@ -168,15 +169,14 @@ function Line({
 			</FileCard.Title>
 			<FileCard.Description>{t("itemShown")}</FileCard.Description>
 			<FileCard.Actions>
-				{href === undefined ? (
-					<Button data-things-shown-open="" density="compact" hierarchy="secondary" onClick={open}>
-						{t("cardOpen")}
-					</Button>
-				) : (
-					<ButtonLink data-things-shown-open="" density="compact" hierarchy="secondary" href={href}>
-						{t("cardOpen")}
-					</ButtonLink>
-				)}
+				<Button
+					data-things-shown-open=""
+					density="compact"
+					hierarchy="secondary"
+					onClick={href === undefined ? open : () => navigate(href)}
+				>
+					{t("cardOpen")}
+				</Button>
 			</FileCard.Actions>
 		</FileCard.Root>
 	);

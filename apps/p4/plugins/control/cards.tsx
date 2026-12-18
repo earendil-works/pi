@@ -6,14 +6,14 @@
 // the server, the plugins switched, the source, the new plugin), where it stands, and Plugins, the owner's Plugins
 // page; what it answered is its step's, in the steps view.
 
-import { ButtonLink, FileCard } from "@earendil-works/elanor-react";
+import { Button, FileCard } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import {
 	homePath,
+	navigate,
 	RestartAltIcon,
 	ShapesIcon,
 	UploadFileIcon,
-	useLinkHref,
 	useMessages,
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
@@ -274,7 +274,6 @@ function ControlItem({
 	readonly state: string;
 }) {
 	const { t } = useMessages(messages);
-	const linkHref = useLinkHref();
 	const description = failed(call)
 		? (firstLine(call.error ?? call.output) ?? t("itemFailed"))
 		: call.status === "done"
@@ -288,9 +287,9 @@ function ControlItem({
 			<FileCard.Title>{title}</FileCard.Title>
 			<FileCard.Description>{description}</FileCard.Description>
 			<FileCard.Actions>
-				<ButtonLink density="compact" hierarchy="secondary" href={linkHref(PLUGINS_PAGE)}>
+				<Button density="compact" hierarchy="secondary" onClick={() => navigate(PLUGINS_PAGE)}>
 					{t("itemPlugins")}
-				</ButtonLink>
+				</Button>
 			</FileCard.Actions>
 		</FileCard.Root>
 	);
@@ -325,7 +324,10 @@ function SwitchItem({ call }: { readonly call: ItemCall }) {
 	);
 }
 
-/** A source change's item: its source (all of them for an update of every one; a new plugin's name), and `done`. */
+/**
+ * A source change's item: its source (every one for a call whose whole arguments name none: an update of all; a
+ * source when its arguments were kept cut; a new plugin's name), and `done`.
+ */
 function SourceItem({ call, done }: { readonly call: ItemCall; readonly done: MessageData | undefined }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
@@ -334,7 +336,7 @@ function SourceItem({ call, done }: { readonly call: ItemCall; readonly done: Me
 		<ControlItem
 			call={call}
 			icon={ShapesIcon}
-			title={made?.name ?? sourceOf(call) ?? t("itemAllSources")}
+			title={made?.name ?? sourceOf(call) ?? t(call.args.kind === "object" ? "itemAllSources" : "itemSource")}
 			state={done === undefined ? (made?.folder ?? "") : text(done)}
 		/>
 	);
