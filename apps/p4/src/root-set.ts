@@ -134,15 +134,17 @@ export function rootSetOf(input: RootSetInput): RootSet {
 	// Each root's kind by its path, then by its real path: as the installed discovery's judgement found it (`installed`),
 	// with the last judged discovery's over it (`kinds`: what every lookup reads). A judgement refused never replaces
 	// `installed`, so the installed discovery's plugins keep their roots until another is installed.
-	let kinds = new Map<string, RootKind>();
-	let installed = kinds;
-	// The last judged discovery and its roots, until it is installed or another is judged.
-	let judged: { readonly discovery: Discovery; readonly roots: Map<string, RootKind> } | undefined;
+	const byPath = new Map<string, RootKind>();
+	let kinds: ReadonlyMap<string, RootKind> = byPath;
+	let installed: ReadonlyMap<string, RootKind> = byPath;
+	// Each judged discovery's roots, by the discovery: another judged meanwhile (a worker's first set discovering again
+	// while an Apply builds) never takes the place of one installed but not adopted yet. Dropped with the discovery.
+	const judged = new WeakMap<Discovery, ReadonlyMap<string, RootKind>>();
 	const roots: SetRoot[] = [];
 	const add = (root: SetRoot, kind: RootKind) => {
 		roots.push(root);
 		given.push({ path: root.path, kind });
-		kinds.set(root.path, kind);
+		byPath.set(root.path, kind);
 	};
 	for (const { path, only } of input.shipped) {
 		const root: SetRoot = { path, origin: "earendil", required: true, ...(only === undefined ? {} : { only }) };
@@ -231,15 +233,15 @@ export function rootSetOf(input: RootSetInput): RootSet {
 			];
 			const moved = listed.find((root) => !now.has(root));
 			if (moved !== undefined) throw new RootMoved(moved);
-			judged = { discovery, roots: now };
+			judged.set(discovery, now);
 			kinds = new Map([...installed, ...now]);
 			return paths;
 		},
 		adopt(discovery) {
-			if (judged?.discovery !== discovery) return;
-			installed = judged.roots;
-			kinds = judged.roots;
-			judged = undefined;
+			const roots = judged.get(discovery);
+			if (roots === undefined) return;
+			installed = roots;
+			kinds = roots;
 		},
 		expectedAdmin() {
 			if (adminOrigin === undefined) return [];

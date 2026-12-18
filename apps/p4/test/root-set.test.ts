@@ -22,6 +22,7 @@ import {
 import { UntrustedFolder } from "../src/files.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { type LinkedSource, type LinkedSources, RootMoved, type RootSetInput, rootSetOf } from "../src/root-set.ts";
+import { collected } from "./until.ts";
 
 const ADMIN_FILE: ConfigSource = { kind: "file", path: "/etc/pi/pi.json" };
 
@@ -271,6 +272,44 @@ describe("resolve", () => {
 		await set.resolve(context);
 		assert.deepEqual(set.sourceOf(plugin(join(own, "new"), "mine")), { kind: "own_folder", root });
 		assert.throws(() => set.sourceOf(plugin(join(own, "old"), "mine")), /no plugin root of this start/);
+	});
+
+	// Astra, carry-over recheck 4: a worker's discovery judged while an Apply's waited to be adopted took its place.
+	it("adopts an installed discovery by its own roots, though another was judged since", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		for (const name of ["boot", "applied", "refused"]) await mkdir(join(own, name));
+		const root = join(own, "plugins");
+		const pointAt = async (name: string) => {
+			await unlink(root).catch(() => {});
+			await symlink(join(own, name), root);
+		};
+		await pointAt("boot");
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list, { ownRoots: [root] }));
+		await set.resolve(context);
+		const listing = (name: string) => ({ plugins: [plugin(join(own, name), "mine")], shadowed: [], problems: [] });
+		await pointAt("applied");
+		const applied = listing("applied");
+		await set.judging(applied, context);
+		await pointAt("refused");
+		await set.judging(listing("refused"), context);
+		set.adopt(applied);
+		await pointAt("applied");
+		assert.doesNotThrow(() => set.sourceOf(plugin(join(own, "applied"), "mine")), "the adopted discovery's roots");
+		assert.throws(() => set.sourceOf(plugin(join(own, "boot"), "mine")), /no plugin root of this start/);
+	});
+
+	// Rule 8: the root set keeps a judged discovery's roots by the discovery, weakly.
+	it("keeps no judged discovery alive", async () => {
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list));
+		const judged = (() => {
+			const discovery = { plugins: [], shadowed: [], problems: [] };
+			return { discovery: new WeakRef(discovery), judging: set.judging(discovery, context) };
+		})();
+		await judged.judging;
+		assert.ok(await collected([judged.discovery]), "the discovery is dropped with its roots");
 	});
 
 	// Astra, carry-over review: a root moved after its listing judged its plugins under no root, with no layer.

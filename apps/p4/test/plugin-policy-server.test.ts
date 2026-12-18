@@ -13,6 +13,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
+import { FacetCache } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context, type PluginsPolicy, withAbortSignal } from "@earendil-works/p4/v1";
 import { type PluginSources, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { testServer } from "@earendil-works/p4/v1/testing";
@@ -25,7 +26,7 @@ import { BASE_REQUIRED } from "../src/required-plugins.ts";
 import { startServer } from "../src/server.ts";
 import { recording } from "./observer.ts";
 import { folders, followed, listing, plugin as sourcePlugin, staged, write } from "./plugin-sources/sources-server.ts";
-import { onlyBuiltIns } from "./support.ts";
+import { onlyBuiltIns, pageHtml } from "./support.ts";
 import { eventually } from "./until.ts";
 
 /** A facet that does nothing. */
@@ -265,6 +266,95 @@ describe("the owner's plugin roots on a running server", () => {
 			await pointAt(current);
 			assert.deepEqual(await names(), ["acme.current", "acme.one"], "the applied change still runs");
 			await assert.doesNotReject(preview(), "a preview after the refused discovery");
+		});
+	}
+
+	// Astra, carry-over recheck 4: while an Apply built its installed discovery, a worker's first set discovered again
+	// (refused); its judgement took the one slot the installed discovery's waited in, so that one was never adopted and
+	// a preview failed after the Apply succeeded. With the page served first (the worker's discovery refused for a
+	// required plugin's missing requirement), and without (for the device policy's source gone).
+	for (const served of [true, false]) {
+		it(`adopts an Apply's discovery though a worker's first set discovered again while it built (${served ? "page served" : "no page"})`, async (t) => {
+			const { temp, clean } = folders();
+			t.after(clean);
+			const [dataDir, boot, current, admin, dir] = [
+				await temp(),
+				await temp(),
+				await temp(),
+				await temp(),
+				await temp(),
+			];
+			const mine = join(dataDir, "plugins");
+			const one = join(dir, "one");
+			await write(join(boot, "a"), sourcePlugin("acme.boot"));
+			await write(join(current, "b"), sourcePlugin("acme.current"));
+			await write(one, sourcePlugin("acme.one"));
+			if (served) {
+				for (const root of [boot, current]) await write(join(root, "common"), sourcePlugin("acme.notes"));
+				const manifest = {
+					name: "acme.one",
+					title: "One",
+					description: "One",
+					version: "1.0.0",
+					requires: ["acme.notes"],
+				};
+				await writeFile(join(one, "plugin.json"), JSON.stringify(manifest));
+			}
+			const pointAt = async (target: string) => {
+				const link = join(dataDir, "new-link");
+				await symlink(target, link);
+				await rename(link, mine);
+			};
+			await symlink(boot, mine);
+			await writeFile(join(admin, "pi.json"), JSON.stringify({ plugins: { sources: [one] } }));
+			const server = await testServer(
+				{ dataDir, admin: { folder: admin }, leaveOut: onlyBuiltIns(), bases: "installed" },
+				context,
+			);
+			t.after(() => server.close(context));
+			const runtime = (await server.host.registry(ServerRuntime, context)).value;
+			const { plugins } = runtime;
+			await listing(plugins.sources);
+			if (served) await pageHtml(server.port);
+			const preview = await previewing(plugins.sources, await temp());
+			const names = async () =>
+				(await followed(plugins.applied, () => true)).kinds.server?.map(({ name }) => name).sort();
+			const common = served ? ["acme.notes"] : [];
+			assert.deepEqual(await names(), ["acme.boot", ...common, "acme.one"].sort());
+			await preview();
+			await pointAt(current);
+			// The Apply's server facet build held, through the run's facet cache (the runner gives every test process one):
+			// Chord installed its discovery, which nothing adopted yet.
+			const building = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const facet = FacetCache.prototype.facet;
+			t.mock.method(
+				FacetCache.prototype,
+				"facet",
+				async function (this: FacetCache, ...args: Parameters<typeof facet>) {
+					if (args[0].root === current && args[1] === "server") {
+						building.resolve();
+						await release.promise;
+					}
+					return facet.apply(this, args);
+				},
+			);
+			const applying = server.apply(context);
+			await Promise.race([building.promise, applying.then(() => assert.fail("the build was held"))]);
+			try {
+				// A worker's first set discovers again, over a root its discovery is refused for.
+				await pointAt(await temp());
+				if (!served) await rename(one, join(dir, "away"));
+				await runtime.workerScripts(context);
+				if (!served) await rename(join(dir, "away"), one);
+				await pointAt(current);
+				await assert.doesNotReject(preview(), "a preview while the Apply builds");
+			} finally {
+				release.resolve();
+				await applying;
+			}
+			assert.deepEqual(await names(), ["acme.current", ...common, "acme.one"].sort());
+			await assert.doesNotReject(preview(), "a preview after the Apply that a refused discovery crossed");
 		});
 	}
 

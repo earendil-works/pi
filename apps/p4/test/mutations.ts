@@ -1285,6 +1285,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a preview after the refused discovery",
 	},
 	{
+		rule: "ERNDL-1843: an installed discovery is adopted by its own judged roots, whatever was judged since",
+		file: "src/root-set.ts",
+		find: "const roots = judged.get(discovery);",
+		replace: "const roots = undefined;",
+		tests: ["test/root-set.test.ts"],
+		fails: "the adopted discovery's roots",
+	},
+	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
 		file: "src/root-set.ts",
 		find: "return policy.ownFolder.on ? plugins : [];",
