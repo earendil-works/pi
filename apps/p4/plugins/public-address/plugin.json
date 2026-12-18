@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi.public-address",
+	"title": "Public address",
+	"description": "The host names this Pi answers on besides localhost, such as the one a reverse proxy or tunnel forwards to it.",
+	"icon": "public"
+}

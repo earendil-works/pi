@@ -1,0 +1,132 @@
+// The public address's Settings part (`address-settings.tsx`) on page stand-ins. With Edit: a row per host name, the
+// page's own marked; what is typed is added as a host name (a URL cut to its host), something else refused in words
+// with nothing sent; a row's ✕ asks first, then removes; its ✎ opens a sheet changing the name (one change: the old
+// removed, the new added); the names other plugins allow are said under them. A reader sees the names and no
+// control.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { useThing } from "@earendil-works/p4/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { AddressSettings, SETTINGS_READ } from "../address-settings.tsx";
+import { PublicAddressKind } from "../contract.ts";
+
+const pi = ids.workspace("pi");
+const address = ids.thing("address", PublicAddressKind);
+
+/** The part, held as its host holds it. */
+function Settings() {
+	const hold = useThing(PublicAddressKind, pi, address, SETTINGS_READ);
+	return hold.kind === "ready" ? (
+		<AddressSettings held={hold.held} readOnly={false} kept={null} route={NO_ROUTE} thing={address} workspace={pi} />
+	) : null;
+}
+
+/** A part's route: none. */
+const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
+
+/** A change the part sent. */
+type Change = { readonly add?: readonly string[]; readonly remove?: readonly string[] };
+
+let page: PageStandIns | undefined;
+afterEach(() => page?.close(context));
+
+/** The part on a page, its host names `first` (and the page's own), with `ticks`; the changes it sends. */
+async function opened(ticks: readonly string[] = ["read", "edit"]): Promise<{
+	readonly on: PageStandIns;
+	readonly changes: Change[];
+}> {
+	const hosts = standInValue<string[]>(["a.example"]);
+	const changes: Change[] = [];
+	const on = await pageStandIns(
+		{
+			builtIns: ["things"],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [{ thing: address, kind: PublicAddressKind.name, name: "Public address", ticks }],
+			},
+			serve: [
+				standIn(PublicAddressKind, ({ self }) => ({
+					hosts: () => hosts.watch(self),
+					others: () => standInValue<string[]>(["other.example"]).watch(self),
+					change: async (change: Change) => {
+						changes.push(change);
+						const kept = hosts.value.filter((host) => !(change.remove ?? []).includes(host));
+						hosts.set([...kept, ...(change.add ?? [])]);
+						return hosts.value;
+					},
+				})),
+			],
+		},
+		context,
+	);
+	page = on;
+	// The page's own host name is the stand-in window's, there once the page is.
+	hosts.set(["a.example", window.location.host]);
+	on.render(<Settings />);
+	await on.screen.findByText("a.example");
+	return { on, changes };
+}
+
+describe("the public address's Settings", () => {
+	it("lists the host names, the page's own marked, and what other plugins allow", async () => {
+		const { on } = await opened();
+		await waitFor(() =>
+			assert.ok(
+				document
+					.querySelector(`[data-public-address-host="${window.location.host}"]`)
+					?.textContent?.includes("This page"),
+			),
+		);
+		await on.screen.findByText("Other plugins allow: other.example.");
+	});
+
+	it("adds what is typed as a host name, and refuses what names none with nothing sent", async () => {
+		const { on, changes } = await opened();
+		const field = await waitFor(() => {
+			const found = document.querySelector<HTMLInputElement>("input[data-public-address-new]");
+			assert.ok(found !== null);
+			return found;
+		});
+		await on.user.type(field, "not a host{Enter}");
+		await on.screen.findByText(/Not a host name/);
+		assert.deepEqual(changes, []);
+		await on.user.clear(field);
+		await on.user.type(field, "https://B.Example/path{Enter}");
+		await waitFor(() => assert.deepEqual(changes, [{ add: ["b.example"] }]));
+		await on.screen.findByText("b.example");
+	});
+
+	it("asks before removing a host name, then removes it", async () => {
+		const { on, changes } = await opened();
+		await on.user.click(on.screen.getByRole("button", { name: "Remove a.example" }));
+		await on.user.click(await on.screen.findByRole("button", { name: "Remove" }));
+		await waitFor(() => assert.deepEqual(changes, [{ remove: ["a.example"] }]));
+	});
+
+	it("changes a host name in a sheet: the old removed, the new added, in one change", async () => {
+		const { on, changes } = await opened();
+		await on.user.click(on.screen.getByRole("button", { name: "Change a.example" }));
+		const field = await waitFor(() => {
+			const found = document.querySelector<HTMLInputElement>("input[data-public-address-changed]");
+			assert.ok(found !== null);
+			return found;
+		});
+		await on.user.clear(field);
+		await on.user.type(field, "c.example");
+		await on.user.click(on.screen.getByRole("button", { name: "Save" }));
+		await waitFor(() => assert.deepEqual(changes, [{ remove: ["a.example"], add: ["c.example"] }]));
+	});
+
+	it("shows a reader the host names and no control", async () => {
+		const { on } = await opened(["read"]);
+		assert.ok(document.querySelector("[data-public-address-new]") === null, "no field adding one");
+		assert.ok(on.screen.queryByRole("button", { name: "Remove a.example" }) === null, "no remove");
+		assert.ok(on.screen.queryByRole("button", { name: "Change a.example" }) === null, "no change");
+	});
+});

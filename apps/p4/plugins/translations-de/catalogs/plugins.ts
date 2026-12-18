@@ -130,6 +130,11 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Modellanbieter",
 			description: "Die Modellanbieter-Schnittstelle und ihre Arten, und woher eine Anmeldung kommt.",
 		},
+		"pi.public-address": {
+			title: "Öffentliche Adresse",
+			description:
+				"Die Hostnamen, auf denen dieser Pi außer localhost antwortet, etwa der, den ein Reverse Proxy oder Tunnel an ihn weiterleitet.",
+		},
 		"pi.radius": {
 			title: "Radius",
 			description:
