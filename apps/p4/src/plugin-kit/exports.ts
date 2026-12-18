@@ -20,20 +20,16 @@ export type PackageFiles = {
 };
 
 /**
- * The condition sets a consumer resolves with: Node importing and requiring (its defaults, `module-sync` among them
- * since Node 22.10), a browser build.
+ * The condition sets a consumer resolves with, each importing and requiring: Node at run time (its defaults, with
+ * `module-sync` since Node 22.10, and without), and esbuild's builds of the facets (Chord's: the server's and the
+ * workers' on platform `node`, the page's on `browser`, both with esbuild's default `module`).
  */
-const CONSUMERS: readonly ReadonlySet<string>[] = [
-	new Set(["node", "import", "module-sync"]),
-	new Set(["node", "require", "module-sync"]),
-	new Set(["browser", "import", "module"]),
-];
-
-/**
- * The capture a pattern key's fixed target (`"./alias/*": "./own.ts"`) is resolved with: any subpath the pattern takes
- * reaches that target unless a more specific key wins, so one unlikely capture stands for them all.
- */
-const ANY_CAPTURE = "p4-plugin-check";
+const CONSUMERS: readonly ReadonlySet<string>[] = ["import", "require"].flatMap((kind) => [
+	new Set(["node", kind, "module-sync"]),
+	new Set(["node", kind]),
+	new Set(["node", kind, "module"]),
+	new Set(["browser", kind, "module"]),
+]);
 
 /** What `exports` (parsed `package.json`'s field, unchecked) exposes, its files read through `files`. */
 export async function exposedFiles(exports: unknown, files: PackageFiles): Promise<Exposed> {
@@ -41,6 +37,7 @@ export async function exposedFiles(exports: unknown, files: PackageFiles): Promi
 	const unresolved: string[] = [];
 	const map = subpathMap(exports, unresolved);
 	const requests = new Set<string>();
+	const exposed = new Set<string>();
 	for (const [key, value] of map) {
 		const stars = key.split("*").length - 1;
 		if (stars > 1) {
@@ -53,14 +50,19 @@ export async function exposedFiles(exports: unknown, files: PackageFiles): Promi
 				if (!target.includes("*") && !(await files.isFile(target.slice(2)))) missing.push(`${key}: ${target}`);
 				continue;
 			}
+			// A pattern key's fixed target (`"./alias/*": "./own.ts"`): every subpath the key takes reaches it, and no
+			// narrower key can take them all (one with a longer prefix or suffix takes only some), so the key's value is
+			// judged as it stands.
 			if (!target.includes("*")) {
-				requests.add(key.replace("*", ANY_CAPTURE));
+				for (const conditions of CONSUMERS) {
+					const path = resolvedTarget(value, "", conditions)?.path;
+					if (path === target.slice(2) && (await files.isFile(path))) exposed.add(path);
+				}
 				continue;
 			}
 			for (const capture of await captures(target, files)) requests.add(key.replace("*", capture));
 		}
 	}
-	const exposed = new Set<string>();
 	for (const request of requests)
 		for (const conditions of CONSUMERS) {
 			const path = resolved(map, request, conditions);
