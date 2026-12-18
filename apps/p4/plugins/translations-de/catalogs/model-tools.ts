@@ -22,6 +22,7 @@ export const catalog = {
 		cardClassified: "Klassifiziert",
 		cardGenerating: "Bilder werden erzeugt",
 		cardGenerated: "Bilder erzeugt",
+		itemGenerated: "Erzeugt",
 		cardListing: "Modelle werden aufgelistet",
 		cardListed: "Modelle aufgelistet",
 	} satisfies Partial<MessagesOf<typeof messages>>,

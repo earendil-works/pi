@@ -47,6 +47,7 @@ export const catalog = {
 		cardRestoredTimes: (count: number) => (count === 1 ? "Einen wiederhergestellt" : `${count} wiederhergestellt`),
 		cardRestoring: "Wird wiederhergestellt",
 		cardShowed: "Ein Ding angezeigt",
+		itemShown: "Angezeigt",
 		cardShowedSomething: "Etwas angezeigt",
 		cardShowedThings: (count: number) => (count === 1 ? "Ein Ding angezeigt" : `${count} Dinge angezeigt`),
 		cardShowing: "Ein Ding wird angezeigt",

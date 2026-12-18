@@ -41,6 +41,7 @@ export const catalog = {
 		badPort: "Ein Port ist eine Zahl von 1 bis 65535.",
 		cardForwarding: "Leitet weiter",
 		cardForwarded: "Weitergeleitet",
+		itemForwarded: (address: string) => `Weitergeleitet · ${address}`,
 		cardListing: "Listet",
 		cardListed: "Gelistet",
 		cardClosing: "Schließt",

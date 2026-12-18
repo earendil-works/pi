@@ -72,6 +72,7 @@ export const catalog = {
 		pasteKey: (key: string) =>
 			`Die Zwischenablage kann nicht gelesen werden. Drücke ${key} im Terminal, um einzufügen.`,
 		cardTerminal: "Terminal",
+		itemOpened: "Geöffnet",
 		cardTerminals: (count: number) => (count === 1 ? "Ein Terminal verwendet" : `Terminals ${count}-mal verwendet`),
 		cardTerminalTitle: (window: number) => `Terminal ${window}`,
 		cardOpen: "Öffnen",

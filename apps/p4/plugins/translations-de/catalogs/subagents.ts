@@ -41,6 +41,7 @@ export const catalog = {
 		unavailable: "Nicht verfügbar",
 		spawned: "Subagent gestartet",
 		spawning: "Starte Subagent",
+		itemStarted: "Gestartet",
 		calls: (count: number) => (count === 1 ? "1 Subagenten-Aufruf" : `${count} Subagenten-Aufrufe`),
 		messaged: "Geschrieben an",
 		asked: "Antwort gelesen von",
