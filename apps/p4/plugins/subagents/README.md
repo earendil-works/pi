@@ -77,7 +77,8 @@ effect, the agents don't get these three tools, and a call of one is refused.
 - **A subagent's tab**, beside the conversation: its transcript over its own composer ("Message reviewer…") with its
   model picker, so you watch it work and write to it. Stopping it is its composer's Stop. An archived one's composer
   says "Sending restores this subagent". Opened also by a report's sender line, a spawn's card in the transcript,
-  and the command menu's Open subagent….
+  and the command menu's Open subagent…. The card's Open icon names the transcript it opens. Until the conversation
+  is known the card shows the name without an Open icon.
 - A place's Settings has the Subagents thing: its switch and Agents pick their own tools (Edit: people at Editor),
   Override here to switch them another way below, or Disable here, and agents there and below start no subagents.
 

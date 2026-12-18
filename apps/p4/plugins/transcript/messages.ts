@@ -300,7 +300,7 @@ export const messages = transcriptPlugin.messages({
 		pathNotThere: (path: string) => `${path} isn't there.`,
 		pathPartial: "The folder is large: the search may have missed some.",
 		/** A thing's item card (`ThingItem`): its button, and its words for a reader not let in on it. */
-		itemOpen: "Open",
+		itemOpen: (name: string) => `Open ${name}`,
 		itemNotAvailable: "Not available",
 		pictureClose: "Close",
 		picturePrevious: "Previous image",

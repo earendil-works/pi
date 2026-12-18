@@ -4,6 +4,7 @@
  */
 
 .forwards {
+	container-type: inline-size;
 	min-inline-size: 0;
 }
 
@@ -11,4 +12,76 @@
 	flex: 1 1 auto;
 	min-inline-size: 0;
 	max-inline-size: none;
+}
+
+/* Leave room for the host even when the title is long. */
+.card .address {
+	justify-self: stretch;
+	min-inline-size: 18ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.actions .copyPublic {
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (hover: hover) {
+	.copyPublic:enabled:hover {
+		color: var(--semantic-color-text-primary);
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.copyPublic:enabled:active {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+/* In a narrow pane the address sits below the name, then the actions. */
+@container (inline-size < 36rem) {
+	.card .address {
+		grid-column: 2 / -1;
+		grid-row: 2;
+		margin-inline-start: 0;
+		min-inline-size: 0;
+	}
+
+	.card .actions {
+		grid-column: 1 / -1;
+		grid-row: 3;
+		justify-content: end;
+		flex-wrap: wrap;
+		margin-inline: 0;
+		min-block-size: var(--semantic-dimension-size-medium);
+	}
+}
+
+/* A finger's target around each compact control, with no overlap between links. */
+@media (width < 48rem), (pointer: coarse) {
+	/* In one row, make room above and below Elanor's fixed-height header for the targets. */
+	@container (inline-size >= 36rem) {
+		.card:has(.actions) {
+			padding-block: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-medium)) / 2);
+		}
+	}
+
+	.card .actions {
+		--target-inset: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
+		padding-block: var(--target-inset);
+		row-gap: calc(2 * var(--target-inset));
+	}
+
+	.actions > button:not(.copyPublic) {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.card .actions > button::after {
+		content: "";
+		position: absolute;
+		inset-block: calc(-1 * var(--target-inset));
+		inset-inline: 0;
+	}
 }

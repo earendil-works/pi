@@ -2,7 +2,7 @@
 // the `open` tool's shown thing (its Open in the session's side pane). The card needs the terminal's id: a call's
 // `details` carry it, a settled script's call its subject.
 
-import { CodeSnippet, FileCard, IconButton, Text } from "@earendil-works/elanor-react";
+import { CodeSnippet, FileCard, IconButton, Text, Tooltip } from "@earendil-works/elanor-react";
 import type { FacetSelf, JsonObject, JsonValue } from "@earendil-works/p4/v1";
 import { OpenInFullIcon, TerminalIcon, useMessages } from "@earendil-works/p4/v1/web";
 import {
@@ -83,25 +83,36 @@ function OpenLink({ used }: { readonly used: TerminalSubject | undefined }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	if (side === undefined || used === undefined) return null;
+	const title = t("cardTerminalTitle", used.window);
+	const label = t("cardOpen", title);
 	const open = () => side.open(TerminalsPane, used.terminal);
 	return (
 		<FileCard.Root className={styles.card} data-terminals-card={used.terminal}>
 			<FileCard.Icon>
 				<TerminalIcon />
 			</FileCard.Icon>
-			<FileCard.Title render={<button onClick={open} type="button" />}>
-				{t("cardTerminalTitle", used.window)}
-			</FileCard.Title>
+			<FileCard.Title render={<button onClick={open} type="button" />}>{title}</FileCard.Title>
 			<FileCard.Description>{t("itemOpened")}</FileCard.Description>
 			<FileCard.Actions>
-				<IconButton
-					aria-label={t("cardOpen")}
-					data-terminals-open={used.terminal}
-					hierarchy="tertiary"
-					onClick={open}
-				>
-					<OpenInFullIcon />
-				</IconButton>
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						render={
+							<IconButton
+								aria-label={label}
+								data-terminals-open={used.terminal}
+								hierarchy="tertiary"
+								onClick={open}
+							>
+								<OpenInFullIcon />
+							</IconButton>
+						}
+					/>
+					<Tooltip.Portal>
+						<Tooltip.Positioner>
+							<Tooltip.Popup>{label}</Tooltip.Popup>
+						</Tooltip.Positioner>
+					</Tooltip.Portal>
+				</Tooltip.Root>
 			</FileCard.Actions>
 		</FileCard.Root>
 	);

@@ -88,7 +88,8 @@ Never `pi-roam restart` from the agent's own shell: it stops the server and with
   plugin"). The chip says what changed or failed ("1 plugin failed"). Anyone but an owner is told it isn't available.
 - **The transcript** shows the agents' calls as cards: "Applied plugin changes" or "Apply failed", "Restarted the
   server" or "Restart failed", "Turned off pi.ssh", "Installed npm:@acme/polls", "Made a new plugin", and alike; an
-  apply, a restart, a switch, a source change and a new plugin each are a row of their own.
+  apply, a restart, a switch, a source change and a new plugin each are a row of their own. The row's title and
+  **Open Plugins** icon both go to the Plugins page.
 
 ## Rules
 

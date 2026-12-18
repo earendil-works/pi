@@ -251,7 +251,7 @@ export const catalog = {
 		pathNotFound: (path: string, folder: string) => `Nichts namens ${path} in ${folder} oder darunter.`,
 		pathNotThere: (path: string) => `${path} gibt es dort nicht.`,
 		pathPartial: "Der Ordner ist groß: Die Suche hat womöglich nicht alles gefunden.",
-		itemOpen: "Öffnen",
+		itemOpen: (name: string) => `${name} öffnen`,
 		itemNotAvailable: "Nicht verfügbar",
 		pictureClose: "Schließen",
 		picturePrevious: "Vorheriges Bild",

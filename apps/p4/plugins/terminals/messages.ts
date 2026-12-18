@@ -96,7 +96,7 @@ export const messages = terminalsPlugin.messages({
 		cardTerminals: (count: number) => (count === 1 ? "Used a terminal" : `Used terminals ${count} times`),
 		/** A tool card's link to the terminal its call used, by its window number. */
 		cardTerminalTitle: (window: number) => `Terminal ${window}`,
-		cardOpen: "Open",
+		cardOpen: (title: string) => `Open ${title}`,
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
 		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",

@@ -99,6 +99,7 @@ export const messages = controlPlugin.messages({
 		itemWorking: "Working on it",
 		itemFailed: "Failed",
 		itemPlugins: "Plugins",
+		itemOpenPlugins: "Open Plugins",
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Plugin tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.

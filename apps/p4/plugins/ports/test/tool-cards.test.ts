@@ -35,8 +35,9 @@ describe("the forward tools' cards", { skip: BROWSER_SKIP }, () => {
 			// The test carrier plugin contributes its own type.
 			const carrier = (await host.registry(ForwardCarriers, context)).value.get(Box.name)!.value as TestCarrier;
 			const opened = { kind: "agent", session: w.deployFix, conversation: ids.conversation("1") } as const;
-			const forward = await carrier.open(machine, { port: 5173, name: "Web", public: true, opened }, context);
-			const calls = [{ id: 1, name: OPEN_TOOL, args: '{"port":5173,"name":"Web","public":true}', status: "ok" }];
+			const args = { port: 5173, name: "Development server", public: true };
+			const forward = await carrier.open(machine, { ...args, opened }, context);
+			const calls = [{ id: 1, name: OPEN_TOOL, args: JSON.stringify(args), status: "ok" }];
 			await host.root(async (ctx) => {
 				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
 				await writer.call(
@@ -54,19 +55,41 @@ describe("the forward tools' cards", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const line = `[data-ports-card-forward="${forward.forward}"]`;
 			await browser.wait(`document.querySelector('${line}')?.checkVisibility() === true`);
-			assert.match(await browser.evaluate<string>(`document.querySelector('${line}').textContent`), /^Web/);
+			assert.match(
+				await browser.evaluate<string>(`document.querySelector('${line}').textContent`),
+				/^Development server/,
+			);
 			assert.equal(
 				await browser.evaluate(
 					`document.querySelector('${line} [data-ports-card-open]').getAttribute("data-ports-card-open")`,
 				),
 				forward.url,
 			);
+			for (const width of [320, 700]) {
+				await browser.size({ ...PHONE, width });
+				const card = await browser.box(line);
+				assert.ok(width === 320 ? card.width < 300 : card.width >= 576, `card width: ${card.width}`);
+				const address = await browser.box(`${line} [data-ports-card-address]`);
+				assert.ok(address.width >= 120, `address width at ${width}: ${address.width}`);
+				// The title is a press target over the whole card. The three actions must stay on top and in bounds.
+				assert.deepEqual(
+					await browser.evaluate(`
+						[...document.querySelectorAll('${line} :is([data-ports-card-open], [data-copy-state])')].map(button => {
+							const r = button.getBoundingClientRect();
+							const hit = (x, y) => document.elementFromPoint(x, r.y + r.height / 2 + y)?.closest('button') === button;
+							return hit(r.left + 2, -22) && hit(r.right - 2, 22) ? button.textContent : null;
+						})`),
+					["", "", "Copy public link"],
+				);
+				await browser.screenshot(join(SHOTS, `ports-card-${width}.png`));
+			}
+			await browser.size(PHONE);
 			await browser.screenshot(join(SHOTS, `ports-card-${look}.png`));
 			await carrier.close(machine, forward.forward, context);
 			await browser.wait(`document.querySelector('${line}') === null`);
 			const closed = `document.querySelector('[data-ports-card="5173"] [data-ports-card-closed]')`;
 			await browser.wait(`${closed}?.checkVisibility() === true`);
-			assert.equal(await browser.evaluate<string>(`${closed}.textContent`), "Web · Port 5173Closed");
+			assert.equal(await browser.evaluate<string>(`${closed}.textContent`), "Development server · Port 5173Closed");
 			assert.equal(await browser.evaluate(`${closed}.querySelector("a, button")`), null, "no links once closed");
 			await browser.screenshot(join(SHOTS, `ports-card-closed-${look}.png`));
 			assert.deepEqual(w.page.browser.errors, []);

@@ -3,7 +3,7 @@
 // reader, live: a settled script keeps only its calls' arguments. A forward closed since shows as closed from the
 // call's arguments (its address is gone with it), so the open's row never stands empty.
 
-import { CopyButton, FileCard, IconButton, Stack } from "@earendil-works/elanor-react";
+import { CopyButton, FileCard, IconButton, Stack, Tooltip } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ErrorLine, LanIcon, OpenInNewIcon, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
@@ -136,6 +136,7 @@ function ClosedLine({ name, port }: { readonly name: string; readonly port: numb
  */
 function ForwardLine({ row }: { readonly row: Forward }) {
 	const { t } = useMessages(messages);
+	const label = t("openInNewTab");
 	return (
 		<FileCard.Root className={styles.card} data-ports-card-forward={row.forward}>
 			<FileCard.Icon>
@@ -147,22 +148,48 @@ function ForwardLine({ row }: { readonly row: Forward }) {
 			>
 				{row.name === "" ? t("portOf", row.port) : `${row.name} · ${t("portOf", row.port)}`}
 			</FileCard.Title>
-			<FileCard.Description>
+			<FileCard.Description className={styles.address} data-ports-card-address="">
 				{row.url === null ? t("noAddress") : t("itemForwarded", new URL(row.url).host)}
 			</FileCard.Description>
 			{row.url === null ? null : (
-				<FileCard.Actions>
-					<IconButton
-						aria-label={t("open")}
-						data-ports-card-open={row.url}
-						hierarchy="tertiary"
-						onClick={() => openForward(row.url)}
-					>
-						<OpenInNewIcon />
-					</IconButton>
-					<CopyButton aria-label={t("copyLink")} copiedLabel={t("copied")} value={row.url} />
+				<FileCard.Actions className={styles.actions}>
+					<Tooltip.Root>
+						<Tooltip.Trigger
+							render={
+								<IconButton
+									aria-label={label}
+									data-ports-card-open={row.url}
+									hierarchy="tertiary"
+									onClick={() => openForward(row.url)}
+								>
+									<OpenInNewIcon />
+								</IconButton>
+							}
+						/>
+						<Tooltip.Portal>
+							<Tooltip.Positioner>
+								<Tooltip.Popup>{label}</Tooltip.Popup>
+							</Tooltip.Positioner>
+						</Tooltip.Portal>
+					</Tooltip.Root>
+					<CopyButton
+						aria-label={t("copyLink")}
+						copiedLabel={t("copied")}
+						errorLabel={t("copyFailed")}
+						value={row.url}
+					/>
 					{row.publicUrl === null ? null : (
-						<CopyButton aria-label={t("copyPublicLink")} copiedLabel={t("copied")} value={row.publicUrl} />
+						<CopyButton
+							className={styles.copyPublic}
+							copiedLabel={t("copied")}
+							density="compact"
+							errorLabel={t("copyFailed")}
+							hierarchy="tertiary"
+							title={t("copyPublicLink")}
+							value={row.publicUrl}
+						>
+							{t("copyPublicLink")}
+						</CopyButton>
 					)}
 				</FileCard.Actions>
 			)}
