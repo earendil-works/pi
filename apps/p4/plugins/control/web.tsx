@@ -19,7 +19,7 @@ import {
 	SWITCH_CARD,
 	UPDATE_CARD,
 } from "./cards.tsx";
-import { PluginToolsKind } from "./contract.ts";
+import { PLUGIN_SWITCHES, PluginToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	APPLY_TOOL,
@@ -53,19 +53,22 @@ export default defineFacet((_host, self) => {
 	switchesPage(self, PluginToolsKind, {
 		title: messages.message("toolsTitle"),
 		icon: ShapesIcon,
-		tools: [
-			APPLY_TOOL,
-			RESTART_TOOL,
-			CONFIG_TOOL,
-			LIST_TOOL,
-			SWITCH_TOOL,
-			SOURCES_TOOL,
-			CHECK_UPDATES_TOOL,
-			INSTALL_TOOL,
-			REMOVE_TOOL,
-			UPDATE_TOOL,
-			RETRY_TOOL,
-			NEW_TOOL,
-		],
+		switches: PLUGIN_SWITCHES,
+		note: messages.message("toolsNote"),
+		hiddenLine: messages.message("toolsHidden"),
+		labels: {
+			apply: { label: messages.message("toolApply"), line: messages.message("toolApplyLine") },
+			restart: { label: messages.message("toolRestart"), line: messages.message("toolRestartLine") },
+			config: { label: messages.message("toolConfig") },
+			list: { label: messages.message("toolList") },
+			switch: { label: messages.message("toolSwitch") },
+			sources: { label: messages.message("toolSources") },
+			check_updates: { label: messages.message("toolCheckUpdates") },
+			install: { label: messages.message("toolInstall"), line: messages.message("toolInstallLine") },
+			remove: { label: messages.message("toolRemove"), line: messages.message("toolRemoveLine") },
+			update: { label: messages.message("toolUpdate") },
+			retry: { label: messages.message("toolRetry") },
+			new: { label: messages.message("toolNew"), line: messages.message("toolNewLine") },
+		},
 	});
 });

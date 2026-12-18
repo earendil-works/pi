@@ -3,4 +3,4 @@
 
 export { LimitRow, type LimitRowProps } from "./limit-row.tsx";
 // A tool switches kind's page: its make form and Settings part, one switch row per tool.
-export { type SwitchesPage, switchesPage } from "./tool-switches-page.tsx";
+export { type SwitchesPage, type SwitchLabel, switchesPage } from "./tool-switches-page.tsx";

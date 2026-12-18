@@ -73,5 +73,12 @@ export const catalog = {
 		notPresent: "Du bist nicht in dieser Sitzung.",
 		unreachable: "Der Rechner ist gerade nicht erreichbar.",
 		toolsTitle: "Review-Werkzeuge",
+		toolsNote: "Welche Werkzeuge für Review-Kommentare im Bereich Änderungen die Agenten hier verwenden dürfen.",
+		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Review-Werkzeuge.",
+		toolComments: "Kommentare lesen",
+		toolComment: "Zeilen kommentieren",
+		toolReply: "Auf Kommentare antworten",
+		toolResolve: "Diskussionen abschließen",
+		toolResolveLine: "Öffnet sie auch wieder.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

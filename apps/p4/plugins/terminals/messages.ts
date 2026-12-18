@@ -116,5 +116,18 @@ export const messages = terminalsPlugin.messages({
 		interrupted: "A restart cut this call off: what it did is unknown.",
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Terminal tools",
+		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
+		toolsNote:
+			"Which tools for the session's terminals the agents here may use. People watch them in the Terminals pane.",
+		toolsHidden: "Disabled here: agents here and below get no terminal tools.",
+		toolOpen: "Open terminals",
+		toolOpenLine: "Can run a command as it opens.",
+		toolSend: "Type into terminals",
+		toolSendLine: "Can run any command.",
+		toolRead: "Read new output",
+		toolCapture: "Read the screen",
+		toolList: "List terminals",
+		toolClose: "Close terminals",
+		toolCloseLine: "Ends what runs in them, also a person's.",
 	},
 });

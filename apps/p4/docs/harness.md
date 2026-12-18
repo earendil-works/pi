@@ -452,8 +452,16 @@ switchedTools(self, DocsToolsKind, [listTool(), readTool()]);
 switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWITCHES, seed: "Docs" });
 // tools that kept older names keep their namespace, the part's own: switchedTools(self, Kind, tools, { name, description })
 
-// web.tsx: its Settings part and make form, one switch row per tool and "Manage these tools" (`manage`)
-switchesPage(self, DocsToolsKind, { title: messages.message("kindTitle"), icon: DescriptionIcon, tools: [DOCS_LIST, DOCS_READ] });
+// web.tsx: its Settings part and make form, worded as the coding tools' are: the kind's note, one row per switch in a
+// person's words (a line under it where there is something to know), then "Manage these tools" (`manage`)
+switchesPage(self, DocsToolsKind, {
+	title: messages.message("kindTitle"),
+	icon: DescriptionIcon,
+	note: messages.message("toolsNote"), // "Which tools for reading Pi Roam's documentation the agents here may use."
+	hiddenLine: messages.message("toolsHidden"), // "Disabled here: agents here and below get no docs tools."
+	switches: DOCS_SWITCHES,
+	labels: { list: { label: messages.message("toolList") }, read: { label: messages.message("toolRead") } },
+});
 ```
 
 `switchedTools` follows the switches, not only the grant: a flip gives the part again, so the next request lacks the

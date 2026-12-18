@@ -6,7 +6,7 @@ import { MachineSettingsParts } from "@earendil-works/p4/v1/web/environments";
 import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { terminalsCommands } from "./commands.ts";
-import { TerminalToolsKind } from "./contract.ts";
+import { TERMINAL_SWITCHES, TerminalToolsKind } from "./contract.ts";
 import { TerminalsPane } from "./contract.web.ts";
 import { MachineTerminalsPart } from "./machine-terminals-part.tsx";
 import { messages } from "./messages.ts";
@@ -15,7 +15,6 @@ import { TerminalsCommands } from "./side-commands.tsx";
 import { terminalRoute } from "./terminal-route.ts";
 import { TerminalsPane as TerminalsPaneView } from "./terminals-pane.tsx";
 import { terminalToolCards } from "./tool-cards.tsx";
-import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [
@@ -40,6 +39,16 @@ export default defineFacet((_host, self) => {
 	switchesPage(self, TerminalToolsKind, {
 		title: messages.message("toolsTitle"),
 		icon: TerminalIcon,
-		tools: [OPEN_TOOL, SEND_TOOL, READ_TOOL, CAPTURE_TOOL, LIST_TOOL, CLOSE_TOOL],
+		switches: TERMINAL_SWITCHES,
+		note: messages.message("toolsNote"),
+		hiddenLine: messages.message("toolsHidden"),
+		labels: {
+			open: { label: messages.message("toolOpen"), line: messages.message("toolOpenLine") },
+			send: { label: messages.message("toolSend"), line: messages.message("toolSendLine") },
+			read: { label: messages.message("toolRead") },
+			capture: { label: messages.message("toolCapture") },
+			list: { label: messages.message("toolList") },
+			close: { label: messages.message("toolClose"), line: messages.message("toolCloseLine") },
+		},
 	});
 });

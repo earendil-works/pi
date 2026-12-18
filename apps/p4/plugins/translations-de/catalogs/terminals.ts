@@ -93,5 +93,17 @@ export const catalog = {
 		noWindow: (name: string) => `In dieser Sitzung gibt es kein Terminal ${name}.`,
 		interrupted: "Ein Neustart hat diesen Aufruf unterbrochen: Was er getan hat, ist unbekannt.",
 		toolsTitle: "Terminalwerkzeuge",
+		toolsNote:
+			"Welche Werkzeuge für die Terminals der Sitzung die Agenten hier verwenden dürfen. Personen sehen sie im Bereich Terminals.",
+		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Terminalwerkzeuge.",
+		toolOpen: "Terminals öffnen",
+		toolOpenLine: "Kann beim Öffnen einen Befehl ausführen.",
+		toolSend: "In Terminals tippen",
+		toolSendLine: "Kann jeden Befehl ausführen.",
+		toolRead: "Neue Ausgabe lesen",
+		toolCapture: "Den Bildschirm lesen",
+		toolList: "Terminals auflisten",
+		toolClose: "Terminals schließen",
+		toolCloseLine: "Beendet, was darin läuft, auch das einer Person.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

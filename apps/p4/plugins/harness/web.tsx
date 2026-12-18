@@ -1,7 +1,7 @@
 // The harness plugin on the page: its tool cards in the transcript and their texts, the agent tools' heading in a
 // place's Settings, code mode's Settings part and make step, and the places and things tools' page.
 
-import { agentTool, defineFacet, Translations, Workspace } from "@earendil-works/p4/v1";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CodeIcon, FolderIcon, interfaceHeading, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { AgentToolsV1 } from "./agent-tools-interface.ts";
@@ -37,7 +37,29 @@ export default defineFacet((_host, self) => {
 	switchesPage(self, PlacesToolsKind, {
 		title: messages.message("placesTitle"),
 		icon: FolderIcon,
-		tools: PLACES_SWITCHES.map((name) => agentTool(Workspace.name, name)),
+		switches: PLACES_SWITCHES,
+		note: messages.message("placesNote"),
+		hiddenLine: messages.message("placesHidden"),
+		labels: {
+			things: { label: messages.message("placesThings") },
+			workspaces: { label: messages.message("placesWorkspaces") },
+			open: { label: messages.message("placesOpen"), line: messages.message("placesOpenLine") },
+			rename: { label: messages.message("placesRename"), line: messages.message("placesRenameLine") },
+			remove: { label: messages.message("placesRemove"), line: messages.message("placesRemoveLine") },
+			archive: { label: messages.message("placesArchive") },
+			restore: { label: messages.message("placesRestore") },
+			move: { label: messages.message("placesMove") },
+			preview_move: {
+				label: messages.message("placesPreviewMove"),
+				line: messages.message("placesPreviewMoveLine"),
+			},
+			ask: { label: messages.message("placesAsk") },
+			ask_role: { label: messages.message("placesAskRole"), line: messages.message("placesAskRoleLine") },
+			request: { label: messages.message("placesRequest") },
+			request_schema: { label: messages.message("placesRequestSchema") },
+			requests: { label: messages.message("placesRequests") },
+			withdraw: { label: messages.message("placesWithdraw") },
+		},
 	});
 	toolCard(self, OPEN_TOOL, OPEN_CARD);
 	toolCard(self, RENAME_TOOL, RENAME_CARD);
