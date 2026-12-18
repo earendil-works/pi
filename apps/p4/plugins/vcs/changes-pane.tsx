@@ -1,16 +1,19 @@
 // The Changes pane, a side entry of a session view (`SessionParts`): the repository the view's conversation works in,
 // as a pull request shows it. Its head says the branch and its base, with Refresh, the layout and Send (the reader's
-// drafts to the agent); under it the revisions (all changes, the uncommitted ones, each commit since the base: a click
-// shows one alone, Shift-click a span); then the range's files, a summary and a list to jump through (kept short: the
-// diffs are what is read), and each file's diff with its comments, a folder the range made with many files as one entry
-// (`file-entries.tsx`). The pane reads the repository as it opens, on Refresh and at each end of the agent's turn.
+// drafts to the agent); under it two parts, each scrolling on its own: the navigator (the revisions, all changes, the
+// uncommitted ones, each commit since the base: a click shows one alone, Shift-click a span; then the range's files as
+// a tree, `file-tree.tsx`) and the diffs (every file's with its comments, or one picked file's in a long range or a new
+// folder). A wide pane puts them side by side; a narrow one folds the navigator into a bar over the diffs. The pane
+// reads the repository as it opens, on Refresh and at each end of the agent's turn.
 
 import { Button, IconButton, SegmentedControl, Text, Tooltip } from "@earendil-works/elanor-react";
 import { type SessionId, uuidv7 } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import {
 	CallSplitIcon,
+	ChevronRightIcon,
 	ErrorLine,
+	ExpandMoreIcon,
 	NotAvailable,
 	RefreshIcon,
 	useAction,
@@ -23,15 +26,24 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { TimeAgo, useConversationLocation } from "@earendil-works/p4/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Thread, threadsOf } from "./anchors.ts";
 import { type Review, ThreadCard } from "./comments.tsx";
-import { type ChangedFile, type Comment, type Revision, type Stack, Vcs, type VcsRange } from "./contract.ts";
+import {
+	type ChangedFile,
+	type ChangedFiles,
+	type Comment,
+	type Revision,
+	type Stack,
+	Vcs,
+	type VcsRange,
+} from "./contract.ts";
 import type { Layout } from "./diff-lines.tsx";
-import { type EntriesShared, type Entry, entriesOf, FileEntries, pathOf } from "./file-entries.tsx";
-import { FolderPathText, PathText, type SectionPlace, StatusLetter, sectionId } from "./file-section.tsx";
+import { FileSection, type SectionPlace, sectionId } from "./file-section.tsx";
+import { FileTree, type TreeShared } from "./file-tree.tsx";
 import { LoadSlots, useLoad } from "./load.ts";
 import { messages } from "./messages.ts";
+import { treeOf } from "./tree-model.ts";
 import { useTurnEnds } from "./turns.ts";
 import styles from "./vcs.module.css";
 
@@ -130,7 +142,25 @@ type Picked =
 
 const ALL: Picked = { kind: "all" };
 
-/** A repository's review: its head, revisions, files and their diffs. */
+/**
+ * What the diffs side shows: every listed file's diff, scrolled to `jump` (a file picked in the list: `count` tells
+ * one pick of it from the next), or one file's alone (a pick in a long list, or inside a new folder); each for the
+ * range read as `range` (a key), so a pick of another range's file is no pick.
+ */
+type Shown =
+	| { readonly kind: "all"; readonly range: string; readonly jump: { readonly path: string; readonly count: number } }
+	| { readonly kind: "one"; readonly range: string; readonly file: ChangedFile };
+
+/** More files than this in a range: no list of every diff, a pick in the file list shows one. */
+const MANY_FILES = 100;
+
+/** More changed lines than this in a file: its diff in the list of every diff waits for a click. */
+const MANY_LINES = 2000;
+
+/**
+ * A repository's review: its head over two parts, the navigator (the revisions and the file tree) and the diffs, each
+ * scrolling on its own; side by side in a wide pane, else the navigator folds into a bar over the diffs.
+ */
 function StackView({
 	stack,
 	location,
@@ -150,12 +180,15 @@ function StackView({
 	const [picked, setPicked] = useState<Picked>(ALL);
 	const [layout, setLayout] = useState<Layout>("unified");
 	const [viewed, setViewed] = useState<ReadonlySet<string>>(EMPTY);
-	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(NOTHING_OPENED);
+	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(NO_CHOICES);
+	const [folders, setFolders] = useState<ReadonlyMap<string, boolean>>(NO_CHOICES);
+	const [shown, setShown] = useState<Shown>();
+	// The navigator on a narrow pane: open or closed by the reader, else open while the diffs side lists no diffs.
+	const [navigating, setNavigating] = useState<boolean>();
 	const [slots] = useState(() => new LoadSlots(PATCHES_AT_ONCE));
 	const range = useMemo(() => rangeOf(stack.revisions, picked), [stack.revisions, picked]);
-	const files = useLoad(range === undefined ? undefined : `${generation}\n${range.from}\n${range.to}`, (ctx) =>
-		review.files({ at: location, range: range! }, ctx),
-	);
+	const rangeKey = range === undefined ? undefined : `${generation}\n${range.from}\n${range.to}`;
+	const files = useLoad(rangeKey, (ctx) => review.files({ at: location, range: range! }, ctx));
 	// The comments of this repository, as threads by file.
 	const byFile = useMemo(() => threadsByFile(comments, stack), [comments, stack]);
 	const place = useMemo(
@@ -176,6 +209,26 @@ function StackView({
 		[],
 	);
 	const onOpen = useCallback((path: string, open: boolean) => setOpened((now) => new Map(now).set(path, open)), []);
+	const onFolder = useCallback((path: string, open: boolean) => setFolders((now) => new Map(now).set(path, open)), []);
+	const changed = files.kind === "ready" ? files.value : undefined;
+	const many = changed !== undefined && changed.files.length > MANY_FILES;
+	const onPick = useCallback(
+		(file: ChangedFile, listed: boolean) => {
+			if (rangeKey === undefined) return;
+			setNavigating(false);
+			setOpened((now) => new Map(now).set(file.path, true));
+			setShown((now) =>
+				listed && !many
+					? {
+							kind: "all",
+							range: rangeKey,
+							jump: { path: file.path, count: (now?.kind === "all" ? now.jump.count : 0) + 1 },
+						}
+					: { kind: "one", range: rangeKey, file },
+			);
+		},
+		[rangeKey, many],
+	);
 	const pick = useCallback(
 		(revision: string, extend: boolean) =>
 			setPicked((now) =>
@@ -185,22 +238,24 @@ function StackView({
 			),
 		[],
 	);
-	const changed = files.kind === "ready" ? files.value : undefined;
-	const entries = useMemo(() => (changed === undefined ? [] : entriesOf(changed)), [changed]);
-	const elsewhere = useMemo(() => {
-		if (changed === undefined) return [];
-		const paths = new Set(changed.files.map((file) => file.path));
-		// A thread in a new folder is in this range: its file shows once the folder opens.
-		// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
-		const folders = changed.folders.map((folder) => `${folder.path}/`);
-		return [...byFile]
-			.filter(([path]) => !paths.has(path) && !folders.some((folder) => path.startsWith(folder)))
-			.flatMap(([, threads]) => threads);
-	}, [byFile, changed]);
-	const shared = useMemo(
-		(): EntriesShared | undefined =>
-			place === undefined ? undefined : { place, review, layout, byFile, viewed, onViewed, opened, onOpen },
-		[place, review, layout, byFile, viewed, onViewed, opened, onOpen],
+	const nodes = useMemo(() => (changed === undefined ? [] : treeOf(changed, undefined)), [changed]);
+	const navigatorOpen = navigating ?? (changed !== undefined && (many || changed.files.length === 0));
+	const current = shown?.range === rangeKey ? shown : undefined;
+	const tree = useMemo(
+		(): TreeShared | undefined =>
+			place === undefined
+				? undefined
+				: {
+						place,
+						review,
+						byFile,
+						viewed,
+						picked: current?.kind === "one" ? current.file.path : current?.jump.path,
+						folders,
+						onFolder,
+						onPick,
+					},
+		[place, review, byFile, viewed, current, folders, onFolder, onPick],
 	);
 	return (
 		<div className={styles.pane} data-vcs-pane="">
@@ -212,34 +267,71 @@ function StackView({
 				comments={comments}
 				stack={stack}
 			/>
-			<Revisions onAll={() => setPicked(ALL)} onPick={pick} picked={picked} range={range} stack={stack} />
-			{/* No revisions (a clean working copy at its base): no range, so no files to wait for. */}
-			{range === undefined ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
-			{range !== undefined && files.kind === "loading" ? <Text className={styles.note}>{t("loading")}</Text> : null}
-			{files.kind === "failed" ? <ErrorLine text={files.error} /> : null}
-			{files.kind === "ready" && shared !== undefined ? (
-				<div className={styles.files} data-stale={files.stale || undefined}>
-					<FileList byFile={byFile} entries={entries} onOpen={onOpen} viewed={viewed} />
-					{files.value.cut ? <Text className={styles.note}>{t("filesCut")}</Text> : null}
-					{entries.length === 0 ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
-					<FileEntries entries={entries} shared={shared} within={undefined} />
-					{elsewhere.length > 0 ? (
-						<section className={styles.elsewhere} data-vcs-elsewhere="">
-							<Text className={styles.sectionTitle}>{t("elsewhere")}</Text>
-							{elsewhere.map((thread) => (
-								<ThreadCard apart="elsewhere" key={thread.start.comment} review={review} thread={thread} />
-							))}
-						</section>
+			<div className={styles.split}>
+				<nav aria-label={t("files")} className={styles.navigator} data-open={navigatorOpen || undefined}>
+					<button
+						aria-expanded={navigatorOpen}
+						className={styles.navigatorBar}
+						data-vcs-navigator=""
+						onClick={() => setNavigating(!navigatorOpen)}
+						type="button"
+					>
+						<span aria-hidden="true" className={styles.treeChevron}>
+							{navigatorOpen ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+						</span>
+						{changed === undefined ? <Text>{t("files")}</Text> : <Summary changed={changed} />}
+						{current?.kind === "one" ? <span className={styles.navigatorFile}>{current.file.path}</span> : null}
+					</button>
+					<div className={styles.navigatorBody}>
+						<Revisions onAll={() => setPicked(ALL)} onPick={pick} picked={picked} range={range} stack={stack} />
+						{changed !== undefined ? (
+							<div className={styles.navigatorSummary}>
+								<Summary changed={changed} />
+							</div>
+						) : null}
+						{changed !== undefined && tree !== undefined ? (
+							<div data-stale={files.kind === "ready" && files.stale ? "" : undefined} data-vcs-file-list="">
+								<FileTree depth={0} listed nodes={nodes} shared={tree} />
+								{changed.cut ? <Text className={styles.note}>{t("filesCut")}</Text> : null}
+							</div>
+						) : null}
+					</div>
+				</nav>
+				<div className={styles.diffs} data-vcs-diffs="">
+					{range === undefined ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
+					{range !== undefined && files.kind === "loading" ? (
+						<Text className={styles.note}>{t("loading")}</Text>
+					) : null}
+					{files.kind === "failed" ? <ErrorLine text={files.error} /> : null}
+					{changed !== undefined && place !== undefined ? (
+						<Diffs
+							byFile={byFile}
+							changed={changed}
+							layout={layout}
+							many={many}
+							onAll={() =>
+								rangeKey !== undefined &&
+								setShown({ kind: "all", range: rangeKey, jump: { path: "", count: 0 } })
+							}
+							onOpen={onOpen}
+							onViewed={onViewed}
+							opened={opened}
+							place={place}
+							review={review}
+							shown={current}
+							stale={files.kind === "ready" && files.stale}
+							viewed={viewed}
+						/>
 					) : null}
 				</div>
-			) : null}
+			</div>
 		</div>
 	);
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
 
-const NOTHING_OPENED: ReadonlyMap<string, boolean> = new Map();
+const NO_CHOICES: ReadonlyMap<string, boolean> = new Map();
 
 /**
  * How many patches a pane asks for at once. Many at once (a refresh of every file read) would send the page more than
@@ -248,6 +340,148 @@ const NOTHING_OPENED: ReadonlyMap<string, boolean> = new Map();
 const PATCHES_AT_ONCE = 4;
 
 const NO_THREADS: readonly Thread[] = [];
+
+/** What the reader does to scroll: any of it ends a jump's hold on its file. */
+const READER_SCROLLS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/** A range's summary: how many files changed (a new folder's counted whole), lines added and removed. */
+function Summary({ changed }: { readonly changed: ChangedFiles }) {
+	const { t } = useMessages(messages);
+	let count = 0;
+	let additions = 0;
+	let deletions = 0;
+	for (const file of changed.files) {
+		count++;
+		additions += file.additions;
+		deletions += file.deletions;
+	}
+	for (const folder of changed.folders) count += folder.files;
+	return (
+		<span className={styles.summary}>
+			<Text>{t("filesChanged", count)}</Text>
+			<span className={styles.added}>{`+${additions}`}</span>
+			<span className={styles.removed}>{`−${deletions}`}</span>
+		</span>
+	);
+}
+
+/**
+ * The diffs side: one file's diff (picked in a long list or inside a new folder), else every listed file's in path
+ * order, each open unless the reader closed it or it changed too many lines, scrolled to the file picked last; with
+ * too many files for that, a line asking for a pick. The comments on files not in the range close it.
+ */
+function Diffs({
+	changed,
+	shown,
+	many,
+	place,
+	review,
+	layout,
+	byFile,
+	viewed,
+	onViewed,
+	opened,
+	onOpen,
+	onAll,
+	stale,
+}: {
+	readonly changed: ChangedFiles;
+	readonly shown: Shown | undefined;
+	readonly many: boolean;
+	readonly place: SectionPlace;
+	readonly review: Review;
+	readonly layout: Layout;
+	readonly byFile: ReadonlyMap<string, readonly Thread[]>;
+	readonly viewed: ReadonlySet<string>;
+	readonly onViewed: (path: string, viewed: boolean) => void;
+	readonly opened: ReadonlyMap<string, boolean>;
+	readonly onOpen: (path: string, open: boolean) => void;
+	readonly onAll: () => void;
+	readonly stale: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const jump = shown?.kind === "all" ? shown.jump : undefined;
+	const list = useRef<HTMLDivElement>(null);
+	// A jump keeps its file at the top while the diffs around it load and grow (the browser's scroll anchoring keeps
+	// none of them in place here), until the reader scrolls themselves.
+	useEffect(() => {
+		const content = list.current;
+		const scroller = content?.parentElement;
+		const target = jump === undefined || jump.path === "" ? null : document.getElementById(sectionId(jump.path));
+		if (content === null || scroller == null || target === null) return;
+		const place = () => target.scrollIntoView({ block: "start" });
+		const observer = new ResizeObserver(place);
+		const release = () => observer.disconnect();
+		place();
+		observer.observe(content);
+		for (const type of READER_SCROLLS) scroller.addEventListener(type, release, { passive: true });
+		return () => {
+			observer.disconnect();
+			for (const type of READER_SCROLLS) scroller.removeEventListener(type, release);
+		};
+	}, [jump]);
+	const elsewhere = useMemo(() => {
+		const paths = new Set(changed.files.map((file) => file.path));
+		// A thread in a new folder is in this range: its file shows once picked in the list.
+		// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
+		const folders = changed.folders.map((folder) => `${folder.path}/`);
+		return [...byFile]
+			.filter(([path]) => !paths.has(path) && !folders.some((folder) => path.startsWith(folder)))
+			.flatMap(([, threads]) => threads);
+	}, [byFile, changed]);
+	const section = (file: ChangedFile, open: boolean) => (
+		<FileSection
+			file={file}
+			key={file.path}
+			layout={layout}
+			onOpen={onOpen}
+			onViewed={onViewed}
+			opened={opened.get(file.path) ?? open}
+			place={place}
+			review={review}
+			threads={byFile.get(file.path) ?? NO_THREADS}
+			viewed={viewed.has(file.path)}
+		/>
+	);
+	return (
+		<div className={styles.files} data-stale={stale || undefined} ref={list}>
+			{shown?.kind === "one" ? (
+				<>
+					{many || changed.files.length === 0 ? null : (
+						<Button
+							className={styles.allFiles}
+							data-vcs-all-files=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={onAll}
+						>
+							{t("allFiles")}
+						</Button>
+					)}
+					{section(shown.file, true)}
+				</>
+			) : many ? (
+				<Text className={styles.note}>{t("manyFiles")}</Text>
+			) : (
+				<>
+					{changed.files.length === 0 && changed.folders.length === 0 ? (
+						<Text className={styles.note}>{t("noChanges")}</Text>
+					) : null}
+					{changed.files.map((file) => section(file, file.additions + file.deletions <= MANY_LINES))}
+					{changed.folders.length > 0 ? <Text className={styles.note}>{t("foldersInList")}</Text> : null}
+				</>
+			)}
+			{elsewhere.length > 0 ? (
+				<section className={styles.elsewhere} data-vcs-elsewhere="">
+					<Text className={styles.sectionTitle}>{t("elsewhere")}</Text>
+					{elsewhere.map((thread) => (
+						<ThreadCard apart="elsewhere" key={thread.start.comment} review={review} thread={thread} />
+					))}
+				</section>
+			) : null}
+		</div>
+	);
+}
 
 /** The pane's head: branch and base, Send, the layout, Refresh. */
 function Head({
@@ -424,104 +658,6 @@ const RevisionRow = memo(function RevisionRow({
 		</button>
 	);
 });
-
-/**
- * The range's files: a summary line, then a row each to open its diff and jump to it, a new folder's with its count;
- * the rows scroll in a box of their own, so the diffs start right below however many there are.
- */
-function FileList({
-	entries,
-	byFile,
-	viewed,
-	onOpen,
-}: {
-	readonly entries: readonly Entry[];
-	readonly byFile: ReadonlyMap<string, readonly Thread[]>;
-	readonly viewed: ReadonlySet<string>;
-	readonly onOpen: (path: string, open: boolean) => void;
-}) {
-	const { t } = useMessages(messages);
-	let count = 0;
-	let additions = 0;
-	let deletions = 0;
-	for (const entry of entries) {
-		if (entry.kind === "folder") {
-			count += entry.folder.files;
-			continue;
-		}
-		count++;
-		additions += entry.file.additions;
-		deletions += entry.file.deletions;
-	}
-	const jump = (path: string) => {
-		onOpen(path, true);
-		document.getElementById(sectionId(path))?.scrollIntoView({ block: "start", behavior: "smooth" });
-	};
-	return (
-		<section className={styles.fileList} data-vcs-file-list="">
-			<div className={styles.summary}>
-				<Text>{t("filesChanged", count)}</Text>
-				<span className={styles.added}>{`+${additions}`}</span>
-				<span className={styles.removed}>{`−${deletions}`}</span>
-			</div>
-			<ul className={styles.fileRows}>
-				{entries.map((entry) => (
-					<li key={pathOf(entry)}>
-						{entry.kind === "folder" ? (
-							<button className={styles.fileRow} onClick={() => jump(entry.folder.path)} type="button">
-								<StatusLetter status="added" />
-								<span className={styles.fileRowPath}>
-									<FolderPathText path={entry.folder.path} />
-								</span>
-								<span className={styles.folderCount}>{t("newFolder", entry.folder.files)}</span>
-							</button>
-						) : (
-							<FileRow
-								file={entry.file}
-								onJump={jump}
-								threads={byFile.get(entry.file.path) ?? NO_THREADS}
-								viewed={viewed.has(entry.file.path)}
-							/>
-						)}
-					</li>
-				))}
-			</ul>
-		</section>
-	);
-}
-
-/** A changed file's row in the list: how it changed, its path, its comments and its lines. */
-function FileRow({
-	file,
-	threads,
-	viewed,
-	onJump,
-}: {
-	readonly file: ChangedFile;
-	readonly threads: readonly Thread[];
-	readonly viewed: boolean;
-	readonly onJump: (path: string) => void;
-}) {
-	const comments = threads.reduce((sum, thread) => sum + 1 + thread.replies.length, 0);
-	return (
-		<button
-			className={styles.fileRow}
-			data-viewed={viewed || undefined}
-			onClick={() => onJump(file.path)}
-			type="button"
-		>
-			<StatusLetter status={file.status} />
-			<span className={styles.fileRowPath}>
-				<PathText path={file.path} />
-			</span>
-			{comments > 0 ? <span className={styles.commentCount}>{comments}</span> : null}
-			<span className={styles.counts}>
-				{file.additions > 0 ? <span className={styles.added}>{`+${file.additions}`}</span> : null}
-				{file.deletions > 0 ? <span className={styles.removed}>{`−${file.deletions}`}</span> : null}
-			</span>
-		</button>
-	);
-}
 
 /** The range `picked` names in `revisions` (all of them for `all`, or a pick no longer there); none without any. */
 function rangeOf(revisions: readonly Revision[], picked: Picked): VcsRange | undefined {

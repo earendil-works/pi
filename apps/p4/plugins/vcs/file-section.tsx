@@ -52,7 +52,6 @@ export const FileSection = memo(function FileSection({
 	onViewed,
 	opened,
 	onOpen,
-	within,
 }: {
 	readonly file: ChangedFile;
 	readonly place: SectionPlace;
@@ -64,8 +63,6 @@ export const FileSection = memo(function FileSection({
 	/** The section shows its diff (unless viewed): the reader's choice, else the pane's default for the file. */
 	readonly opened: boolean;
 	readonly onOpen: (path: string, open: boolean) => void;
-	/** The new folder the section is in: its path shows from there. */
-	readonly within: string | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const [whole, setWhole] = useState(false);
@@ -108,7 +105,7 @@ export const FileSection = memo(function FileSection({
 					title={t("openFile")}
 					type="button"
 				>
-					<PathText path={shownPath(path, within)} />
+					<PathText path={path} />
 				</button>
 				<span className={styles.counts}>
 					{file.additions > 0 ? <span className={styles.added}>{`+${file.additions}`}</span> : null}
@@ -341,17 +338,6 @@ export function PathText({ path }: { readonly path: string }) {
 			<span className={styles.name}>{path.slice(cut + 1)}</span>
 		</>
 	);
-}
-
-/** Path `path` as shown inside new folder `within` (`undefined`: none): from there, without its folder's own path. */
-export function shownPath(path: string, within: string | undefined): string {
-	return within === undefined ? path : path.slice(within.length + 1);
-}
-
-/** A folder's path, as a path with its trailing `/`: its name plain. */
-export function FolderPathText({ path }: { readonly path: string }) {
-	// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
-	return <PathText path={`${path}/`} />;
 }
 
 /**

@@ -51,17 +51,21 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
 
 ## For people
 
-- **Changes** (the session's tab): the branch and its base (`live → origin/main`), the revisions (uncommitted changes
-  first, then commits newest first) and what is shown: All changes, one revision (a click) or a span (Shift-click
-  another). Refresh reads it again.
+- **Changes** (the session's tab): the branch and its base (`live → origin/main`) over two parts, each scrolling on
+  its own. The navigator: the revisions (uncommitted changes first, then commits newest first) to pick what is shown
+  (All changes, one revision with a click, a span with Shift-click another), then the range's files as a tree
+  (folders open, a chain of single folders as one row, each file with how it changed and its lines). The diffs: every
+  file's, a click on a file in the tree jumping to it. In a wide pane the navigator is a column beside the diffs; in a
+  narrow one (beside the chat, a phone) it folds into a bar over them ("20 files changed +1368 −182"), open while there
+  are no diffs to show. Refresh reads it again.
 - **The diff**: beside Refresh, choose the stacked rows for Unified (old and new lines in one column) or the columns
   for Split (old and new side by side). Each changed file is syntax colored, with changed words marked and controls
-  for Whole file, Collapse and Viewed. The file list above the diffs scrolls in a box of its own; a click on a row
-  opens that file's diff and jumps to it.
-- **Large changes**: a folder the range made with 100 files or more (generated output, a copied tree) is one entry,
-  "New folder, 4260 files": Expand lists what is in it the same way, its path opens it in Files. A range of more than
-  100 files, or a file with more than 2,000 changed lines, shows its diffs closed: Expand (or its row in the list)
-  opens one. A diff over 256 KB says its size and shows on Show diff.
+  for Whole file, Collapse and Viewed.
+- **Large changes**: a folder the range made with 100 files or more (generated output, a copied tree) is a closed
+  node of the tree ("4260 files"), its contents listed when it opens; its files' diffs show only one at a time, picked
+  in the tree. A range of more than 100 files shows no diffs until a file is picked, then that one alone; a file with
+  more than 2,000 changed lines shows its diff closed until opened. A diff over 256 KB says its size and shows on Show
+  diff.
 - **Comments**: Comment on a line or a span of lines, then Save: it is a draft until Send ("Send 2 comments") delivers
   your drafts to the session's main agent as one message. Reply, Edit, Remove (your own), Resolve and Reopen on a
   thread. A thread whose lines changed or left the range shows as Outdated, or under "Comments on files not in this

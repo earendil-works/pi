@@ -1,8 +1,8 @@
 // The Changes pane (`changes-pane.tsx`, `ChangesPane`) on page stand-ins: a repository with no revisions (a clean
 // working copy at its base) says nothing changed and asks for no files, rather than showing Loading for ever; one with
-// a commit asks for that range's files. The layout picker always keeps one view selected. A new folder shows as one
-// entry, its files asked only when it opens; a range of many files, or a file of many lines, waits for a click to open
-// its diff, and a click on its row in the file list opens it.
+// a commit asks for that range's files. The layout picker always keeps one view selected. A new folder is a node of
+// the file tree alone, its files asked only when it opens, a file picked in it shown alone; a range of many files shows
+// no diffs until one is picked, and a file of many lines waits for a click to open its diff.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -231,54 +231,60 @@ describe("large ranges", () => {
 		page = undefined;
 	});
 
+	/** The diff sections shown, by path. */
+	const sections = () =>
+		[...document.querySelectorAll("[data-vcs-file]")].map((section) => section.getAttribute("data-vcs-file"));
+
 	/** Whether the section of `path` shows its diff: its chevron's state. */
 	const expanded = (path: string) =>
-		document
-			.querySelector(`[data-vcs-file="${path}"], [data-vcs-folder="${path}"]`)
-			?.querySelector("[aria-expanded]")
-			?.getAttribute("aria-expanded");
+		document.querySelector(`[data-vcs-file="${path}"] [aria-expanded]`)?.getAttribute("aria-expanded");
 
-	it("shows a new folder as one entry and asks for its files only when it opens", async () => {
+	it("lists a new folder in the file tree alone, asks for its files when it opens, and shows a picked one", async () => {
 		page = await opened(stackOf([COMMIT]), (folder) =>
 			folder === undefined
 				? { files: [file("src/a.ts")], folders: [{ path: "out", files: 4260 }], cut: false }
 				: { files: [file("out/README.md")], folders: [], cut: false },
 		);
 		page.render(<ChangesPane {...PROPS} />);
-		await page.screen.findAllByText("New folder, 4260 files");
-		assert.equal(expanded("out"), "false");
+		const row = await waitFor(() => {
+			const found = document.querySelector("[data-vcs-tree-folder=out]");
+			assert.ok(found !== null, "the tree row is drawn");
+			return found!;
+		});
+		assert.equal(row.getAttribute("aria-expanded"), "false");
+		assert.deepEqual(sections(), ["src/a.ts"]);
 		const folderOf = (args: unknown) => (args as { readonly folder?: string }).folder;
 		const folderAsks = () =>
 			page!.log.calls.filter((call) => call.method === "files" && folderOf(call.args) !== undefined);
 		assert.deepEqual(folderAsks(), []);
-		const section = document.querySelector("[data-vcs-folder=out]")!;
-		await page.user.click(section.querySelector("[aria-expanded]")!);
-		await waitFor(() => assert.notEqual(document.querySelector('[data-vcs-file="out/README.md"]'), null));
+		await page.user.click(row);
+		const inner = await waitFor(() => {
+			const found = document.querySelector('[data-vcs-tree-file="out/README.md"]');
+			assert.ok(found !== null, "the tree row is drawn");
+			return found!;
+		});
 		assert.deepEqual(
 			folderAsks().map((call) => folderOf(call.args)),
 			folderAsks().map(() => "out"),
 		);
+		await page.user.click(inner);
+		await waitFor(() => assert.deepEqual(sections(), ["out/README.md"]));
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("opens the diffs of a few files, and of many only on a click, the list's row opening one", async () => {
+	it("shows no diffs for a range of many files until one is picked, then that one alone", async () => {
 		const many = Array.from({ length: 101 }, (_, at) => file(`gen/${String(at).padStart(3, "0")}.ts`));
-		page = await opened(stackOf([COMMIT]), () => ({
-			files: [...many, file("src/huge.ts", 5000)],
-			folders: [],
-			cut: false,
-		}));
+		page = await opened(stackOf([COMMIT]), () => ({ files: many, folders: [], cut: false }));
 		page.render(<ChangesPane {...PROPS} />);
-		await waitFor(() => assert.equal(expanded("gen/000.ts"), "false"));
-		assert.equal(expanded("src/huge.ts"), "false");
-		const row = page.screen.getAllByRole("button").find((button) => button.textContent?.startsWith("Agen/050.ts"));
-		await page.user.click(row!);
+		await page.screen.findByText("Many files changed: pick one in the file list to see its diff.");
+		assert.deepEqual(sections(), []);
+		await page.user.click(document.querySelector('[data-vcs-tree-file="gen/050.ts"]')!);
+		await waitFor(() => assert.deepEqual(sections(), ["gen/050.ts"]));
 		assert.equal(expanded("gen/050.ts"), "true");
-		assert.equal(expanded("gen/051.ts"), "false");
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("opens the diff of a file of many lines only on a click, also among few files", async () => {
+	it("opens the diff of a file of many lines only on a click", async () => {
 		page = await opened(stackOf([COMMIT]), () => ({
 			files: [file("src/a.ts"), file("src/huge.ts", 5000)],
 			folders: [],

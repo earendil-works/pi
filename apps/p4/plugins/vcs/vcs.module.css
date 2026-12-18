@@ -5,12 +5,15 @@
  * tokens only.
  */
 
+/* The pane fills its view's height and never scrolls whole: its parts scroll (`.split`). */
 .pane {
+	container: vcs-pane / inline-size;
 	display: flex;
+	flex: 1 1 0;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
 	min-inline-size: 0;
-	padding-block-end: var(--semantic-dimension-space-padding-large);
 }
 
 .note,
@@ -148,7 +151,118 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
-/* The files: the list, then a section each. */
+/*
+ * The pane's two parts under its head, each its own scroller, so the pane never scrolls whole: the navigator (the
+ * revisions and the file tree) and the diffs. Narrow (beside the chat, a phone), they stack and the navigator folds
+ * into its bar; wide, the navigator is a column beside the diffs, always open, its bar gone.
+ */
+.split {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+}
+
+.navigator {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	max-block-size: 60%;
+	min-block-size: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.navigatorBar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.navigatorBar:hover {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.navigatorFile {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	direction: rtl;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary);
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.navigatorBody {
+	display: none;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+	overflow-y: auto;
+}
+
+.navigator[data-open] .navigatorBody {
+	display: flex;
+}
+
+/* The summary over the tree: the bar says it on a narrow pane. */
+.navigatorSummary {
+	display: none;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.diffs {
+	flex: 1 1 0;
+	min-block-size: 0;
+	overflow: auto;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+}
+
+@container vcs-pane (width >= 52rem) {
+	.split {
+		flex-direction: row;
+		gap: var(--semantic-dimension-space-gap-medium);
+	}
+
+	.navigator {
+		flex: 0 0 clamp(16rem, 30%, 24rem);
+		max-block-size: none;
+		border-block-end: none;
+		border-inline-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	}
+
+	.navigatorBar {
+		display: none;
+	}
+
+	.navigatorSummary {
+		display: block;
+	}
+
+	.navigatorBody {
+		display: flex;
+		flex: 1;
+	}
+}
+
+/* Back from one file's diff to every file's. */
+.allFiles {
+	align-self: flex-start;
+}
+
+/* The diffs: a section each. */
 .files {
 	display: flex;
 	flex-direction: column;
@@ -157,45 +271,31 @@
 
 .files[data-stale],
 .fileBody[data-stale],
-.folderBody[data-stale] {
+[data-vcs-file-list][data-stale] {
 	opacity: 0.6;
 }
 
-.fileList {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
 .summary {
-	display: flex;
+	display: inline-flex;
 	align-items: baseline;
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* About twelve rows, then the list scrolls: the diffs under it are what is read. */
-.fileRows {
-	max-block-size: 18rem;
+/* The file tree: rows indented by depth (`--vcs-depth`), a folder's chevron or a file's status first. */
+.tree {
 	margin: 0;
 	padding: 0;
-	overflow-y: auto;
 	list-style: none;
 }
 
-/* A new folder's count of files, in its list row and its section's head. */
-.folderCount {
-	flex: none;
-	margin-inline-start: auto;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-}
-
-.fileRow {
+.treeRow {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-x-small);
 	inline-size: 100%;
-	padding: 2px var(--semantic-dimension-space-padding-small);
+	padding-block: 2px;
+	padding-inline: calc(var(--semantic-dimension-space-padding-small) + var(--vcs-depth, 0) * 1rem)
+		var(--semantic-dimension-space-padding-small);
 	border: none;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
@@ -205,20 +305,47 @@
 	cursor: pointer;
 }
 
-.fileRow:hover {
+.treeRow:hover {
 	background: var(--semantic-color-background-fill-secondary-hover);
 }
 
-.fileRow[data-viewed] {
+.treeRow[aria-current="true"] {
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+
+.treeRow[data-viewed] {
 	opacity: 0.55;
 }
 
-.fileRowPath {
+.treeChevron {
+	display: inline-flex;
+	flex: none;
+	min-inline-size: 1rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.treeChevron svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.treeName {
 	flex: 1;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.treeCount {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.treeNote {
+	padding-inline: calc(var(--semantic-dimension-space-padding-small) + var(--vcs-depth, 0) * 1rem);
+	color: var(--semantic-color-text-secondary);
 }
 
 .folder {
@@ -287,7 +414,6 @@
 	flex-direction: column;
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
-	scroll-margin-block-start: 6rem;
 }
 
 .fileHead {
@@ -349,14 +475,6 @@
 	min-inline-size: 0;
 }
 
-/* An opened new folder: its own sections, inset under its head. */
-.folderBody {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
-	padding: var(--semantic-dimension-space-padding-small);
-}
-
 /* A patch too large to draw unasked: what it is, and Show diff. */
 .largeLine {
 	display: flex;
@@ -367,7 +485,6 @@
 }
 
 .fileBody > .note,
-.folderBody > .note,
 .file > .note {
 	padding: var(--semantic-dimension-space-padding-small);
 }
