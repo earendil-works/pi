@@ -98,6 +98,14 @@ async function agentOf(session: SessionId, ctx: Ctx<P4Principal>) {
 	return ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
 }
 
+/** This device's scratch root, as its host spells it. */
+async function scratchRoot(): Promise<string> {
+	const keep = (await t.host.registry(MachineConnections, context)).value;
+	const host = await keep.reach(device, ThisDevice.name, context);
+	assert.ok(host !== undefined, "This device reached");
+	return scratchRootOf(host);
+}
+
 describe("a session on This device", () => {
 	it("that names no folder works in a new scratch folder on This device, spelled as the machine spells it", async () => {
 		assert.equal(pathParts(t.home)?.rules.system, SYSTEM, `the home ${t.home} in this system's spelling`);
@@ -106,10 +114,7 @@ describe("a session on This device", () => {
 			const agent = await agentOf(session, ctx);
 			return until(agent.location, (at) => at !== undefined, within("the session's location", ctx));
 		});
-		const keep = (await t.host.registry(MachineConnections, context)).value;
-		const host = await keep.reach(device, ThisDevice.name, context);
-		assert.ok(host !== undefined, "This device reached");
-		assert.deepEqual(location, { machine: device, folder: appendedPath(scratchRootOf(host), session) });
+		assert.deepEqual(location, { machine: device, folder: appendedPath(await scratchRoot(), session) });
 	});
 
 	it("at a folder typed another way works where the machine spells it, the same folder a move there names", async () => {
@@ -166,6 +171,7 @@ describe("Files at This device's home", () => {
 			assert.deepEqual(await until(files.home, (home) => home !== undefined, within("the home", ctx)), {
 				kind: "found",
 				home: t.home,
+				scratch: await scratchRoot(),
 			});
 			const src = join(t.home, "src");
 			const listing = await ctx.get(FolderListing, {
