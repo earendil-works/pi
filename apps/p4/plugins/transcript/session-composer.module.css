@@ -1,0 +1,39 @@
+/* Elanor keeps a narrow footer on one line. Wrap between the pickers and the location with its figures instead
+ * of squeezing the model's name out of the row. */
+[data-composer-footer]:has(> .details) {
+	flex-wrap: wrap;
+}
+
+.pickers,
+.details {
+	display: flex;
+	align-items: baseline;
+	gap: inherit;
+	min-inline-size: 0;
+	overflow: visible;
+}
+
+.pickers:empty,
+.details:empty {
+	display: none;
+}
+
+/* Without Configure, a missing model's id is plain text, without a dropdown to truncate it. */
+.pickers > [data-providers-picker="read"] {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.details {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	margin-inline-start: auto;
+}
+
+/* A failed location change adds a message after the icon. Put it below, not between the icon and the figures. */
+.details > [data-error-line] {
+	order: 1;
+	flex: 0 1 100%;
+	white-space: normal;
+}

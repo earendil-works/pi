@@ -110,4 +110,5 @@
 	flex: none;
 	align-self: center;
 	overflow: visible;
+	color: var(--semantic-color-text-secondary);
 }
