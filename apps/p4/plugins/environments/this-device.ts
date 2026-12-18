@@ -2,8 +2,8 @@
 // Pi's data and state directories are hidden (the log can carry what failed; the config, the owner's plugins, is not),
 // placed at each connect as the paths compared with them are. Where its commands go through the daemon (Windows, wholly
 // through it under the flag), a connect waits for its `hello`, so a daemon that can't start makes This device
-// unavailable. Its HTTP requests are the server's own, the
-// plain fetch, in every mode. The keeper closes what a connect opened.
+// unavailable. Its programs start where its mode starts them (`ThisDeviceEnvs.process`: through the daemon where it has
+// one). Its HTTP requests are the server's own, the plain fetch, in every mode. The keeper closes what a connect opened.
 
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -83,6 +83,7 @@ async function connectThisDevice(
 		uploads: deviceUploads(process.platform, process.env, home, profile),
 		// The server runs on This device: its requests already leave from it.
 		fetch: plainFetch,
+		process: (folder, options) => envs.process(folder, options),
 		...(connection === undefined ? {} : { terminals: keptTerminals(connection) }),
 	};
 	return { host, close: () => envs.close() };

@@ -18,7 +18,7 @@ import { type ChildProcess, type ChildProcessByStdio, spawn } from "node:child_p
 import type { Socket } from "node:net";
 import { constants } from "node:os";
 import type { Readable, Writable } from "node:stream";
-import type { MachineProcess, MachineProcessOptions } from "./contract.worker.ts";
+import type { MachineProcess, MachineProcessOptions } from "./contract.ts";
 
 /** How long the output is read after the program exited, from its last bytes. */
 const DRAIN_MS = 100;

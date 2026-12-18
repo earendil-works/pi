@@ -43,15 +43,20 @@ import {
 	shownText,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { type MachineFetch, MachineV1, plainFetch, ThisDevice } from "./contract.ts";
+import {
+	type MachineFetch,
+	type MachineProcess,
+	type MachineProcessOptions,
+	MachineV1,
+	plainFetch,
+	ThisDevice,
+} from "./contract.ts";
 import {
 	type MachineEnvironment,
 	MachineEnvs,
 	type MachineFetcher,
 	MachineFetches,
-	type MachineProcess,
 	MachineProcesses,
-	type MachineProcessOptions,
 	type MachineProcessStarter,
 	type MachineUploader,
 	MachineUploads,

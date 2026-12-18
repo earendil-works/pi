@@ -6,6 +6,7 @@
 // A request, like a program, looks up the target first: a new server life or ticket replaces the connection before it.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/environments";
 import type {
 	Connection,
 	ConnectionFetch,
@@ -15,7 +16,6 @@ import type {
 	RemoteExecutionEnv,
 	RemoteInfo,
 } from "@earendil-works/p4/v1/worker";
-import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
 import type { RadiusMachineId } from "./contract.ts";
 import { filesOf, type RadiusTarget } from "./own.ts";

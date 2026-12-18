@@ -5,6 +5,7 @@
 // a trust or key change replaces the connection before it.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/environments";
 import type {
 	Connection,
 	ConnectionFetch,
@@ -14,7 +15,6 @@ import type {
 	RemoteExecutionEnv,
 	RemoteInfo,
 } from "@earendil-works/p4/v1/worker";
-import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
 import type { SshHostId } from "./contract.ts";
 import type { SshTarget } from "./own.ts";
