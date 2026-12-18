@@ -19,10 +19,10 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
   line at the page's foot).
 - **The returning Home**: the first run's own page in its returning mode, so nothing the two share moves between them:
   the welcome in the hero's room, the same two app tiles,
-  and the same act holding Models, its rows the provider choice's: the providers with Disconnect, Session defaults, Sign
-  in, and Radius's rows (open this Pi from anywhere, backups, machines). Backups are coming soon: the provider choice
-  lists them as "Backups (soon)", the backups row says "Coming soon" (or "On" where they already are, with no Turn on),
-  and Global's backup square, while off, says "Coming soon".
+  and the same act holding Models, its rows the provider choice's: the providers, Session defaults, Sign in, and
+  Radius's rows (open this Pi from anywhere, backups, machines). **Disconnect** beside a provider asks before removing
+  it. Backups are coming soon: the provider choice lists them as "Backups (soon)", the backups row says "Coming soon"
+  (or "On" where they already are, with no Turn on), and Global's backup square, while off, says "Coming soon".
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
   the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
   (`GlobalThingsOf`, handing them to its children) and the mark's flight (`MarkFlight`), all component tokens; besides

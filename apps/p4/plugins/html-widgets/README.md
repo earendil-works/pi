@@ -78,8 +78,8 @@ In the widget's script:
 ## For people
 
 - Open a widget from its place, a link, or where the agent showed it beside the transcript. The bar above the frame
-  steps through the versions ("Version 3", "Newest"); while the newest is shown the frame follows new versions, and the
-  bar counts the errors it hit.
+  steps through the versions ("Version 3", "Go to newest" or "Newest" in a narrow pane). While the newest is shown
+  the frame follows new versions, and the bar counts the errors it hit.
 - The frame stays loaded while another pane shows; moving its pane to another group reloads it.
 - **+ New** → Widget makes one from HTML you paste.
 - What a widget sends shows in the transcript as your message: the widget's chip, its version and the value as JSON.

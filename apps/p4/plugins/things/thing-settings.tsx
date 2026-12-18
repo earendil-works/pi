@@ -307,6 +307,7 @@ function FromLine({
 					data={{ "data-things-from-line": "override" }}
 					end={
 						<Button
+							className={styles.quiet}
 							data-things-override=""
 							density="compact"
 							hierarchy="tertiary"

@@ -463,7 +463,7 @@ describe("a comment", () => {
 		assert.deepEqual(v.page.errors, []);
 	});
 
-	it("is removed one by one, or all with Clear", async () => {
+	it("is removed one by one, or all with Clear all", async () => {
 		const v = await opened();
 		select(0, 0, 4);
 		await comment(v.page, "One");
@@ -473,7 +473,9 @@ describe("a comment", () => {
 		await v.page.user.click(document.querySelector<HTMLElement>('[data-markdown-documents-draft-remove="0"]')!);
 		await waitFor(() => assert.equal(listed(), 1));
 		assert.match(document.querySelector("[data-markdown-documents-draft]")?.textContent ?? "", /Two/);
-		await v.page.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comments-clear]")!);
+		const clear = document.querySelector<HTMLButtonElement>("[data-markdown-documents-comments-clear]")!;
+		assert.equal(clear.textContent, "Clear all");
+		await v.page.user.click(clear);
 		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-comments]") === null));
 		assert.deepEqual(v.page.errors, []);
 	});

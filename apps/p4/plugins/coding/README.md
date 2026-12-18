@@ -44,8 +44,9 @@ return workspace;
 ## For people
 - **The rail** (a sidebar on a desktop, a drawer behind ☰ or a swipe on a phone): "+ New" starts a session at the
   rail's root, its ⋯ offers New Project and the other kinds recommended there, and New Thing…; the search (magnifier)
-  finds sessions by title and messages by text. Below the toolbar are **Pinned** (your pinned sessions, newest
-  activity first) and the tree from the root, each place's sessions newest first, then its places by name.
+  finds sessions by title and messages by text. **More sessions** below the matching titles shows the next twelve.
+  Below the toolbar are **Pinned** (your pinned sessions, newest activity first) and the tree from the root, each
+  place's sessions newest first, then its places by name.
   **Inbox** counts requests waiting for you and sits just below the tree, directly above **Archive**, which lists
   archived places and sessions with Restore and Delete.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
@@ -63,7 +64,8 @@ return workspace;
   the next session at that level.
 - **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
   you drag, split and resize, kept per session; on a phone one view under a strip of tabs. "+" after a pane's tabs
-  opens a view; the layers button brings back a thing not shown.
+  opens a view; the layers button brings back a thing not shown. In a session frame with a header, **Things · N**
+  opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
 - **Inbox** opens in the main area. **Waiting for me** groups requests by workspace. **History** appears when

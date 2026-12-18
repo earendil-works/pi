@@ -70,7 +70,12 @@ export function ModelsRows({
 						<span className={rows.key}>{provider.name}</span>
 						<span className={rows.value}>{t("modelsCount", countOf(models, provider.thing))}</span>
 						{move === undefined ? null : (
-							<Button density="compact" hierarchy="tertiary" onClick={() => setLeaving(provider)}>
+							<Button
+								className={rows.disconnect}
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => setLeaving(provider)}
+							>
 								{t("disconnect")}
 							</Button>
 						)}

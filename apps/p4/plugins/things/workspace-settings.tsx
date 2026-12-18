@@ -587,6 +587,7 @@ const HiddenHere = memo(function HiddenHere({
 										control={
 											hide === undefined ? undefined : (
 												<Button
+													className={styles.quiet}
 													data-things-show={row.thing}
 													density="compact"
 													disabled={action.pending}

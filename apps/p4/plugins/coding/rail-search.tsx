@@ -16,6 +16,7 @@ import type { SearchHit } from "@earendil-works/p4/v1/search";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	CloseIcon,
+	ExpandMoreIcon,
 	SearchIcon,
 	useHeld,
 	useLinks,
@@ -265,9 +266,11 @@ function SessionMatches({ rows }: { readonly rows: readonly RolePlaceRow[] }) {
 			</SideNavigation.List>
 			{shown < rows.length ? (
 				<Button
-					className={styles.searchAction}
+					className={styles.moreSessions}
+					data-coding-more-sessions=""
 					density="compact"
 					hierarchy="tertiary"
+					iconEnd={<ExpandMoreIcon />}
 					onClick={() => setShown(shown + SESSION_PAGE)}
 				>
 					{t("moreSessionMatches")}

@@ -23,7 +23,7 @@ export const catalog = {
 		comments: (count: number) => (count === 1 ? "1 Kommentar zum Senden" : `${count} Kommentare zum Senden`),
 		deleted: "Sein Text wurde gelöscht.",
 		send: "Senden",
-		clear: "Verwerfen",
+		clear: "Alle verwerfen",
 		remove: "Entfernen",
 		tooLarge: "Das Dokument wäre größer als 2 MiB.",
 		noSession: "Kommentare gehen an den Agenten der Sitzung, in der ein Dokument liegt: dieses liegt in keiner.",

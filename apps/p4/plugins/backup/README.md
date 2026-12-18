@@ -40,9 +40,10 @@ up, where, how a restore works and who may manage it.
 - **Restore a Pi** (Home, on a new Pi only, the owner's): "Restore a Pi from its backup" with **A folder** (on one of
   the Pi's machines; **Add a machine** for a folder on a machine not added yet) or **Your Radius account** (once the
   Pi is signed in to Radius). "Whose backup?": the old Pi's recovery key (optional: without it, you sign in to each
-  login again), then each Pi there by the machine it ran on, when it last backed up and how many sessions it holds,
-  newest first; pressing one restores it. It shows how many sessions are in, offers **Cancel** while it pulls, and
-  reloads the page once the restored Pi runs.
+  login again), then one outlined button per backup, newest first. Each shows the machine above the time of its last
+  backup and the session count. **Show** and **Hide** change only the key's visibility. **Back** returns to the source
+  picker even if no backups were found. Pressing a backup restores it. Pi shows how many sessions are in, offers
+  **Cancel** while it pulls, and reloads the page once the restored Pi runs.
 
 ## Rules
 

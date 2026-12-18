@@ -60,19 +60,16 @@ export const messages = backupPlugin.messages({
 		restoreAddMachine: "Add a machine",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
-		/**
-		 * A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its
-		 * sessions.
-		 */
-		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
-			`${name} · ${
+		/** Below the machine: when it last backed up (`days` before today, in the reader's zone) and its sessions. */
+		restoreDetails: (at: number | null, days: number, sessions: number) =>
+			`${
 				at === null
-					? "last backup not known"
+					? "Last backup not known"
 					: days <= 0
-						? `last backed up today ${formatTime(at, CLOCK)}`
+						? `Last backed up today ${formatTime(at, CLOCK)}`
 						: days === 1
-							? `last backed up yesterday ${formatTime(at, CLOCK)}`
-							: `last backed up ${formatTime(at, WHEN)}`
+							? `Last backed up yesterday ${formatTime(at, CLOCK)}`
+							: `Last backed up ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
 		restoreUnnamed: "A Pi",
 		restoreKey: "Recovery key",

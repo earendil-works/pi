@@ -230,6 +230,45 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("aligns More sessions with the search titles and reveals the remaining matches", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner");
+		try {
+			const { browser } = w.page;
+			await w.store(async (store, ctx) => {
+				for (let i = 1; i <= 13; i++)
+					await store.makeWorkspace(
+						{ kind: SessionWorkspace.name, workspace: w.pi, name: `Marigold ${i}`, input: {}, by: BY },
+						ctx,
+					);
+			});
+			await w.page.open(w.at([w.pi, w.loose]));
+			await openSearch(browser);
+			await browser.type(INPUT, "marigold");
+			const more = "[data-coding-more-sessions]";
+			const count = 'document.querySelectorAll("[data-coding-session-match]").length';
+			await browser.wait(`document.querySelector("${more}") !== null && ${count} === 12`);
+			assert.ok(
+				await browser.evaluate(`(() => {
+					const label = (element) => {
+						const range = document.createRange();
+						range.selectNodeContents(document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode());
+						return range.getBoundingClientRect();
+					};
+					const title = label(document.querySelector("[data-coding-session-match]"));
+					const button = document.querySelector("${more}");
+					const text = label(button);
+					return button.textContent === "More sessions" && Math.abs(text.left - title.left) < 1 &&
+						button.querySelector("svg")?.getBoundingClientRect().left >= text.right;
+				})()`),
+				"the label starts under the titles, with the chevron after it",
+			);
+			await browser.click(more);
+			await browser.wait(`${count} === 13 && document.querySelector("${more}") === null`);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("an old subagent hit from the phone drawer keeps its exact address and reload reveals the same message", async () => {
 		const w = await codingWorld({ ...PHONE, width: 375, height: 480 }, "dark", "owner", [ANSWER]);
 		try {

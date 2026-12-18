@@ -60,15 +60,15 @@ export const catalog = {
 		restoreAddMachine: "Rechner hinzufügen",
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
-		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
-			`${name} · ${
+		restoreDetails: (at: number | null, days: number, sessions: number) =>
+			`${
 				at === null
-					? "letzte Sicherung unbekannt"
+					? "Letzte Sicherung unbekannt"
 					: days <= 0
-						? `zuletzt gesichert heute ${formatTime(at, CLOCK)}`
+						? `Zuletzt gesichert heute ${formatTime(at, CLOCK)}`
 						: days === 1
-							? `zuletzt gesichert gestern ${formatTime(at, CLOCK)}`
-							: `zuletzt gesichert ${formatTime(at, WHEN)}`
+							? `Zuletzt gesichert gestern ${formatTime(at, CLOCK)}`
+							: `Zuletzt gesichert ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
 		restoreUnnamed: "Ein Pi",
 		restoreKey: "Wiederherstellungsschlüssel",

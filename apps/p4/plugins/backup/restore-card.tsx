@@ -192,6 +192,16 @@ function Steps({
 		restoring.run((ctx) =>
 			manage.restore({ target, device, ...(key.trim() === "" ? {} : { key: key.trim() }) }, ctx),
 		);
+	const back = (
+		<Button
+			className={styles.quiet}
+			density="compact"
+			hierarchy="tertiary"
+			onClick={() => setStep({ kind: "where" })}
+		>
+			{t("restoreBack")}
+		</Button>
+	);
 	return (
 		<Stack align="stretch" data-backup-restore="" gap="small">
 			{progress.kind === "failed" ? <ErrorLine text={problemText(progress.problem)} /> : null}
@@ -220,9 +230,7 @@ function Steps({
 			) : step.backups.length === 0 ? (
 				<Stack align="center" direction="row" gap="auto" wrap="wrap">
 					<Text data-backup-restore-none="">{t("restoreNone")}</Text>
-					<Button density="compact" hierarchy="secondary" onClick={() => setStep({ kind: "where" })}>
-						{t("restoreBack")}
-					</Button>
+					{back}
 				</Stack>
 			) : (
 				<>
@@ -231,6 +239,7 @@ function Steps({
 						<Input
 							aria-label={t("restoreKey")}
 							autoComplete="off"
+							className={styles.keyField}
 							data-backup-restore-key=""
 							onChange={(event) => setKey(event.currentTarget.value)}
 							placeholder={t("restoreKey")}
@@ -239,6 +248,7 @@ function Steps({
 							value={key}
 						/>
 						<Button
+							className={styles.quiet}
 							data-backup-restore-key-show=""
 							density="compact"
 							hierarchy="tertiary"
@@ -252,25 +262,20 @@ function Steps({
 					<Stack align="end" gap="small">
 						{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 							<Button
+								className={styles.choice}
 								data-backup-restore-device={device}
-								density="compact"
 								disabled={looking.pending || restoring.pending}
 								hierarchy="secondary"
 								key={device}
 								onClick={() => restore(step.target, device)}
 							>
-								{t(
-									"restoreBackup",
-									name ?? t("restoreUnnamed"),
-									backedUpAt,
-									backedUpAt === null ? 0 : daysBefore(backedUpAt),
-									sessions,
-								)}
+								{name ?? t("restoreUnnamed")}{" "}
+								<span className={styles.details}>
+									{t("restoreDetails", backedUpAt, backedUpAt === null ? 0 : daysBefore(backedUpAt), sessions)}
+								</span>
 							</Button>
 						))}
-						<Button density="compact" hierarchy="tertiary" onClick={() => setStep({ kind: "where" })}>
-							{t("restoreBack")}
-						</Button>
+						{back}
 					</Stack>
 				</>
 			)}

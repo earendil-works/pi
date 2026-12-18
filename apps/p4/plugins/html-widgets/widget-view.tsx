@@ -57,12 +57,14 @@ export function WidgetScreen({
 				</IconButton>
 				{shown === newest.version ? null : (
 					<Button
+						className={styles.newest}
 						data-html-widgets-newest=""
 						density="compact"
 						hierarchy="tertiary"
 						onClick={() => go(newest.version)}
 					>
-						{t("newest")}
+						<span className={styles.full}>{t("goToNewest")}</span>
+						<span className={styles.short}>{t("newest")}</span>
 					</Button>
 				)}
 				{errors === 0 ? null : (

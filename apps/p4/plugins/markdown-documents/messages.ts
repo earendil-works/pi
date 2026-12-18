@@ -22,7 +22,7 @@ export const messages = markdownDocumentsPlugin.messages({
 		comments: (count: number) => (count === 1 ? "1 comment to send" : `${count} comments to send`),
 		deleted: "Its text was deleted.",
 		send: "Send",
-		clear: "Clear",
+		clear: "Clear all",
 		remove: "Remove",
 		tooLarge: "The document would be larger than 2 MiB.",
 		noSession: "Comments go to the agent of the session a document is in: this one is in none.",

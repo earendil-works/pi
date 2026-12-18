@@ -12,6 +12,7 @@ import { Button } from "@earendil-works/elanor-react";
 import type { ManagedRow, SessionId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
+	ExpandMoreIcon,
 	HereRows,
 	Popover,
 	RowList,
@@ -97,9 +98,11 @@ export function SessionThings({ session, things }: { readonly session: SessionId
 	const inSheet = narrow || sheet.isOpen(SHEET);
 	const trigger = (
 		<Button
+			className={styles.thingsButton}
 			data-coding-things=""
 			density="compact"
 			hierarchy="tertiary"
+			iconEnd={<ExpandMoreIcon />}
 			onClick={inSheet ? () => sheet.open(SHEET) : undefined}
 		>
 			{label}
