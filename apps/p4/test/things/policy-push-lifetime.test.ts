@@ -4,13 +4,14 @@
 // and the kind freed, so the plugin back with the same file pushes nothing again and a person's later edit stands,
 // whether it answered before the plugin was back or after, as when the plugin is reloaded straight away; one that
 // doesn't answer within `STEP_DEADLINE` after its pusher ended is given up (the kind freed, the field pushed again, a
-// later answer changing nothing); a pusher ending while it takes the kind's claim leaves the kind free. A seed a field
-// references: made while the conversion that found it missing still ran, it wakes the next step with no other file
-// event; one whose kind's plugin went is waited for without a spin while an independent field is pushed, and the
-// plugin back wakes it. A kind's steps at the store (`PushRecords.beginStep`): one at a time by their pushers' claims,
-// another kind's at once; no claim is left behind by a wait its context ends, a claim ended while it waits, a context
-// ended before the turn, or a caller cancelled after the store took the claim (it ends the claim by its name).
-// A host per case: each loads its own fixture plugin.
+// later answer changing nothing): its root is sealed first, so its write after the give-up is refused and none of its
+// references stays (an answered apply's root is sealed too); a pusher ending while it takes the kind's claim leaves the
+// kind free. A seed a field references: made while the conversion that found it missing still ran, it wakes the next
+// step with no other file event; one whose kind's plugin went is waited for without a spin while an independent field
+// is pushed, and the plugin back wakes it. A kind's steps at the store (`PushRecords.beginStep`): one at a time by
+// their pushers' claims, another kind's at once; no claim is left behind by a wait its context ends, a claim ended
+// while it waits (also in the turn the running one ends), a context ended before the turn, or a caller cancelled after
+// the store took the claim (it ends the claim by its name). A host per case: each loads its own fixture plugin.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -22,14 +23,18 @@ import {
 	bool,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	method,
+	obj,
 	plugin,
+	type Reference,
 	str,
 	ThingByKey,
 	until,
+	untilAborted,
 	viewer,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { type Applied, thingNamed, thingServer } from "@earendil-works/p4/v1/server";
+import { type Applied, OneThing, thingNamed, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
 import { STEP_DEADLINE } from "../../src/things/policy-push.ts";
@@ -230,6 +235,165 @@ describe("a push that outlives its pusher", () => {
 				) === true,
 			within("the lamp's field pushed by the plugin back", context),
 		);
+	});
+});
+
+/** The prefs' values as a store keeps them: a document, written in a transaction (the write a given-up push makes). */
+const PrefsValues = prefsPlugin.document("values", {
+	schema: obj({ on: bool() }),
+	version: 1,
+	persist: true,
+	initial: () => ({ on: false }),
+	checkpointWhen: () => true,
+});
+
+/** The prefs' store: its `on`, and its write. */
+const PrefsStore = prefsPlugin.local("store", { version: 1, params: {}, members: { on: bool(), set: method(bool()) } });
+
+/**
+ * The prefs' facet as `label` registers it, its value in `PrefsStore`; A's `apply` holds the seed (a reference of its
+ * scope), tells `entered` its scope's signal and that reference, then waits for `release` before its store write.
+ */
+function storedPrefs(
+	label: "A" | "B",
+	gates: {
+		readonly entered: (got: { readonly signal: AbortSignal; readonly held: Reference<typeof OneThing> }) => void;
+		readonly release: Promise<void>;
+		readonly writes: string[];
+	},
+) {
+	return defineFacet((host) => {
+		host.serve(PrefsStore, (_params, self) => {
+			const values = self.document(PrefsValues);
+			return {
+				on: self.derive([values], ([now]) => now.on),
+				set: (on, ctx) =>
+					self.tx(async (tx) => {
+						(await tx.draft(values)).on = on;
+						return null;
+					}, ctx),
+			};
+		});
+		thingServer(host, Prefs, {
+			implement: () => ({}),
+			policy: {
+				value: {
+					fields: { on: bool() },
+					read: async (_prefs, ctx) => ({ on: (await ctx.get(PrefsStore, {})).on.value }),
+					apply: async (_prefs, given, ctx) => {
+						if (label === "A") {
+							gates.entered({ signal: ctx.abortSignal!, held: await ctx.get(OneThing, { kind: Prefs.name }) });
+							await gates.release;
+						}
+						await (await ctx.get(PrefsStore, {})).set(given.on as boolean, ctx);
+						gates.writes.push(`${label} ${String(given.on)}`);
+						return allWritten(given);
+					},
+				},
+			},
+		});
+	});
+}
+
+describe("a push given up", () => {
+	it("is sealed before the kind is freed: its write after the give-up is refused, the new registration's value stands", async (t) => {
+		const armed = deadlines(t);
+		const entered = Promise.withResolvers<{
+			readonly signal: AbortSignal;
+			readonly held: Reference<typeof OneThing>;
+		}>();
+		const release = Promise.withResolvers<void>();
+		t.after(() => release.resolve());
+		const writes: string[] = [];
+		const gates = { entered: entered.resolve, release: release.promise, writes };
+		const { w, store, file } = await hostWith(t, [{ name: PREFS, facet: storedPrefs("A", gates) }]);
+		await until(store.seeds, (seeds) => seeds[Prefs.name] !== undefined, within("the prefs made", context));
+		await file({ [Prefs.name]: { value: { on: true } } });
+		// A waits before its write; its plugin goes, the file turns it off, B registers, A is given up.
+		const old = await entered.promise;
+		const before = armed.length;
+		await w.reload(
+			PREFS,
+			context,
+			defineFacet(() => {}),
+		);
+		const deadline = (await eventually(
+			async () => armed.slice(before).findLast(({ ms }) => ms === STEP_DEADLINE),
+			(found) => found !== undefined,
+		))!;
+		await file({ [Prefs.name]: { value: { on: false } } });
+		await w.reload(PREFS, context, storedPrefs("B", gates));
+		deadline.pass();
+		await pushed(store, "on", "B's value pushed");
+		const values = await w.host.get(PrefsStore, {}, context);
+		await until(values.on, (on) => !on, within("B's value stored", context));
+		assert.equal(old.signal.aborted, true, "the given-up apply's scope sealed");
+		assert.notEqual(old.held.state.value.kind, "live", "its references released");
+		// A goes on at last: its write is refused, B's value stands through the file's next generation.
+		release.resolve();
+		await turn();
+		await file({ [Prefs.name]: { value: { on: false } } });
+		await pushed(store, "on", "the next generation's step");
+		assert.equal(values.on.value, false, "the given-up write never landed");
+		assert.deepEqual(
+			writes.filter((write) => write.startsWith("A")),
+			[],
+			"A's write refused",
+		);
+		values.release();
+	});
+
+	it("leaves no scope or reference behind: an answered apply's root is sealed, a given-up one's too", async (t) => {
+		const armed = deadlines(t);
+		for (const given of [false, true]) {
+			const entered = Promise.withResolvers<{
+				readonly signal: AbortSignal;
+				readonly held: Reference<typeof OneThing>;
+			}>();
+			const facet = defineFacet((host) =>
+				thingServer(host, Prefs, {
+					implement: () => ({}),
+					policy: {
+						value: {
+							fields: { on: bool() },
+							read: async () => ({ on: false }),
+							apply: async (_prefs, values, ctx) => {
+								entered.resolve({
+									signal: ctx.abortSignal!,
+									held: await ctx.get(OneThing, { kind: Prefs.name }),
+								});
+								// Given up: an apply that waits for its scope's end and never answers before.
+								if (given) await untilAborted(ctx);
+								ctx.abortSignal?.throwIfAborted();
+								return allWritten(values);
+							},
+						},
+					},
+				}),
+			);
+			const { w, store, file } = await hostWith(t, [{ name: PREFS, facet }]);
+			await until(store.seeds, (seeds) => seeds[Prefs.name] !== undefined, within("the prefs made", context));
+			await file({ [Prefs.name]: { value: { on: true } } });
+			const old = await entered.promise;
+			if (given) {
+				const before = armed.length;
+				await w.reload(
+					PREFS,
+					context,
+					defineFacet(() => {}),
+				);
+				(await eventually(
+					async () => armed.slice(before).findLast(({ ms }) => ms === STEP_DEADLINE),
+					(found) => found !== undefined,
+				))!.pass();
+			} else await pushed(store, "on", "answered");
+			await until(
+				old.held.state,
+				(state) => state.kind !== "live",
+				within(`the ${given ? "given-up" : "answered"} apply's reference released`, context),
+			);
+			assert.equal(old.signal.aborted, true, "its scope sealed");
+		}
 	});
 });
 
@@ -438,6 +602,23 @@ describe("a kind's steps at the store", () => {
 		await assert.rejects(records.beginStep(kind, 1, "gone", gone), /went/);
 		records.endStep(kind, "unknown");
 		records.endStep(kind, "running");
+		// A waiting claim ended in the same turn as the running one, either first: never taken.
+		for (const order of [
+			["late", "holding"],
+			["holding", "late"],
+		] as const) {
+			await records.beginStep(kind, 1, "holding", context);
+			const late = records.beginStep(kind, 1, "late", context).then(
+				() => "taken",
+				(error: unknown) => String(error),
+			);
+			for (const claim of order) records.endStep(kind, claim);
+			assert.match(
+				await late,
+				/claim ended/,
+				`a claim ended with the running one (${order.join(", ")}) isn't taken`,
+			);
+		}
 		// Nothing of those is left: the next claim begins at once.
 		await records.beginStep(kind, 1, "next", context);
 		records.endStep(kind, "next");

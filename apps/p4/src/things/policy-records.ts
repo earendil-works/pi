@@ -60,6 +60,8 @@ export class PushRecords {
 	readonly #ends = new Map<KindName, PromiseWithResolvers<void>>();
 	/** The claims waiting for their kind's turn: ending one stops its wait. */
 	readonly #waiting = new Map<string, (reason: unknown) => void>();
+	/** The waiting claims ended meanwhile: never taken, though their kind's turn came in the same turn. */
+	readonly #stopped = new Set<string>();
 
 	constructor(table: TableOf<typeof PolicyPushed>, transact: GatedTransact) {
 		this.#table = table;
@@ -76,18 +78,23 @@ export class PushRecords {
 	/**
 	 * Claim `claim` on kind `kind` at `generation` begins, once the kind's step running now ended (waited for under
 	 * `context`; ending the claim meanwhile stops the wait): what ends it is `endStep`. While it runs, a removal newer
-	 * than its generation is kept, so its receipts are refused. A context ended before the turn takes nothing.
+	 * than its generation is kept, so its receipts are refused. A context ended before the turn takes nothing. A claim's
+	 * name is its step's alone, never used again (a pusher names each step anew): the waits are kept by name.
 	 */
 	async beginStep(kind: KindName, generation: number, claim: string, context: Context): Promise<void> {
 		context.abortSignal?.throwIfAborted();
 		for (let running = this.#ends.get(kind); running !== undefined; running = this.#ends.get(kind)) {
 			const ended = Promise.withResolvers<never>();
 			this.#waiting.set(claim, ended.reject);
+			let stopped = false;
 			try {
 				await awaitWithContext(Promise.race([running.promise, ended.promise]), context);
 			} finally {
 				this.#waiting.delete(claim);
+				stopped = this.#stopped.delete(claim);
 			}
+			// Ended in the turn the kind's running step ended too: the turn isn't taken.
+			if (stopped) throw CLAIM_ENDED;
 		}
 		this.#ends.set(kind, Promise.withResolvers());
 		rowsOf(this.#steps, kind).set(claim, generation);
@@ -98,7 +105,11 @@ export class PushRecords {
 	 * and the kind's next step begins; else (never taken, or ended already) nothing.
 	 */
 	endStep(kind: KindName, claim: string): void {
-		this.#waiting.get(claim)?.(CLAIM_ENDED);
+		const waiting = this.#waiting.get(claim);
+		if (waiting !== undefined) {
+			this.#stopped.add(claim);
+			waiting(CLAIM_ENDED);
+		}
 		const steps = this.#steps.get(kind);
 		if (steps?.delete(claim) !== true) return;
 		if (steps.size === 0) this.#steps.delete(kind);

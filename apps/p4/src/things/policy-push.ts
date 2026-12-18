@@ -21,7 +21,8 @@
 // A step takes its kind's claim at the store under a name of its own and ends it whatever came of it, through the
 // server's own root, as it records what `apply` answered: a step may outlive this pusher (its kind's plugin went), and
 // this pusher's references go with its object. An `apply` that hasn't answered `STEP_DEADLINE` after the pusher ended
-// is given up: its fields count as unanswered, the kind is freed, a later answer changes nothing.
+// is given up: its root is cancelled (its scope sealed, its references released, a write under it refused), then the
+// kind is freed; its fields count as unanswered, and a later answer changes nothing.
 
 import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
 import {
@@ -397,9 +398,16 @@ class Pusher {
 			if (this.#s.restoring() || context.abortSignal?.aborted === true) return false;
 			const values = Object.fromEntries([...s.due].map(([field, { stored }]) => [field, stored]));
 			// Never cancelled, not even by this pusher's end: once `apply` started, its answer is recorded, unless it
-			// comes later than `STEP_DEADLINE` after the pusher ended (then given up: the fields count as unanswered).
+			// comes later than `STEP_DEADLINE` after the pusher ended. Then it is given up: its root is cancelled (its
+			// scope sealed, its references released, a write under it refused) before the claim ends, and its fields
+			// count as unanswered.
+			const giveUp = new AbortController();
 			s.results = await answered(
-				host.root((scoped) => s.hook.apply(s.seed, values, scoped), withoutAbortSignal(ctx)),
+				host.root(
+					(scoped) => s.hook.apply(s.seed, values, scoped),
+					withAbortSignal(giveUp.signal, withoutAbortSignal(ctx)),
+				),
+				giveUp,
 				ctx,
 			);
 			// Every field the push answered kept at once, before any record is written; under a context nobody cancels:
@@ -665,19 +673,20 @@ async function atStore<T>(
 const UNANSWERED = new Error("things: a push didn't answer after its pusher ended");
 
 /**
- * `applying`'s answer; once its pusher ended (`ctx` aborted), waited for at most `STEP_DEADLINE` more, then given up
- * (`UNANSWERED`: its fields count as unanswered, pushed again by the next step), a later answer ignored.
+ * `applying`'s answer (an `apply` run under a root `giveUp` cancels); once its pusher ended (`ctx` aborted), waited for
+ * at most `STEP_DEADLINE` more, then given up: `giveUp` aborted with `UNANSWERED`, which seals the root (its scope's
+ * signal aborted, its references released, a write under it refused) and rejects at once.
  */
-async function answered<T>(applying: Promise<T>, ctx: Context): Promise<T> {
+async function answered<T>(applying: Promise<T>, giveUp: AbortController, ctx: Context): Promise<T> {
 	const ended = ctx.abortSignal;
 	if (ended === undefined) return applying;
-	const giveUp = new AbortController();
 	const deadline = () => {
 		AbortSignal.timeout(STEP_DEADLINE).addEventListener("abort", () => giveUp.abort(UNANSWERED), { once: true });
 	};
 	if (ended.aborted) deadline();
 	else ended.addEventListener("abort", deadline, { once: true });
 	try {
+		// The root rejects once cancelled; the answer is given up then whatever the root does.
 		return await awaitWithContext(applying, withAbortSignal(giveUp.signal, BACKGROUND_CONTEXT));
 	} finally {
 		ended.removeEventListener("abort", deadline);

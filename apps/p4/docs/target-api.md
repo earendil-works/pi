@@ -1218,8 +1218,11 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
   files loses its record, so set again it is pushed again (an answer from before the removal is refused for that field
   alone); nothing is pushed while a restore runs; while a layer can't be read (nothing of it held) no field counts as
   gone. An answered push is kept before its record is written, so a record that fails to write is written at the next
-  step and the push is never repeated for it; only a server stopping between the owner's commit and the record pushes
-  a field again.
+  step and the push is never repeated for it. Two cases push a field again: a server stopping between the owner's
+  commit and the record, and an `apply` still unanswered `STEP_DEADLINE` (a minute) after its pusher ended (its kind's
+  plugin went or was reloaded meanwhile), which is given up: its root cancelled before the kind is freed (its scope
+  sealed, its references released, a write under it refused), its fields unanswered, a later answer ignored. A kind's
+  steps run one at a time, so a plugin back reads the answer of the step its old registration ran.
 - **A lock** gates the seed ("Being applied": every other caller but server code held back) from the install that
   requests it until the store reads the locked values (each locked field frozen, the seed the store has bound from the
   install, one made later at once, until the pusher binds its stored form), then is in force: the withheld ticks out of

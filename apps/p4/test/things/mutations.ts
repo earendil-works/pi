@@ -9013,8 +9013,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "push-answer-outlives-pusher: a push answered after its pusher ended is still recorded",
 		file: "src/things/policy-push.ts",
-		find: "host.root((scoped) => s.hook.apply(s.seed, values, scoped), withoutAbortSignal(ctx)),",
-		replace: "host.root((scoped) => s.hook.apply(s.seed, values, scoped), ctx),",
+		find: "withAbortSignal(giveUp.signal, withoutAbortSignal(ctx)),",
+		replace: "withAbortSignal(giveUp.signal, ctx),",
 		tests: ["test/things/policy-push-lifetime.test.ts"],
 		fails: "pushed once, never again by the new registration",
 	},
@@ -9035,6 +9035,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "pushed again by the new registration",
 	},
 	{
+		rule: "push-given-up-sealed: a given-up apply's root is cancelled, so its write after the give-up can't land",
+		file: "src/things/policy-push.ts",
+		find: "withAbortSignal(giveUp.signal, withoutAbortSignal(ctx)),",
+		replace: "withoutAbortSignal(ctx),",
+		tests: ["test/things/policy-push-lifetime.test.ts"],
+		fails: "the given-up apply's scope sealed",
+	},
+	{
+		rule: "push-claim-ended-in-its-turn: a waiting claim ended in the turn its kind is freed isn't taken",
+		file: "src/things/policy-records.ts",
+		find: "\t\t\tif (stopped) throw CLAIM_ENDED;",
+		replace: "",
+		tests: ["test/things/policy-push-lifetime.test.ts"],
+		fails: "isn't taken",
+	},
+	{
 		rule: "push-steps-one-at-a-time: a kind's next step begins once its running step ended",
 		file: "src/things/policy-records.ts",
 		find: "\t\t\t\tawait awaitWithContext(Promise.race([running.promise, ended.promise]), context);",
@@ -9045,7 +9061,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "push-claim-ended-while-waiting: a claim ended while it waits for its turn stops its wait",
 		file: "src/things/policy-records.ts",
-		find: "this.#waiting.get(claim)?.(CLAIM_ENDED);",
+		find: "\t\t\twaiting(CLAIM_ENDED);",
 		replace: "",
 		tests: ["test/things/policy-push-lifetime.test.ts"],
 		fails: "a claim ended while it waits stops its wait",
