@@ -191,6 +191,8 @@ function FrameBody({
 	// the Quote.
 	const feed = useHeld(AgentConversation, main === undefined ? undefined : { session, conversation: main }, NO_READ);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
+	// The dock's line waits for the conversation as the transcript and the composer do: no chips over a loading frame.
+	const loading = main === undefined || feed.kind === "loading";
 	const { act, side } = moves;
 	// A subagent's tab in this area (a chip of a transcript, a row of the summary's list, a command); the main
 	// conversation's transcript focused.
@@ -226,12 +228,14 @@ function FrameBody({
 					/>
 					<TranscriptDock>
 						{/* One line above the composer: the subagents' summary, then who else is here (to every reader). */}
-						<div className={styles.dockLine}>
-							<div className={styles.dockStart}>
-								{main === undefined ? null : <SubagentsBar session={session} />}
+						{loading ? null : (
+							<div className={styles.dockLine}>
+								<div className={styles.dockStart}>
+									<SubagentsBar session={session} />
+								</div>
+								<SessionHere session={session} />
 							</div>
-							<SessionHere session={session} />
-						</div>
+						)}
 						{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
 						{writes && main !== undefined ? (
 							<SessionComposer conversation={main} key={main} ref={composer} session={session} />
@@ -240,7 +244,7 @@ function FrameBody({
 				</div>
 			</AttachDrop>
 		),
-		[main, writes, pickModel, quote, onShown, markError, revealEntry, session],
+		[main, writes, loading, pickModel, quote, onShown, markError, revealEntry, session],
 	);
 	return (
 		<OpenConversationProvider value={open}>
