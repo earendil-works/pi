@@ -3,15 +3,15 @@
 // expire first, under "Open invite links", nothing while there are none. A row: the inviter's note (else the thing it
 // points at, else "Invite link"), and under it its role, uses and expiry ("Participant · 1 of 1 · expires in 6 days");
 // in Share, its Revoke at its end (Revoke's question below, at once); pressing the row opens its sheet (`LinkSheet`,
-// the row's sheet of the one rule): where it points, the role, uses, expiry, who made it, the group it joins, the
-// people who came through it (`InviteLink`, held while the sheet shows; each opening their page where it admits the
-// reader, `opens`), a line saying the link itself was shown once, when it was made (the server keeps only its secret's
-// hash), and Revoke… last. Revoke asks first (`RevokeConfirm`, once the
-// link's people are known, never guessing none while they load: people who came through it meanwhile join the
-// question; a link gone closes it), with people whether to remove them too (their role rows and the memberships the
-// link added: `removePeople`), naming those it removes from the Pi as well (the people the link made whom nothing else
-// names: `goes`).
+// the row's sheet of the one rule): Show link (its address again, `Workspace.inviteLink`, to copy), where it points,
+// the role, uses, expiry, who made it, the group it joins, the people who came through it (`InviteLink`, held while
+// the sheet shows; each opening their page where it admits the reader, `opens`), and Revoke… last. Revoke asks first
+// (`RevokeConfirm`, once the link's people are known, never guessing none while they load: people who came through it
+// meanwhile join the question; a link gone closes it), with people whether to remove them too (their role rows and
+// the memberships the link added: `removePeople`), naming those it removes from the Pi as well (the people the link
+// made whom nothing else names: `goes`).
 
+import { CopyButton, Input, Stack } from "@earendil-works/elanor-react";
 import type { GroupId, LinkPerson, LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -23,6 +23,7 @@ import {
 	RowList,
 	RowNote,
 	RowSheet,
+	useAction,
 	useLinks,
 	useMessages,
 	ValueRow,
@@ -249,13 +250,13 @@ function LinkSheetOf({
 			data={{ "data-things-link-sheet": shown.invite }}
 			Icon={LinkIcon}
 			line={t("linkSheetLine", shown.target === null ? t("linkThisPlace") : shown.target.name)}
-			note={t("linkShownOnce")}
 			onClose={onClose}
 			title={name(shown)}
 		>
 			{({ close }) => (
 				<>
 					<GoneCloses close={close} gone={gone} />
+					{share === undefined ? null : <ShowLink invite={shown.invite} share={share} />}
 					<RowList>
 						<ValueRow
 							label={t("linkPointsTo")}
@@ -316,6 +317,46 @@ function LinkSheetOf({
 				</>
 			)}
 		</RowSheet>
+	);
+}
+
+/**
+ * Show link: the link's address again, asked when pressed (`Workspace.inviteLink`: it never changes, so its answer
+ * stays shown), to copy; for a link made before links were kept, why there is none.
+ */
+function ShowLink({ invite, share }: { readonly invite: LinkRow["invite"]; readonly share: ShareTicks }) {
+	const { t } = useMessages(page);
+	const action = useAction(share);
+	// `undefined`: not asked yet; `null`: the server keeps no link for it.
+	const [url, setUrl] = useState<string | null | undefined>(undefined);
+	if (url === undefined)
+		return (
+			<>
+				<RowList>
+					<ActionRow
+						data={{ "data-things-link-show": invite }}
+						disabled={action.pending}
+						Icon={LinkIcon}
+						label={t("linkShow")}
+						onChoose={() =>
+							action.run(async (ctx) => {
+								const shown = await share.inviteLink({ invite }, ctx);
+								setUrl(shown === null ? null : new URL(shown.url, location.origin).href);
+							})
+						}
+					/>
+				</RowList>
+				<ErrorLine text={action.error} />
+			</>
+		);
+	if (url === null) return <RowNote data={{ "data-things-link-not-kept": invite }}>{t("linkNotKept")}</RowNote>;
+	return (
+		<Stack data-things-link-url={invite} gap="small">
+			<Input data-things-invite-url="" readOnly value={url} />
+			<CopyButton data-things-invite-copy="" value={url}>
+				{t("copy")}
+			</CopyButton>
+		</Stack>
 	);
 }
 

@@ -2519,22 +2519,6 @@ const SHARE: readonly Mutation[] = [
 		fails: "Crew's role, Kim's own fields",
 	},
 	{
-		rule: "ERNDL-1503 step 3: a Share-only thing is its own Invite's target",
-		file: "plugins/things/invite-dialog.tsx",
-		find: "const listed = useManagedThings(workspace);",
-		replace: "const listed = useThings(workspace);",
-		tests: ["plugins/things/test/share-invite-target.stand-ins.test.tsx"],
-		fails: "the Share-only thing is its own target, by name",
-	},
-	{
-		rule: "ERNDL-1503 step 3: a chosen target that leaves the list is no target, not this place",
-		file: "plugins/things/invite-dialog.tsx",
-		find: '? { kind: "thing", thing: chosen }\n\t\t: undefined;',
-		replace: '? { kind: "thing", thing: chosen }\n\t\t: PLACE;',
-		tests: ["plugins/things/test/share-invite-target.stand-ins.test.tsx"],
-		fails: "the gone target holds the link and its preview",
-	},
-	{
 		rule: "ERNDL-1503 step 3: Add waits while the session's Private is unknown",
 		file: "plugins/things/add-people.tsx",
 		find: 'disabled={people.kind !== "ready" || privacyUnknown}',
@@ -2565,14 +2549,6 @@ const SHARE: readonly Mutation[] = [
 		replace: "r.rules.inheritedRole({ own: source.party, groups: [] }, source.workspace, on)",
 		tests: ["test/things/list-objects.test.ts"],
 		fails: "Kim's own inherited: Crew's Editor at Team",
-	},
-	{
-		rule: "ERNDL-1503 step 3: no preview while the target is undecided",
-		file: "plugins/things/invite-dialog.tsx",
-		find: "share === undefined || target === undefined ? undefined : { workspace, thing, role, group: group ?? NO_GROUP },",
-		replace: "share === undefined ? undefined : { workspace, thing, role, group: group ?? NO_GROUP },",
-		tests: ["plugins/things/test/share-invite-target.stand-ins.test.tsx"],
-		fails: "previews asked: One's alone",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a row from above says where it is set",
@@ -2662,14 +2638,6 @@ const SHARE: readonly Mutation[] = [
 		replace: "face.manage.includes(item)",
 		tests: ["plugins/things/test/settings-kind-face.stand-ins.test.tsx"],
 		fails: "[data-things-manage]",
-	},
-	{
-		rule: "ERNDL-1699: the invite sheet offers no thing whose kind's face shows no Share",
-		file: "plugins/things/invite-dialog.tsx",
-		find: "row.shares && faces(row.kind).share",
-		replace: "row.shares",
-		tests: ["plugins/things/test/invite-sheet.stand-ins.test.tsx"],
-		fails: "no invite to a configuration thing",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a thing's MoveDialog offers no destination where it lives now",
@@ -4987,7 +4955,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t<HoldError hold={agents} />\n",
 		replace: "",
 		tests: [READ_STATES],
-		fails: "the invite preview's two reads, each in words",
+		fails: "the agents' read refused, in words",
 	},
 	{
 		rule: "a refusal without words reads Not available (page audit, M2b review)",

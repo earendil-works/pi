@@ -1,6 +1,6 @@
 // Share against the World's answers (ERNDL-1503 step 3, review round 1: Astra's musts 2, 5, 6 and shoulds 1-2, Opus's
 // S3, S4), in a browser on the real store at both widths: a thing from above a reader is Admin on by a row of their
-// own shares from here (Invite, Add people, the parties' Role); the Why line names the rung a capped row was set to and
+// own shares from here (Create link, Add people, the parties' Role); the Why line names the rung a capped row was set to and
 // every kind of setter; Private names only those the World says stop coming in; Use inherited only over a row of the
 // party's own; Revoke's question follows the live link; a row from above says where it is set. Parties' names and
 // roles: `share-names.test.ts`; phone targets: `share-touch.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and
@@ -32,11 +32,15 @@ for (const [form, viewport] of [
 				await openParty(w, key);
 				await w.shows(`${sheetOf(key)} [data-things-party-role="${key}"]`);
 				await closeParty(w, key);
-				// The invite's targets offer it too.
+				// Its Create link makes a link to the thing itself, listed under its Share by link.
 				await press(w, "[data-things-invite-open]");
 				await w.page.browser.settled("[data-things-invite]");
-				await press(w, "[data-things-invite-target]");
-				await w.shows(`[data-things-pick-sheet="target"] [data-things-pick="${remote}"]`);
+				await press(w, "[data-things-invite-go]");
+				await w.shows("[data-things-invite-url]");
+				await w.page.browser.escape();
+				await w.page.browser.wait(`document.querySelector("[data-things-invite]") === null`);
+				// A thing's Share lists only the links to it: the new one is.
+				await w.shows("[data-things-links] [data-things-link]");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

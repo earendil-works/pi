@@ -1,9 +1,13 @@
-// Share's three recipient tabs and the workspace drill-down for session agents.
+// Share's three recipient tabs and the workspace drill-down for session agents. Under People's results, Invite by link
+// (the search's words as the link's name); under Groups', New group, where the caller offers one.
 
 import { Stack, Tabs } from "@earendil-works/elanor-react";
 import { compareNames, foldName, PI_WORKSPACE, type PickerRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	ActionRow,
 	FolderIcon,
+	GroupIcon,
+	LinkIcon,
 	RowHeading,
 	RowList,
 	SearchField,
@@ -55,8 +59,14 @@ type PickerProps = {
 	readonly onPick: (recipient: Recipient) => void;
 };
 
+/** What the picker offers past the directory: a link for someone new, a group made (where the caller allows). */
+type PickerExits = {
+	readonly onInvite: (note: string) => void;
+	readonly onMakeGroup: ((name: string) => void) | undefined;
+};
+
 /** Draws the active source in one sheet, with a single search field. */
-export function RecipientPicker(props: PickerProps & { readonly autoFocus?: boolean }) {
+export function RecipientPicker(props: PickerProps & PickerExits & { readonly autoFocus?: boolean }) {
 	const { browse, onBrowse } = props;
 	const { t } = useMessages(page);
 	const setQuery = (tab: RecipientTab, query: string) =>
@@ -96,6 +106,12 @@ export function RecipientPicker(props: PickerProps & { readonly autoFocus?: bool
 										query={browse.queries[tab]}
 										workspace={props.workspace}
 									/>
+									<PickerExit
+										onInvite={props.onInvite}
+										onMakeGroup={props.onMakeGroup}
+										query={browse.queries[tab]}
+										tab={tab}
+									/>
 								</RecipientSearch>
 							)}
 						</Tabs.Panel>
@@ -105,6 +121,40 @@ export function RecipientPicker(props: PickerProps & { readonly autoFocus?: bool
 				<AgentPicker {...props} />
 			)}
 		</div>
+	);
+}
+
+/**
+ * The way on past the directory under a tab's results: on People, Invite by link; on Groups, New group where offered;
+ * each named by the search's words.
+ */
+function PickerExit({
+	tab,
+	query,
+	onInvite,
+	onMakeGroup,
+}: PickerExits & { readonly tab: "people" | "groups"; readonly query: string }) {
+	const { t } = useMessages(page);
+	const name = query.trim();
+	if (tab === "groups" && onMakeGroup === undefined) return null;
+	return (
+		<RowList>
+			{tab === "people" ? (
+				<ActionRow
+					data={{ "data-things-picker-invite": "" }}
+					Icon={LinkIcon}
+					label={t("inviteByLink", name)}
+					onChoose={() => onInvite(name)}
+				/>
+			) : (
+				<ActionRow
+					data={{ "data-things-make-group-open": "" }}
+					Icon={GroupIcon}
+					label={t("newGroupNamed", name)}
+					onChoose={() => onMakeGroup?.(name)}
+				/>
+			)}
+		</RowList>
 	);
 }
 

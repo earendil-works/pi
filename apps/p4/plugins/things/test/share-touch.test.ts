@@ -50,7 +50,6 @@ describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
 			await measure(
 				"[data-things-share-row]",
 				"[data-things-add-people]",
-				"[data-things-make-group-open]",
 				"[data-things-invite-open]",
 				"[data-things-private]",
 				"[data-things-link]",
@@ -74,16 +73,21 @@ describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.settled(sheet);
 			// The link's uses can arrive after the sheet itself settles.
 			await w.shows(`${sheet} [data-things-link-person]`);
-			await measure(`${sheet} [data-things-link-person]`, `${sheet} [data-things-link-revoke]`);
+			await measure(
+				`${sheet} [data-things-link-show]`,
+				`${sheet} [data-things-link-person]`,
+				`${sheet} [data-things-link-revoke]`,
+			);
 			await w.page.browser.escape();
 			await w.page.browser.wait(`document.querySelector(${JSON.stringify(sheet)}) === null`);
-			// The invite sheet and its group's choices.
+			// The invite sheet, its Options unfolded, and its group's choices.
 			await press(w, "[data-things-invite-open]");
 			await w.page.browser.settled("[data-things-invite]");
+			await measure("[data-things-invite-options]");
+			await press(w, '[data-things-invite-options="folded"]');
 			await measure(
 				"[data-things-invite-note]",
 				"[data-things-invite-role]",
-				"[data-things-invite-target]",
 				"[data-things-invite-uses]",
 				"[data-things-invite-valid]",
 				"[data-things-invite-group]",

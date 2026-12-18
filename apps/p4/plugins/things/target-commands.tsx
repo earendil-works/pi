@@ -36,6 +36,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
 import { useState } from "react";
+import { LINK_USES, LINK_VALID_MS } from "./invite-dialog.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -99,7 +100,12 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 							invite={(role) =>
 								inviting.run(async (ctx) => {
 									const link = await share.invite(
-										{ role, ...(thing === undefined ? {} : { target: { thing } }) },
+										{
+											role,
+											uses: LINK_USES,
+											expires: LINK_VALID_MS,
+											...(thing === undefined ? {} : { target: { thing } }),
+										},
 										ctx,
 									);
 									await navigator.clipboard.writeText(new URL(link.url, location.origin).href);

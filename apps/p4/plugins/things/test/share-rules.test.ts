@@ -1,4 +1,4 @@
-// Share's pure rules (`share-order.ts`, `invite-preview.ts`, `share.ts`; target §11, §14, §18), as tables: the rows'
+// Share's pure rules (`share-order.ts`, `share.ts`; target §11, §14, §18), as tables: the rows'
 // order (owners first, then by role, then named parties by name, unnamed agents last; the people here first where
 // known), the invite preview's words (the World's answer named per listed thing, ticks lowest rung first), and what a
 // role choice writes (the plugin roles a row on its target may hold: offered there, or held by its own row there).
@@ -6,20 +6,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import "@earendil-works/p4/v1";
-import {
-	BACKGROUND_CONTEXT as context,
-	type KindView,
-	type RoleValue,
-	type Rung,
-	type ShareRow,
-	type ThingListRow,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type RoleValue, type ShareRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { previewLines } from "../invite-preview.ts";
 import { write } from "../share.ts";
 import { hereFirst, isHere, shareOrder } from "../share-order.ts";
-
-const P = ids.workspace("p");
 
 /** A share row named `name`, its other fields as given. */
 function row(name: string, fields: Partial<ShareRow> = {}): ShareRow {
@@ -85,70 +75,6 @@ describe("Share's order by role, and with who is here", () => {
 				["Ada", false],
 			],
 		);
-	});
-});
-
-/** A kind of `ticks` (name, lowest rung for people), each for people. */
-function kind(name: string, ticks: Readonly<Record<string, Rung>>): KindView {
-	return {
-		name: ids.kind(name),
-		plugin: ids.plugin("test.kinds"),
-		version: 1,
-		ticks: Object.entries(ticks).map(([tick, rung]) => ({
-			name: tick,
-			label: { namespace: "test", key: tick, params: [] },
-			for: "people",
-			atLeast: { people: { rung, roles: [] }, agents: { rung, roles: [] } },
-			gives: [],
-		})),
-		make: null,
-		roles: [],
-		override: false,
-		appliesOnlyBelow: false,
-		implements: ids.kind(""),
-		served: [],
-	};
-}
-
-/** A things-list row of `kind`, from `from` (`null`: here). */
-function thing(name: string, kindName: string, from: typeof P | null, hidden = false): ThingListRow {
-	return {
-		thing: ids.thing(name),
-		kind: ids.kind(kindName),
-		implements: ids.kind(""),
-		name,
-		view: null,
-		from,
-		level: from === null ? 1 : 0,
-		hidden,
-		available: true,
-		letIn: true,
-		fixed: false,
-		kept: null,
-		blocked: null,
-		shares: false,
-		ticks: [],
-	};
-}
-
-describe("the invite preview's words", () => {
-	const KINDS = {
-		"t.document": kind("t.document", { read: "viewer", write: "participant" }),
-		"t.defaults": kind("t.defaults", { edit: "editor", read: "viewer" }),
-	};
-	const ROWS = [
-		thing("Plan", "t.document", null),
-		thing("Rules", "t.defaults", null),
-		thing("Unknown", "t.gone", null),
-	];
-	it("names each thing the World's answer gives ticks on, lowest rung first; a thing not listed or of no known kind left out", () => {
-		const lines = previewLines(ROWS, KINDS, [
-			{ thing: ids.thing("Rules"), ticks: ["read", "edit"] },
-			{ thing: ids.thing("Plan"), ticks: ["read"] },
-			{ thing: ids.thing("Unknown"), ticks: ["read"] },
-			{ thing: ids.thing("Not listed"), ticks: ["read"] },
-		]).map(({ row: each, ticks }) => `${each.name}: ${ticks.map((tick) => tick.name).join(", ")}`);
-		assert.deepEqual(lines, ["Plan: read", "Rules: read, edit"], "the preview's lines");
 	});
 });
 

@@ -250,7 +250,11 @@ describe("the commands on a hosted view's target", () => {
 			await waitFor(() => assert.deepEqual(menuRows(), ["Viewer", "Participant", "Editor", "Admin"]));
 			await pickRow(page, "Editor");
 			await waitFor(menuClosed);
-			await waitFor(() => assert.deepEqual(invites(page!), [{ at: C, args: { role: "editor" } }]));
+			await waitFor(() =>
+				assert.deepEqual(invites(page!), [
+					{ at: C, args: { role: "editor", uses: "unlimited", expires: 24 * 60 * 60 * 1000 } },
+				]),
+			);
 			await waitFor(async () =>
 				assert.equal(await navigator.clipboard.readText(), `${location.origin}/_pi-roam/invite#secret`),
 			);

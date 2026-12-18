@@ -45,18 +45,21 @@ Give role or Make card a person answers.
   four rungs or Use inherited; a plugin's roles as checks under it), read why they have it (the row that decides it
   and who set it), or remove them (Remove from here; Not here for a role from above). An owner also gets Make owner
   and, on a person who is no owner, Remove from this Pi. Add access gives a person, a group or a session's agents a
-  role. Private stops roles from above at this place.
-- **Invite links**: Invite (or Copy invite link… in the command menu, one use, valid 7 days) makes a link with a note,
-  a role, its uses (one, a number, or unlimited), how long it is valid (an hour to 90 days, 7 days by default), and
-  optionally a group it joins; What they will see sums up what the newcomer gets. The link shows once: copy it then.
-  Open links are listed in Share; Revoke ends one, optionally removing the people who came through it.
+  role (Participant to begin with); someone it doesn't find is invited by link, and a group it doesn't find is made
+  there. Private stops roles from above at this place.
+- **Share by link**: Create link (or Copy invite link… in the command menu, unlimited uses, valid a day) makes a link
+  to the place (on a thing's Share, to the thing) with a name, a role (Participant to begin with) and, under Options,
+  its uses (unlimited by default, one, or a number), how long it is valid (an hour to 90 days, a day by default), and
+  a group it joins. Open links are listed under Share by link; a link's sheet shows the link again (Show link), and
+  Revoke ends one, optionally removing the people who came through it.
 - **+ New**: pick a kind, name it, choose Private if you want only you and the people you add to see it, Make.
 - **Move…**: pick the destination level by level; for a workspace the sheet says what the move would take from it
   (things that stop coming there, people no longer there, group uses removed) before you Move.
 - **People and groups**: a person's page shows them as the place sees them (owner, through which group, where their
   role comes from); they themself and owners also see their details and groups, and your own page leads to your
   settings and sign-ins. A group's page lists its members (Add member where you manage it), where it is used, and the
-  invite links joining it. Make group makes a group managed by this place, with a role here.
+  invite links joining it. New group, under Add access's Groups, makes a group managed by this place, with a role
+  here.
 - **This Pi** (owners): All people (each person's roles by place, groups, sign-ins; Make owner or Remove as owner, End
   sign-ins, Remove from this Pi), All groups, All invite links.
 
@@ -74,7 +77,8 @@ Give role or Make card a person answers.
   that takes effect here instead.
 - A fixed thing is part of its workspace and can't be removed or moved. A thing kept from a config file shows where
   it is set and is changed by editing that file. A thing device policy holds back shows why to whoever manages it.
-- An invite link's secret is kept only hashed, so the link is shown once. On a Pi with no address others reach, a
+- An invite link is redeemed by its secret's hash; the secret is kept too, so Share holders can copy an open link
+  again (one made before that can't be). A one-use link suggests its name to the newcomer. On a Pi with no address others reach, a
   link works only on this device; the sheet says so and offers a public address where a plugin gives one.
 - The owners' overviews and a person's management are owners' only; the machine's owner always stays an owner.
 
