@@ -124,6 +124,18 @@ describe("headings", () => {
 			"an ordered item after a sibling opens a fence on its marker line",
 			"1. Prepare\n2. ```sh\n   # comment\n   ```",
 		],
+		[
+			"an ordered item after a sibling wrapped lazily (unindented) opens a fence on its marker line",
+			"1. Prepare the\nworking directory.\n2. ```sh\n   # comment\n   ```",
+		],
+		[
+			"an ordered item after a sibling's indented continuation opens a fence on its marker line",
+			"1. Prepare the\n   working directory.\n2. ```sh\n   # comment\n   ```",
+		],
+		[
+			"a number after a wrapped top-level paragraph is its text",
+			"Prepare the\nworking directory for version\n2. Then run:\n\n   ```sh\n   make install\n```",
+		],
 		["a bullet item interrupting a paragraph opens a fence on its marker line", "Run:\n- ```sh\n  # comment\n  ```"],
 		[
 			"a fence in a nested list item is read at the nested item's content",

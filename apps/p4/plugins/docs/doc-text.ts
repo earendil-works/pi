@@ -102,8 +102,11 @@ export function treeOf(text: string): DocTree {
 			}
 			fence = undefined;
 		}
-		while (items.length > 0 && indent < items.at(-1)!) items.pop();
 		let rest = line.trimStart();
+		// A paragraph's line indented less than its item's content (a lazy continuation) keeps the item open, so a marker
+		// after it starts the item's sibling, not a list interrupting a paragraph.
+		if (paragraph !== undefined && items.length > 0 && indent < items.at(-1)! && !startsBlock(rest, indent)) continue;
+		while (items.length > 0 && indent < items.at(-1)!) items.pop();
 		let container = items.at(-1) ?? 0;
 		// A paragraph still open at this depth (its item didn't end here) is interrupted only by a list that may do so.
 		let interrupts = paragraph !== undefined && paragraph <= items.length;
@@ -131,6 +134,20 @@ export function treeOf(text: string): DocTree {
 		paragraph = heading !== undefined || THEMATIC_BREAK.test(rest) ? undefined : items.length;
 	}
 	return { text, headings };
+}
+
+/**
+ * Whether `rest` (a line's text after its indentation, `indent` columns in) starts a block rather than continue a
+ * paragraph lazily: a list item's marker, a fence, a heading or a thematic break, at most three columns in.
+ */
+function startsBlock(rest: string, indent: number): boolean {
+	if (indent > 3) return false;
+	return (
+		/^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(rest) ||
+		OPENING.test(rest) ||
+		atxHeading(rest) !== undefined ||
+		THEMATIC_BREAK.test(rest)
+	);
 }
 
 /** An open fence: its character, its length, and its container's content column. */
