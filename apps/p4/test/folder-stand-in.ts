@@ -2,8 +2,8 @@
 // folders through): each folder's rows answered by the test (`answer`: its entries, held back, or a failure), counted
 // per read, served as the server serves them: one source per folder and listing kind, read once while a list reads it,
 // `more` a wider window (no read), `refresh` a new read, a failed read the status's value (its rows kept), in the
-// words the test gives. A listing without `hidden` leaves out every dotted name (the real one keeps a project's own:
-// the files plugin's server tests pin its rule).
+// words the test gives, and as many entries it can't read as the test says (`unreadable`). A listing without `hidden`
+// leaves out every dotted name (the real one keeps a project's own: the files plugin's server tests pin its rule).
 
 import {
 	allow,
@@ -51,12 +51,14 @@ const detailsOf = (error: unknown): ReadFailure => ({
 
 /**
  * Folders whose entries `answer(path)` gives at each read (a rejection: the read failed, its value `failure(error)`,
- * by default the error's message as the details), each read recorded in `asked` as `entries <path>`.
+ * by default the error's message as the details), each read recorded in `asked` as `entries <path>`, and
+ * `unreadable(path)` more entries a read names but can't read.
  */
 export function servedFolders(
 	answer: (path: string) => Promise<readonly FileEntry[]>,
 	asked: string[],
 	failure: (error: unknown) => ReadFailure = detailsOf,
+	unreadable: (path: string) => number = () => 0,
 ): StandIn {
 	return {
 		serve: (host) => {
@@ -68,7 +70,7 @@ export function servedFolders(
 					asked.push(`entries ${path}`);
 					try {
 						const next = rowsOf(await answer(path), { folders, hidden });
-						status.set({ kind: "read", count: next.length });
+						status.set({ kind: "read", count: next.length, unreadable: unreadable(path) });
 						return next;
 					} catch (error) {
 						status.set(failure(error));

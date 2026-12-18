@@ -11,7 +11,7 @@
 // card stands first under its folder (the root's first in the tree) until it landed. The tree's rows are made of the
 // listings and the uploads under way (grouped by folder once per change), never of how an upload stands: a byte sent
 // renders its card alone (`UploadStates`), not the tree. A failed listing is a row saying why; a tap on it reads the
-// folder again (`refresh`).
+// folder again (`refresh`). Entries a folder names that the machine can't read are a faded row after its entries.
 
 import { FileTree, IconButton, type IconButtonDensity, Text } from "@earendil-works/elanor-react";
 import { appendedPath, pathBelow, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -37,7 +37,10 @@ import { messages } from "./messages.ts";
 import { type UploadActions, UploadCard } from "./upload-card.tsx";
 import type { Upload, UploadState, Uploads } from "./uploads.ts";
 
-/** A row of the tree: an entry (a folder with its children), More, a folder still loading or failing, an upload. */
+/**
+ * A row of the tree: an entry (a folder with its children), More, a folder still loading or failing, how many entries
+ * of a folder can't be read (`note`), an upload.
+ */
 type TreeNode =
 	| {
 			readonly kind: "entry";
@@ -54,6 +57,7 @@ type TreeNode =
 			readonly calls: ListingCalls;
 	  }
 	| { readonly kind: "loading"; readonly id: string; readonly name: string }
+	| { readonly kind: "note"; readonly id: string; readonly name: string }
 	| {
 			readonly kind: "failed";
 			readonly id: string;
@@ -101,7 +105,8 @@ export function FilesTree({
 	const sending = useMemo(() => byFolder(placed), [placed]);
 	const items = useMemo(() => {
 		const listed = new Map(shown.map((each) => [each.path, each]));
-		return childrenOf(root, listed, sending, t("loading"), t("more"));
+		const names = { loading: t("loading"), more: t("more"), unreadable: (count: number) => t("unreadable", count) };
+		return childrenOf(root, listed, sending, names);
 	}, [root, shown, sending, t]);
 	const { cancel, replace, retry: again } = uploads;
 	const actions = useMemo(
@@ -172,7 +177,7 @@ export function FilesTree({
 			onDragOver={dragging(root)}
 			onDrop={dropped(root)}
 		>
-			{rootView?.kind === "listed" && rootView.rows.length === 0 ? (
+			{rootView?.kind === "listed" && rootView.rows.length === 0 && rootView.unreadable === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : null}
 			<UploadStates value={uploads.states}>
@@ -229,33 +234,40 @@ function byFolder(uploads: readonly Upload[]): ReadonlyMap<string, readonly Tree
 	return sending;
 }
 
+/** The names of a folder's rows that are no entry, in the reader's language. */
+type RowNames = {
+	readonly loading: string;
+	readonly more: string;
+	readonly unreadable: (count: number) => string;
+};
+
 /** No rows. */
 const NONE: readonly TreeNode[] = [];
 
 /**
  * Folder `folder`'s rows: its uploads first, then its entries as listed (a folder with its own rows while shown, else
- * only its uploads), More while the list goes on; while it loads or after it failed, one row saying so.
+ * only its uploads), More while the list goes on, then how many entries can't be read; while it loads or after it
+ * failed, one row saying so. `names` names the rows that are no entry.
  */
 function childrenOf(
 	folder: string,
 	listed: ReadonlyMap<string, Shown>,
 	sending: ReadonlyMap<string, readonly TreeNode[]>,
-	loading: string,
-	moreName: string,
+	names: RowNames,
 ): readonly TreeNode[] {
 	const uploads = sending.get(folder) ?? NONE;
 	const view = listed.get(folder)?.view;
 	if (view === undefined) return uploads;
 	switch (view.kind) {
 		case "loading":
-			return [...uploads, { kind: "loading", id: `loading:${folder}`, name: loading }];
+			return [...uploads, { kind: "loading", id: `loading:${folder}`, name: names.loading }];
 		case "failed":
 			return [
 				...uploads,
 				{ kind: "failed", id: `failed:${folder}`, name: folder, text: view.text, calls: view.calls },
 			];
 		case "listed": {
-			const { rows, more: goesOn, calls } = view;
+			const { rows, more: goesOn, unreadable, calls } = view;
 			const entries: TreeNode[] = rows.map((entry) =>
 				entry.kind === "directory"
 					? {
@@ -263,12 +275,16 @@ function childrenOf(
 							id: entry.path,
 							name: entry.name,
 							entry,
-							children: childrenOf(entry.path, listed, sending, loading, moreName),
+							children: childrenOf(entry.path, listed, sending, names),
 						}
 					: { kind: "entry", id: entry.path, name: entry.name, entry },
 			);
-			const more: TreeNode[] = goesOn ? [{ kind: "more", id: `more:${folder}`, name: moreName, folder, calls }] : [];
-			return [...uploads, ...entries, ...more];
+			const more: TreeNode[] = goesOn
+				? [{ kind: "more", id: `more:${folder}`, name: names.more, folder, calls }]
+				: [];
+			const note: TreeNode[] =
+				unreadable === 0 ? [] : [{ kind: "note", id: `note:${folder}`, name: names.unreadable(unreadable) }];
+			return [...uploads, ...entries, ...more, ...note];
 		}
 	}
 }
@@ -333,6 +349,15 @@ function Row({
 		case "loading":
 			return (
 				<FileTree.Item aria-busy data-files-loading="">
+					<FileTree.ItemIcon>
+						<span />
+					</FileTree.ItemIcon>
+					<FileTree.ItemLabel className={styles.faded}>{node.name}</FileTree.ItemLabel>
+				</FileTree.Item>
+			);
+		case "note":
+			return (
+				<FileTree.Item data-files-unreadable="">
 					<FileTree.ItemIcon>
 						<span />
 					</FileTree.ItemIcon>

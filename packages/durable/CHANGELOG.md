@@ -5,6 +5,7 @@
 ### Breaking Changes
 
 - `Conversation.abort()` and `ConversationHandle.abort()` resolve with `ConversationAbortResult`, `{ withdrawn }` (they resolved with nothing): the queued inputs the abort withdrew (`WithdrawnInput`, each its `pi.inbox` item with its conversation), decided in the commit that marks the run, so a host hands them back to their senders without missing one that arrived while it prepared the abort (inputs kept with `onAbort: "keep"` are not among them). A type that declares a conversation's `abort` structurally as `Promise<void>` no longer matches. Only the abort copies the withdrawn items out of its commit; a failed run's withdrawal and an abort cascade copy nothing.
+- `DirReader.next()` resolves with a `DirPage`, `{ entries, unreadable, done }`: an entry whose metadata can't be read (an lstat failing with anything but `ENOENT`, such as `EPERM` for the files Windows holds in `C:\`) is reported in `unreadable` (`UnreadableEntry`: its name, path and `FileError`), and the rest of the directory is still read. Before, such an entry failed the call and lost the page, so `C:\` on Windows couldn't be listed at all. `maxEntries` bounds entries and unreadable entries together. An own `DirReader` must return `unreadable`. `FileSystem.listDir()` still fails on such an entry, so a listing that succeeds is complete
 
 ### Added
 

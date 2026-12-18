@@ -3,7 +3,8 @@
 // folder is read whole once, again only after an upload landed in it or at `refresh`, each read told as the splices of
 // the rows that changed; `more` widens Chord's list window, no read per page. A read that fails is a value
 // (`ReadFailure`), the rows kept as the last read left them, so a holder shows the failure and its Retry, never an
-// empty folder and never a load that doesn't end. Both are admitted as `Files` is (the machine rule, live).
+// empty folder and never a load that doesn't end; an entry the machine names but can't read (a file Windows holds) is
+// no row and no failure, only counted in the read's status. Both are admitted as `Files` is (the machine rule, live).
 
 import {
 	type Admission,
@@ -61,8 +62,8 @@ const NO_CHANGE: Static<typeof Changed> = { path: "", folder: "", seq: 0 };
 
 /** A folder's rows as a source and how its read stands (see the file's head): `refresh` reads it again. */
 const FolderRows = filesPlugin.local("folder-rows", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
-	version: 3,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`; 4: `status`'s `unreadable`.
+	version: 4,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), hidden: bool() },
 	members: { rows: FolderEntryOrder, status: FolderRead, refresh: method(obj({})) },
 });
@@ -202,6 +203,9 @@ async function shown(reach: Reach, path: string, context: Context): Promise<Show
 /** Which entries a folder's rows hold: only its folders (`folders`); hidden ones too (`hidden`, see `hiddenName`). */
 type Shown = { readonly folders: boolean; readonly hidden: boolean };
 
+/** One read of a folder: its rows in their order, and how many entries it names but can't read (see `FolderRead`). */
+type RowsRead = { readonly rows: FolderEntry[]; readonly unreadable: number };
+
 /** A change of a folder's rows as the source tells it. */
 type Told = Extract<Parameters<FollowObserver<FolderEntry[]>["advance"]>[0], { readonly kind: "value" }>;
 
@@ -244,9 +248,9 @@ class FolderReader {
 		this.#status.set(READING);
 		const read = await this.#readRows();
 		if (read === undefined) return this.#rows;
-		this.#rows = read;
-		this.#status.set({ kind: "read", count: read.length });
-		return read;
+		this.#rows = read.rows;
+		this.#status.set({ kind: "read", count: read.rows.length, unreadable: read.unreadable });
+		return read.rows;
 	}
 
 	/** Reads nothing more; a read under way tells nothing. */
@@ -267,34 +271,38 @@ class FolderReader {
 	async #reread(): Promise<void> {
 		const next = await this.#readRows();
 		if (next === undefined || this.#stopped) return;
-		const splices = sortedSplices(this.#rows, next, FolderEntryOrder);
-		this.#rows = next;
+		const { rows, unreadable } = next;
+		const splices = sortedSplices(this.#rows, rows, FolderEntryOrder);
+		this.#rows = rows;
 		if (splices.length > 0) {
-			const told: Told = { kind: "value", value: next, ops: splices, retired: false };
+			const told: Told = { kind: "value", value: rows, ops: splices, retired: false };
 			this.#observer.advance(told, this.#context);
 		}
-		this.#status.set({ kind: "read", count: next.length });
+		this.#status.set({ kind: "read", count: rows.length, unreadable });
 	}
 
 	/**
-	 * The folder's entries now, as rows in their order (only those `Shown` lets through); `undefined` when the read
-	 * failed, its failure set as the status.
+	 * The folder's entries now, as rows in their order, and how many it names but can't read (only those `Shown` lets
+	 * through, an unreadable one by its name alone); `undefined` when the read failed, its failure set as the status.
 	 */
-	async #readRows(): Promise<FolderEntry[] | undefined> {
+	async #readRows(): Promise<RowsRead | undefined> {
 		const context = this.#context;
 		try {
 			const { things, keep, workspace, machine } = this.#reach;
 			const at = await reached(things, keep.value, workspace, machine, context);
 			const folder = await realPathOn(at, this.#path, context);
 			this.folder = folder;
-			const listed = await readFolder(at, folder, context);
+			const { listed, unreadable } = await readFolder(at, folder, context);
 			const rows: FolderEntry[] = [];
 			for (const entry of listed) {
 				if (this.#shown.folders && entry.kind !== "directory") continue;
 				if (!this.#shown.hidden && hiddenName(entry.name)) continue;
 				rows.push({ ...entryOf(entry), bucket: entry.kind === "directory" ? 0 : 1 });
 			}
-			return rows.sort((a, b) => FolderEntryOrder.compare(a, b));
+			rows.sort((a, b) => FolderEntryOrder.compare(a, b));
+			// Whether an unreadable entry is a folder is unknown: a folder picker counts it too.
+			const counted = this.#shown.hidden ? unreadable.length : unreadable.filter((name) => !hiddenName(name)).length;
+			return { rows, unreadable: counted };
 		} catch (error) {
 			// An attachment ended meanwhile (its context aborted, or stopped): nothing to tell.
 			if (!this.#stopped && context.abortSignal?.aborted !== true) this.#status.set(failureOf(error));
@@ -306,18 +314,24 @@ class FolderReader {
 /** How many entries one read of a folder asks the machine for. */
 const READ_BATCH = 1000;
 
-/** Folder `folder`'s entries on `at`, read whole. */
-async function readFolder(at: MachineHost, folder: string, context: Context): Promise<Listed[]> {
+/** Folder `folder`'s entries on `at`, read whole, and the names of those it names but can't read. */
+async function readFolder(
+	at: MachineHost,
+	folder: string,
+	context: Context,
+): Promise<{ readonly listed: Listed[]; readonly unreadable: string[] }> {
 	const reader = must(await at.env.openDirReader(folder, context));
 	const listed: Listed[] = [];
+	const unreadable: string[] = [];
 	try {
 		for (;;) {
-			const { entries, done } = must(await reader.next(READ_BATCH, context));
-			listed.push(...entries);
-			if (done) break;
+			const page = must(await reader.next(READ_BATCH, context));
+			listed.push(...page.entries);
+			for (const entry of page.unreadable) unreadable.push(entry.name);
+			if (page.done) break;
 		}
 	} finally {
 		await reader.close(context);
 	}
-	return listed;
+	return { listed, unreadable };
 }

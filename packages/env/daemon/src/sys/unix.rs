@@ -567,6 +567,12 @@ pub fn read_dir(path: &str) -> io::Result<std::fs::ReadDir> {
     std::fs::read_dir(path)
 }
 
+/// A listed entry's metadata: lstat of `path`, its decoded name joined to the directory, as Node lists it. One system
+/// call that opens nothing.
+pub fn entry_metadata(_entry: &std::fs::DirEntry, path: &str) -> io::Result<Metadata> {
+    std::fs::symlink_metadata(path)
+}
+
 /// Device and inode of `path`; the metadata already has them.
 pub fn path_identity(_path: &str, metadata: &Metadata, _follow: bool) -> (u64, u64) {
     identity(metadata)

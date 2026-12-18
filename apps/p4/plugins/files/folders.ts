@@ -1,7 +1,7 @@
 // A folder's entries as a pane or a picker shows them (`useListings`): one `FolderListing` held per folder shown, its
 // hidden entries left out unless the person shows them (`ShowHidden`, one choice for every listing on the page; a
 // change holds each folder anew, which the server reads again). More widens the list's window, no read. A failed read
-// is never an empty folder.
+// is never an empty folder; entries the machine names but can't read are counted beside the rows.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -19,7 +19,8 @@ export type ListingCalls = PlainAccess<typeof FolderListing>;
 
 /**
  * What a folder's listing shows now: loading; why not (`calls` for its Retry, none where reading again can't help: the
- * reader kept out, the object broken); or its rows, with More while the list goes on.
+ * reader kept out, the object broken); or its rows, with More while the list goes on, and how many entries the machine
+ * names there but can't read (`unreadable`, none while the first read is under way).
  */
 export type FolderView =
 	| { readonly kind: "loading" }
@@ -28,6 +29,7 @@ export type FolderView =
 			readonly kind: "listed";
 			readonly rows: readonly FolderEntry[];
 			readonly more: boolean;
+			readonly unreadable: number;
 			readonly calls: ListingCalls;
 	  };
 
@@ -78,7 +80,8 @@ function viewOf(
 			if (status.kind === "failed") return { kind: "failed", text: failureText(status), calls };
 			// Rows in: shown; none yet, read: an empty folder; none yet, reading: loading.
 			if (entries.rows.length === 0 && status.kind === "reading") return LOADING;
-			return { kind: "listed", rows: entries.rows, more: entries.moreAfter, calls };
+			const unreadable = status.kind === "read" ? status.unreadable : 0;
+			return { kind: "listed", rows: entries.rows, more: entries.moreAfter, unreadable, calls };
 		}
 	}
 }

@@ -135,7 +135,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a folder read again tells the rows that changed",
 		file: `${F}/folder-listing.ts`,
-		find: "const splices = sortedSplices(this.#rows, next, FolderEntryOrder);",
+		find: "const splices = sortedSplices(this.#rows, rows, FolderEntryOrder);",
 		replace: 'const splices: Told["ops"] = [];',
 		tests: SERVER,
 		fails: "a refresh reads the folder again",
@@ -451,7 +451,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: the walk counts every entry it reads, skipped ones too",
 		file: `${F}/search.ts`,
-		find: "read += batch.value.entries.length;",
+		find: "read += batch.value.entries.length + batch.value.unreadable.length;",
 		replace: "",
 		tests: SEARCH,
 		fails: "entries read, at most",
@@ -563,7 +563,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a completion step counts what it reads towards its bound",
 		file: `${F}/complete.ts`,
-		find: "read += entries.length;",
+		find: "read += entries.length + unreadable.length;",
 		replace: "",
 		tests: COMPLETE,
 		fails: "entries read, at most",
@@ -571,7 +571,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a completion step cut by its bound says so",
 		file: `${F}/complete.ts`,
-		find: "return { ranked, partial: entries.length > 0 || !done };",
+		find: "return { ranked, partial: entries.length + unreadable.length > 0 || !done };",
 		replace: "return { ranked, partial: false };",
 		tests: COMPLETE,
 		fails: "cut at the entry bound",
@@ -627,7 +627,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a folder of exactly the bound's entries is whole",
 		file: `${F}/complete.ts`,
-		find: "return { ranked, partial: entries.length > 0 || !done };",
+		find: "return { ranked, partial: entries.length + unreadable.length > 0 || !done };",
 		replace: "return { ranked, partial: true };",
 		tests: COMPLETE,
 		fails: "exactly at the bound: whole",

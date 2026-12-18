@@ -194,7 +194,7 @@ describe("a folder slow to open", () => {
 						resolve({
 							ok: true as const,
 							value: {
-								next: async () => ({ ok: true as const, value: { entries: [], done: true } }),
+								next: async () => ({ ok: true as const, value: { entries: [], unreadable: [], done: true } }),
 								close: async () => {
 									closed = true;
 								},
@@ -222,7 +222,8 @@ describe("a link no answer can carry", () => {
 			{ name: "link", path: "C:\\link", kind: "symlink" },
 		];
 		const env = {
-			openDirReader: async () => ok({ next: async () => ok({ done: true, entries }), close: async () => {} }),
+			openDirReader: async () =>
+				ok({ next: async () => ok({ done: true, entries, unreadable: [] }), close: async () => {} }),
 			canonicalPath: async () => ok(long),
 			fileInfo: async () => ok({ kind: "file" }),
 		} as unknown as ExecutionEnv;

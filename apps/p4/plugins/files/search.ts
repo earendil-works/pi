@@ -179,7 +179,8 @@ async function walked(
 					if (bound.abortSignal?.aborted === true) return { entries, truncated: true };
 					break;
 				}
-				read += batch.value.entries.length;
+				// An entry the machine can't read is passed over, as an unreadable folder is, but counts as read.
+				read += batch.value.entries.length + batch.value.unreadable.length;
 				for (const { name, kind } of batch.value.entries) {
 					const path = next === "" ? name : `${next}/${name}`;
 					if (SKIPPED.has(name)) continue;

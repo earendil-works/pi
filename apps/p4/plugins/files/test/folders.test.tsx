@@ -1,6 +1,7 @@
 // The Files pane's tree on page stand-ins (`files-tree.tsx` over `folders.ts`), over folders the test serves
 // (`FolderListing`, the machine's reads as plain functions): a listing whose read failed is shown failed, never empty,
-// and stays failed until its Retry, which reads the folder again and shows its rows; a byte of an upload under way
+// and stays failed until its Retry, which reads the folder again and shows its rows; entries the machine can't read
+// are a row saying how many, never an empty folder; a byte of an upload under way
 // renders its card alone, never the tree's other rows; and a file's or a folder's row drags as its mention.
 
 import assert from "node:assert/strict";
@@ -69,13 +70,16 @@ describe("the Files pane's tree", () => {
 	/** The folders' reads, in order. */
 	let asked: string[];
 
-	/** A page whose machine reads each folder as `answer` says. */
-	const open = async (answer: (path: string) => Promise<readonly FileEntry[]>) => {
+	/** A page whose machine reads each folder as `answer` says, naming `unreadable(path)` entries it can't read. */
+	const open = async (
+		answer: (path: string) => Promise<readonly FileEntry[]>,
+		unreadable: (path: string) => number = () => 0,
+	) => {
 		asked = [];
 		page = await pageStandIns(
 			{
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-				serve: [servedFolders(answer, asked)],
+				serve: [servedFolders(answer, asked, undefined, unreadable)],
 			},
 			context,
 		);
@@ -102,6 +106,22 @@ describe("the Files pane's tree", () => {
 		await page.screen.findByText("a.txt");
 		await new Promise((turn) => setTimeout(turn, 100));
 		assert.deepEqual(asked, ["entries /r", "entries /r"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says how many entries a folder names but can't read, after its rows, and never that it is empty", async () => {
+		await open(
+			async (path) => (path === "/r" ? [entry(path, "sub", "directory"), entry(path, "a.txt", "file")] : []),
+			(path) => (path === "/r" ? 2 : 1),
+		);
+		page.render(<Tree expanded={["/r/sub"]} root="/r" uploads={uploadsOf([], new Map())} />);
+		await page.screen.findByText("2 entries here can't be read.");
+		await page.screen.findByText("1 entry here can't be read.");
+		const rows = [...document.querySelectorAll("[data-files-entry], [data-files-unreadable]")].map((row) =>
+			row.hasAttribute("data-files-unreadable") ? row.textContent : row.getAttribute("data-files-entry"),
+		);
+		assert.deepEqual(rows, ["sub", "1 entry here can't be read.", "a.txt", "2 entries here can't be read."]);
+		assert.ok(page.screen.queryByText("This folder is empty.") === null, "never said empty");
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -237,8 +237,8 @@ export function createEnvConformance(options: EnvConformanceOptions): readonly E
 		createCase("directory reader reports the end and refuses use after close", async (env) => {
 			getOrThrow(await env.createDir("empty", undefined, context));
 			const reader = getOrThrow(await env.openDirReader("empty", context));
-			assert.deepEqual(getOrThrow(await reader.next(10, context)), { entries: [], done: true });
-			assert.deepEqual(getOrThrow(await reader.next(10, context)), { entries: [], done: true });
+			assert.deepEqual(getOrThrow(await reader.next(10, context)), { entries: [], unreadable: [], done: true });
+			assert.deepEqual(getOrThrow(await reader.next(10, context)), { entries: [], unreadable: [], done: true });
 			assert.strictEqual(errorCode(await reader.next(0, context)), "invalid");
 			assert.strictEqual(errorCode(await reader.next(1, abortedContext())), "aborted");
 			await reader.close(context);
@@ -261,12 +261,15 @@ export function createEnvConformance(options: EnvConformanceOptions): readonly E
 			try {
 				for (const name of ["x", "y", "z"]) getOrThrow(await env.remove(`dir/${name}`, undefined, context));
 				const entries: FileInfo[] = [];
+				const unreadable: string[] = [];
 				for (let page = 0; page < 10; page++) {
 					const next = getOrThrow(await reader.next(10, context));
 					entries.push(...next.entries);
+					unreadable.push(...next.unreadable.map((entry) => entry.name));
 					if (next.done) break;
 				}
 				assert.deepEqual(entries, []);
+				assert.deepEqual(unreadable, []);
 			} finally {
 				await reader.close(context);
 			}

@@ -66,7 +66,8 @@ as a mention of that path.
 - A download address is signed for that file only, for one request within 60 s, or for every request within an hour
   or a day (a sound or a video seeking). A download is an attachment: it never runs on Pi's origin.
 - The panes read a folder once while it shows, and again after an upload landed in it or on Retry: a change made
-  otherwise shows at the next read.
+  otherwise shows at the next read. Entries the machine names but can't read (the files Windows holds in `C:\`) are
+  left out and counted ("2 entries here can't be read."); `@` never offers them.
 - Any folder the machine's connection reaches can be browsed, Pi's own data folder too.
 
 ## More

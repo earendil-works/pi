@@ -199,7 +199,7 @@ function stubbed(batches: (index: number) => { names: readonly string[]; done: b
 							size: 0,
 							mtimeMs: 0,
 						}));
-						return { ok: true as const, value: { entries, done: batch.done } };
+						return { ok: true as const, value: { entries, unreadable: [], done: batch.done } };
 					},
 					close: async () => undefined,
 				},
