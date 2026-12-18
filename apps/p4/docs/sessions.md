@@ -8,7 +8,7 @@ server and worker side.
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary` and
@@ -108,7 +108,7 @@ the session's providers offer, a conversation of the session, the machine rule f
 plugin publishes the choices as `SessionSettings` and the harness writes them into each conversation's Durable agent
 (`configure`, applied from the next request). A model is written only once the providers offer it. A submit configures
 nothing and doesn't wait for a choice: a pick and a send go out unordered, so a send right after a pick may still reach
-the previous model. The agents read and edit their own session with `pi__sessions__session__config` and `__edit`
+the previous model. The agents read and edit their own session with `pi__sessions__session__config` and `__configure`
 (`session-tools.ts`): the fields Session defaults have plus `name` and a
 `thinking` level alone; the main agent's `model` and `location` set the session's default and the main conversation's
 own in one write (the store's rule: a model or a move of A's `main` is the session's default too), as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
@@ -119,8 +119,8 @@ session's workspace id) the main agent edits another session as a person would: 
 held for the call as the agents (`inEffectAt`: the agent thing living there), `model` and `location` written for its
 main conversation (so its default too) with Configure on its agent thing (Editor), a machine named among that session's
 and the machine rule checked by A for the agents and that session's agents, `name`, `opensWith` and `shared` with
-Rename and Share at that session; a level alone keeps that session's model. A subagent is refused `session`. `read`'s
-`session` answers another session's settings the same way (Read there, Viewer): its model and location its main
+Rename and Share at that session; a level alone keeps that session's model. A subagent is refused `session` on `configure`. `config`'s
+`session` answers another session's settings the same way (Read there, Viewer; a subagent may read): its model and location its main
 conversation's, else its default. The main agent archives its own session with `pi__sessions__session__archive`
 (`archive-own.ts`): the tool marks the run (`ArchiveMarkDoc`), and once that run answered an `afterRun` hook's task
 archives through `OwnAgent.archive`, which checks the agents' Move in the session (Editor) and archives as the server;

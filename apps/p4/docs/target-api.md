@@ -1609,8 +1609,9 @@ every reference it took when it settles. A tool's `ToolExecutionApi` (`api.conve
 The harness plugin's extension `pi.harness.things` (`plugins/harness/agent-tools.ts`, over the things layer's lists and
 objects: `Locate`, `ThingsList`, `RolePlaces`, `Workspace`), installed in every conversation, its namespace
 `pi__things__workspace`, the `Workspace` contract's agent form ("What you can reach: things here and from
-above, and the workspaces you have a role in; showing a thing to the people viewing the session; renaming the session, a place
-or a thing; removing a place or a thing."):
+above, and the workspaces you have a role in; showing a thing to the people viewing the session; renaming the session, a
+place or a thing; removing a place or a thing; archiving and restoring a place; moving a place or a thing to another
+place; asking people questions, for a role or for a thing, and checking request status."):
 
 - **`pi__things__workspace__things({ workspace?, kind? })`**: things living at `workspace` (the session by default)
   and coming down to it, nearest last, each `{ thing, name, kind (its agent form), toolsIn?, from: "here" | "above",
@@ -3391,7 +3392,8 @@ await family.moveWorkspace({ workspace: kids, to: work }, ctx);                 
   works in its new project's folder (its nearest Defaults' location), through the agent thing's `moveLocation` for the
   session and its main conversation, each checked as any move of a location; offered, on at first, only where the
   session works elsewhere and the mover may make the choice (Configure on the agent thing, the machine usable at the
-  destination to them and to the agents).
+  destination to them and to the agents). The agents' `move` (section 6) runs no move option: a session they move keeps its location
+  and model, and they change it after with `pi__sessions__session__configure({ session, location })`.
 - **Cost:** the commit is one statement over the subtree's lines (the proof's largest project, 10,188 sessions:
   about 0.4 s, against 3.4 s to archive it); the World's part asks only what the move reaches (section 14).
 
@@ -4163,7 +4165,7 @@ What the session does with it:
 - **The agents read and edit their own session** with `pi__sessions__session__config({ session? })` and
   `pi__sessions__session__configure({ session?, name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
   tools on the session kind, behind code mode): the fields Session defaults have (what a session starts with is what
-  it then has), plus its `name` and a `thinking` level alone. `edit` changes only the fields given, each through the
+  it then has), plus its `name` and a `thinking` level alone. `configure` changes only the fields given, each through the
   method that owns it, as the agents: `model` and `location` through A's `setModel` and `moveLocation` (Configure);
   `name` and `opensWith` through the session's `Workspace`'s `setName` and `setOpensWith` (Rename); `shared` through
   `setPrivate` (Share, Admin). The main agent changes the session: its `model` and `location` are the session's default
@@ -4179,14 +4181,14 @@ What the session does with it:
   commit wins, so the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model`
   with a level, `thinking` a level. It answers the settings as written and `note`, when they apply: a model and a
   location from the conversation's next tool call or request, later calls of the same script too (a move "You work in
-  <folder> on <machine> from your next tool call or request."); an agent's move records no recent folder (a person's does). `read` and `edit` give
+  <folder> on <machine> from your next tool call or request."); an agent's move records no recent folder (a person's does). `config` and `configure` give
   `model` and `location` as the calling conversation's own, else the main conversation's, else the session's. No
   transcript entry is written for a model change: each answer records the model that gave it; a move's card says the
   folder.
-- **Another session:** `read`'s `session` answers that session's settings (its name, sharing and view from its
+- **Another session:** `config`'s `session` answers that session's settings (its name, sharing and view from its
   `Workspace`, its `model` and `location` its main conversation's own, else its default: never the calling
-  conversation's), with Read on its agent thing (Viewer), the same refusals as `edit`'s.
-- **The main agent edits another session** with `edit`'s `session` (a session's workspace id, a row of
+  conversation's), with Read on its agent thing (Viewer), a subagent's read too, the same refusals for no role and for no session.
+- **The main agent edits another session** with `configure`'s `session` (a session's workspace id, a row of
   `pi__things__workspace__workspaces`), as a person would from that session's header and Settings: its `Workspace` and
   its agent thing held as the agents for the call (the agent thing living there; one refusal where they have no role,
   another for a workspace that is no session or whose agent thing they aren't let in on); `model` and `location` written

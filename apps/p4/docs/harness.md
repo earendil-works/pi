@@ -36,8 +36,9 @@ with Pi Roam's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, 
 
 ### Acting or shaping
 
-- **Acting kinds** (what the agent works on: documents, session defaults, the session (its own settings too), plain and
-  project workspace kinds, coding tools' make/read/switch) give tools with `thingTools(self, Kind, declaration)` or
+- **Acting kinds** (what the agent works on: documents, session defaults, the session (its own settings, and another
+  session's), plain and project workspace kinds, coding tools' make/read/switch) give tools with
+  `thingTools(self, Kind, declaration)` or
   `workspaceTools(self, WorkspaceKind, declaration)`. Nothing is held for them; each tool opens what it acts on for
   its call.
 - **Shaping kinds** (what the agent is: coding tools' Durable tools, machines, model providers) give a part with
@@ -170,6 +171,7 @@ function edit() {
   | a thing's id (`document`, `defaults`, `codingTools`, `tally`) | `pi__things__workspace__things` (a row's `thing`) or a make's answer |
   | `machine` (a project's) | a row's `thing` from `pi__things__workspace__things({ kind: "pi__environments__machine" })` |
   | `under` (`workspaces`) | a row's `workspace` |
+  | `to` (`move`, `preview-move`) | `pi__things__workspace__workspaces` (a row's `workspace`) |
 
 ### A part (shaping)
 
@@ -756,7 +758,7 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 Paths under `apps/p4/plugins/`.
 
 - An acting kind's tools: `markdown-documents/worker.ts` (the whole file), `sessions/tools.ts` (an Override here make, a partial
-  `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own read and edit, and its archive,
+  `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own config and configure, another session's too, and its archive,
   `sessions/archive-own.ts`).
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
   call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
