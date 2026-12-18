@@ -82,13 +82,15 @@ describe("the manifest", () => {
 });
 
 describe("the pins", () => {
-	it("reads every Node platform's hashes from pins.env, darwin-arm64's unsuffixed", async () => {
+	it("reads every pinned platform's hashes from pins.env, darwin-arm64's unsuffixed, Windows' too", async () => {
 		const text = await readFile(join(MAC_PINS, "pins.env"), "utf8");
 		const pins = nodePins(text);
 		assert.equal(pins.version, /^NODE_VERSION=(.*)$/m.exec(text)?.[1]);
-		assert.deepEqual(Object.keys(pins.hashes), [...NODE_PLATFORMS]);
+		assert.deepEqual(Object.keys(pins.hashes), [...NODE_PLATFORMS, "windows-x64", "windows-arm64"]);
+		assert.deepEqual(NODE_PLATFORMS, ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"]);
 		assert.equal(pins.hashes["darwin-arm64"].archive, /^NODE_ARCHIVE_SHA256=(.*)$/m.exec(text)?.[1]);
 		assert.equal(pins.hashes["linux-x64"].binary, /^NODE_BINARY_SHA256_LINUX_X64=(.*)$/m.exec(text)?.[1]);
+		assert.equal(pins.hashes["windows-arm64"].archive, /^NODE_ARCHIVE_SHA256_WINDOWS_ARM64=(.*)$/m.exec(text)?.[1]);
 		for (const { archive, binary } of Object.values(pins.hashes)) {
 			assert.match(archive, /^[0-9a-f]{64}$/);
 			assert.match(binary, /^[0-9a-f]{64}$/);
