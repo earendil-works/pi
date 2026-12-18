@@ -521,15 +521,24 @@ Each window shows one Pi and can be switched to another in place:
   not answering) and another saw it run: then it runs (This Mac could not ask a Pi Radius sees online). A Pi This Mac
   lists stopped stays stopped while Radius says online: one Pi can't be both, so the link is stale, and This Mac's word
   holds; Radius offline tells nothing (a Pi runs offline while its remote access is off). A Pi known both on This Mac
-  and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has merges into it, which keeps its name and
-  its switch, its socket its first route and Radius its next, so the Radius section holds only Pis of other machines (a
-  stale id at worst shows a Pi twice until it runs again); `pi(id)` of its Radius identity finds the local Pi. A window
-  on that identity (restored, say) takes the local one, its value rewritten, so it opens through the socket and its
-  switcher, start, cover and routes are those of the local Pi. When the directory refreshes is an explicit table
-  (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then every source at
-  once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began tracking), the
-  Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a window whose Pi
-  stopped answering asks once per wait). One run per source at a time, a request meanwhile one more after it; no timer.
+  and to Radius is the local Pi: one of the account's own Pis (in its organization, not shared with it) whose server id
+  a This Mac Pi has merges into it, which keeps its name and its switch, its socket its first route and Radius its next,
+  so the Radius section holds only Pis of other machines (a stale id at worst shows a Pi twice until it runs again);
+  `pi(id)` of its Radius identity finds the local Pi. The server id alone is not enough: Radius keeps one unique only
+  within an organization, so a Pi shared with the account from another organization may have the id a This Mac Pi
+  registered as in the account's; a Pi makes a new id for any other gateway, organization or account (the Radius
+  plugin's `remote.ts`), so the account's own Pi with that id is the same registration. This Mac's listing does not
+  know the organization a Pi registered in (`radius-status` names the server id alone), so the link is made from
+  Radius's listing: a Pi shared with the account is never This Mac's own, also a This Mac Pi signed in to another
+  account that shares it with this one, which stays a Pi of its own, reached through that account. A window on the
+  local Pi's Radius identity (restored, say) takes the local one, its value rewritten, so it opens through the socket
+  and its switcher, start, cover and routes are those of the local Pi; until Radius lists that identity as the
+  account's own (a first restore before Radius answered), it waits as a Radius Pi. When the directory refreshes is an
+  explicit table (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then
+  every source at once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began
+  tracking), the Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a
+  window whose Pi stopped answering asks once per wait). One run per source at a time, a request meanwhile one more
+  after it; no timer.
 - **The window** (`PiWindow.swift`): its value, the window's UUID and its Pi's identity, which SwiftUI restores at
   relaunch; the page of its Pi (`PiPage.swift`) made anew for each Pi it switches to, the page before dropped; the route
   it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in the bar. A

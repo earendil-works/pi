@@ -1,9 +1,10 @@
 // The app's one directory of Pis: its sources in order, their Pis merged by identity (one Pi, its routes best first,
-// whatever lists it, shown in the section of the source that lists it first), a Pi of the Radius account merged into
-// the Pi of an earlier source that registered as it (This Mac's, by its Radius server id: the same Pi, reached on this
-// Mac first), and when each source refreshes. The delegate owns it for the app's life; the windows and menus read it
-// from the environment and update by themselves as it changes (`@Observable`): no view runs a refresh. Anything that
-// knows the Pis may have changed asks through the environment's `refreshPis` (RefreshPisAction.swift).
+// whatever lists it, shown in the section of the source that lists it first), an own Pi of the Radius account merged
+// into the Pi of an earlier source that registered as it (This Mac's, by its Radius server id in the account's
+// organization: the same Pi, reached on this Mac first), and when each source refreshes. The delegate owns it for the
+// app's life; the windows and menus read it from the environment and update by themselves as it changes
+// (`@Observable`): no view runs a refresh. Anything that knows the Pis may have changed asks through the environment's
+// `refreshPis` (RefreshPisAction.swift).
 //
 // It runs its table (PiDirectoryState.swift): the launch's end (`launched`, once the app runs where it stays), then the
 // triggers it follows itself: the app becoming active, any menu beginning to track (one app-wide observer: AppKit tells
@@ -73,27 +74,26 @@ public final class PiDirectory {
 		merged.filter { $0.source == source.identity }.map(\.pi)
 	}
 
-	/// The Pi `id` names, if a source lists it; for a Radius Pi a Pi of another source registered as, that Pi
-	/// (`merged`), so a window restored on its Radius identity finds it.
+	/// The Pi `id` names, if a source lists it; for an own Pi of the Radius account a Pi of another source registered
+	/// as, that Pi (`merged`), so a window restored on its Radius identity finds it.
 	func pi(_ id: Pi.ID) -> Pi? {
-		let merged = merged
-		let linked = Self.linked(merged.map(\.pi))
-		return merged.first { $0.pi.id == (linked(id) ?? id) }?.pi
+		let found = Self.links(sources.flatMap(\.listing.pis))[id] ?? id
+		return merged.first { $0.pi.id == found }?.pi
 	}
 
 	/// Every source's Pis, merged by identity, in the sources' order, each with the source that lists it first.
 	///
 	/// A Pi listed by several sources is one, named as its first source says, in the state the sources know best
-	/// (`state(_:_:)`), its routes those of each source in turn. A Radius Pi a Pi of an earlier source registered as
-	/// (its `radiusServer`: This Mac's, the same Pi reached on this Mac) is that Pi, its Radius route after that Pi's
-	/// own; the app's sources list This Mac first.
+	/// (`state(_:_:)`), its routes those of each source in turn. An own Pi of the Radius account a Pi of an earlier
+	/// source registered as (`links`: This Mac's, the same Pi reached on this Mac) is that Pi, its Radius route after
+	/// that Pi's own; the app's sources list This Mac first.
 	private var merged: [(pi: Pi, source: ObjectIdentifier)] {
-		let linked = Self.linked(sources.flatMap(\.listing.pis))
+		let links = Self.links(sources.flatMap(\.listing.pis))
 		var merged: [(pi: Pi, source: ObjectIdentifier)] = []
 		var index: [Pi.ID: Int] = [:]
 		for source in sources {
 			for pi in source.listing.pis {
-				let id = linked(pi.id) ?? pi.id
+				let id = links[pi.id] ?? pi.id
 				guard let at = index[id] else {
 					index[id] = merged.count
 					merged.append((pi, source.identity))
@@ -122,19 +122,23 @@ public final class PiDirectory {
 		}
 	}
 
-	/// The identity of the Pi of `pis` a Radius identity is linked to: the first that registered as its server id; none
-	/// for a Pi of this Mac, and for a Radius Pi none of `pis` registered as.
-	private static func linked(_ pis: [Pi]) -> (Pi.ID) -> Pi.ID? {
+	/// The Radius identities of `pis` linked to another Pi of `pis`, each with that Pi's identity: an own Pi of the
+	/// Radius account (in its organization, not shared with it) to the first Pi that registered as its server id.
+	///
+	/// The same server id is not enough: Radius keeps a server id unique only within an organization, so a Pi shared
+	/// with the account from another organization may have the id This Mac's Pi registered as. A Pi makes a new server
+	/// id for any other gateway, organization or account (the Radius plugin's `remote.ts`, `serverOf`), so the
+	/// account's own Pi with that id is This Mac's registration; a Pi shared with the account is never This Mac's own.
+	private static func links(_ pis: [Pi]) -> [Pi.ID: Pi.ID] {
 		var registered: [String: Pi.ID] = [:]
 		for pi in pis {
 			if let server = pi.radiusServer, registered[server] == nil { registered[server] = pi.id }
 		}
-		return { id in
-			switch id {
-			case .radius(_, _, let server): registered[server]
-			case .local: nil
-			}
+		var links: [Pi.ID: Pi.ID] = [:]
+		for pi in pis where !pi.shared {
+			if case .radius(_, _, let server) = pi.id, let local = registered[server] { links[pi.id] = local }
 		}
+		return links
 	}
 
 	/// The launch's steps ended (the app runs where it stays): every source refreshes.

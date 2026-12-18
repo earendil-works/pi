@@ -8,8 +8,8 @@
 // list`'s answer) or uses one (the command a cover offers to copy): it holds nothing a shell reads. A Pi of the Radius
 // account the default Pi is signed in to (RadiusSource.swift) is named by where Radius keeps it: its gateway, its
 // organization and its Radius server id. A Pi of this Mac that registered with Radius says its server id
-// (`radiusServer`), so the directory makes one Pi of the two, this Mac's; while it runs, it is named by the name an
-// owner gave it at Radius, if any (ThisMacSource.swift).
+// (`radiusServer`), so the directory makes one Pi of it and the account's own Pi of that id, this Mac's; while it runs,
+// it is named by the name an owner gave it at Radius, if any (ThisMacSource.swift).
 
 import Foundation
 

@@ -9,10 +9,10 @@
 // its state is as p4 lists it, else `unknown`.
 //
 // Each Pi says the Radius server id it registered as (`radiusServer`), so the directory makes one Pi of it and the Pi
-// the Radius account lists as that id, This Mac's (PiDirectory.swift). This source finds it, as it alone knows each
-// Pi's data directory and state: a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once, after
-// `pi-roam list`), and its answer kept per data directory in the user defaults (`radiusServers`), for the Pi once it
-// stopped. A Pi that says it has none (never linked) is forgotten; one that could not say (an older Pi, a Pi that
+// the Radius account lists as its own with that id, This Mac's (PiDirectory.swift). This source finds it, as it alone
+// knows each Pi's data directory and state: a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once,
+// after `pi-roam list`), and its answer kept per data directory in the user defaults (`radiusServers`), for the Pi once
+// it stopped. A Pi that says it has none (never linked) is forgotten; one that could not say (an older Pi, a Pi that
 // stopped meanwhile) keeps what was kept. A stale id at worst shows a Pi twice until it runs again.
 //
 // A running Pi is named by the name an owner gave it at Radius, from the same answer (never by Radius's copy, which
