@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -346,6 +346,31 @@ describe("ending", () => {
 		connection.close();
 		await expect(program.exited).rejects.toBeInstanceOf(RemoteError);
 		expect(await waitUntilGone(program.pid)).toBe(true);
+	});
+});
+
+describe("batch files on Windows", () => {
+	/** Arguments cmd.exe reads as more than text: spaces, its operators, variables, quotes, a trailing backslash. */
+	const ARGUMENTS = ["-y", "a b", "&x|y<z>", "%PATH%", "(c)^!", 'say "hi"', "C:\\dir with space\\", ""];
+
+	/** A batch file at `file` passing its arguments to a Node script that prints them, as `npx.cmd` and npm's shims do. */
+	function batch(file: string): void {
+		const script = join(file, "..", "print.js");
+		writeFileSync(script, "process.stdout.write(JSON.stringify(process.argv.slice(2)));");
+		writeFileSync(file, `@"${process.execPath}" "${script}" %*\r\n`);
+	}
+
+	it.runIf(process.platform === "win32").each([
+		["a batch file", "tool", "tool.cmd"],
+		["an npm shim, whose arguments cmd reads twice", "node_modules\\.bin\\shim", "node_modules\\.bin\\shim.cmd"],
+	])("runs %s through cmd.exe, its arguments as given", async (_name, command, file) => {
+		const { connection, cwd } = connect();
+		mkdirSync(join(cwd, file, ".."), { recursive: true });
+		batch(join(cwd, file));
+		const stdout = collector();
+		const program = await openProcess(connection, { cwd, argv: [command, ...ARGUMENTS], onStdout: stdout.onData });
+		expect(await program.exited).toBe(0);
+		expect(JSON.parse(stdout.bytes().toString())).toEqual(ARGUMENTS);
 	});
 });
 
