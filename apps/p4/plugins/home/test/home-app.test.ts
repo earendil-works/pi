@@ -309,7 +309,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// Show me around is the tile beside Coding (the onboarding's, the owner's), lit; no chip under the welcome.
 				await browser.wait(present(`[data-home-back] ${tile("tile")}[data-state="lit"]`));
 				assert.equal(await browser.evaluate(present("[data-home-welcome] [data-onboarding-show-around]")), false);
-				// Add provider, to add more.
+				// Add another provider, to add more.
 				await browser.wait(present("[data-home-add-provider]"));
 				await browser.evaluate(press("Disconnect"));
 				await browser.wait(present("[data-things-confirm-go]"));
@@ -451,7 +451,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					true,
 				);
 				await browser.evaluate(press("Continue"));
-				await browser.wait(`location.search === "?app=pi.onboarding.app"`);
+				await browser.wait(`location.pathname === "/-/coding" && location.search === "?app=pi.onboarding.app"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

@@ -1,6 +1,6 @@
 // The returning Home's act's rows (`ModelsRows`): the first run's act once a provider reaches new sessions, in the
 // place of its Session defaults: Models (each provider with its mark, its models' count and Disconnect, asked first;
-// Session defaults' model, opening its rows with a way back; Add provider, a row as the choice's All
+// Session defaults' model, opening its rows with a way back; Add another provider, a row as the choice's All
 // model providers), and Radius's rows under it while the Pi is signed in to Radius. Its rows are Home's value rows, the
 // provider choice's rows (value-rows.module.css).
 
@@ -34,7 +34,7 @@ const KINDS = ["kinds"] as const;
 
 /**
  * Models' rows (see the file's head): each provider with its mark, its models' count and Disconnect (asked first: sessions using its models
- * stop until another is chosen); Session defaults' model, opening its rows; then Add provider.
+ * stop until another is chosen); Session defaults' model, opening its rows; then Add another provider.
  */
 export function ModelsRows({
 	pi,

@@ -41,7 +41,7 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   building the lockup in the middle of the screen; the finished lockup then moves up to the top of the first run, whose
   parts come in: the two tiles, Coding asking for a model provider, the provider choice beside Global's things (on a
   phone a sheet, its × lowering it, Coding raising it again), "Moving from another Pi? Restore it from a backup" at the
-  foot. Show me around (the onboarding's tile, the owner's) asks instead when pressed, then opens the tour. Without
+  foot. Show me around (the onboarding's tile, the owner's) asks instead when pressed, then opens the tour's coding track. Without
   the onboarding plugin Coding stands alone. Not every provider needs a card: All model providers lists
   every kind. A provider with several ways to sign in (its browser, an API key) opens them inside its card when
   pressed: pick one, or press the card again (or Escape) to fold them (opening another provider folds them too); one with a single way starts it at once. Once a
