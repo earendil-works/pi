@@ -88,10 +88,10 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* A hit's title and excerpt already limit their own lines. Let the rail link's only label fit both. */
-/* Elanor's two-line clamp clips one-line names in WebKit. Drop the .link selector once its label lets children fit. */
-.match > :only-child,
-.line .link > :has(> .name) {
+/* Rail names and search results limit their own lines. Elanor's two-line label clamp hides the ellipsis in
+ * WebKit. Match the label by its content, regardless of wrappers around the name or icons beside the label. */
+.link > :has(.name),
+.match > :has(.matchBody) {
 	-webkit-line-clamp: unset;
 	line-clamp: none;
 }
