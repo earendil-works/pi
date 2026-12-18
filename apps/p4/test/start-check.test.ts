@@ -10,7 +10,7 @@
 // through its real command (`--version`), worker and supervisor entries, and a release is never checked.
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import childProcess, { execFile } from "node:child_process";
 import fs, { mkdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -91,6 +91,38 @@ function onStat(t: TestContext, path: string, before: () => Promise<unknown>): v
 			await before();
 		}
 		return stat(at, ...rest);
+	});
+	syncBuiltinESMExports();
+	t.after(() => {
+		t.mock.restoreAll();
+		syncBuiltinESMExports();
+	});
+}
+
+/**
+ * Let `entry`'s dry load finish first if it starts alongside its scan. Delay only the scan request, not the result:
+ * Chord still resolves the imports on disk. A scan running alone proceeds on the next turn.
+ */
+function loadFirstIfConcurrent(t: TestContext, entry: string): void {
+	const { fork, spawn } = childProcess;
+	let loaded: Promise<void> | undefined;
+	t.mock.method(childProcess, "spawn", (...args: Parameters<typeof spawn>) => {
+		const child = spawn(...args);
+		if (args[1].includes(entry)) loaded = new Promise((resolve) => child.once("close", () => resolve()));
+		return child;
+	});
+	t.mock.method(childProcess, "fork", (...args: Parameters<typeof fork>) => {
+		const child = fork(...args);
+		const send = child.send.bind(child);
+		t.mock.method(child, "send", (request: { kind: string; entry: string }) => {
+			if (request.kind !== "scan" || request.entry !== entry) return send(request);
+			setImmediate(async () => {
+				await loaded;
+				if (child.connected) send(request);
+			});
+			return true;
+		});
+		return child;
 	});
 	syncBuiltinESMExports();
 	t.after(() => {
@@ -286,6 +318,30 @@ describe("a checkout's start check", () => {
 		);
 		await assert.rejects(commandStartCheck(undefined, withAbortSignal(gone, context)), /the caller left/);
 	});
+
+	for (const specifier of ["../packages/lib/dist/x.js", "@t/lib/x.js"]) {
+		it(`refuses a restart when ${specifier} disappears just after the dry load imports it`, async (t) => {
+			const { checkout, root } = await checkoutOf(t);
+			const dist = join(root, "packages", "lib", "dist", "x.js");
+			// Only this entry imports the file: a second scan could have recorded it independently.
+			await writeFile(checkout.worker.entry, "export {};\n");
+			await writeFile(
+				checkout.server.entry,
+				`import "${specifier}";\nimport { unlinkSync } from "node:fs";\nunlinkSync(${JSON.stringify(dist)});\n`,
+			);
+			loadFirstIfConcurrent(t, checkout.server.entry);
+			const problems = await problemsOf(checkout);
+			await assert.rejects(
+				run(process.execPath, [checkout.server.entry, "--version"], { timeout: 60_000 }),
+				/ERR_MODULE_NOT_FOUND/,
+			);
+			assert.deepEqual(
+				problems,
+				[`files changed while the check ran (${dist}): try again once they are written`],
+				"an import removed during the dry load refused",
+			);
+		});
+	}
 
 	for (const removed of [
 		["packages", "lib", "dist", "x.js"],

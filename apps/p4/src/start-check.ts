@@ -123,10 +123,9 @@ async function problemsOf(checkout: Checkout, loads: readonly Load[], context: C
 }
 
 /**
- * One entry's checks, together: the files its static graph loads (Chord's scan, with their hashes) and whether it
- * loads, its problems naming it. A graph the scan cannot read (a missing export, a syntax error) is one Node cannot
- * load either: the load's error says why; a scan failing on a graph that loads is a problem of its own (its dists go
- * unchecked).
+ * Scan each entry before loading it. Otherwise a file removed after Node read it but before the scan resolved it
+ * could escape both checks: an unresolved package leaves no input to check at the end. Even when the scan fails,
+ * load the entry for Node's diagnostic. A failed scan alone is a problem too: the built files go unchecked.
  */
 async function entryChecked(
 	{ what, node, args }: Load,
@@ -134,16 +133,13 @@ async function entryChecked(
 	context: Context,
 ): Promise<{ readonly problems: readonly string[]; readonly inputs: ReadonlyMap<string, string> }> {
 	const conditions = processConditions(node.execArgv, process.env.NODE_OPTIONS);
-	const [scan, problems] = await Promise.all([
-		nodeBaseInputs(node.entry, conditions, context).then(
-			(inputs) => ({ kind: "scanned" as const, inputs }),
-			(error: unknown) => {
-				context.abortSignal?.throwIfAborted();
-				return { kind: "failed" as const, error };
-			},
-		),
-		loadProblems(what, node, args, root, context),
-	]);
+	const scanning = nodeBaseInputs(node.entry, conditions, context).then(
+		(inputs) => ({ kind: "scanned" as const, inputs }),
+		(error: unknown) => ({ kind: "failed" as const, error }),
+	);
+	const scan = await scanning;
+	context.abortSignal?.throwIfAborted();
+	const problems = await loadProblems(what, node, args, root, context);
 	if (scan.kind === "scanned") return { problems, inputs: scan.inputs };
 	return {
 		problems: problems.length > 0 ? problems : [`could not read what ${what} loads: ${scan.error}`],

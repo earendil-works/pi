@@ -253,7 +253,8 @@ supervisor). They answer in a few seconds:
   build`";
 - **loads:** `node <the command's flags> bin.ts --version`, `node <the workers' flags> worker.ts` (and for `pi-roam restart`
   `supervisor.ts` without arguments) exit 0: every module of their static graphs resolves, links and evaluates as at
-  a start;
+  a start. The entries run concurrently, each scanned before its dry load: a file removed after Node read it must
+  already be in the scan for the final check to see its removal;
 - **unchanged meanwhile:** no file of those graphs and no lockfile was written (`editedSince`) or removed
   while the check ran; else "try again". An edit after the check is not covered: nothing freezes a checkout between
   the check and the start.

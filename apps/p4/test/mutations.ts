@@ -902,6 +902,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a file written while the check ran refused",
 	},
 	{
+		rule: "a restart scans each entry before loading it so a removed import cannot escape the check",
+		file: "src/start-check.ts",
+		find: "const scan = await scanning;\n\tcontext.abortSignal?.throwIfAborted();\n\tconst problems = await loadProblems(what, node, args, root, context);",
+		replace: "const [scan, problems] = await Promise.all([scanning, loadProblems(what, node, args, root, context)]);",
+		tests: ["test/start-check.test.ts"],
+		fails: "an import removed during the dry load refused",
+	},
+	{
 		rule: "a restart refuses an input removed during the check",
 		file: "src/start-check.ts",
 		find: "return wasRead && (await modified(path)) === undefined ? path : undefined;",
