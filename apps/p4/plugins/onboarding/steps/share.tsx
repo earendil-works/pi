@@ -8,7 +8,7 @@
 // A link opens only where the Pi can be reached, and Pi Roam serves on this computer alone (127.0.0.1). So on a
 // loopback page with Radius not signed in, Share first turns the tip into why (`reach`): others can't open this Pi yet,
 // make it reachable your own way or by Radius, free in alpha. Sign in with Radius signs in and turns remote access on,
-// then the sheet opens; Continue without Radius opens it at once (the sheet says its link works on this device only).
+// then the sheet opens; Continue without opens it at once (the sheet says its link works on this device only).
 // No Radius thing (its plugin off), or a Pi reached from elsewhere: the sheet at once, as before.
 
 import { Button } from "@earendil-works/elanor-react";
@@ -66,9 +66,6 @@ export function TourShare({ pi, session, tip }: TourShareProps) {
 										<Popover.Title className={styles.tipTitle}>{t("reachTitle")}</Popover.Title>
 										<p className={styles.tipText}>{t("reachText")}</p>
 										<div className={styles.presses} data-tour-reach="">
-											<Button data-tour-without="" hierarchy="tertiary" onClick={() => setInvite("open")}>
-												{t("continueWithout")}
-											</Button>
 											<RadiusSignIn
 												held={radius.held}
 												hierarchy="primary"
@@ -77,6 +74,9 @@ export function TourShare({ pi, session, tip }: TourShareProps) {
 													setInvite("open");
 												}}
 											/>
+											<Button data-tour-without="" hierarchy="tertiary" onClick={() => setInvite("open")}>
+												{t("continueWithout")}
+											</Button>
 										</div>
 									</>
 								) : (

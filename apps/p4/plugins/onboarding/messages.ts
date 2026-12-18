@@ -80,8 +80,8 @@ export const messages = onboardingPlugin.messages({
 		share: "Share",
 		reachTitle: "Only this computer can open your Pi for now.",
 		reachText:
-			"Pi Roam runs on this computer alone, so a link you share wouldn't open anywhere else. To share, your Pi has to be reachable from the internet. Set that up your own way, or sign in with Radius and it's done for you, free to try while in alpha.",
-		continueWithout: "Continue without Radius",
+			"To share, your Pi has to be reachable from the internet. Set that up your own way, or sign in with Radius and it's done for you, free to try while in alpha.",
+		continueWithout: "Continue without",
 		anywhereText: "Pi Roam and any session can be accessed on any device with an internet browser.",
 		remoteSwitch: "Remote sessions",
 		remoteHint: "Reach this Pi through Radius from any browser.",

@@ -77,7 +77,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
-	max-inline-size: min(22rem, calc(100vw - 2rem));
+	min-inline-size: min(26rem, calc(100vw - 2rem));
+	max-inline-size: min(26rem, calc(100vw - 2rem));
 	padding: var(--semantic-dimension-space-padding-large);
 	border: 1.5px solid transparent;
 	border-radius: var(--semantic-dimension-radius-large);

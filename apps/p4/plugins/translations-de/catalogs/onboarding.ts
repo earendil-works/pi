@@ -83,7 +83,7 @@ export const catalog = {
 		share: "Teilen",
 		reachTitle: "Vorerst kann nur dieser Computer dein Pi öffnen.",
 		reachText:
-			"Pi Roam läuft nur auf diesem Computer, ein geteilter Link würde also nirgendwo sonst aufgehen. Zum Teilen muss dein Pi aus dem Internet erreichbar sein. Richte das auf deine Weise ein, oder melde dich bei Radius an und es wird für dich erledigt, während der Alpha kostenlos.",
+			"Zum Teilen muss dein Pi aus dem Internet erreichbar sein. Richte das auf deine Weise ein, oder melde dich bei Radius an und es wird für dich erledigt, während der Alpha kostenlos.",
 		continueWithout: "Ohne Radius weiter",
 		anywhereText: "Pi Roam und jede Sitzung lassen sich auf jedem Gerät mit einem Browser öffnen.",
 		remoteSwitch: "Sitzungen aus der Ferne",
