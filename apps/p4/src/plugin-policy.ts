@@ -64,23 +64,27 @@ export type PluginPolicy = {
 	readonly sources: { readonly specs: readonly AdminSource[]; readonly origin: ConfigSource | undefined };
 	/** `undefined`: no limit. */
 	readonly allowSources: { readonly patterns: readonly CompiledPattern[]; readonly origin: ConfigSource } | undefined;
-	/** Name → where the field was set; empty when absent. */
-	readonly required: ReadonlyMap<PluginName, ConfigSource>;
-	/** Name → where the field was set; empty when absent. */
-	readonly deny: ReadonlyMap<PluginName, ConfigSource>;
-	/** Where `required` and `deny` were set, also when a list is empty (`[]` is set; absent is not). */
-	readonly listedIn: { readonly required: ConfigSource | undefined; readonly deny: ConfigSource | undefined };
+	readonly required: PolicyNames;
+	readonly deny: PolicyNames;
 };
+
+/** A list of plugin names (`required`, `deny`) and where it was set: also when it is empty (`[]` is set; absent is not). */
+export type PolicyNames = { readonly names: ReadonlySet<PluginName>; readonly origin: ConfigSource | undefined };
 
 /** No admin file: the owner's plugin roots load, every source is admitted, nothing is required or denied. */
 export const NO_PLUGIN_POLICY: PluginPolicy = {
 	ownFolder: { on: true, origin: undefined },
 	sources: { specs: [], origin: undefined },
 	allowSources: undefined,
-	required: new Map(),
-	deny: new Map(),
-	listedIn: { required: undefined, deny: undefined },
+	required: { names: new Set(), origin: undefined },
+	deny: { names: new Set(), origin: undefined },
 };
+
+/** The deny list as the switches take it (`SwitchInputs.denied`): each name with where the list was set. */
+export function deniedOf(policy: PluginPolicy): ReadonlyMap<PluginName, ConfigSource> {
+	const { names, origin } = policy.deny;
+	return new Map(origin === undefined ? [] : [...names].map((name) => [name, origin] as const));
+}
 
 /** What can't apply in the admin's section: its pointer, the source that set it, and a reason free of values. */
 export type PluginPolicyProblem = {
@@ -300,7 +304,7 @@ async function compileSection(
 	const problems: PluginPolicyProblem[] = [];
 	const required = names("required", section.required ?? [], origin("required"), problems);
 	const deny = names("deny", section.deny ?? [], origin("deny"), problems);
-	checkDenies(section.deny ?? [], required, origin("deny"), problems);
+	checkDenies(section.deny ?? [], required.names, origin("deny"), problems);
 	const sourcesOrigin = origin("sources");
 	const specs = await adminSources(section.sources ?? [], sourcesOrigin, owners, home, problems, context);
 	const allowOrigin = origin("allowSources");
@@ -317,7 +321,6 @@ async function compileSection(
 		allowSources,
 		required,
 		deny,
-		listedIn: { required: origin("required"), deny: origin("deny") },
 	};
 	return { policy, problems };
 }
@@ -328,22 +331,22 @@ function names(
 	values: readonly string[],
 	origin: ConfigSource | undefined,
 	problems: PluginPolicyProblem[],
-): Map<PluginName, ConfigSource> {
-	const named = new Map<PluginName, ConfigSource>();
-	if (origin === undefined) return named;
+): PolicyNames {
+	const named = new Set<PluginName>();
+	if (origin === undefined) return { names: named, origin };
 	values.forEach((value, index) => {
 		const problem = pluginNameProblem(value);
 		if (problem !== undefined) problems.push({ at: `/plugins/${field}/${index}`, source: origin, text: problem });
 		// The name passed the manifest's name rule: it is a plugin name.
-		else named.set(value as PluginName, origin);
+		else named.add(value as PluginName);
 	});
-	return named;
+	return { names: named, origin };
 }
 
 /** Refuses a denied name that is also required, one Pi can't run without, or one the base keeps always on. */
 function checkDenies(
 	denied: readonly string[],
-	required: ReadonlyMap<PluginName, ConfigSource>,
+	required: ReadonlySet<PluginName>,
 	origin: ConfigSource | undefined,
 	problems: PluginPolicyProblem[],
 ): void {
@@ -591,7 +594,7 @@ function fieldOrigin(field: PolicyField, policy: PluginPolicy): ConfigSource | u
 			return policy.allowSources?.origin;
 		case "required":
 		case "deny":
-			return policy.listedIn[field];
+			return policy[field].origin;
 	}
 }
 
@@ -621,7 +624,7 @@ function sameField(field: PolicyField, a: PluginPolicy, b: PluginPolicy): boolea
 		}
 		case "required":
 		case "deny":
-			return sameSet(new Set(a[field].keys()), new Set(b[field].keys()));
+			return sameSet(a[field].names, b[field].names);
 	}
 }
 
@@ -688,7 +691,7 @@ function fieldValue(field: PolicyField, policy: PluginPolicy): JsonValue | undef
 			return policy.allowSources?.patterns.map((pattern) => ({ [pattern.kind]: pattern.text }));
 		case "required":
 		case "deny":
-			return [...policy[field].keys()];
+			return [...policy[field].names];
 	}
 }
 
@@ -715,7 +718,7 @@ function unmatchedDenies(
 	if (layer.kind !== "read") return [];
 	// Each name at its index in the file now, reported while it is in force: a name only the file has yet isn't.
 	return (layer.value.plugins?.deny ?? []).flatMap((name, index) =>
-		listed.has(name as PluginName) || !policy.deny.has(name as PluginName)
+		listed.has(name as PluginName) || !policy.deny.names.has(name as PluginName)
 			? []
 			: [
 					{

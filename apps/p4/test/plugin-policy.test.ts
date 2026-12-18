@@ -149,8 +149,8 @@ describe("pluginPolicyOf", () => {
 				folder: "repositories",
 			},
 		]);
-		assert.deepEqual([...policy.deny], [["pi.ssh", file("pi.d/50-deny.json")]]);
-		assert.deepEqual([...policy.required], [["acme.tools", file("pi.d/50-deny.json")]]);
+		assert.deepEqual(policy.deny, { names: new Set(["pi.ssh"]), origin: file("pi.d/50-deny.json") });
+		assert.deepEqual(policy.required, { names: new Set(["acme.tools"]), origin: file("pi.d/50-deny.json") });
 		assert.equal(policy.allowSources, undefined);
 	});
 
@@ -202,7 +202,7 @@ describe("pluginPolicyOf", () => {
 			HOME,
 			context,
 		);
-		assert.deepEqual([...policy.deny.keys()], ["acme.nothing"]);
+		assert.deepEqual([...policy.deny.names], ["acme.nothing"]);
 	});
 
 	it("refuses a name the manifest's rule refuses", async () => {

@@ -41,7 +41,7 @@ const ACME: PluginPolicy = {
 		],
 		origin: ADMIN_FILE,
 	},
-	required: new Map([["acme.tools" as PluginName, ADMIN_FILE]]),
+	required: { names: new Set(["acme.tools" as PluginName]), origin: ADMIN_FILE },
 };
 
 /** A sources' list whose entries can change, as the base's does after a flip. */

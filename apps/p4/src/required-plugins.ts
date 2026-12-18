@@ -54,7 +54,9 @@ export function requiredPlugins(
 ): RequiredPlugins {
 	const names = new Map<PluginName, RequiredWhy>();
 	for (const name of BASE_REQUIRED.keys()) if (!omitted.has(name)) names.set(name, BY_BASE);
-	for (const [name, origin] of policy.required) if (!names.has(name)) names.set(name, { kind: "admin", origin });
+	const { origin } = policy.required;
+	if (origin !== undefined)
+		for (const name of policy.required.names) if (!names.has(name)) names.set(name, { kind: "admin", origin });
 	return { names, rootSet, omitted };
 }
 
@@ -176,8 +178,9 @@ function checked(
 	set: ReadonlyMap<PluginName, RequiredWhy>,
 	rootSet: RequiredPlugins["rootSet"],
 ): string | undefined {
-	const denied = policy.deny.get(name);
-	if (denied !== undefined) return `${requiredText(name, why, set)}, which ${configSourceText(denied)} denies`;
+	const { names, origin } = policy.deny;
+	if (origin !== undefined && names.has(name))
+		return `${requiredText(name, why, set)}, which ${configSourceText(origin)} denies`;
 	const holder = held.chosen.get(name);
 	// An admin's required name counts only from Pi's shipped plugins or an admin's source, never an owner's copy.
 	const source = holder === undefined ? undefined : rootSet.sourceOf(holder.candidate.plugin).kind;

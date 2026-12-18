@@ -1166,7 +1166,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1843: the device policy's deny reaches the switches",
 		file: "src/server.ts",
-		find: "denied: policy.deny,",
+		find: "denied: deniedOf(policy),",
 		replace: "denied: new Map(),",
 		tests: ["test/admin-plugins.test.ts"],
 		fails: "kind: 'denied'",

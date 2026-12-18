@@ -175,8 +175,8 @@ function refused(verdict: ReturnType<typeof verdictOf>, why: string): readonly s
 function policy(options: { readonly required?: readonly string[]; readonly deny?: readonly string[] }): PluginPolicy {
 	return {
 		...NO_PLUGIN_POLICY,
-		required: new Map((options.required ?? []).map((name) => [ids.plugin(name), ADMIN])),
-		deny: new Map((options.deny ?? []).map((name) => [ids.plugin(name), ADMIN])),
+		required: { names: new Set((options.required ?? []).map((name) => ids.plugin(name))), origin: ADMIN },
+		deny: { names: new Set((options.deny ?? []).map((name) => ids.plugin(name))), origin: ADMIN },
 	};
 }
 

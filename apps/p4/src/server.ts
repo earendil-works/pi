@@ -128,7 +128,7 @@ import { type FileTurn, PluginChanges } from "./plugin-changes.ts";
 import { type BaseHost, PluginFailures } from "./plugin-failures.ts";
 import { pluginRootsToAvoid } from "./plugin-kit/roots.ts";
 import { scaffoldPlugin } from "./plugin-kit/scaffold.ts";
-import type { PluginPolicy } from "./plugin-policy.ts";
+import { deniedOf, type PluginPolicy } from "./plugin-policy.ts";
 import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
@@ -507,7 +507,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const hook = new SelectionHook(
 			judged,
 			{
-				denied: policy.deny,
+				denied: deniedOf(policy),
 				file: fileSwitchesOf(options.config.boot),
 				switches: stored.switches,
 			},
