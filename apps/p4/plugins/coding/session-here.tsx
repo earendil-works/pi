@@ -38,7 +38,7 @@ const NAMED = 2;
 const PRESENCE = ["count", "first"] as const;
 
 /** Who is in session `session` (see the file's head). */
-export function SessionHereImpl({ session }: { readonly session: SessionId }) {
+export function SessionHere({ session }: { readonly session: SessionId }) {
 	const { t, locale } = useMessages(messages);
 	const presence = useHeld(SessionPresence, { session }, PRESENCE);
 	const count = presence.kind === "ready" ? presence.held.data.count : 0;

@@ -51,12 +51,11 @@ import { Areas, type StoredArea, TRANSCRIPT } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { SessionPinCommands } from "./commands.tsx";
-import type { SessionFrameProps } from "./contract.web.ts";
+import { type SessionFrameProps, SessionHere } from "./contract.web.ts";
 import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
-import { SessionHereImpl } from "./session-here.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { useShownThings } from "./shown-things.ts";
@@ -233,7 +232,7 @@ function FrameBody({
 								<div className={styles.dockStart}>
 									<SubagentsBar session={session} />
 								</div>
-								<SessionHereImpl session={session} />
+								<SessionHere session={session} />
 							</div>
 						)}
 						{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}

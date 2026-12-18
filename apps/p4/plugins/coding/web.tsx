@@ -45,7 +45,7 @@ import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { PlacedSessionFrame } from "./session-frame.tsx";
-import { SessionHereImpl } from "./session-here.tsx";
+import { SessionHere as SessionHereImpl } from "./session-here.tsx";
 import { SessionRowMark, SessionTime } from "./session-rows.tsx";
 import { StartComposerImpl } from "./start-composer.tsx";
 
