@@ -4,7 +4,8 @@
 // of language keeps the rows More added, and More reads the folder no more (page audit round 2, M1). Over
 // a machine's tree (`files-stand-in.ts`; the browser's `picker.test.ts`, ERNDL-1768): the folder picker lists only
 // folders and picks the folder shown; a folder that can't be listed says why, and Retry lists it once it can be; a
-// filter narrows the folders loaded; hidden folders shown only by the menu at the crumbs; folders a page at
+// filter narrows the folders loaded; entries the machine can't read counted, never "No folders here."; hidden folders
+// shown only by the menu at the crumbs; folders a page at
 // a time (More), and no More past the folders; the file
 // picker lists folders, then files and links, and picks a file by a tap; a start is resolved first (a link, a trailing
 // `/`), so the folder picked is; a link's answer that comes after the picker closed picks nothing, and one that comes
@@ -38,10 +39,14 @@ function held<T>(): Held<T> {
 	return { promise, answer };
 }
 
-/** What the machine answers: home `/h`; each `info` and folder's entries by its path (`held` makes one wait). */
+/**
+ * What the machine answers: home `/h`; each `info` and folder's entries by its path (`held` makes one wait), and how
+ * many entries of a folder it can't read (`unreadable`, none where left out).
+ */
 type Machine = {
 	readonly info: Record<string, FileEntry | Held<FileEntry>>;
 	readonly entries: Record<string, readonly FileEntry[] | Held<readonly FileEntry[]>>;
+	readonly unreadable?: Record<string, number>;
 };
 
 /** The calls the machine was asked, `method path` (home: `home`). */
@@ -77,7 +82,15 @@ function served(m: Machine): readonly StandIn[] {
 				{ admit: () => constant(allow({})) },
 			),
 	};
-	return [files, servedFolders((path) => answer(m.entries[path]), asked)];
+	return [
+		files,
+		servedFolders(
+			(path) => answer(m.entries[path]),
+			asked,
+			undefined,
+			(path) => m.unreadable?.[path] ?? 0,
+		),
+	];
 }
 
 /** The crumbs' folder, and the folder picker's Use row's words (none: no Use row). */
@@ -168,6 +181,20 @@ describe("the pickers on stand-ins", () => {
 		assert.deepEqual(asked, ["home", "entries /h"]);
 		assert.deepEqual(page.errors, []);
 	});
+
+	it(
+		"says how many entries a folder names but can't read, never that it has no folders",
+		{ timeout: 15_000 },
+		async () => {
+			await open({ info: {}, entries: { "/h": [] }, unreadable: { "/h": 3 } });
+			page.render(
+				<FolderPickerSheet frame="inline" machine={machine} onClose={NO_CLOSE} onPick={pick} workspace={pi} />,
+			);
+			await page.screen.findByText("3 entries here can't be read.");
+			assert.ok(page.screen.queryByText("No folders here.") === null, "never said empty");
+			assert.deepEqual(page.errors, []);
+		},
+	);
 
 	// Page audit: the listing's effect depended on the texts, so a change of language listed the place again from its
 	// first page, dropping the pages More had added; round 2 (M1): each More read and sorted the whole folder again.

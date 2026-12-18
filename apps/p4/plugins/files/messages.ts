@@ -18,6 +18,9 @@ export const messages = filesPlugin.messages({
 		openFolder: "Open in Files",
 		loading: "Loading…",
 		empty: "This folder is empty.",
+		/** Entries a folder names that the machine can't read (a file Windows holds), left out of its listing. */
+		unreadable: (count: number) =>
+			count === 1 ? "1 entry here can't be read." : `${count} entries here can't be read.`,
 		more: "More",
 		download: "Download",
 		/** The folder's region, where files dropped are uploaded. */

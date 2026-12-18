@@ -1567,6 +1567,17 @@ pub fn read_dir(path: &str) -> io::Result<std::fs::ReadDir> {
     })
 }
 
+/// A listed entry's metadata as the directory scan (`FindNextFileW`) reported it, so a listing opens no handle per
+/// entry: an open per entry costs far more than the scan, and files the system holds (`C:\DumpStack.log.tmp`) refuse
+/// it. NTFS may report an outdated size and time for a file open for writing. A name that is not valid UTF-16 is
+/// `ENOENT`, as Node's lstat of the decoded name answers.
+pub fn entry_metadata(entry: &std::fs::DirEntry, _path: &str) -> io::Result<Metadata> {
+    if entry.file_name().to_str().is_none() {
+        return Err(synthetic("ENOENT"));
+    }
+    entry.metadata()
+}
+
 /// Volume serial number and file index of `path`, as libuv's `stat` reports `dev` and `ino`: the creation time is not
 /// enough, because NTFS gives a file created under a recently removed name the old one's creation time ("tunneling").
 /// Opens a handle, like libuv; falls back to the metadata when the path cannot be opened.

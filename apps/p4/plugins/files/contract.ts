@@ -115,12 +115,13 @@ export type ShownEntry = Static<typeof ShownEntry>;
 
 /**
  * How the read of a folder listing's `entries` stands, while they are followed (a holder reads both): its first read
- * under way, read (`count` entries listed), or failed (its rows then are what the last read before it listed, none
- * after a first read that failed).
+ * under way, read (`count` entries listed; `unreadable` more the machine names but can't read, such as the files
+ * Windows holds in `C:\`, left out of the rows), or failed (its rows then are what the last read before it listed,
+ * none after a first read that failed).
  */
 export const FolderRead = union([
 	obj({ kind: lit("reading") }),
-	obj({ kind: lit("read"), count: int({ min: 0 }) }),
+	obj({ kind: lit("read"), count: int({ min: 0 }), unreadable: int({ min: 0 }) }),
 	ReadFailure,
 ]);
 
@@ -279,8 +280,8 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
  * failure with its words (so a holder never takes a failed read for an empty folder), and `refresh` reads again.
  */
 export const FolderListing = filesPlugin.remote("folder", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
-	version: 3,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`; 4: `status`'s `unreadable`.
+	version: 4,
 	params: {
 		workspace: WorkspaceId,
 		machine: MachineId,
