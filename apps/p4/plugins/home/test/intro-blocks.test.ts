@@ -3,7 +3,8 @@
 // clears into the word "Pi" in ink, which then takes the Pi symbol's colors on the symbol's cells; the stage is today's
 // place, as wide as the area allows up to 820 px and centred in the view's top 70 %. The smooth assembly (the building
 // logo's) starts empty, glides its pieces through fractional cells, and ends on the lockup centred on the board, "ROAM"
-// whole, which stays; painting cells paints them as the same blocks would.
+// whole, which stays; painting cells paints them as the same blocks would, the falling pieces in the Pi logo's four
+// colors with a light bevel.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,6 +17,7 @@ import {
 	finalMoment,
 	lockup,
 	momentAt,
+	type Palette,
 	paintBlocks,
 	paintCells,
 	ROAM_LETTERS,
@@ -135,6 +137,23 @@ describe("painting", () => {
 		paintBlocks(fromBlocks.ctx, blocks, grid, palette);
 		assert.ok(fromCells.calls.length > 0);
 		assert.deepEqual(fromCells.calls, fromBlocks.calls);
+	});
+
+	it("paints the falling pieces' faces in the Pi logo's four colors, their bevels a light shade", () => {
+		const grid = { left: 0, top: 0, cell: 10 };
+		const palette: Palette = { ink: "#111", blue: "#00f", coral: "#f00", yellow: "#ff0", calamine: "#0ff" };
+		const face = (color: "cyan" | "red" | "green" | "orange", given: Palette = palette) => {
+			const { calls, ctx } = recorder();
+			paintCells(ctx, new Map([["0:0", color]]), grid, given);
+			assert.ok(calls.every((call) => !call.startsWith("#000000") || Number(call.split(/[@:]/)[1]) <= 0.35));
+			return calls[0];
+		};
+		assert.deepEqual(
+			(["cyan", "red", "orange", "green"] as const).map((color) => face(color)),
+			["#00f@1:0,0,10,10", "#f00@1:0,0,10,10", "#ff0@1:0,0,10,10", "#0ff@1:0,0,10,10"],
+		);
+		const { calamine: _, ...three } = palette;
+		assert.equal(face("green", three), "#00f@1:0,0,10,10", "the symbol's blue without the fourth");
 	});
 });
 
