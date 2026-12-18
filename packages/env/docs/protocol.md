@@ -91,7 +91,7 @@ places Pi's folders there ([paths.md](paths.md)); `tmpdir` follows the remote No
 `driveCwds` (Windows' `=C:` variables) are what Node's `path.resolve` falls back to for drive-relative paths. `exe` is
 the full path of the running binary, which a client runs to start its other modes (`pi-env http`); older daemons omit
 it, and so does a system that cannot tell. `features` lists operations added to protocol 1 after its first release
-(`listFiles`, `process`, `fsyncdir`, `search`, `pty`, `keptPty`); older daemons omit the field and refuse those operations as
+(`listFiles`, `process`, `fsyncdir`, `search`, `pty`, `keptPty`, `terminalProfiles`); older daemons omit the field and refuse those operations as
 unknown, so clients check it first. `pty` marks a daemon that runs terminals on every system: Unix daemons always did,
 Windows daemons before it answered `pty` with `ENOTSUP`. Sessions of `pi-env agent` also list `forwards`; `serve` never does.
 
@@ -159,8 +159,14 @@ decoded as UTF-8 with replacement characters, and lstat'ed under that name, as N
 bytes of a name that is not valid UTF-8, for sorting. Handles are numbers, valid until `close` or the end of the
 connection; opening more than 4096 fails with `EMFILE`.
 
-`exec { command | argv, cwd, env, inheritEnv, shellPath?, timeoutMs?, spill?, window? }` runs a shell string or an
-argv array. While it runs, `event` frames `{ kind: "output", stream, skipped? }` carry decoded output text as UTF-8
+`exec { command | argv, cwd, env, inheritEnv, shellPath? | profile?, timeoutMs?, spill?, window? }` runs a shell string
+or an argv array. A string runs in the terminal profile whose id is `profile` (see `terminalProfiles`; feature
+`terminalProfiles`), as its api says; else in `shellPath`, a bash or another shell that takes `-c`; else in the
+machine's shell for commands, the profile `terminalProfiles` names `execution` (on Unix `/bin/bash`, else `bash` on
+`PATH`, else `/bin/sh`; on Windows PowerShell 7, else Windows PowerShell, else `cmd.exe`). A profile id the machine
+doesn't have (see `terminalProfiles`) or a `shellPath` that is missing fails with `shell_unavailable`. A command a
+shell can't run whole fails with `spawn_error` before anything runs: a PowerShell command too long for a Windows
+command line (about 32,000 UTF-16 units), a `cmd` one with a line break inside it. While it runs, `event` frames `{ kind: "output", stream, skipped? }` carry decoded output text as UTF-8
 payload. With `window { maxBytes, maxLines, minIntervalMs, bytesPerSecond }`, output is coalesced and paced like the
 caller's commits, at most one output frame per command is unsent, and output followed by more than the window is
 replaced by `skipped { bytes, newlines, endsWithNewline }` on the next event, which carries all output after it
@@ -173,9 +179,11 @@ follows; then `{ kind: "change", paths }` or `{ kind: "change", overflow: true, 
 failed), or `{ kind: "error", code, message }`, after which nothing follows. The request lasts until cancelled.
 Failing to establish coverage is an error of the request.
 
-`pty { argv?, cwd, env, inheritEnv, cols, rows }` runs a program in a new pseudo-terminal of `cols` × `rows` cells
-(1 to 4096), as the leader of a new session with the terminal as its controlling terminal. Without `argv`, it runs
-`SHELL` (from `env`, else the daemon's environment, else `/bin/sh`) as a login shell (`-` before its name). The
+`pty { argv? | profile?, cwd, env, inheritEnv, cols, rows }` runs a program in a new pseudo-terminal of `cols` × `rows`
+cells (1 to 4096), as the leader of a new session with the terminal as its controlling terminal. `argv` runs as it is;
+`profile`, a profile id (feature `terminalProfiles`; not with `argv`), starts that profile's program as a person starts
+it, as its api says (see `terminalProfiles`; an id the machine lacks fails as for `exec`). Without either, it starts the default `interactive` profile: `SHELL` (from `env`, else
+the daemon's environment, else `/bin/sh`) as a login shell (`-` before its name). The
 environment is built as for `exec`; set `TERM` in `env`. Once the program runs, an event `{ kind: "started", pid }`
 comes first; then `{ kind: "output" }` events carry the terminal's raw output bytes as payload (not decoded, unlike
 `exec`). Output waits while more than 4 MiB of output is unsent, like a full pipe. After the program exits, output is
@@ -192,10 +200,44 @@ device attributes request (`CSI c`, which it does not wait for), focus reporting
 bytes: a console's input is keyboard events. The program runs in a job object of its own, as an `exec` command does
 (where none can be set up, it runs without one, and only its descendants found from it are killed); when it exits,
 what is left in the job is killed before the exit is reported. The size change of `ptyResize` reaches the program as a
-console buffer size event, not `SIGWINCH`. Without `argv`, it runs OpenSSH's `DefaultShell` (the registry
-value `HKLM\SOFTWARE\OpenSSH\DefaultShell`) if set, else `pwsh.exe` found on `PATH`, else Windows PowerShell, else
-`ComSpec`; without arguments, since Windows has no login shells. `argv` is found as an `exec` argv command is (batch
-files are refused: start them through `cmd.exe`). The console needs Windows 10 1809 or later.
+console buffer size event, not `SIGWINCH`. Without `argv` or `profile`, it starts `pwsh.exe` found on `PATH`, else
+Windows PowerShell, else `ComSpec`. `argv` is found as an `exec` argv command is (batch files are refused: start them through `cmd.exe`).
+The console needs Windows 10 1809 or later.
+
+`terminalProfiles { refresh?, complete? }` → `{ profiles, execution, interactive, complete }` (feature
+`terminalProfiles`) lists the machine's terminal profiles: the shells and shell-like programs a terminal opens and
+commands run in, each program once. On Unix these are bash (commands run in it; `/bin/sh` where there is no bash) and
+the user's `SHELL` (terminals open it); on Windows one PowerShell (7, else Windows PowerShell; commands run in it and
+terminals open it), Command Prompt, Git Bash and every WSL distribution. The daemon can find more (every shell
+`/etc/shells` lists and known shells on `PATH`; the other PowerShells, MSYS2, Cygwin, a bash on `PATH` and OpenSSH's
+`DefaultShell` on Windows), switched off for now to keep the choice simple. The daemon (`serve`, `agent`) looks them up as it starts, in two phases: what file
+checks find (milliseconds; both defaults among it), published at once, then what programs it starts find (on Windows
+`git var GIT_SHELL_PATH` and `wsl.exe --list`, in parallel, each with its output bounded to 5 seconds), added when
+they answered; `complete` says whether the second phase ended. The lock on the list is held only to publish one. A
+request answers what is known now; with `complete: true` it waits for the second phase (at most 15 seconds);
+`refresh: true` looks again. These requests run on threads of their own, never holding up file operations. Only
+programs whose path is a full path are listed: a relative folder on `PATH`, or a relative `SHELL`, names another
+program from each working directory. A profile is
+`{ id, name, language }`: `id` is stable across lists and daemon starts (the program's path, or `wsl:<distribution>`)
+and is what `exec` and `pty` take, `name` is for menus (`bash`, `PowerShell`, `Git Bash`, `Ubuntu (WSL)`) and unique
+on the machine (a name two programs share gets the program's folder after it: `bash (/opt/homebrew/bin)`), `language`
+is what a command is written in (`sh`, `bash`, `zsh`, `fish`, `nu`, `ksh`, `csh`, `pwsh` for PowerShell 7,
+`powershell` for Windows PowerShell 5.1, `cmd`, or another shell's program name). How a profile starts is the daemon's
+own: its program, its api (below) and the arguments it adds (a WSL distribution's `-d <name>`) never leave it. A kept terminal's holder gets the program itself from the daemon, in its internal request. `execution` and `interactive` are
+the ids of the profiles commands run in and terminals open by default: the machine's shell for commands (what `exec`
+runs a string in without a profile), and the shell `pty` starts without one; neither changes when the second phase adds
+profiles. A profile id `exec` or `pty` names that is not listed yet waits for the second phase, then for one more
+lookup, before it fails with `shell_unavailable`.
+
+The apis (the daemon's own, not on the wire):
+
+| api | found | `exec` runs | `pty` starts |
+|---|---|---|---|
+| `unix` | `/bin/bash` (else `bash` on `PATH`, else `/bin/sh`) and `SHELL`; one entry per program and name | `<path> <args> -c <command>` | a login shell: `-<name>` as `argv[0]` |
+| `powershell` | `pwsh` on `PATH` (and on Windows under `ProgramFiles\PowerShell` and the Store's alias), the first found; else Windows PowerShell | `<path> -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command <script>`. The script sets UTF-8 output, no progress bars and plain text (no color codes: `$PSStyle.OutputRendering`, 7.2+), then runs the command. Exit codes are PowerShell 7's under `-Command`: 0 when the last statement succeeded, else 1 (a program's own code too: `$LASTEXITCODE` may be an earlier program's), a command's own `exit` as given. Windows PowerShell 5.1 (`powershell.exe`) gets a last line that keeps it so: it exits 0 also when the only failure is the error record 5.1 makes of a program's redirected stderr while the program exited 0 (pi's #8842); a command ending in a backtick gets none. Only `-Command` answers these: a script file and stdin answer others (a top-level `return`, an unfinished statement), so a command too long for a Windows command line is refused (`spawn_error`). `POWERSHELL_TELEMETRY_OPTOUT=1` unless set | on Unix a login shell; on Windows the program with its profiles |
+| `msys` (Windows) | Git Bash (`ProgramFiles`, `LOCALAPPDATA\Programs\Git`, else `git var GIT_SHELL_PATH`), one | `<path> <args> -c <runner>`, the command in `PI_BASH_COMMAND` (the Cygwin runtime cuts long arguments; a variable has no such bound: 200 KB arrive whole) | `--login -i` with `CHERE_INVOKING=1`, in the terminal's folder |
+| `wsl` (Windows) | each distribution `wsl.exe --list` names (started with `-d <name>`), Docker Desktop's left out | `wsl.exe <args> --exec bash -c <command>`, in the folder as WSL translates it; a command too long for a command line fails with `spawn_error` | the distribution's login shell |
+| `cmd` (Windows) | `ComSpec` | `cmd.exe /d /s /c "<command>"`, the command line as written, trailing line breaks dropped; a line break inside it is refused (`spawn_error`: cmd would run the first line only); cmd takes at most 8,191 characters | the program |
 
 While a `pty` request runs, `ptyWrite { target }` writes its payload to the terminal's input, and
 `ptyResize { target, cols, rows }` changes its size (the program gets `SIGWINCH`); `target` is the id of the `pty`

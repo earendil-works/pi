@@ -18,6 +18,7 @@ mod net;
 mod output;
 mod paths;
 mod process;
+mod profiles;
 mod pty;
 mod scan;
 mod search;
@@ -42,7 +43,7 @@ use std::thread;
 const PROTOCOL: u64 = 1;
 /// Operations added after protocol 1's first release; clients check `hello.features` before using them. `pty` marks
 /// terminals on every system (Windows' daemons before it answered `pty` with `ENOTSUP`), `keptPty` kept terminals
-/// (Windows' daemons before it had none).
+/// (Windows' daemons before it had none), `terminalProfiles` the operation and the `profile` of `exec` and `pty`.
 const FEATURES: &[&str] = &[
     "listFiles",
     "process",
@@ -50,6 +51,7 @@ const FEATURES: &[&str] = &[
     "search",
     "pty",
     "keptPty",
+    "terminalProfiles",
 ];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
@@ -331,6 +333,10 @@ impl Server {
                 &self.terminals,
             )),
             "ptyList" => plain(kept::list(json)),
+            "terminalProfiles" => plain(Ok(profiles::list(
+                flag(json, "refresh"),
+                flag(json, "complete"),
+            ))),
             "ptyClose" => plain(kept::close(json)),
             "process" => plain(process::run(
                 id,
@@ -507,10 +513,12 @@ fn serve_frames(server: &Arc<Server>, input: &mut dyn Read) -> io::Result<()> {
                 // Registered before the request runs, so a cancel right behind it is not lost.
                 let control = Arc::new(Control::default());
                 server.controls.lock().unwrap().insert(id, control.clone());
-                // Commands and watchers last; they get their own threads (watchers recurse through trees).
+                // Commands and watchers last; they get their own threads (watchers recurse through trees), and so do
+                // requests that may wait for the shells' lookup (a profile not found yet, `terminalProfiles` with
+                // `complete`): up to 15 s each, never holding up the file operations' pool.
                 if matches!(
                     request.json["op"].as_str(),
-                    Some("exec" | "watch" | "pty" | "ptyAttach" | "process")
+                    Some("exec" | "watch" | "pty" | "ptyAttach" | "process" | "terminalProfiles")
                 ) {
                     let worker = server.clone();
                     let spawned = thread::Builder::new()
@@ -560,6 +568,8 @@ fn serve(token: &str) -> io::Result<()> {
             std::process::exit(128 + signal);
         });
     }
+    // After the signal thread: threads started before it would not block the exit signals.
+    profiles::warm();
     let silent = {
         let groups = groups.clone();
         // A client that went silent (a phone that lost its network) leaves nothing running.

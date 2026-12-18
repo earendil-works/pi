@@ -17,13 +17,24 @@ import {
 } from "@earendil-works/pi-durable/env";
 import { type Connection, RemoteError } from "./connection.ts";
 import { LocalExecutionEnv, type LocalExecutionEnvOptions } from "./list-files.ts";
+import { requireProfile } from "./terminal-profiles.ts";
 
 /** How a daemon runs the commands: the shell of string commands, and variables added to those that inherit. */
 export interface DaemonCommandsOptions {
+	/** The shell string commands run in when there is no `profile`: bash, or another shell that takes `-c`. */
 	shellPath?: string;
+	/**
+	 * The id of the terminal profile string commands run in (`TerminalProfile.id`), on daemons with feature
+	 * `terminalProfiles`; without one (and without `shellPath`), the machine's shell for commands (`terminalProfiles`'
+	 * `execution`). An id the machine lacks fails the command with `shell_unavailable`.
+	 */
+	profile?: string;
 	/** Added to the environment of every command that inherits it, like `NodeExecutionEnv`'s `shellEnv`. */
 	shellEnv?: Readonly<Record<string, string | undefined>>;
 }
+
+/** `DaemonCommandsExecutionEnv`'s options: `LocalExecutionEnv`'s, and the terminal profile string commands run in. */
+export type DaemonCommandsExecutionEnvOptions = LocalExecutionEnvOptions & Pick<DaemonCommandsOptions, "profile">;
 
 /** Where a command runs: its working directory, resolved by the environment's own path rules. */
 export type CommandCwd = (signal: AbortSignal) => Promise<string>;
@@ -36,7 +47,7 @@ export type CommandCwd = (signal: AbortSignal) => Promise<string>;
 export class DaemonCommandsExecutionEnv extends LocalExecutionEnv {
 	readonly #commands: DaemonCommands;
 
-	constructor(options: LocalExecutionEnvOptions) {
+	constructor(options: DaemonCommandsExecutionEnvOptions) {
 		super(options);
 		this.#commands = new DaemonCommands(options.connection, options);
 	}
@@ -62,6 +73,9 @@ export class DaemonCommandsExecutionEnv extends LocalExecutionEnv {
 	}
 }
 
+/** What `requireProfile` refuses a profile with: the daemon has no profiles, or the id is empty. */
+const PROFILE_REFUSALS = new Set(["not_supported", "EINVAL"]);
+
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const MAX_TIMEOUT_SECONDS = MAX_TIMEOUT_MS / 1000;
 
@@ -69,6 +83,7 @@ const MAX_TIMEOUT_SECONDS = MAX_TIMEOUT_MS / 1000;
 export class DaemonCommands {
 	readonly #connection: Connection;
 	readonly #shellPath: string | undefined;
+	readonly #profile: string | undefined;
 	readonly #shellEnv: Readonly<Record<string, string | undefined>> | undefined;
 	/** Running commands by request id, with their session, for `cleanup()`. */
 	readonly #running = new Map<number, number>();
@@ -76,6 +91,7 @@ export class DaemonCommands {
 	constructor(connection: Connection, options: DaemonCommandsOptions) {
 		this.#connection = connection;
 		this.#shellPath = options.shellPath;
+		this.#profile = options.profile;
 		this.#shellEnv = options.shellEnv;
 	}
 
@@ -132,6 +148,19 @@ export class DaemonCommands {
 				return err(new ExecutionError("unknown", error instanceof Error ? error.message : String(error)));
 			}
 			if (controller.signal.aborted) return err(stopped());
+			const profile = typeof command === "string" ? this.#profile : undefined;
+			// An older daemon would ignore the profile and run the command in its default shell.
+			if (profile !== undefined) {
+				try {
+					await requireProfile(this.#connection, profile, controller.signal);
+				} catch (error) {
+					if (controller.signal.aborted) return err(stopped());
+					// A daemon without profiles or an empty id: no such shell. Anything else (a stop, a lost connection) is the
+					// command's failure, as without a profile.
+					if (!(error instanceof RemoteError) || !PROFILE_REFUSALS.has(error.code)) throw error;
+					return err(new ExecutionError("shell_unavailable", error.message));
+				}
+			}
 			const { json } = await this.#connection.request(
 				"exec",
 				{
@@ -139,7 +168,8 @@ export class DaemonCommands {
 					cwd: folder,
 					env,
 					inheritEnv,
-					...(this.#shellPath === undefined ? {} : { shellPath: this.#shellPath }),
+					...(profile === undefined ? {} : { profile }),
+					...(this.#shellPath === undefined || profile !== undefined ? {} : { shellPath: this.#shellPath }),
 					...(timeout === undefined ? {} : { timeoutMs: timeout * 1000 }),
 					...(options?.spill === undefined ? {} : { spill: options.spill }),
 					...(options?.window === undefined ? {} : { window: options.window }),

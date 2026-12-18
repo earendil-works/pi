@@ -39,9 +39,10 @@ inside work trees, bounded by `maxEntries`, `maxBytes` and `timeoutMs` with a `t
 the context. It is Durable's optional `ExecutionEnv.listFiles`. A daemon released before it reports `not_supported`
 (`hello.features` lacks `listFiles`), and callers fall back to their own walk. For local sessions,
 `LocalExecutionEnv` is `NodeExecutionEnv` plus `listFiles` and `openFileSearch` through a daemon on the same machine.
-`DaemonCommandsExecutionEnv`, with the same options, runs its `exec` in the daemon too, which ends everything a command
-started on a timeout, an abort or `cleanup()` also on Windows (a job object per command), where Node's `taskkill /T`
-misses processes whose parent exited; its files stay Node's:
+`DaemonCommandsExecutionEnv`, with the same options and a terminal `profile`, runs its `exec` in the daemon too, in
+that profile's shell (else the machine's shell for commands), and ends everything a command started on a timeout, an
+abort or `cleanup()` also on Windows (a job object per command), where Node's `taskkill /T` misses processes whose
+parent exited; its files stay Node's:
 
 ```ts
 const local = new Connection({ command: [localDaemon()] }); // owned by the caller; close() it at shutdown
@@ -63,9 +64,30 @@ as `process.platform` and `process.arch` spell them.
 daemon: raw output, input, resizing and its exit code, for interactive terminals. `localDaemon()` is the daemon for this
 machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). On Windows the terminal is a
 pseudo-console of Microsoft's console host, which the daemon bundles (docs/protocol.md), and the default shell is
-OpenSSH's `DefaultShell` if set, else PowerShell. `terminal.foreground()` answers what is in front: the program (a
+PowerShell. `terminal.foreground()` answers what is in front: the program (a
 shell at its prompt), a job it started, or, on Windows, which has no process groups, `unknown`: a program may be
 running there, so ask before killing it. A Windows daemon released before it fails the open with `not_supported` (`hello.features` lacks `pty`).
+
+`listTerminalProfiles(connection, { refresh?, complete? })` lists the machine's terminal profiles as the daemon knows
+them: its shells and shell-like programs, each `{ id, name, language }` (`name` unique on the machine; `language`: what
+a command is written in, `bash`, `zsh`, `pwsh`, `powershell` for Windows PowerShell 5.1, `cmd`, ...), the ids of the
+machine's shell for commands and of the shell terminals open, and whether the lookup is `complete`. The daemon lists
+what file checks find at once (both defaults among it) and adds what programs it starts find (on Windows Git Bash of
+the `git` on `PATH`, WSL distributions); `complete: true` waits for those. How each profile starts stays in the daemon:
+a client names one by its `id`. Unix lists bash and the user's `SHELL`; Windows lists one PowerShell (7, else Windows
+PowerShell), Command Prompt, Git Bash and every WSL distribution. The daemon can find more shells (`/etc/shells`, the
+other PowerShells, MSYS2, Cygwin), switched off for now.
+`openTerminal(connection, { profile })` starts a profile's shell as a person starts it there (a login shell on Unix and
+for bash builds on Windows), and `new RemoteExecutionEnv({ profile })` runs string commands in it (PowerShell as pi's
+`powershell` tool runs it, `cmd` with the command line as written). Without a profile a string command runs in the
+machine's shell for commands: on Unix bash, on Windows PowerShell 7, else Windows PowerShell. Daemons released before
+profiles have no feature `terminalProfiles`: the list and a terminal fail with `not_supported`, a command with
+`shell_unavailable`.
+
+```ts
+const { execution } = await listTerminalProfiles(connection);
+const env = new RemoteExecutionEnv({ connection, id, cwd, profile: execution });
+```
 
 With `keep: { scope, tag? }`, the program outlives the connection, as under `dtach`: a holder process on the machine
 keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` lists a scope's kept terminals,

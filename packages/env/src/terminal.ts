@@ -1,4 +1,5 @@
 import { type Connection, type Json, RemoteError } from "./connection.ts";
+import { requireProfile } from "./terminal-profiles.ts";
 
 /** Input larger than this goes to the daemon in several writes; frames are at most 16 MiB. */
 const WRITE_CHUNK = 1024 * 1024;
@@ -15,10 +16,17 @@ export interface TerminalOptions {
 	/** Working directory of the program; it must exist. */
 	cwd: string;
 	/**
-	 * Program and arguments. Default: the user's shell, on Unix `SHELL` (in `env` or the daemon's environment) as a login
-	 * shell; on Windows OpenSSH's `DefaultShell`, else PowerShell 7 on `PATH`, Windows PowerShell, then `ComSpec`.
+	 * Program and arguments, run as they are. Without `argv`, the terminal starts `profile`'s shell, else the machine's
+	 * default profile (`TerminalProfiles.interactive`): on Unix `SHELL` (in `env` or the daemon's environment); on Windows
+	 * PowerShell 7, else Windows PowerShell, else `ComSpec`.
 	 */
 	argv?: readonly string[];
+	/**
+	 * The id of the terminal profile to start (`TerminalProfile.id`), as a person starts it there: on Unix a login shell;
+	 * Git Bash and other bash builds for Windows with `--login -i`. Not with `argv`; daemons with feature
+	 * `terminalProfiles`. An id the machine lacks fails with `shell_unavailable`.
+	 */
+	profile?: string;
 	/** Added to the daemon's environment, or the whole environment with `inheritEnv: false`. Set `TERM` here. */
 	env?: Record<string, string>;
 	inheritEnv?: boolean;
@@ -250,14 +258,17 @@ function follow(
 
 /**
  * Start a program in a new pseudo-terminal of the daemon behind `connection`. Fails with `not_supported` when the
- * daemon cannot run terminals (a Windows daemon released before them) or, with `keep`, cannot keep them.
+ * daemon cannot run terminals (a Windows daemon released before them), with `keep` cannot keep them, or with `profile`
+ * has no terminal profiles.
  */
 export async function openTerminal(connection: Connection, options: TerminalOptions): Promise<RemoteTerminal> {
 	if (options.keep) await requireKept(connection);
 	else await requireTerminals(connection);
+	if (options.profile !== undefined) await requireProfile(connection, options.profile);
 	const json: Json = {
 		cwd: options.cwd,
 		...(options.argv === undefined ? {} : { argv: options.argv }),
+		...(options.profile === undefined ? {} : { profile: options.profile }),
 		...(options.env === undefined ? {} : { env: options.env }),
 		...(options.inheritEnv === undefined ? {} : { inheritEnv: options.inheritEnv }),
 		cols: options.cols,

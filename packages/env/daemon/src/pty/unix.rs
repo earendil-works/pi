@@ -3,8 +3,8 @@
 
 use super::{Foreground, PtyRequest, Started};
 use crate::errors::Failure;
+use crate::profiles;
 use crate::sys::PipeWriter;
-use serde_json::Value;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -108,29 +108,23 @@ fn cloexec(fd: libc::c_int) -> io::Result<()> {
     Ok(())
 }
 
-/// The program to run: `argv`, or the user's shell as a login shell (`-` before its name, as `login` does).
+/// The program to run: `argv`, or the profile's (else the default profile's) shell as a login shell.
 fn command(request: &PtyRequest) -> Command {
-    match &request.argv {
-        Some(argv) => {
-            let mut command = Command::new(&argv[0]);
-            command.args(&argv[1..]);
-            command
-        }
-        None => {
-            let shell = request
-                .env
-                .get("SHELL")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-                .or_else(|| std::env::var("SHELL").ok())
-                .filter(|shell| !shell.is_empty() && crate::sys::path_exists(shell))
-                .unwrap_or_else(|| "/bin/sh".into());
-            let name = shell.rsplit('/').next().unwrap_or("sh").to_string();
-            let mut command = Command::new(&shell);
-            command.arg0(format!("-{name}"));
-            command
-        }
+    if let Some(argv) = &request.argv {
+        let mut command = Command::new(&argv[0]);
+        command.args(&argv[1..]);
+        return command;
     }
+    let start = match &request.profile {
+        Some(profile) => profiles::interactive(profile),
+        None => profiles::interactive(&profiles::default_interactive(&request.env)),
+    };
+    let mut command = Command::new(&start.program);
+    command.args(&start.args);
+    if let Some(arg0) = start.arg0 {
+        command.arg0(arg0);
+    }
+    command
 }
 
 /// Open the terminal and start the program in it: its master side three times (for resizing, reading and writing,

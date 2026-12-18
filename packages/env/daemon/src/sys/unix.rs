@@ -265,44 +265,20 @@ pub fn resolve_program(
     Ok(program.to_string())
 }
 
-fn which_bash() -> Option<String> {
-    let output = Command::new("which")
-        .arg("bash")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let first = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .lines()
-        .next()?
-        .to_string();
-    path_exists(&first).then_some(first)
-}
-
-/// Node's shell resolution: a configured shell must exist; otherwise `/bin/bash`, `which bash`, then `sh`.
-pub fn shell_config(shell_path: Option<&str>) -> Result<ShellConfig, Failure> {
-    let shell = |program: &str| ShellConfig {
-        program: program.into(),
-        args: vec!["-c".into()],
-        transport: CommandTransport::Argv,
-    };
-    if let Some(configured) = shell_path {
-        if path_exists(configured) {
-            return Ok(shell(configured));
-        }
+/// How `command` runs in the shell `shell_path` names (a request's `shellPath`), which must exist, with `-c`.
+pub fn shell_config(shell_path: &str, command: &str) -> Result<ShellConfig, Failure> {
+    if !path_exists(shell_path) {
         return Err(Failure::new(
             "shell_unavailable",
-            format!("Custom shell path not found: {configured}"),
+            format!("Custom shell path not found: {shell_path}"),
         ));
     }
-    if path_exists("/bin/bash") {
-        return Ok(shell("/bin/bash"));
-    }
-    Ok(shell(&which_bash().unwrap_or_else(|| "sh".into())))
+    Ok(ShellConfig {
+        program: shell_path.into(),
+        args: vec!["-c".into(), command.into()],
+        transport: CommandTransport::Argv,
+        defaults: &[],
+    })
 }
 
 /// Arguments, environment and process setup as libuv applies them.

@@ -669,6 +669,8 @@ fn run_agent(options: &Options) -> Result<(), String> {
             relay::exit(&agent, &format!("signal {signal}"), 128 + signal)
         });
     }
+    // After the signal thread: threads started before it would not block the exit signals.
+    crate::profiles::warm();
     log::open(state.state_dir.join("agent.log"));
     log::line(&format!(
         "pi-env agent {} for server {} at {}",

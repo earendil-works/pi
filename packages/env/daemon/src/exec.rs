@@ -119,7 +119,11 @@ pub struct ExecRequest {
     pub cwd: String,
     pub env: Map<String, Value>,
     pub inherit_env: bool,
+    /// The shell a string command runs in when there is no `profile` (bash, or a shell taking `-c`).
     pub shell_path: Option<String>,
+    /// The terminal profile a string command runs in; without it or `shell_path`, the machine's shell for commands
+    /// (`profiles::execution`).
+    pub profile: Option<crate::profiles::Program>,
     pub timeout: Option<Duration>,
     pub spill: Option<(u64, u64)>,
     pub window: Option<Window>,
@@ -144,6 +148,7 @@ impl ExecRequest {
             env: json["env"].as_object().cloned().unwrap_or_default(),
             inherit_env: json["inheritEnv"].as_bool().unwrap_or(true),
             shell_path: json["shellPath"].as_str().map(str::to_string),
+            profile: crate::profiles::from_json(json)?,
             timeout: json["timeoutMs"]
                 .as_f64()
                 .map(|ms| Duration::from_secs_f64(ms / 1000.0)),
@@ -357,35 +362,38 @@ pub fn run(
     if control.aborted.load(Ordering::SeqCst) {
         return Err(Failure::new("aborted", "aborted"));
     }
-    // A string runs through the shell (as its last argument, on stdin for legacy WSL bash, or in an environment variable
-    // for bash on Windows); argv runs directly.
-    let mut env_command = None;
-    let (program, args, stdin_command) = match (&request.command, &request.argv) {
-        (Some(command), _) => {
-            let shell = sys::shell_config(request.shell_path.as_deref())?;
-            let mut args = shell.args;
-            match shell.transport {
-                sys::CommandTransport::Argv => {
-                    args.push(command.clone());
-                    (shell.program, args, None)
-                }
-                sys::CommandTransport::Stdin => (shell.program, args, Some(command.clone())),
-                sys::CommandTransport::Env => {
-                    env_command = Some(command.clone());
-                    (shell.program, args, None)
-                }
+    // A string runs through the profile's shell or the default one (in its arguments, on stdin for legacy WSL bash, in
+    // an environment variable for bash on Windows, or as cmd's verbatim command line); argv runs directly.
+    let shell = match (&request.command, &request.argv) {
+        (Some(command), _) => match (&request.profile, &request.shell_path) {
+            (Some(_), Some(_)) => {
+                return Err(Failure::new(
+                    "EINVAL",
+                    "exec takes shellPath or profile, not both",
+                ));
             }
-        }
+            (Some(profile), None) => crate::profiles::command(profile, command)?,
+            (None, Some(shell_path)) => sys::shell_config(shell_path, command)?,
+            // The machine's shell for commands, as the profiles' quick phase chose it.
+            (None, None) => crate::profiles::command(&crate::profiles::execution(), command)?,
+        },
         (None, Some(argv)) => match argv.split_first() {
-            Some((first, rest)) => (
-                sys::resolve_program(first, &request.cwd, &request.env)?,
-                rest.to_vec(),
-                None,
-            ),
+            Some((first, rest)) => sys::ShellConfig {
+                program: sys::resolve_program(first, &request.cwd, &request.env)?,
+                args: rest.to_vec(),
+                transport: sys::CommandTransport::Argv,
+                defaults: &[],
+            },
             None => return Err(Failure::new("spawn_error", "Empty argv: no program to run")),
         },
         (None, None) => return Err(Failure::new("EINVAL", "exec needs command or argv")),
     };
+    let sys::ShellConfig {
+        program,
+        args,
+        transport,
+        defaults,
+    } = shell;
     if !Path::new(&request.cwd).exists() {
         return Err(Failure::new(
             "spawn_error",
@@ -395,20 +403,36 @@ pub fn run(
             ),
         ));
     }
+    let (stdin_command, env_command, verbatim) = match transport {
+        sys::CommandTransport::Argv => (None, None, None),
+        sys::CommandTransport::Stdin(command) => (Some(command), None, None),
+        sys::CommandTransport::Env(command) => (None, Some(command), None),
+        sys::CommandTransport::Verbatim(line) => (None, None, Some(line)),
+    };
     let with_command;
-    let env = match env_command {
-        Some(command) => {
-            let mut env = request.env.clone();
-            env.insert(sys::SHELL_COMMAND_ENV_VAR.into(), Value::String(command));
-            with_command = env;
-            &with_command
+    let env = if env_command.is_none() && defaults.is_empty() {
+        &request.env
+    } else {
+        let mut env = request.env.clone();
+        for (name, value) in defaults {
+            // Set by the request, or inherited from the daemon's environment: theirs is kept.
+            let set = env.keys().any(|key| key.eq_ignore_ascii_case(name))
+                || (request.inherit_env && std::env::var_os(name).is_some());
+            if !set {
+                env.insert((*name).into(), Value::String((*value).into()));
+            }
         }
-        None => &request.env,
+        if let Some(command) = env_command {
+            env.insert(sys::SHELL_COMMAND_ENV_VAR.into(), Value::String(command));
+        }
+        with_command = env;
+        &with_command
     };
     let launch = Launch {
         cwd: &request.cwd,
         env,
         inherit_env: request.inherit_env,
+        verbatim: verbatim.as_deref(),
     };
     let stdin = if stdin_command.is_some() {
         Input::Pipe
@@ -647,6 +671,7 @@ mod tests {
             env: Map::new(),
             inherit_env: true,
             shell_path: None,
+            profile: None,
             timeout,
             spill: None,
             window: None,
@@ -684,6 +709,7 @@ mod tests {
             cwd: &tmpdir,
             env: &Map::new(),
             inherit_env: true,
+            verbatim: None,
         };
         let (program, args) = if cfg!(windows) {
             ("cmd.exe", ["/c", "ping -n 30 127.0.0.1 >nul"].as_slice())
@@ -883,6 +909,7 @@ mod tests {
                 cwd: &folder,
                 env: &Map::new(),
                 inherit_env: true,
+                verbatim: None,
             };
             let (mut child, group) = sys::spawn(
                 "cmd.exe",

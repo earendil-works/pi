@@ -101,6 +101,7 @@ pub fn run(
         cwd: &request.cwd,
         env: &request.env,
         inherit_env: request.inherit_env,
+        verbatim: None,
     };
     let (mut child, group) = sys::spawn(&program, &request.argv[1..], &launch, sys::Input::Pipe)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;

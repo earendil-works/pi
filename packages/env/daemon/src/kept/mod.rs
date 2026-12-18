@@ -60,8 +60,9 @@ pub fn start(
     control: &Control,
     terminals: &Terminals,
 ) -> Result<Value, Failure> {
-    // Checked here too, so a bad request fails before a holder starts.
-    PtyRequest::from_json(json)?;
+    // Checked here, so a bad request fails before a holder starts; the holder gets the profile's program itself.
+    let request = PtyRequest::from_json(json)?;
+    let json = &request.holder_json(json);
     let scope = scope(&json["keep"]["scope"])?;
     let folder = place::scope_path(scope);
     let terminal = place::new_id();

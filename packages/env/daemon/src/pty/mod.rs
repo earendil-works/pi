@@ -54,6 +54,8 @@ pub type Terminals = Arc<Mutex<HashMap<u32, Arc<Terminal>>>>;
 
 pub struct PtyRequest {
     argv: Option<Vec<String>>,
+    /// The terminal profile to start when there is no `argv`; without either, `profiles::default_interactive`'s.
+    profile: Option<crate::profiles::Program>,
     pub cwd: String,
     env: Map<String, Value>,
     inherit_env: bool,
@@ -104,9 +106,42 @@ fn size(json: &Value, key: &str) -> Result<u16, Failure> {
 }
 
 impl PtyRequest {
+    /// A client's request: `profile` a profile id, looked up among the machine's.
     pub fn from_json(json: &Value) -> Result<PtyRequest, Failure> {
+        PtyRequest::with_profile(json, crate::profiles::from_json(json)?)
+    }
+
+    /// A kept terminal's holder's request: its daemon looked the profile up and gives its program (`holder_json`).
+    pub fn for_holder(json: &Value) -> Result<PtyRequest, Failure> {
+        PtyRequest::with_profile(json, crate::profiles::from_holder_json(json)?)
+    }
+
+    /// The request as the daemon hands it to a kept terminal's holder: the profile's program in place of its id.
+    pub fn holder_json(&self, json: &Value) -> Value {
+        let mut json = json.clone();
+        if let Some(object) = json.as_object_mut() {
+            object.remove("profile");
+            if let Some(program) = &self.profile {
+                object.insert("program".into(), crate::profiles::holder_json(program));
+            }
+        }
+        json
+    }
+
+    fn with_profile(
+        json: &Value,
+        profile: Option<crate::profiles::Program>,
+    ) -> Result<PtyRequest, Failure> {
+        let argv = crate::exec::argv(json)?;
+        if argv.is_some() && profile.is_some() {
+            return Err(Failure::new(
+                "EINVAL",
+                "pty takes argv or profile, not both",
+            ));
+        }
         Ok(PtyRequest {
-            argv: crate::exec::argv(json)?,
+            argv,
+            profile,
             cwd: json["cwd"]
                 .as_str()
                 .ok_or_else(|| Failure::new("EINVAL", "pty needs cwd"))?

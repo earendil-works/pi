@@ -16,6 +16,10 @@ pub struct Launch<'a> {
     pub cwd: &'a str,
     pub env: &'a serde_json::Map<String, serde_json::Value>,
     pub inherit_env: bool,
+    /// Windows: written into the command line after the quoted arguments as it is, as libuv's verbatim arguments (only
+    /// `cmd.exe`'s `/d /s /c "…"`, whose quotes cmd takes apart itself). Unix never gets one.
+    #[cfg_attr(unix, allow(dead_code))]
+    pub verbatim: Option<&'a str>,
 }
 
 /// A started program's stdin: empty, or a pipe the daemon writes.
@@ -24,23 +28,27 @@ pub enum Input {
     Pipe,
 }
 
-/// How a string command runs: the shell, its arguments before the command, and how the command reaches it.
+/// How a string command runs: the shell, its arguments, how the command reaches it, and variables the shell gets
+/// unless the request sets them.
 pub struct ShellConfig {
     pub program: String,
     pub args: Vec<String>,
     pub transport: CommandTransport,
+    pub defaults: &'static [(&'static str, &'static str)],
 }
 
 /// How a string command reaches the shell, as Node's `ShellConfig.commandTransport`.
-// Only Windows shells use `Stdin` and `Env`; `exec` handles every variant on every system.
+// Only Windows shells use `Stdin`, `Env` and `Verbatim`; `exec` handles every variant on every system.
 #[cfg_attr(unix, allow(dead_code))]
 pub enum CommandTransport {
-    /// After `args`.
+    /// In `args`, which end with it.
     Argv,
     /// On stdin (legacy WSL `bash.exe`).
-    Stdin,
-    /// In the environment variable `SHELL_COMMAND_ENV_VAR` (bash on Windows, see `sys::windows`).
-    Env,
+    Stdin(String),
+    /// In the environment variable `SHELL_COMMAND_ENV_VAR` (bash on Windows, see `profiles::env_command_runner`).
+    Env(String),
+    /// After `args` in the command line, as it is (`Launch::verbatim`).
+    Verbatim(String),
 }
 
 /// The environment variable that carries the command under `CommandTransport::Env`.

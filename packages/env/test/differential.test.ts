@@ -11,7 +11,7 @@ import { createBashTool, createReadTool } from "@earendil-works/pi-durable/tools
 import { afterAll, describe, expect, it } from "vitest";
 import { Connection } from "../src/connection.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
-import { daemon } from "./daemon.ts";
+import { bashShell, daemon } from "./daemon.ts";
 
 const connection = new Connection({ command: [daemon] });
 const context: Context = BACKGROUND_CONTEXT;
@@ -27,7 +27,7 @@ function pair(): { local: ExecutionEnv; remote: ExecutionEnv; roots: [string, st
 	dirs.push(localRoot, remoteRoot);
 	return {
 		local: new NodeExecutionEnv({ cwd: localRoot }),
-		remote: new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd: remoteRoot }),
+		remote: new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd: remoteRoot, ...bashShell }),
 		roots: [localRoot, remoteRoot],
 	};
 }
