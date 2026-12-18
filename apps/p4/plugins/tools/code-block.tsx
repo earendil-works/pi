@@ -65,7 +65,6 @@ export function CodeBlock(props: CodeBlockProps) {
 				data-language={diff === undefined ? language : "diff"}
 				data-keep={keep}
 				data-tools-code-state={open ? "open" : cut ? "cut" : "whole"}
-				fade
 			>
 				{prompt === undefined ? null : (
 					<span className={styles.prompt} data-tools-code-prompt="">

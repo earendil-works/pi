@@ -43,7 +43,7 @@ function CutCode({ code }: { readonly code: StepCode }) {
 	return (
 		<>
 			<div className={styles.box} data-step-code={open ? "open" : cut ? "cut" : "whole"}>
-				<CodeSnippet className={styles.snippet} data-language={code.language} fade>
+				<CodeSnippet className={styles.snippet} data-language={code.language}>
 					<CodeText code={shown} language={code.language} />
 				</CodeSnippet>
 			</div>
