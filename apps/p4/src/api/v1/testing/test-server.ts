@@ -73,10 +73,10 @@ import { TEST_MODEL_PROVIDER } from "./test-model-provider.ts";
 import { TEST_PLACES } from "./test-places.ts";
 
 /**
- * Chord's `LocaleChoice` with no pick, served for a test server whose chrome a test left out. Every page holds it from
- * its start and only the chrome serves it (the chrome is on every Pi: the page renders only the `PageRoot` it fills),
- * so without the chrome the hold would wait unbound and Chord report it after 5 s. Here the page follows the browser's
- * languages.
+ * Chord's `LocaleChoice` with no pick, served for a test server whose chrome a test left out (with no copy of it among
+ * `shipped`, which serves it itself). Every page holds it from its start and only the chrome serves it (the chrome is
+ * on every Pi: the page renders only the `PageRoot` it fills), so without the chrome the hold would wait unbound and
+ * Chord report it after 5 s. Here the page follows the browser's languages.
  */
 const NO_LANGUAGE_PICK = defineFacet((host) => {
 	host.serve(LocaleChoice, () => ({
@@ -598,7 +598,9 @@ async function startTestServer(
 				hostExports: HOST_EXPORTS,
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
-					...(options.leaveOut?.includes("chrome") === true
+					// A copy of the chrome among `shipped` serves it itself.
+					...(options.leaveOut?.includes("chrome") === true &&
+					!(options.shipped ?? []).some((dir) => basename(dir) === "chrome")
 						? [{ name: "pi.test-locale-choice", facet: NO_LANGUAGE_PICK }]
 						: []),
 				],
