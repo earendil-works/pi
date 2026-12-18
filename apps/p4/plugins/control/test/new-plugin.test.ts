@@ -16,10 +16,10 @@ import { onlyBuiltIns } from "../../../test/support.ts";
 import type { InstallAnswer } from "../contract.ts";
 import { makeAndInstall } from "../new-plugin.ts";
 
-/** The request every stand-in case makes. */
-const REQUEST = { folder: "/home/ann/code/polls", name: "acme.polls", description: "Polls." } as NewPluginArgs;
+/** The request every stand-in case makes: a folder in the home, as typed. */
+const REQUEST = { folder: "~/code/polls", name: "acme.polls", description: "Polls." } as NewPluginArgs;
 
-/** The folder the stand-in scaffold says it made. */
+/** The folder the stand-in scaffold says it made: the real path, which the install must name, never the request's. */
 const MADE = "/home/ann/code/polls" as FolderPath;
 
 /** An install's answer when it installed. */
@@ -83,6 +83,8 @@ describe("makeAndInstall", () => {
 			const { result, makes } = await made(async () => answer);
 			assert.equal(makes, 1, answer.kind);
 			assert.deepEqual([result.folder, result.failed], [MADE, true], JSON.stringify(result.lines));
+			// The install as the sources answered it, outcome and rollout whole: never a generic failure in its place.
+			assert.deepEqual(result.install, answer);
 		}
 	});
 

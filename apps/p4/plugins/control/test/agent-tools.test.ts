@@ -260,7 +260,7 @@ describe("the agents' apply, restart and config", () => {
 			return {
 				kind: made.kind, folder: made.folder, files: made.files.length, install: made.install.kind,
 				rollout: made.install.rollout?.kind, failed: made.failed,
-				loaded: listed.plugins.some((plugin) => plugin.name === "ana.made" && plugin.state !== "needs_install"), again, taken, root, spaced,
+				loaded: listed.plugins.some((plugin) => plugin.name === "ana.made" && plugin.state === "loaded"), again, taken, root, spaced,
 			};
 		`)) as Record<string, unknown>;
 		assert.deepEqual(

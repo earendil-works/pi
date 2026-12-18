@@ -816,6 +816,24 @@ export default defineFacet((host) => {
 			"D.",
 		);
 		assert.deepEqual([sources.code, /holds the plugin root/.test(sources.out)], [1, true], sources.out);
+		// The server's own refusal, asked directly (the command's check refused before asking): nothing written there.
+		const { data } = piDirsIn(home);
+		const direct = await askServer(
+			data,
+			{
+				kind: "command",
+				name: "plugin-new",
+				args: { folder: join(data, "plugin-sources", "x"), name: "ana.x", description: "D." },
+			},
+			60_000,
+		);
+		assert.ok(
+			direct.kind === "answered" &&
+				direct.answer.kind === "failed" &&
+				/holds the plugin root/.test(direct.answer.error),
+			JSON.stringify(direct),
+		);
+		assert.ok(!(await readdir(join(data, "plugin-sources"))).includes("x"), "nothing made in the sources root");
 		const again = await p4("plugin", "new", join(code, "second"), "--name", "ana.third", "--description", "D.");
 		assert.deepEqual([again.code, /already exists/.test(again.out)], [1, true], again.out);
 		assert.equal((await p4("plugin", "new", join(code, "x"), "--name", "ana.x")).code, 2, "no --description");
