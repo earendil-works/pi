@@ -15,6 +15,10 @@
 // - an owner's source the device policy no longer admits keeps its link, record and switch but runs nowhere (after a
 //   restart and an Apply), runs as its switch says once admitted again, and satisfies no requirement: an admin's update
 //   needing it is put back at the start and refused live;
+// - a discovery problem is its listing's, never its path's: a broken device policy's source (a bad package.json at its
+//   link's target, a missing entry at its lexical path) refuses the start by its source, a broken owner's one is only
+//   shown; an owner's folder named like the device policy's link is the owner's duplicate, the source loading; an
+//   owner's folder source aliasing the device policy's folder is refused;
 // - a bad folder in an admin's folder of repositories refuses the start naming the source and file; a restart is
 //   refused when the device policy goes bad during its checks; the Pi's own keys and a section that can't apply refuse
 //   the start, as does a test's own folder that is no plugin; the last device policy file removed is reported as
@@ -854,6 +858,104 @@ describe("an owner's source the device policy doesn't admit", () => {
 		const again = await server.restart(context);
 		t.after(() => again.close(context));
 		assert.deepEqual((await readyListing(again)).sources[0]?.running, running, "v1 still serves at the next start");
+	});
+});
+
+describe("attribution by listing", () => {
+	/** The problems of `server`'s last discovery, each as `<error> (<root>)`. */
+	async function problemsOf(server: TestServer): Promise<readonly string[]> {
+		const followed = await (await runtimeOf(server)).plugins.discovery({ advance: () => {}, end: () => {} }, context);
+		followed?.detach();
+		return (followed?.value.problems ?? []).map(({ path, error }) => `${path}: ${error}`);
+	}
+
+	/** Writes a `package.json` that doesn't read into `dir`, a repository's top. */
+	const broken = (dir: string) => writeFile(join(dir, "package.json"), "{ not json");
+
+	// Design §5: a broken admin link beside a broken owner one; a bad package.json at the link's own target.
+	it("refuses the start for a broken device policy's source, only reporting a broken owner's one", async (t) => {
+		const at = await pi(t);
+		const one = await folder(t, "p4-acme-one-");
+		await plugin(one, "acme.one");
+		const mine = await folder(t, "p4-ana-mine-");
+		await write(mine, sourcePlugin("ana.mine"));
+		await policy(at.admin, { sources: [one] });
+		const first = await started(t, at);
+		const sources = await sourcesOf(first);
+		await listing(sources);
+		const added = await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(mine, undefined, context)), turnOn: [] }],
+			context,
+		);
+		assert.equal(added.changes[0]?.outcome.kind, "installed", JSON.stringify(added));
+		await broken(mine);
+		const second = await first.restart(context);
+		t.after(() => second.close(context));
+		assert.ok((await rowOf(second, "acme.one")) !== undefined, "the device policy's plugin loads");
+		assert.deepEqual(
+			await problemsOf(second),
+			[`${mine}: package.json: Expected property name or '}' in JSON at position 2 (line 1 column 3)`],
+			"the owner's broken source is a problem shown",
+		);
+		await broken(one);
+		const error = await second.restart(context).then(
+			() => assert.fail("the start was refused"),
+			(error: unknown) => error,
+		);
+		assert.ok(error instanceof RequiredRefused, String(error));
+		assert.deepEqual(error.problems.length, 1, String(error));
+		assert.match(error.problems[0]!, new RegExp(`^${one}`), "named by the device policy's source");
+	});
+
+	// Design §5: a repository's missing entry is reported at its lexical path, which no real path of a root holds.
+	it("refuses the start for a missing entry of the device policy's repository, by its source", async (t) => {
+		const at = await pi(t);
+		const suite = await folder(t, "p4-acme-suite-");
+		const list = (plugins: readonly string[]) =>
+			writeFile(join(suite, "package.json"), JSON.stringify({ name: "suite", chord: { plugins } }));
+		await list(["tools"]);
+		await plugin(join(suite, "tools"), "acme.tools");
+		await policy(at.admin, { sources: [suite] });
+		const first = await started(t, at);
+		await list(["tools", "gone"]);
+		const error = await first.restart(context).then(
+			() => assert.fail("the start was refused"),
+			(error: unknown) => error,
+		);
+		assert.ok(error instanceof RequiredRefused, String(error));
+		assert.match(error.problems[0]!, new RegExp(`^${suite}.*gone`), "named by the device policy's source");
+	});
+
+	// Design §5: a merge-made duplicate is the listing's that made it: the later root's.
+	it("takes an owner's folder named like the device policy's link as the owner's problem, the source loading", async (t) => {
+		const at = await pi(t);
+		const one = await folder(t, "p4-acme-one-");
+		await plugin(one, "acme.one");
+		await policy(at.admin, { sources: [one] });
+		const first = await started(t, at);
+		const [listed] = (await readyListing(first)).sources;
+		await plugin(join(at.dataDir, "plugins", listed!.repository), "ana.copy");
+		const second = await first.restart(context);
+		t.after(() => second.close(context));
+		assert.ok((await rowOf(second, "acme.one")) !== undefined, "the device policy's plugin loads");
+		const copy = join(at.dataDir, "plugins", listed!.repository);
+		assert.deepEqual(await problemsOf(second), [`${copy}: plugin "${listed!.repository}" is in ${one} already`]);
+	});
+
+	// Design §5: an owner's folder source that is an alias of the device policy's folder.
+	it("refuses an owner's folder source that is an alias of the device policy's folder of repositories", async (t) => {
+		const at = await pi(t);
+		const acme = await folder(t, "p4-acme-plugins-");
+		await plugin(join(acme, "tools"), "acme.tools");
+		const alias = join(await folder(t, "p4-ana-alias-"), "tools");
+		await symlink(join(acme, "tools"), alias);
+		await policy(at.admin, { sources: [acme] });
+		const server = await started(t, at);
+		const sources = await sourcesOf(server);
+		await listing(sources);
+		const result = await sources.stage(alias, undefined, context);
+		assert.equal(result.kind, "refused");
+		assert.equal((await rowOf(server, "acme.tools"))?.switch?.kind, "required", "the device policy's stays its own");
 	});
 });
 
