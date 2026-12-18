@@ -18,6 +18,7 @@ import {
 	CheckIcon,
 	ChevronRightIcon,
 	CloudIcon,
+	ErrorLine,
 	KeyIcon,
 	MemoryIcon,
 	PublicIcon,
@@ -145,7 +146,8 @@ type PressComponent = ComponentType<SignInPressProps>;
 
 /**
  * Radius's card: the Pi's own Radius sign-in, its models provider made by Radius once signed in. Signed in with that
- * provider turned off (disconnected), its press turns it back on, with no new sign-in.
+ * provider turned off (disconnected), it says who is signed in and its press turns the provider back on, with no new
+ * sign-in. A failed sign-in or turn-on says why under it.
  */
 function RadiusCard({
 	pi,
@@ -167,8 +169,9 @@ function RadiusCard({
 	const action = useAction(held);
 	const mark = useRef<HTMLSpanElement>(null);
 	// Both fields read on every render: the hold warns about a read field a render never touches.
-	const signedIn = held?.data.account.status === "signedIn";
-	const modelsOff = held !== undefined && !held.data.models && signedIn;
+	const account = held?.data.account;
+	const signedIn = account?.status === "signedIn" ? account : undefined;
+	const modelsOff = held !== undefined && !held.data.models && signedIn !== undefined;
 	const turnOn: SignInPressState | undefined =
 		manage === undefined || !modelsOff
 			? undefined
@@ -185,49 +188,61 @@ function RadiusCard({
 							}),
 				};
 	return (
-		<Press
-			flow={flowOf(RadiusAccount)}
-			methods={OAUTH}
-			name={t("radius")}
-			onDone={(attempt) => {
-				if (manage === undefined) return;
-				void action
-					.run((ctx) => manage.signIn({ attempt }, ctx))
-					.then((done) => {
-						if (done.kind === "done") onSignedIn({ source: mark.current });
-					});
-			}}
-		>
-			{(press) => (
-				<FeaturedCard
-					action={t("signInRadius")}
-					description={`${t("radiusPoints")} ${t("radiusWhy")}`}
-					line={
-						<span aria-hidden="true" className={styles.points}>
-							<span className={styles.point}>
-								<MemoryIcon />
-								{t("pointInference")}
-							</span>
-							<span className={styles.point}>
-								<PublicIcon />
-								{t("pointRoaming")}
-							</span>
-							<span className={styles.point}>
-								<CloudIcon />
-								{t("pointBackups")}
-							</span>
-						</span>
-					}
-					mark={<Mark kind={RadiusModels.name} name={t("radius")} />}
-					markOf={RadiusModels.name}
-					markRef={mark}
-					models={models}
-					name={t("radius")}
-					press={manage === undefined ? NO_PRESS : (turnOn ?? press)}
-					provider="radius"
-				/>
-			)}
-		</Press>
+		<>
+			<Press
+				flow={flowOf(RadiusAccount)}
+				methods={OAUTH}
+				name={t("radius")}
+				onDone={(attempt) => {
+					if (manage === undefined) return;
+					void action
+						.run((ctx) => manage.signIn({ attempt }, ctx))
+						.then((done) => {
+							if (done.kind === "done") onSignedIn({ source: mark.current });
+						});
+				}}
+			>
+				{(press) => (
+					<FeaturedCard
+						action={turnOn === undefined ? t("signInRadius") : t("addRadiusModels")}
+						description={`${t("radiusPoints")} ${t("radiusWhy")}`}
+						line={
+							// Signed in, its models off: say so, the press adding them (no new sign-in).
+							signedIn !== undefined && turnOn !== undefined ? (
+								<span className={styles.status}>
+									<CheckIcon />
+									{t("radiusModelsOff", signedIn.user ?? signedIn.organization)}
+								</span>
+							) : (
+								<span aria-hidden="true" className={styles.points}>
+									<span className={styles.point}>
+										<MemoryIcon />
+										{t("pointInference")}
+									</span>
+									<span className={styles.point}>
+										<PublicIcon />
+										{t("pointRoaming")}
+									</span>
+									<span className={styles.point}>
+										<CloudIcon />
+										{t("pointBackups")}
+									</span>
+								</span>
+							)
+						}
+						mark={<Mark kind={RadiusModels.name} name={t("radius")} />}
+						markOf={RadiusModels.name}
+						markRef={mark}
+						models={models}
+						name={t("radius")}
+						press={manage === undefined ? NO_PRESS : (turnOn ?? press)}
+						provider="radius"
+					/>
+				)}
+			</Press>
+			{/* Its sign-in or turn-on failed: why, under the card. */}
+			<ErrorLine text={action.error} />
+		</>
 	);
 }
 

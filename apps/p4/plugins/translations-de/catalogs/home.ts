@@ -50,6 +50,8 @@ export const catalog = {
 		cancel: "Abbrechen",
 		signedInModels: (count: number) => `Angemeldet · ${count} Modelle`,
 		signedIn: "Angemeldet",
+		addRadiusModels: "Radius-Modelle hinzufügen",
+		radiusModelsOff: (user: string) => `Angemeldet als ${user} · drücken, um die Modelle hinzuzufügen`,
 		sessionDefaults: "Sitzungsvorgaben",
 		global: "Global",
 		continue: "Weiter",

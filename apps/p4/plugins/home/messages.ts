@@ -49,6 +49,8 @@ export const messages = homePlugin.messages({
 		cancel: "Cancel",
 		signedInModels: (count: number) => `Signed in · ${count} models`,
 		signedIn: "Signed in",
+		addRadiusModels: "Add Radius's models",
+		radiusModelsOff: (user: string) => `Signed in as ${user} · press to add its models`,
 		sessionDefaults: "Session defaults",
 		global: "Global",
 		continue: "Continue",
