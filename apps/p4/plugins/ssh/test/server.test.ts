@@ -725,7 +725,8 @@ describe("an SSH host device policy holds back", () => {
 			const key = await refusal(targetOf(session, workspace, box));
 			if (key !== "admitted") throw new Error(`the agent's target once relaxed: ${key}`);
 		});
-		assert.notEqual(await test(box), "noEdit", "its Test once relaxed");
+		assert.equal(await test(box), "admitted", "its Test once relaxed");
+		assert.equal(await test(""), "admitted", "a new host's Test once relaxed");
 		blocks.release();
 	});
 });

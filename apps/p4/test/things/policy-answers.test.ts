@@ -551,7 +551,7 @@ describe("a workspace make's requirement", () => {
 		resetFixed();
 	});
 
-	it("on a thing whose kind unregisters while `making` awaits is refused at the commit, the thing still listed", async () => {
+	it("on a thing whose kind unregisters while `making` awaits is refused at the commit, the thing still recorded", async () => {
 		await policy({ [Server.name]: { allow: [{ url: A.url }] } });
 		await until(
 			store.policyReport,
@@ -591,7 +591,7 @@ describe("a workspace make's requirement", () => {
 		assert.equal(await made, "requirementLost", "refused at the commit: a version-0 answer is no leave");
 		assert.ok(
 			w.rows("things").some((row) => row.thing === thing),
-			"the thing still recorded, listed as unavailable",
+			"the thing still recorded (its listing as unavailable: the uninstalled kind's case above)",
 		);
 		blocks.release();
 	});
