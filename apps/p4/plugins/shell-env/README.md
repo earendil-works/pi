@@ -39,6 +39,6 @@ agents or people to call.
 
 ## More
 
-`pi:target-api` ("An uninstalled kind", in "7. Interfaces: one contract, many kinds": the model providers' key
-values and the shell environment). Related plugins: `pi.providers` (its follower; key values `"$NAME"` and
-`"!command"`).
+`pi:target-api` ("The interfaces and their kinds: model providers, models.json", in "7. Interfaces: one contract, many
+kinds": the model providers' key values and the shell environment). Related plugins: `pi.providers` (its follower; key
+values `"$NAME"` and `"!command"`).

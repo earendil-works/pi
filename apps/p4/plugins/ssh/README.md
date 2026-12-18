@@ -88,6 +88,6 @@ Agents never see an address, a sign-in or a key: those are Edit's, a people's ti
 
 ## More
 
-`pi:target-api` ("Interface-wide consumers": the SSH host), `pi:pi-roam` ("Sessions and agents"). Related plugins:
-`pi.environments` (machines, the machine rule), `pi.secrets` (the vault, required), `pi.sessions`, `pi.terminals`,
-`pi.backup` (restore).
+`pi:target-api` ("The machine kinds and the mcp.json files": the SSH host), `pi:pi-roam` ("Sessions and agents").
+Related plugins: `pi.environments` (machines, the machine rule), `pi.secrets` (the vault, required), `pi.sessions`,
+`pi.terminals`, `pi.backup` (restore).

@@ -152,7 +152,8 @@ the server's cache folder (`models/<provider>.json`).
 
 ## More
 
-`pi:target-api` (by section: "An uninstalled kind" holds the model provider interface, its kinds, `models.json` and
-the compatible endpoint; "Selections" the model picker and session models; "Mentions" model mentions), `pi:sessions`
-(a session's model), `pi:harness`. Related: `pi.model-tools` (image and classifier models), `pi.radius` (Radius's
-models), `pi.secrets` (where credentials are kept), `pi.sessions` (session defaults).
+`pi:target-api` (by section: "The interfaces and their kinds: model providers, models.json" holds the model provider
+interface, its kinds, `models.json` and the compatible endpoint; "Selections" the model picker and session models;
+"Mentions" model mentions), `pi:sessions` (a session's model), `pi:harness`. Related: `pi.model-tools` (image and
+classifier models), `pi.radius` (Radius's models), `pi.secrets` (where credentials are kept), `pi.sessions` (session
+defaults).

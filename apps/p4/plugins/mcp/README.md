@@ -174,7 +174,7 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
 
 ## More
 
-`pi:target-api` (by section: "Interface-wide consumers" for the mcp.json kind and this Pi's mcp.json, "Device policy:
-a kind an admin may restrict", "Device policy: a seeded kind's values and locks", "Code mode"), `pi:names` (an MCP
-server's tool), `pi:harness`, `pi:pi-roam`. Related: `pi.radius` (Radius's MCP server), `pi.secrets` (where sign-ins
-are kept), `pi.environments` (machines, This device, Work).
+`pi:target-api` (by section: "The machine kinds and the mcp.json files" for the mcp.json kind and this Pi's mcp.json,
+"Device policy: a kind an admin may restrict", "Device policy: a seeded kind's values and locks", "Code mode"),
+`pi:names` (an MCP server's tool), `pi:harness`, `pi:pi-roam`. Related: `pi.radius` (Radius's MCP server), `pi.secrets`
+(where sign-ins are kept), `pi.environments` (machines, This device, Work).

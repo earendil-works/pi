@@ -2495,6 +2495,9 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   machine's uploads folder named: `MachineUploads` (the owner's one uploader) answers `folder(env, ctx)`, the full path
   of `MachineHost.uploads` on that machine through its kind's entry (`MachineEnvironment.uploads`), refused the same
   way (the model tools' images).
+
+### The machine kinds and the mcp.json files
+
 - **mcp.json** (`pi.mcp.files`, the mcp plugin; an `override` kind seeded in Pi, its title and the seeded thing
   "mcp.json"; version 2): while the agents hold one with Read, the servers of two `mcp.json` files run at each location
   the session's conversations work at, on the session's worker: the machine's own `~/.config/pi/mcp.json` (`machineFile`,
@@ -2737,6 +2740,8 @@ restarts; a kind never registered on the store has no record, and its things are
 meanwhile waits for the kind's `deleted` hook. Reinstalling restores everything. A plugin turned off
 ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)) leaves its
 kinds as uninstalled ones; turning it on brings them back.
+
+### The interfaces and their kinds: model providers, models.json
 
 | Interface | Kinds | What each kind supplies |
 |---|---|---|
@@ -9428,8 +9433,8 @@ useCommand(NewTerminal, () => create.run((ctx) => terminals.create({ at: workspa
 facet's `self` exists only inside its setup, so a command made there could never be imported by a view or another
 plugin; and every importer bundles its own copy of a contract, so a command is named by its id everywhere, never by
 its object. A held key's repeats of a command without `repeats` are consumed and run nothing: the first press took the
-key, so its repeats are the command's, never the browser's (Cmd+T held would otherwise open browser tabs after the
-first press opened a terminal). A failing command shows: a handler runs through one invocation boundary (`runCommand`,
+key, so its repeats are the command's, never the browser's (Cmd+Shift+T held would otherwise open browser windows after
+the first press opened a terminal). A failing command shows: a handler runs through one invocation boundary (`runCommand`,
 `/v1/web/kit`, the dispatcher's and the command menu's picks alike), which catches a synchronous throw, reports it and
 tells `CommandMenu.failed`; it watches the promise a handler answers (`takeResult`), and a rejection (also reported)
 or a page action's failed `Result` goes to `CommandMenu.failed` too, which shows a notice in the reader's language.
@@ -9492,7 +9497,7 @@ base's page facet. Per press:
    view's plain text focuses), that scope's innermost default child, the view it shows (a control inside it, a pane's
    header button, starts at its nearest scope); with nothing focused the main scope's innermost default child:
    from the main scope down the default children (the app or the view the page host draws, the host's focused pane, the
-   view in it), so Cmd+T with nothing focused opens the terminal in the session shown, in the focused pane of two; with
+   view in it), so Cmd+Shift+T with nothing focused opens a terminal in the session shown, in the focused pane of two; with
    an overlay open and the start not inside the topmost one (a popover that took no focus), the topmost overlay's scope
    (the page-level one for a popup that draws none).
 5. **The walk outwards:** at each scope the first bound command it has a handler for runs (its newest handler),
