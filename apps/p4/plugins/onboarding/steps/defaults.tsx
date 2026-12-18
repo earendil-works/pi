@@ -1,7 +1,7 @@
 // Global's Session defaults as the reference's compact rows. The coding track's step: the model (with its thinking
-// level) and the folder new sessions start in, each written at once (`setFields`); its Next waits for a model (the
-// shell's gate). The provider step draws the model's rows alone (`DefaultsModelRows`) and waits for a pick there too, so
-// a model is chosen before the tour goes on.
+// level) and the folder new sessions start in, each written at once (`setFields`). The provider step draws the model's
+// rows alone (`DefaultsModelRows`) and its Next waits for a pick there (the shell's gate), so a model is chosen before
+// the tour goes on.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";

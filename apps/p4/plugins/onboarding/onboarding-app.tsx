@@ -4,8 +4,8 @@
 // reference's layout (`frame.tsx`): the head, Global's map (`GlobalBox` holding the session's frame, `SessionMap`, the
 // step's caption under it) and the step's card (its sentence, `step-copy.ts`; its control, `STEP_VIEWS`; the session on
 // a talking step; Next and Back). Each step change is a morph (`morph.ts`). On a thing step the thing shows big in the card until its
-// sentence could be read, then moves into its square in the box (the provider once its mark landed there); Next waits
-// for that, and for a gated step's fact. The address with no track is the coding track's (Home is the way in); a track
+// sentence could be read, then moves into its square in the box (the provider once its mark landed there). Next goes
+// on at once, but on the provider step: there it waits for a provider and a model, a Pi working with neither. The address with no track is the coding track's (Home is the way in); a track
 // with no step goes where its owner left it (its first step when new or finished), in place. Next and Back are history
 // steps; each step reached is recorded on the server.
 
@@ -251,7 +251,13 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 			step={step}
 		/>
 	);
-	const nav = <TourNav back={back} next={step === "anywhere" ? undefined : moves.next} />;
+	const nav = (
+		<TourNav
+			back={back}
+			next={step === "anywhere" ? undefined : moves.next}
+			waits={step === "provider" && !(facts.provider === true && facts.defaultsModel === true)}
+		/>
+	);
 	// Talking, the card and Back and Next stand in the session, above its composer. The make step has none: the session
 	// alone, its intro over the composer in the middle of the screen until the person asks anything, and the tip on the
 	// composer's Share, which goes on to the anywhere step. There a phone's box covers the window and shrinks into the

@@ -122,14 +122,15 @@ function HeroTile({ hero, step }: { readonly hero: HeroSlot; readonly step: Tour
 	);
 }
 
-/** What Back and Next take: each pressable at once (none: not shown). */
+/** What Back and Next take: Next (none: not shown; `waits`: shown, not pressable yet) and Back (none: not shown). */
 export type TourNavProps = {
 	readonly next: (() => void) | undefined;
+	readonly waits: boolean;
 	readonly back: (() => void) | undefined;
 };
 
 /** Back and Next, Next last (see the file's head for where they sit). */
-export function TourNav({ next, back }: TourNavProps) {
+export function TourNav({ next, waits, back }: TourNavProps) {
 	const { t } = useMessages(messages);
 	if (back === undefined && next === undefined) return null;
 	return (
@@ -140,7 +141,7 @@ export function TourNav({ next, back }: TourNavProps) {
 				</Button>
 			)}
 			{next === undefined ? null : (
-				<Button data-tour-next="" hierarchy="primary" onClick={next}>
+				<Button data-tour-next="" disabled={waits} hierarchy="primary" onClick={next}>
 					{t("next")}
 				</Button>
 			)}

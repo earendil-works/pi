@@ -3,7 +3,8 @@
 // the coding track at what a Pi is made of (no first screen); a track alone corrected in place to where its owner left it (its first step when new or finished); Next
 // and Back history steps, each step reached recorded on the server, never the end (its final press is the step view's);
 // a thing step's hero in its slot until its sentence could be read, then the step's control in its place, Next waiting
-// until then; Next pressable at once, a gated step not made yet too; a talking step with no head. Home's lockup and building logo are stand-ins
+// until then; Next pressable at once, a step not made yet too, but on the provider step, which waits for a provider
+// and a model; a talking step with no head. Home's lockup and building logo are stand-ins
 // here (Home's own tests draw them).
 
 import assert from "node:assert/strict";
@@ -18,6 +19,7 @@ import {
 	pageStandIns,
 	type StandIn,
 	type StandInPlace,
+	type StandInThing,
 	standIn,
 	standInRows,
 	standInValue,
@@ -62,11 +64,28 @@ function models(provider: boolean): StandIn {
 	};
 }
 
-/** Global's defaults, naming no model. */
-const DEFAULTS = standIn(SessionDefaultsKind, () => ({
-	defaults: () => constant(FIRST_DEFAULTS),
-	setFields: async () => FIRST_DEFAULTS,
-}));
+/** Global holding the provider (OpenRouter) and the Session defaults, as once a provider is connected. */
+const CONNECTED: readonly StandInThing[] = [
+	{
+		thing: PROVIDER,
+		kind: ids.kind("pi.providers.openrouter"),
+		name: "OpenRouter",
+		ticks: ["read", "edit"],
+		implements: ModelProviderV5.name,
+	},
+	{ thing: ids.thing("defaults"), kind: SessionDefaultsKind.name, name: "Session defaults", ticks: ["read", "edit"] },
+];
+
+/** Global's defaults, naming the provider's model when `model`, else none. */
+function defaults(model: boolean): StandIn {
+	const value = model
+		? { ...FIRST_DEFAULTS, model: { provider: PROVIDER, model: ids.model("m"), thinking: "medium" as const } }
+		: FIRST_DEFAULTS;
+	return standIn(SessionDefaultsKind, () => ({
+		defaults: () => constant(value),
+		setFields: async () => value,
+	}));
+}
 
 /**
  * The owner's onboarding as the server serves it: `tracks` the test seeds, each call recorded and applied as the
@@ -165,19 +184,23 @@ describe("the onboarding app's shell", () => {
 			tracks = [],
 			owner = true,
 			provider = true,
+			model = false,
 			children = [],
+			things = [],
 		}: {
 			tracks?: readonly TrackProgress[];
 			owner?: boolean;
 			provider?: boolean;
+			model?: boolean;
 			children?: readonly StandInPlace[];
+			things?: readonly StandInThing[];
 		} = {},
 	): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
 				as: { person: anna, name: "Anna", owner },
-				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root", children },
-				serve: [models(provider), DEFAULTS, onboarding(tracks)],
+				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root", children, things },
+				serve: [models(provider), defaults(model), onboarding(tracks)],
 				builtIns: ["things"],
 				facets: [{ name: "onboarding", facet: onboardingWeb }],
 				components: [
@@ -292,6 +315,16 @@ describe("the onboarding app's shell", () => {
 	it("lets Next go on at once, a gated step not made yet too", async () => {
 		await opened(at("coding", "session"));
 		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "goes"]));
+	});
+
+	it("keeps Next waiting on the provider step while no model is chosen", async () => {
+		await opened(at("coding", "provider"), { things: CONNECTED });
+		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["provider", "waits"]));
+	});
+
+	it("lets Next go on from the provider step once a provider and a model are chosen", async () => {
+		await opened(at("coding", "provider"), { model: true, things: CONNECTED });
+		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["provider", "goes"]));
 	});
 
 	it("talks on the make step once the session is live: no head, no card and no Next, only the session", async () => {
