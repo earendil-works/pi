@@ -19,6 +19,11 @@
 // recorded); a record that fails to write is kept and written later, the push never repeated; nothing counts as removed
 // while a layer can't be read; a delete a restore refused runs at its end; a removal is forgotten once nothing older
 // is left.
+// A lock on a seed not made yet: gated from a fresh Pi's start, bound to none, the seed's making waking the step with
+// no other file event (a value with no lock pushed then too); with the seed never made, the Pi's own lock released at
+// its deadline saying what it waits for, device policy's held closed, in force once the seed is made. Across a reload
+// of the kind's plugin: the old registration's push, stalled before its write, finishes once (never cancelled, never
+// repeated), and the new registration's step runs its own hooks and puts the lock in force for it.
 // A lock's edges: gated, the seed answers server code only; in force, people lose Edit and server code keeps it; a lock
 // with no value freezes every field at the value read; a request runs one step (its own bind
 // and settle wake nothing); an answer a restore refused to record is kept and written first after it, a person's edit
@@ -135,10 +140,12 @@ let hold: Promise<void> | undefined;
  * How the kind's hooks behave in a case: `convert` held until `converting` resolves, `mode` answered waiting on a seed
  * never made (`waitMode`); the first `throwReads` reads throw, every read after the first held until `later`
  * resolves; `apply` held after its store write until `applied` resolves; `failOnce` names a field `apply` answers
- * failed (a retry may help) the first time; `leaveOutMode` leaves `mode` out with the plugin's own reason. Counted:
- * conversions and reads.
+ * failed (a retry may help) the first time; `leaveOutMode` leaves `mode` out with the plugin's own reason; the seed's
+ * `making` held until `making` resolves (`madeStarted` told when it begins). Counted: conversions and reads.
  */
 let hooks: {
+	making?: Promise<void>;
+	madeStarted?: () => void;
 	converting?: Promise<void>;
 	waitMode?: boolean;
 	throwReads?: number;
@@ -166,9 +173,12 @@ function asIs<V>(input: FieldInput): Converted<V> {
 		: { kind: "converted", value: input.value as V };
 }
 
-const LIGHTS = {
-	name: "acme-lights",
-	facet: defineFacet((host) => {
+/** The registration each conversion and push ran under, in order (`lightsFacet`'s label). */
+const ranUnder: string[] = [];
+
+/** The lights' plugin's facet, its hooks recording `label` in `ranUnder` (a reload gives a new label). */
+const lightsFacet = (label: string) =>
+	defineFacet((host) => {
 		host.serve(Effects, (_params, self) => ({ open: effectsOpen(self, Switch.name) }));
 		host.serve(Store, (_params, self) => {
 			const values = self.document(Documents);
@@ -193,6 +203,10 @@ const LIGHTS = {
 			};
 		});
 		thingServer(host, Switch, {
+			making: async () => {
+				hooks.madeStarted?.();
+				await hooks.making;
+			},
 			implement: ({ thing, self }) => {
 				const store = self.get(Store, {});
 				const value = store.values.at(thing);
@@ -207,6 +221,7 @@ const LIGHTS = {
 					fields: { on: bool(), mode: oneOf("auto", "manual") },
 					convert: async (_thing, { on, mode }) => {
 						conversions++;
+						ranUnder.push(`${label} convert`);
 						await hooks.converting;
 						return {
 							...(on === undefined ? {} : { on: asIs<boolean>(on) }),
@@ -230,6 +245,7 @@ const LIGHTS = {
 					},
 					apply: async (thing, values, ctx) => {
 						pushes.push({ ...values });
+						ranUnder.push(`${label} apply`);
 						await hold;
 						await (await ctx.get(Store, {})).set({ thing, values }, ctx);
 						await hooks.applied;
@@ -244,8 +260,9 @@ const LIGHTS = {
 				lock: { withholds: ["edit"] },
 			},
 		});
-	}),
-};
+	});
+
+const LIGHTS = { name: "acme-lights", facet: lightsFacet("A") };
 
 let admin: string;
 let w: World;
@@ -325,6 +342,37 @@ async function reported(field: string, state: string): Promise<void> {
 	);
 }
 
+/**
+ * Starts a fresh Pi (a store of its own) in place of the case's, its `pi.json` (the Pi's own, or device policy's)
+ * holding `kinds` from the start and its light's making held: resolves once the making waits, with how to let it go.
+ */
+async function freshPi(t: TestContext, kinds: object, layer: "pi" | "admin" = "pi"): Promise<() => void> {
+	await w.close(context);
+	const configDir = await realpath(await mkdtemp(join(tmpdir(), "p4-config-")));
+	t.after(() => rm(configDir, { recursive: true, force: true }));
+	await writeFile(join(layer === "pi" ? configDir : admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+	const making = Promise.withResolvers<void>();
+	const started = Promise.withResolvers<void>();
+	hooks.making = making.promise;
+	hooks.madeStarted = started.resolve;
+	t.after(() => making.resolve());
+	w = await world(context, [LIGHTS], { admin: { folder: admin }, configDir });
+	store = await w.host.get(Store, {}, context);
+	snapshot = await w.host.registry(PolicySnapshots, context);
+	await started.promise;
+	return making.resolve;
+}
+
+/** The light's seeded thing, once made. */
+async function seededLight(): Promise<SwitchId> {
+	const one = await w.host.get(OneThing, { kind: Switch.name }, context);
+	try {
+		return (await until(one.thing, (id) => id !== "", within("the seeded light", context))) as SwitchId;
+	} finally {
+		one.release();
+	}
+}
+
 /** Restarts the host on the same store and config folder; the first one's folder removed with the case. */
 async function restart(t: TestContext, before?: () => Promise<void>): Promise<void> {
 	const first = w;
@@ -338,6 +386,7 @@ async function restart(t: TestContext, before?: () => Promise<void>): Promise<vo
 
 beforeEach(async () => {
 	pushes.length = 0;
+	ranUnder.length = 0;
 	hold = undefined;
 	hooks = {};
 	conversions = 0;
@@ -346,9 +395,7 @@ beforeEach(async () => {
 	w = await world(context, [LIGHTS], { admin: { folder: admin } });
 	store = await w.host.get(Store, {}, context);
 	snapshot = await w.host.registry(PolicySnapshots, context);
-	const one = await w.host.get(OneThing, { kind: Switch.name }, context);
-	lamp = (await until(one.thing, (id) => id !== "", within("the seeded light", context))) as SwitchId;
-	one.release();
+	lamp = await seededLight();
 });
 
 afterEach(async () => {
@@ -720,6 +767,97 @@ describe("a lock's states", () => {
 		} finally {
 			later.resolve();
 		}
+	});
+});
+
+describe("a lock on a seed not made yet", () => {
+	it("is gated from a fresh Pi's start; the seed's making wakes the step, with no other file event: in force", async (t) => {
+		const made = await freshPi(t, { "acme.lights.switch": { value: { on: true }, lock: true } });
+		const gate = snapshot.value!.gates.get(Switch.name);
+		assert.deepEqual([gate?.kind, gate?.seed], ["applying", ""], "gated before the seed exists, bound to none");
+		const generation = snapshot.value!.compiled.generation;
+		assert.deepEqual({ conversions, pushes }, { conversions: 0, pushes: [] }, "nothing converted with no seed");
+		made();
+		lamp = await seededLight();
+		await policyUntil((now) => now.locked.get(Switch.name)?.seed === lamp, "in force, bound to the seed made");
+		assert.equal(snapshot.value!.compiled.generation, generation, "no other file event");
+		assert.deepEqual(pushes, [{ on: true }]);
+		assert.equal((await stored()).on, true);
+	});
+
+	it("pushes a fresh Pi's value (no lock) once the seed is made: the seeds wake the step", async (t) => {
+		const made = await freshPi(t, { "acme.lights.switch": { value: { on: true } } });
+		assert.deepEqual({ conversions, pushes }, { conversions: 0, pushes: [] }, "nothing converted with no seed");
+		made();
+		lamp = await seededLight();
+		await storedUntil((now) => now.on);
+		assert.deepEqual(pushes, [{ on: true }]);
+	});
+
+	it("releases the Pi's own lock at its deadline, saying what it waits for; device policy's is held closed; the seed made later puts it in force", async (t) => {
+		const armed = deadlines(t);
+		const made = await freshPi(t, { "acme.lights.switch": { value: { on: true }, lock: true } });
+		/** Passes the newest lock deadline armed (a minute from its attempt; other waits arm their own timeouts). */
+		const passDeadline = async (after: number) =>
+			(await eventually(
+				async () => armed.findLast(({ ms }, i) => i >= after && ms > 50_000 && ms <= 60_000),
+				(found) => found !== undefined,
+			))!.pass();
+		await passDeadline(0);
+		await policyUntil((now) => !now.gates.has(Switch.name) && !now.locked.has(Switch.name), "released");
+		const things = await w.host.get(ThingsStore, {}, context);
+		const released = await until(
+			things.policyValues,
+			(values) => values?.entries.find(({ key }) => key === Switch.name)?.lock?.kind === "released",
+			within("the lock reported released", context),
+		);
+		const lock = released!.entries.find(({ key }) => key === Switch.name)!.lock!;
+		assert.deepEqual(lock.kind === "released" && [lock.why.key, lock.why.params], ["policyLockWaiting", ["Lights"]]);
+		const before = armed.length;
+		await writeFile(
+			join(admin, "pi.json"),
+			JSON.stringify({ kinds: { "acme.lights.switch": { value: { on: true }, lock: true } } }),
+			{
+				mode: 0o600,
+			},
+		);
+		await policyUntil((now) => now.gates.get(Switch.name)?.by === "admin", "device policy's lock gated");
+		await passDeadline(before);
+		await policyUntil((now) => now.gates.get(Switch.name)?.kind === "heldClosed", "held closed");
+		assert.deepEqual(pushes, [], "nothing pushed with no seed");
+		made();
+		lamp = await seededLight();
+		await policyUntil((now) => now.locked.get(Switch.name)?.seed === lamp, "gated again, read, then in force");
+		assert.equal((await stored()).on, true);
+		assert.deepEqual(pushes, [{ on: true }]);
+	});
+});
+
+describe("a lock across a reload of its kind's plugin", () => {
+	it("lets the old registration's push finish after the reload, and the new registration's step settle the lock", async () => {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		hold = promise;
+		let old: unknown;
+		try {
+			await file({ "acme.lights.switch": { value: { on: true }, lock: true } });
+			await eventually(
+				async () => pushes.length,
+				(n) => n === 1,
+			);
+			old = snapshot.value!.gates.get(Switch.name)!.registration;
+			// Reloaded while the old registration's push is stalled before its store write.
+			await w.reload(LIGHTS.name, context, lightsFacet("B"));
+			await policyUntil((now) => now.gates.get(Switch.name)?.registration !== old, "the new registration gated");
+		} finally {
+			resolve();
+		}
+		await policyUntil((now) => now.locked.has(Switch.name), "in force");
+		assert.notEqual(snapshot.value!.locked.get(Switch.name)!.registration, old, "in force for the new registration");
+		assert.ok(ranUnder.includes("B convert"), "the new registration's step ran its own hooks");
+		assert.equal(ranUnder.filter((step) => step === "A apply").length, 1, "the old push ran once, never again");
+		assert.equal((await stored()).on, true);
+		await reported("on", "pushed");
+		assert.deepEqual(w.errors, []);
 	});
 });
 
