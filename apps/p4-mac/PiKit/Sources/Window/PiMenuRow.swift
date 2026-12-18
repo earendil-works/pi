@@ -45,12 +45,15 @@ struct PiMenuRow: View {
 
 	var body: some View {
 		let pi = directory.pi(id)
+		// The listed Pi's name (a Radius Pi's as Radius names it, a Pi of This Mac's its chosen Radius name), its id's
+		// only while the directory does not list it.
+		let name = pi?.name ?? id.name
 		let start = localPis.start(of: id)
 		let opens = pi.map { Self.opens($0, switched: start != nil) } ?? false
 		let value = Self.value(pi?.state ?? .unknown, start: start?.state, switched: start != nil)
 		HStack(spacing: 0) {
 			HStack(spacing: 8) {
-				Text(verbatim: id.name)
+				Text(verbatim: name)
 					.foregroundStyle(opens ? AnyShapeStyle(.primary) : AnyShapeStyle(Self.disabledText))
 				Spacer(minLength: 0)
 				// The one line a row says: why it is disabled. A Pi's state is its switch's and VoiceOver's.
@@ -66,13 +69,13 @@ struct PiMenuRow: View {
 			.contentShape(Rectangle())
 			.onTapGesture { if opens { open() } }
 			.accessibilityElement(children: .ignore)
-			.accessibilityLabel(Text(verbatim: id.name))
+			.accessibilityLabel(Text(verbatim: name))
 			.accessibilityValue(Text(verbatim: value))
 			.accessibilityAddTraits(.isButton)
 			.help(Text(verbatim: value))
 			.disabled(!opens)
 			if let start {
-				PiSwitch(id: id, state: pi?.state ?? .unknown, start: start, localPis: localPis)
+				PiSwitch(id: id, name: name, state: pi?.state ?? .unknown, start: start, localPis: localPis)
 					.padding(.trailing, Self.titleInset)
 			}
 		}
@@ -127,6 +130,8 @@ struct PiMenuRow: View {
 /// A Pi of This Mac's switch: on while something runs it, or while the app starts it.
 struct PiSwitch: View {
 	let id: Pi.ID
+	/// The Pi's name, as its row shows it.
+	let name: String
 	/// The Pi's state, as the directory last saw it.
 	let state: Pi.State
 	/// The app's start of the Pi.
@@ -138,7 +143,7 @@ struct PiSwitch: View {
 			get: { Self.isOn(state, start.state) },
 			set: { $0 ? localPis.switchOn(id) : localPis.switchOff(id) })
 		Toggle(isOn: isOn) {
-			Text(verbatim: id.name)
+			Text(verbatim: name)
 		}
 		.toggleStyle(.switch)
 		.controlSize(.mini)
@@ -147,10 +152,10 @@ struct PiSwitch: View {
 		// shown a switch (measured on macOS 27: `AXToggle`, `AXSwitch`).
 		.accessibilityRepresentation {
 			Toggle(isOn: isOn) {
-				Text(verbatim: id.name).accessibilityHidden(true)
+				Text(verbatim: name).accessibilityHidden(true)
 			}
 			.toggleStyle(.switch)
-			.accessibilityLabel(Text(verbatim: id.name))
+			.accessibilityLabel(Text(verbatim: name))
 		}
 		.disabled(!start.canStart || start.state.isBusy)
 		.help(Self.help(id, on: Self.isOn(state, start.state), canStart: start.canStart).map { Text(verbatim: $0) })

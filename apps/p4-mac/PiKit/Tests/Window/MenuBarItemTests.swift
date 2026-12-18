@@ -6,8 +6,9 @@
 // browser), and while signed in says the organization, lists the account's Pis, then those shared with it under "Shared
 // with you" (offline ones disabled too), and offers Sign Out; then Quit Pi Roam, ⌘Q. A row is the same item each time
 // the menu is built; a change while the menu is open builds it again. Return on a row opens its Pi where the window
-// showing it is, else a new one, and starts it if it does not run; AppKit's highlight of a row reaches the row. The
-// menu bar item is a status item: these suites put it in the menu bar.
+// showing it is, else a new one, and starts it if it does not run; AppKit's highlight of a row reaches the row; a row
+// and its switch say the Pi's listed name (a Radius Pi's, a Pi of This Mac's given at Radius), never its id's. The menu
+// bar item is a status item: these suites put it in the menu bar.
 
 import AppKit
 import Foundation
@@ -205,13 +206,9 @@ extension OnScreen {
 				opened: opened, defaults: defaults)
 			item.menuNeedsUpdate(item.menu)
 			let row = try #require(item.menu.items.first { $0.title == "dev" }?.view)
-			// The row in a window of its own, as AppKit puts it in the menu's: the clicks are the window's events.
-			let window = NSWindow(contentRect: row.frame, styleMask: .borderless, backing: .buffered, defer: false)
-			window.isReleasedWhenClosed = false
+			// The clicks are the window's events.
+			let window = Self.shown(row)
 			defer { window.close() }
-			window.contentView = row
-			window.orderFrontRegardless()
-			row.layoutSubtreeIfNeeded()
 			// The switch at the trailing side, its centre where it is drawn: 16 pt from the edge, 38 pt wide.
 			try Self.click(at: CGPoint(x: row.frame.width - 16 - 19, y: row.frame.height / 2), in: window)
 			try await until("switched on") {
@@ -224,6 +221,60 @@ extension OnScreen {
 			try Self.click(at: CGPoint(x: 30, y: row.frame.height / 2), in: window)
 			try await until("opened") { !opened.pis.isEmpty }
 			#expect(opened.pis.map(\.0) == [.local(name: "dev")])
+		}
+
+		@Test func aRowSaysItsPisListedNameARadiusPisAndAPiOfThisMacsGivenAtRadius() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.actAsRadiusPi()
+			pi.approveRadiusSignIn(organization: "Earendil")
+			let fixture = try StandInRuntime()
+			defer { fixture.done() }
+			let defaults = TestDefaults()
+			defer { defaults.done() }
+			let server = "01a27dfb-bc79-7167-abde-65baaf6a6e4f"
+			// `dev`, named by the name its owner gave it at Radius (ThisMacSource.swift), registered as `server`.
+			var studio = Pi(id: .local(name: "dev"), name: "Studio", state: .running, routes: Pi.standIn("dev").routes)
+			studio.radiusServer = server
+			let radius = { (server: String, name: String) in
+				let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
+				return Pi(id: id, name: name, state: .running, routes: [id.presumedRoute()])
+			}
+			let item = item(
+				thisMac: Self.source("This Mac", .loaded([.standIn("default"), studio])),
+				account: Self.source(
+					"Radius",
+					.loaded([
+						radius(server, "ck-mba.local"),
+						radius("61b8414f-a900-4521-8c44-6d68aac007c8", "Christian’s MacBook Air"),
+					])), pi: pi, fixture: fixture, opened: Opened(), defaults: defaults)
+			let menu = item.menu
+			// A menu opening reads the account (RadiusAccountSignIn.swift): signed in, it lists the account's Pis.
+			postNotification(NSMenu.didBeginTrackingNotification, object: menu).end()
+			try await until("signed in") {
+				item.menuNeedsUpdate(menu)
+				return menu.items.contains { $0.title == "Signed in to Radius · Earendil" }
+			}
+			let rows = [("Studio", ["Studio", "Studio"]), ("Christian’s MacBook Air", ["Christian’s MacBook Air"])]
+			for (title, said) in rows {
+				let row = try #require(menu.items.first { $0.title == title }?.view, "\(title)")
+				let window = Self.shown(row)
+				defer { window.close() }
+				try await withAccessibilityTree {
+					try await until("\(title)'s row read") { row.accessibilityLabels.count == said.count }
+					#expect(row.accessibilityLabels == said, "the row (and its switch) say the listed name")
+				}
+			}
+		}
+
+		/// `row` in a window of its own, as AppKit puts it in the menu's, laid out; the caller closes the window.
+		private static func shown(_ row: NSView) -> NSWindow {
+			let window = NSWindow(contentRect: row.frame, styleMask: .borderless, backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			window.contentView = row
+			window.orderFrontRegardless()
+			row.layoutSubtreeIfNeeded()
+			return window
 		}
 
 		/// Clicks at `point` of `window`: the press and the release, each sent to the window.

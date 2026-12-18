@@ -4,9 +4,12 @@
 // app cannot show: their rows are disabled. A Pi of This Mac's switch: while the app's start runs it shows on, while
 // its stop runs off, and otherwise whether something runs the Pi as the directory saw it (running, starting, not
 // answering: on; stopped, unknown: off). In a build that starts no Pi its help is the command that switches it in
-// Terminal, `pi-roam [--pi <name>]` to start it and with `stop` to stop it; where the app starts Pis, it has none.
+// Terminal, `pi-roam [--pi <name>]` to start it and with `stop` to stop it; where the app starts Pis, it has none. And
+// what a row and its switch say of its Pi, shown and read as VoiceOver reads them (below).
 
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import PiKit
@@ -72,5 +75,57 @@ import Testing
 		#expect(PiSwitch.help(.local(name: "dev"), on: true, canStart: false) == "pi-roam --pi dev stop")
 		#expect(PiSwitch.help(.defaultPi, on: true, canStart: false) == "pi-roam stop")
 		#expect(PiSwitch.help(.defaultPi, on: false, canStart: true) == nil)
+	}
+}
+
+// What a row says of its Pi, read as VoiceOver reads it: the listed Pi's name (a Radius Pi's as Radius names it, a Pi
+// of This Mac's the name its owner gave it at Radius), its id's only while the directory does not list it. In
+// `OnScreen`: the rows are shown in windows of their own, and the accessibility tree is the app's.
+extension OnScreen {
+	@Suite @MainActor struct PiMenuRowNameTests {
+		/// What VoiceOver reads of the row of `id`, of `directory`'s Pis, shown in a window of its own: its elements'
+		/// labels (the row's, and its switch's), once SwiftUI built `elements` of them.
+		private static func read(
+			_ id: Pi.ID, in directory: PiDirectory, localPis: LocalPis, elements: Int
+		) async throws -> [String] {
+			let row = NSHostingView(
+				rootView: PiMenuRow(
+					id: id, directory: directory, localPis: localPis, highlight: MenuRowHighlight(), open: {}))
+			row.setFrameSize(NSSize(width: 280, height: PiMenuRow.height))
+			let window = NSWindow(contentRect: row.frame, styleMask: .borderless, backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			defer { window.close() }
+			window.contentView = row
+			window.orderFrontRegardless()
+			return try await withAccessibilityTree {
+				try await until("the row's elements built") { row.accessibilityLabels.count == elements }
+				return row.accessibilityLabels
+			}
+		}
+
+		@Test func aRowAndItsSwitchSayTheListedPisNameItsIdsOnlyWhileUnlisted() async throws {
+			let fixture = try StandInRuntime()
+			defer { fixture.done() }
+			let localPis = fixture.localPis()
+			let server = "61b8414f-a900-4521-8c44-6d68aac007c8"
+			let radius = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
+			// A Pi of This Mac named by the name its owner gave it at Radius (ThisMacSource.swift).
+			let studio = Pi(id: .local(name: "dev"), name: "Studio", state: .running, routes: Pi.standIn("dev").routes)
+			let directory = PiDirectory(sources: [
+				StandInSource(.loaded([studio])),
+				StandInSource(.loaded([Pi(id: radius, name: "Christian’s MacBook Air", state: .running, routes: [])])),
+			])
+			#expect(
+				try await Self.read(radius, in: directory, localPis: localPis, elements: 1) == [
+					"Christian’s MacBook Air"
+				],
+				"a Radius Pi's as Radius names it, not its server id's")
+			#expect(
+				try await Self.read(.local(name: "dev"), in: directory, localPis: localPis, elements: 2)
+					== ["Studio", "Studio"], "the row and its switch: the name its owner gave it")
+			#expect(
+				try await Self.read(.local(name: "gone"), in: directory, localPis: localPis, elements: 2)
+					== ["gone", "gone"], "unlisted: its id's")
+		}
 	}
 }

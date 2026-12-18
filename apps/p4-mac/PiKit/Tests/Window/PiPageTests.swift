@@ -98,27 +98,21 @@ extension OnScreen {
 
 		@Test func aCoveredPageLeavesTheAccessibilityTreeUntilShownAgain() async throws {
 			// Astra, review round 19: a screen reader was offered a document the window did not show.
-			// AppKit builds the tree a screen reader reads only with AXEnhancedUserInterface on (without it this test
-			// fails, measured). The attribute is no public one: the NSAccessibility protocol has no setter for it, and
-			// the AXUIElement API answers kAXErrorNotImplemented for one's own process (measured), so the deprecated
-			// attribute calls stay, with their warnings.
-			let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-			let before = NSApp.accessibilityAttributeValue(enhanced)
-			NSApp.accessibilitySetValue(NSNumber(value: true), forAttribute: enhanced)
-			defer { NSApp.accessibilitySetValue(before ?? NSNumber(value: false), forAttribute: enhanced) }
 			// The window's accessibility children, asked as an accessibility client does (no screen reader, no other
-			// process).
-			try await showing { _, host, page in
-				@MainActor func accessible() -> Bool {
-					host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true
+			// process), in the tree AppKit builds for one (`withAccessibilityTree`: without it this test fails).
+			try await withAccessibilityTree {
+				try await showing { _, host, page in
+					@MainActor func accessible() -> Bool {
+						host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true
+					}
+					_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>'; true;")
+					try await until("shown and accessible") { hit(host, page) && accessible() }
+					_ = try await page.evaluateJavaScript(otherVersion)
+					try await until("covered") { !hit(host, page) }
+					#expect(!accessible())
+					_ = try await page.evaluateJavaScript(appsVersion)
+					try await until("shown and accessible again") { hit(host, page) && accessible() }
 				}
-				_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>'; true;")
-				try await until("shown and accessible") { hit(host, page) && accessible() }
-				_ = try await page.evaluateJavaScript(otherVersion)
-				try await until("covered") { !hit(host, page) }
-				#expect(!accessible())
-				_ = try await page.evaluateJavaScript(appsVersion)
-				try await until("shown and accessible again") { hit(host, page) && accessible() }
 			}
 		}
 
