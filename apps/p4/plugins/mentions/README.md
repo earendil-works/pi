@@ -46,9 +46,10 @@ each mention has a block, numbered by `n` in the order the mentions appear:
   (`pi__sessions__session__configure({ location: { machine, folder } })`); a thing mention without a kind's own expansion
   gives only its kind and id. A mention moves or switches nothing: you do, when asked.
 - In answers, a file or folder the person should be able to open is its path in backticks: a file with its extension
-  (`src/app.ts`), a folder with a slash at its end (`src/lib/`), a line as `src/app.ts:12`; a person or a mentioned
-  thing is `@` and its label exactly as given. The transcript draws them as chips; a path's chip asks its machine only
-  when pressed. Paths in prose and links to files stay words.
+  (`src/app.ts`), a folder with a slash at its end (`src/lib/`), a line as `src/app.ts:12`, always the whole path from
+  where your tools run or a full one (`docs/install.md`, never `install.md` for a file deeper down: a press opens
+  exactly that path); a person or a mentioned thing is `@` and its label exactly as given. The transcript draws them as
+  chips; a path's chip asks its machine only when pressed. Paths in prose and links to files stay words.
 
 ## For people
 
