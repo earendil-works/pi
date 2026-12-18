@@ -765,12 +765,14 @@ plugin:
   that every run checks something, `applies` is at least 2 (3 by default) and a removal is followed by one more apply
   of what is left (removing every marked plugin is refused). A stopped rollout, a host outcome it can't place, an expected generation a host doesn't run, or
   fewer than 2 `applies` ends the run: the probe rejects with an Error carrying the report's text;
-- `lane`: `together` (every marked plugin per apply, the page toured between), `idle` (no tour: readers that never
-  render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end;
+- every lane tours once before the first apply. `lane`: `together` (every marked plugin per apply, the page toured
+  between), `idle` (no further tour: readers that never render again), `alone` (one plugin at a time, the others
+  untouched); `remove` takes plugins out at the end;
 - the tour is what a person reaches, in the same document (never a page load, which would start every generation
   over; the probe throws if one happens): the session in the coding app with an agent turn and every side entry its
-  "+" menu adds, the start screen, home and every app its tiles list, every view and Settings face Opens with offers
-  on Pi, the project, the session and the owner, and the `targets` you add;
+  "+" menu adds, the start screen, Home and every other listed app, every view and Settings face Opens with offers
+  on Pi, the project, the session and the owner, and the `targets` you add. The probe's map app draws the chrome's
+  `AppTiles` at home to pick each listed app: Home's own buttons are only Coding and Craft an app;
 - the page runs production React (the page base is bundled so), whose fibers keep no debug records; a retaining path
   counts a WeakMap entry only once both its key and the map are reached (an ephemeron), and skips the probe's own
   `WeakRef` reads;

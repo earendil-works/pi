@@ -14,7 +14,8 @@ also gives the page its theme, language and text size.
 - **Your settings** (the modal route `pi.chrome.me`, `?modal=pi.chrome.me/<section>`): drawn over whatever page shows,
   only for you. Sections: Profile; Preferences and the sections plugins add under "Your preferences" (Keyboard
   shortcuts); Sign-ins; and Sign out.
-- **The app tiles** (`AppTiles`): every listed app as a list, each opening the shown place in that app; home draws them.
+- **The app tiles** (`AppTiles`): links to the other listed apps, each opening the shown place in that app. An app
+  that can't show the place offers them as ways on.
 - **The Plugins app** (`pi.chrome.plugins`, `/?app=pi.chrome.plugins`, unlisted): the owner's Plugins page, a view per
   plugin, and the Policy page.
 - **Preferences**: Theme (`pi.chrome.theme`) and Language (`pi.chrome.language`); the page's language follows the
@@ -32,8 +33,7 @@ also gives the page its theme, language and text size.
     app everyone lands on by default.
   - **Sign-ins**: every browser and device signed in as you, when each was last used; Sign out of any of them.
   - **Sign out** of this browser. Not offered in the desktop apps or the Radius shell, which keep the page signed in.
-- **Switch app**: the command menu's Switch app…, home's tiles or the corner button's menu move the place shown into
-  another app.
+- **Switch app**: the command menu's Switch app… or the corner button's menu moves the place shown into another app.
 - **Text size**: Bigger text, Smaller text and Actual text size scale the page as a zoom does, kept per device.
 - **Plugins** (owners): open them from the Plugins chip, This Pi → Plugins in Pi's Settings, the command menu or the
   corner button.
