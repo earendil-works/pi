@@ -44,10 +44,10 @@ return workspace;
 ## For people
 - **The rail** (a sidebar on a desktop, a drawer behind ☰ or a swipe on a phone): "+ New" starts a session at the
   rail's root, its ⋯ offers New Project and the other kinds recommended there, and New Thing…; the search (magnifier)
-  finds sessions by title and messages by text. **Inbox** sits below the toolbar and counts requests waiting for
-  you. Next come **Pinned** (your pinned sessions, newest activity first) and the tree from the root, each place's
-  sessions newest first, then its places by name. The root's **Archive**
-  lists archived places and sessions with Restore and Delete.
+  finds sessions by title and messages by text. Below the toolbar are **Pinned** (your pinned sessions, newest
+  activity first) and the tree from the root, each place's sessions newest first, then its places by name.
+  **Inbox** counts requests waiting for you and sits just below the tree, directly above **Archive**, which lists
+  archived places and sessions with Restore and Delete.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.

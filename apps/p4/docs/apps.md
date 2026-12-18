@@ -164,7 +164,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row below the toolbar, before Pinned and Places. It remains
+- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row after the root's sessions and places, directly above
+  Archive in the expanded sidebar and the phone drawer. Both labels use the session names' type (14 px). Inbox stays
   available when the reader cannot create sessions. The row and the compact sidebar icon share the frame's
   `useInbox(person)` through a Coding context. The blue badge hides at zero and shows `99+` above 99.
   The accessible name gives the exact count.
@@ -424,7 +425,8 @@ starts with the requested workspace and role, even if you previously picked a br
 
 - **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin
   gives Inbox (`pi.coding.inbox`) order 4, Pinned (`pi.coding.pinned-section`) order 10 and Places
-  (`pi.coding.places`) order 50. Order 2 is reserved for Search. Your `section` gets
+  (`pi.coding.places`) order 50. Order 2 is reserved for Search. The default `RailView` draws Inbox inside Places
+  just before Archive; a replacement rail gets the two sections separately in registry order. Your `section` gets
   `{ root, model }` and holds what it draws. The rail stays mounted for the app's life, so the holds stay even with
   the phone drawer closed. Draw rows through `RailRowView` so they open and have the menu.
 

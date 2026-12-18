@@ -250,6 +250,8 @@
 }
 
 .line .link,
+.plainRow.inboxRow,
+.foldLine[data-coding-archive-fold],
 .archivedText,
 .inert {
 	font: var(--semantic-typography-ui-secondary);
