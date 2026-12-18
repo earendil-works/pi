@@ -284,7 +284,10 @@ function ControlItem({
 			<FileCard.Icon>
 				<Icon />
 			</FileCard.Icon>
-			<FileCard.Title>{title}</FileCard.Title>
+			{/* A press anywhere on the card opens the Plugins page, as on a shown thing's card. */}
+			<FileCard.Title render={<button onClick={() => navigate(PLUGINS_PAGE)} type="button" />}>
+				{title}
+			</FileCard.Title>
 			<FileCard.Description>{description}</FileCard.Description>
 			<FileCard.Actions>
 				<Button density="compact" hierarchy="secondary" onClick={() => navigate(PLUGINS_PAGE)}>

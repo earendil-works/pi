@@ -145,7 +145,10 @@ function ForwardLine({ row }: { readonly row: Forward }) {
 			<FileCard.Icon>
 				<LanIcon />
 			</FileCard.Icon>
-			<FileCard.Title>
+			{/* With an address, a press anywhere on the card opens it, as on a shown thing's card. */}
+			<FileCard.Title
+				render={row.url === null ? undefined : <button onClick={() => openForward(row.url)} type="button" />}
+			>
 				{row.name === "" ? t("portOf", row.port) : `${row.name} · ${t("portOf", row.port)}`}
 			</FileCard.Title>
 			<FileCard.Description>
@@ -157,7 +160,7 @@ function ForwardLine({ row }: { readonly row: Forward }) {
 						data-ports-card-open=""
 						density="compact"
 						hierarchy="secondary"
-						onClick={() => window.open(row.url ?? undefined, "_blank", "noopener,noreferrer")}
+						onClick={() => openForward(row.url)}
 					>
 						{t("open")}
 					</Button>
@@ -173,4 +176,9 @@ function ForwardLine({ row }: { readonly row: Forward }) {
 			)}
 		</FileCard.Root>
 	);
+}
+
+/** Opens a forward's address in a new tab, apart from this page. */
+function openForward(url: string | null): void {
+	if (url !== null) window.open(url, "_blank", "noopener,noreferrer");
 }
