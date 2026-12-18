@@ -138,7 +138,9 @@ changed) declares `keepMounted: true` among its `views`. A pane grid unmounts a 
 group (on a phone, another view) shows, and mounts it anew when it is back; a kept view is drawn hidden instead, as long
 as its pane is open, and comes back as it was (a hidden frame keeps its document). It costs what the view costs while
 hidden: its holds, its effects, its frame's document and scripts, per open pane. Leave it out for every other view:
-state worth keeping across a switch is a page slot or the view's piece of the address. A known limit: moving the pane to
+state worth keeping across a switch is a page slot or the view's piece of the address. A session's side entry declares
+it the same way (`sidePart`'s `keepMounted`) where drawing it again costs a round of reads (the Changes pane: the
+repository and its patches). A known limit: moving the pane to
 another group (a drag, a split's collapse) moves its element, and a browser reloads an iframe that moves, so a kept
 frame starts over then.
 

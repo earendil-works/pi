@@ -10,9 +10,9 @@
 // page holds (its `tabName`: a subagent's name) once reported, else its entry's own for its piece (an open file's
 // name), else its entry's, or the thing's name (its path rows' last); its tab's icon the transcript's, an entry's own,
 // none for a thing (a pending tab, the tree's, the layout draws in italics and keeps by itself); a view shown to the
-// person counts as seen. A thing whose view keeps mounted (its kind's view declares `keepMounted`) is kept mounted,
-// hidden, while another view shows, from its first drawing on: its view tells the area once the order picked it
-// (`Pane.keepMounted`).
+// person counts as seen. A side entry declaring `keepMounted` (the Changes pane), and a thing whose view keeps mounted
+// (its kind's view declares `keepMounted`), is kept mounted, hidden, while another view shows (`Pane.keepMounted`); a
+// thing's from its first drawing on: its view tells the area once the order picked it.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
@@ -102,7 +102,7 @@ export const SessionArea = memo(function SessionArea({
 					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
-					keepMounted: kept.of.get(pane) === true,
+					keepMounted: entry === undefined ? kept.of.get(pane) === true : entry.keepMounted,
 					content: (
 						<ViewContent
 							act={act}

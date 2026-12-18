@@ -42,6 +42,7 @@ function entry(part: string, placement: SidePart["placement"], tabs: SidePart["t
 		placement,
 		opens: "menu",
 		tabs,
+		keepMounted: false,
 		tabTitle: () => undefined,
 	};
 	return made as SidePart;

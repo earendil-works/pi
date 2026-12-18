@@ -664,8 +664,8 @@ type SideHostProps = {
  * across plugins: a side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its
  * `component` parses the piece with the entry's own shape and hands the entry the route, `pieceOf` formats a value of
  * the token's type into a piece, so a host passes segments and never a value, `placement` says where it opens the first
- * time (but where the person adds it to a group, `opens`), and `tabs` whether it is one tab or a tab per piece, each
- * titled by `tabTitle` where that names it.
+ * time (but where the person adds it to a group, `opens`), `tabs` whether it is one tab or a tab per piece, each
+ * titled by `tabTitle` where that names it, and `keepMounted` whether a pane grid keeps it mounted while hidden.
  */
 export type SessionPart =
 	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
@@ -685,6 +685,8 @@ export type SessionPart =
 			readonly tabs: SideTabs;
 			/** The title of the entry's tab at `piece`: its own (an open file's name), `undefined` for the entry's `title`. */
 			readonly tabTitle: (piece: readonly string[]) => string | undefined;
+			/** Whether a pane grid keeps it mounted, hidden, while another view shows (see `SideEntry`'s `keepMounted`). */
+			readonly keepMounted: boolean;
 			/** The tab's name from what the page holds, reported as it changes (see `SideEntry`'s `tabName`). */
 			readonly tabName?: ComponentType<SideTabNameHostProps> | undefined;
 			/** The entry's command menu handlers, which a host with a side area mounts (`SessionCommands`). */
@@ -745,8 +747,8 @@ export type SidePlacement = "beside" | "below" | "grouped";
 
 /**
  * A side entry as a plugin gives it: its token, its name and icon, its component over the token's value, where it
- * opens (left out: `beside`) and how (left out: `menu`), its tabs (left out: `one`) and a tab's own title for a value
- * (left out: always `title`).
+ * opens (left out: `beside`) and how (left out: `menu`), its tabs (left out: `one`), a tab's own title for a value
+ * (left out: always `title`) and whether it stays mounted while hidden (left out: no).
  */
 type SideEntry<V> = {
 	readonly token: SidePartToken<V>;
@@ -757,6 +759,12 @@ type SideEntry<V> = {
 	readonly opens?: SideOpens;
 	readonly tabs?: SideTabs;
 	readonly tabTitle?: (value: V) => string | undefined;
+	/**
+	 * Whether a pane grid keeps it mounted, hidden, while another view of its group shows (left out: unmounted, mounted
+	 * anew when it is back): for an entry costly to draw again (the Changes pane, which reads the repository as it
+	 * mounts), at the cost of what it costs while hidden, per open tab.
+	 */
+	readonly keepMounted?: boolean;
 	/**
 	 * A tab's name where it comes from what the page holds (a subagent's, from the session's agent thing), reported to
 	 * `onName` as it changes (`undefined`: none yet, the `tabTitle` or `title` meanwhile): a component drawing nothing,
@@ -809,6 +817,7 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 		placement: entry.placement ?? "beside",
 		opens: entry.opens ?? "menu",
 		tabs: entry.tabs ?? "one",
+		keepMounted: entry.keepMounted ?? false,
 		tabTitle: (piece) => {
 			const title = entry.tabTitle;
 			if (title === undefined || shape === undefined) return undefined;

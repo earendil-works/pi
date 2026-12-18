@@ -18,6 +18,9 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: CallSplitIcon,
 			component: ChangesPane,
+			// Drawing it again reads the repository and the patches anew and drops the range, the layout, Viewed and the
+			// scroll: kept mounted while another view shows.
+			keepMounted: true,
 		}),
 	]);
 	entryRenderer(self, ReviewComments, ReviewCommentsBody);

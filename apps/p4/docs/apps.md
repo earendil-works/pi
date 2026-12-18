@@ -191,7 +191,8 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
   (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden,
   while another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order
-  picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted: true`. Another app keeps its own grids the same way: a stored page slot of its own, a part
+  picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted: true`. A side entry
+  declaring `keepMounted` (`sidePart`, the Changes pane) is kept the same way, from its entry. Another app keeps its own grids the same way: a stored page slot of its own, a part
   per what it shows (read back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it,
   removing a part whose target it meets denied.
 
