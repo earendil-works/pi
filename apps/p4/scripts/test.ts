@@ -178,6 +178,8 @@ if (process.env.P4_FACET_CACHE === undefined) {
 }
 
 const running = new Set<ChildProcess>();
+/** The jobs sent SIGTERM. */
+const terminatedJobs = new WeakSet<ChildProcess>();
 let jobCount = 0;
 // A stop (SIGINT, SIGTERM) stops every job's process group, then exits: the exit ends the rest under the run's folder.
 const runTemp = setTestTemp(() => {
@@ -382,9 +384,9 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
  */
 function endLeftovers(marker: string, log: string): void {
 	const leftovers = endJobLeftovers(marker);
-	if (leftovers.found === 0) return;
-	const found = `${leftovers.found} process${leftovers.found === 1 ? "" : "es"}`;
-	appendFileSync(log, `✖ p4 tests: sent SIGTERM to ${found} the job left running\n`);
+	if (leftovers.sent === 0) return;
+	const sent = `${leftovers.sent} process${leftovers.sent === 1 ? "" : "es"}`;
+	appendFileSync(log, `✖ p4 tests: sent SIGTERM to ${sent} the job left running\n`);
 	setTimeout(leftovers.kill, GRACE_MS).unref();
 }
 
@@ -431,8 +433,16 @@ function logOf(job: Job): string {
 	return join(logs, `${job.name.replace(/^\.\//, "").replaceAll("/", "__")}.log`);
 }
 
-/** Signals `child`'s process group (the test file's node and everything it started), or `child` alone on Windows. */
+/**
+ * Signals `child`'s process group (the test file's node and everything it started), or `child` alone on Windows. A
+ * job gets one SIGTERM, also when the runner is stopped while a job stopped at its limit still ends: a second ends a
+ * Node process that handles the first with `process.once`.
+ */
 function signal(child: ChildProcess, name: NodeJS.Signals): void {
+	if (name === "SIGTERM") {
+		if (terminatedJobs.has(child)) return;
+		terminatedJobs.add(child);
+	}
 	try {
 		if (process.platform === "win32" || child.pid === undefined) child.kill(name);
 		else signalGroup(child.pid, name);

@@ -90,21 +90,28 @@ file except for slow cases and grouped stand-ins. What it does:
   own, out of reach of the job's process group, and would outlive a job that timed out or a run that was stopped,
   with its server and workers. So before a run's folder goes, every process the run launched ends
   (`scripts/test-temp.ts` `endRun`), chosen by evidence of the launch only:
-  - on Linux, its environment: `TMPDIR`, `TEMP` or `TMP` (everything a run starts inherits them) or `P4_TEST_JOB`
-    (the runner's mark of each job) equal to or under the run's folder; no other variable (`OLDPWD`, `PWD`);
-  - a launched copy's supervisor: Node running `src/supervisor.ts` (`dist/supervisor.js`) with a data folder under
-    the run's folder, the only evidence on macOS (`ps`, no environments);
-  - the descendants of those (a supervisor's server and workers).
+  - on Linux, its environment: `TMPDIR`, `TEMP` or `TMP` (everything a run starts inherits them) equal to or under
+    the run's folder, or `P4_TEST_JOB` naming one of the run's jobs (`<folder>/job-<n>`); no other variable
+    (`OLDPWD`, `PWD`);
+  - a launched copy's supervisor, by its whole command line as `src/bin.ts` `startedOn` launches it: Node, its flags,
+    `src/supervisor.ts` (`dist/supervisor.js`), a data and a state folder under the run's folder, then the same
+    install's `src/bin.ts` (or `dist/pi-roam.js`) with `server` and maybe `--port <n>`; the only evidence on macOS
+    (`ps`, no environments);
+  - the descendants of those (a supervisor's server and workers), reached only through processes that still have
+    the start the scan saw.
 
-  Never a process that only names the folder (its working directory or an argument: a person's shell, editor or
-  `tail -f` in it), never one with a controlling terminal (a run's are all detached). Each gets SIGTERM once (the
-  runner's own stop of a job's process group counts), SIGKILL after 5 s, and only while its pid still has the start
-  the scan saw. The run's end sweeps until two scans in a row find nothing; a folder whose processes did not all end
-  stays, its leftovers named on stderr. On Linux a timed-out job's leftovers (its `P4_TEST_JOB`) end at once, at the
-  job's end. A run killed hard (SIGKILL) leaves its folder with an `owner` file naming its runner (pid and start):
-  the next run's start finds the owner gone, ends the run's processes and removes the folder; a live run is never
-  touched however old, a folder without the file goes a day after its last change, a link named like a run is
-  never followed. Not reaped: on macOS a launched copy's server whose supervisor is gone, and anything else that
+  Never a process that only names the folder (its working directory or arguments: a person's shell, editor, `diff`
+  or `tail -f`), never one with a controlling terminal (a run's are all detached). Each gets SIGTERM once (a job's
+  process group once too, whether its limit or the runner's stop came first), SIGKILL after 5 s, and each signal
+  only while the pid still has the start the scan saw, checked right before it: that narrows a reuse of the pid, it
+  can't rule one out. The run's end sweeps until two scans in a row find nothing; a folder whose processes did not
+  all end, or that it couldn't check, stays, named on stderr. On Linux a timed-out job's leftovers (its
+  `P4_TEST_JOB`) get their SIGTERM at once, at the job's end. A run killed hard (SIGKILL) leaves its folder with an
+  `owner` file naming its runner (pid and start as the system says it): the next run's start ends the run's
+  processes and removes the folder once that pid no longer runs or has another start (on Windows, which says no
+  start, once the pid no longer runs); an owner file it can't read or parse, or an owner it can't check, keeps the
+  folder; a folder without the file (an older runner's) goes a day after its last change; a link named like a run
+  is never followed. Not reaped: on macOS a launched copy's server whose supervisor is gone, and anything else that
   left its job's group; on Windows nothing. The mutation runner (`test/mutate.ts`) gets the same through
   `setTestTemp`, SIGINT and SIGTERM included.
 - **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`

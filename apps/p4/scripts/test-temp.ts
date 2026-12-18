@@ -7,19 +7,24 @@
 // every process the run launched ends, chosen by evidence of that launch only, never because something merely names
 // the folder (a person's shell, editor or `tail -f` in it):
 // - on Linux, its environment: `TMPDIR`, `TEMP` or `TMP` (set by `setTestTemp`, inherited by everything a run starts)
-//   or `P4_TEST_JOB` (the runner's mark of each job) at or under the run's folder;
-// - a launched copy's supervisor: Node running `src/supervisor.ts` (`dist/supervisor.js` in a release) with a data
-//   folder under the run's folder (`bin.ts` `startedOn`), the only evidence `ps` gives on macOS;
-// - the descendants of those;
+//   at or under the run's folder, or `P4_TEST_JOB` naming one of its jobs (`<folder>/job-<n>`, the runner's mark);
+// - a launched copy's supervisor, by its whole command line as `bin.ts` `startedOn` launches it (`install.ts`
+//   `filesOf`): Node, its flags, `src/supervisor.ts` (`dist/supervisor.js` in a release), a data and a state folder
+//   under the run's folder, then the server's command of the same install (`src/bin.ts` with its flags, or
+//   `dist/pi-roam.js`), `server`, maybe `--port <n>`; the only evidence `ps` gives on macOS;
+// - the descendants of those, reached only through processes that still have the start the scan saw;
 // never a process with a controlling terminal: a run's are all detached.
-// Each is signalled only while its pid still has the start the scan saw: SIGTERM once (also across the runner's own
-// stops of a job's process group), SIGKILL after the grace. Windows reaps nothing.
+// Each is signalled only while its pid still has the start the scan saw, checked right before the signal (which
+// narrows a reuse of the pid, never rules it out): SIGTERM once (also across the runner's own stops of a job's process
+// group), SIGKILL after the grace. Windows reaps nothing.
 //
-// A folder is stale once the runner that made it is gone (its `owner` file: pid and start), or, without that file, a
-// day after its last change; the next run's start ends its processes and removes it. A folder whose processes did not
-// all end stays for the next start to try again.
+// A folder is stale once the runner that made it is gone: its `owner` file names the runner's pid and start, and that
+// pid no longer runs or has another start (on Windows, which says no start, once the pid no longer runs). An owner file
+// that can't be read or has another shape, or an owner that can't be checked, keeps the folder; a folder without one
+// (an older runner's) is stale a day after its last change. The next run's start ends a stale run's processes and
+// removes its folder; a folder whose processes did not all end stays for the next start to try again.
 
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
 	lstatSync,
 	mkdirSync,
@@ -39,11 +44,14 @@ const A_DAY_MS = 24 * 60 * 60 * 1000;
 export const GRACE_MS = 5000;
 const KILL_MS = 2000;
 
-/** The file in a run's folder naming the runner that made it: `<pid> <start>`. */
+/** The file in a run's folder naming the runner that made it: `<pid> <start>`, the start as `startOf` says it. */
 const OWNER = "owner";
 
-/** The environment variables whose value marks a process as launched by a run (Linux). */
-const RUN_VARIABLES = ["TMPDIR", "TEMP", "TMP", "P4_TEST_JOB"];
+/** An owner file's line: the pid, then the start (Linux: a number; `ps`: five words in the C locale; Windows: `-`). */
+const OWNER_LINE = /^(\d+) (-|\d+|[A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d\d:\d\d:\d\d \d{4})\n?$/;
+
+/** The environment variables whose value at or under a run's folder marks a process as launched by it (Linux). */
+const RUN_VARIABLES = ["TMPDIR", "TEMP", "TMP"];
 
 /** A process as a scan sees it. */
 export interface Seen {
@@ -62,10 +70,10 @@ export interface Seen {
 
 /** What the reaper reads and signals: this system's processes (a test gives a stand-in). */
 export interface ProcessTable {
-	/** This user's live processes (no zombies); their arguments only `withArgs`. */
+	/** This user's live processes (no zombies); their arguments only `withArgs`. Throws when it can't list them. */
 	list(withArgs: boolean): Seen[];
-	/** The starts of those of `pids` alive now (no zombies). */
-	startsOf(pids: readonly number[]): Map<number, string>;
+	/** The starts of those of `pids` alive now (no zombies); `undefined` when it can't tell. */
+	startsOf(pids: readonly number[]): Map<number, string> | undefined;
 	signal(pid: number, signal: NodeJS.Signals): void;
 }
 
@@ -100,22 +108,37 @@ export function setTestTemp(stop?: () => void, table: ProcessTable = PROCESSES):
 }
 
 /**
- * Whether the run that made `folder` is over: its owner is no longer that process, or (no owner file, or one this
- * system can't check) the folder is a day old.
+ * Whether the run that made `folder` is over: its owner is gone (see the file's head). Anything unclear (an owner file
+ * it can't read or of another shape, an owner it can't check) keeps the folder.
  */
 function isStale(folder: string, table: ProcessTable): boolean {
 	// Another run may remove it meanwhile.
 	const info = lstatSync(folder, { throwIfNoEntry: false });
 	if (!info?.isDirectory()) return false;
-	let owner: string | undefined;
+	let owner: string;
 	try {
 		owner = readFileSync(join(folder, OWNER), "utf8");
-	} catch {
-		// None yet (a run that just made its folder is fresh) or none at all (an older runner's).
+	} catch (error) {
+		// None: an older runner's folder, or one a run just made (fresh, so kept).
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return Date.now() - info.mtimeMs > A_DAY_MS;
+		return false;
 	}
-	const [pid, start] = owner?.trim().split(" ") ?? [];
-	if (/^\d+$/.test(pid ?? "") && start !== undefined && start !== "-") return startOf(Number(pid), table) !== start;
-	return Date.now() - info.mtimeMs > A_DAY_MS;
+	const line = OWNER_LINE.exec(owner);
+	if (line === null) return false;
+	const pid = Number(line[1]);
+	if (line[2] === "-") return !pidRuns(pid);
+	const now = table.startsOf([pid]);
+	return now !== undefined && now.get(pid) !== line[2];
+}
+
+/** Whether a process `pid` runs, whoever it is (Windows, which says no start). */
+function pidRuns(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
 }
 
 /**
@@ -142,7 +165,13 @@ export function endRun(
 		sent: before,
 		takesSent: true,
 	});
-	const left = ending.untilGone(graceMs);
+	let left: Seen[];
+	try {
+		left = ending.untilGone(graceMs);
+	} catch (error) {
+		says?.(`p4 tests: could not list the processes under ${folder} (${error}); the folder stays for the next run`);
+		return [];
+	}
 	if (ending.found.size > left.length)
 		says?.(`p4 tests: ended ${count(ending.found.size - left.length)} the run left under ${folder}`);
 	if (left.length > 0) {
@@ -158,19 +187,20 @@ export function endRun(
 
 /**
  * Starts ending what a stopped job left running outside its process group (a launched copy's supervisor), by its
- * `P4_TEST_JOB` (Linux only: elsewhere no process says its environment, and the run's end ends them): SIGTERM now,
- * SIGKILL with `kill` once the grace is over. What is still alive when the run ends, the run's end takes over.
+ * `P4_TEST_JOB` (Linux only: elsewhere no process says its environment, and the run's end ends them): SIGTERM now
+ * (`sent`: how many it sent), SIGKILL with `kill` once the grace is over. What is still alive when the run ends, the
+ * run's end takes over.
  */
-export function endJobLeftovers(marker: string, table: ProcessTable = PROCESSES): { found: number; kill(): void } {
-	if (process.platform !== "linux" && table === PROCESSES) return { found: 0, kill: () => {} };
+export function endJobLeftovers(marker: string, table: ProcessTable = PROCESSES): { sent: number; kill(): void } {
+	if (process.platform !== "linux" && table === PROCESSES) return { sent: 0, kill: () => {} };
 	const entry = `P4_TEST_JOB=${marker}`;
 	const ending = new Ending(table, (seen) => seen.env.includes(entry), {
 		withArgs: false,
 		sent: terminated,
 		takesSent: false,
 	});
-	const found = ending.sweep().length;
-	return { found, kill: () => ending.kill(ending.sweep()) };
+	ending.sweep();
+	return { sent: ending.terms, kill: () => ending.kill(ending.sweep()) };
 }
 
 /**
@@ -178,8 +208,12 @@ export function endJobLeftovers(marker: string, table: ProcessTable = PROCESSES)
  * second SIGTERM ends a Node process that handles the first with `process.once`).
  */
 export function signalGroup(pgid: number, signal: NodeJS.Signals, table: ProcessTable = PROCESSES): void {
-	if (signal === "SIGTERM")
-		for (const seen of table.list(false)) if (seen.pgid === pgid) terminated.set(seen.pid, seen.start);
+	try {
+		if (signal === "SIGTERM")
+			for (const seen of table.list(false)) if (seen.pgid === pgid) terminated.set(seen.pid, seen.start);
+	} catch {
+		// It can't list the processes: the group gets its signal all the same.
+	}
 	table.signal(-pgid, signal);
 }
 
@@ -212,6 +246,9 @@ class Ending {
 		this.takesSent = takesSent;
 	}
 
+	/** How many SIGTERMs this ending sent. */
+	terms = 0;
+
 	/** The targets alive now; SIGTERM to those not sent it yet. */
 	sweep(): Seen[] {
 		const all = this.table.list(this.withArgs);
@@ -221,18 +258,19 @@ class Ending {
 			if (siblings === undefined) children.set(seen.ppid, [seen]);
 			else siblings.push(seen);
 		}
-		const picked = new Map<number, Seen>();
-		const pick = (seen: Seen): void => {
-			if (seen.tty || seen.pid === process.pid || picked.has(seen.pid)) return;
-			picked.set(seen.pid, seen);
-			for (const child of children.get(seen.pid) ?? []) pick(child);
-		};
-		for (const seen of all) {
-			const known =
-				this.found.get(seen.pid) === seen.start || (this.takesSent && this.sent.get(seen.pid) === seen.start);
-			if (known || this.picks(seen)) pick(seen);
-		}
-		const alive = [...picked.values()];
+		const roots = all.filter(
+			(seen) =>
+				this.found.get(seen.pid) === seen.start ||
+				(this.takesSent && this.sent.get(seen.pid) === seen.start) ||
+				this.picks(seen),
+		);
+		// The listing is no snapshot: a pid listed may have been taken by another process since, and a child listed
+		// under it may be the newcomer's. Only processes that still have the start the listing saw count, and only their
+		// children are taken.
+		const candidates = reach(roots, children, () => true);
+		const now = this.table.startsOf(candidates.map((seen) => seen.pid));
+		if (now === undefined) return candidates;
+		const alive = reach(roots, children, (seen) => now.get(seen.pid) === seen.start);
 		for (const seen of alive) this.found.set(seen.pid, seen.start);
 		this.signal(
 			alive.filter((seen) => this.sent.get(seen.pid) !== seen.start),
@@ -266,21 +304,37 @@ class Ending {
 		}
 	}
 
-	/** Signals each of `targets` whose pid still has the start the sweep saw. */
+	/** Signals each of `targets` whose pid still has the start the sweep saw, checked right before its signal. */
 	private signal(targets: readonly Seen[], signal: NodeJS.Signals): void {
-		if (targets.length === 0) return;
-		const now = this.table.startsOf(targets.map((seen) => seen.pid));
 		for (const seen of targets) {
-			if (now.get(seen.pid) !== seen.start) continue;
-			if (signal === "SIGTERM") this.sent.set(seen.pid, seen.start);
+			if (this.table.startsOf([seen.pid])?.get(seen.pid) !== seen.start) continue;
+			if (signal === "SIGTERM") {
+				this.sent.set(seen.pid, seen.start);
+				this.terms++;
+			}
 			this.table.signal(seen.pid, signal);
 		}
 	}
 }
 
+/**
+ * The processes of `roots` and their descendants that are `valid`, through valid parents only; never one with a
+ * controlling terminal, never this process.
+ */
+function reach(roots: readonly Seen[], children: Map<number, Seen[]>, valid: (seen: Seen) => boolean): Seen[] {
+	const picked = new Map<number, Seen>();
+	const pick = (seen: Seen): void => {
+		if (seen.tty || seen.pid === process.pid || picked.has(seen.pid) || !valid(seen)) return;
+		picked.set(seen.pid, seen);
+		for (const child of children.get(seen.pid) ?? []) pick(child);
+	};
+	for (const seen of roots) pick(seen);
+	return [...picked.values()];
+}
+
 /** The start of process `pid` as this system says it; none when it is gone (or a zombie), or on Windows. */
 export function startOf(pid: number, table: ProcessTable = PROCESSES): string | undefined {
-	return table.startsOf([pid]).get(pid);
+	return table.startsOf([pid])?.get(pid);
 }
 
 /** Whether the run of `folder` launched `seen`, by its environment or as a launched copy's supervisor. */
@@ -288,12 +342,34 @@ function launchedBy(seen: Seen, folder: string): boolean {
 	const under = (path: string): boolean => path === folder || path.startsWith(folder + sep);
 	for (const entry of seen.env) {
 		const equals = entry.indexOf("=");
-		if (RUN_VARIABLES.includes(entry.slice(0, equals)) && under(entry.slice(equals + 1))) return true;
+		const [name, value] = [entry.slice(0, equals), entry.slice(equals + 1)];
+		if (RUN_VARIABLES.includes(name) && under(value)) return true;
+		if (name === "P4_TEST_JOB" && value.startsWith(folder + sep) && /^job-\d+$/.test(value.slice(folder.length + 1)))
+			return true;
 	}
-	const entry = seen.args.findIndex(
-		(arg) => arg.endsWith(`${sep}src${sep}supervisor.ts`) || arg.endsWith(`${sep}dist${sep}supervisor.js`),
-	);
-	return entry !== -1 && under(seen.args[entry + 1] ?? "");
+	return isCopyOf(seen.args, under);
+}
+
+/**
+ * Whether `args` is the command line of a launched copy's supervisor whose data and state folders are `under` a run's
+ * (see the file's head): `node [flags] <root>/src/supervisor.ts <data> <state> [flags] <root>/src/bin.ts server
+ * [--port <n>]`, or a release's `node <root>/dist/supervisor.js <data> <state> <root>/dist/pi-roam.js server ...`.
+ */
+function isCopyOf(args: readonly string[], under: (path: string) => boolean): boolean {
+	if (!/(^|[\\/])node(\.exe)?$/.test(args[0] ?? "")) return false;
+	let at = 1;
+	while (args[at]?.startsWith("--")) at++;
+	const entry = args[at] ?? "";
+	const release = /[\\/]dist[\\/]supervisor\.js$/.test(entry);
+	if (!release && !/[\\/]src[\\/]supervisor\.ts$/.test(entry)) return false;
+	const [data, state] = [args[at + 1], args[at + 2]];
+	if (data === undefined || state === undefined || !under(data) || !under(state)) return false;
+	at += 3;
+	while (args[at]?.startsWith("--")) at++;
+	const server = entry.slice(0, -"supervisor.ts".length) + (release ? "pi-roam.js" : "bin.ts");
+	if (args[at] !== server || args[at + 1] !== "server") return false;
+	const port = args.slice(at + 2);
+	return port.length === 0 || (port.length === 2 && port[0] === "--port" && /^\d+$/.test(port[1]));
 }
 
 function count(processes: number): string {
@@ -316,7 +392,7 @@ const PROC: ProcessTable = {
 					start: fields[19],
 					tty: fields[4] !== "0",
 					env: readFileSync(`/proc/${name}/environ`, "utf8").split("\0"),
-					args: withArgs ? readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0") : [],
+					args: withArgs ? readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0").slice(0, -1) : [],
 				});
 			} catch {
 				// Another user's (its environment can't be read), or it ended between the listing and the reads.
@@ -330,8 +406,10 @@ const PROC: ProcessTable = {
 			try {
 				const fields = statFields(readFileSync(`/proc/${pid}/stat`, "utf8"));
 				if (fields[0] !== "Z" && fields[0] !== "X") starts.set(pid, fields[19]);
-			} catch {
-				// Gone.
+			} catch (error) {
+				// Gone; anything else (no `/proc`) can't tell.
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ESRCH")
+					return undefined;
 			}
 		}
 		return starts;
@@ -349,7 +427,9 @@ const PS: ProcessTable = {
 	list() {
 		const uid = process.getuid?.();
 		const all: Seen[] = [];
-		for (const line of ps(["-axww", "-o", "uid=,pid=,ppid=,pgid=,tty=,stat=,lstart=,command="])) {
+		const lines = ps(["-axww", "-o", "uid=,pid=,ppid=,pgid=,tty=,stat=,lstart=,command="]);
+		if (lines === undefined) throw new Error("ps failed");
+		for (const line of lines) {
 			// lstart is five words in the C locale: "Mon Dec  1 10:00:00 2025".
 			const match =
 				/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)$/.exec(line);
@@ -368,7 +448,10 @@ const PS: ProcessTable = {
 	},
 	startsOf(pids) {
 		const starts = new Map<number, string>();
-		for (const line of ps(["-o", "pid=,stat=,lstart=", "-p", pids.join(",")])) {
+		if (pids.length === 0) return starts;
+		const lines = ps(["-o", "pid=,stat=,lstart=", "-p", pids.join(",")]);
+		if (lines === undefined) return undefined;
+		for (const line of lines) {
 			const match = /^\s*(\d+)\s+(\S+)\s+(.*\S)\s*$/.exec(line);
 			if (match && !match[2].startsWith("Z")) starts.set(Number(match[1]), match[3]);
 		}
@@ -377,23 +460,22 @@ const PS: ProcessTable = {
 	signal: kill,
 };
 
-/** `ps`'s lines in the C locale (its dates in English); none when it fails. */
-function ps(args: readonly string[]): string[] {
-	try {
-		return execFileSync("ps", args, {
-			encoding: "utf8",
-			env: { ...process.env, LC_ALL: "C" },
-			timeout: 10_000,
-			maxBuffer: 64 * 1024 * 1024,
-		}).split("\n");
-	} catch {
-		// `ps -p` exits 1 when none of the pids lives.
-		return [];
-	}
+/** `ps`'s lines in the C locale (its dates in English); `undefined` when it failed. */
+function ps(args: readonly string[]): string[] | undefined {
+	const run = spawnSync("ps", args, {
+		encoding: "utf8",
+		env: { ...process.env, LC_ALL: "C" },
+		timeout: 10_000,
+		maxBuffer: 64 * 1024 * 1024,
+	});
+	// `ps -p` exits 1, saying nothing, when none of the pids lives.
+	if (run.error === undefined && (run.status === 0 || (run.status === 1 && run.stdout.trim() === "")))
+		return run.stdout.split("\n");
+	return undefined;
 }
 
-/** Windows: no reaping. */
-const NONE: ProcessTable = { list: () => [], startsOf: () => new Map(), signal: () => {} };
+/** Windows: no reaping; it says no starts. */
+const NONE: ProcessTable = { list: () => [], startsOf: () => undefined, signal: () => {} };
 
 const PROCESSES = process.platform === "linux" ? PROC : process.platform === "win32" ? NONE : PS;
 

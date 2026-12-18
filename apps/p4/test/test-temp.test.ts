@@ -1,8 +1,9 @@
 // The run's temporary folder and the processes a run leaves (`scripts/test-temp.ts`, `scripts/test.ts`): a run's end
 // ends what the run launched, by evidence of the launch only (the run's environment on Linux, a launched copy's
-// supervisor, their descendants), never a process that merely names the folder or one on a terminal; each by its
-// identity (a reused pid is spared), once with SIGTERM; a stale run (its owner gone) is ended before its folder goes,
-// never a live one, never through a link; a folder whose processes did not end stays. Windows reaps nothing.
+// supervisor by its whole command line, their descendants), never a process that merely names the folder or one on a
+// terminal; each by its identity (a reused pid is spared, and so is a child listed under it), once with SIGTERM; a
+// stale run (its owner gone) is ended before its folder goes, never a live one or one whose owner can't be told,
+// never through a link; a folder whose processes did not end stays. Windows reaps nothing.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
@@ -19,7 +20,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { endJobLeftovers, endRun, type ProcessTable, type Seen, signalGroup, startOf } from "../scripts/test-temp.ts";
@@ -38,28 +39,44 @@ const LIFE_MS = 60_000;
 const IDLE = `setTimeout(() => {}, ${LIFE_MS})`;
 
 /**
- * A stand-in of a launched copy's supervisor (`src/supervisor.ts <data> <state> ...`): starts a "server" with no
- * evidence of the run but its parent, writes both pids to its third argument once it handles SIGTERM, and on SIGTERM
- * writes to its fourth (if any) whether its data folder still exists.
+ * A stand-in of a launched copy's supervisor, launched as `bin.ts` launches one (`supervisorArgs`): starts a "server"
+ * with no evidence of the run but its parent, writes both pids to `P4_STANDIN_PIDS` once it handles SIGTERM, and on
+ * SIGTERM writes to `P4_STANDIN_SEEN` (if set) whether its data folder still exists.
  */
 const SUPERVISOR = `import { spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
-const [data, , pids, seen] = process.argv.slice(2);
+const [data] = process.argv.slice(2);
 const server = spawn(process.execPath, ["-e", ${JSON.stringify(IDLE)}], { stdio: "ignore", env: { PATH: process.env.PATH } });
 process.on("SIGTERM", () => {
-	if (seen) writeFileSync(seen, String(existsSync(data)));
+	if (process.env.P4_STANDIN_SEEN) writeFileSync(process.env.P4_STANDIN_SEEN, String(existsSync(data)));
 	process.exit(0);
 });
 setTimeout(() => {}, ${LIFE_MS});
-writeFileSync(pids, JSON.stringify({ supervisor: process.pid, server: server.pid }));
+writeFileSync(process.env.P4_STANDIN_PIDS, JSON.stringify({ supervisor: process.pid, server: server.pid }));
 `;
 
-/** Writes the supervisor stand-in at `<dir>/src/supervisor.ts`; returns its path. */
-function supervisorIn(dir: string): string {
-	const path = join(dir, "src", "supervisor.ts");
-	mkdirSync(join(dir, "src"), { recursive: true });
-	writeFileSync(path, SUPERVISOR);
-	return path;
+/** Writes the supervisor stand-in into the install `root` (`src/supervisor.ts`); returns `root`. */
+function installIn(root: string): string {
+	mkdirSync(join(root, "src"), { recursive: true });
+	writeFileSync(join(root, "src", "supervisor.ts"), SUPERVISOR);
+	return root;
+}
+
+/** Node's arguments that launch the copy of install `root` on data and state folders in `folder`, as `bin.ts` does. */
+function supervisorArgs(root: string, folder: string): string[] {
+	return [
+		join(root, "src", "supervisor.ts"),
+		join(folder, "data"),
+		join(folder, "state"),
+		join(root, "src", "bin.ts"),
+		"server",
+	];
+}
+
+/** A process a test started (through others too), by its identity. */
+interface Started {
+	readonly pid: number;
+	readonly start: string | undefined;
 }
 
 /** Waits until `path` exists and returns its JSON; fails after 15 s. */
@@ -72,26 +89,32 @@ async function written<T>(path: string): Promise<T> {
 	return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
-/** Whether `pid` runs (not a zombie). */
-function runs(pid: number): boolean {
-	return startOf(pid) !== undefined;
+/** The processes of a pids file a stand-in wrote once ready, with their starts read now. */
+async function startedIn(path: string): Promise<Record<string, Started>> {
+	const pids = await written<Record<string, number>>(path);
+	return Object.fromEntries(Object.entries(pids).map(([name, pid]) => [name, { pid, start: startOf(pid) }]));
 }
 
-/** Waits until `pid` no longer runs; fails after 15 s. */
-async function gone(pid: number): Promise<void> {
+/** Whether `started` still runs (not a zombie, not another process on its pid). */
+function runs(started: Started): boolean {
+	return started.start !== undefined && startOf(started.pid) === started.start;
+}
+
+/** Waits until `started` no longer runs; fails after 15 s. */
+async function gone(started: Started): Promise<void> {
 	const deadline = Date.now() + 15_000;
-	while (runs(pid)) {
-		assert.ok(Date.now() < deadline, `process ${pid} still runs`);
+	while (runs(started)) {
+		assert.ok(Date.now() < deadline, `process ${started.pid} still runs`);
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 }
 
-/** Ends the processes of `pids` a test started (through others too) that still run. */
-function endAll(pids: readonly (number | undefined)[]): void {
-	for (const pid of pids) {
-		if (pid === undefined || !runs(pid)) continue;
+/** Ends the processes a test started that still run, each only while its pid still has its start. */
+function endAll(started: readonly (Started | undefined)[]): void {
+	for (const each of started) {
+		if (each === undefined || !runs(each)) continue;
 		try {
-			process.kill(pid, "SIGKILL");
+			process.kill(each.pid, "SIGKILL");
 		} catch {
 			// Gone meanwhile.
 		}
@@ -117,11 +140,15 @@ function home(base: string): { env: NodeJS.ProcessEnv; root: string } {
 	};
 }
 
-/** Runs `setTestTemp` in a process of its own with `env` and lets it exit. */
-function setTestTempIn(cwd: string, env: NodeJS.ProcessEnv): void {
+/** Runs `setTestTemp` (with the process table `table`, code, if given) in a process of its own with `env`. */
+function setTestTempIn(cwd: string, env: NodeJS.ProcessEnv, table = ""): void {
 	const run = spawnSync(
 		process.execPath,
-		["--input-type=module", "-e", `import { setTestTemp } from ${JSON.stringify(TEST_TEMP)}; setTestTemp();`],
+		[
+			"--input-type=module",
+			"-e",
+			`import { setTestTemp } from ${JSON.stringify(TEST_TEMP)}; setTestTemp(undefined${table ? `, ${table}` : ""});`,
+		],
 		{ cwd, env, encoding: "utf8", timeout: 60_000 },
 	);
 	assert.ifError(run.error);
@@ -160,14 +187,14 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 	it("a timed-out job's launched copy and its server end with the run; a process naming the run's folder runs on", async () => {
 		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
 		const { env, root } = home(base);
-		const supervisor = supervisorIn(join(base, "copy"));
+		const install = installIn(join(base, "copy"));
 		const pids = join(base, "pids.json");
 		const copyPids = join(base, "copy-pids.json");
-		let started: { reader?: number; ofJob?: number; supervisor?: number; server?: number } = {};
+		let started: Record<string, Started> = {};
 		try {
 			const file = join(base, "leaves.test.mjs");
-			// A copy with no environment of the run's (its supervisor's arguments are the evidence), a reader that only
-			// names the run's folder, and one outside it with the job's environment; then a hang past the file's limit.
+			// A copy with no environment of the run's (its command line is the evidence), a reader that only names the
+			// run's folder, and one outside it with the job's environment; then a hang past the file's limit.
 			writeFileSync(
 				file,
 				`import { spawn } from "node:child_process";
@@ -182,7 +209,8 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 				};
 				test("leaves processes", async () => {
 					const bare = { PATH: process.env.PATH };
-					start([${JSON.stringify(supervisor)}, join(tmpdir(), "data"), join(tmpdir(), "state"), ${JSON.stringify(copyPids)}], tmpdir(), bare);
+					const copy = [join(${JSON.stringify(install)}, "src", "supervisor.ts"), join(tmpdir(), "data"), join(tmpdir(), "state"), join(${JSON.stringify(install)}, "src", "bin.ts"), "server"];
+					start(copy, tmpdir(), { ...bare, P4_STANDIN_PIDS: ${JSON.stringify(copyPids)} });
 					const reader = start(["-e", ${JSON.stringify(IDLE)}, join(tmpdir(), "server.log")], tmpdir(), bare);
 					const ofJob = start(["-e", ${JSON.stringify(IDLE)}], ${JSON.stringify(base)}, process.env);
 					writeFileSync(${JSON.stringify(pids)}, JSON.stringify({ reader, ofJob }));
@@ -190,24 +218,33 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 				});`,
 			);
 			const logs = join(base, "logs");
-			const run = spawnSync(
+			const runner = spawn(
 				process.execPath,
 				[RUNNER, relative(P4, file), "--no-page", "--file-timeout", "4", "--logs", logs],
-				{ cwd: P4, env, encoding: "utf8", timeout: 90_000 },
+				{ cwd: P4, env, stdio: ["ignore", "pipe", "pipe"] },
 			);
-			assert.ifError(run.error);
-			started = { ...(await written<typeof started>(pids)), ...(await written<typeof started>(copyPids)) };
-			assert.equal(run.status, 1, run.stdout + run.stderr);
-			assert.match(run.stdout, /timed out/);
-			await gone(started.supervisor ?? 0);
-			await gone(started.server ?? 0);
-			assert.match(run.stderr, /p4 tests: ended \d+ process(es)? the run left under /);
+			let stdout = "";
+			let stderr = "";
+			runner.stdout.on("data", (chunk) => {
+				stdout += chunk;
+			});
+			runner.stderr.on("data", (chunk) => {
+				stderr += chunk;
+			});
+			const exited = once(runner, "exit", { signal: AbortSignal.timeout(90_000) });
+			started = { ...(await startedIn(pids)), ...(await startedIn(copyPids)) };
+			const [code] = await exited;
+			assert.equal(code, 1, stdout + stderr);
+			assert.match(stdout, /timed out/);
+			await gone(started.supervisor);
+			await gone(started.server);
+			assert.match(stderr, /p4 tests: ended \d+ process(es)? the run left under /);
 			if (process.platform === "linux") {
-				await gone(started.ofJob ?? 0);
+				await gone(started.ofJob);
 				const log = readFileSync(join(logs, readdirSync(logs)[0]), "utf8");
 				assert.match(log, /^✖ p4 tests: sent SIGTERM to 1 process the job left running$/m);
 			}
-			assert.ok(runs(started.reader ?? 0), "the reader of the run's log runs on");
+			assert.ok(runs(started.reader), "the reader of the run's log runs on");
 			assert.deepEqual(
 				readdirSync(root).filter((name) => name.startsWith("run-")),
 				[],
@@ -219,24 +256,62 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 		}
 	});
 
+	it("a job stopped at its limit and then by the runner's stop gets one SIGTERM", async () => {
+		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
+		const { env } = home(base);
+		const terms = join(base, "terms");
+		const ready = join(base, "ready.json");
+		let job: Started | undefined;
+		const file = join(base, "holds.test.mjs");
+		// It outlives SIGTERM, saying each one it gets.
+		writeFileSync(
+			file,
+			`import { appendFileSync, writeFileSync } from "node:fs";
+			import { test } from "node:test";
+			test("holds on", async () => {
+				process.on("SIGTERM", () => appendFileSync(${JSON.stringify(terms)}, "TERM\\n"));
+				writeFileSync(${JSON.stringify(ready)}, JSON.stringify({ job: process.pid }));
+				await new Promise(() => setInterval(() => {}, 1000));
+			});`,
+		);
+		const runner = spawn(process.execPath, [RUNNER, relative(P4, file), "--no-page", "--file-timeout", "2"], {
+			cwd: P4,
+			env,
+			stdio: "ignore",
+		});
+		try {
+			({ job } = await startedIn(ready));
+			// Stopped at its limit, it lives on: then the runner is stopped.
+			while (!existsSync(terms)) await new Promise((resolve) => setTimeout(resolve, 20));
+			const exited = once(runner, "exit", { signal: AbortSignal.timeout(30_000) });
+			runner.kill("SIGTERM");
+			assert.deepEqual(await exited, [124, null]);
+			await gone(job);
+			assert.equal(readFileSync(terms, "utf8"), "TERM\n");
+		} finally {
+			runner.kill("SIGKILL");
+			endAll([job]);
+			rmSync(base, { recursive: true, force: true });
+		}
+	});
+
 	it("a stale run's launched copy ends before its folder goes; a live run, a link and its target are left", async () => {
 		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
 		const { env, root } = home(base);
-		const supervisor = supervisorIn(join(base, "copy"));
+		const install = installIn(join(base, "copy"));
 		const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-		const copies: { supervisor?: number; server?: number }[] = [];
-		const copy = async (folder: string, seen?: string): Promise<{ supervisor?: number; server?: number }> => {
+		const copies: Record<string, Started>[] = [];
+		const copy = async (folder: string, seen?: string): Promise<Record<string, Started>> => {
 			mkdirSync(join(folder, "data"), { recursive: true });
 			const pids = join(base, `${copies.length}.json`);
-			const args = [supervisor, join(folder, "data"), join(folder, "state"), pids, ...(seen ? [seen] : [])];
-			spawn(process.execPath, args, {
+			spawn(process.execPath, supervisorArgs(install, folder), {
 				cwd: base,
-				env: { PATH: process.env.PATH },
+				env: { PATH: process.env.PATH, P4_STANDIN_PIDS: pids, ...(seen ? { P4_STANDIN_SEEN: seen } : {}) },
 				detached: true,
 				stdio: "ignore",
 			}).unref();
 			// Written once it handles SIGTERM.
-			const started = await written<{ supervisor?: number; server?: number }>(pids);
+			const started = await startedIn(pids);
 			copies.push(started);
 			return started;
 		};
@@ -266,21 +341,18 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 
 			setTestTempIn(base, env);
 
-			await gone(staleCopy.supervisor ?? 0);
-			await gone(staleCopy.server ?? 0);
+			await gone(staleCopy.supervisor);
+			await gone(staleCopy.server);
 			assert.equal(readFileSync(seen, "utf8"), "true", "ended while its folder was still there");
 			assert.equal(existsSync(stale), false);
 			assert.equal(existsSync(aged), false);
 			assert.ok(existsSync(join(live, "owner")), "the live run keeps its folder");
 			assert.ok(existsSync(join(root, "run-link")) && existsSync(target), "the link and its target are left");
 			for (const each of [liveCopy, targetCopy]) {
-				assert.ok(
-					runs(each.supervisor ?? 0) && runs(each.server ?? 0),
-					"a live run's or the link target's copy runs on",
-				);
+				assert.ok(runs(each.supervisor) && runs(each.server), "a live run's or the link target's copy runs on");
 			}
 		} finally {
-			endAll(copies.flatMap((each) => [each.supervisor, each.server]));
+			endAll(copies.flatMap((each) => Object.values(each)));
 			rmSync(base, { recursive: true, force: true });
 		}
 	});
@@ -288,8 +360,9 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 	it("a SIGTERM to a caller of setTestTemp (the mutation runner) ends its launched copy and removes its folder", async () => {
 		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
 		const { env } = home(base);
-		const supervisor = supervisorIn(join(base, "copy"));
-		let started: { supervisor?: number; server?: number } = {};
+		const install = installIn(join(base, "copy"));
+		const pids = join(base, "pids.json");
+		let started: Record<string, Started> = {};
 		const caller = spawn(
 			process.execPath,
 			[
@@ -299,7 +372,9 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 				import { join } from "node:path";
 				import { setTestTemp } from ${JSON.stringify(TEST_TEMP)};
 				const folder = setTestTemp();
-				spawn(process.execPath, [${JSON.stringify(supervisor)}, join(folder, "data"), join(folder, "state"), ${JSON.stringify(join(base, "pids.json"))}], { detached: true, stdio: "ignore", env: { PATH: process.env.PATH } }).unref();
+				const install = ${JSON.stringify(install)};
+				const args = [join(install, "src", "supervisor.ts"), join(folder, "data"), join(folder, "state"), join(install, "src", "bin.ts"), "server"];
+				spawn(process.execPath, args, { detached: true, stdio: "ignore", env: { PATH: process.env.PATH, P4_STANDIN_PIDS: ${JSON.stringify(pids)} } }).unref();
 				process.send(folder);
 				setTimeout(() => {}, ${LIFE_MS});`,
 			],
@@ -307,16 +382,37 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 		);
 		try {
 			const [folder] = (await once(caller, "message")) as [string];
-			started = await written(join(base, "pids.json"));
+			started = await startedIn(pids);
 			const exited = once(caller, "exit");
 			caller.kill("SIGTERM");
 			assert.deepEqual(await exited, [124, null]);
-			await gone(started.supervisor ?? 0);
-			await gone(started.server ?? 0);
+			await gone(started.supervisor);
+			await gone(started.server);
 			assert.equal(existsSync(folder), false);
 		} finally {
 			caller.kill("SIGKILL");
 			endAll(Object.values(started));
+			rmSync(base, { recursive: true, force: true });
+		}
+	});
+
+	it("a Node tool given a supervisor's path and a path in the run is not a launched copy", async () => {
+		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
+		const run = join(base, "run-x");
+		mkdirSync(run);
+		const tool = spawn(
+			process.execPath,
+			["-e", `process.send("ready"); ${IDLE}`, join(base, "checkout", "src", "supervisor.ts"), join(run, "data")],
+			{ cwd: base, env: {}, stdio: ["ignore", "ignore", "ignore", "ipc"] },
+		);
+		let started: Started | undefined;
+		try {
+			await once(tool, "message");
+			started = { pid: tool.pid ?? 0, start: startOf(tool.pid ?? 0) };
+			endRun(run, { graceMs: 200 });
+			assert.ok(runs(started), "the tool runs on");
+		} finally {
+			tool.kill("SIGKILL");
 			rmSync(base, { recursive: true, force: true });
 		}
 	});
@@ -332,19 +428,19 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 			const run = join(base, "run-x");
 			mkdirSync(run);
 			const pidFile = join(base, "pid");
-			const program = `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); ${IDLE}`;
+			const program = `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify({ program: process.pid })); ${IDLE}`;
 			const terminal: ChildProcess = spawn(
 				"script",
 				["-qfc", `env TMPDIR=${run} ${process.execPath} -e '${program}'`, "/dev/null"],
 				{ stdio: "ignore", detached: true },
 			);
-			let pid: number | undefined;
+			let started: Record<string, Started> = {};
 			try {
-				pid = await written<number>(pidFile);
+				started = await startedIn(pidFile);
 				endRun(run, { graceMs: 200 });
-				assert.ok(runs(pid), "the program on the terminal runs on");
+				assert.ok(runs(started.program), "the program on the terminal runs on");
 			} finally {
-				endAll([pid]);
+				endAll(Object.values(started));
 				terminal.kill("SIGKILL");
 				rmSync(base, { recursive: true, force: true });
 			}
@@ -354,53 +450,106 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 
 describe("which processes a run's end takes", () => {
 	const folder = (): string => mkdtempSync(join(tmpdir(), "p4-reap-run-"));
+	/** An install's root, in this system's separators. */
+	const install = join(sep, "p4");
 
 	it("only the run's environment, a launched copy and their descendants, never a mention or a terminal", () => {
 		const run = folder();
+		const supervisor = join(install, "src", "supervisor.ts");
+		const copy = ["node", ...supervisorArgs(install, run)];
+		const release = [
+			"node",
+			join(install, "dist", "supervisor.js"),
+			join(run, "data"),
+			join(run, "state"),
+			join(install, "dist", "pi-roam.js"),
+			"server",
+			"--port",
+			"8080",
+		];
 		const processes = table(
 			new Map<number, Partial<Seen>>([
-				[901, { args: ["sh", "-c", `tail -f ${run}/case/log; echo done`] }],
+				[901, { args: ["sh", "-c", `tail -f ${join(run, "case", "log")}; echo done`] }],
 				[902, { ppid: 901 }],
-				[903, { env: [`OLDPWD=${run}/case`, `PWD=${run}`] }],
-				[904, { args: ["editor", `/other${run}/notes`] }],
+				[903, { env: [`OLDPWD=${join(run, "case")}`, `PWD=${run}`] }],
+				[904, { args: ["editor", join(sep, "other", run, "notes")] }],
 				[905, { env: [`TMPDIR=${run}`] }],
 				[906, { env: [`TMPDIR=${run}2`] }],
-				[907, { args: ["node", "/p4/src/supervisor.ts", join(run, "data"), join(run, "state"), "/p4/src/bin.ts"] }],
+				[907, { args: copy }],
 				[908, { ppid: 907 }],
 				[909, { ppid: 908, pgid: 909 }],
 				[910, { env: [`TMPDIR=${run}`], tty: true }],
-				[911, { args: ["node", "/p4/src/supervisor.ts", "/elsewhere/data", join(run, "state")] }],
+				[911, { args: ["node", supervisor, join(sep, "elsewhere", "data"), join(run, "state"), "server"] }],
 				[912, { env: [`P4_TEST_JOB=${join(run, "job-3")}`] }],
+				[913, { env: [`P4_TEST_JOB=${join(run, "notes")}`] }],
+				[914, { args: ["diff", supervisor, join(run, "copy", "src", "supervisor.ts")] }],
+				[915, { args: ["node", "-e", "", supervisor, join(run, "data"), join(run, "state")] }],
+				[916, { args: ["editor", join(install, "dist", "supervisor.js"), join(run, "out.log")] }],
+				[917, { args: [...copy.slice(0, -1), "status"] }],
+				[918, { args: release }],
 			]),
 		);
 		assert.deepEqual(endRun(run, { table: processes, graceMs: 0 }), []);
 		assert.deepEqual(
 			processes.sent.map(([pid]) => pid).sort(),
-			[905, 907, 908, 909, 912],
-			"a mention (args, OLDPWD/PWD, a longer folder's name), a terminal, a copy of another folder: none",
+			[905, 907, 908, 909, 912, 918],
+			"a mention (args, OLDPWD/PWD, a longer folder's name, another job mark), a terminal, a copy of another " +
+				"folder, a command shaped otherwise: none",
 		);
 		assert.equal(existsSync(run), false);
 	});
 
 	it("a pid reused between the scan and the signal is not signalled", () => {
-		const marker = "/run-x/job-1";
+		const marker = join(sep, "run-x", "job-1");
 		const processes = table(new Map([[907, { env: [`P4_TEST_JOB=${marker}`], start: "1" }]]));
 		const startsOf = processes.startsOf;
 		// Between the listing and the signal, 907 ended and another process took its pid.
-		processes.startsOf = (pids) => new Map([...startsOf(pids)].map(([pid]) => [pid, "2"]));
+		processes.startsOf = (pids) => new Map([...(startsOf(pids) ?? [])].map(([pid]) => [pid, "2"]));
 		endJobLeftovers(marker, processes);
 		assert.deepEqual(processes.sent, []);
 	});
 
+	it("a reused pid cannot donate a new unrelated child to a timed-out job", () => {
+		const marker = join(sep, "run-a", "job-4");
+		const processes = new Map<number, Partial<Seen>>([
+			[20001, { env: [`P4_TEST_JOB=${marker}`] }],
+			[20002, { ppid: 20001, start: "3" }],
+		]);
+		const stand = table(processes);
+		const startsOf = stand.startsOf;
+		// 20001 as listed ended; its pid's new holder started 20002.
+		stand.startsOf = (pids) =>
+			new Map([...(startsOf(pids) ?? [])].map(([pid, start]) => [pid, pid === 20001 ? "2" : start]));
+		endJobLeftovers(marker, stand);
+		assert.deepEqual(stand.sent, []);
+	});
+
+	it("a later target reused during the signal loop is spared", () => {
+		const marker = join(sep, "run-b", "job-3");
+		const processes = new Map<number, Partial<Seen>>([
+			[20001, { env: [`P4_TEST_JOB=${marker}`] }],
+			[20002, { env: [`P4_TEST_JOB=${marker}`] }],
+		]);
+		const stand = table(processes, { ends: false });
+		const signal = stand.signal;
+		// As 20001 gets its signal, 20002 ends and another process takes its pid.
+		stand.signal = (pid, name) => {
+			signal(pid, name);
+			if (pid === 20001) processes.set(20002, { start: "2" });
+		};
+		assert.equal(endJobLeftovers(marker, stand).sent, 1);
+		assert.deepEqual(stand.sent, [[20001, "SIGTERM"]]);
+	});
+
 	it("a timed-out job's leftover child stays a target after its parent ends", () => {
-		const marker = "/run-y/job-1";
+		const marker = join(sep, "run-y", "job-1");
 		const processes = new Map<number, Partial<Seen>>([
 			[908, { env: [`P4_TEST_JOB=${marker}`] }],
 			[909, { ppid: 908 }],
 		]);
 		const stand = table(processes, { ends: false });
 		const leftovers = endJobLeftovers(marker, stand);
-		assert.equal(leftovers.found, 2);
+		assert.equal(leftovers.sent, 2);
 		assert.deepEqual(stand.sent, [
 			[908, "SIGTERM"],
 			[909, "SIGTERM"],
@@ -414,11 +563,11 @@ describe("which processes a run's end takes", () => {
 	});
 
 	it("a process its job's stop already sent SIGTERM is not sent another", () => {
-		const marker = "/run-z/job-1";
+		const marker = join(sep, "run-z", "job-1");
 		const stand = table(new Map([[913, { env: [`P4_TEST_JOB=${marker}`], pgid: 913 }]]), { ends: false });
 		// The job's process group, stopped at its limit.
 		signalGroup(913, "SIGTERM", stand);
-		endJobLeftovers(marker, stand);
+		assert.equal(endJobLeftovers(marker, stand).sent, 0);
 		assert.deepEqual(stand.sent, [[-913, "SIGTERM"]]);
 	});
 
@@ -449,6 +598,68 @@ describe("which processes a run's end takes", () => {
 		} finally {
 			rmSync(run, { recursive: true, force: true });
 		}
+	});
+
+	it("a folder whose processes can't be told stays", () => {
+		const run = folder();
+		try {
+			const stand = table(new Map([[916, { env: [`TMPDIR=${run}`] }]]));
+			stand.startsOf = () => undefined;
+			assert.equal(endRun(run, { table: stand, graceMs: 0 }).length, 1);
+			assert.deepEqual(stand.sent, []);
+			assert.ok(existsSync(run));
+		} finally {
+			rmSync(run, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("which run folders are stale", () => {
+	/**
+	 * Whether a run folder whose owner file says `owner` survives the next run's start, the owner's start as the
+	 * system says it `observed` (`null`: gone; `undefined`: it can't tell).
+	 */
+	const kept = (owner: string | "unreadable", observed: string | null | undefined): boolean => {
+		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
+		try {
+			const { env, root } = home(base);
+			const run = join(root, "run-live");
+			mkdirSync(run);
+			if (owner === "unreadable") mkdirSync(join(run, "owner"));
+			else writeFileSync(join(run, "owner"), owner);
+			const starts =
+				observed === undefined
+					? "undefined"
+					: observed === null
+						? "new Map()"
+						: `new Map(pids.map((pid) => [pid, ${JSON.stringify(observed)}]))`;
+			setTestTempIn(base, env, `{ list: () => [], startsOf: (pids) => ${starts}, signal: () => {} }`);
+			return existsSync(run);
+		} finally {
+			rmSync(base, { recursive: true, force: true });
+		}
+	};
+
+	it("a live owner with a ps lstart timestamp keeps its run", () => {
+		const stamp = "Mon Dec  1 10:00:00 2025";
+		assert.equal(kept(`1234 ${stamp}\n`, stamp), true);
+	});
+
+	it("an owner gone or replaced on its pid doesn't keep its run", () => {
+		assert.equal(kept("1234 10\n", "11"), false);
+		assert.equal(kept("1234 10\n", null), false);
+	});
+
+	it("an owner file that can't be read or parsed, or an owner that can't be checked, keeps its run", () => {
+		assert.equal(kept("1234 not-a-start\n", "10"), true);
+		assert.equal(kept("", "10"), true);
+		assert.equal(kept("unreadable", "10"), true);
+		assert.equal(kept("1234 10\n", undefined), true);
+	});
+
+	it("an owner without a start (Windows) keeps its run while its pid runs", () => {
+		assert.equal(kept(`${process.pid} -\n`, undefined), true);
+		assert.equal(kept("999999999 -\n", undefined), false);
 	});
 });
 
