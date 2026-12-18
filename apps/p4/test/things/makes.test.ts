@@ -2,8 +2,9 @@
 // is offered when the caller's rung reaches its `make` for their party kind and its `for` covers them; never a kind
 // without `make` (only its plugin makes it), a workspace kind or a kind that only shapes workspaces made below
 // (`appliesOnlyBelow`) where workspaces aren't held (a leaf, an unregistered kind), an `override` kind with one living
-// here, or, for agents, a kind that gives agents no tick; `makes` a sorted list of kind names; `mayMake`; catalogs and
-// offers compared field by field.
+// here, or, for agents, a kind that gives agents no tick, or a kind a lock fixes (requested or in force, refused by the
+// lock's layer, another catalog); `makes` a sorted list of kind names; `mayMake`; catalogs and offers compared field by
+// field.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,9 +25,10 @@ import {
 } from "@earendil-works/p4/v1";
 import type { KindFacts } from "../../src/things/kind-facts.ts";
 import { catalogOf, makesOf, mayMakeKind, sameCatalog, sameMakes } from "../../src/things/makes.ts";
+import type { LockGate } from "../../src/things/policy.ts";
 import type { WorkspaceKindInfo } from "../../src/things/workspace.ts";
 import { Board, Defaults, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
-import { OPEN_POLICY, withFacts } from "./policies.ts";
+import { lockOf, now, OPEN_POLICY, withFacts } from "./policies.ts";
 
 const testNames = plugin("test");
 
@@ -140,6 +142,20 @@ describe("what a caller may make", () => {
 	it("offers an override kind only where none of it lives", () => {
 		assert.ok(makes(editor, "people").includes(Defaults.name));
 		assert.ok(!makes(editor, "people", Space.name, [Defaults.name]).includes(Defaults.name));
+	});
+
+	it("offers no kind a lock fixes, requested or in force: its catalog entry is refused by the lock's layer", () => {
+		const gated = now([], {
+			gates: new Map([[Note.name, { ...lockOf(""), kind: "applying", since: 0 } as LockGate]]),
+		});
+		const inForce = now([], { locked: new Map([[Note.name, lockOf("seed")]]) });
+		for (const policy of [gated, inForce]) {
+			const catalog = catalogOf(KINDS, workspaceKinds(), policy);
+			const note = catalog.kinds.find((kind) => kind.name === Note.name);
+			assert.deepEqual(note?.policy, { key: "policyLocked", by: "admin" }, "the lock refuses the make");
+			assert.ok(!makesOf(catalog, Space.name, editor, "people", () => false).includes(Note.name));
+			assert.equal(sameCatalog(CATALOG, catalog), false, "another catalog: the workspaces' makes asked again");
+		}
 	});
 
 	it("offers a workspace kind registered later once the catalog has it", () => {
