@@ -197,6 +197,25 @@ describe("Add plugin", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	// Astra, ERNDL-1737 review r8: a closed sheet's late preview waited for the next sheet to close.
+	it("declines a preview answering after its sheet closed at once, while another sheet shows", async () => {
+		const a = Promise.withResolvers<void>();
+		stand.answers.lookUp = async ({ source }) => {
+			if (source === "npm:a") await a.promise;
+			return { ...POLLS, ticket: source };
+		};
+		await lookUp("npm:a");
+		page.back();
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-add-plugin-sheet]") === null));
+		await page.user.click(await found("[data-chrome-add-plugin]"));
+		await found("[data-chrome-add-plugin-source]");
+		a.resolve();
+		// Before the sheet shown now closes.
+		await waitFor(() => assert.deepEqual(cancels(), ["npm:a"]));
+		assert.ok(document.querySelector("[data-chrome-add-plugin-sheet]") !== null);
+		assert.deepEqual(page.errors, []);
+	});
+
 	// Astra, ERNDL-1737 review r7: a double press queued behind a close opened two openings; the shown one's preview was
 	// never declined, since the other one's end ran.
 	it("declines the shown preview on Back after a double press waited behind a close", async () => {

@@ -48,18 +48,9 @@ export function AddPluginRow({ plugins }: { readonly plugins: Installing }) {
 	useLayoutEffect(() => {
 		drop.current = (ticket) => void cancel.overlap((ctx) => plugins.cancel({ ticket }, ctx));
 	});
-	const isOpen = useRef((): boolean => false);
-	useLayoutEffect(() => {
-		isOpen.current = () => sheet.isOpen(ADD);
-	});
 	// The previews the sheet received and no install took, kept by the row, which outlives each opening: whichever
 	// opening's end runs (a press queued behind a close may open another than the one shown), every one is declined.
-	const [tickets] = useState(() =>
-		newTickets(
-			(ticket) => drop.current(ticket),
-			() => isOpen.current(),
-		),
-	);
+	const [tickets] = useState(() => newTickets((ticket) => drop.current(ticket)));
 	const openSheet = () => {
 		if (sheet.isOpen(ADD)) return;
 		sheet.open(ADD, { ended: () => tickets.ended() });
@@ -90,22 +81,27 @@ export function AddPluginRow({ plugins }: { readonly plugins: Installing }) {
 
 /**
  * The tickets of the previews Add plugin's sheet received that no install took and nobody declined yet. A preview
- * replaced is declined at once; a sheet ending (any of its openings) declines every one waiting, and a preview arriving
- * while no sheet is open (its lookup outlived the sheet) is declined on arrival: no declined copy waits for its hour.
+ * replaced is declined at once; a sheet ending (any of its openings) declines every one waiting and starts a new
+ * generation; a preview whose lookup began in an earlier generation (it outlived its sheet) is declined on arrival,
+ * whatever sheet shows now: no declined copy waits for its hour.
  */
 type Tickets = {
-	received(ticket: string): void;
+	/** The generation a lookup starting now belongs to. */
+	started(): number;
+	received(ticket: string, generation: number): void;
 	declined(ticket: string): void;
 	taken(ticket: string): void;
 	ended(): void;
 };
 
-/** The row's tickets: `drop` cancels one, `open` says whether the sheet is open now. */
-function newTickets(drop: (ticket: string) => void, open: () => boolean): Tickets {
+/** The row's tickets, `drop` cancelling one. */
+function newTickets(drop: (ticket: string) => void): Tickets {
 	const waiting = new Set<string>();
+	let generation = 0;
 	return {
-		received: (ticket) => {
-			if (!open()) drop(ticket);
+		started: () => generation,
+		received: (ticket, from) => {
+			if (from !== generation) drop(ticket);
 			else waiting.add(ticket);
 		},
 		declined: (ticket) => {
@@ -115,6 +111,7 @@ function newTickets(drop: (ticket: string) => void, open: () => boolean): Ticket
 			waiting.delete(ticket);
 		},
 		ended: () => {
+			generation += 1;
 			for (const ticket of waiting) drop(ticket);
 			waiting.clear();
 		},
@@ -150,9 +147,10 @@ function AddPlugin({
 		const replaced = looked?.preview.kind === "ready" ? looked.preview.ticket : undefined;
 		setLooked(undefined);
 		if (replaced !== undefined) tickets.declined(replaced);
+		const generation = tickets.started();
 		void lookUp.run(async (ctx) => {
 			const preview = await plugins.lookUp({ source }, ctx);
-			if (preview.kind === "ready") tickets.received(preview.ticket);
+			if (preview.kind === "ready") tickets.received(preview.ticket, generation);
 			setLooked({ text: source, preview });
 		});
 	};
