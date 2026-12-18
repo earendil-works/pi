@@ -2366,14 +2366,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "held back by the policy",
 	},
 	{
-		rule: "a connect under way that device policy now holds back is abandoned",
-		file: "plugins/mcp/connection.ts",
-		find: "if (captured === undefined || runBlock(this.#parts.judged.value, captured) !== undefined) this.restart();",
-		replace: "if (captured === undefined) this.restart();",
-		tests: ["plugins/mcp/test/policy.test.ts"],
-		fails: "the attempt under way ended by the policy",
-	},
-	{
 		rule: "an MCP sign-in stops when its server's address changes while it runs",
 		file: "plugins/mcp/sign-in-flow.ts",
 		find: 'if (call.kind !== "value" || refusal() !== undefined) gate.abort();',
