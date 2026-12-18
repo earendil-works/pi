@@ -804,7 +804,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   context. Phone touch targets: at least `var(--semantic-dimension-size-x-large)` (3rem, 48 px); an icon button keeps
   Elanor's size and gets its target from an unseen area around it below 48rem (`plugins/chrome/me-sign-ins.module.css`,
   `.signOut::after`); Elanor's `Dropdown` and `SearchableDropdown` keep their own trigger and row sizes (32 px field
-  triggers and rows).
+  triggers and rows). The coding app's phone session strip matches the desktop tab height (36 px by default).
+  Its ×, + and Layers buttons and the controls in its two picker sheets keep Elanor's own sizes.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own

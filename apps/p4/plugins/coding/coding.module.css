@@ -632,7 +632,7 @@
 	padding: 0;
 }
 
-/* A phone's session: the same flat band as layout's tab bar, with Chat pinned and full touch targets. */
+/* A phone's session: the same flat band as layout's tab bar, with Chat pinned and compact icon buttons. */
 .stripForm {
 	flex: 1;
 	display: flex;
@@ -649,6 +649,7 @@
 	--line: var(--semantic-dimension-border-width-default);
 	--edge: var(--semantic-color-border-secondary);
 	display: flex;
+	align-items: center;
 	flex: none;
 	background: var(--semantic-color-background-surface);
 	position: relative;
@@ -718,7 +719,8 @@
 .stripTab {
 	display: flex;
 	position: relative;
-	block-size: var(--semantic-dimension-size-x-large);
+	/* Match the desktop tabs (layout/tab-bar.module.css). */
+	block-size: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -759,17 +761,17 @@
 	flex: 1 1 auto;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: var(--semantic-dimension-size-x-large);
 	margin-inline: 0;
 	padding: 0 var(--semantic-dimension-space-padding-medium);
 	font: var(--semantic-typography-ui-secondary);
 	color: inherit;
 	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
 }
 
 /* Reserve × even on inactive tabs, so switching tabs doesn't move the next one under a second tap. */
 .stripViews .tabButton {
-	padding-inline-end: var(--semantic-dimension-size-x-large);
+	padding-inline-end: var(--semantic-dimension-size-small);
 }
 
 .stripViews .tabButton:not(:last-child) {
@@ -798,8 +800,7 @@
 }
 
 .tabClose {
-	inline-size: var(--semantic-dimension-size-x-large);
-	block-size: var(--semantic-dimension-size-x-large);
+	align-self: center;
 }
 
 .stripTab[data-clipped] .tabClose {
