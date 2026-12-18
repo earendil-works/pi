@@ -90,6 +90,14 @@ describe("the Plugins page's plugin sources", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("names an installed plugin's source on its row in Yours, before its description", async () => {
+		stand.sources.set([sourceRow("npm:@acme/polls", ["acme.polls", "acme.stats"])]);
+		const row = (await found('[data-chrome-plugin="npm-acmepolls-aaaaaaaaaaaaa/polls"]')).closest("li")!;
+		await waitFor(() => assert.ok(row.textContent?.includes("npm:@acme/polls · "), row.textContent ?? ""));
+		assert.equal(row.closest("[data-chrome-plugins-group]")?.getAttribute("data-chrome-plugins-group"), "yours");
+		assert.deepEqual(page.errors, []);
+	});
+
 	// Astra, ERNDL-1737 final review (10): the update's owed rollout was said under its button, gone with its offer.
 	it("keeps what an update couldn't do as a notice once its offer went with the update", async () => {
 		const to = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
@@ -175,10 +183,10 @@ describe("the Plugins page's plugin sources", () => {
 		]);
 		const row = await found('[data-chrome-source-row="npm:@acme/tools"]');
 		assert.ok(row.textContent?.includes("Couldn't install: offline"));
-		// npm and git in Installed, an owner's folder in Yours: the groups their plugins will have.
+		// npm, git and an owner's folder alike in Yours: the group their plugins will have.
 		const groupOf = (element: Element) =>
 			element.closest("[data-chrome-plugins-group]")?.getAttribute("data-chrome-plugins-group");
-		assert.equal(groupOf(row), "installed");
+		assert.equal(groupOf(row), "yours");
 		assert.equal(groupOf(await found('[data-chrome-source-row="dir:/home/ana/mine"]')), "yours");
 		const at = page.history.index;
 		await page.user.click(row);

@@ -161,6 +161,7 @@ export function sourcesStandIn() {
 					switch: async () => ({ kind: "delivered", switched: [], sources: [], record: null, states: [] }),
 					toApply: constant(0),
 					recheck: async () => ({ kind: "applied", seq: 1 }),
+					changes: async () => [],
 					more: async () => null,
 					details: async () => NO_DETAILS,
 					file: async ({ plugin, file }) =>

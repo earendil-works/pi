@@ -8868,7 +8868,7 @@ or Opens with offers it; `/?app=pi.chrome.plugins`; opened by the Plugins chip, 
 ⌘K's Plugins, and, for an owner, Plugins in the corner button's menu and the phone's apps sheet, and "Open Plugins" on
 home with nothing to show; "‹ Home" at its top goes up to home, as an app on a phone's home screen has no Back of its
 own; it shows no target: an address focusing one in it, as ⌘K's Go to from it makes, goes in place to where the
-target's defaults show it): the rows grouped by where they come from (Earendil, Installed, Yours), one row per plugin
+target's defaults show it): the rows in two groups, Yours (the owner's folders and the plugins installed from npm or git, whose line starts with their source's label) and Earendil, one row per plugin
 by its manifest's title (in the reader's language through `PluginTexts`, `usePluginWords`; a folder without a manifest
 its name in words), failed first, then by title. A plugin with a switch shows it with a muted line (its state when it
 isn't simply on or off, else what locks it, how many of its requirements are off, or its description) and a ⋯ apart
@@ -8906,7 +8906,11 @@ selection's hook (`src/captured-identity.ts`, as a switch's does), which refuses
 judges otherwise there. Answered `RecheckAnswer`: `applied` (its record's number; the view reads its texts again, as a
 docs-only edit leaves the row as it was) or `refused` with why (`moved`, `ambiguous`: in words with Apply, which
 delivers them; `shadowed`, `gone`). Above the
-list, Apply while there is something to apply, and "Restart needed" with the files while base code changed (section 2;
+list (the page's top is theirs), Apply while there is something to apply, with "What changed" opening a sheet that
+reads `changes()` then (each change `toApply` counts: a plugin folder, a plugin owed by name, a published repository
+with no folder yet, each with why: files changed, dependencies to install, turning on or off, a new version installed;
+read again while open as the count, marks or rows change), and "Restart needed" with the files while base code changed
+(the same sheet, its restart part; section 2;
 the marks show what the last apply compared, so a code edit after a comment-only edit of a file shows there once
 applied; while a file of the page's base is among them, an apply publishes no page scripts: its page step fails "base
 code changed: restart first", then those files), with a **Restart** button under it where a supervisor runs the server
@@ -9114,7 +9118,7 @@ Any plugin that isn't required can be turned off and on again, without a restart
   on|off` answer the base's `ChangeAnswer` with `states` by the page's one rule, `judgedRows`); Apply's count
   (`ControlPlugins.toApply`, `toApplyOf` over every row: the plugins changed or needing install, each plugin owed, each
   owed repository's plugins or the repository itself with none; the chip's "changed" count is the same).
-- **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
+- **The page:** rows in two groups (Yours: folders, npm and git; Earendil), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).
 - **Quiet hosts:** the server, every worker and the page drop `registry_undeclared` and `unbound_long` reports about a
@@ -9223,13 +9227,12 @@ The agents' tools over them are section 6's ("The control plugin's tools").
 
 On the Plugins page (`plugins/chrome/plugins-page.tsx`, `add-plugin.tsx`, `source-section.tsx`): a plugin's row says
 "Update available: 1.3.0" when its source's last check found one; a source with no plugin to show it (installing,
-failed, missing, refused, needing another version of Pi Roam) has a row of its own at the top of its group (Installed for npm and
-git, Yours for an owner's folder), saying how it stands; **Update all (n)** sits beside Apply while updates exist (on a phone too: the only buttons there besides Apply);
-Installed ends with **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how
+failed, missing, refused, needing another version of Pi Roam) has a row of its own at the top of Yours, saying how it stands; "Add and update", above the groups, has **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how
 each stands, the offered ones each a checkbox on by default, the trust line "Its server code runs on the server's
 machine with access to all of this Pi's data", Install; a refusal or a source added already said in the sheet; a page's
 lookup sends no `base`, so a relative folder is refused), **Check for updates** (its last run, "Checking…" while one
-runs) and the switch **Check automatically** (read only, "Set in <file>", while the Pi's `pi.json` sets it). A plugin's
+runs) and the switch **Check automatically** (read only, "Set in <file>", while the Pi's `pi.json` sets it), then
+**Update all (n)** while updates exist (the page's top is Apply's and Restart's). A plugin's
 own view (`plugin-view.tsx`, after its state) and a pluginless source's own sheet show the **Source** section
 (`SourceSection`; `PluginSource { plugin, changelog }` finds a plugin's own): the label and the version running, where
 it is listed ("Added here", "Listed in <file>", "Required by device policy", "also added here" when it shadows the app's

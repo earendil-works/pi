@@ -66,6 +66,14 @@ export const messages = chromePlugin.messages({
 		restartWhat:
 			"It stops and starts again at once with the changed files. Running sessions pause and go on; open pages reload.",
 		restartFileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
+		// What changed (the Plugins page's sheet): what an Apply would take, each plugin and why; what a restart loads.
+		whatChanged: "What changed",
+		toApplyHeading: "To apply",
+		whyFiles: "files changed",
+		whyInstall: "dependencies to install",
+		whyOn: "turning on",
+		whyOff: "turning off",
+		whySource: "new version installed",
 		// The device policy over plugins on the Plugins page.
 		restartPolicyWhy: "Restart needed: device policy changed",
 		restartPolicy: "device policy",
@@ -76,6 +84,9 @@ export const messages = chromePlugin.messages({
 			`Your plugin folders (pi-roam paths: plugins) aren't loaded: set by device policy (${origin})`,
 		problems: "Plugins not loaded",
 		lastApply: (seq: number) => `Last apply #${seq}`,
+		lastApplyLabel: "Last apply",
+		lastApplyValue: (seq: number, at: number) => `#${seq} · ${formatTime(at, USED)}`,
+		addAndUpdate: "Add and update",
 		stoppedAt: (step: string) => `Stopped at ${step}`,
 		notCompared: "Not every base was compared",
 		stateFailed: "failed",
@@ -91,7 +102,6 @@ export const messages = chromePlugin.messages({
 		stateOnPending: "on · not running everywhere yet",
 		// A plugin's row on the Plugins page: its group, its ⋯, its muted line, its switch's words, the confirm.
 		groupEarendil: "Earendil",
-		groupInstalled: "Installed",
 		groupYours: "Yours",
 		pluginEnabled: "Enabled",
 		lineFailed: "Failed",

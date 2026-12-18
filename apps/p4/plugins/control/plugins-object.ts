@@ -43,7 +43,7 @@ import {
 } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import { switchedAnswer } from "./plugin-list.ts";
-import { entryRows, failingRows, needsOf, pluginsStatus, toApplyOf } from "./plugin-states.ts";
+import { applyChangesOf, entryRows, failingRows, needsOf, pluginsStatus, toApplyOf } from "./plugin-states.ts";
 import { restartSupervised } from "./restart.ts";
 import { SourcesObject } from "./sources-object.ts";
 
@@ -130,6 +130,8 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				supervised: constant(runtime.value.supervised),
 				policy,
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
+				// The same values `toApply` counts, read now.
+				changes: async () => applyChangesOf(discovery.value.plugins, marks.value, owed.value),
 				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
 				switch: async (request, ctx) =>
 					switchedAnswer(runtime.value, await runtime.value.plugins.change({ kind: "switch", request }, ctx), ctx),
