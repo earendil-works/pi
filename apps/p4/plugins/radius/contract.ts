@@ -140,7 +140,7 @@ const AccountStateV1 = union([
  */
 const RadiusAccountV1 = radiusPlugin.thing("account", {
 	version: 1,
-	seed: { name: "Radius", input: {} },
+	seed: { name: "Radius connection", input: {} },
 	input: obj({}),
 	state: { account: AccountStateV1, sync: bool(), machines: MachineListingV5, models: bool() },
 	methods: {

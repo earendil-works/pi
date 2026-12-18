@@ -6,7 +6,7 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
 
 ## What it adds
 
-- **Radius** (kind `pi.radius.account`, named "Radius"): the one fixed thing at Global, seeded, holding the Pi's
+- **Radius connection** (kind `pi.radius.account`, named "Radius connection", Radius's symbol its icon): the one fixed thing at Global, seeded, holding the Pi's
   sign-in to Radius (OAuth by browser or code, kept in Secrets) and its switches. Nobody makes another. Manage (people,
   Admin) shows it; only an owner signs in, signs out, turns a switch, adds or enrolls a machine and names the Pi.
 - **Radius models** (kind `pi.radius.models`, a model provider named "Radius"): made by the plugin at Global while the

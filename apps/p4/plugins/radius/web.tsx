@@ -1,11 +1,11 @@
-// The Radius plugin's web facet: the looks of the Radius thing, machines and models (Radius's symbol their icon), its
-// symbol for other plugins (`RadiusMark`: the providers' marks of the built-in `radius` type), the invite sheet's offer
-// of remote access (`PublicAddressSetup`), the Radius row of a person's own profile, and This device's Radius agent on
-// This device's Settings (`MachineSettingsParts`). Machines and models have no make form: the sync and the plugin make
-// them.
+// The Radius plugin's web facet: the looks of the Radius connection, machines and models (Radius's symbol the icon of
+// the connection and the models), its symbol for other plugins (`RadiusMark`: the providers' marks of the built-in
+// `radius` type), the invite sheet's offer of remote access (`PublicAddressSetup`), the Radius row of a person's own
+// profile, and This device's Radius agent on This device's Settings (`MachineSettingsParts`). Machines and models have
+// no make form: the sync and the plugin make them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { CloudIcon, Components, ComputerIcon, componentOf, thingPage } from "@earendil-works/p4/v1/web";
+import { Components, ComputerIcon, componentOf, thingPage } from "@earendil-works/p4/v1/web";
 import { MachineSettingsParts } from "@earendil-works/p4/v1/web/environments";
 import { profileRow } from "@earendil-works/p4/v1/web/preferences";
 import { PublicAddressSetup } from "@earendil-works/p4/v1/web/things";
@@ -24,12 +24,12 @@ import { ThisDevicePart } from "./this-device-part.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, RadiusAccount, {
 		title: messages.message("connectionTitle"),
-		icon: CloudIcon,
+		icon: RadiusSymbol,
 		views: [],
 		configuration: true,
 		settings: { component: RadiusAccountSettings },
 	});
-	// A machine: the computer every machine shows (This device, SSH hosts), not Radius's cloud.
+	// A machine: the computer every machine shows (This device, SSH hosts), not Radius's symbol.
 	thingPage(self, RadiusMachine, {
 		title: messages.message("radiusMachine"),
 		icon: ComputerIcon,
