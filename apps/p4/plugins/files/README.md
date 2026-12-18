@@ -40,13 +40,14 @@ as a mention of that path.
   opens at a time. A tap opens a file in the File pane's pending tab (in italics: the next file takes its place), a
   double-click keeps it. Large folders show 200 entries at first, More adds as many.
 - **Uploads**: drop files from the device onto a folder's row or the tree's free space (desktop), or a folder's
-  "Upload here…". A name already there asks first (Replace). Each upload shows as a card until it landed, with Cancel
-  and Retry.
+  "Upload here…". If the name is already there, choose Replace on the upload card to overwrite the file or × to cancel.
+  A failed upload offers Retry.
 - **Hidden files**: dotfiles (but a project's own, such as `.gitignore`, `.env`, `.github/`) and a desktop's junk
   (`Thumbs.db`, `desktop.ini`) are left out until "Show hidden files" in the "…" menu at the crumbs: one choice per
   device for the panes and the pickers.
-- **The File pane**: the file shown whole, its size and type at the foot, "Show as" when it has several viewers,
-  Download, and the "…" menu (Show in Files, Copy path). A file opened at a line has the line marked and in sight.
+- **The File pane**: the file shown whole, its size and type at the foot, Download, and the "…" menu (Show in Files,
+  Copy path). When several viewers are available, press the current viewer's name to open "Show as". A file opened at
+  a line has the line marked and in sight.
 - **The composer**: `@` finds files and folders below where the session works (a path-shaped query, `~/…`, `../…` or one
   holding a `/`, completes a folder at a time, as a shell does); Attach, a drop or a paste uploads files from the
   browser (at most 25 MB each). A sent chip opens its file in the File pane, a folder's in the Files pane; a picture's

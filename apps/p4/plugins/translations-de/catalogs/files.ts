@@ -20,6 +20,7 @@ export const catalog = {
 		folder: "Ordner",
 		replaceShort: "Bereits vorhanden",
 		replaceYes: "Ersetzen",
+		replaceFile: (name: string) => `${name} ersetzen`,
 		sentOf: (sent: number, size: number) => `${formatBytes(sent)} von ${formatBytes(size)}`,
 		size: (bytes: number) => formatBytes(bytes),
 		uploadProgress: (name: string) => `${name} wird hochgeladen`,

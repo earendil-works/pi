@@ -7,6 +7,59 @@
 	max-inline-size: none;
 }
 
+.replace {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: underline var(--semantic-color-border-primary) var(--semantic-dimension-border-width-default);
+	text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) {
+	.replace:hover {
+		color: var(--semantic-color-text-primary);
+		text-decoration-color: currentColor;
+	}
+}
+
+/* The card clips to its header. Leave room inside it for two separate touch targets. */
+@media (width < 48rem) {
+	.card[data-files-upload-state="asking"] {
+		padding-block: var(--semantic-dimension-space-padding-medium);
+	}
+
+	.card[data-files-upload-state="asking"] button {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+	}
+}
+
+/* A long question (German) can push the whole filename and part of Cancel out of the card. */
+@container (width < 23rem) {
+	.card[data-files-upload-state="asking"] {
+		grid-template-rows: auto auto;
+		padding-block: var(--semantic-dimension-space-padding-x-small);
+	}
+
+	.card[data-files-upload-state="asking"] .title {
+		grid-column: 2 / 4;
+		margin-block-start: 0;
+	}
+
+	.question {
+		grid-area: 2 / 2 / 3 / 4;
+		margin-inline-start: 0;
+		white-space: normal;
+	}
+
+	.card[data-files-upload-state="asking"] .actions {
+		grid-row: 1 / 3;
+	}
+}
+
 .progress {
 	grid-column: 1 / -1;
 	padding-block-end: var(--semantic-dimension-space-padding-small);

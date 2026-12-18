@@ -25,6 +25,7 @@ export const messages = filesPlugin.messages({
 		/** The question before an upload replaces a file of its name. */
 		replaceShort: "Already there",
 		replaceYes: "Replace",
+		replaceFile: (name: string) => `Replace ${name}`,
 		/** An upload under way: how much of it went, in bytes. */
 		sentOf: (sent: number, size: number) => `${formatBytes(sent)} of ${formatBytes(size)}`,
 		/** A size in bytes, in the language read (`formatBytes`: "21 bytes", "1.5 kB"). */

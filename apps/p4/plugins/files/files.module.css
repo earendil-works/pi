@@ -235,7 +235,23 @@
 /* The viewers' menu: the chosen one's name and a chevron, as compact as the foot's icon buttons; a phone's touch
  * target. */
 .viewerTrigger {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
 	flex: none;
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (hover: hover) {
+	.viewerTrigger:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.viewerTrigger[data-popup-open] {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 .viewerTrigger[data-narrow] {
