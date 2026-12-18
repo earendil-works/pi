@@ -117,7 +117,7 @@ export function hostsOf(files: Files): HostResolution {
 }
 
 /** p4's root as its real path, resolved once at the start: the plugin builds' and the shipped docs' folder. */
-export const REAL_ROOT = PLUGIN_HOSTS.dir;
+export const REAL_ROOT = realpathSync(ROOT);
 
 /** Whether this install is a release (`Files.installed`). */
 export const INSTALLED = FILES.installed;
