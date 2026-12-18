@@ -7,7 +7,8 @@
 // to a document made again since is `gone`; a thing a change left marked is recovered from its document; no connection
 // runs and no sign-in is selected where the policy holds the server back, and the connection tries again once it
 // relaxes; a connect under way is abandoned once the policy holds the server back (a new one once relaxed), and an
-// attempt captured at an old address never lists its tools once the address moved to another allowed one. An older
+// attempt captured at an old address never lists its tools once the address moved to another allowed one, nor runs at
+// all while the thing's fact committed another address than the one it captured. An older
 // store's servers (a document of each version 1 to 5, their things' rows unjudged, as the things table's version 3
 // reads an older row) are settled from their documents by the activation pass at the next start.
 
@@ -268,6 +269,32 @@ describe("a connection's attempts under device policy, against servers of the te
 			connection.release();
 		} finally {
 			await mcp.close();
+		}
+	});
+
+	it("runs no attempt captured at an address other than the one the thing's fact committed", async () => {
+		const [a, b] = [await httpMcp(), await httpMcp()];
+		try {
+			await allow([a.url, b.url]);
+			const thing = await serverAt({ kind: "http", url: a.url });
+			// The fact committed B while the document still says A (as between a move's settle and its document reaching
+			// the connection): both addresses allowed, only the comparison refuses A.
+			const things = await server.host.get(Things, {}, context);
+			const { token } = await things.markRuns({ thing }, context);
+			const atB = { kind: "known", runs: { kind: "url", url: b.url } } as const;
+			await things.settleRuns({ thing, token, current: atB }, context);
+			const connection = await server.host.get(McpConnection, { server: thing }, context);
+			await until(
+				connection.status,
+				(status) => status.kind === "failed",
+				within("the attempt at A refused", context),
+			);
+			assert.deepEqual(connection.tools.value, [], "no tools listed");
+			assert.equal(a.connects(), 0, "A never reached");
+			connection.release();
+		} finally {
+			await a.close();
+			await b.close();
 		}
 	});
 

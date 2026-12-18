@@ -27,7 +27,14 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { KeptDeclarations, NodeExecutionEnv, ServerRuntime, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import {
+	KeptDeclarations,
+	NodeExecutionEnv,
+	ServerRuntime,
+	ThingBlocks,
+	Things,
+	thingIdFor,
+} from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { McpConnection } from "../connection.ts";
@@ -207,11 +214,21 @@ describe("this Pi's mcp.json", () => {
 				await things.judgedRow({ thing: three }, context),
 			];
 			const before = await rows();
+			// Three's judgement, followed across the edit: a mark, however short, revokes its holders.
+			const blocks = await server.host.get(ThingBlocks, { thing: three, kind: McpServerKind.name }, context);
+			const watch = await blocks.judged.watch(context);
+			const judged: string[] = [];
+			watch.start(async (call) => {
+				if (call.kind === "value") judged.push(call.value.block?.reason ?? "allowed");
+			});
 			// One's address changes: its server is marked, written and settled; two and three are left alone.
 			await write({ one: { url: c.url }, ...entries });
 			assert.equal(recordOf(await checked(), "one")?.status, "applied");
 			assert.deepEqual((await stored(idOf("one")))?.transport, { kind: "http", url: c.url }, "one moved");
-			assert.deepEqual(await rows(), before, "two's and three's rows as they were: never marked");
+			assert.deepEqual(await rows(), before, "two's and three's rows as they were");
+			await watch.stop();
+			blocks.release();
+			assert.deepEqual(judged, [], "three's judgement never changed: never marked");
 			assert.equal((await stored(three))?.token, "t3", "three's sign-in kept");
 			assert.equal(connection.status.value.kind, "connected", "two still connected");
 			assert.equal(b.connects(), connects, "no new connect of two");

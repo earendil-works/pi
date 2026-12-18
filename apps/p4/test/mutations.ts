@@ -2374,6 +2374,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "✖ stops a sign-in whose server's address changes while the person is at the authorization server",
 	},
 	{
+		rule: "an MCP attempt runs only at the address its thing's fact committed",
+		file: "src/things/policy.ts",
+		find: "if (source.runs === null || !sameRuns(source.runs, captured)) return CHECKING;",
+		replace: "if (source.runs === null) return CHECKING;",
+		tests: ["plugins/mcp/test/policy.test.ts"],
+		fails: "✖ runs no attempt captured at an address other than the one the thing's fact committed",
+	},
+	{
+		rule: "an unchanged transport of a signed-in kept MCP server marks nothing",
+		file: "plugins/mcp/store.ts",
+		find: "if (sameTransport(stored.transport, transport) &&",
+		replace: 'if ((row.keptBy === "" || stored.token === "") && sameTransport(stored.transport, transport) &&',
+		tests: ["plugins/mcp/test/pi-file.test.ts"],
+		fails: "three's judgement never changed: never marked",
+	},
+	{
 		rule: "a sourced server whose move was skipped while its thing wasn't live follows its source once it is",
 		file: "plugins/mcp/sign-ins.ts",
 		find: 'if (result === "gone") untilLive(server, stored.life);',
