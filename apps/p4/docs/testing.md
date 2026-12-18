@@ -750,7 +750,8 @@ plugin:
 - it copies `plugins`, finds their facets as Chord's discovery does (every layout it accepts) and ends each facet file
   with a generation token (an object kept in the script's scope, held weakly by its host), and opens a real server, a
   session's worker and one page document; a run that marks nothing, or names a removal no copied folder is, is refused;
-- the first load must run every generation 0. Each apply edits the marked facets; each host's outcome is its own (the
+- the first load must run every generation 0. Before starting the worker and the page, the probe turns on any
+  marked plugin that ships off in its test Pi. Each apply edits the marked facets; each host's outcome is its own (the
   server's and the worker's reload reports, the page's publication, the plugins the page's client reports it kept on
   their old code). Every failure they report is listed in `applyFailures`, by host and plugin, edited or not (a
   removal can break a plugin importing the removed one's files). A plugin a host kept is expected on its old generation

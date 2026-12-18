@@ -26,10 +26,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { Context } from "@earendil-works/chord/context";
-import { type PersonId, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type PersonId, sessionOf, switchedOff, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ROOT } from "../../../../install.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
@@ -253,6 +253,7 @@ async function openWorld(
 			...(setup.builtIn === undefined ? {} : { builtIn: setup.builtIn }),
 			viewport: options.viewport ?? DESKTOP,
 			as: async (server, ctx) => {
+				await enableMarked(server, setup.files, ctx);
 				made = await makeWorld(server, setup.folder, tours, ctx);
 				return { kind: "person", person: made.owner, name: "Anna" };
 			},
@@ -281,6 +282,22 @@ async function openWorld(
 		],
 	};
 	return { page, heap, tour: tourWorld };
+}
+
+/** A marked plugin can ship off. Turn it on before the worker and page start: firstLoad expects every marked facet. */
+async function enableMarked(server: TestServer, files: readonly FacetFile[], context: Context): Promise<void> {
+	const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
+	// The probe marks by Chord name; a switch takes the manifest name, once per plugin.
+	const marked = new Set(files.map((file) => file.plugin));
+	const off = plugins
+		.rows()
+		.all.flatMap((row) =>
+			marked.has(row.plugin) && switchedOff(row.switch) && row.manifest !== null ? [row.manifest.name] : [],
+		);
+	if (off.length === 0) return;
+	const answer = await plugins.change({ kind: "switch", request: { plugins: off, on: true } }, context);
+	if (answer.kind !== "delivered")
+		throw new Error(`hotSwapProbe: could not turn on ${off.join(", ")}: ${JSON.stringify(answer)}`);
 }
 
 /** Tours, then the lane's applies (each checked, the page toured after unless idle), then the removals. */
