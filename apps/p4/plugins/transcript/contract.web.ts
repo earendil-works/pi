@@ -553,9 +553,10 @@ export type ToolCard = {
 	/** When a script calls it. */
 	callDetail?: ComponentType<{ call: NestedCall }>;
 	/**
-	 * Its calls also show as rows of their own: a script's call right after the script's card (besides its place in the
-	 * script's detail), drawn by `CallDetail` (else its words); a top-level call outside its turn's activity row, as an
-	 * opened activity draws it. For a call people should see without opening anything.
+	 * Its calls also show as rows of their own, for a call people should see without opening anything: a script's call
+	 * right after the script's card (besides its place in the script's detail), a top-level call outside its turn's
+	 * activity row. Each is the call's line as the steps view shows it, and below it what the call made, an item card:
+	 * `CallDetail` for a script's call, `Result` for a top-level one (none: the line only).
 	 */
 	standalone?: true;
 	/**

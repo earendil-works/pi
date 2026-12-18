@@ -1,12 +1,11 @@
 // The cards of the control plugin's agent tools (target §18, "Tool cards").
 // Apply's, restart's, switch's, the plugin source changes' and the new plugin's `standalone`: each is something people
 // should see without opening the script that made it; reading the configuration, the plugins' list or the sources, and
-// a check, change nothing. A source change given one source names it, as the call's arguments give it.
+// a check, change nothing. A source change given one source names it, as the call's arguments give it. A call's row is
+// its line only (no item card: it made nothing to open); what it answered is its step's, in the steps view.
 
-import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
-import { useMessageText } from "@earendil-works/p4/v1/web";
-import type { CardCall, NestedCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 
 /** The apply's card: applying, applied, or failed with what failed. */
@@ -14,7 +13,6 @@ export const APPLY_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: applyWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardApplying") }),
 	summary: (count) => ({ message: messages.message("cardApplies", count), count }),
-	callDetail: ({ call }) => <Said call={call} words={applyWords(call)} />,
 	standalone: true,
 };
 
@@ -23,7 +21,6 @@ export const RESTART_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: restartWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardRestarting") }),
 	summary: (count) => ({ message: messages.message("cardRestarts", count), count }),
-	callDetail: ({ call }) => <Said call={call} words={restartWords(call)} />,
 	standalone: true,
 };
 
@@ -32,7 +29,6 @@ export const CONFIG_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: configWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardConfigReading") }),
 	summary: (count) => ({ message: messages.message("cardConfigReads", count), count }),
-	callDetail: ({ call }) => <Said call={call} words={configWords(call)} />,
 };
 
 /** The switch's card: turning plugins on or off, turned on or off, or failed (refused, not delivered everywhere). */
@@ -40,7 +36,6 @@ export const SWITCH_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: switchWords(call) }),
 	running: (call) => ({ kind: "tool", verb: switchWords(call) }),
 	summary: (count) => ({ message: messages.message("cardSwitches", count), count }),
-	callDetail: ({ call }) => <Said call={call} words={switchWords(call)} />,
 	standalone: true,
 };
 
@@ -49,7 +44,6 @@ export const LIST_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: listWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardListing") }),
 	summary: (count) => ({ message: messages.message("cardLists", count), count }),
-	callDetail: ({ call }) => <Said call={call} words={listWords(call)} />,
 };
 
 /** A switch's words: which plugin (or how many) it turns on or off, then turned, or failed. */
@@ -109,7 +103,6 @@ function sourceCard(words: SourceWords, standalone: boolean): ToolCard {
 		describe: (call) => ({ kind: "tool", verb: said(call) }),
 		running: (call) => ({ kind: "tool", verb: running(call) }),
 		summary: (count) => ({ message: words.summary(count), count }),
-		callDetail: ({ call }) => <Said call={call} words={said(call)} />,
 		...(standalone ? { standalone: true } : {}),
 	};
 }
@@ -237,22 +230,4 @@ function restartWords(call: CardCall): MessageData {
 /** Whether a call ended in an error (a refusal, a failed apply) or was cut off. */
 function failed(call: CardCall): boolean {
 	return call.status === "error" || call.status === "interrupted" || call.status === "cancelled";
-}
-
-/**
- * A script's call as its own row: its words, then its lines as it has them (its output while its script runs, else
- * its error), one text per line.
- */
-function Said({ call, words }: { readonly call: NestedCall; readonly words: MessageData }) {
-	const text = useMessageText();
-	const lines = (call.output ?? call.error ?? "").split("\n").filter((line) => line !== "");
-	return (
-		<div data-control-call={call.name}>
-			<Text>{text(words)}</Text>
-			{lines.map((line, i) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: one text's lines keep their places.
-				<Text key={i}>{line}</Text>
-			))}
-		</div>
-	);
 }

@@ -1,11 +1,11 @@
-// The transcript's cards of the agents' port forward tools.
-// What a card shows is looked up as the reader, live: a settled script keeps only its calls' arguments. A forward
+// The transcript's cards of the agents' port forward tools: a forward an item card (Elanor's `FileCard`, as a shown
+// thing's), below its call's line. What a card shows is looked up as the reader, live: a settled script keeps only its calls' arguments. A forward
 // closed since shows as closed from the call's arguments (its address is gone with it), so the open's row never stands
 // empty.
 
-import { CopyButton, Link, Stack, Text } from "@earendil-works/elanor-react";
+import { ButtonLink, CopyButton, FileCard, Stack } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ErrorLine, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
+import { ErrorLine, LanIcon, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { Fragment, useMemo } from "react";
@@ -123,38 +123,53 @@ function shownOf(rows: readonly Forward[], port: number | undefined, session: Wo
 function ClosedLine({ name, port }: { readonly name: string; readonly port: number }) {
 	const { t } = useMessages(messages);
 	return (
-		<Stack align="center" className={styles.line} data-ports-card-closed="" direction="row" gap="small">
-			<Text className={styles.name}>{name === "" ? t("portOf", port) : `${name} · ${t("portOf", port)}`}</Text>
-			<Text className={styles.none}>{t("forwardClosed")}</Text>
-		</Stack>
+		<FileCard.Root className={styles.card} data-ports-card-closed="">
+			<FileCard.Icon>
+				<LanIcon />
+			</FileCard.Icon>
+			<FileCard.Title>{name === "" ? t("portOf", port) : `${name} · ${t("portOf", port)}`}</FileCard.Title>
+			<FileCard.Description>{t("forwardClosed")}</FileCard.Description>
+		</FileCard.Root>
 	);
 }
 
-/** A forward's line: its name and port, Open and Copy link, and its public address's while public. */
+/**
+ * A forward's item card: its name and port, its address (else that none is known yet), Open and Copy link, and its
+ * public address's Copy while public.
+ */
 function ForwardLine({ row }: { readonly row: Forward }) {
 	const { t } = useMessages(messages);
 	return (
-		<Stack align="center" className={styles.line} data-ports-card-forward={row.forward} direction="row" gap="small">
-			<Text className={styles.name}>
+		<FileCard.Root className={styles.card} data-ports-card-forward={row.forward}>
+			<FileCard.Icon>
+				<LanIcon />
+			</FileCard.Icon>
+			<FileCard.Title>
 				{row.name === "" ? t("portOf", row.port) : `${row.name} · ${t("portOf", row.port)}`}
-			</Text>
-			{row.url === null ? (
-				<Text className={styles.none}>{t("noAddress")}</Text>
-			) : (
-				<>
-					<Link data-ports-card-open="" href={row.url} rel="noopener noreferrer" target="_blank">
+			</FileCard.Title>
+			<FileCard.Description>{row.url === null ? t("noAddress") : new URL(row.url).host}</FileCard.Description>
+			{row.url === null ? null : (
+				<FileCard.Actions>
+					<ButtonLink
+						data-ports-card-open=""
+						density="compact"
+						hierarchy="secondary"
+						href={row.url}
+						rel="noopener noreferrer"
+						target="_blank"
+					>
 						{t("open")}
-					</Link>
+					</ButtonLink>
 					<CopyButton aria-label={t("copyLink")} copiedLabel={t("copied")} value={row.url}>
 						{t("copyLink")}
 					</CopyButton>
-				</>
+					{row.publicUrl === null ? null : (
+						<CopyButton aria-label={t("copyPublicLink")} copiedLabel={t("copied")} value={row.publicUrl}>
+							{t("copyPublicLink")}
+						</CopyButton>
+					)}
+				</FileCard.Actions>
 			)}
-			{row.publicUrl === null ? null : (
-				<CopyButton aria-label={t("copyPublicLink")} copiedLabel={t("copied")} value={row.publicUrl}>
-					{t("copyPublicLink")}
-				</CopyButton>
-			)}
-		</Stack>
+		</FileCard.Root>
 	);
 }

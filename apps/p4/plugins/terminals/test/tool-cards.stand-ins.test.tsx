@@ -1,8 +1,8 @@
 // The terminal tools' cards in the steps view of the coding app's session area on page stand-ins
 // (`test/coding-stand-ins.tsx`, the terminals plugin's real page facet), at a phone's width and a desktop's
 // (`tool-cards.tsx`), on a call written into the session's conversation as Durable writes it
-// (`test/conversation-stand-in.ts`): a failed call that returned no text of its own opens to its error's words, every
-// line of them, not to its input alone (ERNDL-1768: moved from the browser, the card drawn from the raw result).
+// (`test/conversation-stand-in.ts`): a failed call that returned no text of its own says so on its row (its error's
+// every line its step's, in the steps view; ERNDL-1768: moved from the browser, the card drawn from the raw result).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -45,7 +45,7 @@ function present(selector: string): Promise<HTMLElement> {
 for (const viewport of [PHONE, DESKTOP])
 	describe(`the terminal tools' cards on stand-ins (${viewport.phone ? "phone" : "desktop"})`, () => {
 		// Astra must 5: with the output only the tool's own text, a failure without any opened to its input alone.
-		it("a failed call without output of its own shows its whole error", async () => {
+		it("a failed call without output of its own says so on its row", async () => {
 			conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
 			page = await codingStandIns(
 				{
@@ -70,8 +70,9 @@ for (const viewport of [PHONE, DESKTOP])
 				context,
 			);
 			await conversations.writes.answer({ text: "Ended." }, context);
-			// The call is a row of its own (the card is `standalone`), its detail drawn with it.
-			const failed = await present("[data-transcript-call] [data-terminals-failed]");
-			assert.equal(failed.textContent, message, "the error's every line");
+			// The call is a row of its own (the card is `standalone`): its line says it failed; the error's every line is its
+			// step's, in the steps view the line opens.
+			const line = await present('[data-transcript-call][data-status="error"] [data-transcript-step-row]');
+			assert.ok(line.textContent?.includes("Failed"), "the line says it failed");
 		});
 	});

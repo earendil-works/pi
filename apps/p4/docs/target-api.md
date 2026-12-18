@@ -1826,9 +1826,8 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   and the made repository `MadePlugin` are `/v1`'s, with `dashedNameWarning`. Who may: as apply. Its card: "Made a new
   plugin" or "Making the plugin failed", `standalone`.
 - **Cards** (the control plugin's web facet, section 18 "Tool cards"): both `standalone`, so an apply or a restart is a
-  row of its own after the script that made it: "Applied plugin changes" or "Apply failed", "Restarted the server" or
-  "Restart failed", with the lines while its script runs and the error once it settled (a settled script keeps no
-  output of its calls).
+  row of its own after the script that made it, its line only: "Applied plugin changes" or "Apply failed", "Restarted
+  the server" or "Restart failed"; what it answered is its step's, in the steps view.
 - **Turning plugins off and on** ([ERNDL-1666 Turn any plugin off and on in Pi's
   Settings](https://linear.app/earendil/issue/ERNDL-1666)): `pi__control__plugins__list({})` answers `{ plugins:
   AgentPluginRow[] }` (name, title, description, origin, switch, state, `requires`, `needs`: what `pi-roam plugin list

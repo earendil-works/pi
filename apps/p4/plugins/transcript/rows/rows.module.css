@@ -101,39 +101,6 @@
 	user-select: text;
 }
 
-.cardHead {
-	display: flex;
-	gap: var(--semantic-dimension-space-gap-small);
-	margin: 0;
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.cardWords {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-family: var(--semantic-font-family-code);
-}
-
-.cardStatus {
-	flex: none;
-	color: var(--semantic-color-text-secondary);
-}
-
-.card[data-status="error"] .cardStatus,
-.card[data-status="interrupted"] .cardStatus {
-	color: var(--semantic-color-text-negative);
-}
-
-.cardDetail {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-}
-
 .failure {
 	-webkit-user-select: text;
 	user-select: text;

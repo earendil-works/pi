@@ -42,11 +42,6 @@ type ListedCall = {
 /** Code mode's tool (Durable's `CODEMODE_TOOL_NAME`, a worker export the page can't import). */
 export const CODEMODE_TOOL = "codemode";
 
-/** A card's line for `call`: its label's verb and object (`text` writes the verb), else the generic words. */
-export function cardWords(label: Label | undefined, call: CardCall, text: (message: MessageData) => string): string {
-	return label === undefined ? genericWords(call) : [text(label.verb), label.object].filter(Boolean).join(" ");
-}
-
 /**
  * A call's label (its card's): the `running` words while it runs or waits to (else the `describe` words), the
  * `describe` words after; none without a card, or a card without words (the generic words then).
