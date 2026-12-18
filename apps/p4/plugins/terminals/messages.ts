@@ -91,6 +91,7 @@ export const messages = terminalsPlugin.messages({
 		pasteKey: (key: string) => `The clipboard can't be read. Press ${key} in the terminal to paste.`,
 		/** The agents' tool cards' verb, before the call's line (`send 1: C-c`). */
 		cardTerminal: "Terminal",
+		itemOpened: "Opened",
 		/** A turn's terminal tool calls, counted. */
 		cardTerminals: (count: number) => (count === 1 ? "Used a terminal" : `Used terminals ${count} times`),
 		/** A tool card's link to the terminal its call used, by its window number. */

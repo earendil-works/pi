@@ -1,7 +1,7 @@
 // The terminal tools' cards in the steps view of the coding app's session area on page stand-ins
 // (`test/coding-stand-ins.tsx`, the terminals plugin's real page facet), at a phone's width and a desktop's
 // (`tool-cards.tsx`), on a call written into the session's conversation as Durable writes it
-// (`test/conversation-stand-in.ts`): a failed call that returned no text of its own says so on its row (its error's
+// (`test/conversation-stand-in.ts`): a failed open that returned no text of its own says so on its row (its error's
 // every line its step's, in the steps view; ERNDL-1768: moved from the browser, the card drawn from the raw result).
 
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { waitFor } from "@testing-library/dom";
 import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
-import { SEND_TOOL } from "../tool-names.ts";
+import { OPEN_TOOL } from "../tool-names.ts";
 
 let page: PageStandIns | undefined;
 let conversations: ConversationStandIn | undefined;
@@ -60,10 +60,10 @@ for (const viewport of [PHONE, DESKTOP])
 			const message = "Could not open terminal\nNo window 2 in this workspace.";
 			await conversations.writes.call(
 				{
-					tool: SEND_TOOL,
+					tool: OPEN_TOOL,
 					what: "",
 					result: "",
-					args: JSON.stringify({ window: 2, keys: ["Enter"] }),
+					args: JSON.stringify({ name: "build" }),
 					isError: true,
 					diagnostics: JSON.stringify([{ severity: "error", code: "tool_error", message }]),
 				},

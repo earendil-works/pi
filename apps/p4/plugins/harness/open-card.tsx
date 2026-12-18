@@ -166,6 +166,7 @@ function Line({
 			>
 				{names.thing(kind, name)}
 			</FileCard.Title>
+			<FileCard.Description>{t("itemShown")}</FileCard.Description>
 			<FileCard.Actions>
 				{href === undefined ? (
 					<Button data-things-shown-open="" density="compact" hierarchy="secondary" onClick={open}>

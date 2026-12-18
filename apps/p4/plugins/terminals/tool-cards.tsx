@@ -21,11 +21,11 @@ import { messages } from "./messages.ts";
 import styles from "./tool-cards.module.css";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 
-/** Gives the six terminal tools their cards in every transcript. */
+/** Gives the six terminal tools their cards in every transcript: a terminal opened a row and a card of its own. */
 export function terminalToolCards(self: FacetSelf): void {
-	for (const tool of [OPEN_TOOL, SEND_TOOL, READ_TOOL, CAPTURE_TOOL] as const)
-		toolCard(self, tool, linkedCard(CALL_LINES[tool]));
-	for (const tool of [LIST_TOOL, CLOSE_TOOL] as const) toolCard(self, tool, plainCard(CALL_LINES[tool]));
+	toolCard(self, OPEN_TOOL, linkedCard(CALL_LINES[OPEN_TOOL]));
+	for (const tool of [SEND_TOOL, READ_TOOL, CAPTURE_TOOL, LIST_TOOL, CLOSE_TOOL] as const)
+		toolCard(self, tool, plainCard(CALL_LINES[tool]));
 }
 
 /**
@@ -92,6 +92,7 @@ function OpenLink({ used }: { readonly used: TerminalSubject | undefined }) {
 			<FileCard.Title render={<button onClick={open} type="button" />}>
 				{t("cardTerminalTitle", used.window)}
 			</FileCard.Title>
+			<FileCard.Description>{t("itemOpened")}</FileCard.Description>
 			<FileCard.Actions>
 				<Button data-terminals-open={used.terminal} density="compact" hierarchy="secondary" onClick={open}>
 					{t("cardOpen")}

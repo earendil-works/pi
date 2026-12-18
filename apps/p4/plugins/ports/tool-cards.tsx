@@ -148,7 +148,9 @@ function ForwardLine({ row }: { readonly row: Forward }) {
 			<FileCard.Title>
 				{row.name === "" ? t("portOf", row.port) : `${row.name} · ${t("portOf", row.port)}`}
 			</FileCard.Title>
-			<FileCard.Description>{row.url === null ? t("noAddress") : new URL(row.url).host}</FileCard.Description>
+			<FileCard.Description>
+				{row.url === null ? t("noAddress") : t("itemForwarded", new URL(row.url).host)}
+			</FileCard.Description>
 			{row.url === null ? null : (
 				<FileCard.Actions>
 					<ButtonLink

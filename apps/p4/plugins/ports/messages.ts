@@ -41,6 +41,7 @@ export const messages = portsPlugin.messages({
 		// The agents' tools' cards: a call's verb while it runs and after.
 		cardForwarding: "Forwarding",
 		cardForwarded: "Forwarded",
+		itemForwarded: (address: string) => `Forwarded · ${address}`,
 		cardListing: "Listing",
 		cardListed: "Listed",
 		cardClosing: "Closing",

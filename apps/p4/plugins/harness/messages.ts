@@ -49,6 +49,7 @@ export const messages = harnessPlugin.messages({
 		cardRestoredTimes: (count: number) => (count === 1 ? "Restored one" : `Restored ${count}`),
 		cardRestoring: "Restoring",
 		cardShowed: "Showed a thing",
+		itemShown: "Shown",
 		cardShowedSomething: "Showed something",
 		cardShowedThings: (count: number) => (count === 1 ? "Showed a thing" : `Showed ${count} things`),
 		cardShowing: "Showing a thing",

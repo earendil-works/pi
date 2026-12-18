@@ -565,13 +565,14 @@ export type ToolCard = {
 	/**
 	 * Its calls also show as rows of their own, for a call people should see without opening anything: a script's call
 	 * right after the script's card (besides its place in the script's detail), a top-level call outside its turn's
-	 * activity row. Each is the call's line as the steps view shows it, and below it `Item`.
+	 * activity row: once done its `Item` alone, else (running, failed, no `Item`) the call's line as the steps view
+	 * shows it.
 	 */
 	standalone?: true;
 	/**
-	 * A `standalone` call's item card below its line (Elanor's `FileCard`): what the call made or acted on (the thing
-	 * shown, the terminal, the forward, the plugin, the server), with its Open. Only that row draws it: its step in the
-	 * steps view keeps `detail` and `CallDetail`.
+	 * A done `standalone` call's row (Elanor's `FileCard`): what the call made or acted on (the thing shown, the
+	 * terminal, the forward, the plugin, the server), saying what happened, with its Open. Only that row draws it: its
+	 * step in the steps view keeps `detail` and `CallDetail`.
 	 */
 	item?: ComponentType<{ call: ItemCall }>;
 	/**
