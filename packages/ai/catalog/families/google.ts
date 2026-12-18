@@ -1,6 +1,6 @@
 // Google Gemini and Gemma models.
 
-import { isGemini3OrLaterById, usesThinkingLevelById } from "../../src/api/google-shared.ts";
+import { isGemini3OrLaterById, usesThinkingLevelById } from "../../src/api/google-model-id.ts";
 import type { GoogleCompat, Model, ThinkingLevelMap } from "../../src/types.ts";
 import type { ChatModel } from "../define.ts";
 import { getEffortThinkingLevelMap } from "../reasoning.ts";
