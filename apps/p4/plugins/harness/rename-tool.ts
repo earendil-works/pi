@@ -5,11 +5,9 @@
 // renames only while the name is still its stand-in.
 
 import {
-	agentTool,
 	type Ctx,
 	forbidden,
 	Locate,
-	thingsMessages as messages,
 	NAME_MAX,
 	NOT_ASKED,
 	obj,
@@ -23,7 +21,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
 import { noPlace } from "./agent-make.ts";
-import { unlessNotGiven } from "./get-thing.ts";
+import { notLivingAt, unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { RENAME_TOOL } from "./rename-card.ts";
 
@@ -68,11 +66,7 @@ async function renamed(name: string, at: WorkspaceId, thing: ThingId | undefined
 async function livingThere(at: WorkspaceId, thing: ThingId, ctx: Ctx<P4Principal>): Promise<void> {
 	const answer = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace: at, thing })))?.located.value;
 	if (answer?.kind === "ready" && answer.placement === "here" && answer.row.letIn) return;
-	throw forbidden(
-		`${thing} is no thing living in ${at} that you can reach (${agentTool(Workspace.name, "things")} lists ` +
-			'what lives there: a row with `from: "here"`)',
-		{ message: messages.message("notReachable") },
-	);
+	throw notLivingAt(thing, at);
 }
 
 /** The refusal of a rename where the agents' role doesn't give Rename. */

@@ -31,6 +31,7 @@ import {
 	type Static,
 	sessionOf,
 	str,
+	thingsMessages,
 	until,
 	type ViewId,
 	Workspace,
@@ -71,7 +72,7 @@ type Followed = RegistryValue<WorkerSettings | undefined | null>;
 export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
 	return {
 		description:
-			"Sessions: places with an agent of their own; make one in a workspace, read and change your own settings (config, configure), archive it.",
+			"Sessions: places with an agent of their own; make one in a workspace, read and change your own settings or another session's (config, configure), archive your own.",
 		tools: ({ here, agent }) => [
 			makeSession(here),
 			readSession(here, agent, settings),
@@ -286,16 +287,14 @@ async function editOther(
 	ctx: Ctx<P4Principal>,
 ): Promise<Edited> {
 	const { place, agent, main } = await otherSession(here, session, ctx);
-	// A level alone keeps the model the session's main conversation runs on now.
-	const now =
-		edit.model === undefined && thinking !== undefined
-			? ((await settingsOf(place, agent, main, main, ctx)).model ?? noModel(session))
-			: edit.model;
+	// A level alone keeps the model the session's main conversation runs on now: read once, with the rest it answers.
 	const written = await applyEdit(
 		place,
 		agent,
 		{ conversation: main, main },
-		{ ...edit, model: withThinking(now, thinking) },
+		edit.model === undefined && thinking !== undefined
+			? { ...edit, level: thinking }
+			: { ...edit, model: withThinking(edit.model, thinking) },
 		`session ${session}`,
 		ctx,
 	);
@@ -330,10 +329,15 @@ function withThinking(
 	return thinking === undefined || chosen === undefined || chosen === null ? chosen : { ...chosen, thinking };
 }
 
-/** An edit as `applyEdit` writes it: the fields given, `model` the whole choice (a level alone made whole). */
+/**
+ * An edit as `applyEdit` writes it: the fields given, `model` the whole choice (a level alone made whole), or `level`
+ * alone: the model the settings it reads first name, at that level (another session's, whose running model the caller
+ * doesn't know).
+ */
 type Edit = {
 	readonly name?: string | undefined;
 	readonly model?: ModelChoice | null | undefined;
+	readonly level?: ModelChoice["thinking"] | undefined;
 	readonly location?: { readonly folder: string; readonly machine?: string | undefined } | null | undefined;
 	readonly shared?: boolean | undefined;
 	readonly opensWith?: ViewId | null | undefined;
@@ -358,10 +362,10 @@ async function applyEdit(
 	which: string,
 	ctx: Ctx<P4Principal>,
 ): Promise<Written> {
-	const { name, model, location, shared, opensWith } = edit;
+	const { name, location, shared, opensWith } = edit;
 	// Every tick first, from the references now: nothing is written when one is missing.
 	const configure =
-		model === undefined && location === undefined
+		edit.model === undefined && edit.level === undefined && location === undefined
 			? undefined
 			: (withTicks(agent, "configure") ?? refuse(`choose ${which}'s model or location`, "Configure"));
 	const rename =
@@ -373,6 +377,7 @@ async function applyEdit(
 			? undefined
 			: (withTicks(here, "share") ?? refuse(`make ${which} shared or Private`, "Share (Admin)"));
 	const before = await settingsOf(here, agent, conversation, main, ctx);
+	const model = edit.level === undefined ? edit.model : withThinking(before.model ?? noModel(which), edit.level);
 	const to =
 		location === undefined
 			? undefined
@@ -428,10 +433,12 @@ function refuse(what: string, tick: string): never {
 
 /** The refusal of `session` as another session to edit: one for no session and one whose agents they can't reach. */
 function noSession(session: WorkspaceId): never {
-	throw invalid("args", `sessions: ${session} is no session whose settings you can reach (${SESSION_FROM})`);
+	throw forbidden(`sessions: ${session} is no session whose settings you can reach (${SESSION_FROM})`, {
+		message: thingsMessages.message("notReachable"),
+	});
 }
 
-/** The refusal of a level alone for session `session`, which has no model yet. */
-function noModel(session: WorkspaceId): never {
-	throw invalid("args", `sessions: session ${session} has no model yet: give \`model\``);
+/** The refusal of a level alone for `which` session, which has no model yet. */
+function noModel(which: string): never {
+	throw invalid("args", `sessions: ${which} has no model yet: give \`model\``);
 }

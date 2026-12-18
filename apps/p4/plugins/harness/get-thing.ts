@@ -81,6 +81,20 @@ function mayNot(thing: string, tick: string, granted: ReadonlySet<string>): Erro
 	return forbidden(`${may} (ask a person for a role there)`);
 }
 
+/**
+ * The refusal of a thing the agents can't reach living at `at` (none: at a place they can reach): one for every case
+ * (gone, unseen, living elsewhere, from above), naming no place beyond the ids they gave; the tools taking a thing at a
+ * place (`move`, `remove`, `rename`) refuse alike.
+ */
+export function notLivingAt(thing: string, at: WorkspaceId | undefined): Error {
+	const where = at === undefined ? "at a place" : `in ${at}`;
+	return forbidden(
+		`${thing} is no thing living ${where} that you can reach (${agentTool(Workspace.name, "things")} lists what ` +
+			'lives at a place: a row with `from: "here"`)',
+		{ message: messages.message("notReachable") },
+	);
+}
+
 /** What `held` answers, or `undefined` for the things layer's no-access denial; every other failure thrown. */
 export async function unlessNotGiven<T>(held: Promise<T>): Promise<T | undefined> {
 	try {

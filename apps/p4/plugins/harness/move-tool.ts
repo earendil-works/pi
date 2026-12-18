@@ -22,7 +22,6 @@ import {
 	lit,
 	MovePreview,
 	type MoveReport,
-	thingsMessages as messages,
 	obj,
 	opt,
 	type P4Principal,
@@ -38,7 +37,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
 import { noPlace } from "./agent-make.ts";
-import { unlessNotGiven } from "./get-thing.ts";
+import { notLivingAt, unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { MOVE_TOOL, type MovedDetails } from "./move-card.ts";
 import { located, moveAt, type ParentMove, parentWithMove } from "./parent-move.ts";
@@ -50,7 +49,7 @@ const PLACE_FROM = `a row's \`workspace\` of ${agentTool(Workspace.name, "worksp
 const PREVIEW_TOOL = agentTool(Workspace.name, "preview-move");
 
 /** The tool that changes a session's location and model, as the descriptions name it (the sessions plugin's). */
-const SESSION_EDIT = "pi__sessions__session__configure";
+const SESSION_CONFIGURE = "pi__sessions__session__configure";
 
 /** What a workspace's move takes from it, as the agents read it (`MoveReport` without the share rows' fields). */
 const MoveTaken = obj({
@@ -83,9 +82,8 @@ const MoveTaken = obj({
 				thing: described(ThingId, "The lost thing they name."),
 				what: described(
 					str(),
-					"What kind of choice, as `<plugin>:<key>` (`pi.sessions:choiceLocation`: sessions' locations on a " +
-						"lost machine, `pi.sessions:choiceModel`: models of a lost login, `pi.sessions:choiceDefaults`: " +
-						"Session defaults naming either).",
+					"What kind of choice, as `<plugin>:<key>`: the plugin keeping it and its message's key, which names it " +
+						"(a session's location on a lost machine, a model of a lost login).",
 				),
 				count: described(int(), "How many such choices."),
 			}),
@@ -96,18 +94,12 @@ const MoveTaken = obj({
 	archivedLeftOut: described(bool(), "Whether archived places inside were left out of `choices`."),
 	groupUses: described(
 		obj({ roles: int(), invites: int() }),
-		"Roles and invites inside naming a group of a place it leaves: the move removes them.",
+		"Roles and invites inside naming a group of a place it leaves: the move removes them (`move`: how many it removed).",
 	),
 });
 
 /** What a workspace's move takes (see `MoveTaken`). */
 type MoveTaken = Static<typeof MoveTaken>;
-
-/** How many group uses the move removed, as `Workspace.moveWorkspace` answers. */
-const GroupUses = described(
-	obj({ roles: int(), invites: int() }),
-	"The role rows and invites the move removed (they named a group of a place the workspace left).",
-);
 
 /** `move`'s answer: for a workspace, what it took. */
 const Moved = obj({
@@ -118,7 +110,6 @@ const Moved = obj({
 			"Moving a workspace: what the move took, read right before it. Tell the person what was lost.",
 		),
 	),
-	groupUses: opt(GroupUses),
 });
 
 /** `move`'s answer (see `Moved`). */
@@ -129,25 +120,25 @@ export function moveTool() {
 	return defineTool({
 		name: MOVE_TOOL,
 		description:
-			"Moves a workspace with everything in it (`workspace`: " +
+			"Moves a workspace with everything in it (`workspace` alone: " +
 			PLACE_FROM +
 			"; this session or a place above it too) or a thing living at a place (`thing`: a row with " +
-			`\`from: "here"\` of ${agentTool(Workspace.name, "things")}) into the place \`to\` (${PLACE_FROM}). Give ` +
-			"`to` and exactly one of `workspace` and `thing`. Your role decides: Move where it is now (a workspace: in " +
+			`\`from: "here"\` of ${agentTool(Workspace.name, "things")}; \`workspace\` is where it lives, found when left ` +
+			`out) into the place \`to\` (${PLACE_FROM}). Your role decides: Move where it is now (a workspace: in ` +
 			"its parent) and in `to`. A moved workspace keeps its ids, transcripts and what lives in it; what came down " +
 			"to it from its old place (things, people's access) stops and the new place's starts. A moved session keeps " +
 			"its location and model, which may then be unavailable (`choices`): changing them is the person's, or yours " +
-			`for any session you may configure (${SESSION_EDIT} with \`session\`). Before moving a workspace, call ` +
+			`for any session you may configure (${SESSION_CONFIGURE} with \`session\`). Before moving a workspace, call ` +
 			`${PREVIEW_TOOL}: when its report ` +
 			"takes anything, tell the person what and ask first. Answers `{ moved: true }`, for a workspace with " +
-			"`report` (what the move took: tell the person) and `groupUses`.",
+			"`report` (what the move took: tell the person).",
 		parameters: obj({ to: WorkspaceId, workspace: opt(WorkspaceId), thing: opt(ThingId) }),
 		structuredOutputSchema: Moved,
 		execute: async ({ to, workspace, thing }, api, context) => {
 			const { details, answer } = await chord(async (ctx) => {
-				if (thing !== undefined && workspace === undefined) return moveThing(thing, to, ctx);
-				if (workspace !== undefined && thing === undefined) return moveWorkspace(workspace, to, ctx);
-				throw notOne();
+				if (thing !== undefined) return moveThing(thing, workspace, to, ctx);
+				if (workspace !== undefined) return moveWorkspace(workspace, to, ctx);
+				throw noTarget();
 			}, context);
 			await api.details(details, context);
 			return { ...answered(answer), details };
@@ -182,7 +173,12 @@ async function checked(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<P4Princ
 	const parent = await parentWithMove(workspace, "move", ctx);
 	await destination(to, workspace, ctx);
 	const preview = await ctx.get(MovePreview, { parent: parent.parent, workspace, to });
-	return { ...parent, report: taken(preview.report.value) };
+	// Let go before the move: held across it, the preview reads the whole report again on the move's own change.
+	try {
+		return { ...parent, report: taken(preview.report.value) };
+	} finally {
+		preview.release();
+	}
 }
 
 /** Moves `workspace` into `to` through its parent, as the agents; its name and what the move took. */
@@ -190,18 +186,22 @@ async function moveWorkspace(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<P
 	const { move, name, report } = await checked(workspace, to, ctx);
 	const groupUses = await move.moveWorkspace({ workspace, to }, ctx);
 	const details: MovedDetails = { name, moved: "workspace" };
-	const answer: Moved = { moved: true, report, groupUses };
+	// The commit's count of group uses removed, over the report's (read before it).
+	const answer: Moved = { moved: true, report: { ...report, groupUses } };
 	return { details, answer };
 }
 
-/** Moves `thing` from where it lives into `to` through `to`'s `Workspace`, as the agents; its name. */
-async function moveThing(thing: ThingId, to: WorkspaceId, ctx: Ctx<P4Principal>) {
+/**
+ * Moves `thing` from where it lives (`at`, checked; found when left out) into `to` through `to`'s `Workspace`, as the
+ * agents; its name.
+ */
+async function moveThing(thing: ThingId, at: WorkspaceId | undefined, to: WorkspaceId, ctx: Ctx<P4Principal>) {
 	const place = await unlessNotGiven(ctx.get(ThingPlace, { thing }));
-	if (place === undefined) throw unreachable(thing);
+	if (place === undefined || (at !== undefined && place.workspace.value !== at)) throw notLivingAt(thing, at);
 	const from = place.workspace.value;
 	// Its row where it lives, for its name; a move or removal between the two reads finds none there.
 	const answer = await located(from, thing, ctx);
-	if (answer?.kind !== "ready" || answer.placement !== "here") throw unreachable(thing);
+	if (answer?.kind !== "ready" || answer.placement !== "here") throw notLivingAt(thing, at);
 	await moveAt(from, thing, "move", ctx);
 	const into = await destination(to, thing, ctx);
 	await into.moveThing({ thing, from }, ctx);
@@ -239,16 +239,10 @@ function taken(report: MoveReport): MoveTaken {
 	};
 }
 
-/** The refusal of a call naming neither or both of `workspace` and `thing`. */
-function notOne(): Error {
-	return invalid("args", "give `to` and exactly one of `workspace` (a place to move) and `thing` (a thing to move)");
-}
-
-/** The refusal of a thing the agents can't reach where it lives: one for every case (gone, unseen, from above). */
-function unreachable(thing: ThingId): Error {
-	return forbidden(
-		`${thing} is no thing living at a place that you can reach (${agentTool(Workspace.name, "things")} lists ` +
-			'what lives at a place: a row with `from: "here"`)',
-		{ message: messages.message("notReachable") },
+/** The refusal of a call naming neither `workspace` nor `thing`. */
+function noTarget(): Error {
+	return invalid(
+		"args",
+		"give `to` and `workspace` (a place to move) or `thing` (a thing to move, `workspace` where it lives)",
 	);
 }

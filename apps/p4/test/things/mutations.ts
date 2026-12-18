@@ -3582,9 +3582,9 @@ const MOVE: readonly Mutation[] = [
 	{
 		rule: "move and preview-move read the move's report under its own check",
 		file: "plugins/harness/move-tool.ts",
-		find: "\tconst preview = await ctx.get(MovePreview, { parent: parent.parent, workspace, to });\n\treturn { ...parent, report: taken(preview.report.value) };",
+		find: "\t\treturn { ...parent, report: taken(preview.report.value) };",
 		replace:
-			"\treturn { ...parent, report: taken({ things: [], unseenThings: 0, parties: [], unseenParties: 0, groupUses: { roles: 0, invites: 0 }, choices: [], archivedLeftOut: false }) };",
+			"\t\treturn { ...parent, report: taken({ things: [], unseenThings: 0, parties: [], unseenParties: 0, groupUses: { roles: 0, invites: 0 }, choices: [], archivedLeftOut: false }) };",
 		tests: [MOVE_TOOL],
 		fails: "the document at From is lost",
 	},

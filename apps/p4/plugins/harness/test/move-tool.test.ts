@@ -4,8 +4,8 @@
 // place); the agents' own session moved into a place, their work going on after it; a document a person made in their
 // session moved into a place. Each call's details carry the name read before the move. Refused: no Move in `to` (for a
 // workspace and a thing), no Move where it is, a `to` or a workspace they have no role in (one refusal, existing or
-// not), a thing they can't reach (one refusal), a move into itself (the move's own check, through the report), and a
-// call naming neither or both of `workspace` and `thing`. Mutation rules: `test/things/mutations.ts` (`MOVE`).
+// not), a thing they can't reach (one refusal, also one named with a place it doesn't live at), a move into itself (the
+// move's own check, through the report), and a call naming neither `workspace` nor `thing`. Mutation rules: `test/things/mutations.ts` (`MOVE`).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -137,8 +137,8 @@ describe("move from a script", () => {
 		);
 		assert.deepEqual(
 			answers.move,
-			{ moved: true, report: preview, groupUses: { roles: 0, invites: 0 } },
-			"the move answers the report it read",
+			{ moved: true, report: { ...preview, groupUses: { roles: 0, invites: 0 } } },
+			"the move answers the report it read, its group uses the commit's count",
 		);
 		assert.equal(await parentOf(moved), into);
 	});
@@ -226,7 +226,7 @@ describe("move from a script", () => {
 				thingGone: await why(move({ thing: "t_nothing", to: "${mine}" })),
 				intoItself: await why(move({ workspace: "${mine}", to: "${inner}" })),
 				neither: await why(move({ to: "${mine}" })),
-				both: await why(move({ workspace: "${inner}", thing: "${doc}", to: "${mine}" })),
+				elsewhere: await why(move({ workspace: "${inner}", thing: "${doc}", to: "${mine}" })),
 			};
 		`);
 		const noMoveTo = (target: string) =>
@@ -254,9 +254,11 @@ describe("move from a script", () => {
 		assert.match(String(why.thingAway), new RegExp(`^${elsewhere} is no thing living at a place that you can reach`));
 		assert.equal(why.thingGone, String(why.thingAway).replace(elsewhere, "t_nothing"));
 		assert.match(String(why.intoItself), /can't move into itself or below it/);
-		assert.deepEqual(
-			[why.neither, why.both].map((text) => /exactly one of `workspace`/.test(String(text))),
-			[true, true],
+		assert.match(String(why.neither), /^give `to` and `workspace`/, "neither a place nor a thing");
+		assert.match(
+			String(why.elsewhere),
+			new RegExp(`^${doc} is no thing living in ${inner} that you can reach`),
+			"a thing named with a place it doesn't live at: the one refusal",
 		);
 		assert.deepEqual(
 			[await parentOf(inner), await parentOf(below), await parentOf(mine), await homeOf(doc), await homeOf(there)],

@@ -1,7 +1,7 @@
 // A workspace's parent with Move, as the agents: what the `remove`, `archive` and `move` tools act through
 // (`Workspace.removeWorkspace`, `Workspace.archiveWorkspace`, `Workspace.moveWorkspace`). Removing and archiving never
-// take the agents' own session or a place on its path (`parentMove`: their work would end); a move may (`parentWithMove`:
-// the subtree keeps its ids and the rows written in it, so their work goes on). A workspace they aren't present at is no
+// take the agents' own session or a place on its path (`offOwnPath` first: their work would end); a move may (the
+// subtree keeps its ids and the rows written in it, so their work goes on). A workspace they aren't present at is no
 // place for them (one refusal, existing or not), Pi has no parent, and the parent's Move is theirs or the act is
 // refused, naming the fix.
 
@@ -34,24 +34,20 @@ export type ParentMove = {
 	readonly name: string;
 };
 
-/**
- * Workspace `workspace`'s parent with Move, as the agents, to `act` on it; never `session` or a place on its path, nor a
- * workspace they aren't present at.
- */
-export async function parentMove(
+/** Refuses `act` on `workspace` when it is the agents' own session `session` or a place on its path. */
+export async function offOwnPath(
 	workspace: WorkspaceId,
 	session: WorkspaceId,
 	act: ParentAct,
 	ctx: Ctx<P4Principal>,
-): Promise<ParentMove> {
+): Promise<void> {
 	const own = await located(session, undefined, ctx);
 	if (own?.kind === "ready" && own.path.some((row) => row.workspace === workspace)) throw ownPath(act);
-	return parentWithMove(workspace, act, ctx);
 }
 
 /**
- * Workspace `workspace`'s parent with Move, as the agents, to `act` on it, on their own session's path too; never a
- * workspace they aren't present at, nor Pi.
+ * Workspace `workspace`'s parent with Move, as the agents, to `act` on it; never a workspace they aren't present at, nor
+ * Pi. Their own session's path is the caller's to refuse (`offOwnPath`).
  */
 export async function parentWithMove(
 	workspace: WorkspaceId,
