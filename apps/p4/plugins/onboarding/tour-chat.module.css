@@ -21,7 +21,7 @@
 	border-color: transparent;
 }
 
-/* On the make step once asked: the talk so far, above the intro, in a short box that scrolls. */
+/* On the make step once asked: the talk so far, under the intro, in a short box that scrolls. */
 .recent {
 	display: flex;
 	flex-direction: column;

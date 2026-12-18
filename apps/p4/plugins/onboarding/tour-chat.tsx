@@ -3,7 +3,7 @@
 // card with Back and Next above the composer, the tour's alone, never in the session, and its Share on a line of its
 // own above the composer, at its end, where the coding app's session shows who is here. On the make step an intro
 // stands in the transcript's place, the composer under it, both centred; once the agent was asked anything, the
-// transcript shows above the intro too, in a short box of its own that scrolls. Showing it marks the answers read and counts the reader in the session's presence, as the
+// transcript shows under the intro too, in a short box of its own that scrolls. Showing it marks the answers read and counts the reader in the session's presence, as the
 // session's own view does. The tour is the session's area (`SessionSideProvider`): a thing a card opens (the agent's
 // `open` card, its name and Open) shows in the tour's right column (`onOpen`); entries (a file, a terminal) open nowhere.
 
@@ -39,7 +39,7 @@ type TourChatProps = ChatProps & {
 	readonly onOpen: (thing: ThingId) => void;
 	/** The tour's Share, above the composer at its end. */
 	readonly share: ReactNode;
-	/** Whether the agent was asked anything: the intro shows the transcript above it. */
+	/** Whether the agent was asked anything: the intro shows the transcript under it. */
 	readonly asked: boolean;
 };
 
@@ -94,14 +94,14 @@ export function TourChat({ session, intro, children, onOpen, share, asked }: Tou
 						transcript
 					) : (
 						<>
+							<header className={styles.intro} data-tour-intro="">
+								{intro}
+							</header>
 							{asked ? (
 								<div className={styles.recent} data-tour-recent="">
 									{transcript}
 								</div>
 							) : null}
-							<header className={styles.intro} data-tour-intro="">
-								{intro}
-							</header>
 						</>
 					)}
 					<TranscriptDock>
