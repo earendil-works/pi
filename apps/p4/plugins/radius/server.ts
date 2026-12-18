@@ -1,7 +1,8 @@
 // The Radius plugin on the server: the Pi's sign-in to Radius, its models, machines and MCP server, remote access, and
 // This device's own pi-env agent at Radius.
 // It syncs the connected organization's people and groups (`roster-sync.ts`) and carries the sign-in over a restore
-// (`restore-carry-over.ts`), and tells each person whether they are linked to Radius (`my-link.ts`).
+// (`restore-carry-over.ts`), tells each person whether they are linked to Radius (`my-link.ts`), and says which Pi a
+// Radius server id names (`pi-relay.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import type { Connection } from "@earendil-works/p4/v1/server";
@@ -22,6 +23,7 @@ import { serveMachineForwards } from "./machine-forwards.ts";
 import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
 import { serveMyLink } from "./my-link.ts";
+import { servePiRelay } from "./pi-relay.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
@@ -92,6 +94,7 @@ export default defineFacet((host, self) => {
 		object.contribute(RadiusAccess, access);
 	});
 	serveCommands(host);
+	servePiRelay(host);
 });
 
 /** Sign-in `value` as `RadiusAccess` gives it: its gateway, its organization, and its fresh access tokens. */

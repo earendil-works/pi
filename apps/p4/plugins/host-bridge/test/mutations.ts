@@ -169,6 +169,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${H}/test/transport.test.ts`],
 		fails: "the reader never runs for them",
 	},
+	{
+		rule: "pi-look-up takes an id of at most 128 characters",
+		file: `${H}/pi-look-up.ts`,
+		find: '[A-Za-z0-9._-]{1,128}$"',
+		replace: '[A-Za-z0-9._-]{1,}$"',
+		tests: [`${H}/test/pi-look-up.test.ts`],
+		fails: "refuses an id over 128 characters: refused",
+	},
+	{
+		rule: "pi-look-up takes an id of letters, digits, '.', '_' and '-' only",
+		file: `${H}/pi-look-up.ts`,
+		find: '[A-Za-z0-9._-]{1,128}$"',
+		replace: '[A-Za-z0-9._/-]{1,128}$"',
+		tests: [`${H}/test/pi-look-up.test.ts`],
+		fails: "refuses an id with another character: refused",
+	},
+	{
+		rule: "pi-look-up takes a route of at most 8192 characters",
+		file: `${H}/pi-look-up.ts`,
+		find: "route: str({ max: 8192, ",
+		replace: "route: str({ ",
+		tests: [`${H}/test/pi-look-up.test.ts`],
+		fails: "refuses a route over 8192 characters: refused",
+	},
+	{
+		rule: "pi-look-up takes a route from / with no second / after it",
+		file: `${H}/pi-look-up.ts`,
+		find: 'pattern: "^/(?!/)\\\\S*$"',
+		replace: 'pattern: "^/\\\\S*$"',
+		tests: [`${H}/test/pi-look-up.test.ts`],
+		fails: "refuses a route starting with //: refused",
+	},
 ];
 
 await mutate(MUTATIONS);

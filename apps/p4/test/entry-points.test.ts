@@ -408,6 +408,7 @@ describe("the entry points", () => {
 			"PageHeadScripts",
 			"People",
 			"PersonsRemoved",
+			"PiRelays",
 			"PluginGroupSources",
 			"PluginRosterScope",
 			"PublicAddresses",

@@ -51,6 +51,7 @@ const SIGN_IN = [`${R}/test/remote-identities.test.ts`];
 const FORWARD = [`${R}/test/remote-forward.test.ts`];
 const CARRIER = [`${R}/test/device-carrier.test.ts`];
 const MACHINE_FORWARDS = [`${R}/test/machine-forwards.test.ts`];
+const PI_RELAY = [`${R}/test/pi-relay.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -912,6 +913,54 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${R}/test/remote-socket.test.ts`],
 		fails: "p4's side of the loopback socket closed",
+	},
+	{
+		rule: "a Radius server id is the relay's only as a UUID",
+		file: `${R}/pi-relay.ts`,
+		find: "if (checkValue(RadiusServerId, pi) !== undefined) return undefined;",
+		replace: "",
+		tests: PI_RELAY,
+		fails: "no listing asked for",
+	},
+	{
+		rule: "a Radius server id is signedOut while the Pi isn't signed in",
+		file: `${R}/pi-relay.ts`,
+		find: 'if (signedIn === undefined) return { kind: "signedOut", relay };',
+		replace: "if (signedIn === undefined) return undefined;",
+		tests: PI_RELAY,
+		fails: "signed out: the answer",
+	},
+	{
+		rule: "a Radius server id is unreachable, not unknown, while Radius fails to list the Pis",
+		file: `${R}/pi-relay.ts`,
+		find: "\t\tif (context.abortSignal?.aborted) throw error;\n\t\treturn undefined;",
+		replace: '\t\treturn { kind: "pis", pis: [] };',
+		tests: PI_RELAY,
+		fails: "a listing that fails: the answer",
+	},
+	{
+		rule: "a Radius server id the sign-in doesn't list is not the relay's",
+		file: `${R}/pi-relay.ts`,
+		find: "if (listed === undefined) return undefined;",
+		replace: 'if (listed === undefined) return { kind: "unreachable", relay };',
+		tests: PI_RELAY,
+		fails: "is notClaimed for a server id the sign-in doesn't list: the answer",
+	},
+	{
+		rule: "a Radius server id names the Pi in its listed organization",
+		file: `${R}/pi-relay.ts`,
+		find: "const organization = listed.organization?.id ?? signedIn.access.organization;",
+		replace: "const organization = signedIn.access.organization;",
+		tests: PI_RELAY,
+		fails: "names a Pi shared with the owner, in its organization: the answer",
+	},
+	{
+		rule: "a Radius server id listed twice names the first listed",
+		file: `${R}/pi-relay.ts`,
+		find: "listing.pis.find(({ server }) => server === pi)",
+		replace: "listing.pis.findLast(({ server }) => server === pi)",
+		tests: PI_RELAY,
+		fails: "names the first listed of a server id listed twice: the answer",
 	},
 ];
 

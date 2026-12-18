@@ -119,6 +119,44 @@ sign-in (an email code, a magic link opened in another browser, an OAuth round t
 fragment. Radius relays every request to the Pi anyway, so it learns nothing it could not see; it never checks the
 token, only carries it.
 
+## Which Pi a link opens
+
+A person may open a Pi in the Mac app instead of the browser through a deep link that names the Pi by its id at its
+relay and the route of its page: `<bundle id>://open/<pi id>/<route>?<query>`, as
+`com.earendil.pi://open/01a27dfb-…/at/w/<ws>?app=pi.coding.app`. Whoever makes the link (an "Open in Pi" button)
+knows the id; for Radius it is the Pi's server id, which the Pi makes itself (`remote.ts`, `serverOf`). The app
+doesn't read the id: it asks the Pi it runs (its command channel) which Pi that is, and each relay plugin answers for
+the ids it knows. The registry `PiRelays` (`/v1/server`, the things layer's) holds every relay plugin's `PiRelay`
+(today `lookUp`, given the id alone; opening a Pi and listing a relay's Pis join it later), asked in plugin order as
+Chord's `Authenticators`: the first answer wins, a relay that throws (also before it makes its promise) is reported
+and skipped, and none is started once the lookup is cancelled. A route that is no page's is `notClaimed` before any
+relay is asked: its path segments are read decoded, as Chord's router decodes each before it routes, and none may be
+a dot segment (`.`, `..`, also percent-encoded, which a browser resolves: `/w/../_p4/` is `/_p4/`), none may decode to
+one with `/`, `\` or NUL (`%2F`, `%5C`, `%00`: the router refuses those), none may fail to decode, and the first may
+not be the base's (`_pi-roam`, `_p4`); the query and fragment may hold anything. An answer's `relay` is the answering plugin's
+declared name; a plugin naming another relay is its own responsibility (plugins are the owner's code).
+
+The host bridge's server command `pi-look-up` asks it. Its arguments are exactly `{ "pi": "<id>", "route": "<route>" }`:
+the id of letters, digits, `.`, `_` and `-`, 1 to 128 characters; the route a path from `/` (no second `/` after it, no
+space), with its query and fragment, at most 8192 characters. It answers, as JSON (the app opens a Pi at the route
+it asked with):
+
+- `{ "kind": "pi", "relay": "pi.radius", "pi": { "gateway", "organization", "server" } }`: the Pi as `radius-pis`
+  names it (the app keys its windows on the three);
+- `{ "kind": "notClaimed" }`: no relay knows the id, or the route is no page's (a plugin's route, `/x/<plugin>/…`, is
+  a page's);
+- `{ "kind": "signedOut", "relay": "pi.radius" }`: the relay's id, but the Pi isn't signed in to Radius (or must sign
+  in again);
+- `{ "kind": "unreachable", "relay": "pi.radius" }`: the relay's id, but Radius could not be asked for the listing (it
+  failed, or answered a failure or an answer of another shape): the app opens nothing and logs it.
+
+The radius plugin knows the Pis its sign-in's listing has (`pi-relay.ts`, `GET /v1/pi/servers`, as `radius-pis` lists
+them): the owner's own and those shared with the owner, in any organization; an id listed twice names the first
+listed (the owner's own come first). A UUID the listing doesn't have (also while Radius offers the account no Pi) is
+not known to it, and passes on to the next relay (`notClaimed` when none knows it), as does any id that is no UUID,
+without asking Radius. Where Radius can't be asked, any UUID may be its own: signed out it answers `signedOut`, and
+while the listing can't be read `unreachable`.
+
 ## Coming in with a Radius identity
 
 1. The person opens the Pi from "Shared with you" in their Radius account, or follows a copied address (the Pi's page
@@ -223,21 +261,26 @@ bare 403.
 
 ## Where the code lives
 
-Radius lives in the radius plugin alone. The base, the things layer and the sign-in plugin offer three general points
-and never name Radius (the base only for features of its own it had before, below); with no radius plugin nobody contributes to them and the Pi behaves exactly as without this
+Radius lives in the radius plugin alone. The base, the things layer and the sign-in plugin offer four general points
+(`PublicAddresses`, `PiRelays`, `RolePersons`, `RelayedIdentities`) and never name Radius (the base only for features of its own it had before, below); with no radius plugin nobody contributes to them and the Pi behaves exactly as without this
 work.
 
 | Part | Owns | Gets |
 | --- | --- | --- |
-| things layer (`src/things`) | invites, persons, roles | the invite address from `PublicAddresses` when one is contributed; a server-side live query of the persons who have a role at a live place |
+| things layer (`src/things`) | invites, persons, roles | the invite address from `PublicAddresses` when one is contributed; which Pi an id at a relay names from `PiRelays`; a server-side live query of the persons who have a role at a live place |
 | sign-in plugin | the invite page, redemption, identities, sign-ins | `RelayedIdentities`: Rule 2, signing in a relayed identity's person, redeeming for a relayed identity (`SignInFlow.personOf`); the invite page takes its token from the path too; `SignIns.rows.ofProvider` |
 | base | the page's stable files | the fonts and tokens served under `INVITE_PATH` too, for the link pages there |
-| radius plugin | host link, cortex protocol, roster sync, access report | contributes to both registries (`remote-identities.ts`); follows its provider's identities (`SignInFlow.identities`), `RolePersons` and the admissions' sign-ins (`SignIns.rows.ofProvider`) for the report (`access-report.ts`); adds `x-radius-admit` (`remote-http.ts`); `remote-sign-in.ts` went |
+| radius plugin | host link, cortex protocol, roster sync, access report | contributes to both registries (`remote-identities.ts`); follows its provider's identities (`SignInFlow.identities`), `RolePersons` and the admissions' sign-ins (`SignIns.rows.ofProvider`) for the report (`access-report.ts`); adds `x-radius-admit` (`remote-http.ts`); contributes its `PiRelay` to `PiRelays`, for its server ids (`pi-relay.ts`); `remote-sign-in.ts` went |
+| host bridge plugin | the desktop apps' channel | the server command `pi-look-up`, which asks `PiRelays` ("Which Pi a link opens") |
 | Chord | `HttpRelay` (which relay verified a request, its origin) | nothing |
 
 **`PublicAddresses`** (base registry, one contribution of each kind, best first): a relay's `{ kind: "relay", base,
 joinUrl }` (where a copied address of a page starts and where its invite links start), then a host name's `{ kind:
 "host", origin }`.
+
+**`PiRelays`** (base registry, every contribution kept): the relays Pis are reached through; each relay plugin's
+`PiRelay` answers for the Pi ids it knows (as Chord's `Authenticators`: the first answer in plugin order wins, a relay
+that throws is reported and skipped), and a route that is no page's is `notClaimed` ("Which Pi a link opens").
 
 **`RolePersons`** (`/v1/server`, a local object of the things layer, `{ workspace }`, Pi for all): the persons with a
 role at a live place at or below the workspace (directly, through a group, on a thing there) or the owner flag, live
@@ -330,4 +373,5 @@ Each step lands on its own, with the Radius step it needs.
 - End sign-ins for a person with a Radius identity ends their Pi Roam sign-ins, but a view cookie still valid signs them
   in again. Taking roles is what cuts them off. Enough, or should the Radius principal carry when its cookie was issued,
   so Pi Roam can refuse cookies older than the last End sign-ins?
-- The proposed names: `PublicAddresses`, `RelayedIdentities`, the principal tags, `x-radius-join-url` and `__leave`.
+- The proposed names: `PublicAddresses`, `PiRelays` (with `PiRelay`, `PiLookUp`), `pi-look-up`,
+  `RelayedIdentities`, the principal tags, `x-radius-join-url` and `__leave`.

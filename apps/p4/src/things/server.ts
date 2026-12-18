@@ -31,6 +31,7 @@ import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
 import { servePerson } from "./person-object.ts";
 import { stepsByContributor } from "./persons-removed.ts";
+import { servePiRelays } from "./pi-relays.ts";
 import { pluginGroupManager } from "./plugin-groups.ts";
 import { servePluginInfo } from "./plugin-info-object.ts";
 import { servePolicyPush } from "./policy-push.ts";
@@ -163,6 +164,7 @@ export default defineFacet((host, self) => {
 	serveGroup(host);
 	serveMe(host);
 	servePublicAddresses(host);
+	servePiRelays(host);
 	servePerson(host);
 	serveDefaultApp(host);
 	servePluginInfo(host);

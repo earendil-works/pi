@@ -30,10 +30,10 @@ import {
 import { OneThing, ServerCommands, Things } from "@earendil-works/p4/v1/server";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import type { CommandSignInState, CommandWay } from "./command-sign-in.ts";
-import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
+import { RadiusAccess } from "./contract.server.ts";
 import { type AccountState, RadiusAccount, RadiusServerId } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";
-import { listPis, openPi } from "./radius-api.ts";
+import { listPis, openPi, signedInAs } from "./radius-api.ts";
 import { RadiusRemote } from "./remote.ts";
 
 /** A command over the sign-in: its name and what it does with its arguments before the sign-in is answered. */
@@ -148,17 +148,6 @@ function answerOf(account: AccountState, command: CommandSignInState): SignInAns
 	if (command.kind === "browser") return { status: "signingIn", way: "browser", url: command.url };
 	if (account.status === "signedOut") return { status: "signedOut", problem: command.problem };
 	return account;
-}
-
-/**
- * The sign-in's access and its organization's name while the Pi is signed in to Radius; none while it is signed out or
- * must sign in again (it then has no access).
- */
-function signedInAs(
-	account: AccountState,
-	access: RadiusAccessValue | undefined,
-): { readonly access: RadiusAccessValue; readonly name: string } | undefined {
-	return account.status === "signedIn" && access !== undefined ? { access, name: account.organization } : undefined;
 }
 
 /** `radius-login`'s arguments for the browser way; none ask for the device code. */

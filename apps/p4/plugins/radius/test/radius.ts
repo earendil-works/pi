@@ -136,7 +136,10 @@ export type StandInRadius = {
 	 * out while the Pi signs in again.
 	 */
 	holdListing(): () => void;
-	/** Whether every listing fails (500, its body echoing the request's Authorization, as a careless gateway might). */
+	/**
+	 * Whether every listing, of machines and of Pis, fails (500, its body echoing the request's Authorization, as a
+	 * careless gateway might).
+	 */
 	listingDown: boolean;
 	/** Whether Radius refuses the bearer (401 for every request and channel), as for a bearer it revoked. */
 	refusing: boolean;
@@ -197,6 +200,7 @@ export async function startRadius(): Promise<StandInRadius> {
 			const listed = stand.piShell ? pis : pis.filter((pi) => pi.shared === true);
 			if (listed.length === 0 && !stand.piShell) return answer(response, 404, gated);
 			listings++;
+			if (stand.listingDown) return answer(response, 500, { error: echo });
 			if (broken !== undefined) {
 				const instead = broken.body;
 				broken = undefined;

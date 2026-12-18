@@ -1,6 +1,7 @@
 // Radius's API as the owner (`RadiusApi`), for the plugin's server code, with the owner's access read at each call: the
 // owner's machines, and the owner's Pis and the Pis others share with the owner, with the grants that open them (for
-// the desktop apps' commands, `commands.ts`).
+// the desktop apps' commands, `commands.ts`, and the Pi relay, `pi-relay.ts`), each only while the Pi is
+// signed in (`signedInAs`).
 // Every answer is wire input, checked; a failed status's body goes only to the server's log, the bearer redacted.
 
 import {
@@ -19,7 +20,7 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { Enrollment, ListedMachine, RadiusServerId } from "./contract.ts";
+import { type AccountState, Enrollment, ListedMachine, RadiusServerId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { radiusError, redacted } from "./problems.ts";
@@ -145,6 +146,17 @@ export type ListedPi = {
 
 /** The owner's Pis, or that Radius doesn't offer Pi to the owner (its feature `pi_shell` is off for them). */
 export type PiListing = { readonly kind: "pis"; readonly pis: ListedPi[] } | { readonly kind: "notEnabled" };
+
+/**
+ * The sign-in's access and its organization's name while the Pi is signed in to Radius; none while it is signed out or
+ * must sign in again (it then has no access).
+ */
+export function signedInAs(
+	account: AccountState,
+	access: RadiusAccessValue | undefined,
+): { readonly access: RadiusAccessValue; readonly name: string } | undefined {
+	return account.status === "signedIn" && access !== undefined ? { access, name: account.organization } : undefined;
+}
 
 /**
  * The owner's own Pis in the sign-in's organization and the Pis other people share with the owner in any organization,

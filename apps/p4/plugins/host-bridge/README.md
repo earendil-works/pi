@@ -17,6 +17,13 @@ carries out. Nothing for agents; in a browser tab it does nothing.
   again whenever it shows signed out).
 - **Links under the host** (the Radius shell): a link's address is the shell's page of it, so Copy Link and opening a
   link in a new tab open the shell; a plain click moves the page in place.
+- **Which Pi a link opens** (server, the apps): the server command `pi-look-up` (the owner's, over the data
+  directory's socket) asks the relay plugins (`PiRelays`; the Radius plugin knows its server ids) which Pi a deep link
+  names (`<bundle id>://open/<pi id>/<route>`), so an app opens it in its own window. It answers `pi`, `notClaimed`,
+  `signedOut` or `unreachable`; a route that is no page's (under `/_pi-roam/` or `/_p4/`, or with a path segment a page can't load at) is
+  `notClaimed`. Its arguments and answers:
+  [radius-sharing.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md), "Which Pi a
+  link opens".
 - **Files dragged out** (the apps): dragging a file's mention (its row in the Files pane, its chip) out of the page to
   the desktop or another app carries the file itself, downloaded once the drop asks for it.
 

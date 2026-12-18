@@ -109,13 +109,17 @@ export type RadiusWorld = {
 	close(): Promise<void>;
 };
 
-/** Starts the stand-in and a server whose Radius it is (not connected). */
+/**
+ * Starts the stand-in and a server whose Radius it is (not connected), with the test plugins in `plugins` beside the
+ * places test plugin.
+ */
 export async function radiusWorld(
-	options: Pick<TestServerOptions, "leaveOut" | "admin" | "builtIn"> = {},
+	options: Pick<TestServerOptions, "leaveOut" | "admin" | "builtIn" | "plugins"> = {},
 ): Promise<RadiusWorld> {
 	const radius = await startRadius();
 	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
-	const t = await testServer({ ...options, plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
+	const plugins = [TEST_PLACES, ...(options.plugins ?? [])];
+	const t = await testServer({ ...options, plugins }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
 	});
