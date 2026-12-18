@@ -19,6 +19,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ROOT, version } from "../src/install.ts";
+import { checkPluginRepository } from "../src/plugin-kit/check.ts";
 import { newPluginProblems } from "../src/plugin-kit/input.ts";
 import { scaffoldPlugin } from "../src/plugin-kit/scaffold.ts";
 import {
@@ -376,6 +377,21 @@ describe("the longest name", () => {
 		const maker = await readFile(join(made.folder, "plugin.ts"), "utf8");
 		assert.deepEqual(pluginTsName(maker), { kind: "name", name });
 		assert.deepEqual(pluginTsName(maker.replace(name, "acme.other")), { kind: "name", name: "acme.other" });
+		// `p4 plugin check` of the formatted repository: no finding but the dashed name's; a literal changed after the
+		// format, the mismatch.
+		const findings = await checkPluginRepository(made.folder, P4.version, context);
+		assert.deepEqual(
+			findings.map(({ level, path }) => `${level} ${path}`),
+			["warning plugin.json"],
+		);
+		await writeFile(join(made.folder, "plugin.ts"), maker.replace(name, "acme.other"));
+		const changed = await checkPluginRepository(made.folder, P4.version, context);
+		assert.ok(
+			changed.some(
+				({ level, path, text }) => level === "error" && path === "plugin.ts" && /names another plugin/.test(text),
+			),
+			JSON.stringify(changed),
+		);
 	});
 });
 

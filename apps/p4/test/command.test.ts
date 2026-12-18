@@ -805,6 +805,17 @@ export default defineFacet((host) => {
 			listed.plugins.some(({ name }) => name === "ana.second"),
 			"the made plugin is loaded",
 		);
+		// The running Pi's sources root: refused through its control plugin as by the command's own check.
+		const sources = await p4(
+			"plugin",
+			"new",
+			join(piDirsIn(home).data, "plugin-sources", "x"),
+			"--name",
+			"ana.x",
+			"--description",
+			"D.",
+		);
+		assert.deepEqual([sources.code, /holds the plugin root/.test(sources.out)], [1, true], sources.out);
 		const again = await p4("plugin", "new", join(code, "second"), "--name", "ana.third", "--description", "D.");
 		assert.deepEqual([again.code, /already exists/.test(again.out)], [1, true], again.out);
 		assert.equal((await p4("plugin", "new", join(code, "x"), "--name", "ana.x")).code, 2, "no --description");
