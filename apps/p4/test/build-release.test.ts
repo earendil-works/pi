@@ -296,7 +296,8 @@ describe("the packed release's plugin builds", () => {
 	// An install's hosts load the compiled API (`dist/`, no `source` condition): a plugin's import is checked against
 	// it, so a name `/v1/web` lacks fails the build there as in a checkout.
 	it("refuse an import of a name the installed API's module lacks, naming the file and the name", async () => {
-		const dir = await mkdtemp(join(P4, ".packed-plugin-"));
+		// Use the page test's prefix: `copyApp` skips these transient folders when copying the checkout in parallel.
+		const dir = await mkdtemp(join(P4, ".packed-page-"));
 		try {
 			const pkg = await packed(dir);
 			const files = filesOf(join(pkg, "dist", "src", "install.js"));
