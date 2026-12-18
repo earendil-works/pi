@@ -1,10 +1,13 @@
 // The device policy over plugins on a running server (`src/server.ts`, `ServerRuntime.plugins.policy`): the policy the
 // start compiled holds; the owner's roots load without a device policy, and nothing waits for a restart; an edit of the
 // device policy the next start would refuse shows as `invalid`, with its file, until it is fixed. The owner's roots are
-// discovered as the Pi names them: a link changed to another folder is followed at the next apply.
+// discovered as the Pi names them: a link changed to another folder is followed at the next apply. A named Pi's two
+// owner roots (as `piDirsOn` lays them out; a launched p4 reads the machine's own device policy, so the command's
+// fixture can't give it one) are both left out under `ownFolder: false`, neither listed nor made; under a config folder
+// the user can't write, a missing own root counts as empty and the family's loads.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -13,7 +16,7 @@ import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { testServer } from "@earendil-works/p4/v1/testing";
 import { openConfig } from "../src/config/config-reader.ts";
 import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
-import { inOneDirectory } from "../src/files.ts";
+import { inOneDirectory, piDirsOn } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { BASE_REQUIRED } from "../src/required-plugins.ts";
@@ -21,6 +24,9 @@ import { startServer } from "../src/server.ts";
 import { recording } from "./observer.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
+
+/** A facet that does nothing. */
+const FACET = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
 describe("the device policy over plugins on a running server", () => {
 	it("loads the owner's roots without a device policy, and says what the device policy's edits would change", async (t) => {
@@ -74,12 +80,15 @@ describe("the device policy over plugins on a running server", () => {
 });
 
 describe("the owner's plugin roots on a running server", () => {
-	/** A server over `own` (one directory) with no built-in plugins and `policy`, closed after the case. */
-	async function started(t: TestContext, own: string, policy: PluginPolicy) {
-		const config = await openConfig(await configPlaces(own, NO_ADMIN), context);
+	/**
+	 * A server over `own` (one directory, or `dirs` laid out in it) with no built-in plugins and `policy`, closed after
+	 * the case.
+	 */
+	async function started(t: TestContext, own: string, policy: PluginPolicy, dirs = inOneDirectory(own)) {
+		const config = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
 		const server = await startServer(
 			{
-				dirs: inOneDirectory(own),
+				dirs,
 				config,
 				home: own,
 				policy,
@@ -112,6 +121,52 @@ describe("the owner's plugin roots on a running server", () => {
 		const origin = { kind: "file", path: "/etc/pi/pi.json" } as const;
 		const server = await started(t, own, { ...NO_PLUGIN_POLICY, ownFolder: { on: false, origin } });
 		assert.deepEqual(server.runtime.plugins.rows().all, []);
+	});
+
+	/** A named Pi's directories in `own` as a release lays them out (`piDirsOn`): its own plugin root, then the family's. */
+	const named = (own: string) => piDirsOn(process.platform, {}, own, "test");
+
+	/** A plugin folder `dir` named `name` whose server facet does nothing. */
+	async function plugin(dir: string, name: string): Promise<void> {
+		await mkdir(dir, { recursive: true });
+		await writeFile(join(dir, "server.ts"), FACET);
+		await writeFile(
+			join(dir, "plugin.json"),
+			JSON.stringify({ name, version: "1.0.0", title: name, description: name }),
+		);
+	}
+
+	// Design §5: the named Pi's two owner roots, both left out by the device policy: neither listed nor made.
+	it("leaves both of a named Pi's owner roots out under ownFolder: false", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-named-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		const dirs = named(own);
+		const [mine, family] = dirs.plugins;
+		await plugin(join(family!, "shared"), "acme.shared");
+		const origin = { kind: "file", path: "/etc/pi/pi.json" } as const;
+		const server = await started(t, own, { ...NO_PLUGIN_POLICY, ownFolder: { on: false, origin } }, dirs);
+		assert.deepEqual(server.runtime.plugins.rows().all, [], "nothing of the family's root");
+		assert.equal(await stat(mine!).catch(() => undefined), undefined, "the Pi's own root not made");
+	});
+
+	// Design §5: a config folder the user can't write (one Nix made): its missing plugin root counts as empty.
+	it("takes a missing own root under a read-only config as empty, the family's loading", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-named-")));
+		t.after(async () => {
+			await chmod(named(own).config, 0o700).catch(() => {});
+			await rm(own, { recursive: true, force: true });
+		});
+		const dirs = named(own);
+		const [mine, family] = dirs.plugins;
+		await plugin(join(family!, "shared"), "acme.shared");
+		await mkdir(dirs.config, { recursive: true });
+		await chmod(dirs.config, 0o500);
+		const server = await started(t, own, NO_PLUGIN_POLICY, dirs);
+		assert.deepEqual(
+			server.runtime.plugins.rows().all.map(({ manifest }) => manifest?.name),
+			["acme.shared"],
+		);
+		assert.equal(await stat(mine!).catch(() => undefined), undefined, "not made");
 	});
 
 	// Astra, W1 review: discovery was given the root's target at the start, while Apply checked the root by its name: a
