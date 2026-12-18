@@ -204,7 +204,7 @@ describe("the senders section", () => {
 	});
 
 	it("names the in-session sends (kind conversation), says a reported subagent stays idle until sent more and a subagent's final answer is its report", () => {
-		assert.match(SENDERS_TEXT, /conversation, a message from another agent of this session/);
+		assert.match(SENDERS_TEXT, /conversation: a message from another agent of this session/);
 		assert.match(SENDERS_TEXT, /A subagent that reported stays idle until it is sent another message/);
 		assert.match(
 			SENDERS_TEXT,
