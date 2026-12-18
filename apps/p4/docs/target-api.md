@@ -209,7 +209,7 @@ The contracts' names (each described in its section):
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
 | markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentVersion`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment`, `VersionRead`, `VersionRow` |  |  |  |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
-| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
+| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
 | model-tools | `Disabled`, `MODEL_TOOLS`, `messages`, `ModelTool`, `ModelToolsId`, `ModelToolsKind` |  |  |  |
 | onboarding | `messages`, `Onboarding`, `OnboardingApp`, `TOUR_STEPS`, `TourStep`, `Track`, `TrackProgress` |  |  | `ShowAround`, `ShowAroundProps` |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `ChoiceOption`, `PreferenceChoice`, `PreferenceChoiceProps`, `PreferenceControlProps`, `PreferenceSection`, `preferenceSection`, `PreferenceSectionProps`, `PreferenceSections`, `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
@@ -2220,7 +2220,8 @@ places the expansions after the said text; pages draw chips from the data, never
   block (`<skill name location>`, the folder its references are relative to, the file's text without frontmatter),
   read through the tools' environment; else unavailable, saying why.
 - **What a send carries:** `Send.parts`, words and `MentionPart`s (`{ kind: "mention", type, subject, label }`); the
-  said text is the words with each mention as `@<label>` (what Copy gives and a page without the type shows).
+  said text is the words with each mention as `@<label>` (what a page without the type shows, and what a copy gives but
+  for a sent chip whose type has a `dragText`).
   `AgentConversation.submit` builds it, asks `Expansion` (only when there are mentions, or its text starts with `/`),
   then `SessionHarness.submit`.
 - **A slash rewrite** (prompt templates, section 18): a said text starting with `/` at its very first character may be
@@ -6934,7 +6935,8 @@ which path an answer wrote names one of its subjects.
   open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;  // { kind: "target", target, face? } | { kind: "side", show }
   look?: MentionLook<R>;                               // a quick look a press shows instead (a picture file's); none: open
   describe?: (subject: R) => MessageData;              // what a screen reader says it is; none: the title
-  dragText?: (subject: R, label: string) => string;    // a sent chip dragged out, for other targets; none: its address, else @label
+  dragText?: (subject: R, label: string) => string;    // a sent chip dragged out or copied, for other targets;
+                                                       // none: its address (a drag), else @label
   dragFile?: (subject: R, label: string, from: WorkspaceId) => DragFile | undefined;  // the file it is, in the apps
   scope?: (subject: R, label: string, where: MentionWhere) => MentionScope | undefined;  // the place a chip adds
   pathReader?: ComponentType<PathReaderProps<R>> }     // places answers' paths; none: the type takes no path
@@ -7054,8 +7056,16 @@ which path an answer wrote names one of its subjects.
   itself, through the host bridge's `fileDrag` (`plugins/host-bridge/spec/README.md`).
 - **Chips** (the transcript's): the type's `chip` or the generic one; in a sent message a chip with `open` is a button
   named by the said words, what it is and the warning ("@Leo, person"), taking at most three quarters of the message's
-  width (a chip inside takes the button's). A chip's text, as copied and read aloud, is `@<label>` (the generic chip's
-  `@` is there, not seen). The chips of one transcript or composer read the registry once and share one tooltip
+  width (a chip inside takes the button's). A chip's text, as read aloud, is `@<label>` (the generic chip's `@` is
+  there, not seen); as copied, the type's `dragText` (a file's full path), else `@<label>`. A copy of a selection in a
+  transcript or its steps view (`mention-copy.ts`) hides each sent chip in it for that one read, a marker beside it as
+  plain words, and takes the selection's text from the browser once: its line breaks, nothing hidden (a closed
+  `<details>`); each marker becomes its chip's copy text; a chip only starting the block after the selection (a
+  triple-click's end) stays out; plain text, no HTML. Beside it the copy carries the selection as a send's parts (the
+  page's own type `application/x-pi-mention-parts+json`, naming its origin as a drag does: `copyMentionParts`, read by
+  `pastedMentionParts`, the mentions plugin's page contract), which a paste into a composer of the same origin takes
+  back as its words and the chips again (`getPastedValue`; a paste past ten lines
+  is a paste chip, as any). The chips of one transcript or composer read the registry once and share one tooltip
   (`ChipProps.WithTooltip`). In the composer a chip's root sits right in Elanor's chip place, unwrapped, which bounds
   it. A mention of a type the page doesn't have, or whose subject its schema refuses, shows as its words and opens
   nothing; the composer checks a draft's subject the same way before a type's `describe`.

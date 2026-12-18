@@ -6,7 +6,7 @@
 // chip whose type has a quick look for it (`MentionTypePage.look`: a picture's file) shows that on a press instead of
 // opening it; the look is mounted beside the rows by the list's `ChipsProvider`, so a row the list lets go meanwhile
 // takes no look with it. A chip with a `check` (a path's, placed from its form alone) asks what it names when pressed
-// and opens that.
+// and opens that. A sent chip keeps what a copy of it gives (`data-mention-copy`, `keepChip`).
 
 import { Button, Chip, Text, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
@@ -46,6 +46,7 @@ import {
 } from "react";
 import { type MessageMentionProps, useSessionSide } from "./contract.web.ts";
 import styles from "./mention-chip.module.css";
+import { keepChip } from "./mention-copy.ts";
 import { messages } from "./messages.ts";
 import { TranscriptContext } from "./transcript-context.ts";
 
@@ -198,13 +199,18 @@ function Known(
 	// The composer's chips are Elanor's to drag and open nothing.
 	if (place === "composer") return drawn;
 	const at = entry.page.open?.(subject, label, where);
+	const typed = entry.page.dragText?.(subject, label);
+	const part = mentionPart(entry.type, subject, label);
+	// What a copy of the chip gives (`mention-copy.ts`), kept by its element: the type's text for other targets, else
+	// the said text; and its mention, which a composer pastes as the chip again.
+	const copied = { copy: typed ?? `@${label}`, mention: part };
+	const kept = (element: Element | null) => keepChip(element, copied);
 	const drag = (event: DragEvent) => {
 		// `Known` draws only inside a `ChipsProvider` (`MentionChipView`), which gives `address`.
 		const href = at?.kind === "target" ? links.href(at.target, at.to) : undefined;
 		const address = href === undefined ? undefined : shared?.address(href);
-		const words = entry.page.dragText?.(subject, label) ?? address ?? `@${label}`;
-		const mentions = [mentionPart(entry.type, subject, label)];
-		dragMentions(event.dataTransfer, { from: where.workspace, mentions }, words);
+		const words = typed ?? address ?? `@${label}`;
+		dragMentions(event.dataTransfer, { from: where.workspace, mentions: [part] }, words);
 	};
 	// A side entry opens only where the session shows with a side pane.
 	const openAt = (to: OpenAt | undefined) =>
@@ -222,7 +228,14 @@ function Known(
 	if (open === undefined && look === undefined)
 		return (
 			// biome-ignore lint/a11y/noStaticElementInteractions: a drag source for the pointer; `@` is the keyboard's way to mention.
-			<span className={styles.drag} data-mention-drag="" draggable onDragStart={drag}>
+			<span
+				className={styles.drag}
+				data-mention-copy=""
+				data-mention-drag=""
+				draggable
+				onDragStart={drag}
+				ref={kept}
+			>
 				{drawn}
 			</span>
 		);
@@ -254,7 +267,15 @@ function Known(
 				: t("mentionOpensAfterWarned", what, warning);
 	if (check !== undefined)
 		return (
-			<CheckedChip check={check} drag={drag} name={name} after={after} type={entry.type.name} opened={opened}>
+			<CheckedChip
+				check={check}
+				drag={drag}
+				kept={kept}
+				name={name}
+				after={after}
+				type={entry.type.name}
+				opened={opened}
+			>
 				{drawn}
 			</CheckedChip>
 		);
@@ -264,9 +285,11 @@ function Known(
 				aria-label={name}
 				className={styles.open}
 				data-mention-after={after}
+				data-mention-copy=""
 				data-mention-open={entry.type.name}
 				href={links.href(at.target, at.to)}
 				onDragStart={drag}
+				ref={kept}
 			>
 				{drawn}
 			</a>
@@ -280,11 +303,13 @@ function Known(
 			aria-label={name}
 			className={styles.open}
 			data-mention-after={after}
+			data-mention-copy=""
 			data-mention-look={look === undefined ? undefined : ""}
 			data-mention-open={entry.type.name}
 			draggable
 			onClick={press}
 			onDragStart={drag}
+			ref={kept}
 			type="button"
 		>
 			{drawn}
@@ -299,13 +324,14 @@ function Known(
 function CheckedChip(props: {
 	readonly check: () => Promise<ChipCheck>;
 	readonly drag: (event: DragEvent) => void;
+	readonly kept: (element: Element | null) => void;
 	readonly name: string | undefined;
 	readonly after: string | undefined;
 	readonly type: string;
 	readonly opened: (subject: JsonValue, label: string, origin: Element) => void;
 	readonly children: ReactNode;
 }) {
-	const { check, drag, name, after, type, opened, children } = props;
+	const { check, drag, kept, name, after, type, opened, children } = props;
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	const chip = useRef<HTMLButtonElement>(null);
@@ -332,11 +358,15 @@ function CheckedChip(props: {
 				aria-label={name}
 				className={styles.open}
 				data-mention-after={after}
+				data-mention-copy=""
 				data-mention-open={type}
 				draggable
 				onClick={press}
 				onDragStart={drag}
-				ref={chip}
+				ref={(element) => {
+					chip.current = element;
+					kept(element);
+				}}
 				type="button"
 			>
 				{children}

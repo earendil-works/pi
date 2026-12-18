@@ -18,7 +18,7 @@ import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { useAction, useKeyMatch, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
-import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
+import { MentionTypes, pastedMentionParts } from "@earendil-works/p4/v1/web/mentions";
 import {
 	type KeyboardEvent,
 	memo,
@@ -499,7 +499,13 @@ const DraftRoot = memo(function DraftRoot(props: {
 					getChipDescription={describe}
 					getChipRemovedMessage={(chip) => t("chipRemoved", spokenLabel(chip))}
 					getChipSelectedMessage={(chip, key) => t("chipSelected", spokenLabel(chip), describe(chip), key)}
-					getPastedValue={(text) => pastedValue(text, (lines) => t("lines", lines))}
+					getPastedValue={(text, { event }) =>
+						pastedValue(
+							text,
+							(lines) => t("lines", lines),
+							event.clipboardData === null ? undefined : pastedMentionParts(event.clipboardData),
+						)
+					}
 					historyKey={props.draft}
 					onAttach={props.onAttach}
 					onSubmit={props.onSubmit}

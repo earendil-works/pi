@@ -47,6 +47,7 @@ import type { KeptHeights } from "./list/heights.ts";
 import { VirtualList } from "./list/virtual-list.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
+import { copyWithMentions } from "./mention-copy.ts";
 import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
@@ -485,6 +486,7 @@ function Conversation(
 									className={styles.transcript}
 									aria-label={t("sessionView")}
 									data-transcript={conversation}
+									onCopy={copyWithMentions}
 								>
 									{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
 									<VirtualList

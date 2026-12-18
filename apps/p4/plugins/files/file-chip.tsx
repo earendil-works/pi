@@ -3,8 +3,8 @@
 // not the label's shortened one. The machine shows only there: a chip says what it names, not where (the machine as
 // the person's machines list names it; one the list doesn't name, not the person's to use or the list not ready, is
 // left out of the tooltip too). A file right in a place's uploads folder reads "Upload", quieter, then the name the
-// person gave it ("Upload › crash.log"), its path read aloud after them. A copy gives the said text, `@<label>`, as
-// every mention chip's.
+// person gave it ("Upload › crash.log"), its path read aloud after them, and its said text, `@<label>`, unseen (the
+// browser's own copy, `mention-copy.ts`).
 
 import { Chip } from "@earendil-works/elanor-react";
 import { lastName, pathParts } from "@earendil-works/p4/v1";

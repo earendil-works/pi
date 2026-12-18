@@ -235,8 +235,8 @@ function AgentText({ text }: { readonly text: string }) {
  * What a message said, as its bubble shows it: its own words as written (line breaks and spaces kept) with its mentions
  * as chips at their stored places, its quotes as references to what it answers, in plain text cut to two lines
  * (`Message.Quote`), not whole; a quote holding a mention shows its lines as written with the chip. The text sent
- * keeps them whole. Every run is cut from the said text by place, so the chips' words, as copied and read aloud, are
- * the said text's (`@<label>`).
+ * keeps them whole. Every run is cut from the said text by place, so the chips' words, as read aloud, are the said
+ * text's (`@<label>`; a copy: `mention-copy.ts`).
  */
 function SaidText({ text, mentions }: { readonly text: string; readonly mentions: readonly ShownMention[] }) {
 	const shared = use(TranscriptContext);

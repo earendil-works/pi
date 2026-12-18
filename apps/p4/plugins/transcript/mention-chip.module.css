@@ -5,8 +5,8 @@
  * its container) would cut it to 75% of itself, `@…`. So the wrapper takes the bound, against the message, and the
  * chip fills it. It is inline content: Prose's flow spacing (a margin above every element after another in a list
  * item, inline elements but buttons spared) would push a second chip of a tight list's item below the line. The
- * generic chip's `@` is there for copying and screen readers, not to see; what a type's own chip is, for screen readers
- * alone. Elanor's tokens only.
+ * generic chip's `@` is there for screen readers and the browser's own copy (`mention-copy.ts`), not to see; what a
+ * type's own chip is, for screen readers alone. Elanor's tokens only.
  */
 
 .open,
@@ -52,7 +52,7 @@
 /*
  * What a type's own chip that opens says after its words (what it is, its type's word), as generated text: a screen
  * reader names the chip with it; it is never seen, and no part of the message's text. What the chip draws itself stays
- * in that text (a file chip's unseen path and its `@<label>` for a copy).
+ * in that text (a file chip's unseen path and its `@<label>` for the browser's own copy).
  */
 .open[data-mention-after]::after {
 	content: attr(data-mention-after);

@@ -4,12 +4,12 @@
 // another origin) are left to the field. The scrim takes no pointer: the drag's events reach what is under it, and
 // leaving the view is a leave whose next element is outside it.
 
-import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionPart } from "@earendil-works/p4/v1/mentions";
 import { LinkIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { carriesMentions, droppedMentions, type MentionChip } from "@earendil-works/p4/v1/web/mentions";
+import { carriesMentions, droppedMentions } from "@earendil-works/p4/v1/web/mentions";
 import { type DragEvent, useState } from "react";
 import styles from "./attach-drop.module.css";
+import { mentionChip } from "./chips.tsx";
 import type { AttachDropProps, ComposerHandle, ComposerSegment } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
@@ -83,9 +83,7 @@ function takes(event: DragEvent, composer: ComposerHandle | null): Taken | undef
 /** Dropped mentions as the composer's chips, in their order, a space between them. */
 function chipsOf(mentions: readonly MentionPart[]): readonly ComposerSegment[] {
 	return mentions.flatMap((mention, at) => {
-		// A dropped mention was parsed from JSON text (`droppedMentions`), so its subject is a JSON value; the wire's
-		// part says `unknown` (a stored schema left as it is).
-		const chip: MentionChip = { ...mention, subject: mention.subject as JsonValue, id: crypto.randomUUID() };
+		const chip = mentionChip(mention);
 		return at === 0 ? [chip] : [" ", chip];
 	});
 }
