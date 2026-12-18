@@ -131,7 +131,6 @@ describe("the entry points", () => {
 			"MyMarks",
 			"NAME_MAX",
 			"NOT_ASKED",
-			"NO_GROUP",
 			"NO_KIND",
 			"NO_THING",
 			"NO_TIME",

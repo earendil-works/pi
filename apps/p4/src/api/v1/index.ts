@@ -547,7 +547,6 @@ export {
 	KeptFrom,
 	KeptRemoval,
 	ManagedBy,
-	NO_GROUP,
 	NO_KIND,
 	NO_THING,
 	OpensWith,
