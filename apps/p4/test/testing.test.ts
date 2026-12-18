@@ -2,21 +2,22 @@
 // as its real host has it, and a directory of its own: a new temporary one per test (two tests of one session share
 // nothing), removed at its close. `testServer`: the plugins under test load beside the built-in ones (one that is
 // missing or fails fails the start, a relative one is the working directory's); without the chrome it serves the page's
-// language with no pick; clients and tokens are signed in as
-// the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
-// once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it; it loads kept built-ins in place and the tested plugins through a root of links of its own,
-// removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
-// files make such roots too); a `builtIn` copy is discovered again by each server, and its plugins build against its
-// own contracts (an edit of one marks the plugins that import it); a test process whose kept page base
-// saw an input change fails at its exit (a child). `workerScripts`: a root's worker facets built as a Pi builds them, a
-// failed build among them; a root discovery refuses rejects.
+// language with no pick, unless a copy of the chrome is shipped (judged by its manifest, whatever the folder's name or
+// a link's: a copy of another plugin reached as `chrome` gets the stand-in, a chrome copy reached through a link none);
+// clients and tokens are signed in as the principal the test names (`client`, `token`), anything else is anonymous;
+// `stop` keeps the data directory, runs once and closes the server also when a client's close failed; `restart` starts
+// on it again and hands it over; `close` removes it; it loads kept built-ins in place and the tested plugins through a
+// root of links of its own, removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR`
+// of its own: other test files make such roots too); a `builtIn` copy is discovered again by each server, and its
+// plugins build against its own contracts (an edit of one marks the plugins that import it); a test process whose kept
+// page base saw an input change fails at its exit (a child). `workerScripts`: a root's worker facets built as a Pi
+// builds them, a failed build among them; a root discovery refuses rejects.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { access, appendFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, appendFile, cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import {
 	type Context,
@@ -181,6 +182,48 @@ describe("testServer", () => {
 			assert.equal(choice.pick.value, null);
 		} finally {
 			await t.close(context);
+		}
+	});
+
+	// Astra, ERNDL-1844 carry-over must 4: the shipped chrome judged by its copy, not by how the test spelled its folder.
+	it("judges a shipped copy of the chrome by its manifest: through a link it serves the page's language alone, another plugin named chrome gets the stand-in", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-locale-")));
+		try {
+			// Built-in `folder` copied into a folder of its own, and a link named `link` beside it: both spellings.
+			const copyOf = async (folder: string, link: string) => {
+				const into = await mkdtemp(join(dir, `${folder}-`));
+				const copy = join(into, folder);
+				await cp(join("plugins", folder), copy, { recursive: true, filter: (path) => basename(path) !== "test" });
+				await symlink(copy, join(into, link), "dir");
+				return [copy, join(into, link)] as const;
+			};
+			for (const shipped of await copyOf("chrome", "copy")) {
+				const t = await testServer(
+					{ shipped: [shipped], leaveOut: onlyBuiltIns("preferences"), bases: "installed" },
+					context,
+				);
+				try {
+					assert.deepEqual(t.errors, [], `the chrome shipped as ${basename(shipped)}: LocaleChoice served once`);
+				} finally {
+					await t.close(context);
+				}
+			}
+			for (const shipped of await copyOf("preferences", "chrome")) {
+				const t = await testServer({ shipped: [shipped], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+				try {
+					const ann = await t.client(ANN, context);
+					const choice = await ann.get(LocaleChoice, {}, within("the page's language", context));
+					assert.equal(
+						choice.pick.value,
+						null,
+						`preferences shipped as ${basename(shipped)}: the stand-in serves it`,
+					);
+				} finally {
+					await t.close(context);
+				}
+			}
+		} finally {
+			await rm(dir, { recursive: true, force: true });
 		}
 	});
 

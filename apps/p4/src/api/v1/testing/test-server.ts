@@ -554,7 +554,13 @@ async function startTestServer(
 			if (ours.has(await realpath(dir))) await linkShipped(dir, shippedLinks);
 			else await symlink(dir, join(tested, basename(dir)), "dir");
 		}
-		for (const plugin of options.shipped ?? []) await linkShipped(await pluginDirectory(plugin), shippedLinks);
+		// Whether a copy of the chrome is among them, judged by the copy's own manifest (a folder reached by any name).
+		let chromeShipped = false;
+		for (const plugin of options.shipped ?? []) {
+			const dir = await pluginDirectory(plugin);
+			await linkShipped(dir, shippedLinks);
+			if ((await manifestName(dir)) === CHROME) chromeShipped = true;
+		}
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const omitted = await omittedNames(builtIn, options.leaveOut ?? []);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
@@ -599,8 +605,7 @@ async function startTestServer(
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
 					// A copy of the chrome among `shipped` serves it itself.
-					...(options.leaveOut?.includes("chrome") === true &&
-					!(options.shipped ?? []).some((dir) => basename(dir) === "chrome")
+					...(options.leaveOut?.includes("chrome") === true && !chromeShipped
 						? [{ name: "pi.test-locale-choice", facet: NO_LANGUAGE_PICK }]
 						: []),
 				],
@@ -771,6 +776,21 @@ async function copyApi(builtIn: string): Promise<AppApi | undefined> {
 	const own = JSON.parse(await readFile(manifest, "utf8").catch(() => "{}")) as Record<string, unknown>;
 	await writeFile(manifest, `${JSON.stringify({ ...own, exports }, null, "\t")}\n`);
 	return { ...PLUGIN_API, files: { ...PLUGIN_API_FILES, dir } };
+}
+
+/** The chrome's declared name: a shipped copy of it serves `LocaleChoice` itself. */
+const CHROME = "pi.chrome";
+
+/** The name plugin folder `dir`'s manifest declares (`undefined`: none, or one that isn't JSON with a name). */
+async function manifestName(dir: string): Promise<string | undefined> {
+	const text = await readFile(join(dir, "plugin.json"), "utf8").catch(() => undefined);
+	if (text === undefined) return undefined;
+	try {
+		const { name } = JSON.parse(text) as { readonly name?: unknown };
+		return typeof name === "string" ? name : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /**
