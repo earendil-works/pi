@@ -63,7 +63,8 @@ export function tuiSurface<P extends Principal>(options: TuiSurfaceOptions, cont
 		...(tsconfig === undefined ? {} : { tsconfig }),
 	};
 	const building = new SurfaceBuild("sandbox", TUI_PREFIX, { kind, entry, resolution, plugins }, context);
-	const serve = async (request: HttpRequest): Promise<HttpResponse> => building.file(request.path);
+	const serve = async (request: HttpRequest): Promise<HttpResponse> =>
+		building.file(request.path, request.headers.get("accept-encoding"));
 	const facet = defineFacet<P>((host, self) => {
 		scriptsFacet<P>("tui", building).setup(host, self);
 		self.contribute(Http, {

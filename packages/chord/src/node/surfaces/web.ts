@@ -82,8 +82,11 @@ export type WebSurface<P extends Principal> = {
 	 * with does: at a server's close, before HTTP drains the requests waiting for the build.
 	 */
 	close(): void;
-	/** A file of the surface (`path` under `WEB_PREFIX`), served forever; 404 for none, 503 when the build failed. */
-	file(path: string): Promise<HttpResponse>;
+	/**
+	 * A file of the surface (`path` under `WEB_PREFIX`), served forever and encoded as `accepts` (the request's
+	 * `Accept-Encoding`) allows; 404 for none, 503 when the build failed.
+	 */
+	file(path: string, accepts: string | null): Promise<HttpResponse>;
 	/** What a page includes now (its bootstrap, scripts and stylesheets); `undefined` when the build failed. */
 	pageAssets(): Promise<PageAssets | undefined>;
 	/** The base bundle's hash now (what an outdated page compares); `undefined` when the build failed. */
@@ -124,7 +127,7 @@ export function webSurface<P extends Principal>(options: WebSurfaceOptions, cont
 			return building.built;
 		},
 		close: () => building.close(),
-		file: (path) => building.file(path),
+		file: (path, accepts) => building.file(path, accepts),
 		pageAssets: async () => {
 			const parts = await building.parts();
 			return parts === undefined ? undefined : pageAssets(parts.base, parts.published);
@@ -139,7 +142,8 @@ export function webSurface<P extends Principal>(options: WebSurfaceOptions, cont
  */
 function webRoutes(options: WebRoutesOptions, building: SurfaceBuild): Record<string, HttpRouteOptions> {
 	const access = options.public === true ? { public: true as const } : {};
-	const serve = async (request: HttpRequest): Promise<HttpResponse> => building.file(request.path);
+	const serve = async (request: HttpRequest): Promise<HttpResponse> =>
+		building.file(request.path, request.headers.get("accept-encoding"));
 	const routes: Record<string, HttpRouteOptions> = {
 		[`GET ${WEB_PREFIX}:file`]: { ...access, handler: serve },
 		[`GET ${WEB_PREFIX}plugin/:file`]: { ...access, handler: serve },
