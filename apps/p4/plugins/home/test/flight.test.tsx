@@ -1,10 +1,13 @@
 // Where a provider's mark sets off for the slot (`flight.ts`: `flightStart`, `onScreen`) on the page stand-ins'
 // window: the mark as it is drawn now while it is on screen, else the middle of where the choice is, else the landing
 // box itself; never the empty box at the page's corner a mark gone from the page has (its card drawn anew, folded away,
-// scrolled out). jsdom lays nothing out, so each element's box is set by hand.
+// scrolled out). jsdom lays nothing out, so each element's box is set by hand. Each case opens a page of its own: in a
+// group of stand-in files the process's window is the one the file before closed, whose computed style is empty.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { flightStart, onScreen } from "../flight.ts";
 
 /** A box as `getBoundingClientRect` answers it. */
@@ -34,7 +37,13 @@ function element(box: DOMRect, attached = true): HTMLElement {
 const TO = { left: 600, top: 300, width: 40, height: 40 };
 
 describe("the mark's flight's start", () => {
-	afterEach(() => document.body.replaceChildren());
+	let page: PageStandIns;
+
+	beforeEach(async () => {
+		page = await pageStandIns({}, context);
+	});
+
+	afterEach(() => page.close(context));
 
 	it("sets off from the mark on screen, the first of those given", () => {
 		const gone = element(rect(0, 0, 0, 0), false);

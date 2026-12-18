@@ -238,7 +238,7 @@ export type PageStandIns = {
 	render(node: ReactNode): void;
 	/** Testing Library's queries over the page's document. */
 	readonly screen: BoundFunctions<typeof queries>;
-	/** A person's input on the page (Testing Library's `user-event`). */
+	/** A person's input on the page (Testing Library's `user-event`), each action after React's pending effects. */
 	readonly user: UserEvent;
 	readonly behavior: StandInBehavior;
 	/**
@@ -351,7 +351,14 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 				root.render(page(host, engines, node));
 			},
 			screen: getQueriesForElement(dom.window.document.body),
-			user: userEvent.setup({ document: dom.window.document }),
+			// Each action first lets a check phase pass (user-event awaits `advanceTimers` beside its `setTimeout(0)`):
+			// React's scheduler, which yields after 5 ms of work, runs a commit's effects in a later `setImmediate`, and a
+			// timer may fire before it; an action then reaches a just-drawn element before its effects added its
+			// listeners (a Base UI tooltip's `mouseenter`), so a hover would be lost.
+			user: userEvent.setup({
+				document: dom.window.document,
+				advanceTimers: () => new Promise<void>((resolve) => setImmediate(resolve)),
+			}),
 			behavior: behaviorOf(model, language, failingHolds(host)),
 			log: { moves: recorded.moves, calls: calls.log },
 			frames,
