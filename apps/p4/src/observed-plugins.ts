@@ -68,7 +68,10 @@ import { folderKey, type SelectionSnapshot } from "./plugin-selection.ts";
 type Judgements = {
 	/** The judgement that answered `choices`: what Chord installed with them. */
 	of(choices: ReadonlyMap<string, PluginChoice>): SelectionSnapshot | undefined;
-	/** Takes the installed discovery's judgement's claims as the folders' last. */
+	/**
+	 * Takes the installed discovery's judgement (as `of` answered it: its discovery the object the hook judged, not
+	 * Chord's installed copy) as the last: its claims as the folders', its roots as the installed ones.
+	 */
 	adopt(snapshot: SelectionSnapshot): void;
 	/** Takes the installed discovery's required plugins as delivered to the running hosts: its rollout began. */
 	delivered(): void;
@@ -396,12 +399,15 @@ export class ObservedPlugins implements Plugins {
 		const discovery = this.#inner.discovery;
 		if (discovery === this.#snapshot.discovery || discovery.choices === undefined || this.#closed) return;
 		const judged = this.#judgements.of(discovery.choices);
-		if (judged !== undefined) this.#take({ ...judged, discovery });
+		if (judged === undefined) return;
+		// The judgement as the hook made it, its discovery the one it judged (Chord installs a copy of it): what judged it
+		// knows it by.
+		this.#judgements.adopt(judged);
+		this.#take({ ...judged, discovery });
 	}
 
 	/** Takes `snapshot` as the rows, published when they differ from the last ones, field by field. */
 	#take(snapshot: SelectionSnapshot): void {
-		this.#judgements.adopt(snapshot);
 		this.#snapshot = snapshot;
 		this.#names = namesOf(snapshot);
 		const rows = rowsOf(snapshot);

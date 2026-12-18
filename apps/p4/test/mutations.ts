@@ -1269,6 +1269,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a preview after the refused discovery",
 	},
 	{
+		rule: "ERNDL-1843: the installed discovery's roots become the root set's installed ones",
+		file: "src/server.ts",
+		find: "rootSet.adopt(snapshot.discovery);",
+		replace: "",
+		tests: ["test/plugin-policy-server.test.ts"],
+		fails: "a preview after the refused discovery",
+	},
+	{
+		rule: "ERNDL-1843: the hook adopts its own judgement of the installed discovery, not Chord's copy",
+		file: "src/observed-plugins.ts",
+		find: "this.#judgements.adopt(judged);",
+		replace: "this.#judgements.adopt({ ...judged, discovery });",
+		tests: ["test/plugin-policy-server.test.ts"],
+		fails: "a preview after the refused discovery",
+	},
+	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
 		file: "src/root-set.ts",
 		find: "return policy.ownFolder.on ? plugins : [];",
@@ -3491,7 +3507,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the folders' last claims are the installed discovery's judgement's",
 		file: "src/observed-plugins.ts",
-		find: "this.#judgements.adopt(snapshot);",
+		find: "this.#judgements.adopt(judged);",
 		replace: "",
 		tests: ["test/plugins-judgement.test.ts"],
 		fails: "the half save keeps the installed judgement's claim",

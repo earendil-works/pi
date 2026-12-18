@@ -217,6 +217,57 @@ describe("the owner's plugin roots on a running server", () => {
 		await assert.doesNotReject(preview(), "a preview after the refused discovery");
 	});
 
+	// Astra, carry-over recheck 3: the root set never knew the installed discovery (Chord installs a copy of the one
+	// judged), so after a root change that applied, a refused Apply left the start's roots under the refused ones.
+	for (const refusals of [1, 2]) {
+		it(`keeps an applied root change's roots through ${refusals} refused Apply, for a preview of another source`, async (t) => {
+			const { temp, clean } = folders();
+			t.after(clean);
+			const [dataDir, boot, current, admin, dir] = [
+				await temp(),
+				await temp(),
+				await temp(),
+				await temp(),
+				await temp(),
+			];
+			const mine = join(dataDir, "plugins");
+			const one = join(dir, "one");
+			await write(join(boot, "a"), sourcePlugin("acme.boot"));
+			await write(join(current, "b"), sourcePlugin("acme.current"));
+			await write(one, sourcePlugin("acme.one"));
+			const pointAt = async (target: string) => {
+				const link = join(dataDir, "new-link");
+				await symlink(target, link);
+				await rename(link, mine);
+			};
+			await symlink(boot, mine);
+			await writeFile(join(admin, "pi.json"), JSON.stringify({ plugins: { sources: [one] } }));
+			const server = await testServer(
+				{ dataDir, admin: { folder: admin }, leaveOut: onlyBuiltIns(), bases: "installed" },
+				context,
+			);
+			t.after(() => server.close(context));
+			const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
+			await listing(plugins.sources);
+			const preview = await previewing(plugins.sources, await temp());
+			const names = async () =>
+				(await followed(plugins.applied, () => true)).kinds.server?.map(({ name }) => name).sort();
+			await pointAt(current);
+			await server.apply(context);
+			assert.deepEqual(await names(), ["acme.current", "acme.one"]);
+			await preview();
+			await rename(one, join(dir, "away"));
+			for (let at = 0; at < refusals; at++) {
+				await pointAt(await temp());
+				await assert.rejects(server.apply(context), /supplied no plugin/);
+			}
+			await rename(join(dir, "away"), one);
+			await pointAt(current);
+			assert.deepEqual(await names(), ["acme.current", "acme.one"], "the applied change still runs");
+			await assert.doesNotReject(preview(), "a preview after the refused discovery");
+		});
+	}
+
 	/** A named Pi's directories in `own` as a release lays them out (`piDirsOn`): its own plugin root, then the family's. */
 	const named = (own: string) => piDirsOn(process.platform, {}, own, "test");
 

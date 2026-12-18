@@ -164,7 +164,10 @@ export class SelectionHook {
 		return this.#judged.get(choices);
 	}
 
-	/** Takes `snapshot`'s claims as the folders' last (`PluginSelection.adopt`): its discovery is the installed one. */
+	/**
+	 * Takes `snapshot`, the judgement `of` answered for the installed discovery, as the last: its claims as the folders'
+	 * (`PluginSelection.adopt`), its discovery the object judged (Chord installs a copy).
+	 */
 	adopt(snapshot: SelectionSnapshot): void {
 		this.#selection.adopt(snapshot);
 		this.#installed = requiredHolders(snapshot.rows);
