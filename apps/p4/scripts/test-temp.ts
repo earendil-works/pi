@@ -16,7 +16,9 @@
 // never a process with a controlling terminal: a run's are all detached.
 // Each is signalled only while its pid still has the start the scan saw, checked right before the signal (which
 // narrows a reuse of the pid, never rules it out): SIGTERM once (also across the runner's own stops of a job's process
-// group), SIGKILL after the grace. Windows reaps nothing.
+// group), SIGKILL a grace after its SIGTERM. A sweep that can't read its candidates' starts signals no one new, and
+// a run's end that couldn't check them keeps the folder; `ps` counts only when it says nothing on stderr. Windows
+// reaps nothing.
 //
 // A folder is stale once the runner that made it is gone: its `owner` file names the runner's pid and start, and that
 // pid no longer runs or has another start (on Windows, which says no start, once the pid no longer runs). An owner file
@@ -137,13 +139,15 @@ function pidRuns(pid: number): boolean {
 		process.kill(pid, 0);
 		return true;
 	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "EPERM";
+		// Only an answer that no such process exists says it is gone.
+		return (error as NodeJS.ErrnoException).code !== "ESRCH";
 	}
 }
 
 /**
  * Ends the processes the run of `folder` launched (see the file's head), then removes the folder unless some did not
- * end. Synchronous, so an `exit` handler can run it. Returns the processes left.
+ * end or it couldn't tell. Synchronous, so an `exit` handler can run it. Returns the processes left; `undefined` when
+ * it couldn't list or check them (the folder kept).
  */
 export function endRun(
 	folder: string,
@@ -156,21 +160,25 @@ export function endRun(
 		table?: ProcessTable;
 		graceMs?: number;
 		says?: (line: string) => void;
-		/** Processes this process sent SIGTERM before, pid to start: targets too, not sent another. */
-		before?: Map<number, string>;
+		/** Processes this process sent SIGTERM before: targets too, not sent another, SIGKILL a grace after their SIGTERM. */
+		before?: Map<number, Terminated>;
 	} = {},
-): Seen[] {
+): Seen[] | undefined {
 	const ending = new Ending(table, (seen) => launchedBy(seen, folder), {
 		withArgs: true,
 		sent: before,
 		takesSent: true,
 	});
-	let left: Seen[];
+	let left: Seen[] | undefined;
 	try {
 		left = ending.untilGone(graceMs);
 	} catch (error) {
 		says?.(`p4 tests: could not list the processes under ${folder} (${error}); the folder stays for the next run`);
-		return [];
+		return undefined;
+	}
+	if (left === undefined) {
+		says?.(`p4 tests: could not check the processes under ${folder}; the folder stays for the next run`);
+		return undefined;
 	}
 	if (ending.found.size > left.length)
 		says?.(`p4 tests: ended ${count(ending.found.size - left.length)} the run left under ${folder}`);
@@ -200,7 +208,13 @@ export function endJobLeftovers(marker: string, table: ProcessTable = PROCESSES)
 		takesSent: false,
 	});
 	ending.sweep();
-	return { sent: ending.terms, kill: () => ending.kill(ending.sweep()) };
+	return {
+		sent: ending.terms,
+		kill: () => {
+			const alive = ending.sweep();
+			if (alive !== undefined) ending.kill(alive);
+		},
+	};
 }
 
 /**
@@ -210,15 +224,22 @@ export function endJobLeftovers(marker: string, table: ProcessTable = PROCESSES)
 export function signalGroup(pgid: number, signal: NodeJS.Signals, table: ProcessTable = PROCESSES): void {
 	try {
 		if (signal === "SIGTERM")
-			for (const seen of table.list(false)) if (seen.pgid === pgid) terminated.set(seen.pid, seen.start);
+			for (const seen of table.list(false))
+				if (seen.pgid === pgid) terminated.set(seen.pid, { start: seen.start, at: Date.now() });
 	} catch {
 		// It can't list the processes: the group gets its signal all the same.
 	}
 	table.signal(-pgid, signal);
 }
 
-/** The processes this one sent SIGTERM, pid to start: every sweep and stop of this process shares them. */
-const terminated = new Map<number, string>();
+/** A process sent SIGTERM: its start, and when. */
+export interface Terminated {
+	readonly start: string;
+	readonly at: number;
+}
+
+/** The processes this one sent SIGTERM, by pid: every sweep and stop of this process shares them. */
+const terminated = new Map<number, Terminated>();
 
 /** An ending of the processes `picks` chooses, their descendants and those it found before, by identity. */
 class Ending {
@@ -230,14 +251,14 @@ class Ending {
 	/** Whether `picks` reads the processes' arguments. */
 	private readonly withArgs: boolean;
 	/** Processes sent SIGTERM (by this process), kept up to date: never sent another. */
-	private readonly sent: Map<number, string>;
+	private readonly sent: Map<number, Terminated>;
 	/** Whether those are targets too while they live (the run's end), or only this ending's own (a job's). */
 	private readonly takesSent: boolean;
 
 	constructor(
 		table: ProcessTable,
 		picks: (seen: Seen) => boolean,
-		{ withArgs, sent, takesSent }: { withArgs: boolean; sent: Map<number, string>; takesSent: boolean },
+		{ withArgs, sent, takesSent }: { withArgs: boolean; sent: Map<number, Terminated>; takesSent: boolean },
 	) {
 		this.table = table;
 		this.picks = picks;
@@ -249,8 +270,11 @@ class Ending {
 	/** How many SIGTERMs this ending sent. */
 	terms = 0;
 
-	/** The targets alive now; SIGTERM to those not sent it yet. */
-	sweep(): Seen[] {
+	/**
+	 * The targets alive now; SIGTERM to those not sent it yet. `undefined` when it can't tell (their starts can't be
+	 * read): then it signals no one new.
+	 */
+	sweep(): Seen[] | undefined {
 		const all = this.table.list(this.withArgs);
 		const children = new Map<number, Seen[]>();
 		for (const seen of all) {
@@ -261,19 +285,20 @@ class Ending {
 		const roots = all.filter(
 			(seen) =>
 				this.found.get(seen.pid) === seen.start ||
-				(this.takesSent && this.sent.get(seen.pid) === seen.start) ||
+				(this.takesSent && this.sent.get(seen.pid)?.start === seen.start) ||
 				this.picks(seen),
 		);
 		// The listing is no snapshot: a pid listed may have been taken by another process since, and a child listed
 		// under it may be the newcomer's. Only processes that still have the start the listing saw count, and only their
 		// children are taken.
 		const candidates = reach(roots, children, () => true);
+		if (candidates.length === 0) return [];
 		const now = this.table.startsOf(candidates.map((seen) => seen.pid));
-		if (now === undefined) return candidates;
+		if (now === undefined) return undefined;
 		const alive = reach(roots, children, (seen) => now.get(seen.pid) === seen.start);
 		for (const seen of alive) this.found.set(seen.pid, seen.start);
 		this.signal(
-			alive.filter((seen) => this.sent.get(seen.pid) !== seen.start),
+			alive.filter((seen) => this.sent.get(seen.pid)?.start !== seen.start),
 			"SIGTERM",
 		);
 		return alive;
@@ -284,22 +309,24 @@ class Ending {
 	}
 
 	/**
-	 * Sweeps until two sweeps in a row find nothing (a process may start a child as it exits), SIGKILL after `graceMs`;
-	 * returns those left after the SIGKILL's time.
+	 * Sweeps until two sweeps in a row find nothing (a process may start a child as it exits), each process getting
+	 * SIGKILL `graceMs` after its SIGTERM (an earlier one's too: a timed-out job's); returns those left after the
+	 * SIGKILL's time, `undefined` when the last sweep couldn't tell.
 	 */
-	untilGone(graceMs: number): Seen[] {
+	untilGone(graceMs: number): Seen[] | undefined {
 		const began = Date.now();
 		let empty = 0;
 		for (;;) {
 			const alive = this.sweep();
-			if (alive.length === 0) {
+			if (alive?.length === 0) {
 				if (++empty === 2) return [];
 				continue;
 			}
 			empty = 0;
-			const elapsed = Date.now() - began;
-			if (elapsed >= graceMs + KILL_MS) return alive;
-			if (elapsed >= graceMs) this.kill(alive);
+			const now = Date.now();
+			if (now - began >= graceMs + KILL_MS) return alive;
+			if (alive !== undefined)
+				this.kill(alive.filter((seen) => now - (this.sent.get(seen.pid)?.at ?? began) >= graceMs));
 			sleep(100);
 		}
 	}
@@ -309,7 +336,7 @@ class Ending {
 		for (const seen of targets) {
 			if (this.table.startsOf([seen.pid])?.get(seen.pid) !== seen.start) continue;
 			if (signal === "SIGTERM") {
-				this.sent.set(seen.pid, seen.start);
+				this.sent.set(seen.pid, { start: seen.start, at: Date.now() });
 				this.terms++;
 			}
 			this.table.signal(seen.pid, signal);
@@ -427,20 +454,25 @@ const PS: ProcessTable = {
 	list() {
 		const uid = process.getuid?.();
 		const all: Seen[] = [];
-		const lines = ps(["-axww", "-o", "uid=,pid=,ppid=,pgid=,tty=,stat=,lstart=,command="]);
+		const lines = ps(["-axww", "-o", "uid=,pid=,ppid=,pgid=,tty=,stat=,lstart=,command="], false);
 		if (lines === undefined) throw new Error("ps failed");
 		for (const line of lines) {
+			if (line.trim() === "") continue;
 			// lstart is five words in the C locale: "Mon Dec  1 10:00:00 2025".
 			const match =
-				/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)$/.exec(line);
-			if (!match || Number(match[1]) !== uid || match[6].startsWith("Z")) continue;
+				/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)(?:\s+(.*))?$/.exec(
+					line,
+				);
+			// A line it can't read: the listing can't be told.
+			if (!match) throw new Error(`ps said ${JSON.stringify(line)}`);
+			if (Number(match[1]) !== uid || match[6].startsWith("Z")) continue;
 			all.push({
 				pid: Number(match[2]),
 				ppid: Number(match[3]),
 				pgid: Number(match[4]),
 				tty: match[5] !== "??" && match[5] !== "-",
 				start: match[7],
-				args: match[8].split(/\s+/),
+				args: (match[8] ?? "").split(/\s+/),
 				env: [],
 			});
 		}
@@ -449,28 +481,34 @@ const PS: ProcessTable = {
 	startsOf(pids) {
 		const starts = new Map<number, string>();
 		if (pids.length === 0) return starts;
-		const lines = ps(["-o", "pid=,stat=,lstart=", "-p", pids.join(",")]);
+		const lines = ps(["-o", "pid=,stat=,lstart=", "-p", pids.join(",")], true);
 		if (lines === undefined) return undefined;
 		for (const line of lines) {
+			if (line.trim() === "") continue;
 			const match = /^\s*(\d+)\s+(\S+)\s+(.*\S)\s*$/.exec(line);
-			if (match && !match[2].startsWith("Z")) starts.set(Number(match[1]), match[3]);
+			// A line it can't read is no answer that a process is gone.
+			if (!match) return undefined;
+			if (!match[2].startsWith("Z")) starts.set(Number(match[1]), match[3]);
 		}
 		return starts;
 	},
 	signal: kill,
 };
 
-/** `ps`'s lines in the C locale (its dates in English); `undefined` when it failed. */
-function ps(args: readonly string[]): string[] | undefined {
+/**
+ * `ps`'s lines in the C locale (its dates in English); `undefined` when it failed or said anything on stderr. With
+ * `noneIfSilent` (`ps -p`), an exit 1 with no output and no diagnostic is its answer that none of the pids lives.
+ */
+function ps(args: readonly string[], noneIfSilent: boolean): string[] | undefined {
 	const run = spawnSync("ps", args, {
 		encoding: "utf8",
 		env: { ...process.env, LC_ALL: "C" },
 		timeout: 10_000,
 		maxBuffer: 64 * 1024 * 1024,
 	});
-	// `ps -p` exits 1, saying nothing, when none of the pids lives.
-	if (run.error === undefined && (run.status === 0 || (run.status === 1 && run.stdout.trim() === "")))
-		return run.stdout.split("\n");
+	if (run.error !== undefined || run.signal !== null || (run.stderr ?? "").trim() !== "") return undefined;
+	if (run.status === 0) return run.stdout.split("\n");
+	if (noneIfSilent && run.status === 1 && run.stdout.trim() === "") return [];
 	return undefined;
 }
 

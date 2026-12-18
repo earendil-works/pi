@@ -102,11 +102,13 @@ file except for slow cases and grouped stand-ins. What it does:
 
   Never a process that only names the folder (its working directory or arguments: a person's shell, editor, `diff`
   or `tail -f`), never one with a controlling terminal (a run's are all detached). Each gets SIGTERM once (a job's
-  process group once too, whether its limit or the runner's stop came first), SIGKILL after 5 s, and each signal
-  only while the pid still has the start the scan saw, checked right before it: that narrows a reuse of the pid, it
-  can't rule one out. The run's end sweeps until two scans in a row find nothing; a folder whose processes did not
-  all end, or that it couldn't check, stays, named on stderr. On Linux a timed-out job's leftovers (its
-  `P4_TEST_JOB`) get their SIGTERM at once, at the job's end. A run killed hard (SIGKILL) leaves its folder with an
+  process group once too, whether its limit or the runner's stop came first), SIGKILL 5 s after its SIGTERM (also
+  one sent before the run's end), and each signal only while the pid still has the start the scan saw, checked
+  right before it: that narrows a reuse of the pid, it can't rule one out. A scan whose starts can't be read
+  signals no one new; `ps` counts only when it says nothing on stderr. The run's end sweeps until two scans in a row
+  find nothing; a folder whose processes did not all end, or that it couldn't list or check, stays, named on stderr.
+  On Linux a timed-out job's leftovers (its `P4_TEST_JOB`) get their SIGTERM at the job's end and their SIGKILL 5 s
+  later, also those its group's SIGTERM already reached. A run killed hard (SIGKILL) leaves its folder with an
   `owner` file naming its runner (pid and start as the system says it): the next run's start ends the run's
   processes and removes the folder once that pid no longer runs or has another start (on Windows, which says no
   start, once the pid no longer runs); an owner file it can't read or parse, or an owner it can't check, keeps the

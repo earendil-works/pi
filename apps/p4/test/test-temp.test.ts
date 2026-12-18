@@ -79,14 +79,17 @@ interface Started {
 	readonly start: string | undefined;
 }
 
-/** Waits until `path` exists and returns its JSON; fails after 15 s. */
+/** Waits until `path` holds whole JSON (a writer may be halfway) and returns it; fails after 15 s. */
 async function written<T>(path: string): Promise<T> {
 	const deadline = Date.now() + 15_000;
-	while (!existsSync(path)) {
-		assert.ok(Date.now() < deadline, `${path} not written`);
-		await new Promise((resolve) => setTimeout(resolve, 20));
+	for (;;) {
+		try {
+			return JSON.parse(readFileSync(path, "utf8")) as T;
+		} catch {
+			assert.ok(Date.now() < deadline, `${path} not written`);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
 	}
-	return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
 /** The processes of a pids file a stand-in wrote once ready, with their starts read now. */
@@ -191,6 +194,7 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 		const pids = join(base, "pids.json");
 		const copyPids = join(base, "copy-pids.json");
 		let started: Record<string, Started> = {};
+		let runner: ChildProcess | undefined;
 		try {
 			const file = join(base, "leaves.test.mjs");
 			// A copy with no environment of the run's (its command line is the evidence), a reader that only names the
@@ -218,20 +222,21 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 				});`,
 			);
 			const logs = join(base, "logs");
-			const runner = spawn(
+			const nested = spawn(
 				process.execPath,
 				[RUNNER, relative(P4, file), "--no-page", "--file-timeout", "4", "--logs", logs],
 				{ cwd: P4, env, stdio: ["ignore", "pipe", "pipe"] },
 			);
+			runner = nested;
 			let stdout = "";
 			let stderr = "";
-			runner.stdout.on("data", (chunk) => {
+			nested.stdout.on("data", (chunk) => {
 				stdout += chunk;
 			});
-			runner.stderr.on("data", (chunk) => {
+			nested.stderr.on("data", (chunk) => {
 				stderr += chunk;
 			});
-			const exited = once(runner, "exit", { signal: AbortSignal.timeout(90_000) });
+			const exited = once(nested, "exit", { signal: AbortSignal.timeout(90_000) });
 			started = { ...(await startedIn(pids)), ...(await startedIn(copyPids)) };
 			const [code] = await exited;
 			assert.equal(code, 1, stdout + stderr);
@@ -251,10 +256,62 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 				"the run's folder removed",
 			);
 		} finally {
+			runner?.kill("SIGKILL");
 			endAll(Object.values(started));
 			rmSync(base, { recursive: true, force: true });
 		}
 	});
+
+	it(
+		"a timed-out job's process that outlives its group's SIGTERM gets SIGKILL a grace later (slow)",
+		{ skip: process.platform === "linux" ? false : "a job's own leftovers end at once on Linux only" },
+		() => {
+			const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
+			const { env } = home(base);
+			const terms = join(base, "terms");
+			const survived = join(base, "survived");
+			const ready = join(base, "ready.json");
+			// A helper in the job's own group that outlives SIGTERM for 7 s, then says so; the next job runs 8.5 s (the
+			// SIGKILL comes 5 s after the SIGTERM).
+			const helper = `const fs = require("node:fs");
+				process.on("SIGTERM", () => {
+					fs.appendFileSync(${JSON.stringify(terms)}, "TERM\\n");
+					setTimeout(() => fs.writeFileSync(${JSON.stringify(survived)}, "alive"), 7000);
+				});
+				fs.writeFileSync(${JSON.stringify(ready)}, JSON.stringify({ helper: process.pid }));
+				${IDLE};`;
+			const first = join(base, "a.test.mjs");
+			writeFileSync(
+				first,
+				`import { spawn } from "node:child_process";
+				import { test } from "node:test";
+				test("leaves a helper", async () => {
+					spawn(process.execPath, ["-e", ${JSON.stringify(helper)}], { stdio: "ignore" });
+					await new Promise(() => setInterval(() => {}, 1000));
+				});`,
+			);
+			const second = join(base, "b.test.mjs");
+			writeFileSync(
+				second,
+				`import { test } from "node:test";
+				test("waits", () => new Promise((resolve) => setTimeout(resolve, 8500)));`,
+			);
+			try {
+				const run = spawnSync(
+					process.execPath,
+					[RUNNER, "--serial", "--no-page", "--file-timeout", "10", relative(P4, first), relative(P4, second)],
+					{ cwd: P4, env, encoding: "utf8", timeout: 60_000 },
+				);
+				assert.ifError(run.error);
+				assert.ok(existsSync(ready), run.stdout);
+				assert.match(run.stdout, /a\.test\.mjs .*timed out/);
+				assert.equal(readFileSync(terms, "utf8"), "TERM\n", "one SIGTERM");
+				assert.equal(existsSync(survived), false, "ended a grace after its SIGTERM, not at the run's end");
+			} finally {
+				rmSync(base, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("a job stopped at its limit and then by the runner's stop gets one SIGTERM", async () => {
 		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
@@ -487,6 +544,7 @@ describe("which processes a run's end takes", () => {
 				[916, { args: ["editor", join(install, "dist", "supervisor.js"), join(run, "out.log")] }],
 				[917, { args: [...copy.slice(0, -1), "status"] }],
 				[918, { args: release }],
+				[919, { args: [...release.slice(0, 4), join(sep, "other", "dist", "pi-roam.js"), "server"] }],
 			]),
 		);
 		assert.deepEqual(endRun(run, { table: processes, graceMs: 0 }), []);
@@ -571,6 +629,15 @@ describe("which processes a run's end takes", () => {
 		assert.deepEqual(stand.sent, [[-913, "SIGTERM"]]);
 	});
 
+	it("a process sent SIGTERM a grace ago gets SIGKILL at once from the run's end", () => {
+		const run = folder();
+		const stand = table(new Map([[920, { env: [`TMPDIR=${run}`] }]]));
+		// A timed-out job's leftover, sent SIGTERM 10 s before the run ends.
+		const before = new Map([[920, { start: "1", at: Date.now() - 10_000 }]]);
+		endRun(run, { table: stand, graceMs: 5000, before });
+		assert.deepEqual(stand.sent, [[920, "SIGKILL"]]);
+	});
+
 	it("a child started as the last process ends is found by the second sweep", () => {
 		const run = folder();
 		const late = table(new Map([[914, { env: [`TMPDIR=${run}`] }]]));
@@ -589,7 +656,7 @@ describe("which processes a run's end takes", () => {
 			const lines: string[] = [];
 			const left = endRun(run, { table: stand, graceMs: 0, says: (line) => lines.push(line) });
 			assert.deepEqual(
-				left.map((seen) => seen.pid),
+				left?.map((seen) => seen.pid),
 				[915],
 			);
 			assert.ok(stand.sent.some(([, signal]) => signal === "SIGKILL"));
@@ -605,9 +672,37 @@ describe("which processes a run's end takes", () => {
 		try {
 			const stand = table(new Map([[916, { env: [`TMPDIR=${run}`] }]]));
 			stand.startsOf = () => undefined;
-			assert.equal(endRun(run, { table: stand, graceMs: 0 }).length, 1);
+			assert.equal(endRun(run, { table: stand, graceMs: 0 }), undefined);
 			assert.deepEqual(stand.sent, []);
 			assert.ok(existsSync(run));
+		} finally {
+			rmSync(run, { recursive: true, force: true });
+		}
+	});
+
+	it("a failed parent identity check does not allow SIGKILL through a reused parent", () => {
+		const run = folder();
+		try {
+			const rows = new Map<number, Partial<Seen>>([
+				[19001, { env: [`TMPDIR=${run}`] }],
+				[19002, { ppid: 19001, start: "3" }],
+			]);
+			const stand = table(rows, { ends: false });
+			let sweeps = 0;
+			const list = stand.list;
+			// Listed once; 19001's pid has a new holder (start 2), and the check of both at once fails.
+			stand.list = (withArgs) => (sweeps++ === 0 ? list(withArgs) : []);
+			stand.startsOf = (pids) =>
+				pids.length > 1 ? undefined : new Map(pids.map((pid) => [pid, pid === 19001 ? "2" : "3"]));
+			endRun(run, { table: stand, graceMs: 0 });
+			assert.deepEqual(stand.sent, []);
+			// The same through a timed-out job's SIGKILL.
+			const marker = join(run, "job-1");
+			rows.set(19001, { env: [`P4_TEST_JOB=${marker}`] });
+			sweeps = 0;
+			stand.list = list;
+			endJobLeftovers(marker, stand).kill();
+			assert.deepEqual(stand.sent, []);
 		} finally {
 			rmSync(run, { recursive: true, force: true });
 		}
@@ -660,6 +755,75 @@ describe("which run folders are stale", () => {
 	it("an owner without a start (Windows) keeps its run while its pid runs", () => {
 		assert.equal(kept(`${process.pid} -\n`, undefined), true);
 		assert.equal(kept("999999999 -\n", undefined), false);
+	});
+});
+
+describe("macOS's ps answers", () => {
+	/**
+	 * Whether a run folder whose owner file says `owner` survives the next run's start as on macOS, `ps` answering
+	 * with `answer` (code of a function from its arguments to `{ status, stdout, stderr }`); no signal is sent.
+	 */
+	const kept = (owner: string, answer: string): boolean => {
+		const base = mkdtempSync(join(tmpdir(), "p4-reap-"));
+		try {
+			const dir = join(base, "home");
+			const run = join(dir, "Library", "Caches", "p4-tests", "run-live");
+			mkdirSync(run, { recursive: true });
+			writeFileSync(join(run, "owner"), owner);
+			const preload = join(base, "mac.mjs");
+			writeFileSync(
+				preload,
+				`import cp from "node:child_process";
+				import { syncBuiltinESMExports } from "node:module";
+				Object.defineProperty(process, "platform", { value: "darwin" });
+				const answer = ${answer};
+				cp.spawnSync = (command, args) => ({ error: undefined, signal: null, ...answer(args) });
+				process.kill = () => true;
+				syncBuiltinESMExports();`,
+			);
+			const start = spawnSync(
+				process.execPath,
+				[
+					"--import",
+					pathToFileURL(preload).href,
+					"--input-type=module",
+					"-e",
+					`import { setTestTemp } from ${JSON.stringify(TEST_TEMP)}; setTestTemp();`,
+				],
+				{ env: { PATH: process.env.PATH, HOME: dir, USERPROFILE: dir }, encoding: "utf8", timeout: 30_000 },
+			);
+			assert.ifError(start.error);
+			assert.equal(start.status, 0, start.stderr);
+			return existsSync(run);
+		} finally {
+			rmSync(base, { recursive: true, force: true });
+		}
+	};
+	const LIVE = "1234 Mon Dec  1 10:00:00 2025\n";
+
+	it("a ps error with diagnostics does not remove a live run", () => {
+		const failed = `{ status: 1, stdout: "", stderr: "ps: sysctl: Cannot allocate memory\\n" }`;
+		// The owner's check fails with a diagnostic, the listing works; then both fail.
+		assert.equal(
+			kept(LIVE, `(args) => args.includes("-p") ? ${failed} : { status: 0, stdout: "", stderr: "" }`),
+			true,
+		);
+		assert.equal(kept(LIVE, `() => (${failed})`), true);
+	});
+
+	it("a silent ps -p that lists none says the owner is gone", () => {
+		const answer = `(args) => ({ status: args.includes("-p") ? 1 : 0, stdout: "", stderr: "" })`;
+		assert.equal(kept(LIVE, answer), false);
+	});
+
+	it("ps output it can't read is no answer that the owner is gone", () => {
+		const answer = `(args) => ({ status: 0, stdout: args.includes("-p") ? "garbage\\n" : "", stderr: "" })`;
+		assert.equal(kept(LIVE, answer), true);
+	});
+
+	it("a stale run whose processes can't be listed keeps its folder", () => {
+		const answer = `(args) => args.includes("-p") ? { status: 1, stdout: "", stderr: "" } : { status: 1, stdout: "", stderr: "ps: failed\\n" }`;
+		assert.equal(kept(LIVE, answer), true);
 	});
 });
 
