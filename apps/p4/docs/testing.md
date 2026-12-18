@@ -85,6 +85,15 @@ file except for slow cases and grouped stand-ins. What it does:
   before, 4.4 minutes and 3,900 CPU-s after). So run test files through the runner (`npm test -- <files>`), not
   `node --test <file>`. The mutation runner (`test/mutate.ts`, rule 12) uses the same helper (`scripts/test-temp.ts`):
   its copy of Pi Roam and the tests it launches use one temporary folder per run, removed at exit.
+- **No process outlives its run:** before a run's folder goes (at the run's end, however it ends but a SIGKILL, or a
+  day later), every process under it ends (`scripts/test-temp.ts` `endProcessesUnder`): one whose working directory
+  or command line lies under the folder, on Linux also one whose environment names it (the `TMPDIR` everything a run
+  starts inherits), and their children; SIGTERM, then SIGKILL after 5 s. A launched copy's supervisor
+  (`src/supervisor.ts`) detaches into a session of its own, out of reach of the job's process group: it and its
+  server would outlive a job that timed out or a run that was stopped. On Linux the runner also ends a timed-out
+  job's leftovers at once: each job's processes carry `P4_TEST_JOB`, a name unique to the job. macOS reads command
+  lines with `ps` and working directories with `lsof`; Windows reaps nothing. A process outside the run's folder is
+  never touched (another run's, the live site's).
 - **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
   A session worker uses its Pi's own `cacheDir/node`. `warmWorkers` ("Fast tests") links just `node` to a compile

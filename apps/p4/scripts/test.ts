@@ -33,7 +33,9 @@
 //
 // Every process gets a hard limit (--file-timeout, default 1800 s: a hang outside any case, where Node's
 // --test-timeout does not reach, such as a stuck exit) and runs in a process group of its own (not on Windows), stopped
-// with everything it started at the limit or when this runner gets SIGINT or SIGTERM. Each job's output goes to
+// with everything it started at the limit or when this runner gets SIGINT or SIGTERM; what left the group (a launched
+// copy's detached supervisor) ends with the job at its limit on Linux (`P4_TEST_JOB`), else at the run's end with every
+// process under the run's temporary folder (`test-temp.ts`). Each job's output goes to
 // <logs>/<job>.log (default a new temporary folder); stdout gets one line per job as it ends, then the failed jobs'
 // logs (indented) and the totals as Node's spec reporter prints them (ℹ tests, pass, fail, cancelled, todo). Exit 1
 // if any job failed. Every job shares the run's facet build cache (`P4_FACET_CACHE`: a new folder removed when the
@@ -73,7 +75,7 @@ import {
 	TEST_FILES,
 	type Timings,
 } from "./test-plan.ts";
-import { setTestTemp } from "./test-temp.ts";
+import { setTestTemp, signalMarked } from "./test-temp.ts";
 
 const P4 = fileURLToPath(new URL("..", import.meta.url));
 const TIMINGS = join(P4, "test", "timings.json");
@@ -182,6 +184,7 @@ process.env.P4_TEST_WORKER_CACHE = join(runTemp, "worker-cache");
 mkdirSync(process.env.P4_TEST_WORKER_CACHE, { mode: 0o700 });
 
 const running = new Set<ChildProcess>();
+let jobCount = 0;
 const stopAll = (): void => {
 	for (const child of running) signal(child, "SIGTERM");
 	process.exit(124);
@@ -329,7 +332,10 @@ async function runPool(jobs: readonly Job[], at: number, extra: readonly string[
 function runJob(job: Job, extra: readonly string[]): Promise<void> {
 	return new Promise((resolve) => {
 		const start = performance.now();
-		const env = { ...process.env };
+		// Marks everything the job starts, also what leaves its process group (Linux reads it back after a timeout): a
+		// name under the run's folder, unique among every run's jobs (no folder of that name is made).
+		const marker = join(runTemp, `job-${++jobCount}`);
+		const env: NodeJS.ProcessEnv = { ...process.env, P4_TEST_JOB: marker };
 		if (job.withoutBrowser) delete env.P4_BROWSER_TESTS;
 		if (!job.args.includes("--test")) env.P4_TEST_ENTRY = realpathSync(join(P4, job.files[0]));
 		// Node writes stdout and stderr synchronously to a regular file. A pipe can still have writes queued
@@ -357,8 +363,10 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 			clearTimeout(kill);
 			running.delete(child);
 			const seconds = (performance.now() - start) / 1000;
-			if (timedOut)
+			if (timedOut) {
 				appendFileSync(log, `\n✖ p4 tests: the job ran past ${fileTimeoutMs / 1000} s and was stopped\n`);
+				endLeftovers(marker, log);
+			}
 			const ok = code === 0 && !timedOut;
 			count(stripVTControlCharacters(readFileSync(log, "utf8")), ok ? "pass" : "fail");
 			if (ok) note(job, seconds);
@@ -368,6 +376,18 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 			resolve();
 		});
 	});
+}
+
+/**
+ * Ends what a stopped job left running outside its process group (a launched copy's supervisor, detached), found by
+ * its `P4_TEST_JOB`: SIGTERM, SIGKILL a few seconds later. Only where processes say their environment (Linux);
+ * elsewhere the run's end ends them with the rest under its folder (`test-temp.ts`).
+ */
+function endLeftovers(marker: string, log: string): void {
+	const ended = signalMarked("P4_TEST_JOB", marker, "SIGTERM");
+	if (ended === 0) return;
+	appendFileSync(log, `✖ p4 tests: ended ${ended} process${ended === 1 ? "" : "es"} the job left running\n`);
+	setTimeout(() => signalMarked("P4_TEST_JOB", marker, "SIGKILL"), 5000).unref();
 }
 
 /** Adds the spec reporter's totals. Without a report (a file that exits itself), count the file as `node --test` does. */
