@@ -132,6 +132,27 @@ describe("a link in quoted Markdown", () => {
 	});
 });
 
+// The security review before the release: a backtracking regex took minutes over a quote of `[` and a few kilobytes of
+// code spans, freezing every page that showed the message; single emphasis that never closed took quadratic time.
+describe("quoted Markdown a person wrote to stall the page", () => {
+	it("reads a label of code spans that never closes, and emphasis that never closes, in one pass", () => {
+		assert.equal(plainText(`[${"`a".repeat(100_000)}`), `[${"a".repeat(100_000)}`, "each pair of runs a span");
+		const ticks = `[${"``a`".repeat(100_000)}`;
+		assert.equal(plainText(ticks).slice(0, 6), "[``aaa", "each run of three closes the next");
+		const openers = " _a".repeat(100_000);
+		assert.equal(plainText(openers), openers.trim());
+		const brackets = `${"[".repeat(100_000)}a](b`;
+		assert.equal(plainText(brackets), brackets);
+	});
+
+	it("closes a code span only with a run of backticks as long as its opener", () => {
+		assert.equal(plainText("a `` b"), "a `` b");
+		assert.equal(plainText("`a``b`"), "a``b");
+		assert.equal(plainText("``a ` b``"), "a ` b");
+		assert.equal(plainText("[``x`](y)"), "[``x`](y)");
+	});
+});
+
 // Astra, the e1f48cbfd recheck: code spans set aside as reserved characters collided with the same characters in the
 // text. Nothing in the text is mapped now.
 describe("quoted text with any characters", () => {
