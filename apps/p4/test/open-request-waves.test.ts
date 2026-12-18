@@ -25,10 +25,12 @@
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
 // `PI_WORKSPACE` in the first wave, the defaults thing its row names a wave later (a thing's id comes from its list).
 // A switch to another session in the coding app's rail, its worker running and nothing of it held by the page: how many
-// round trips of the link pass before the page holds the conversation's `AgentConversation` (today 3: the address's
-// `Locate`, the session's agent thing found through its things list, the agent thing for its main conversation's key)
-// and before the transcript is drawn (today 4: the conversation's answer), by times after the click in round trips
-// (answers arriving one by one split a round trip into waves, so waves would count the same round twice).
+// round trips of the link pass before the page holds the conversation's `AgentConversation` and before the transcript
+// is drawn, by times after the press in round trips (answers arriving one by one split a round trip into waves, so
+// waves would count the same round twice). The row's press holds ahead (`preHold`) the address's `Locate`, the
+// session's workspace with its row facts (its summary names its main conversation) and that conversation, so the
+// transcript is drawn after one round trip; it was four (`Locate`, the agent thing's list, the agent thing for `main`,
+// then the conversation).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -478,14 +480,16 @@ describe("request waves of Global's session defaults", { skip: BROWSER_SKIP }, (
 });
 
 describe("request waves of a switch between sessions in the coding app", { skip: BROWSER_SKIP }, () => {
-	it("a rail row to a session whose worker runs: its conversation held after 3 round trips, drawn after 4 (desktop)", async () => {
+	it("a rail row to a session whose worker runs: its conversation held on the press, drawn after 1 round trip (desktop)", async () => {
 		// Its worker idles longer than the case: a switch back finds it running.
 		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/held-flood"], [], [], 5 * 60_000);
 		try {
 			const b = w.page.browser;
 			await b.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 			const transcriptOf = (session: string) => present(`[data-coding-session="${session}"] [data-transcript]`);
-			const row = (session: string) => click(`[data-coding-row="${session}"]`);
+			// A press, then its click, as a person's: the rail holds ahead on the press.
+			const row = (session: string) =>
+				`(() => { const link = document.querySelector(${JSON.stringify(`[data-coding-row="${session}"]`)}); link.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, isPrimary: true })); link.click(); })()`;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await b.wait(transcriptOf(w.deployFix));
 			// Loose ends' worker started and running, the page holding nothing of it: shown once, left, and its lingering
@@ -512,7 +516,7 @@ describe("request waves of a switch between sessions in the coding app", { skip:
 			const roundTrip = 2 * DELAY;
 			assert.deepEqual(
 				{ held: Math.round((hold.at - clicked) / roundTrip), drawn: Math.floor((drawn - clicked) / roundTrip) },
-				{ held: 3, drawn: 4 },
+				{ held: 0, drawn: 1 },
 				JSON.stringify(heldPerWave(frames)),
 			);
 			assert.deepEqual(b.errors, []);

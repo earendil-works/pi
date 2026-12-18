@@ -2512,8 +2512,8 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 ```
 
 - Wait on `view`, which follows each commit; `entries` pages back from it.
-- The main conversation is the agent thing's `main` (`useMainConversation(session)` on a page); subagents' keys are in
-  the agent thing's `conversations`.
+- The main conversation is the agent thing's `main`, published in the session's summary (`useMainConversation(session)`
+  on a page reads it there); subagents' keys are in the agent thing's `conversations`.
 - On the page, `<Transcript>` and `SessionComposer` (`/v1/web/transcript`) draw and write it; don't build a transcript
   of your own.
 - The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from

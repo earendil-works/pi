@@ -44,7 +44,7 @@ import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { PlacedSessionFrame } from "./session-frame.tsx";
-import { SessionRowMark, SessionTime } from "./session-rows.tsx";
+import { preholdSession, SessionRowMark, SessionTime } from "./session-rows.tsx";
 import { StartComposerImpl } from "./start-composer.tsx";
 
 export default defineFacet((host, self) => {
@@ -71,7 +71,9 @@ export default defineFacet((host, self) => {
 		{ id: codingPlugin.id("pinned-section"), order: 10, section: PinnedSection },
 		{ id: codingPlugin.id("places"), order: 50, section: PlacesSection },
 	]);
-	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, mark: SessionRowMark, line: SessionTime }]);
+	self.contribute(CodingRailRows, [
+		{ kind: SessionWorkspace.name, mark: SessionRowMark, line: SessionTime, prehold: preholdSession },
+	]);
 	self.contribute(Components, [
 		componentOf(RailView, RailViewImpl),
 		componentOf(RailRowView, RailRowViewImpl),

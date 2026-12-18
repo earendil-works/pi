@@ -388,23 +388,39 @@ export type AgentThingId = IdOf<typeof AgentKind>;
 export const AgentThingId = str<AgentThingId>();
 
 /**
+ * Durable's root conversation's key (its id is always 1): a new session's main conversation, and that of every session
+ * whose row `Agents` version 1 or 2 stored, or whose summary version 1 did (those name no main: theirs is the root).
+ */
+export const ROOT_MAIN = "1" as ConversationKey;
+
+/** `SessionSummary`'s fields of version 1, before `main`. */
+const SUMMARY_V1_FIELDS = {
+	run: oneOf("idle", "busy", "failed", "stopped"),
+	reason: opt(str({ max: 200 })),
+	busy: int({ min: 0 }),
+	answeredAt: int<EpochMs>({ min: 0 }),
+};
+
+/** `SessionSummary`'s version 1: what a migration reads. */
+const SessionSummaryV1 = obj(SUMMARY_V1_FIELDS);
+
+/**
  * What every list shows of a session (target §9, "The session's row facts"), to anyone who sees its row: nothing a tick
  * guards. `run`: the main conversation's run kind; `reason`: a failure's or a stop's reason (never its detail, which
  * may quote the transcript); `busy`: the conversations with work in the foreground; `answeredAt`: the time of the
  * newest final answer (a `pi.assistant` entry with no tool call and words or thinking, the transcript's answer with
  * its foot; a step of a run never moves it) over the session's top-level conversations, 0 before the first, which
  * only moves forward and moves with each new final answer the worker reports: a person's read mark
- * (`pi.sessions.read-at`, the newest answer's time they saw) below it makes the session unread.
+ * (`pi.sessions.read-at`, the newest answer's time they saw) below it makes the session unread; `main`: the main
+ * conversation's key, what the session's screen shows first (version 2), so a page holds its conversation without
+ * reading the agent thing first.
  */
 export const SessionSummary = defineSummary({
-	version: 1,
-	schema: obj({
-		run: oneOf("idle", "busy", "failed", "stopped"),
-		reason: opt(str({ max: 200 })),
-		busy: int({ min: 0 }),
-		answeredAt: int<EpochMs>({ min: 0 }),
-	}),
+	version: 2,
+	schema: obj({ ...SUMMARY_V1_FIELDS, main: ConversationKey }),
 	fields: ["run", "busy", "answeredAt"],
+	// Version 1 stored no main: the root's, as every session's was until `setMain` (none called it then).
+	migrate: (old) => ({ ...(old as Static<typeof SessionSummaryV1>), main: ROOT_MAIN }),
 });
 
 /** A session's summary (see `SessionSummary`). */

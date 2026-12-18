@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, type WorkspaceId } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { homeFolder } from "../../../test/home-folder.ts";
@@ -71,7 +71,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				const facts = {
 					touchedAt: epochPlus(epochNow(), 60_000),
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: 0 },
+					summary: { run: "idle", busy: 0, answeredAt: 0, main: ROOT_MAIN },
 				} as const;
 				await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: w.loose, ...facts }, ctx);
 			}, context);
@@ -186,13 +186,13 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 		await w.page.server.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const at = (ms: number) => epochPlus(epochNow(), ms);
-			const busy = { run: "busy", busy: 1, answeredAt: 0 } as const;
+			const busy = { run: "busy", busy: 1, answeredAt: 0, main: ROOT_MAIN } as const;
 			const loose = { touchedAt: at(-23 * 3_600_000), attention: "working", summary: busy } as const;
 			const fix = { touchedAt: at(0), attention: "failed", summary: { ...busy, reason: REASON } } as const;
 			await setRowFacts(things, SessionWorkspace, { row: w.loose, ...loose }, ctx);
 			await setRowFacts(things, SessionWorkspace, { row: w.deployFix, ...fix }, ctx);
 			const old = { touchedAt: at(-120 * 86_400_000), attention: "none" } as const;
-			const rest = { run: "idle", busy: 0, answeredAt: 0 } as const;
+			const rest = { run: "idle", busy: 0, answeredAt: 0, main: ROOT_MAIN } as const;
 			await setRowFacts(things, SessionWorkspace, { row: idle, ...old, summary: rest }, ctx);
 		}, context);
 	}

@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, type WorkspaceId } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { beforeLoad, frames } from "../../../test/transcript-page.ts";
@@ -80,7 +80,7 @@ async function report(w: CodingWorld, session: WorkspaceId): Promise<void> {
 		const facts = {
 			touchedAt: epochPlus(epochNow(), 60_000),
 			attention: "working",
-			summary: { run: "busy", busy: 1, answeredAt: 0 },
+			summary: { run: "busy", busy: 1, answeredAt: 0, main: ROOT_MAIN },
 		} as const;
 		await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: session, ...facts }, ctx);
 	}, context);

@@ -442,8 +442,11 @@ starts with the requested workspace and role, even if you previously picked a br
   Pin or Unpin comes first in a present session's menu, and only when the list is ready. In the coding app's
   session frame, ⌘K offers the same action as **Pin session** or **Unpin session**, even with the sidebar
   collapsed or the phone drawer closed. A `SessionFrame` placed by another app offers neither.
-- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions? }` (the first in plugin order
-  wins a kind). A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
+- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions?, prehold? }` (the first in
+  plugin order wins a kind). `prehold(row, preHold)` runs on a press of a row's link, before its click: what the
+  screen it opens holds first, asked for while the page still locates the address (the rail holds the row's `Locate`
+  itself, `preHoldLocate`); the session kind's holds the session's workspace with its row facts and its main
+  conversation, so a switch draws the transcript after one round trip. A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
   the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any

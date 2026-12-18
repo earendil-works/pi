@@ -20,6 +20,7 @@ import {
 	reportError,
 	SessionId,
 } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { type RunState, type SessionSummary, SessionWorkspace } from "./contract.ts";
 import { pages } from "./pages.ts";
@@ -46,6 +47,7 @@ type FactsSource = {
 	readonly run: RunState;
 	readonly busy: number;
 	readonly answeredAt: EpochMs;
+	readonly main: ConversationKey;
 };
 
 /**
@@ -54,13 +56,13 @@ type FactsSource = {
  * (the World's `needs-you` has no producer in a session); the summary without a failure's detail.
  */
 export function factsOf(row: FactsSource): Facts {
-	const { run, busy, answeredAt } = row;
+	const { run, busy, answeredAt, main } = row;
 	const reason = run.kind === "failed" || run.kind === "stopped" ? run.reason : undefined;
 	const attention: Attention = run.kind === "failed" ? "failed" : busy > 0 ? "working" : "none";
 	return {
 		touchedAt: row.lastMessageAt || row.createdAt,
 		attention,
-		summary: { run: run.kind, ...(reason === undefined ? {} : { reason }), busy, answeredAt },
+		summary: { run: run.kind, ...(reason === undefined ? {} : { reason }), busy, answeredAt, main },
 	};
 }
 
@@ -71,7 +73,13 @@ export function sameFacts(a: Facts, b: Facts): boolean {
 
 /** Whether `a` and `b` are the same summary, field by field. */
 function sameSummary(a: SessionSummary, b: SessionSummary): boolean {
-	return a.run === b.run && a.reason === b.reason && a.busy === b.busy && a.answeredAt === b.answeredAt;
+	return (
+		a.run === b.run &&
+		a.reason === b.reason &&
+		a.busy === b.busy &&
+		a.answeredAt === b.answeredAt &&
+		a.main === b.main
+	);
 }
 
 /**

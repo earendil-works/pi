@@ -9,8 +9,13 @@ import { Notice } from "@earendil-works/elanor-react";
 import { sessionOf } from "@earendil-works/p4/v1";
 import { AgentConversation, SessionPresence } from "@earendil-works/p4/v1/sessions";
 import { ErrorLine, NotAvailable, type RouteShape, useHeld, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
-import { SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
-import { useRef } from "react";
+import {
+	MainConversationOf,
+	type MainConversationTold,
+	NOT_TOLD,
+	SessionPlaceCommands,
+} from "@earendil-works/p4/v1/web/sessions";
+import { useRef, useState } from "react";
 import { AttachDrop, SessionComposer, type SessionComposerHandle, Transcript, TranscriptDock } from "./contract.web.ts";
 import { useMarkRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
@@ -26,10 +31,10 @@ export function SessionScreen({ workspace }: WorkspaceViewProps<readonly [], und
 	// The view of the session workspace kind: its workspace is a session.
 	const session = sessionOf(workspace);
 	const composer = useRef<SessionComposerHandle>(null);
-	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
-	// tree moves it, and the view draws the new one.
-	const mainHold = useMainConversation(session);
-	const main = mainHold.kind === "ready" ? mainHold.main : undefined;
+	// The session's main conversation (its summary's `main`: the transcript loads until the session's hold answers it)
+	// and its agent thing's refusal, told by `MainConversationOf` (which renders for the session's row facts, so this view
+	// doesn't): a switch of the session's tree moves it, and the view draws the new one.
+	const [{ main, agent }, setTold] = useState<MainConversationTold>(NOT_TOLD);
 	// The same object the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
 	const feed = useHeld(AgentConversation, main === undefined ? undefined : { session, conversation: main }, NO_READ);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
@@ -45,9 +50,10 @@ export function SessionScreen({ workspace }: WorkspaceViewProps<readonly [], und
 						<Notice.Title>{error}</Notice.Title>
 					</Notice.Root>
 				)}
+				<MainConversationOf onTold={setTold} session={session} />
 				{/* The session's agent thing refused or failed: no main conversation to show, said so. */}
-				{mainHold.kind === "failed" ? <ErrorLine text={mainHold.error} /> : null}
-				{mainHold.kind === "unavailable" ? <NotAvailable /> : null}
+				{agent?.kind === "failed" ? <ErrorLine text={agent.error} /> : null}
+				{agent?.kind === "unavailable" ? <NotAvailable /> : null}
 				<Transcript
 					conversation={main}
 					session={session}

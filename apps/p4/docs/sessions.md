@@ -18,8 +18,10 @@ The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
-server (`setMain`), followed by the worker in `SessionSettings.main`, read by pages with `useMainConversation(session)`
-(`undefined` until A answers: draw the loading rows, never another conversation). Never compare a key with the root's
+server (`setMain`, which publishes the session's summary with it), followed by the worker in `SessionSettings.main`,
+read by pages with `useMainConversation(session)` from the session's summary (`SessionSummary`'s `main`, version 2:
+the session's own hold, never a list and A; loading until it answers: draw the loading rows, never another
+conversation). Never compare a key with the root's
 to ask "is it main"; a "main only" check is the calling conversation's record (`topLevel`, `/v1/worker/harness`).
 
 ### The session workspace

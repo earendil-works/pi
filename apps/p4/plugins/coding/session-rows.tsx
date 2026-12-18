@@ -1,7 +1,14 @@
 // The coding plugin's look for session rows in the rail (its `CodingRailRows` entry, target §20).
 
-import { messages as sessionsMessages } from "@earendil-works/p4/v1/sessions";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import { sessionOf, Workspace } from "@earendil-works/p4/v1";
+import {
+	AgentConversation,
+	ConversationChoice,
+	ROOT_MAIN,
+	type SessionSummary,
+	messages as sessionsMessages,
+} from "@earendil-works/p4/v1/sessions";
+import { type PreHold, useMessages } from "@earendil-works/p4/v1/web";
 import { markOf, reasonOf, TimeAgo } from "@earendil-works/p4/v1/web/sessions";
 import type { RailRow } from "./contract.web.ts";
 import { SessionStatusMark } from "./session-status.tsx";
@@ -33,3 +40,26 @@ export function useFailure(row: RailRow): string | null {
 	const reason = reasonOf(row.presence);
 	return reason === undefined ? t("markFailed") : t("markFailedWhy", reason);
 }
+
+/**
+ * What a press on a session row holds ahead of the session's screen: its workspace with its row facts (where the frame
+ * reads its main conversation, `useMainConversation`), that conversation (the transcript's and the composer's feed) and
+ * its choice (the composer's model), so they answer while the page still locates the address. Its main conversation is
+ * the row's summary's, as the frame's.
+ */
+export function preholdSession(row: RailRow, preHold: PreHold): void {
+	if (row.kind !== "workspace" || row.presence.kind !== "present") return;
+	// Cast: the things layer checks a session's summary against its kind's in use, `SessionSummary`.
+	const main = (row.presence.summary as SessionSummary | null)?.main ?? ROOT_MAIN;
+	const session = sessionOf(row.workspace);
+	preHold(Workspace, { workspace: row.workspace }, ROW_FACTS);
+	preHold(AgentConversation, { session, conversation: main }, NO_READ);
+	// The composer's model picker reads the conversation's choice (its members are no followed ones: any read set).
+	preHold(ConversationChoice, { session, conversation: main }, NO_READ);
+}
+
+/** What the frame reads of the session's workspace for its main conversation: its row facts. */
+const ROW_FACTS = ["activity"] as const;
+
+/** The conversation's feed, held reading no member (as the transcript and the composer hold it). */
+const NO_READ = [] as const;

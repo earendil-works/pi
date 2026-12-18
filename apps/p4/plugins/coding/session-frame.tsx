@@ -28,7 +28,12 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { useRoute } from "@earendil-works/p4/v1/web/kit";
-import { SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+import {
+	MainConversationOf,
+	type MainConversationTold,
+	NOT_TOLD,
+	SessionPlaceCommands,
+} from "@earendil-works/p4/v1/web/sessions";
 import { ConversationCommands, SubagentAddress, SubagentPane, SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { TargetCommands } from "@earendil-works/p4/v1/web/things";
 import {
@@ -45,7 +50,7 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
 import { Areas, type StoredArea, TRANSCRIPT } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
@@ -100,10 +105,11 @@ export function RoutedSessionFrame({
 	const held = useWorkspace(session, NO_READ);
 	const entries = useRegistry(SessionParts);
 	const parts = useMemo(() => (entries === undefined ? undefined : frameParts(entries)), [entries]);
-	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
-	// tree moves it, and the frame draws the new one.
-	const mainHold = useMainConversation(session);
-	const main = mainHold.kind === "ready" ? mainHold.main : undefined;
+	// The session's main conversation (its summary's `main`, read with the session's own hold: the transcript loads
+	// until it answers) and its agent thing's refusal, told by `MainConversationOf` (which renders for the session's row
+	// facts, so this frame doesn't): a switch of the session's tree moves the main
+	// conversation, and the frame draws the new one.
+	const [{ main, agent }, setTold] = useState<MainConversationTold>(NOT_TOLD);
 	// The first main key fills in the loading frame. Once known, only a new main conversation restarts it.
 	const [frame, setFrame] = useState({ main, key: main ?? "" });
 	if (main !== undefined && main !== frame.main) setFrame({ main, key: frame.main === undefined ? frame.key : main });
@@ -126,33 +132,39 @@ export function RoutedSessionFrame({
 		if (part === undefined) return undefined;
 		return { ...route, value: { kind: "side", part: part.part }, inner: part.pieceOf(message.conversation) };
 	}, [route, main, parts, message]);
-	if (denied) return <NotAvailable />;
-	if (held.kind === "failed") return <ErrorLine text={held.error} />;
-	// The session's agent thing refused or failed: no conversation to show, said so instead of loading for good.
-	if (mainHold.kind === "unavailable") return <NotAvailable />;
-	if (mainHold.kind === "failed") return <ErrorLine text={mainHold.error} />;
-	// Wait for the main key before a reveal, so the first frame uses the conversation's current role.
-	if (parts === undefined || (message !== undefined && mainHold.kind === "loading"))
-		return <Skeleton data-coding-frame-loading="" />;
-	if (areaRoute === undefined) return <NotAvailable />;
+	const failure = held.kind === "failed" ? held.error : agent?.kind === "failed" ? agent.error : undefined;
 	return (
-		<FrameBody
-			area={area}
-			key={frame.key}
-			main={main}
-			message={addressed}
-			parts={parts}
-			route={areaRoute}
-			session={session}
-		/>
+		<>
+			<MainConversationOf onTold={setTold} session={session} />
+			{denied || agent?.kind === "unavailable" ? (
+				<NotAvailable />
+			) : failure !== undefined ? (
+				<ErrorLine text={failure} />
+			) : // Wait for the main key before a reveal, so the first frame uses the conversation's current role.
+			parts === undefined || (message !== undefined && main === undefined) ? (
+				<Skeleton data-coding-frame-loading="" />
+			) : areaRoute === undefined ? (
+				<NotAvailable />
+			) : (
+				<FrameBody
+					area={area}
+					key={frame.key}
+					main={main}
+					message={addressed}
+					parts={parts}
+					route={areaRoute}
+					session={session}
+				/>
+			)}
+		</>
 	);
 }
 
 /**
- * The frame of a session the reader may see, showing its main conversation (`main`, once A answers it), with the
- * registry's `parts` and the session's stored `area`.
+ * The frame of a session the reader may see, showing its main conversation (`main`, once the session's hold answers
+ * it), with the registry's `parts` and the session's stored `area`.
  */
-function FrameBody({
+const FrameBody = memo(function FrameBody({
 	session,
 	parts,
 	route,
@@ -276,4 +288,4 @@ function FrameBody({
 			</SessionSideProvider>
 		</OpenConversationProvider>
 	);
-}
+});
