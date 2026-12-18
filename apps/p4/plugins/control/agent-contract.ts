@@ -164,7 +164,7 @@ export type NewPluginAnswer = Static<typeof NewPluginAnswer>;
  */
 const AgentPluginsV7 = evolve(AgentPluginsV6, (e) => e.addMethod("new", NewPluginArgs, NewPluginAnswer));
 
-/** Version 8: the sources' rows say the p4 that runs beside a `needs_p4` source's range (`SourceRow`). */
+/** Version 8: the sources' rows say the Pi Roam version that runs beside a `needs_p4` source's range (`SourceRow`). */
 const AgentPluginsV8 = evolve(AgentPluginsV7, (e) =>
 	e.result("sources", arr(SourceRow)).result("checkUpdates", arr(SourceRow)),
 );

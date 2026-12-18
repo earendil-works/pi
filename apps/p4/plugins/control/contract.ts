@@ -256,7 +256,10 @@ const SourceStateV1 = union([
 	obj({ kind: lit("deps_changed") }),
 ]);
 
-/** How a plugin source stands (see `SourceStateV1`); `needs_p4` says the p4 that runs (`runs`) beside the range. */
+/**
+ * How a plugin source stands (see `SourceStateV1`); `needs_p4` says the Pi Roam version that runs (`runs`) beside the
+ * range.
+ */
 export const SourceState = union([
 	obj({ kind: lit("ready") }),
 	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
@@ -512,7 +515,7 @@ const ControlPluginsV9 = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", 
 
 /**
  * Version 10: `cancel` drops a declined preview's ticket (its copy deleted at once, not at its hour), and a source's
- * `needs_p4` state says the p4 that runs beside the range it asks for (`SourceRow`'s `SourceState`).
+ * `needs_p4` state says the Pi Roam version that runs beside the range it asks for (`SourceRow`'s `SourceState`).
  */
 export const ControlPlugins = evolve(ControlPluginsV9, (e) =>
 	e
