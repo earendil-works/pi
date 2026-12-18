@@ -33,7 +33,6 @@ export const messages = homePlugin.messages({
 		notSetUp: "Not set up",
 		comingSoon: "Coming soon",
 		pickProvider: "Pick a model provider",
-		addAnother: (name: string) => `${name}: connect another model provider`,
 		close: "Close",
 		signInRadius: "Sign in to Radius",
 		signInOpenRouter: "Sign in with OpenRouter",

@@ -1,8 +1,10 @@
-// The first run's moves that cross the page (`flyMark` to its `landingBox`, `appear`, `growFrom`), each on a copy
-// fixed over the page so nothing in the layout moves for it. The flight: a provider's mark from its card into the slot as one continuous move
-// (x and y on one ease-in-out, an arc lifting and setting it down on two sine halves, its size easing from the card's
-// to the slot's), its length following the distance. Opening an app: the page grows out of the tile (a surface clipped
-// to the tile, the clip widening to the whole view) while Home sinks.
+// The first run's moves that cross the page (`flyMark` to its `landingBox`, `appear`, `growFrom`), each on a copy fixed
+// over the page so nothing in the layout moves for it. The flight: a provider's mark from its card into the slot as one
+// continuous move, setting off where the mark is on screen now, else from the middle of where the choice is
+// (`flightStart`; never the page's corner, where a mark gone from the page has its empty box) (x and y on one
+// ease-in-out, an arc lifting and setting it down on two sine halves, its size easing from the card's to the slot's),
+// its length following the distance. Opening an app: the page grows out of the tile (a surface clipped to the tile, the
+// clip widening to the whole view) while Home sinks.
 
 import type { KindName } from "@earendil-works/p4/v1";
 import styles from "./flight.module.css";
@@ -17,6 +19,40 @@ export type Box = { readonly left: number; readonly top: number; readonly width:
 export function boxOf(element: Element): Box {
 	const { left, top, width, height } = element.getBoundingClientRect();
 	return { left, top, width, height };
+}
+
+/**
+ * Whether `element` is drawn on screen now: in the page, shown (a box of its own, not hidden), and inside the window
+ * (none of these holds for a mark whose card was redrawn, folded away or scrolled out).
+ */
+export function onScreen(element: Element | null): element is HTMLElement {
+	if (element === null || !element.isConnected || getComputedStyle(element).visibility === "hidden") return false;
+	const box = element.getBoundingClientRect();
+	return (
+		box.width > 0 &&
+		box.height > 0 &&
+		box.right > 0 &&
+		box.bottom > 0 &&
+		box.left < innerWidth &&
+		box.top < innerHeight
+	);
+}
+
+/**
+ * Where a mark's flight sets off: the first of `marks` on screen, else the middle of `area` (where the choice is) at
+ * the size `size` (the landed mark's), else `to` itself (no move at all) — never a box a mark gone from the page has.
+ */
+export function flightStart(marks: readonly (Element | null)[], area: Element | null, size: Box): Box {
+	const mark = marks.find(onScreen);
+	if (mark !== undefined) return boxOf(mark);
+	if (area === null || !onScreen(area)) return size;
+	const box = area.getBoundingClientRect();
+	return {
+		left: box.left + box.width / 2 - size.width / 2,
+		top: box.top + box.height / 2 - size.height / 2,
+		width: size.width,
+		height: size.height,
+	};
 }
 
 /** The element `element` scrolls in (the page's own scroller where none of its ancestors scrolls). */
@@ -67,11 +103,15 @@ const TRAVEL = "cubic-bezier(0.45, 0, 0.55, 1)";
 const SINE = "cubic-bezier(0.37, 0, 0.63, 1)";
 
 /**
- * Flies a copy of `source` (the mark on its card) to `to`, hiding the source as it leaves; resolves with the copy at
- * its place, which the caller removes once the slot's own mark took it.
+ * Flies a copy of `source` (the mark on its card) to `to` from `from` (by default where the source is on screen, else
+ * `to`: `flightStart`), hiding the source as it leaves; resolves with the copy at its place, which the caller removes
+ * once the slot's own mark took it.
  */
-export async function flyMark(source: HTMLElement, to: Box): Promise<HTMLElement> {
-	const from = source.getBoundingClientRect();
+export async function flyMark(
+	source: HTMLElement,
+	to: Box,
+	from: Box = flightStart([source], null, to),
+): Promise<HTMLElement> {
 	const shell = shellAt(to);
 	const fx = document.createElement("div");
 	const fy = document.createElement("div");

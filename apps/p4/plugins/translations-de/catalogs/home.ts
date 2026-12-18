@@ -33,7 +33,6 @@ export const catalog = {
 		notSignedIn: "Nicht angemeldet",
 		notSetUp: "Nicht eingerichtet",
 		comingSoon: "Kommt bald",
-		addAnother: (name: string) => `${name}: weiteren Modellanbieter verbinden`,
 		pickProvider: "Wähle einen Modellanbieter",
 		close: "Schließen",
 		signInRadius: "Bei Radius anmelden",
