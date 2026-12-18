@@ -53,3 +53,14 @@
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 }
+
+/* Share's line above the composer (steps/share.tsx), at its end, as the coding app's who-is-here line; gone while the
+ * chip shows nothing. */
+.dockLine {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.dockLine:not(:has([data-coding-here])) {
+	display: none;
+}

@@ -13,6 +13,7 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	ordered,
+	type SessionId,
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -39,6 +40,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/p4/v1/tools";
 import { componentOf, ErrorLine, Invite } from "@earendil-works/p4/v1/web";
+import { SessionHere } from "@earendil-works/p4/v1/web/coding";
 import { SquareGroup, type SquareGroupProps, ThingSquare, type ThingSquareProps } from "@earendil-works/p4/v1/web/home";
 import {
 	AttachDrop,
@@ -182,10 +184,23 @@ const HANDLE: SessionComposerHandle = {
 	pickModel: () => undefined,
 };
 
-/** The session's composer: its conversation, what its footer ends with. */
-function ComposerStandIn({ conversation, ref, footerEnd }: SessionComposerProps) {
+/** The session's composer: its conversation. */
+function ComposerStandIn({ conversation, ref }: SessionComposerProps) {
 	useImperativeHandle(ref, () => HANDLE, []);
-	return <div data-composer={conversation}>{footerEnd}</div>;
+	return <div data-composer={conversation} />;
+}
+
+/** The coding app's who-is-here chip: a Share press of its own, which marks the page when it opens its sheet. */
+function HereStandIn({ session }: { readonly session: SessionId }) {
+	return (
+		<button
+			data-coding-here={session}
+			onClick={(event) => event.currentTarget.setAttribute("data-chip-sheet", "")}
+			type="button"
+		>
+			Share
+		</button>
+	);
 }
 
 /** The transcript: its conversation. */
@@ -320,6 +335,7 @@ describe("the session steps", () => {
 					componentOf(ThingSquare, SquareStandIn),
 					componentOf(SquareGroup, GroupStandIn),
 					componentOf(Invite, InviteStandIn),
+					componentOf(SessionHere, HereStandIn),
 					componentOf(ErrorLine, ErrorStandIn),
 					componentOf(Transcript, TranscriptStandIn),
 					componentOf(SessionComposer, ComposerStandIn),
@@ -377,15 +393,29 @@ describe("the session steps", () => {
 	});
 
 	describe("share", () => {
-		it("opens the session's invite sheet on the press, and closes it", async () => {
+		it("is the who-is-here chip, its press its own without a tip", async () => {
 			const at = await opened();
 			at.render(<TourShare session={session} tip={undefined} />);
-			await at.user.click(await waitFor(() => at.screen.getByRole("button", { name: "Share" })));
+			const chip = await waitFor(() => at.screen.getByRole("button", { name: "Share" }));
+			assert.equal(chip.dataset.codingHere, sessionOf(session));
+			await at.user.click(chip);
+			assert.ok(chip.hasAttribute("data-chip-sheet"), "the chip's own sheet");
+			assert.ok(document.querySelector("[data-invite]") === null, "not the tour's sheet");
+			assert.ok(document.querySelector("[data-tour-tip]") === null, "no tip");
+		});
+
+		it("opens the tour's invite sheet on a press on the chip while its tip waits, and goes on once it closed", async () => {
+			const at = await opened();
+			let done = 0;
+			at.render(<TourShare session={session} tip={{ onDone: () => done++ }} />);
+			await waitFor(() => assert.ok(document.querySelector("[data-tour-tip]")));
+			const chip = document.querySelector<HTMLButtonElement>("[data-coding-here]")!;
+			await at.user.click(chip);
+			assert.ok(!chip.hasAttribute("data-chip-sheet"), "not the chip's sheet");
 			const sheet = await waitFor(() => document.querySelector<HTMLButtonElement>("[data-invite]"));
 			assert.equal(sheet?.dataset.invite, session);
 			await at.user.click(sheet!);
-			assert.ok(document.querySelector("[data-invite]") === null, "the sheet closed");
-			assert.ok(document.querySelector("[data-tour-tip]") === null, "no tip");
+			assert.equal(done, 1);
 		});
 
 		it("goes on from its tip by Not now, or once the sheet its Share opened closed", async () => {
@@ -411,7 +441,7 @@ describe("the session steps", () => {
 	});
 
 	describe("the embedded session", () => {
-		it("shows the main conversation, the tour's Share at the end of the composer's footer", async () => {
+		it("shows the main conversation, the tour's Share on its own line above the composer", async () => {
 			const conversation = await conversationStandIn(sessionOf(session), context);
 			conversations.push(conversation);
 			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])], {
@@ -422,7 +452,11 @@ describe("the session steps", () => {
 					{null}
 				</TourChat>,
 			);
-			await waitFor(() => assert.ok(document.querySelector("[data-composer] [data-share-here]")));
+			await waitFor(() => assert.ok(document.querySelector("[data-composer]")));
+			const composer = document.querySelector("[data-composer]")!;
+			const share = document.querySelector("[data-share-here]");
+			assert.ok(share !== null && !composer.contains(share), "outside the composer");
+			assert.ok(share.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING, "above it");
 			assert.equal(document.querySelector<HTMLElement>("[data-transcript]")?.dataset.transcript, ROOT_CONVERSATION);
 			assert.ok(!at.log.calls.some((call) => call.method === "submit"), "nothing sent");
 		});

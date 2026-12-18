@@ -56,7 +56,7 @@ import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
-import { SessionHere } from "./session-here.tsx";
+import { SessionHereImpl } from "./session-here.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { useShownThings } from "./shown-things.ts";
@@ -233,7 +233,7 @@ function FrameBody({
 								<div className={styles.dockStart}>
 									<SubagentsBar session={session} />
 								</div>
-								<SessionHere session={session} />
+								<SessionHereImpl session={session} />
 							</div>
 						)}
 						{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}

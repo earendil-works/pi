@@ -99,7 +99,7 @@ function Wired(
 		readonly sender: Sender;
 	},
 ) {
-	const { model, feed, sender, session, conversation, footerEnd } = props;
+	const { model, feed, sender, session, conversation } = props;
 	// `busy` as the conversation's live slice tells it (the composer's own hold of the feed keeps the model following).
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
 	// The session's own agent thing, held once per page: what the reader may do (Configure, Archive), no member read.
@@ -196,11 +196,10 @@ function Wired(
 				<div className={styles.details}>
 					<SessionLocation conversation={conversation} look="icon" session={session} />
 					<ConversationFigures model={model} size={size} />
-					{footerEnd}
 				</div>
 			</>
 		),
-		[shownModels, setter, choice.chosen, choice.choose, session, conversation, model, size, footerEnd],
+		[shownModels, setter, choice.chosen, choice.choose, session, conversation, model, size],
 	);
 	// The feed's Configure, whose `compact` runs through an action of its own on it: the feed stays held while a
 	// compaction is out (the composer's own action, which runs `send`, names no object). `overlap`: a second one while

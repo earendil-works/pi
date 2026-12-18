@@ -1,8 +1,8 @@
 // The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19, §20).
 // Page-only: entries carry components. The rail's look is two component tokens that only render a headless model
 // (`rail-model.ts`), so every rule lives in the model; a plugin replaces one through `Components`, the first in plugin
-// order winning. The start composer and the session frame are tokens too, so another app starts and shows sessions
-// the way the coding app does.
+// order winning. The start composer, the session frame and its who-is-here chip are tokens too, so another app starts
+// and shows sessions the way the coding app does.
 
 import type {
 	ChildPresence,
@@ -193,3 +193,9 @@ export type SessionFrameProps = { readonly session: SessionId };
  * address; several on one page keep theirs apart.
  */
 export const SessionFrame = codingWeb.component<SessionFrameProps>("session-frame");
+
+/**
+ * Who is in a session, the chip above its composer (`session-here.tsx`): the others here, how many have access, or,
+ * alone, Share's person-add glyph; its press opens Share.
+ */
+export const SessionHere = codingWeb.component<{ readonly session: SessionId }>("session-here");

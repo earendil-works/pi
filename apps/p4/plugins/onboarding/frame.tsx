@@ -135,7 +135,7 @@ export function TourNav({ next, back }: TourNavProps) {
 	return (
 		<div className={styles.actions}>
 			{back === undefined ? null : (
-				<Button data-tour-back="" hierarchy="tertiary" onClick={back}>
+				<Button data-tour-back="" hierarchy="secondary" onClick={back}>
 					{t("back")}
 				</Button>
 			)}
@@ -181,7 +181,7 @@ export function TourBar({ end, nav }: TourBarProps) {
 	return (
 		<div className={styles.bar}>
 			{nav}
-			<ButtonLink data-tour-end="" hierarchy="secondary" href={end?.href ?? href(home)} onClick={end?.onClick}>
+			<ButtonLink data-tour-end="" hierarchy="tertiary" href={end?.href ?? href(home)} onClick={end?.onClick}>
 				{t("endTour")}
 			</ButtonLink>
 			{asking ? (

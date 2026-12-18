@@ -78,7 +78,6 @@ export const catalog = {
 		agentText: "Jede Sitzung hat einen Agenten. Auch er ist ein Ding.",
 		craftTitle: "Mit Pi Roam erschaffst du alles",
 		craftLead: "Bitte deinen Agenten um eine App, ein Werkzeug, ein Spiel: um alles.",
-		shareLabel: "Teilen",
 		shareTipTitle: "Jede Sitzung in Pi Roam lässt sich mit allen teilen.",
 		shareTipText: "Beim Teilen bestimmst du genau, welche Rollen und Zugriffsrechte andere bekommen.",
 		share: "Teilen",

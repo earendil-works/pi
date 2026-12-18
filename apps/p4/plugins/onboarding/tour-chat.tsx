@@ -1,7 +1,7 @@
 // The session on a talking step (`TourChat`), as the reference embeds it: the session's own view composed from its parts
 // (its main conversation's transcript, the composer in its dock), filling its place. The tour talks in it: the step's
-// card with Back and Next above the composer, the tour's alone, never in the session, and its Share at the end of the
-// composer's footer. Until the person asks the agent anything on the make step, an intro stands in the transcript's
+// card with Back and Next above the composer, the tour's alone, never in the session, and its Share on a line of its
+// own above the composer, at its end, where the coding app's session shows who is here. Until the person asks the agent anything on the make step, an intro stands in the transcript's
 // place, the composer under it, both centred. Showing it marks the answers read and counts the reader in the session's presence, as the
 // session's own view does. The tour is the session's area (`SessionSideProvider`): a thing a card opens (the agent's
 // `open` card, its name and Open) shows in the tour's right column (`onOpen`); entries (a file, a terminal) open nowhere.
@@ -36,7 +36,7 @@ type TourChatProps = ChatProps & {
 	readonly intro: ReactNode;
 	readonly children: ReactNode;
 	readonly onOpen: (thing: ThingId) => void;
-	/** The tour's Share, at the end of the composer's footer. */
+	/** The tour's Share, above the composer at its end. */
 	readonly share: ReactNode;
 };
 
@@ -98,9 +98,10 @@ export function TourChat({ session, intro, children, onOpen, share }: TourChatPr
 								{children}
 							</section>
 						)}
+						<div className={styles.dockLine}>{share}</div>
 						{/* Keyed by its conversation: what one composer showed never shows in another's. */}
 						{writes && main !== undefined ? (
-							<SessionComposer conversation={main} footerEnd={share} key={main} ref={composer} session={id} />
+							<SessionComposer conversation={main} key={main} ref={composer} session={id} />
 						) : null}
 					</TranscriptDock>
 				</div>

@@ -34,7 +34,12 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The tour's Share in the composer's footer; ringed while its tip points at it. */
+/* The tour's Share, the who-is-here chip (share.tsx), in a box of its corners; ringed while its tip points at it. */
+.share {
+	display: flex;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
 .share[data-tour-tipped] {
 	position: relative;
 }
@@ -67,7 +72,7 @@
 	);
 }
 
-/* The tip: a popover above Share, flying in, its title and line, then Not now and Share at its bottom right. */
+/* The tip: a popover below Share, flying in down from it, its title and line, then Not now and Share at its bottom right. */
 .tip {
 	display: flex;
 	flex-direction: column;
@@ -92,7 +97,7 @@
 @keyframes tip-in {
 	from {
 		opacity: 0;
-		transform: translateY(1.5rem) scale(0.96);
+		transform: translateY(-1.5rem) scale(0.96);
 	}
 }
 

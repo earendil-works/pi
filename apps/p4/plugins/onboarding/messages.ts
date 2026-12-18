@@ -75,7 +75,6 @@ export const messages = onboardingPlugin.messages({
 		agentText: "Every session has an agent. It's a thing too.",
 		craftTitle: "With Pi Roam you can craft anything",
 		craftLead: "Ask your agent for an app, a tool, a game: anything.",
-		shareLabel: "Share",
 		shareTipTitle: "Any session in Pi Roam can be shared with anyone.",
 		shareTipText: "Sharing gives you fine-grained control over roles and access rights.",
 		share: "Share",

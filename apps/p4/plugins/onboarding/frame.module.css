@@ -346,6 +346,11 @@
 	display: contents;
 }
 
+/* End the tour, between Back and Next, set apart from both. */
+.bar > [data-tour-end] {
+	margin-inline: var(--semantic-dimension-space-gap-medium);
+}
+
 .bar > .actions > [data-tour-back] {
 	order: -1;
 }
@@ -355,9 +360,15 @@
 	margin-inline-start: 0;
 }
 
+/* Under 64rem the box and the card stand in the tour's own column; the card keeps its height there (its `min-block-size:
+ * 0` would let the column squeeze it), so a card taller than the window scrolls past the bar instead of ending under it. */
 @media (max-width: 63.99rem) {
 	.tour:not([data-talking]) .body {
 		display: contents;
+	}
+
+	.tour:not([data-talking]) .panel {
+		flex-shrink: 0;
 	}
 }
 

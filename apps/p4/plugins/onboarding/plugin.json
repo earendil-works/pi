@@ -4,5 +4,5 @@
 	"title": "Build your Pi",
 	"description": "A walk through your real Pi for its owners: Global's things, a session and its agent, a project, plugins. Show me around opens it from Coding or from Craft an app.",
 	"icon": "auto_awesome",
-	"requires": ["pi.home", "pi.transcript", "pi.sessions"]
+	"requires": ["pi.home", "pi.transcript", "pi.sessions", "pi.coding"]
 }

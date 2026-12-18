@@ -1,17 +1,19 @@
-// The tour's Share (`TourShare`), at the end of its session's composer footer, after the figures, where the footer's own
-// Share will stand once the composer has one: it opens the session's invite sheet (`Invite`). On the make step a tip
-// flies in above it, the button ringed (`tip`): any session can be shared with anyone, then Share (the sheet) and Not
-// now. Either goes on (`onDone`), Share once its sheet closes. A press outside leaves the tip open: it waits for one of
-// the two. Once the sheet opened the tip fades out (Elanor's popup closing) and stays closed.
+// The tour's Share (`TourShare`): the coding app's who-is-here chip (`SessionHere`) above the session's composer, which
+// alone is Share's person-add glyph and opens Share. On the make step a tip flies in below it, the chip ringed (`tip`):
+// any session can be shared with anyone, then Share and Not now. While the tip waits a press on the chip opens the tour's
+// own invite sheet (`Invite`) instead of the chip's, the chip's being out of the tour's reach: so either Share goes on
+// (`onDone`) once its sheet closes, Not now at once. A press outside leaves the tip open: it waits for one of the two.
+// Once the sheet opened the tip fades out (Elanor's popup closing) and stays closed.
 
-import { Button, IconButton } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { Invite, PersonAddIcon, Popover, useMessages } from "@earendil-works/p4/v1/web";
+import { Button } from "@earendil-works/elanor-react";
+import { sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Invite, Popover, useMessages } from "@earendil-works/p4/v1/web";
+import { SessionHere } from "@earendil-works/p4/v1/web/coding";
 import { useRef, useState } from "react";
 import { messages } from "../messages.ts";
 import styles from "./session-steps.module.css";
 
-/** What Share takes: the session, and its tip (`undefined`: the button alone) with what follows it. */
+/** What Share takes: the session, and its tip (`undefined`: the chip alone) with what follows it. */
 export type TourShareProps = {
 	readonly session: WorkspaceId;
 	readonly tip: { readonly onDone: () => void } | undefined;
@@ -22,24 +24,30 @@ export function TourShare({ session, tip }: TourShareProps) {
 	const { t } = useMessages(messages);
 	// The invite sheet: not opened yet (the tip shows), open, or closed again.
 	const [invite, setInvite] = useState<"never" | "open" | "closed">("never");
-	const button = useRef<HTMLButtonElement>(null);
+	const anchor = useRef<HTMLDivElement>(null);
+	const tipped = tip !== undefined && invite === "never";
 	return (
 		<>
-			<IconButton
-				aria-label={t("shareLabel")}
+			<div
 				className={styles.share}
 				data-tour-share={session}
-				data-tour-tipped={tip === undefined ? undefined : ""}
-				hierarchy="tertiary"
-				onClick={() => setInvite("open")}
-				ref={button}
+				data-tour-tipped={tipped ? "" : undefined}
+				onClickCapture={
+					tipped
+						? (event) => {
+								event.stopPropagation();
+								setInvite("open");
+							}
+						: undefined
+				}
+				ref={anchor}
 			>
-				<PersonAddIcon />
-			</IconButton>
+				<SessionHere session={sessionOf(session)} />
+			</div>
 			{tip === undefined ? null : (
 				<Popover.Root popup={{ open: invite === "never", onOpenChange: stay }}>
 					<Popover.Portal>
-						<Popover.Positioner align="end" anchor={button} side="top" sideOffset={12}>
+						<Popover.Positioner align="end" anchor={anchor} side="bottom" sideOffset={12}>
 							<Popover.Popup className={styles.tip} data-tour-tip="" finalFocus={false} initialFocus={false}>
 								<Popover.Title className={styles.tipTitle}>{t("shareTipTitle")}</Popover.Title>
 								<p className={styles.tipText}>{t("shareTipText")}</p>
