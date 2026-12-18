@@ -210,6 +210,27 @@ describe("the things plugin's reads, refused or failed", () => {
 		);
 	});
 
+	it("say Not available on the invite sheet for the agents' read refused without words", async () => {
+		const page = await open({ serve: [refused(InviteAgents, false)] });
+		function Sheet() {
+			const held = useHeld(InviteAgents, { workspace: team, agentsOn: MachineV1.name }, ["agents"]);
+			return (
+				<>
+					<p data-sibling={held.kind} />
+					<Invite onClose={() => {}} workspace={team} />
+				</>
+			);
+		}
+		page.render(<Sheet />);
+		await drawn('[data-sibling="unavailable"]');
+		await waitFor(() =>
+			assert.ok(
+				textOf("[data-things-invite-machines]").includes("Not available"),
+				"the agents' read refused without words, worded",
+			),
+		);
+	});
+
 	// M2b recheck (Astra must 3): Up reaches a level of a kind no plugin registers now; the move's preview there is
 	// refused in words (the server's admission), which the dialog shows under a disabled Move.
 	it("say in the move dialog why a destination reached by Up takes nothing", async () => {

@@ -4963,7 +4963,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'hold.why ?? text(messages.message("notAvailable"))',
 		replace: "hold.why",
 		tests: [READ_STATES],
-		fails: "the invite preview refused, worded",
+		fails: "the agents' read refused without words, worded",
 	},
 	{
 		rule: "Private's question says its read failed (page audit, M2b review)",
@@ -8444,7 +8444,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/things/world.ts",
 		find: " || pending.renamed.size > 0 || pending.judged.size > 0)\n\t\t\tfor (const list of this.#previews)",
 		replace: " || pending.renamed.size > 0)\n\t\t\tfor (const list of this.#previews)",
-		tests: ["test/things/policy-answers.test.ts"],
+		tests: ["test/things/previews-judged.test.ts"],
 		fails: "none while marked",
 	},
 	{

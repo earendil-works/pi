@@ -1146,7 +1146,7 @@ thingServer(host, McpServerKind, {
   and runs an attempt only while `runBlock(judged, captured)` admits what the attempt captured; a change ends a denied
   attempt. A registration change is judged at once, by the kinds the World installed.
 - **What follows a judgement.** A thing judged again is re-answered by key where it is available, and what its answer
-  gave elsewhere follows: its Share lists, the open invite and move previews, an owner's Selections (a blocked thing is
+  gave elsewhere follows: its Share lists, the open previews (a session's agents' machines, a party's inherited role) and the move preview, an owner's Selections (a blocked thing is
   in none). A make refusal changing asks only each workspace's own offer and the role places asking for that kind.
 - **The snapshot.** `policySnapshot(self)` (a factory's) is the installed policy, read synchronously anywhere, a
   transaction's check included; `policyNow(handle)` refuses `unavailable` while the things store isn't open. A

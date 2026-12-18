@@ -1,7 +1,7 @@
 // Share's pure rules (`share-order.ts`, `share.ts`; target §11, §14, §18), as tables: the rows'
 // order (owners first, then by role, then named parties by name, unnamed agents last; the people here first where
-// known), the invite preview's words (the World's answer named per listed thing, ticks lowest rung first), and what a
-// role choice writes (the plugin roles a row on its target may hold: offered there, or held by its own row there).
+// known), and what a role choice writes (the plugin roles a row on its target may hold: offered there, or held by its
+// own row there).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
