@@ -316,3 +316,11 @@
 .drawnBody {
 	min-inline-size: 0;
 }
+
+/*
+ * A run's line on a prism (`prism.ts`, which marks its viewport): only the one or two items facing the reader
+ * (`data-face`) show; the rest of the track's items are behind the prism.
+ */
+[data-prism] > * > :not([data-face]) {
+	visibility: hidden;
+}

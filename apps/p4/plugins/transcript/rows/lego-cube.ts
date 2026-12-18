@@ -1,8 +1,8 @@
 // The working mark's picture (`working-mark.tsx`): a 3×3×3 cube built from the Pi mark's pieces (the blue T, the red L,
-// the yellow two-block and, to make 27, one yellow three-block), drawn on a 2D canvas. While it turns, the pieces fly in
-// one by one, spinning, and slide into their places along a free straight path; the whole cube turns on a moment, then
-// shrinks away and the cycle starts again. No WebGL: a spinner per running line would spend a GL context each, and 27
-// unit cubes are few enough for a painter's sort of their faces.
+// the yellow two-block and, to make 27, one yellow three-block). While it tumbles, the pieces fly in one by one,
+// spinning, and slide into their places along a free straight path; the whole cube turns on a moment, then shrinks away
+// and the cycle starts again. Drawn once per page into a strip of frames (`drawStrip`, a painter's sort of 27 unit
+// cubes' faces on a 2D canvas) that the mark's CSS steps through: playing it costs no script and no drawing.
 
 /** A vector or a point: x to the right, y up, z towards the viewer. */
 type Vec = readonly [number, number, number];
@@ -119,6 +119,14 @@ const BRAND: Readonly<Record<PieceKind, Vec>> = {
 	three: [234, 182, 93],
 };
 
+/** The colours at rest: each piece's brand colour as its grey (its luminance), the page fading it. */
+const GREY: Readonly<Record<PieceKind, Vec>> = {
+	l: grey(BRAND.l),
+	t: grey(BRAND.t),
+	two: grey(BRAND.two),
+	three: grey(BRAND.three),
+};
+
 /** The cycle, in ms: a piece comes every STEP and takes FLY; the whole cube turns HOLD, shrinks VANISH, then GAP. */
 const STEP = 380;
 const FLY = 720;
@@ -130,24 +138,47 @@ const BUILT = (PIECES.length - 1) * STEP + FLY;
 /** One cycle's length in ms. */
 export const CYCLE = BUILT + HOLD + VANISH + GAP;
 
-/** How the cube is drawn: `time` in ms (any clock; the cycle and the turn follow it), or still and assembled. */
-export type CubeFrame =
-	| { readonly kind: "moving"; readonly time: number }
-	| { readonly kind: "still"; readonly color: Vec | undefined };
+/**
+ * Frames per second of the strip: few, as a 16px mark shows little between them and every frame is memory (one
+ * strip per page, however many marks) and a wake of the page.
+ */
+const FPS = 8;
+
+/** The strip's moving frames: one cycle at FPS. After them come the still cube in colour, then in grey. */
+export const FRAMES = Math.round((CYCLE / 1000) * FPS);
+
+/** A drawing context, on the page or off it. */
+type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /**
- * Draws the cube into `context`, a square `size` CSS px wide whose transform maps CSS px (the caller scales for the
- * device's pixels): moving at a time, or still and assembled, every piece in `color` (else the brand's).
+ * Draws the strip into `context`: FRAMES moving frames of one cycle, then the cube still and assembled in colour and in
+ * grey, FRAMES + 2 squares `size` CSS px wide side by side from the left, at `scale` device pixels per CSS px. The
+ * cycle's end is its empty gap, so the strip loops without a seam.
  */
-export function drawCube(context: CanvasRenderingContext2D, size: number, frame: CubeFrame): void {
+export function drawStrip(context: Context2D, size: number, scale: number): void {
+	for (let frame = 0; frame < FRAMES + 2; frame++) {
+		context.setTransform(scale, 0, 0, scale, frame * size * scale, 0);
+		drawCube(context, size, frame < FRAMES ? (frame * CYCLE) / FRAMES : undefined, frame <= FRAMES ? BRAND : GREY);
+	}
+}
+
+/**
+ * Draws the cube in `colours` into a square `size` CSS px wide at `time` ms into the cycle, or still and assembled
+ * without one.
+ */
+function drawCube(
+	context: Context2D,
+	size: number,
+	time: number | undefined,
+	colours: Readonly<Record<PieceKind, Vec>>,
+): void {
 	context.clearRect(0, 0, size, size);
-	const time = frame.kind === "moving" ? frame.time : 0;
-	const at = frame.kind === "moving" ? ((time % CYCLE) + CYCLE) % CYCLE : BUILT + HOLD / 2;
+	const at = time ?? BUILT + HOLD / 2;
 	const vanish = clamp((at - BUILT - HOLD) / VANISH);
 	const shrink = at >= BUILT + HOLD + VANISH ? 0 : 1 - vanish * vanish * vanish;
 	if (shrink <= 0) return;
 	const view =
-		frame.kind === "moving" ? tumble(time, vanish * vanish * 2.4) : multiply(rotationX(PITCH), rotationY(REST_YAW));
+		time === undefined ? multiply(rotationX(PITCH), rotationY(REST_YAW)) : tumble(time, vanish * vanish * 2.4);
 	const scale = (size / 2 / FIT) * shrink;
 	const faces: Face[] = [];
 	const landed = PIECES.map((_, index) => progress(at, index) >= 1);
@@ -157,9 +188,14 @@ export function drawCube(context: CanvasRenderingContext2D, size: number, frame:
 		collectFaces(piece, index, p, landed, view, scale, size, faces);
 	}
 	faces.sort((a, b) => a.depth - b.depth);
-	const fixed = frame.kind === "still" ? frame.color : undefined;
 	const edge = EDGE * scale;
-	for (const face of faces) paintFace(context, face, fixed ?? BRAND[PIECES[face.piece]!.kind], edge);
+	for (const face of faces) paintFace(context, face, colours[PIECES[face.piece]!.kind], edge);
+}
+
+/** `colour` as the grey of its luminance (Rec. 709). */
+function grey([r, g, b]: Vec): Vec {
+	const level = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	return [level, level, level];
 }
 
 /** At rest the camera looks down by PITCH (radians) at the cube turned by REST_YAW. */
@@ -172,8 +208,7 @@ const TURN = 4200;
 /**
  * The cube's turn at `time` (ms), `extra` radians further round: it spins about an axis that keeps wandering, so it
  * tumbles rather than turning like a record. The cube leans on its own axes (`lean`, `twist`) before it spins, so the
- * axis moves through it; the camera's height and roll drift too. Sines of unrelated periods: the motion never repeats
- * with the build's cycle.
+ * axis moves through it; the camera's height and roll drift too, each on a period of its own.
  */
 function tumble(time: number, extra: number): Mat {
 	const spin = (time / TURN) * Math.PI * 2 + extra;
@@ -320,7 +355,7 @@ const AMBIENT = 0.74;
 const DIFFUSE = 0.36;
 
 /** Paints `face` in `color` lit, outlined where its piece's edges are. */
-function paintFace(context: CanvasRenderingContext2D, face: Face, color: Vec, edge: number): void {
+function paintFace(context: Context2D, face: Face, color: Vec, edge: number): void {
 	const fill = `rgb(${color.map((channel) => Math.round(Math.min(255, channel * face.light))).join(" ")})`;
 	context.beginPath();
 	const [first, ...rest] = face.points;

@@ -1,24 +1,21 @@
-// The sign of a working agent (`WorkingMark` of contract.web.ts): the Pi mark's pieces building a turning cube while its
+// The sign of a working agent (`WorkingMark` of contract.web.ts): the Pi mark's pieces building a tumbling cube while its
 // agent works (`lego-cube.ts`), the cube still, assembled and grey at rest. Its look: working-mark.module.css.
+//
+// Light by design, for many marks on a phone: the page draws the cube's frames once (8 a second, a few ms when the page
+// is next idle after the first mark mounts) into one small strip image that every mark shares (`--working-cube`); a
+// mark is one element stepping that image's position by CSS. No script, canvas or layer per mark; the page wakes only
+// at each step.
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect } from "react";
 import type { WorkingMarkProps } from "../contract.web.ts";
-import { drawCube } from "./lego-cube.ts";
+import { CYCLE, drawStrip, FRAMES } from "./lego-cube.ts";
 import styles from "./working-mark.module.css";
 
 /** The cube: see the file's head (the component behind `WorkingMark`'s token). */
 export function WorkingMarkView({ working, className }: WorkingMarkProps) {
-	const canvas = useRef<HTMLCanvasElement>(null);
-	useLayoutEffect(() => {
-		const element = canvas.current;
-		if (element === null) return undefined;
-		return working && !matchMedia("(prefers-reduced-motion: reduce)").matches
-			? play(element)
-			: still(element, working);
-	}, [working]);
+	useLayoutEffect(drawOnce, []);
 	return (
-		<canvas
-			ref={canvas}
+		<span
 			aria-hidden
 			className={className === undefined ? styles.mark : `${styles.mark} ${className}`}
 			data-working={working ? "" : undefined}
@@ -26,79 +23,34 @@ export function WorkingMarkView({ working, className }: WorkingMarkProps) {
 	);
 }
 
-/** The canvases turning now: one animation frame draws them all, so every mark on the page shows the same moment. */
-const playing = new Set<HTMLCanvasElement>();
-let frame = 0;
+/** The mark's size in CSS px (`semantic.dimension.size.x-small`), the strip's frame. */
+const SIZE = 16;
 
-/** Turns `element`'s cube until the returned stop. */
-function play(element: HTMLCanvasElement): () => void {
-	playing.add(element);
-	if (frame === 0) frame = requestAnimationFrame(tick);
-	return () => {
-		playing.delete(element);
-		if (playing.size > 0 || frame === 0) return;
-		cancelAnimationFrame(frame);
-		frame = 0;
-	};
+/** The strip's pixels per CSS px at most: a 3× phone gets 2×, a little soft at 16px, and less than half the memory. */
+const MOST_SCALE = 2;
+
+let drawn = false;
+
+/** Draws the strip once per page, when the page is next idle (at most half a second on). */
+function drawOnce(): void {
+	if (drawn) return;
+	drawn = true;
+	// Safari has no idle callbacks: a task of its own, after this render's frame.
+	if (typeof requestIdleCallback === "function") requestIdleCallback(draw, { timeout: 500 });
+	else setTimeout(draw, 0);
 }
 
-function tick(now: number): void {
-	for (const element of playing) {
-		const context = sized(element);
-		if (context !== undefined) drawCube(context, element.clientWidth, { kind: "moving", time: now });
-	}
-	frame = requestAnimationFrame(tick);
-}
-
-/**
- * Draws `element`'s cube still and assembled: in the brand's colours while `working` (reduced motion), else in the
- * canvas's `color` (the icons' secondary grey). Again when its size or the colour scheme changes.
- */
-function still(element: HTMLCanvasElement, working: boolean): () => void {
-	const draw = () => {
-		const context = sized(element);
-		if (context === undefined) return;
-		drawCube(context, element.clientWidth, {
-			kind: "still",
-			color: working ? undefined : rgbOf(getComputedStyle(element).color),
-		});
-	};
-	draw();
-	const observer = new ResizeObserver(draw);
-	observer.observe(element);
-	// The page's own scheme is an attribute of the root; with none, the system's.
-	const scheme = matchMedia("(prefers-color-scheme: dark)");
-	scheme.addEventListener("change", draw);
-	const root = new MutationObserver(draw);
-	root.observe(document.documentElement, { attributeFilter: ["data-color-scheme"] });
-	return () => {
-		observer.disconnect();
-		root.disconnect();
-		scheme.removeEventListener("change", draw);
-	};
-}
-
-/** `element`'s 2D context, its backing store matching its CSS size at the device's pixels; none while it has no size. */
-function sized(element: HTMLCanvasElement): CanvasRenderingContext2D | undefined {
-	const size = element.clientWidth;
-	if (size === 0) return undefined;
-	const ratio = devicePixelRatio;
-	const pixels = Math.round(size * ratio);
-	if (element.width !== pixels || element.height !== pixels) {
-		element.width = pixels;
-		element.height = pixels;
-	}
-	const context = element.getContext("2d");
-	context?.setTransform(ratio, 0, 0, ratio, 0, 0);
-	return context ?? undefined;
-}
-
-/** A CSS colour as RGB, read off one painted pixel: computed colours may come in any colour space. */
-function rgbOf(color: string): readonly [number, number, number] {
-	const probe = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-	if (probe === null) return [128, 128, 128];
-	probe.fillStyle = color;
-	probe.fillRect(0, 0, 1, 1);
-	const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
-	return [r!, g!, b!];
+/** Draws the strip and hands it and its timing to every mark through custom properties on the root. */
+function draw(): void {
+	const scale = Math.min(MOST_SCALE, Math.max(1, Math.ceil(devicePixelRatio)));
+	const canvas = new OffscreenCanvas(SIZE * scale * (FRAMES + 2), SIZE * scale);
+	const context = canvas.getContext("2d");
+	if (context === null) return;
+	drawStrip(context, SIZE, scale);
+	const root = document.documentElement.style;
+	root.setProperty("--working-cube-frames", String(FRAMES));
+	root.setProperty("--working-cube-cycle", `${CYCLE}ms`);
+	void canvas.convertToBlob().then((blob) => {
+		root.setProperty("--working-cube", `url("${URL.createObjectURL(blob)}")`);
+	});
 }

@@ -1,17 +1,46 @@
 /*
- * The sign of a working agent (`WorkingMark`, working-mark.tsx): a canvas as wide and tall as a small control's icon,
- * the Pi pieces' cube drawn in it (lego-cube.ts). At rest the same cube still, in the icons' secondary grey (its
- * `color`, read when drawn) and faded. Reduced motion: still, in its colours, saying it works.
+ * The sign of a working agent (`WorkingMark`, working-mark.tsx): one element as wide and tall as a small control's icon,
+ * its background the cube's strip (`--working-cube`, drawn by the page once, shared by every mark): `--working-cube-frames`
+ * moving frames, the still cube in colour, then in grey. The image is as tall as the mark, so it is `frames + 2` marks
+ * wide, and a background position of p% shows frame p% × (frames + 1).
+ *
+ * While working the position steps through the moving frames over one cycle (`steps`, 8 a second: the page wakes only
+ * at each step, and a 16px background repaints). At rest the grey frame, faded. Reduced motion: the colour frame, saying
+ * it works. Until the strip is drawn (moments after the first mark) the mark is empty.
  */
 
 .mark {
+	--frames: var(--working-cube-frames, 1);
+
 	display: inline-block;
 	flex: none;
 	inline-size: var(--semantic-dimension-size-x-small);
 	block-size: var(--semantic-dimension-size-x-small);
-	color: var(--semantic-color-icon-secondary);
+	background: var(--working-cube, none) 100% 0 / auto 100% no-repeat;
+}
+
+.mark[data-working] {
+	animation: turn var(--working-cube-cycle, 0s) steps(var(--frames)) infinite;
 }
 
 .mark:not([data-working]) {
 	opacity: var(--semantic-number-opacity-disabled);
+}
+
+/* From the first moving frame to the colour frame: steps() ends a frame short of it, then starts again. */
+@keyframes turn {
+	from {
+		background-position-x: 0;
+	}
+
+	to {
+		background-position-x: calc(100% * var(--frames) / (var(--frames) + 1));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mark[data-working] {
+		animation: none;
+		background-position-x: calc(100% * var(--frames) / (var(--frames) + 1));
+	}
 }
