@@ -424,6 +424,7 @@ const SOFT: ReadonlyMap<string, string> = new Map([
 		"the command menu's app and target pages: component tokens and a hook, nothing drawn without it",
 	],
 	["pi.chrome -> pi.mentions", "rankLabel, a pure helper bundled into the chrome"],
+	["pi.control -> pi.chrome", "the Plugins app's id, bundled into the tool cards for their link to the Plugins page"],
 	[
 		"pi.control -> pi.environments",
 		"the agents' apply and restart on This device; the owner's object and commands need only the base",
