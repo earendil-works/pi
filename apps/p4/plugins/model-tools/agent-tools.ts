@@ -54,9 +54,8 @@ const MODEL_TOOLS_FROM = `\`modelTools\` from ${agentTool(Workspace.name, "thing
 /** The model tools kind's tools for the agents, as `thingTools` takes them. */
 export const AGENT_TOOLS: KindToolsDeclaration = {
 	description:
-		"Model tools: `generate_images` (make pictures with an image model) and `classify` (answer questions about " +
-		"JSON and images with a classifier/decision model, such as jev), over the image and classifier models of the " +
-		"session's model providers, which `models` lists; and the switches that give them (`make`, `config`, `switch`).",
+		"Model tools: make pictures with an image model and answer questions about JSON and images with a classifier " +
+		"(decision) model, over the image and classifier models of the session's model providers.",
 	tools: (objects) => managedTools(objects.here, ModelToolsKind, [make(objects), config(), switchOne()]),
 };
 
@@ -71,8 +70,8 @@ function make({ here, given }: SessionObjects) {
 		name: "make",
 		description:
 			`Makes model tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
-			"there, switch its tools instead), starting from those in effect there; `disabled` lists the tools switched " +
-			"off (`classifiers`, `images`, `manage`: make, config and switch). Answers `{ modelTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
+			"there, switch its tools instead), starting from those in effect there; `disabled` lists the switches off " +
+			"(`classifiers`: classify, `images`: generate_images, `manage`: make, config and switch). Answers `{ modelTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
 			"one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 			`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Disabled) }),

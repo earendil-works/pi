@@ -3,7 +3,7 @@
 // (`managedPart`) and a call of one the model emitted before is refused (`managedTools`): the nearest held with Read
 // decides; with none held they are given, so an agent may make the first.
 
-import { type AnyKind, forbidden, type NativeWatchable } from "@earendil-works/p4/v1";
+import { type AnyKind, agentKind, forbidden, type NativeWatchable } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
 import { inEffectAt } from "./agent-make.ts";
 import type { CodeModeTool, HarnessPart, SessionObjects } from "./harness-part.ts";
@@ -27,7 +27,10 @@ export function managedTools(
 		...tool,
 		execute: async (args, api, context) => {
 			const off = await chord(async (ctx) => disabledOf(await inEffectAt(here, undefined, Kind, ctx)), context);
-			if (off.includes(MANAGE)) throw forbidden(`managing ${Kind.name} is switched off here`);
+			if (off.includes(MANAGE))
+				throw forbidden(
+					`managing ${agentKind(Kind.name)} is switched off here ("manage" is off: a person switches it on)`,
+				);
 			return tool.execute(args, api, context);
 		},
 	}));

@@ -63,9 +63,10 @@ const from = (field: string) => `\`${field}\` from ${agentTool(Workspace.name, "
 
 /** What a switch kind's make does, as its description says it, for `what`. */
 const MAKE_SWITCHES = (what: string) =>
-	`Makes ${what} in your session, or in a place (${WORKSPACE_FROM}; needs Admin there; one place holds one: if one ` +
-	"lives there, configure its switches instead), starting from the switches in effect there; `switches` given replace " +
-	`those. ${MAKER_NOTE}`;
+	`Makes ${what} in your session, or in a place (${WORKSPACE_FROM}; needs Admin there: your session's own agents ` +
+	"are Editor of it, so give a `workspace` where you are Admin; one place holds one: if one lives there, configure " +
+	"its switches instead), starting from the switches in effect there; `switches` given replace those. " +
+	MAKER_NOTE;
 
 /** What a switch kind's `configure` does, as its description says it. */
 const SET_SWITCHES =
@@ -77,7 +78,8 @@ function makeInstructions(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes instructions in your session, or in a place (${WORKSPACE_FROM}; needs Admin there), whose \`text\` ` +
+			`Makes instructions in your session, or in a place (${WORKSPACE_FROM}; needs Admin there: your session's own ` +
+			"agents are Editor of it, so give a `workspace` where you are Admin), whose `text` " +
 			`reaches the prompt of the agents at and below it. Answers \`{ instructions }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), text: InstructionsText }),
 		structuredOutputSchema: obj({ instructions: InstructionsId }),

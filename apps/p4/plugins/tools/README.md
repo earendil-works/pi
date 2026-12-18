@@ -7,12 +7,13 @@ and change it.
 
 ## What it adds
 
-- **Coding tools** (kind `pi.tools.coding`): a configuration thing holding which of `read`, `write`, `edit` and `bash`
-  are switched off (`disabled`; a tool not listed is on). Pi has one at Global, "Coding tools", every tool on. A place
+- **Coding tools** (kind `pi.tools.coding`): a configuration thing holding which of `read`, `write`, `edit`, `bash`
+  and `manage` (the agents get the kind's own tools) are switched off (`disabled`; a switch not listed is on), and the
+  most output read and bash return (`maxLines`, `maxBytes`). Pi has one at Global, "Coding tools", every tool on. A place
   overrides it with one of its own (Override here): people at Editor make one, agents only at Admin, since it changes
   what agents may do. One per place.
-- **The four tools**, `read`, `write`, `edit` and `bash`: pi's own coding tools, unchanged (names, arguments, output
-  limits), given as direct tools (not behind code mode). They act on the conversation's location (its machine and
+- **The four tools**, `read`, `write`, `edit` and `bash`: pi's own coding tools (names and arguments unchanged), their
+  output limits the thing's `maxLines` and `maxBytes` (Durable's 2,000 lines and 50 KB by default), given as direct tools (not behind code mode). They act on the conversation's location (its machine and
   folder), never on the thing.
 - **Tool cards** in the transcript for each of the four: a command with its terminal output and exit code, an edit's
   changes as a diff with links to the file's lines, a write's content, a read's lines. All four fold into the run's
@@ -26,17 +27,22 @@ on.
 
 The switches are behind code mode, in `pi__tools__coding`:
 
-- `make({ workspace?, disabled? })`: coding tools in your session, or in a place (`workspace` from
-  `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes, and are
-  Admin of what they make. `disabled` lists the tools switched off. A place holding one already refuses: switch its
+- `make({ workspace?, disabled?, maxLines?, maxBytes? })`: coding tools in your session, or in a place (`workspace`
+  from `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes,
+  and are Admin of what they make. `disabled` lists the switches off (tools, and `manage`); each field left out starts
+  from the one in effect there. A place holding one already refuses: switch its
   tools instead. Answers `{ codingTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer
   one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or `elsewhere` (not on
   your session's path).
-- `read({ codingTools })`: which tools these coding tools switch off (Read, Viewer).
+- `config({ codingTools })`: the switches off (tools, and `manage`) and the most output read and bash return (Read,
+  Viewer). Answers `{ disabled, maxLines, maxBytes }`.
 - `switch({ codingTools, tool, on })`: one tool on or off, the others kept (Edit: Admin for agents). Answers
   `{ disabled }`, the tools switched off now. `tool: "manage"` is the switch of these tools themselves: off where
   the coding tools are in effect, the agents there don't get `make`, `config`, `switch` and `configure` (a call is
   refused) until a person switches it on again.
+- `configure({ codingTools, maxLines?, maxBytes? })`: the values given, the others kept (Edit: Admin for agents).
+  `maxLines` 100 to 100,000, `maxBytes` 4 KB to 10 MB: the most output read and bash return. Answers
+  `{ maxLines, maxBytes }`.
 
 A coding tools thing's id comes from `pi__things__workspace__things` (`codingTools`) or a make's answer.
 
@@ -48,15 +54,15 @@ const { disabled } = await tools.pi__tools__coding__switch({ codingTools: id, to
 
 Coding tools show in a place's Settings: a short note and one switch per tool ("Read files",
 "Write files", "Edit files", "Run commands", the last noting it can also change files), then "Agents pick their own
-tools" (`manage`: off, the agents can't read or switch these switches). Each flip saves at once and
-changes only its own tool, so two people flipping different switches at once both hold. Override here makes a place's
+tools" (`manage`: off, the agents can't make, read, switch or configure these), then "Output lines" and "Output size"
+(the most a read or a command returns). Each change saves at once and changes only its own field, so two people flipping different switches at once both hold. Override here makes a place's
 own, its switches starting from the one in effect; Disable here on the one from above leaves the agents there and below
 with no coding tools at all.
 
 ## Rules
 
-- **Ticks:** Read (Viewer) shows the switches; Use (agents, Viewer) gives the agents the tools switched on; Edit
-  (people at Editor, agents at Admin) flips them, as does making one: a session's own agents, Editor of their session,
+- **Ticks:** Read (Viewer) shows the switches and limits; Use (agents, Viewer) gives the agents the tools switched on; Edit
+  (people at Editor, agents at Admin) flips them and changes the limits, as does making one: a session's own agents, Editor of their session,
   don't; a setup agent (Admin at a place) does.
 - **Override, one per place:** the nearest coding tools shown at a session apply. Disable here on one from above hides
   every coding tools thing from above, there and below, with no fallback to one further up.

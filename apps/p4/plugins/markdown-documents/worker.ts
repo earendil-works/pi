@@ -44,7 +44,8 @@ export default defineFacet((_host, self) => {
 		// names the tool that shows it, not only the instructions an agent may not read.
 		description:
 			`Documents: Markdown you write for a person (a plan, a report, notes) and show them beside the conversation ` +
-			`with ${OPEN}; they read it rendered, edit it with you live and send you comments on it.`,
+			`with ${OPEN}; they read it rendered, edit it with you live and, for one in your session, send its main agent ` +
+			"comments on it.",
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), write(), edit(), read()],
 	});
@@ -91,7 +92,8 @@ const INSTRUCTIONS = [
 	"Change it with edit (exact replacements in the text as it is now, each old text occurring exactly once): your " +
 		"changes merge with what people type meanwhile, and they see where you wrote. write replaces the whole text " +
 		"(only the stretch that differs changes); read right before it, or you undo what was typed since.",
-	"People select text in a document and send you comments on it. They arrive as that person's message: their sender " +
+	"People select text in a document living in a session and send that session's main agent comments on it. They " +
+		"arrive as that person's message: their sender " +
 		'block, then `<document-comments document="…" name="…">` with one `<comment>` per comment, its `<quote>` (the ' +
 		"document's text it is about when they sent it, escaped) and its `<text>` (what they say, escaped); a " +
 		'`<comment deleted="true">` has no quote: its text was deleted before the send. The text may have changed ' +
@@ -133,9 +135,9 @@ function write() {
 	return defineTool({
 		name: "write",
 		description:
-			`Makes the text of a document you may write (${DOCUMENT_FROM}) \`markdown\`, whole: only the stretch where it ` +
-			"differs from the text now changes, so read it right before (people may be typing in it). For a few changes, " +
-			"edit is safer.",
+			`Replaces the whole text of a document you may write (${DOCUMENT_FROM}) with \`markdown\`: only the stretch ` +
+			"where it differs from the text now changes, so read it right before (people may be typing in it). For a few " +
+			"changes, edit is safer. Answers `{}`.",
 		parameters: obj({ document: DocumentId, markdown: DocumentMarkdown }),
 		structuredOutputSchema: obj({}),
 		execute: async ({ document, markdown }, _api, context) => {

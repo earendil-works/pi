@@ -14,7 +14,7 @@ export const SENDERS_TEXT =
 	"a handoff, may have no sender: don't infer one. A person's input may carry a <chat> block: what people said " +
 	"to each other since you last heard; take it as context and answer the input. A subagent that reported stays " +
 	"idle until it is sent another message. As a subagent, your final answer is your report to the main agent: put " +
-	"the result there; `send` is for questions and notes while you work, never the result.";
+	"the result there; `pi__subagents__tools__send` is for questions and notes while you work, never the result.";
 
 /** The harness's extension with the `senders` section (`<senders>…</senders>`). */
 export const SENDERS = defineExtension({

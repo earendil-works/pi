@@ -49,7 +49,9 @@ export function archiveTool(session: WorkspaceId) {
 export function restoreTool() {
 	return defineTool({
 		name: RESTORE_TOOL,
-		description: "Restores an archived workspace by its id. Needs Move in its parent. Answers `{ restored: true }`.",
+		description:
+			"Restores an archived workspace by its id (from the `archive` call that archived it, or from a person). Needs " +
+			"Move in its parent. Answers `{ restored: true }`.",
 		parameters: obj({ workspace: WorkspaceId }),
 		structuredOutputSchema: obj({ restored: lit(true) }),
 		execute: async ({ workspace }, api, context) => {

@@ -148,7 +148,7 @@ function readSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 		name: "config",
 		description:
 			"Reads your session's settings: `name`, `model`, `location`, `shared` (false: Private) and `opensWith` (the " +
-			`view it opens in, \`null\`: the place's), the fields Session defaults have; ${MODEL_AND_LOCATION}. ` +
+			`view it opens in, \`null\`: the place's); ${MODEL_AND_LOCATION}. ` +
 			`\`session\` (the \`workspace\` of ${SESSION_FROM}) reads that session's instead, its \`model\` and ` +
 			"`location` its main conversation's, else its default (needs Read there: Viewer).",
 		parameters: obj({ session: opt(WorkspaceId) }),
@@ -203,12 +203,12 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 	return defineTool({
 		name: "configure",
 		description:
-			"Changes your session's settings: the fields you give change, the others stay (the fields of `config`, as " +
-			"Session defaults have them). As the main agent, `model` and `location` change the session (new " +
+			"Changes your session's settings: the fields you give change, the others stay (the fields of `config`). As " +
+			"the main agent, `model` and `location` change the session (new " +
 			"conversations start with them) and your conversation; as a subagent, only your own, and the session's other " +
 			"settings are not yours to change. `location`: `folder`, a full path, and `machine`, a machine's id or a name " +
 			"exactly one machine here has (left out: the one you work on; needs Work there). `model` takes a model's " +
-			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi.providers.model" …/>\`, or a row of ` +
+			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi__providers__model" …>\`, or a row of ` +
 			`${agentTool(ModelProviderV2.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
 			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +
 			"nearest level. To change model and level, give both in one call. `name` renames the session; " +

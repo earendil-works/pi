@@ -42,24 +42,26 @@ location, and gives places Session defaults, what new sessions made below them s
   makes it Private; left out, `shared`, `model` and `location` follow the nearest Session defaults. `location` is
   `{ kind: "folder", location: { machine, folder } }` or `{ kind: "scratch", machine }` (a new empty folder made for
   it); `null` is a scratch folder on This device. Its agents wait for a person's message. You are Admin of it.
-- `read({ session? })`: your session's `name`, `model`, `location`, `shared` and `opensWith`; `model` and `location`
+- `config({ session? })`: your session's `name`, `model`, `location`, `shared` and `opensWith`; `model` and `location`
   are your conversation's own, else the main conversation's, else the session's. `session` (a session's workspace id)
   reads another's (Read there, Viewer).
-- `edit({ session?, name?, model?, thinking?, location?, shared?, opensWith? })`: changes only the fields given. As the
-  main agent, `model` and `location` change the session's default and your conversation; a subagent changes only its
-  own model and location. `location` is `{ folder, machine? }` (a full path; a machine by id or a name only one machine
-  here has; needs Work there). `thinking` alone changes the level of the model you run on now. `name` and `opensWith`
-  need Rename, `shared` Share (Admin). Model and location apply from your next tool call and next request. With
-  `session` the main agent changes another session as a person would (Configure on its agent thing, Editor).
+- `configure({ session?, name?, model?, thinking?, location?, shared?, opensWith? })`: changes only the fields given.
+  As the main agent, `model` and `location` change the session's default and your conversation; a subagent changes
+  only its own model and location. `location` is `{ folder, machine? }` (a full path; a machine by id or a name only
+  one machine here has; needs Work there). `thinking` alone changes the level of the model you run on now. `name` and
+  `opensWith` need Rename, `shared` Share (Admin). Model and location apply from your next tool call and next request.
+  With `session` the main agent changes another session as a person would (Configure on its agent thing, Editor).
+- `archive()`: archives your own session once this run ends with your answer (main agent only; needs Move in the
+  session, Editor; only when asked). Answers `{ archives: "when this run ends" }`.
 
 `pi__sessions__defaults`, Session defaults:
 - `make({ workspace, name?, model?, location?, shared?, opensWith? })`: Session defaults at a place (Admin there),
   starting from those in effect there; never in a session; one per place.
-- `read({ defaults })`: their values (Viewer).
-- `edit({ defaults, ... })`: changes the fields given, keeps the others (Admin).
+- `config({ defaults })`: their values (Viewer).
+- `configure({ defaults, ... })`: changes the fields given, keeps the others (Admin).
 
 Finding sessions, renaming, moving, archiving and removing them are the things tools (`pi__things__workspace`, the
-harness plugin's).
+harness plugin's); archiving your own session is `archive` above.
 
 ```ts
 const { session } = await tools.pi__sessions__session__make({
@@ -93,7 +95,8 @@ await tools.pi__sessions__session__configure({ thinking: "high" });
 - A session's own agents are Editor of it, so an agent may switch its own model. Editing or overriding Session defaults
   is an agent's only at Admin (a setup agent's), since defaults change what agents do.
 - A role at a place gives its ticks on every session's agent below: Editor on a project gives Send, Stop and Configure
-  on each session there. Archiving a session needs Move on its parent.
+  on each session there. Archiving a session needs Move on its parent; its own agents archive it with Move in the
+  session (`archive`).
 - A model is chosen only from those the session's providers offer it; a move needs the machine rule (a person's Use, an
   agent's Work) and a folder the machine can place.
 - Where a session starts: an asked location (refused if the maker may not use its machine); else a usable preset;

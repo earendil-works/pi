@@ -35,8 +35,7 @@ export function renameTool(session: WorkspaceId) {
 		description:
 			"Renames the session you are in (no `workspace`, no `thing`), a place (`workspace`), or a thing living at a " +
 			"place (`thing`; `workspace` defaults to this session), as you: your role there decides. Answers `{ name }`, " +
-			"the name stored. Renaming this session updates your prompt's `where` line (on some models the next request " +
-			"then reads the whole conversation again): name the session once, when its topic is clear.",
+			"the name stored. Name this session once, when its topic is clear.",
 		parameters: obj({ name: Name, workspace: opt(WorkspaceId), thing: opt(ThingId) }),
 		structuredOutputSchema: obj({ name: str() }),
 		replay: "safe",

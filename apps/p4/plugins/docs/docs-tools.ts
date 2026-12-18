@@ -16,7 +16,7 @@ export const DOCS_DESCRIPTION = "Pi Roam's documentation and every plugin's: how
  * characters, past which it drops them.
  */
 export const DOCS_INSTRUCTIONS =
-	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins); a plugin's " +
+	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; writing a plugin: pi:writing-plugins); a plugin's " +
 	"README is its name (pi.markdown-documents), its other docs <name>:<topic>. A kind " +
 	"pi.markdown-documents.document is plugin pi.markdown-documents's.";
 
@@ -57,13 +57,14 @@ function readTool() {
 			"Reads a doc (or a `section`: an outline key or a heading) as Markdown text, whole within the script; `part` " +
 			"gives the n-th of `parts` pieces of at most 30,000 characters to return to yourself; `outline: true` lists " +
 			"the headings with their keys and sizes, by `page`. A script's answer is cut past 40,000 characters: return " +
-			"a part's .text or what you searched out, not whole docs.",
+			"a part's .text or what you searched out, not whole docs. pi:target-api, pi:things and pi:sessions are read by " +
+			"`section` only.",
 		parameters: obj({
 			doc: described(str<DocId>({ min: 1, max: DOC_ID_MAX }), `The doc's id, from ${DOCS_LIST} (a row's \`doc\`).`),
 			section: opt(
 				described(
 					str({ min: 1, max: SECTION_ARG_MAX }),
-					"A key from the outline (h1, h2, ...) or a heading's exact text: only that section.",
+					"A key from the outline (h0, h1, ...) or a heading's exact text: only that section.",
 				),
 			),
 			part: opt(described(int({ min: 1 }), "Only this piece (1 to `parts`) of the text.")),

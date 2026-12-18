@@ -90,7 +90,7 @@ export function mayNot(act: ParentAct, target: string): Error {
 
 /** The refusal of `act` on Pi, which lives in no place. */
 function topless(act: ParentAct): Error {
-	return forbidden(`you can't ${act} Pi: it is the top of every place`);
+	return forbidden(`you can't ${act} the root: it is the top of every place`);
 }
 
 /** The refusal of `act` on the agents' own session or a place on its path. */

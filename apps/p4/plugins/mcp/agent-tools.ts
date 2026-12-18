@@ -74,7 +74,8 @@ const ServerInfo = obj({
 	),
 	status: described(
 		oneOf("connecting", "connected", "signIn", "failed"),
-		"`connected`; `connecting` (it tries again by itself); `signIn`: a person must sign in (`ask_sign_in`); `failed`.",
+		"`connected`; `connecting` (it tries again by itself); `signIn`: a person must sign in (`ask_sign_in`); `failed` " +
+			"(it tries again after a pause; `problem` says why).",
 	),
 	problem: described(union([str(), nul()]), "What went wrong last, in words; `null`: nothing."),
 	tools: described(arr(str()), "The names of the tools it lists."),
@@ -106,7 +107,8 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes an MCP server in your session, or in a place (${WORKSPACE_FROM}; needs Admin there), whose tools reach ` +
-			`the agents at and below it; \`name\` is also its tools' prefix until you set an alias. ${TRANSPORT_NOTE} ` +
+			`the agents at and below it; \`name\` also names its tools (\`mcp__<name>__…\`, letters and digits with \`_\` ` +
+			`between words, at most 30 characters) until you set an alias. ${TRANSPORT_NOTE} ` +
 			`Answers \`{ server }\`; read its status with ${agentTool(McpServerKind.name, "config")}. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), transport: McpTransportInput }),
 		structuredOutputSchema: obj({ server: McpServerId }),
@@ -165,7 +167,8 @@ function configure() {
 		description:
 			`Changes an MCP server you may configure (${SERVER_FROM}; Admin, or one you made): \`transport\` (a new ` +
 			'address drops its sign-in) and `alias` (its tools\' prefix; `""` uses its name), each only when given. ' +
-			`${TRANSPORT_NOTE} Answers \`{}\`.`,
+			`${TRANSPORT_NOTE} A server kept from an mcp.json file (its address is the file's) or signed in through a ` +
+			"sign-in source (`sourced`) refuses `transport`; its alias still changes. Answers `{}`.",
 		parameters: obj({ server: Server, transport: opt(McpTransportInput), alias: opt(McpAlias) }),
 		structuredOutputSchema: obj({}),
 		execute: async ({ server, transport, alias }, _api, context) => {
@@ -203,7 +206,8 @@ function askSignIn(here: SessionObjects["here"]) {
 		description:
 			`Asks the people of this session to sign in at an MCP server (${SERVER_FROM}) whose status is \`signIn\` ` +
 			"(one still connecting the first time is waited for a few seconds): its Sign in button shows in this " +
-			"conversation and their Inbox. Returns `{ request, status }` at once. This conversation gets a notice when " +
+			"conversation and their Inbox. Refused for a server signed in through a sign-in source (`sourced`). Returns " +
+			"`{ request, status }` at once. This conversation gets a notice when " +
 			`the request settles. ${agentTool(Workspace.name, "requests")} reads its status. ${CHECK_CONNECTION}`,
 		parameters: obj({
 			server: Server,

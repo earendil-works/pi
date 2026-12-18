@@ -10,13 +10,15 @@ outlives the page, a plugin apply, a server restart and a dropped connection.
   listed beside it (a switcher on a phone), and New. Opens below the transcript, which keeps most of the height.
 - **A machine's terminals** (a part at the end of every machine's Settings): this Pi's terminals kept on that machine,
   in sessions or not, so none runs unseen.
-- **The agents' terminal tools** (namespace `pi__terminals__tools`), installed in every session.
+- **The agents' terminal tools** (namespace `pi__terminals__tools`), given where the terminal tools thing in effect has
+  their switches on; the kind's own `make`, `config` and `switch` in the same namespace.
+- **Terminal tools** (kind `pi.terminals.tools`) in a place's Settings under Agent tools: one switch per tool.
 - **Commands**: Open terminal, New terminal (Cmd+Shift+T, Ctrl+Shift+T off a Mac) and Paste into terminal.
 
 Terminals are no thing kind: they belong to their session, and who may use one follows the machine it runs on.
 
 ## For agents
-`terminal`, behind code mode. A terminal is a window, named by its number in the session (`1`, `2`, ...: the lowest
+`pi__terminals__tools`, behind code mode. A terminal is a window, named by its number in the session (`1`, `2`, ...: the lowest
 free one when it opened) or by the name it was opened with. The agents see the people's windows too.
 - `open({ name?, cwd?, command?, wait?, match?, ignoreCase?, timeout? })`: a new window, a shell in your working
   directory (or `cwd`, relative to it or full; never `~`), with `command` typed into it and Enter. Waits for quiet by
@@ -24,14 +26,17 @@ free one when it opened) or by the name it was opened with. The agents see the p
 - `send({ window, keys, wait?, ... })`: types into a window. `keys` are tmux key names (`Enter`, `C-c`, `C-d`,
   `Escape`, `Tab`, `BSpace`, `Up`, `Down`, `M-x`, `F1`) sent as keys, any other element as text. Waits for quiet by
   default (timeout 5 s).
-- `read({ window, wait?, ... })`: the window's output since your last read of it; no wait by default (timeout 10 s).
+- `read({ window, wait?, ... })`: the window's output since this session's agents last read it (subagents share the
+  cursor); no wait by default (timeout 10 s).
 - `capture({ window, scrollback? })`: the screen as plain text, with up to `scrollback` lines before it.
 - `list()`: the session's windows, the agents' and the people's: number, name, location, opener, whether it runs, the
   job in front of its shell, its exit code.
 - `close({ window })`: closes the window, killing what runs in it.
+- `make({ workspace?, disabled? })`, `config({ thing })`, `switch({ thing, tool, on })`: the terminal tools' own
+  switches (people at Editor, agents at Admin; given while `manage` is on).
 
-`open`, `send` and `read` answer `{ window, terminal, output, running, foreground?, exitCode?, screen, skipped,
-waited? }`: `output` is the plain text since your last read (its last 16K characters; `skipped` counts those left
+`open`, `send` and `read` answer `{ window, terminal, output, running, foreground?, foregroundUnknown?, exitCode?,
+screen, skipped, waited? }`: `output` is the plain text since your last read (its last 16K characters; `skipped` counts those left
 out), or a full-screen program's screen (`screen: true`). The waits: `wait` is `quiet` (no new output for a moment),
 `exit` (the program ends) or `none`; `match` waits for a JavaScript regular expression (multiline; a leading `(?i)`
 reads as `ignoreCase`) instead; `timeout` is at most 120 s, and a timeout is no error. Writes are keyed by the call, so

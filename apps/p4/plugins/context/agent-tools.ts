@@ -78,7 +78,7 @@ function make({ here, given }: SessionObjects) {
 		description:
 			`Makes context tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch or configure it instead), starting from those in effect there; `disabled` lists the switches " +
-			"off (tools, and `manage`: these tools), `searchLimit` the hits a search answers when it asks for no " +
+			"off (tools, and `manage`: make, config, switch and configure), `searchLimit` the hits a search answers when it asks for no " +
 			"number. Answers `{ contextTools, applies }`: `in-effect` (your next request has them), `overridden` (a " +
 			"nearer one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 			`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
@@ -118,7 +118,8 @@ function config() {
 	return defineTool({
 		name: "config",
 		description:
-			"Reads which switches context tools have off (tools, and `manage`: these tools) and their values " +
+			"Reads which switches context tools have off (tools, and `manage`: make, config, switch and configure) and " +
+			"their values " +
 			`(${CONTEXT_TOOLS_FROM}).`,
 		parameters: obj({ contextTools: ContextToolsId }),
 		structuredOutputSchema: Config,
@@ -138,7 +139,7 @@ function switchOne() {
 	return defineTool({
 		name: "switch",
 		description:
-			`Switches \`tool\` (\`search\`, \`read\`, \`handoff\`, or \`manage\`: whether agents get these tools) on ` +
+			`Switches \`tool\` (\`search\`, \`read\`, \`handoff\`, or \`manage\`: make, config, switch and configure) on ` +
 			`(\`on: true\`) or off in context tools you may edit (${CONTEXT_TOOLS_FROM}); the other switches stay as ` +
 			"they are. Answers `{ disabled }`: the switches off now.",
 		parameters: obj({ contextTools: ContextToolsId, tool: ContextSwitch, on: bool() }),

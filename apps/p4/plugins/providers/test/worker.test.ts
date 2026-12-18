@@ -90,7 +90,11 @@ describe("the providers plugin on a worker", () => {
 			first.providers?.map(({ id }) => id),
 			["with-use"],
 		);
-		assert.equal(first.description, "The models this session's agents may use, with each one's provider and id.");
+		assert.equal(
+			first.description,
+			"The models this session's agents may use, with each one's provider and id; a model provider's " +
+				"configuration (`config`, `configure`: Admin).",
+		);
 		assert.deepEqual(
 			first.tools?.map(({ name }) => name),
 			[

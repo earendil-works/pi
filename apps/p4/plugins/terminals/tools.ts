@@ -62,8 +62,10 @@ function terminalSubject(_args: object, outcome: ToolOutcome | undefined): JsonO
 
 /** What open, send and read answer, said once for their descriptions. */
 const READ_ANSWER =
-	"Answers { window, terminal, output, running, foreground?, exitCode?, screen, skipped, waited? }: output is the " +
-	"plain text since your last read of the window, or a full-screen program's screen (screen: true).";
+	"Answers { window, terminal, output, running, foreground?, foregroundUnknown?, exitCode?, screen, skipped, waited? }: " +
+	"output is the plain text since this session's agents last read the window (any of them: subagents share the " +
+	"cursor), at most its last 16K characters (skipped counts those left out), or a full-screen program's screen " +
+	"(screen: true).";
 
 /** A tool's `window` parameter. */
 const WINDOW = described(WindowName, "The window's number (1, 2, ...) or the name it was opened with.");
@@ -78,13 +80,14 @@ function openTool(session: SessionId, locationOf: LocationOf) {
 		subject: terminalSubject,
 		description:
 			"Open a new terminal window: a shell in your working directory (or `cwd`, relative to it), with `command` " +
-			`typed into it and Enter. ${READ_ANSWER} Waits for quiet by default (timeout 10 s).`,
+			`typed into it and Enter. ${READ_ANSWER} Waits for quiet by default (timeout 10 s). Refused past 8 of the ` +
+			"agents' terminals running in this session: close one first.",
 		parameters: obj({
 			name: opt(described(TerminalName, "A short name for the window; `window` takes it later.")),
 			cwd: opt(
 				described(
 					str({ min: 1, max: 4096 }),
-					"The folder to start in: relative to your working directory, or full.",
+					"The folder to start in: relative to your working directory, or full; never from `~`.",
 				),
 			),
 			command: opt(
@@ -169,7 +172,7 @@ function readTool(session: SessionId) {
 	return defineTool({
 		name: READ_TOOL,
 		subject: terminalSubject,
-		description: `A window's output since your last read of it, after an optional wait (none by default; timeout 10 s). ${READ_ANSWER}`,
+		description: `A window's output since this session's agents last read it, after an optional wait (none by default; timeout 10 s). ${READ_ANSWER}`,
 		parameters: obj({ window: WINDOW, ...WAIT_FIELDS }),
 		structuredOutputSchema: ReadAnswer,
 		// A read, from a start kept before it: a rerun after a restart answers the same output.
@@ -201,7 +204,7 @@ function captureTool(session: SessionId) {
 		subject: terminalSubject,
 		description:
 			"The window's screen as plain text, with up to `scrollback` lines before it. Answers { window, terminal, " +
-			"output, running, foreground?, exitCode? }.",
+			"output, running, foreground?, foregroundUnknown?, exitCode? }.",
 		parameters: obj({
 			window: WINDOW,
 			scrollback: opt(
@@ -234,7 +237,7 @@ function listTool(session: SessionId) {
 		name: LIST_TOOL,
 		description:
 			"The session's windows, yours and the people's: { windows: [{ window, terminal, name, location, opener, " +
-			"running, foreground?, exitCode? }] }.",
+			"running, foreground?, foregroundUnknown?, exitCode? }] }.",
 		parameters: obj({}),
 		structuredOutputSchema: ListAnswer,
 		replay: "safe", // a read

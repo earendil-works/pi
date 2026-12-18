@@ -17,10 +17,13 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
   nearest **code mode** thing's (kind `pi.harness.codemode`, one per place, Pi has one at Global, "Code mode", on):
   its switch, and `maxOutputTokens`, a script's output budget when the script sets none (10,000 tokens by default).
 - **Agent tools** (the interface `pi.harness.agent-tools`): every kind giving the agents a set of tools implements
-  it (coding tools, code mode, context tools, model tools, subagents), so a place's Settings shows them together under
+  it (coding tools, code mode, places and things, context tools, docs, model tools, subagents, terminal tools, review
+  tools, plugin tools, port forwards), so a place's Settings shows them together under
   "Agent tools". Each keeps its own switches, values and ticks; their agents' tools are named alike: `make`, `config`
   (switches and values), `switch`, and `configure` (values) where a kind has values.
-- **The things tools** (namespace `pi__things__workspace`, the extension `pi.harness.things`), in every conversation.
+- **The things tools** (namespace `pi__things__workspace`), given by the places and things tools thing in effect
+  (`pi.harness.places`, a switch per tool); the `where` section (extension `pi.harness.things`) is in every
+  conversation.
 - **Prompt sections**: `senders` (how to read the `<sender>` block each input starts with) and `where` (the session, its
   place, and the make tools the agent may use there).
 - **Tool cards** in the transcript for the things tools ("Renamed to “Release plan”", "Moved a place", a shown
@@ -38,7 +41,7 @@ the target is decides (each tool is refused, saying why, where it gives no right
   its children; without `kind` also their ancestors where you have none (`inert`).
 - `open({ thing })`: shows a thing to every page viewing the session, beside the transcript.
 - `rename({ name, workspace?, thing? })`: the session itself (neither given), a place or a thing living at a place
-  (Rename). Name your session once, when its topic is clear: a rename changes the `where` line.
+  (Rename). Name your session once, when its topic is clear.
 - `move({ to, workspace? | thing? })` and `preview_move({ workspace, to })`: move a place with everything in it, or a
   thing, into `to` (Move where it is and in `to`). Read the preview first; when the move takes anything (things,
   people's roles), tell the person and ask before moving. A moved session keeps its location and model.
@@ -50,8 +53,14 @@ the target is decides (each tool is refused, saying why, where it gives no right
   answers, else a written reply; `to`: eligible people, else the session's recipients) and answers a receipt
   `{ request, status }` at once. Keep working: the answer comes to this conversation, readable by anyone with Read on
   its transcript, and reaches a running run as a steer.
+- `ask_role({ workspace, role, why })`: asks the Admins of a workspace strictly above this session to set its agents'
+  role there; a new or changed grant makes the session Private; a pending ask for the same workspace and role is
+  reused.
+- `request({ kind, workspace?, why, prefill? })` and `request_schema({ kind })`: asks a person to make a thing
+  (`workspace`: this session by default); read the schema for `prefill` first; no credentials. Each ask answers
+  `{ request, status }` at once.
 - `requests({ request? } | { closed?, after?, limit? })`: this session's open or settled requests, or one by id.
-- `withdraw({ request })`: closes an open question this session raised.
+- `withdraw({ request })`: closes an open request this session raised, answering its status.
 
 `pi__harness__codemode` (behind code mode): `make({ workspace?, enabled?, maxOutputTokens?, disabled? })`,
 `config({ codemode })`, `switch({ codemode, tool?, on })` and `configure({ codemode, maxOutputTokens? })`, as the coding
@@ -83,10 +92,7 @@ await tools.pi__things__workspace__open({ thing: docs[0].thing });
   a subagent's allowlist naming it doesn't bring it back, and every tool behind code mode is out of reach.
 - A subagent gets the tools its allowlist names (whole namespaces), and always code mode with the subagent tools it
   may call (`pi__subagents__tools__send`, `__answer`, `__list`); a one-shot subagent with a schema gets a `reply` tool.
-- Planned: asking people for a thing and for a role in this namespace
-  ([ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280),
-  [ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)); sleeping workers that stop and
-  are woken by the server ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over
+- Planned: sleeping workers that stop and are woken by the server ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over
   Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 
 ## More

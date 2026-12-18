@@ -42,7 +42,7 @@ each mention has a block, numbered by `n` in the order the mentions appear:
 - `cut="…"`: what was left out and how to get it. `available="false"`: you may not read it; its `reason` says why and
   what would change that (no content). `failed="…"`: why it could not be read. `over="…"`: past the first 20
   mentions, not read.
-- A workspace mention reads the session defaults in effect there and how to move there
+- A workspace mention reads the session defaults in effect there and, when they name a folder, how to work in it
   (`pi__sessions__session__configure({ location: { machine, folder } })`); a thing mention without a kind's own expansion
   gives only its kind and id. A mention moves or switches nothing: you do, when asked.
 - In answers, a file or folder the person should be able to open is its path in backticks: a file with its extension

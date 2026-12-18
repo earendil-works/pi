@@ -188,7 +188,7 @@ export function subagentTools(objects: SessionObjects, sources: SubagentSources,
 			name: subagentTool("spawn"),
 			description:
 				"Starts a subagent on `task` at once, in your folder unless `location` says otherwise (parallel ones can " +
-				"edit the same files). Answers its name and tools, or with wait or once its answer.\n" +
+				"edit the same files). Answers `{ name, conversation, tools, note? }`, or with wait or once its answer.\n" +
 				'const all = await Promise.all(dirs.map((d) => tools.pi__subagents__tools__spawn({ name: "dead-" + d, task: `List dead code in $' +
 				'{d}/.`, tools: ["read"], once: true })));',
 			scope: "main",
@@ -202,7 +202,9 @@ export function subagentTools(objects: SessionObjects, sources: SubagentSources,
 		}),
 		defineTool({
 			name: subagentTool("send"),
-			description: "Messages a subagent, or `main`, at its next step (also mid-turn); restores an archived one.",
+			description:
+				"Messages a subagent, or `main`, at its next step (also mid-turn). The main agent's send restores an archived " +
+				"subagent; a subagent's send to an archived one is refused.",
 			parameters: SendArgs,
 			structuredOutputSchema: SendOutput,
 			execute: async (args, api, context) => {

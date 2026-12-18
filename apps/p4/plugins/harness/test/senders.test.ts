@@ -211,6 +211,9 @@ describe("the senders section", () => {
 			/your final answer is your report to the main agent/,
 			"a subagent's result is its answer",
 		);
-		assert.match(SENDERS_TEXT, /`send` is for questions and notes while you work, never the result/);
+		assert.match(
+			SENDERS_TEXT,
+			/`pi__subagents__tools__send` is for questions and notes while you work, never the result/,
+		);
 	});
 });

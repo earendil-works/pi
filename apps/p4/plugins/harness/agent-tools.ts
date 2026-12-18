@@ -20,7 +20,7 @@
 // row's home from the path `Locate` reads after the list: a move between the two reads (a home no longer on the path)
 // fails the call with "try again", never an answer pairing old rows with a new path. The `where` section reads a
 // `Locate` of the session the extension's object holds for the worker's life, and the session's `Workspace` from the
-// open harness's objects (`SessionHarness`): a rename or a move of the session or its parent, or a change of what the
+// open harness's objects (`SessionHarness`): a move of the session or its parent, or a change of what the
 // agents may make there (`makes`: a role, a plugin installed or removed, an `override` thing made) changes it, and so
 // does a make tool offered or withdrawn; nothing else does (the prompt cache stays warm). Until the `Locate` is live (a
 // cold worker) it keeps the text the model read last.
@@ -121,7 +121,7 @@ export const ThingRow = obj({
 	),
 	home: described(
 		Place,
-		"Where it lives: that place's id and name (on the path from Pi to the place you asked about).",
+		"Where it lives: that place's id and name (on the path from the root to the place you asked about).",
 	),
 	may: described(
 		arr(str()),
@@ -151,7 +151,7 @@ export const ThingRow = obj({
 export type ThingRow = Static<typeof ThingRow>;
 
 /** A place's path from Pi down to it, as a `workspaces` row gives it. */
-const PlacePath = described(arr(Place), "The places from Pi down to it, itself last, each with its id and name.");
+const PlacePath = described(arr(Place), "The places from the root down to it, itself last, each with its id and name.");
 
 /** A place's id, as a `workspaces` row gives it. */
 const PlaceId = described(
@@ -283,12 +283,12 @@ function workspaces() {
 	return defineTool({
 		name: agentTool(Workspace.name, "workspaces"),
 		description:
-			"Workspaces where you have a role, each with your role and its path from Pi, a parent before its " +
+			"Workspaces where you have a role, each with your role and its path from the root, a parent before its " +
 			"children; without `kind`, also their ancestors where you have none (`inert`). Each row's " +
 			"fields say what they mean.",
 		parameters: obj({
 			under: opt(
-				described(WorkspaceId, "Only places at or below this one (a row's `workspace`); Pi when left out."),
+				described(WorkspaceId, "Only places at or below this one (a row's `workspace`); the root when left out."),
 			),
 			kind: opt(described(str(), "Only places of this workspace kind (a row's `kind`), and no inert ones.")),
 		}),

@@ -19,8 +19,8 @@ their tools; an owner sees, opens, makes public and closes forwards in Settings.
 tool only while its switch is on (a call of one switched off since is refused). Each tool acts on the machine the
 calling conversation works on (a conversation working on no machine is refused) and needs the agents' Work on it.
 - `list()`: the machine's forwards and whether it can forward now: `{ status, forwards }`, `status.kind` being
-  `ready`, `unavailable` (with `problem`, the reason: signed out, remote access off, the machine offline) or `none` (its
-  kind carries no forwards).
+  `ready` or `unavailable` (with `problem`, the reason: signed out, remote access off, the machine offline). On a
+  machine whose kind can't forward (an SSH host) every tool is refused.
 - `open({ port, name?, public? })`: forwards `port` and answers the forward. One forward per port: a port already
   forwarded gets the name and `public` given. `name` is at most 40 characters; `public` is false by default.
 - `close({ port })`: closes the port's forward, its addresses stop working; answers `{ closed }`, `null` when the

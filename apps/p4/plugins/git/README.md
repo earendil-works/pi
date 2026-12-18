@@ -11,14 +11,15 @@ shows them.
   - **The stack:** the uncommitted changes first while there are any (staged, unstaged and untracked together, one
     entry), then the branch's commits newest first, back to where it left the default branch.
   - **The default branch:** `origin/HEAD`'s, else the first of `origin/main`, `origin/master`, `main`, `master` that
-    exists. With none, the stack reaches back to the root commit (at most 200 revisions).
+    exists. With none, the stack reaches back to the root commit. Either way it shows at most 200 commits.
   - **A range's diff:** from the commit before its oldest end (the empty tree before a root commit, `HEAD` before the
     uncommitted changes) to its newest end (the files on disk for the uncommitted changes).
 
 ## For agents
 
-No tools of its own: agents read and comment on its diffs with `pi.vcs`'s review tools (`pi__vcs__tools`). A review's git never takes
-a lock, so the agents' own git commands never wait on it.
+No tools of its own: agents read, write and answer review comments with `pi.vcs`'s review tools (`pi__vcs__tools`:
+`comments`, `comment`, `reply`, `resolve`) and read the changes with git themselves. A review's git never takes a
+lock, so the agents' own git commands never wait on it.
 
 ## For people
 

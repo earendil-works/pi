@@ -42,7 +42,7 @@ export function modelsTool(inUse: ModelsInUse) {
 		name: agentTool(ModelProviderV2.name, "models"),
 		description:
 			"The models this session's agents may use, with each one's provider and id. Grouped by model provider: each " +
-			"provider's id (`provider`) and `providerName` and its models (`model`, `name`, `reasoning`, `contextWindow`, " +
+			"provider's id (`provider`), its name (`name`) and `providerName`, and its models (`model`, `name`, `reasoning`, `contextWindow`, " +
 			"`cost` per million tokens). `query` filters by provider and model name, each word a prefix.",
 		parameters: obj({ query: opt(str({ max: 200 })) }),
 		structuredOutputSchema: arr(ProviderRows),
@@ -90,8 +90,9 @@ export function configTools(kindOf: (provider: ProviderId) => KindName | undefin
 			description:
 				"A model provider's configuration (pi's models.json entry less its key): its connection (`baseUrl`, `api`, " +
 				"`compat`, `authHeader`), its headers (a plain one's value; an owner's variable or command, never its text), " +
-				"its custom models and per-model overrides, and its `revision`. With `model`, also that model's effective " +
-				"values and its catalog's. Needs Configure (Admin) on the provider.",
+				"its custom models and per-model overrides, `problems` and its `revision`. With `model`, also that model's " +
+				"effective values and its catalog's. This plugin's kinds only (a Radius models provider has none). Needs " +
+				"Configure (Admin) on the provider.",
 			parameters: obj({ provider: ProviderId, model: opt(ModelId) }),
 			structuredOutputSchema: obj({ config: ProviderConfigView, model: opt(ModelView) }),
 			replay: "safe",
@@ -112,7 +113,8 @@ export function configTools(kindOf: (provider: ProviderId) => KindName | undefin
 				"Changes one part of a model provider's configuration and answers it as committed: `connection` (the fields " +
 				"given; `null` clears one; a new address or API needs a person to sign in again), `header` (a plain value; " +
 				"`null` removes it), `model` (a custom model, pi's model entry with its `id`; `null` removes it) or " +
-				"`override` (fields of one model's override; `null` removes a field). Needs Configure (Admin) on the provider.",
+				"`override` (fields of one model's override; `null` removes a field). This plugin's kinds only. Needs " +
+				"Configure (Admin) on the provider.",
 			parameters: obj({ provider: ProviderId, change: Change }),
 			structuredOutputSchema: ProviderConfigView,
 			execute: async ({ provider, change }, _api, context) => {

@@ -89,7 +89,8 @@ function commentTool(session: SessionId, locationOf: LocationOf) {
 			"Leave a review comment people see in the Changes pane, on lines `line` to `endLine` (1-based, both " +
 			"included; `endLine` defaults to `line`) of file `path` (relative to the repository's root) as it is on disk " +
 			"now: the diff's new side (a comment on the old side is a person's, from the pane). Point at code worth a " +
-			"person's attention: a risk, a question, an explanation of a change. Answers { comment }.",
+			"person's attention: a risk, a question, an explanation of a change. Refused when the repository has no " +
+			"changes, or the line is past the file's end. Answers { comment }.",
 		parameters: obj({
 			path: described(RepoPath, "The file, relative to the repository's root."),
 			line: described(int({ min: 1 }), "The first line."),

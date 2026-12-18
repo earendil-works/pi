@@ -6,7 +6,7 @@ agents read stays English.
 
 ## What it adds
 - **German catalogs** (`Translations`, locale `de`): one per built-in plugin's messages and the base's, in
-  `catalogs/`, from `pi.auth` to `pi.transcript`. A plugin's own English catalog is left as it is.
+  `catalogs/`, from `pi.auth` to `pi.vcs`. A plugin's own English catalog is left as it is.
 - **German plugin texts** (`PluginTexts`, `catalogs/plugins.ts`): the title and description of every built-in plugin,
   shown in place of its `plugin.json`'s English.
 

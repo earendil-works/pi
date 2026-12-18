@@ -85,7 +85,7 @@ function makeDefaults(here: SessionObjects["here"], harness: { readonly value: O
 		name: "make",
 		description:
 			`Makes session defaults in a place (${WORKSPACE_FROM}): they shape the sessions made below it, so never in a ` +
-			"session; one place holds one: if one lives there, edit it. Starts from those in effect there; the fields " +
+			"session; one place holds one: if one lives there, configure it. Starts from those in effect there; the fields " +
 			`you give replace theirs. ${LOCATION_NOTE} Answers \`{ defaults }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: WorkspaceId, name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),

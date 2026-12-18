@@ -68,8 +68,9 @@ const INSTRUCTIONS = [
 		"cursor draw them. View again to check what you drew.",
 	"change moves, resizes, rotates, restyles or rewrites items by id; erase removes them (anyone's). Make small " +
 		"changes: people may be working on the board at the same time.",
-	"A person can send you a selection of a board as their message (`<canvas-send>`, with item ids or a region): view " +
-		"that region, or the board around those items, before you answer. A mentioned board comes with its picture.",
+	"A person can send you, the main agent of the session the board lives in, what their view of it shows as their " +
+		"message (`<canvas-send>` with a `<region>` and an optional `<note>`): view that region before you answer. A " +
+		"mentioned board comes with its picture.",
 ].join("\n");
 
 /** Where a board's id comes from, as the tools' descriptions say it. */
@@ -172,7 +173,7 @@ function read() {
 		description:
 			`Reads the items of a board (${BOARD_FROM}) as JSON, by stacking order (the lowest first): ` +
 			"`{ items, more, next? }`, each item with its id, kind, box, rotation, look, who drew it, a text's words; 50 " +
-			"KiB of them at most, `next` going into `after` for the next page. `region` keeps only the items in it.",
+			"KiB of them at most, `next` going into `after` for the next page. `region` keeps only the items that touch it.",
 		parameters: obj({ board: BoardId, region: REGION, after: AFTER }),
 		structuredOutputSchema: obj(ItemsPage),
 		replay: "safe",

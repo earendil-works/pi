@@ -9,7 +9,7 @@ the subagent tools, and people the subagents' bar, list and tabs to watch and wr
 - **Subagents** (thing kind `pi.subagents.tools`, a configuration): a switch (`enabled`, on until switched) and its
   Use tick ("Start and message subagents", agents only, Viewer), which gives the agents the subagent tools while the
   switch is on; and Agents pick their own tools (`manage`, kept in `disabled`, the switches off besides `enabled`):
-  off, the agents don't get the kind's own tools below. Pi has one, seeded at Global, so every session has the tool
+  off, the agents don't get the kind's own tools below. Pi has one, seeded at Global, so every session has the tools
   unless it is switched off, a place disables it, or a place overrides it with its own (Override here, switched its
   own way).
 - **The subagents themselves** live on the session's agent thing (`pi.sessions.agent`, the sessions plugin's): each a

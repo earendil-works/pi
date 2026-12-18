@@ -190,9 +190,11 @@ export function switchesTools(
 				defineTool({
 					name: "make",
 					description:
-						`Makes ${seed} in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives there, ` +
-						"switch it instead), starting from the one in effect there; `disabled` lists the switches off (`manage` " +
-						"off: agents there no longer get these make, config and switch tools). " +
+						`Makes a "${seed}" thing (tool switches) in your session, or in a place (${WORKSPACE_FROM}; needs ` +
+						"Admin there: your session's own agents are Editor of it, so give a `workspace` where you are Admin; one " +
+						"place holds one: if one lives there, switch it instead), starting from the one in effect there; " +
+						"`disabled` lists the switches off (`manage` off: agents there no longer get these make, config and " +
+						"switch tools). " +
 						"Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer one " +
 						"applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 						`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
@@ -216,7 +218,9 @@ export function switchesTools(
 				}),
 				defineTool({
 					name: "config",
-					description: `Reads which switches ${seed} have off (${from}): tools, and \`manage\` for these make, config and switch tools.`,
+					description:
+						`Reads which switches a "${seed}" thing has off (${from}): tools, and \`manage\` for these make, ` +
+						"config and switch tools.",
 					parameters: obj({ thing: Id }),
 					structuredOutputSchema: obj({ disabled: Disabled }),
 					replay: "safe",
@@ -231,8 +235,8 @@ export function switchesTools(
 				defineTool({
 					name: "switch",
 					description:
-						`Switches \`tool\` on (\`on: true\`) or off in ${seed} you may edit (${from}); the other switches stay as ` +
-						"they are; `manage` off takes these make, config and switch tools from the agents where it applies. " +
+						`Switches \`tool\` on (\`on: true\`) or off in a "${seed}" thing you may edit (${from}); the other ` +
+						"switches stay as they are; `manage` off takes these make, config and switch tools from the agents where it applies. " +
 						"Answers `{ disabled }`: the switches off now.",
 					parameters: obj({ thing: Id, tool: Tool, on: bool() }),
 					structuredOutputSchema: obj({ disabled: Disabled }),

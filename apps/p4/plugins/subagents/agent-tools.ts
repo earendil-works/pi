@@ -127,7 +127,7 @@ function config() {
 		name: "config",
 		description:
 			`Reads subagent tools' switches (${SUBAGENT_TOOLS_FROM}). Answers \`{ enabled, disabled }\`: \`enabled\` ` +
-			`whether the \`subagent\` tool is on; ${DISABLED_IS}.`,
+			`whether the subagent tools (spawn, send, answer, configure, stop, list) are on; ${DISABLED_IS}.`,
 		parameters: obj({ subagentTools: SubagentToolsId }),
 		structuredOutputSchema: Switches,
 		replay: "safe",

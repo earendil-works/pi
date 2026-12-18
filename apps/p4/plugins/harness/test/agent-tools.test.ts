@@ -963,7 +963,7 @@ describe("the extension in a session", () => {
 				[
 					/role: [^/]+\/\* Your effective role at this workspace \*\//,
 					/An ancestor of a listed workspace where you have no role/,
-					/on the path from Pi to the place you asked about/,
+					/on the path from the root to the place you asked about/,
 				].filter((claim) => !claim.test(text)),
 				[],
 			);

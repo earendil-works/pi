@@ -15,8 +15,8 @@ committed user and assistant text, kept beside the Pi's data.
 
 ## For agents
 
-The agents search their own conversation's earlier messages through the context tools (`pi.context`:
-`pi__context__tools__search` and `__read`), which read this index.
+The agents search their own conversation's earlier messages through the context tools (`pi.context`):
+`pi__context__tools__search` searches this index, and `__read` reads the entries it finds from the conversation itself.
 
 ## For people
 

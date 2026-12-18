@@ -17,10 +17,11 @@ tools: a switch per tool). The repository's own commands come from a backend plu
 - **Sent comments in the transcript**: a person's sent drafts, shown as their message.
 - **`VcsBackends`** (a registry, `@earendil-works/p4/v1/server/vcs`): where a backend plugin contributes the commands
   of one system; of several that read a folder, the highest `priority` wins.
+- **Review tools** (kind `pi.vcs.tools`) in a place's Settings under Agent tools: one switch per tool.
 
 ## For agents
 
-`review` (behind code mode):
+`pi__vcs__tools` (behind code mode):
 
 - `pi__vcs__tools__comments({ all? })`: the session's comments, oldest first, as
   `{ comment, thread?, path, side, line, endLine, quote, body, author, state }`. Open threads only; `all: true` adds
@@ -28,9 +29,12 @@ tools: a switch per tool). The repository's own commands come from a backend plu
   `thread`.
 - `pi__vcs__tools__comment({ path, line, endLine?, body })`: a new comment on lines `line` to `endLine` (1-based, both
   included) of `path` (relative to the repository's root) as the file is on disk now. It lands in the repository your
-  conversation works in; working in no folder, it is refused. Comments on the old side are made from the pane only.
+  conversation works in; working in no folder, in a repository without changes, or past the file's end, it is
+  refused. Comments on the old side are made from the pane only.
 - `pi__vcs__tools__reply({ comment, body })`: a reply in the thread of `comment` (any comment of it).
 - `pi__vcs__tools__resolve({ comment, resolved? })`: resolves the thread; `resolved: false` opens it again.
+- `make({ workspace?, disabled? })`, `config({ thing })`, `switch({ thing, tool, on })`: the review tools' own switches
+  (people at Editor, agents at Admin; given while `manage` is on).
 
 Bodies are Markdown, at most 8,000 characters. A person's sent comments reach the main agent as one message, a
 `<review-comments root="…">` block with each comment's path, side, lines, quoted text and id: answer in their threads

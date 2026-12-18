@@ -40,8 +40,8 @@ available here: commands cannot run."
   every machine kind; a row's `thing` is what a `machine` parameter takes, its `may` holds `work` where you may work.
 - Moving: `pi__sessions__session__configure({ location: { folder, machine } })` (`pi.sessions`) moves your conversation to
   a folder on another machine; it needs Work there and a folder the machine has.
-- Some powers need Work on This device itself: applying and restarting plugins (`pi.control`), the docs' file paths
-  (`pi.docs`).
+- Some powers need Work on This device itself: every plugin tool (`pi.control`: apply, restart, config, list, switch,
+  the plugin sources, a new plugin), the docs' file paths (`pi.docs`).
 
 ```ts
 const machines = await tools.pi__things__workspace__things({ kind: "pi__environments__machine" });

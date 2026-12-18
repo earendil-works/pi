@@ -50,7 +50,7 @@ function askTool() {
 	return defineTool({
 		name: agentTool(Workspace.name, "ask"),
 		description:
-			"Asks a person a question in this session. Returns a receipt immediately. You can continue working while the request is open. " +
+			"Asks people in this session a question. Returns a receipt immediately. You can continue working while the request is open. " +
 			"An answer comes to this conversation and is visible to anyone who can read it.",
 		parameters: obj({
 			...QuestionFields,
@@ -69,7 +69,7 @@ function askTool() {
 
 function askRoleTool() {
 	return defineTool({
-		name: agentTool(Workspace.name, "ask_role"),
+		name: agentTool(Workspace.name, "ask-role"),
 		description:
 			"Asks the Admins of a workspace above this session to set its agents' role there, even if they already hold " +
 			"that role or a higher one. Returns immediately; no authority changes until a person approves. A new or changed " +
@@ -91,7 +91,8 @@ function requestSchemaTool(session: SessionId) {
 	return defineTool({
 		name: agentTool(Workspace.name, "request-schema"),
 		description:
-			"Returns the JSON Schema for `prefill` on a Make request. An interface accepts only a suggested name.",
+			`Returns the JSON Schema of \`prefill\` for ${agentTool(Workspace.name, "request")} with this \`kind\`. ` +
+			"An interface accepts only a suggested name.",
 		parameters: obj({ kind: RequestedKind }),
 		structuredOutputSchema: map(unknown()),
 		replay: "safe",
@@ -110,7 +111,8 @@ function requestThingTool() {
 		name: agentTool(Workspace.name, "request"),
 		description:
 			"Asks a person who can make a thing in a workspace to make one for you, for example when it needs their " +
-			"sign-in. Call `request_schema` first and prefill the name and known public settings for the person to review. " +
+			`sign-in. Call ${agentTool(Workspace.name, "request-schema")} first and prefill the name and known public ` +
+			"settings for the person to review. " +
 			"Never include credentials, sign-in handles or secrets. Returns immediately. After approval, check `things`.",
 		parameters: obj({
 			kind: RequestedKind,

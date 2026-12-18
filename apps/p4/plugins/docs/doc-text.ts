@@ -159,7 +159,7 @@ export function sectionOf(tree: DocTree, section: string, whole: boolean): Span 
 	if (named.length > 1)
 		throw invalid(
 			"args",
-			`docs: ${named.length} headings read "${section}": use a key from the outline (h1, h2, ...)`,
+			`docs: ${named.length} headings read "${section}": use a key from the outline (h0, h1, ...)`,
 		);
 	throw noSection();
 }

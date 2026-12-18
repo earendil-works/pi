@@ -28,10 +28,12 @@ and the forms people answer an agent's requests with.
 
 ## For agents
 
-This plugin gives agents no tools: what they do with workspaces goes through the `pi__things__workspace` tools that
-the harness plugin installs (listing things and workspaces, open, rename, move and preview a move, remove, archive and
-restore, ask a person and list or withdraw requests). The same roles decide for them as for people on these pages.
-A request an agent raises with `pi__things__workspace__ask` shows here as a Question card a person answers.
+This plugin gives agents no tools: what they do with workspaces goes through the `pi__things__workspace` tools, given
+by the harness plugin's places and things tools (`pi.harness.places`, a switch per tool): listing things and
+workspaces, open, rename, move and preview a move, remove, archive and restore, ask a person, ask for a role
+(`ask_role`), ask for a thing (`request`, `request_schema`), and list or withdraw requests. The same roles decide for
+them as for people on these pages. A request an agent raises (`ask`, `ask_role`, `request`) shows here as a Question,
+Give role or Make card a person answers.
 
 ## For people
 

@@ -8,8 +8,8 @@ below it get, and how many hits a search answers when it asks for no number.
 ## What it adds
 
 - **Context tools** (kind `pi.context.tools`, one of the agent tools: a place's Settings shows it under "Agent tools"):
-  a configuration thing holding which of `search`, `read`, `handoff` and `manage` (the agents get the kind's own tools
-  below) are switched off (`disabled`; a switch not listed is on) and `searchLimit` (1 to 20, 10 by default). Pi has one at Global, "Context tools", every tool on. A place
+  a configuration thing holding which of `search`, `read`, `handoff` and `manage` (on: the agents get the kind's own tools:
+  make, config, switch, configure) are switched off (`disabled`; a switch not listed is on) and `searchLimit` (1 to 20, 10 by default). Pi has one at Global, "Context tools", every tool on. A place
   overrides it with one of its own (Override here): people at Editor make one, agents only at Admin, since it changes
   what agents may do. One per place.
 - **The tools**: `search` and `read` behind code mode (`pi__context__tools__search`, `pi__context__tools__read`),
@@ -25,7 +25,7 @@ calling conversation only, never another conversation or session:
 - `search({ query, before?, limit? })`: this conversation's own user and assistant messages (not tool results,
   thinking or summaries), best matches first, each with its `entry` id, `role`, `author` and a snippet. All terms are
   required; `"quoted phrases"` and `word*` prefixes work, and punctuation (`next/diff.ts`) makes a term a phrase. By
-  default it searches below the current context (the last compaction or handoff), or the whole conversation when
+  default it searches the entries before the current context (its last compaction or handoff), or the whole conversation when
   there was none; `before` (an entry id) sets the bound. `limit` 1 to 20, the context tools' `searchLimit` by default.
   Answers `more` when more matched and `incomplete` when the index hasn't reached every entry yet.
 - `read({ mode, ... })`: quoted entries, oldest first, with tool names but not their arguments or results; at most
