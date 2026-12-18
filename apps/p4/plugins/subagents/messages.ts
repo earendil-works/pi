@@ -9,9 +9,9 @@ export const messages = subagentsPlugin.messages({
 		kindTitle: "Subagents",
 		// What hiding the subagent tools from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: agents here and below start no subagents (messages already sent still arrive).",
-		tickRead: "See whether subagents are on",
+		tickRead: "See which switches are on",
 		tickUse: "Start and message subagents",
-		tickEdit: "Switch subagents on and off",
+		tickEdit: "Turn the switches on and off",
 		// The Settings part and the make form: what the agents do with the subagent tool, then its switch.
 		toolsNote: "Agents start helper agents for parts of their work, message them and get their reports.",
 		switchLabel: "Subagents",

@@ -1,7 +1,7 @@
-// The MCP files kind's tools for a session's agents (target §6): make one at a place, read its switches, set some.
+// The MCP files kind's tools for a session's agents (target §6): make one at a place, read its switches (`config`), change some (`configure`).
 // Changing them is the agents' only at Admin (the kind's rule: it changes what programs start where they work). One
 // place holds one (`override`): a make there is Override here, starting from the one in effect, the switches given
-// replacing its. `set` changes only the switches it is given, in the store's commit, and answers nothing (the kind's
+// replacing its. `configure` changes only the switches it is given, in the store's commit, and answers nothing (the kind's
 // `set` answers no committed state, and a value pieced together in the tool could show switches that never were). Signing in to a file's server by
 // URL stays people's (its Settings). Nothing is held for these tools: each opens its thing for its call.
 
@@ -31,7 +31,7 @@ const SWITCHES_NOTE =
 /** The MCP files kind's tools for the agents, as `thingTools` takes them. */
 export const FILES_TOOLS: KindToolsDeclaration = {
 	description: "mcp.json: whether the servers of the machine's and the project's mcp.json files run at and below.",
-	tools: ({ here }) => [make(here), read(), set()],
+	tools: ({ here }) => [make(here), config(), configure()],
 };
 
 /** `make`: an MCP files thing at a place, from the one in effect there. */
@@ -40,7 +40,7 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes mcp.json switches in your session, or in a place (${WORKSPACE_FROM}; needs Admin there; one place ` +
-			"holds one: if one lives there, set its switches instead), starting from those in effect there; `switches` " +
+			"holds one: if one lives there, configure its switches instead), starting from those in effect there; `switches` " +
 			`given replace those. ${SWITCHES_NOTE} Answers \`{ files }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), switches: opt(SomeFilesSwitches) }),
 		structuredOutputSchema: obj({ files: McpFilesId }),
@@ -60,10 +60,10 @@ function make(here: SessionObjects["here"]) {
 	});
 }
 
-/** `read`: an MCP files thing's switches. */
-function read() {
+/** `config`: an MCP files thing's switches. */
+function config() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description: `Reads the mcp.json switches (${FILES_FROM}). ${SWITCHES_NOTE}`,
 		parameters: obj({ files: McpFilesId }),
 		structuredOutputSchema: obj({ switches: McpFilesSwitches }),
@@ -78,13 +78,13 @@ function read() {
 	});
 }
 
-/** `set`: some of an MCP files thing's switches. */
-function set() {
+/** `configure`: some of an MCP files thing's switches. */
+function configure() {
 	return defineTool({
-		name: "set",
+		name: "configure",
 		description:
 			`Sets the mcp.json switches given in \`switches\` on ones you may edit (${FILES_FROM}; Admin, or ones you ` +
-			`made), in the store's commit; the others stay as they are. ${SWITCHES_NOTE} Answers \`{}\`: \`read\` ` +
+			`made), in the store's commit; the others stay as they are. ${SWITCHES_NOTE} Answers \`{}\`: \`config\` ` +
 			"gives them all.",
 		parameters: obj({ files: McpFilesId, switches: SomeFilesSwitches }),
 		structuredOutputSchema: obj({}),

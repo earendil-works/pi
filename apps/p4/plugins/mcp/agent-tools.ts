@@ -1,4 +1,4 @@
-// The MCP server kind's tools for a session's agents (target §6): make one, read it, change how it is reached and its
+// The MCP server kind's tools for a session's agents (target §6): make one, read it (`config`), change how it is reached and its
 // alias, reconnect it, and ask a person to sign in. Agents make one at Admin of the place and change one through
 // `configure` (Admin; theirs on what they made); a stdio one needs Work on This device, checked on the server as for a
 // person's make (the machine rule). They never sign in: `ask_sign_in` raises `McpSignInRequest`, whose card in the
@@ -65,7 +65,7 @@ const TRANSPORT_NOTE =
 /** The server's id, described for the model. */
 const Server = described(McpServerId, `The MCP server: ${SERVER_FROM}.`);
 
-/** What `read` answers of a server. */
+/** What `config` answers of a server. */
 const ServerInfo = obj({
 	name: described(str(), "The server's name."),
 	alias: described(
@@ -95,9 +95,9 @@ export const AGENT_TOOLS: KindToolsDeclaration = {
 		"configure, ask a person to sign in).",
 	instructions:
 		"A server's own tools are in the code-mode namespace `mcp__<alias>` once it connects; read its status with " +
-		"`read`. When the status is `signIn`, ask a person with `ask_sign_in`. You never sign in yourself. " +
+		"`config`. When the status is `signIn`, ask a person with `ask_sign_in`. You never sign in yourself. " +
 		CHECK_CONNECTION,
-	tools: ({ here }) => [make(here), read(), configure(), reconnect(), askSignIn(here)],
+	tools: ({ here }) => [make(here), config(), configure(), reconnect(), askSignIn(here)],
 };
 
 /** `make`: an MCP server at a place, reached through `transport`. */
@@ -120,10 +120,10 @@ function make(here: SessionObjects["here"]) {
 	});
 }
 
-/** `read`: a server's status, problem, tools, alias and (with `configure`) how it is reached. */
-function read() {
+/** `config`: a server's status, problem, tools, alias and (with `configure`) how it is reached. */
+function config() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description:
 			`Reads an MCP server (${SERVER_FROM}): its status, last problem, tools, alias and how it is reached. A server ` +
 			"still connecting the first time is waited for a few seconds.",

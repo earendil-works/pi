@@ -1,9 +1,9 @@
 // The prompt plugin's kinds' tools for a session's agents (target §6): instructions (make, read, write) and the three
-// switch kinds, AGENTS.md files, skills and prompt templates (make, read, set). Making and changing any of them is the
+// switch kinds, AGENTS.md files, skills and prompt templates (make, config, configure: names.md's settings verbs). Making and changing any of them is the
 // agents' only at Admin (the kinds' own rule: it changes what agents get), so a setup agent writes them and a session's
 // own agents read them. The switch kinds are one per place (`override`): a make there is Override here, starting from
-// the one in effect, the switches given replacing its; `set` changes only the switches it is given, in the store's
-// commit, so a script's sets at once all hold, and answers nothing (the kinds' `set` answers no committed state, and a
+// the one in effect, the switches given replacing its; `configure` changes only the switches it is given, in the store's
+// commit, so a script's configures at once all hold, and answers nothing (the kinds' `set` answers no committed state, and a
 // value pieced together in the tool could show switches that never were). Instructions' `write` replaces the whole text (the kind's one method:
 // the last save wins). Nothing is held for these tools: each opens its thing for its call.
 
@@ -64,12 +64,12 @@ const from = (field: string) => `\`${field}\` from ${agentTool(Workspace.name, "
 /** What a switch kind's make does, as its description says it, for `what`. */
 const MAKE_SWITCHES = (what: string) =>
 	`Makes ${what} in your session, or in a place (${WORKSPACE_FROM}; needs Admin there; one place holds one: if one ` +
-	"lives there, set its switches instead), starting from the switches in effect there; `switches` given replace " +
+	"lives there, configure its switches instead), starting from the switches in effect there; `switches` given replace " +
 	`those. ${MAKER_NOTE}`;
 
-/** What a switch kind's set does, as its description says it. */
+/** What a switch kind's `configure` does, as its description says it. */
 const SET_SWITCHES =
-	"Sets the switches given in `switches`, in the store's commit; the others stay as they are. Answers `{}`: `read` " +
+	"Sets the switches given in `switches`, in the store's commit; the others stay as they are. Answers `{}`: `config` " +
 	"gives them all.";
 
 /** `make`: instructions at a place, with a first text. */
@@ -158,10 +158,10 @@ function makeAgentsFiles(here: SessionObjects["here"]) {
 	});
 }
 
-/** `read`: an AGENTS.md files thing's switches. */
+/** `config`: an AGENTS.md files thing's switches. */
 function readAgentsFiles() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description: `Reads the switches of AGENTS.md files (${from("agentsFiles")}).`,
 		parameters: obj({ agentsFiles: AgentsFilesId }),
 		structuredOutputSchema: obj({ switches: AgentsFilesSwitches }),
@@ -180,10 +180,10 @@ function readAgentsFiles() {
 	});
 }
 
-/** `set`: some of an AGENTS.md files thing's switches. */
+/** `configure`: some of an AGENTS.md files thing's switches. */
 function setAgentsFiles() {
 	return defineTool({
-		name: "set",
+		name: "configure",
 		description: `${SET_SWITCHES} On AGENTS.md files you may edit (${from("agentsFiles")}).`,
 		parameters: obj({ agentsFiles: AgentsFilesId, switches: SomeSwitches }),
 		structuredOutputSchema: obj({}),
@@ -204,7 +204,7 @@ const USER_PROJECT = (what: string, user: string, project: string) =>
 /** What a skills or prompt templates thing's Read gives of its switches. */
 type UserProjectRead = { readonly user: { readonly value: boolean }; readonly project: { readonly value: boolean } };
 
-/** A skills or prompt templates thing's switches as its Read (`read`) has them now. */
+/** A skills or prompt templates thing's switches as its Read (`config`) has them now. */
 function userProject(read: UserProjectRead) {
 	return { user: read.user.value, project: read.project.value };
 }
@@ -235,10 +235,10 @@ function makeSkills(here: SessionObjects["here"]) {
 	});
 }
 
-/** `read`: a skills thing's switches. */
+/** `config`: a skills thing's switches. */
 function readSkills() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description: `Reads the switches of skills (${from("skills")}).`,
 		parameters: obj({ skills: SkillsId }),
 		structuredOutputSchema: obj({ switches: SkillsSwitches }),
@@ -252,10 +252,10 @@ function readSkills() {
 	});
 }
 
-/** `set`: some of a skills thing's switches. */
+/** `configure`: some of a skills thing's switches. */
 function setSkills() {
 	return defineTool({
-		name: "set",
+		name: "configure",
 		description: `${SET_SWITCHES} On skills you may edit (${from("skills")}). ${SKILLS_NOTE}`,
 		parameters: obj({ skills: SkillsId, switches: SomeSkillsSwitches }),
 		structuredOutputSchema: obj({}),
@@ -288,10 +288,10 @@ function makeTemplates(here: SessionObjects["here"]) {
 	});
 }
 
-/** `read`: a prompt templates thing's switches. */
+/** `config`: a prompt templates thing's switches. */
 function readTemplates() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description: `Reads the switches of prompt templates (${from("templates")}).`,
 		parameters: obj({ templates: TemplatesId }),
 		structuredOutputSchema: obj({ switches: TemplatesSwitches }),
@@ -305,10 +305,10 @@ function readTemplates() {
 	});
 }
 
-/** `set`: some of a prompt templates thing's switches. */
+/** `configure`: some of a prompt templates thing's switches. */
 function setTemplates() {
 	return defineTool({
-		name: "set",
+		name: "configure",
 		description: `${SET_SWITCHES} On prompt templates you may edit (${from("templates")}). ${TEMPLATES_NOTE}`,
 		parameters: obj({ templates: TemplatesId, switches: SomeTemplatesSwitches }),
 		structuredOutputSchema: obj({}),

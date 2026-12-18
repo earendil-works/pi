@@ -37,8 +37,8 @@ made); read them with Viewer:
 - `pi__prompt__instructions`: `make({ workspace?, name, text })`, `read({ instructions })`, `write({ instructions,
   text })` (the whole text replaced: read it first).
 - `pi__prompt__agents_files`, `pi__prompt__skills`, `pi__prompt__templates`: `make({ workspace?, switches? })` (one per
-  place: Override here, starting from the one in effect, `switches` given replacing its), `read({ <id> })` and
-  `set({ <id>, switches })` (only the switches given change; it answers `{}`), the id named `agentsFiles`, `skills`,
+  place: Override here, starting from the one in effect, `switches` given replacing its), `config({ <id> })` and
+  `configure({ <id>, switches })` (only the switches given change; it answers `{}`), the id named `agentsFiles`, `skills`,
   `templates`.
 
 The files you can write for this, on the machine you work on:

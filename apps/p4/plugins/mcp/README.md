@@ -49,29 +49,29 @@ return found.structuredOutput;
 - `make({ workspace?, name, transport })`: a server in the session or a place (Admin there); `transport` is
   `{ kind: "http", url }` or `{ kind: "stdio", command, args, folder? }` (a program on This device: the agents need
   Work there). Answers `{ server }`; the agents are Admin of what they make.
-- `read({ server })`: its name, alias, status (`connecting`, `connected`, `signIn`, `failed`), last problem in words,
+- `config({ server })`: its name, alias, status (`connecting`, `connected`, `signIn`, `failed`), last problem in words,
   its tools' names, how it is reached (with Configure) and whether a sign-in source keeps it. A server on its first
   connect is waited for up to 10 s (a server the agents hold nowhere connects only while a call holds it).
 - `configure({ server, transport?, alias? })` and `reconnect({ server })`: Configure (people at Editor, agents at
   Admin; theirs on what they made). A new address drops the sign-in.
-- `ask_sign_in({ server, why })`: only while the status is `signIn` (a first connect waited for as `read` does).
+- `ask_sign_in({ server, why })`: only while the status is `signIn` (a first connect waited for as `config` does).
   Raises `pi.mcp.sign-in` in the session (`sign-in-request.ts`). The card in the asking conversation and the Inbox
   of the session's Editors shows the server's Sign in row (`sign-in-form.tsx`). It uses the person's Edit on the
   server. Someone without Edit there sees "You can't sign in to this server here."
   The agent gets a status notice when the request settles. A `resolved` notice only means someone acknowledged
-  the request. Call `pi__mcp__server__read({ server })` with the same server ID and check for `connected` before
+  the request. Call `pi__mcp__server__config({ server })` with the same server ID and check for `connected` before
   reporting success or using its tools.
 
 **The mcp.json switches' tools** (`pi__mcp__files`, `files-agent-tools.ts`), at Admin of the place:
-`make({ workspace?, switches? })` (one per place: Override here, starting from the one in effect), `read({ files })`,
-`set({ files, switches })` (only the switches given change: `machineFile`, `projectFile`; it answers `{}`). Signing in
+`make({ workspace?, switches? })` (one per place: Override here, starting from the one in effect), `config({ files })`,
+`configure({ files, switches })` (only the switches given change: `machineFile`, `projectFile`; it answers `{}`). Signing in
 to a file's server by URL stays people's.
 
 ```ts
 // Make a server, wait for it to ask for a sign-in, ask a person.
 const transport = { kind: "http", url: "https://mcp.example.com/mcp" };
 const { server } = await tools.pi__mcp__server__make({ name: "Example", transport });
-const { status } = await tools.pi__mcp__server__read({ server });
+const { status } = await tools.pi__mcp__server__config({ server });
 if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why: "To read the issues for the report." });
 ```
 

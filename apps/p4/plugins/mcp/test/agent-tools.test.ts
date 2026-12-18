@@ -98,7 +98,7 @@ async function make(name: string, url: string): Promise<string> {
 /** Reads `server` through the agents' `read` until it passes `done`: what `read` answered then. */
 function readUntil(server: string, done: (read: Record<string, unknown>) => boolean) {
 	return eventually(
-		() => script(`return await tools.pi__mcp__server__read({ server: ${JSON.stringify(server)} });`),
+		() => script(`return await tools.pi__mcp__server__config({ server: ${JSON.stringify(server)} });`),
 		done,
 	);
 }
@@ -154,7 +154,7 @@ describe("reading", () => {
 		await store.setRole({ workspace: place, party: agents(), role: "admin", source: by, by }, context);
 		const args = JSON.stringify({ workspace: place, name: "Far", transport: { kind: "http", url: http.url } });
 		const { server } = await script(`return await tools.pi__mcp__server__make(${args});`);
-		const read = await script(`return await tools.pi__mcp__server__read({ server: ${JSON.stringify(server)} });`);
+		const read = await script(`return await tools.pi__mcp__server__config({ server: ${JSON.stringify(server)} });`);
 		assert.equal(read.status, "connected");
 	});
 });
@@ -212,7 +212,9 @@ describe("asking for a sign-in", () => {
 				context,
 				{ principal: editor },
 			);
-			const after = await script(`return await tools.pi__mcp__server__read({ server: ${JSON.stringify(server)} });`);
+			const after = await script(
+				`return await tools.pi__mcp__server__config({ server: ${JSON.stringify(server)} });`,
+			);
 			assert.equal(after.status, "signIn");
 		} finally {
 			await guarded.close();

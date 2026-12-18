@@ -73,14 +73,16 @@ describe("the mcp.json switches", () => {
 		await agentsAt("admin");
 		const made = await script(`return await tools.pi__mcp__files__make({ switches: { projectFile: true } });`);
 		const files = JSON.stringify(made.files);
-		assert.deepEqual(await script(`return await tools.pi__mcp__files__read({ files: ${files} });`), {
+		assert.deepEqual(await script(`return await tools.pi__mcp__files__config({ files: ${files} });`), {
 			switches: { machineFile: true, projectFile: true },
 		});
 		assert.deepEqual(
-			await script(`return await tools.pi__mcp__files__set({ files: ${files}, switches: { machineFile: false } });`),
+			await script(
+				`return await tools.pi__mcp__files__configure({ files: ${files}, switches: { machineFile: false } });`,
+			),
 			{},
 		);
-		assert.deepEqual(await script(`return await tools.pi__mcp__files__read({ files: ${files} });`), {
+		assert.deepEqual(await script(`return await tools.pi__mcp__files__config({ files: ${files} });`), {
 			switches: { machineFile: false, projectFile: true },
 		});
 	});
