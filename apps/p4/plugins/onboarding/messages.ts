@@ -78,10 +78,6 @@ export const messages = onboardingPlugin.messages({
 		shareTipTitle: "Any session in Pi Roam can be shared with anyone.",
 		shareTipText: "Sharing gives you fine-grained control over roles and access rights.",
 		share: "Share",
-		reachTitle: "Only this computer can open your Pi for now.",
-		reachText:
-			"To share, your Pi has to be reachable from the internet. Set that up your own way, or sign in with Radius and it's done for you, free to try while in alpha.",
-		continueWithout: "Continue without",
 		anywhereText: "Pi Roam and any session can be accessed on any device with an internet browser.",
 		remoteSwitch: "Remote sessions",
 		remoteHint: "Reach this Pi through Radius from any browser.",

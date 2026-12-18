@@ -81,10 +81,6 @@ export const catalog = {
 		shareTipTitle: "Jede Sitzung in Pi Roam lässt sich mit allen teilen.",
 		shareTipText: "Beim Teilen bestimmst du genau, welche Rollen und Zugriffsrechte andere bekommen.",
 		share: "Teilen",
-		reachTitle: "Vorerst kann nur dieser Computer dein Pi öffnen.",
-		reachText:
-			"Zum Teilen muss dein Pi aus dem Internet erreichbar sein. Richte das auf deine Weise ein, oder melde dich bei Radius an und es wird für dich erledigt, während der Alpha kostenlos.",
-		continueWithout: "Ohne Radius weiter",
 		anywhereText: "Pi Roam und jede Sitzung lassen sich auf jedem Gerät mit einem Browser öffnen.",
 		remoteSwitch: "Sitzungen aus der Ferne",
 		remoteHint: "Erreiche dieses Pi über Radius aus jedem Browser.",

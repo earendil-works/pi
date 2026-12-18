@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	AgentKind,
 	ConversationInfo,
@@ -132,6 +133,40 @@ function codingTools(disabled: readonly ("read" | "write" | "edit" | "bash")[]):
 		configure: async () => ({ maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES }),
 	}));
 }
+
+/** Pi's Radius thing, signed in: the tour's Share shares only then. */
+const RADIUS: StandInThing = {
+	thing: ids.thing("radius", RadiusAccount),
+	kind: RadiusAccount.name,
+	name: "Radius",
+	ticks: ["manage"],
+};
+const SIGNED_IN = standIn(RadiusAccount, ({ answer }) => ({
+	account: () =>
+		constant({
+			status: "signedIn",
+			user: "anna@example.com",
+			organization: "Example",
+			gateway: "https://radius.example",
+		}),
+	sync: () => constant(true),
+	listing: () => constant({ kind: "none" }),
+	machines: () => constant({ rows: [], moreAfter: false }),
+	models: () => constant(true),
+	tools: () => constant(false),
+	remote: () => constant(false),
+	remoteStatus: () => constant({ status: "off" }),
+	remoteName: () => constant({ chosen: null, device: "studio" }),
+	signIn: (args, ctx) => answer("signIn", args, ctx),
+	signOut: (args, ctx) => answer("signOut", args, ctx),
+	setSync: (args, ctx) => answer("setSync", args, ctx),
+	addMachine: (args, ctx) => answer("addMachine", args, ctx),
+	enroll: (args, ctx) => answer("enroll", args, ctx),
+	setModels: (args, ctx) => answer("setModels", args, ctx),
+	setTools: (args, ctx) => answer("setTools", args, ctx),
+	setRemote: (args, ctx) => answer("setRemote", args, ctx),
+	setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
+}));
 
 /** The calls' answers: a thing hidden. */
 const ANSWERS: StandInAnswers = (call) => (call.method === "hideThing" ? null : undefined);
@@ -314,7 +349,11 @@ describe("the session steps", () => {
 	/** The page at Pi holding `children` and Global's coding tools, serving `serve` beside the agent. */
 	async function opened(
 		children: readonly StandInPlace[] = [],
-		{ location = HERE, serve = [] }: { location?: Location | null; serve?: readonly StandIn[] } = {},
+		{
+			location = HERE,
+			serve = [],
+			radius = false,
+		}: { location?: Location | null; serve?: readonly StandIn[]; radius?: boolean } = {},
 	): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
@@ -326,10 +365,11 @@ describe("the session steps", () => {
 					things: [
 						{ thing: TOOLS, kind: CodingToolsKind.name, name: "Coding tools", ticks: ["read"] },
 						thing("defaults", SessionDefaultsKind, "Session defaults"),
+						...(radius ? [RADIUS] : []),
 					],
 					children,
 				},
-				serve: [...agentThing(location), PRESENCE, codingTools(["bash"]), ...serve],
+				serve: [...agentThing(location), PRESENCE, codingTools(["bash"]), ...(radius ? [SIGNED_IN] : []), ...serve],
 				answers: ANSWERS,
 				components: [
 					componentOf(ThingSquare, SquareStandIn),
@@ -405,10 +445,10 @@ describe("the session steps", () => {
 		});
 
 		it("opens the tour's invite sheet on a press on the chip while its tip waits, and goes on once it closed", async () => {
-			const at = await opened();
+			const at = await opened([], { radius: true });
 			let done = 0;
 			at.render(<TourShare pi={pi} session={session} tip={{ onDone: () => done++ }} />);
-			await waitFor(() => assert.ok(document.querySelector("[data-tour-tip]")));
+			await waitFor(() => assert.ok(pressable("data-tour-share-now"), "Radius signed in: Share"));
 			const chip = document.querySelector<HTMLButtonElement>("[data-coding-here]")!;
 			await at.user.click(chip);
 			assert.ok(!chip.hasAttribute("data-chip-sheet"), "not the chip's sheet");
@@ -418,8 +458,18 @@ describe("the session steps", () => {
 			assert.equal(done, 1);
 		});
 
-		it("goes on from its tip by Not now, or once the sheet its Share opened closed", async () => {
+		it("has only Next in its tip, going on at once, while Radius isn't signed in", async () => {
 			const at = await opened();
+			let done = 0;
+			at.render(<TourShare pi={pi} session={session} tip={{ onDone: () => done++ }} />);
+			await waitFor(() => assert.ok(pressable("data-tour-tip-next")));
+			assert.ok(pressable("data-tour-share-now") === null, "no Share");
+			await at.user.click(pressable("data-tour-tip-next")!);
+			assert.equal(done, 1);
+		});
+
+		it("goes on from its tip by Not now, or once the sheet its Share opened closed", async () => {
+			const at = await opened([], { radius: true });
 			let done = 0;
 			at.render(<TourShare pi={pi} session={session} tip={{ onDone: () => done++ }} />);
 			await waitFor(() =>
@@ -428,6 +478,7 @@ describe("the session steps", () => {
 					/^Any session in Pi Roam can be shared with anyone\./,
 				),
 			);
+			await waitFor(() => assert.ok(pressable("data-tour-not-now")));
 			await at.user.click(pressable("data-tour-not-now")!);
 			assert.equal(done, 1);
 			await at.user.click(pressable("data-tour-share-now")!);

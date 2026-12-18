@@ -5,19 +5,17 @@
 // (`onDone`) once its sheet closes, Not now at once. A press outside leaves the tip open: it waits for one of the two.
 // Once the sheet opened the tip fades out (Elanor's popup closing) and stays closed.
 //
-// A link opens only where the Pi can be reached, and Pi Roam serves on this computer alone (127.0.0.1). So on a
-// loopback page with Radius not signed in, Share first turns the tip into why (`reach`): others can't open this Pi yet,
-// make it reachable your own way or by Radius, free in alpha. Sign in with Radius signs in and turns remote access on,
-// then the sheet opens; Continue without opens it at once (the sheet says its link works on this device only).
-// No Radius thing (its plugin off), or a Pi reached from elsewhere: the sheet at once, as before.
+// A link opens only where the Pi can be reached, and Pi Roam serves on this computer alone (127.0.0.1): Radius reaches
+// it from elsewhere. So with Radius not signed in (or its plugin off) the tip has no sharing at all: Next alone, going
+// on at once, and the chip opens nothing more than its own sheet.
 
 import { Button } from "@earendil-works/elanor-react";
-import { isLoopback, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { Invite, Popover, useMessages } from "@earendil-works/p4/v1/web";
 import { SessionHere } from "@earendil-works/p4/v1/web/coding";
 import { useRef, useState } from "react";
 import { messages } from "../messages.ts";
-import { RadiusSignIn, useRadius } from "./radius.tsx";
+import { useRadius } from "./radius.tsx";
 import styles from "./session-steps.module.css";
 
 /** What Share takes: Pi, the session, and its tip (`undefined`: the chip alone) with what follows it. */
@@ -27,17 +25,18 @@ export type TourShareProps = {
 	readonly tip: { readonly onDone: () => void } | undefined;
 };
 
+/** What Share reads of the Radius thing: its sign-in. */
+const ACCOUNT = ["account"] as const;
+
 /** The tour's Share (see the file's head). */
 export function TourShare({ pi, session, tip }: TourShareProps) {
 	const { t } = useMessages(messages);
-	const radius = useRadius({ pi });
-	// The invite sheet: not opened yet (the tip shows), its tip saying why reach first, open, or closed again.
-	const [invite, setInvite] = useState<"never" | "reach" | "open" | "closed">("never");
+	const radius = useRadius({ pi, read: ACCOUNT });
+	// The invite sheet: not opened yet (the tip shows), open, or closed again.
+	const [invite, setInvite] = useState<"never" | "open" | "closed">("never");
 	const anchor = useRef<HTMLDivElement>(null);
-	const tipped = tip !== undefined && (invite === "never" || invite === "reach");
-	const unreached =
-		radius.kind === "ready" && radius.held.data.account.status !== "signedIn" && isLoopback(new URL(location.href));
-	const share = () => setInvite(unreached ? "reach" : "open");
+	const tipped = tip !== undefined && invite === "never";
+	const shares = radius.kind === "ready" && radius.held.data.account.status === "signedIn";
 	return (
 		<>
 			<div
@@ -45,10 +44,10 @@ export function TourShare({ pi, session, tip }: TourShareProps) {
 				data-tour-share={session}
 				data-tour-tipped={tipped ? "" : undefined}
 				onClickCapture={
-					tipped
+					tipped && shares
 						? (event) => {
 								event.stopPropagation();
-								share();
+								setInvite("open");
 							}
 						: undefined
 				}
@@ -61,38 +60,24 @@ export function TourShare({ pi, session, tip }: TourShareProps) {
 					<Popover.Portal>
 						<Popover.Positioner align="end" anchor={anchor} side="bottom" sideOffset={12}>
 							<Popover.Popup className={styles.tip} data-tour-tip="" finalFocus={false} initialFocus={false}>
-								{invite === "reach" && radius.kind === "ready" ? (
-									<>
-										<Popover.Title className={styles.tipTitle}>{t("reachTitle")}</Popover.Title>
-										<p className={styles.tipText}>{t("reachText")}</p>
-										<div className={styles.presses} data-tour-reach="">
-											<RadiusSignIn
-												held={radius.held}
-												hierarchy="primary"
-												onSignedIn={async (ctx) => {
-													await radius.held.can.manage?.setRemote({ on: true }, ctx);
-													setInvite("open");
-												}}
-											/>
-											<Button data-tour-without="" hierarchy="tertiary" onClick={() => setInvite("open")}>
-												{t("continueWithout")}
-											</Button>
-										</div>
-									</>
-								) : (
-									<>
-										<Popover.Title className={styles.tipTitle}>{t("shareTipTitle")}</Popover.Title>
-										<p className={styles.tipText}>{t("shareTipText")}</p>
-										<div className={styles.presses}>
+								<Popover.Title className={styles.tipTitle}>{t("shareTipTitle")}</Popover.Title>
+								<p className={styles.tipText}>{t("shareTipText")}</p>
+								<div className={styles.presses}>
+									{shares ? (
+										<>
 											<Button data-tour-not-now="" hierarchy="tertiary" onClick={tip.onDone}>
 												{t("notNow")}
 											</Button>
-											<Button data-tour-share-now="" hierarchy="primary" onClick={share}>
+											<Button data-tour-share-now="" hierarchy="primary" onClick={() => setInvite("open")}>
 												{t("share")}
 											</Button>
-										</div>
-									</>
-								)}
+										</>
+									) : (
+										<Button data-tour-tip-next="" hierarchy="primary" onClick={tip.onDone}>
+											{t("next")}
+										</Button>
+									)}
+								</div>
 							</Popover.Popup>
 						</Popover.Positioner>
 					</Popover.Portal>
