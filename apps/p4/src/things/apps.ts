@@ -82,7 +82,7 @@ export type AppView<R = undefined> = (
 export type RegisteredAppProps = Omit<AppProps, "route"> & { readonly route: ErasedRoute };
 
 /** An app as the page keeps it: its piece's type erased. */
-export type RegisteredApp = AppChrome & {
+export type RegisteredApp = {
 	readonly id: ViewId;
 	readonly title: MessageData;
 	readonly icon: ComponentType;
@@ -91,6 +91,8 @@ export type RegisteredApp = AppChrome & {
 	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
 	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
+	readonly chrome: "app" | undefined;
+	readonly extendIntoTitleBar?: true;
 };
 
 /**
@@ -104,8 +106,8 @@ export type RegisteredApps = {
 };
 
 /** Every app (see `RegisteredApps`). */
-// 2: `chrome` (it was `frame`). 3: `extendIntoTitleBar` as an alternative to `chrome: "app"`.
-export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 3 });
+// 2: `chrome` (it was `frame`).
+export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 2 });
 
 /** Registers an app. */
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
@@ -120,7 +122,8 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			route: app.route,
 			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
-			...(app.chrome === "app" ? { chrome: app.chrome } : { extendIntoTitleBar: app.extendIntoTitleBar }),
+			chrome: app.chrome,
+			extendIntoTitleBar: app.extendIntoTitleBar,
 		},
 	]);
 }
