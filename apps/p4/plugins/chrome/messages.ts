@@ -93,7 +93,6 @@ export const messages = chromePlugin.messages({
 		groupEarendil: "Earendil",
 		groupInstalled: "Installed",
 		groupYours: "Yours",
-		aboutPlugin: (title: string) => `About ${title}`,
 		pluginEnabled: "Enabled",
 		lineFailed: "Failed",
 		lineChanged: "Changed",

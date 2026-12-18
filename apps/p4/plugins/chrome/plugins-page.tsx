@@ -1,7 +1,8 @@
 // The owner's Plugins page, the chrome's Plugins app (`PluginsApp`, target §21, "Plugins"): the plugins of
 // `pi.control.plugins`, grouped by where they come from (Earendil, Installed, Yours). A plugin with a switch shows it
-// (a disabled one for a locked plugin), its ⋯ opening its plugin's view (`plugin-view.tsx`) at its own address
-// (`plugins-route.ts`); a required plugin's row, and a refused or shadowed folder's, is a link to its view. A switch
+// (a disabled one for a locked plugin), the row's press (its ›) opening its plugin's view (`plugin-view.tsx`) at its own
+// address (`plugins-route.ts`), only the switch turning it; a required plugin's row, and a refused or shadowed
+// folder's, is a link to its view. A switch
 // shows its new position at once while its call is out ("Turning off…"); a switch others depend on asks once, offering
 // to switch them too (checked) or the plugin alone; a refusal's words stand in the row's line. The order never moves a
 // row under the finger: failed first, then by title, whatever its switch.
@@ -38,7 +39,6 @@ import {
 	type Held,
 	homePath,
 	NotAvailable,
-	navigate,
 	type PlainAccess,
 	RefreshIcon,
 	RowHeading,
@@ -57,7 +57,7 @@ import {
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { type More, pluginIcon, useDialog, usePluginWords } from "@earendil-works/p4/v1/web/kit";
+import { pluginIcon, useDialog, usePluginWords } from "@earendil-works/p4/v1/web/kit";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { AddPluginRow } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
@@ -592,8 +592,8 @@ const ORIGINS: readonly PluginOrigin[] = ["earendil", "installed", "yours"];
 const GROUP_WORDS = { earendil: "groupEarendil", installed: "groupInstalled", yours: "groupYours" } as const;
 
 /**
- * A plugin folder's row: its switch with its ⋯ opening the plugin's view (free, or locked: disabled); a required
- * plugin's, or a refused or shadowed folder's, the whole row a link to its view.
+ * A plugin folder's row, a link to the plugin's view: with its switch (free, or locked: disabled) a target of its own;
+ * a required plugin's, or a refused or shadowed folder's, without one.
  */
 function PluginRow({
 	listed,
@@ -632,19 +632,13 @@ function PluginRow({
 				label={title}
 			/>
 		);
-	// The row's press turns its switch: its view opens from its ⋯, a target of its own.
-	const more: More = {
-		label: t("aboutPlugin", title),
-		onChoose: () => navigate(listed.path),
-		data: { "data-chrome-plugin-more": row.plugin },
-	};
 	return (
 		<SwitchedRow
 			current={current}
 			data={data}
 			held={held}
+			href={href}
 			listed={listed}
-			more={more}
 			name={row.manifest.name}
 			titleOf={titleOf}
 			update={update}

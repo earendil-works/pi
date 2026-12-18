@@ -315,6 +315,34 @@ a.row:hover {
 	padding-inline-end: calc(var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-medium));
 }
 
+/* A linked switch row (`SwitchRow` with `href`): its switch over the row's end, before the row's own ›. */
+.row[data-aside] {
+	padding-inline-end: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-gap-medium) +
+		var(--semantic-dimension-size-large)
+	);
+}
+
+.aside {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-gap-medium)
+	);
+	display: flex;
+	align-items: center;
+}
+
+.row[data-aside] > .end {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--semantic-dimension-space-padding-small);
+}
+
 .more {
 	position: absolute;
 	inset-block: 0;

@@ -451,7 +451,7 @@ describe("the owner's Plugins page", () => {
 		assert.deepEqual(reads, [], "nothing read for the list");
 		const moves = page.log.moves.length;
 		// A plugin with a switch: the row's press turns it, its ⋯ opens its view.
-		await page.user.click(document.querySelector<HTMLElement>('[data-chrome-plugin-more="polls"]')!);
+		await page.user.click(document.querySelector('[data-chrome-plugin="polls"]')!.closest("li")!.querySelector("a")!);
 		const at = pluginsPath({ kind: "view", id: { kind: "plugin", name: ids.plugin("acme.polls") } });
 		await waitFor(() => assert.equal(page.history.url, at));
 		assert.deepEqual(page.log.moves.slice(moves), [{ kind: "push", to: at }], "one push");
@@ -948,7 +948,9 @@ describe("the owner's Plugins page", () => {
 				pluginsPath({ kind: "view", id: { kind: "plugin", name: ids.plugin("acme.chrome") } }),
 				"a required row: a link to its view",
 			);
-			await page.user.click(document.querySelector<HTMLElement>('[data-chrome-plugin-more="notes"]')!);
+			await page.user.click(
+				document.querySelector('[data-chrome-plugin="notes"]')!.closest("li")!.querySelector("a")!,
+			);
 			await waitFor(() =>
 				assert.equal(
 					document.querySelector("[data-chrome-plugin-view]")?.getAttribute("data-chrome-plugin-view"),

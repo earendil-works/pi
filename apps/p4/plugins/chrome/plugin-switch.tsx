@@ -27,7 +27,6 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import type { More } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, useState } from "react";
 import { type ChromeWords, messages } from "./messages.ts";
 
@@ -67,7 +66,7 @@ export function SwitchedRow({
 	current,
 	name,
 	held,
-	more,
+	href,
 	data,
 	titleOf,
 	update,
@@ -77,8 +76,8 @@ export function SwitchedRow({
 	readonly current: Switchable;
 	readonly name: PluginName;
 	readonly held: Switching;
-	/** A ⋯ of its own (the list's row: the plugin's view); none in the view itself. */
-	readonly more?: More;
+	/** Where the row's press goes (the list's row: the plugin's view), only its switch turning; none in the view itself. */
+	readonly href?: string;
 	readonly data: Record<`data-${string}`, string>;
 	readonly titleOf: (name: string) => string;
 	readonly update: string | undefined;
@@ -123,8 +122,8 @@ export function SwitchedRow({
 				description={line}
 				disabled={current.kind === "locked" || turning}
 				Icon={listed.Icon}
+				href={href}
 				label={label ?? listed.title}
-				more={more}
 				onChange={send}
 			/>
 			{asked === undefined ? null : (

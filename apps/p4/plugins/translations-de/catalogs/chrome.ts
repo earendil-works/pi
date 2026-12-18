@@ -84,7 +84,6 @@ export const catalog = {
 		groupEarendil: "Earendil",
 		groupInstalled: "Installiert",
 		groupYours: "Deine",
-		aboutPlugin: (title: string) => `Über ${title}`,
 		pluginEnabled: "Aktiviert",
 		lineFailed: "Fehlgeschlagen",
 		lineChanged: "Geändert",

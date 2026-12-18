@@ -56,7 +56,7 @@ describe("the Plugins page's plugin sources", () => {
 
 	/** The Source section of `plugin`'s view, opened from its row's ⋯ (the row's press turns its switch). */
 	const sectionOf = async (plugin: string) => {
-		await page.user.click(await found(`[data-chrome-plugin-more="${plugin}"]`));
+		await page.user.click((await found(`[data-chrome-plugin="${plugin}"]`)).closest("li")!.querySelector("a")!);
 		return found("[data-chrome-source]");
 	};
 
@@ -69,7 +69,9 @@ describe("the Plugins page's plugin sources", () => {
 					?.textContent?.includes("Update available: 1.3.0"),
 			),
 		);
-		await page.user.click(await found('[data-chrome-plugin-more="npm-acmepolls-aaaaaaaaaaaaa/polls"]'));
+		await page.user.click(
+			(await found('[data-chrome-plugin="npm-acmepolls-aaaaaaaaaaaaa/polls"]')).closest("li")!.querySelector("a")!,
+		);
 		const section = await found("[data-chrome-source]");
 		const text = section.textContent ?? "";
 		for (const said of [

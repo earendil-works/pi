@@ -55,9 +55,10 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* The Plugins app: the page below the title bar, as home's. */
+/* The Plugins app: the page below the title bar, as home's, inset from the window's sides (a phone's too). */
 .app {
 	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
 
 .problem {
