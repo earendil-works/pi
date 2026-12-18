@@ -444,11 +444,18 @@ export class MachineSync {
 
 	/**
 	 * Deletes thing `thing` of machine `server`, gone from Radius; stopped while its going was written (see
-	 * `#following`), its entry is put back as it was, and a later pass deletes it.
+	 * `#following`), its entry is put back as it was while it still says that going, and a later pass deletes it.
 	 */
 	async #remove(server: string, entry: Entry, thing: RadiusMachineId, context: Ctx<P4Principal>): Promise<void> {
 		await this.write(server, { ...entry, place: { kind: "going", thing } }, context);
-		if (!this.#following()) return this.write(server, entry, context);
+		if (!this.#following()) {
+			// Put back only the going this pass wrote: a hand deletion told meanwhile (`gone`) stands.
+			await this.#parts.synced.change((draft) => {
+				const now = Object.hasOwn(draft.machines, server) ? draft.machines[server] : undefined;
+				if (now?.place.kind === "going" && now.place.thing === thing) draft.machines[server] = entry;
+			}, context);
+			return;
+		}
 		await this.#parts.things.remove({ thing }, context);
 	}
 
