@@ -16,9 +16,9 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
 - **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
   sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
-- **Commands** in Cmd+K: New session, Open settings, Pin session, Unpin session, Rename project…, Archive project,
-  Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu (Shift+F10 or the
-  ContextMenu key on a focused rail row).
+- **Commands** in Cmd+K: New session, Open settings, Pin session, Unpin session, New project…, Rename project…,
+  Archive project, Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu
+  (Shift+F10 or the ContextMenu key on a focused rail row).
 - **Extension points** for other plugins' pages (`/v1/web/coding`): rail sections, row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
   `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
