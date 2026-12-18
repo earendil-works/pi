@@ -3,8 +3,9 @@
 // tools (`AgentToolsV1`): a place's Settings shows it under that heading.
 // A switch is no tick: Edit flips one tool in the store's commit (`switchTool`), so flips at once by several people or
 // calls all hold; callers get no whole-list setter, and `configure` changes only the values it is given (the whole
-// list is written only at the thing's making and by a config-file policy, which withholds Edit meanwhile). `disabled`
-// holds only the tools the kind knows (`CODING_TOOLS`, Durable's, pinned by a test); a tool absent is on.
+// list is replaced only at the thing's making and by the config files' value, pushed when it changes; a lock there
+// withholds Edit while in force). `disabled` holds only the tools the kind knows (`CODING_TOOLS`, Durable's, pinned by
+// a test); a tool absent is on.
 //
 // Agents switch them only at Admin: it changes what agents may do (a setup agent switches them; a session's own agents,
 // Editor of their session, don't). The tools act on the conversation's location, never on the thing. Data only: every

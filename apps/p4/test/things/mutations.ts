@@ -5761,8 +5761,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's agent is labelled by name only for a reader present in that session",
 		file: "src/things/labels.ts",
-		find: "return r.rules.presentAt(party.session, who) ? labelled(line) : UNNAMED;",
-		replace: "return labelled(line);",
+		find: "return rules.presentAt(line.workspace, who) ? { label: line.name, unnamed: false, sort: line.sort } : UNNAMED;",
+		replace: "return { label: line.name, unnamed: false, sort: line.sort };",
 		tests: ["test/things/picker.test.ts", "test/things/list-objects.test.ts"],
 	},
 	{
@@ -7448,8 +7448,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an agent is named only for a reader present in its session",
 		file: "src/things/labels.ts",
-		find: "return r.rules.presentAt(party.session, who) ? labelled(line) : UNNAMED;",
-		replace: "return labelled(line);",
+		find: "return rules.presentAt(line.workspace, who) ? { label: line.name, unnamed: false, sort: line.sort } : UNNAMED;",
+		replace: "return { label: line.name, unnamed: false, sort: line.sort };",
 		tests: ["test/things/list-objects.test.ts", "test/things/locate.test.ts"],
 	},
 	{

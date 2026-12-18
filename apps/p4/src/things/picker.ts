@@ -32,7 +32,7 @@ import {
 	partyOf,
 } from "./contract.ts";
 import { foldName } from "./fold.ts";
-import { labelled } from "./labels.ts";
+import { agentLabel } from "./labels.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { AgentPickRow, PickerRow } from "./lists.ts";
 import { unverifiedRosterGroup } from "./plugin-groups.ts";
@@ -319,9 +319,7 @@ function agentRowOf(
 	{ prefix, parent }: AgentFilter,
 ): AgentPickRow | undefined {
 	const party = partyOf(key);
-	// The session's line is `line` already: the label reads no second copy of it.
-	const label =
-		(party.kind === "agent" && r.rules.presentAt(party.session, who) ? labelled(line) : undefined) ?? UNNAMED;
+	const label = agentLabel(r.rules, line, who);
 	// The hidden-names rule also covers the session's time and location. A search or workspace filter must not reveal either.
 	if (label.unnamed && (prefix !== "" || parent !== undefined)) return undefined;
 	const place = label.unnamed ? undefined : r.c.workspaces.get({ workspace: line.parent });
@@ -338,5 +336,3 @@ function agentRowOf(
 	if (prefix === "") return { ...shown, rank: -line.touchedAt, sort: "" };
 	return { ...shown, rank: 0, sort: line.sort };
 }
-
-const UNNAMED = { label: "", unnamed: true } as const;

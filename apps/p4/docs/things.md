@@ -270,7 +270,7 @@ adapter). Use the counters to pin a plugin's own cost and to see whether a cost 
 | `world-aged` | rows re-checked as their time window ended |
 | `target-names-asks` / `target-names-patches` | `TargetNames` sides asked again whole / ids patched by key |
 | `keyed-waits` | rounds keyed makes waited for runs keyed by their id (`keyed-make.ts`) |
-| `picker-reads` | person, group and session lines a picker read |
+| `picker-reads` | person, group and session lines a picker's whole computation read, each once (a row patched by key reads its line uncounted) |
 | `move-report-reads` | move reports a held `MovePreview` read (`move-preview.ts`) |
 | `world-apply` (histogram) | the World's time inside each commit |
 

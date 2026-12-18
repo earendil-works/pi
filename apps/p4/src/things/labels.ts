@@ -4,7 +4,7 @@
 // anywhere re-rows every shown agent, by key, and a session made, gone or back its agent in every list of parties.
 
 import type { AccessRules, Who } from "./access-rules.ts";
-import type { Caches } from "./caches.ts";
+import type { Caches, WorkspaceLine } from "./caches.ts";
 import type { Party } from "./contract.ts";
 
 /** A party's label: its text, whether it is unnamed (an agent the reader may not name), its folded text. */
@@ -27,10 +27,14 @@ export function labelOf(
 			return labelled(r.c.groups.get({ group: party.group }));
 		case "agent": {
 			const line = r.c.workspaces.get({ workspace: party.session });
-			if (line === undefined) return undefined;
-			return r.rules.presentAt(party.session, who) ? labelled(line) : UNNAMED;
+			return line === undefined ? undefined : agentLabel(r.rules, line, who);
 		}
 	}
+}
+
+/** A session's agent's label for reader `who`, from the session's line: its name for a reader present there, else unnamed. */
+export function agentLabel(rules: AccessRules, line: WorkspaceLine, who: Who): Label {
+	return rules.presentAt(line.workspace, who) ? { label: line.name, unnamed: false, sort: line.sort } : UNNAMED;
 }
 
 const UNNAMED: Label = { label: "", unnamed: true, sort: "" };
