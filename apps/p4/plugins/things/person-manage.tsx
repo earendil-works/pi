@@ -222,7 +222,7 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 	);
 }
 
-/** The title of the plugin whose roster manages `row`'s person (Radius), `undefined` for a person no roster manages. */
+/** The title of the plugin whose roster manages `row`'s person, `undefined` for a person no roster manages. */
 function useRosterTitle(row: PiPersonRow): string | undefined {
 	const roster = row.roster?.plugin;
 	const texts = usePeopleTexts(useMemo(() => (roster === undefined ? [] : [roster]), [roster]));
