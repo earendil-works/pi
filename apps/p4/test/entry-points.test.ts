@@ -465,6 +465,7 @@ describe("the entry points", () => {
 			"givesTo",
 			"hashToken",
 			"isJsonValue",
+			"isKeptRefusal",
 			"isLockRefusal",
 			"keepThingsFrom",
 			"keptEntry",

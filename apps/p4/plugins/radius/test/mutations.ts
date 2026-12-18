@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the Pi
 // in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
-// didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
+// didn't finish is tried again (refused by a lock come in meanwhile: made again, failing nothing), and version 1's provider over the sign-in (made, or its make interrupted) goes for
 // Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
 // object, and Radius's models are checked by nothing while the Pi must sign in again. Only OAuth signs the Pi in, and a
 // second hand-over of one finished sign-in waits for the first. A
@@ -100,6 +100,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\t\tthrow error;\n\t\t\tconst { place } = kept.value;",
 		tests: [`${R}/test/mcp-sync.test.ts`],
 		fails: "✖ locked on, makes its server and models again once removed with their archived workspace",
+	},
+	{
+		rule: "a kept thing whose removal a lock refused once going is made again, its switch as the lock has it",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tawait keepMade(thing, ctx);\n\t\t\tif (!isKeptRefusal(error)) throw error;",
+		replace: "\t\t\tif (!isKeptRefusal(error)) throw error;",
+		tests: MCP,
+		fails: "✖ locked on while its removal was going, keeps the server made at the next start",
+	},
+	{
+		rule: "a kept thing's removal a lock refused once going fails nothing",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tif (!isKeptRefusal(error)) throw error;",
+		replace: "\t\t\tthrow error;",
+		tests: MCP,
+		fails: "the removal the lock refused reported as no failure",
 	},
 	{
 		rule: "a kept thing's switch write is refused while device policy locks it",

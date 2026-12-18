@@ -363,6 +363,11 @@ export function isLockRefusal(error: unknown): boolean {
 	return isChordError(error, "forbidden") && refusalKey(error) === "policyLocked";
 }
 
+/** Whether `error` is the refusal of a thing's removal while a lock keeps it (`keptRefusal`'s, the thing itself). */
+export function isKeptRefusal(error: unknown): boolean {
+	return isChordError(error, "forbidden") && refusalKey(error) === "policyKept";
+}
+
 /**
  * `lockRefusal` over each change of thing `thing` of kind `kind`, for a store write's `tx.check`, through the factory's
  * handle `policy`: throws the first refusal, and `policyUnavailable` while the things store isn't open.

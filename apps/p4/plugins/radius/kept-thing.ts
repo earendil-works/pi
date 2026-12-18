@@ -11,7 +11,7 @@
 // commit, and while it is locked on the thing is kept (`LockedKeeps`: its removal refused, wire and server alike). So a
 // thing deleted while locked on (by server code, or found missing at a start) clears only the place, and a pass makes
 // it again; a removal refused because a lock came in after the switch turned off puts the place back as made, the
-// switch as it stands. While a lock on the account is being applied or held closed (`effectsOpen`), Pi follows no
+// switch as it stands, and fails nothing (a restart finding the removal going does the same). While a lock on the account is being applied or held closed (`effectsOpen`), Pi follows no
 // switch: nothing is made or deleted (a restored switch on isn't acted on before the lock's push lands); a pass runs
 // once it opens.
 
@@ -29,7 +29,7 @@ import {
 	union,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { effectsOpen, isLockRefusal, Things } from "@earendil-works/p4/v1/server";
+import { effectsOpen, isKeptRefusal, isLockRefusal, Things } from "@earendil-works/p4/v1/server";
 import { type AccountSwitch, accountLock } from "./account-lock.ts";
 import { RadiusAccess } from "./contract.server.ts";
 import { RadiusAccount } from "./contract.ts";
@@ -162,15 +162,15 @@ export function keepOne(
 	};
 
 	/**
-	 * Removes thing `thing`, going; refused (a lock keeping it came in after the switch turned off, or its place is
-	 * archived), the place is made again and the refusal thrown.
+	 * Removes thing `thing`, going; refused, the place is made again: kept by a lock that came in after the switch turned
+	 * off, as device policy says (no failure), else (its place is archived) the refusal thrown.
 	 */
 	const removeGoing = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
 		try {
 			await removeOne(thing, ctx);
 		} catch (error) {
 			await keepMade(thing, ctx);
-			throw error;
+			if (!isKeptRefusal(error)) throw error;
 		}
 	};
 

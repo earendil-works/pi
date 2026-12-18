@@ -313,6 +313,7 @@ export {
 	bindsServer,
 	blockMessage,
 	checkLocks,
+	isKeptRefusal,
 	isLockRefusal,
 	type JudgedRow,
 	type LockedKeep,
