@@ -27,7 +27,7 @@ import {
 import { CacheWarming } from "./cache-warming.ts";
 import { CompatibleStreams, compatibleProvider } from "./compatible-requests.ts";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
+	builtInModelProviders,
 	CompatibleKind,
 	ModelProviderV5,
 	type ProviderId,
@@ -46,11 +46,11 @@ export default defineFacet((host, self) => {
 	host.serve(ModelProviderCode, { compose: firstByKey((entry: ModelProviderRequests) => entry.kind) });
 	// The worker's own contribution is the one.
 	host.serve(TypedModels, { compose: (table) => table[0]?.value });
-	for (const Kind of BUILT_IN_MODEL_PROVIDERS) thingHarness(self, Kind);
+	for (const Kind of builtInModelProviders()) thingHarness(self, Kind);
 	thingHarness(self, CompatibleKind);
 	modelMentionWorker(self);
 	self.contribute(ModelProviderCode, [
-		...BUILT_IN_MODEL_PROVIDERS.map((Kind, at) => ({
+		...builtInModelProviders().map((Kind, at) => ({
 			kind: Kind.name,
 			load: () => builtIn(providerTypeOf(BUILT_IN_PROVIDERS[at]!)),
 		})),

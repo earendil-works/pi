@@ -4,7 +4,7 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Components, componentOf, interfaceHeading, NeurologyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { compatibleMake } from "./compatible-make.tsx";
-import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, ModelProviderV5 } from "./contract.ts";
+import { builtInModelProviders, CompatibleKind, ModelProviderV5 } from "./contract.ts";
 import {
 	ModelChoices,
 	ModelCommands,
@@ -38,7 +38,7 @@ export default defineFacet((_host, self) => {
 		icon: NeurologyIcon,
 		face: { share: false },
 	});
-	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
+	for (const [at, Kind] of builtInModelProviders().entries()) {
 		// The kinds are declared from `BUILT_IN_PROVIDERS`, in its order.
 		const { name, providerType } = BUILT_IN_PROVIDERS[at]!;
 		const flow = flowOf(Kind);

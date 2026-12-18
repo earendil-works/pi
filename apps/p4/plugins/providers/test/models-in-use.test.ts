@@ -49,7 +49,7 @@ import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-w
 import { eventually } from "../../../test/until.ts";
 import { CacheWarming } from "../cache-warming.ts";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
+	builtInModelProviders,
 	type ModelId,
 	ModelProviderV2,
 	type ModelProviderV4,
@@ -64,7 +64,7 @@ import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer;
 

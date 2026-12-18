@@ -10,7 +10,7 @@ import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-w
 import { within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { builtInModelProviders } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
@@ -27,7 +27,7 @@ registerHooks({
 });
 
 /** The Baseten kind. */
-const Baseten = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.baseten")!;
+const Baseten = builtInModelProviders().find(({ name }) => name === "pi.providers.baseten")!;
 
 /** A Baseten provider with one model whose API key sign-in answers at once. */
 function baseten(): Provider {

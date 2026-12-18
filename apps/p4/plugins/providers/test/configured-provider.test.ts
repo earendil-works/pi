@@ -23,7 +23,7 @@ import {
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
+	builtInModelProviders,
 	type ModelId,
 	ModelProviderPromptCache,
 	type ModelProviderV4,
@@ -34,7 +34,7 @@ import { ModelProviderAccount, ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 /** Who writes the cases' roles. */
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;

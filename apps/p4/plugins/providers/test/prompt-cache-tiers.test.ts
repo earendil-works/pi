@@ -22,7 +22,7 @@ import { FauxModelProvider } from "../../../test/faux-model-provider.ts";
 import { eventually } from "../../../test/until.ts";
 import { ModelDefinitions } from "../contract.server.ts";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
+	builtInModelProviders,
 	DEFAULT_PROMPT_CACHE,
 	type ModelInfo,
 	ModelProviderPromptCache,
@@ -37,7 +37,7 @@ import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const kindNamed = (name: string) => BUILT_IN_MODEL_PROVIDERS.find((Kind) => Kind.name === `pi.providers.${name}`)!;
+const kindNamed = (name: string) => builtInModelProviders().find((Kind) => Kind.name === `pi.providers.${name}`)!;
 
 /** A model's summary, named `id`. */
 const info = (id: string): ModelInfo => ({

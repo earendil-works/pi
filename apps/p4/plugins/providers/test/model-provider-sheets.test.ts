@@ -14,9 +14,9 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingIdFor } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press } from "../../../test/page-tools.ts";
-import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { builtInModelProviders } from "../contract.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 /** The key command's text: never on the page. */
 const COMMAND = "!cat /run/agenix/anthropic-SENTINEL";

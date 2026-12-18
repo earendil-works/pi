@@ -5,7 +5,7 @@
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { modelProviderCases } from "@earendil-works/p4/v1/testing";
-import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { builtInModelProviders } from "../contract.ts";
 import { ModelProviderAccount, ModelProviderStore } from "../own.server.ts";
 import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
@@ -16,7 +16,7 @@ for (const [kind, catalog] of [
 	["pi.providers.anthropic", true],
 	["pi.providers.openai", false],
 ] as const) {
-	const Kind = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === kind)!;
+	const Kind = builtInModelProviders().find(({ name }) => name === kind)!;
 	modelProviderCases(kind, async (t) => {
 		const stand = catalog ? await catalogStandIn() : undefined;
 		if (stand !== undefined) t.after(() => stand.close());
@@ -41,7 +41,7 @@ for (const [kind, catalog] of [
 }
 
 // A configured Anthropic provider (an override of one model): its auth is per model, `{}` refused.
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 modelProviderCases("pi.providers.anthropic, configured", async (t) => {
 	const s = await providersServer();
 	t.after(() => s.close());

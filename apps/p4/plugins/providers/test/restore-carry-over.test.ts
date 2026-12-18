@@ -20,15 +20,15 @@ import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Things } from "@earendil-works/p4/v1/server";
 import { type RestoreCarryOver, RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { BUILT_IN_MODEL_PROVIDERS, NO_CONFIG, type ProviderId, type ProviderTypeId } from "../contract.ts";
+import { builtInModelProviders, NO_CONFIG, type ProviderId, type ProviderTypeId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { holdProviderSignIn, type ProvidersServer, providersServer, storedProviderIds } from "./server-world.ts";
 
 /** The Anthropic, OpenAI (each by an API key) and Amazon Bedrock (by an AWS profile, say) kinds. */
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
-const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openai")!;
-const Bedrock = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.amazon-bedrock")!;
-const OpenRouter = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openrouter")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
+const OpenAI = builtInModelProviders().find(({ name }) => name === "pi.providers.openai")!;
+const Bedrock = builtInModelProviders().find(({ name }) => name === "pi.providers.amazon-bedrock")!;
+const OpenRouter = builtInModelProviders().find(({ name }) => name === "pi.providers.openrouter")!;
 
 /** The carry-over registry, served as the backup plugin serves it. */
 const CarryOvers = defineFacet((host) => {

@@ -16,7 +16,7 @@ import {
 	ModelProviderTypes,
 } from "./contract.server.ts";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
+	builtInModelProviders,
 	COMPATIBLE_TYPE,
 	CompatibleKind,
 	ModelProviderV5,
@@ -60,7 +60,7 @@ export default defineFacet((host, self) => {
 	const types: ModelProviderType[] = [];
 	const flows = [];
 	const definitions: ModelDefinitionSource[] = [];
-	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
+	for (const [at, Kind] of builtInModelProviders().entries()) {
 		const provider: BuiltInProvider = BUILT_IN_PROVIDERS[at]!;
 		const providerType = providerTypeOf(provider);
 		const type: ModelProviderType = { providerType, name: provider.name, load: loaderOf(providerType) };

@@ -33,14 +33,14 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { withChordHost } from "@earendil-works/p4/v1/worker";
 import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
-import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, type ModelId, NO_CONFIG, type ProviderId } from "../contract.ts";
+import { builtInModelProviders, CompatibleKind, type ModelId, NO_CONFIG, type ProviderId } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { ProviderKeys } from "../own.ts";
 import { configTools, modelsTool } from "../tools.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer;
 

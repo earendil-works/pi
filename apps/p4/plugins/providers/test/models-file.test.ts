@@ -30,7 +30,7 @@ import { keyedThingId, ServerRuntime, Things, thingIdFor } from "@earendil-works
 import { owner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { signInBuiltIns } from "../../../test/support.ts";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
+	builtInModelProviders,
 	COMPATIBLE_TYPE,
 	CompatibleKind,
 	type ConfigRevision,
@@ -42,7 +42,7 @@ import {
 import { type EffectiveSetup, ModelProviderAccount, ModelProviderStore, ProviderSetup } from "../own.server.ts";
 import { holdProviderSignIn } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 const SONNET = "claude-sonnet-4-6" as ModelId;
 const ANTHROPIC_TYPE = "anthropic" as ProviderTypeId;
 

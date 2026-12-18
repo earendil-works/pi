@@ -10,7 +10,7 @@ import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
-import { BUILT_IN_MODEL_PROVIDERS } from "@earendil-works/p4/v1/providers";
+import { builtInModelProviders } from "@earendil-works/p4/v1/providers";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
@@ -227,7 +227,7 @@ const MATRIX: readonly {
 	},
 	{
 		// A built-in model provider's version 8: Configure (Admin's, for all) and Sign in (Admin's, people).
-		kind: BUILT_IN_MODEL_PROVIDERS[0]!,
+		kind: builtInModelProviders()[0]!,
 		people: [["read"], ["read"], ["read"], ["configure", "manage", "read", "signIn"]],
 		agents: [["use"], ["use"], ["use"], ["configure", "use"]],
 	},
@@ -277,7 +277,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			AgentKind,
 			SessionDefaultsKind,
 			ThisDevice,
-			BUILT_IN_MODEL_PROVIDERS[0]!,
+			builtInModelProviders()[0]!,
 			FauxModelProvider,
 			CodingToolsKind,
 			BackupKind,
@@ -291,7 +291,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			"pi.sessions.agent": undefined,
 			"pi.sessions.defaults": { atLeast: { people: editor, agents: admin }, for: "all" },
 			"pi.environments.this-device": undefined,
-			[BUILT_IN_MODEL_PROVIDERS[0]!.name]: { atLeast: { people: editor, agents: editor }, for: "people" },
+			[builtInModelProviders()[0]!.name]: { atLeast: { people: editor, agents: editor }, for: "people" },
 			"pi.test-model-provider.faux": { atLeast: { people: editor, agents: editor }, for: "people" },
 			"pi.tools.coding": { atLeast: { people: editor, agents: admin }, for: "all" },
 			"pi.backup.backup": undefined,

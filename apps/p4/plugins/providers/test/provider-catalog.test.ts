@@ -32,7 +32,7 @@ import { formatUserAgent, getBuiltinModelDataGeneratedAt, PI_AI_VERSION } from "
 import { refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { ModelProviderTypes } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, type ProviderId } from "../contract.ts";
+import { builtInModelProviders, type ProviderId } from "../contract.ts";
 import {
 	ModelProviderAccount,
 	ModelProviderStore,
@@ -44,7 +44,7 @@ import { type CatalogAnswer, type CatalogStandIn, catalogStandIn } from "./catal
 import { own } from "./own-ids.ts";
 import { holdProviderSignIn, type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 const ANTHROPIC = own.providerType("anthropic");
 
 let stand: CatalogStandIn;

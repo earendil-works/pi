@@ -557,10 +557,20 @@ export function builtInModelProvider(providerType: string) {
 		.evolve((e) => e.state("source", LoginSourceInfo));
 }
 
-/** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */
-export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ providerType }) =>
-	builtInModelProvider(providerType),
-);
+/** A built-in model provider kind (`builtInModelProvider`'s). */
+export type BuiltInModelProvider = ReturnType<typeof builtInModelProvider>;
+
+/**
+ * One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test), made at the first
+ * call: every plugin importing this contract has its own copy of it, and 44 histories of 9 versions are not made in
+ * a copy that never asks for them (a worker's start pays each copy).
+ */
+export function builtInModelProviders(): readonly BuiltInModelProvider[] {
+	allBuiltInKinds ??= BUILT_IN_PROVIDERS.map(({ providerType }) => builtInKindOf(providerType)!);
+	return allBuiltInKinds;
+}
+
+let allBuiltInKinds: readonly BuiltInModelProvider[] | undefined;
 
 /**
  * A compatible endpoint (`pi.providers.compatible`): a model provider for any server speaking one of
@@ -587,13 +597,20 @@ export const CompatibleKind = providersPlugin
 	.evolve((e) => e.state("source", LoginSourceInfo));
 
 /**
- * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `BUILT_IN_MODEL_PROVIDERS`, named
- * `<plugin>.<providerType>`); `undefined` for an id pi-ai has no built-in provider of.
+ * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `builtInModelProviders()`, named
+ * `<plugin>.<providerType>`), made at its first ask; `undefined` for an id pi-ai has no built-in provider of.
  */
-export function builtInKindOf(providerType: string): (typeof BUILT_IN_MODEL_PROVIDERS)[number] | undefined {
-	const at = BUILT_IN_PROVIDERS.findIndex((provider) => provider.providerType === providerType);
-	return at < 0 ? undefined : BUILT_IN_MODEL_PROVIDERS[at];
+export function builtInKindOf(providerType: string): BuiltInModelProvider | undefined {
+	const made = builtInKinds.get(providerType);
+	if (made !== undefined) return made;
+	if (!BUILT_IN_PROVIDERS.some((provider) => provider.providerType === providerType)) return undefined;
+	const Kind = builtInModelProvider(providerType);
+	builtInKinds.set(providerType, Kind);
+	return Kind;
 }
+
+/** The built-in kinds made so far, by provider type: one kind object per provider type in this copy. */
+const builtInKinds = new Map<string, BuiltInModelProvider>();
 
 /**
  * One model provider's models as a picker lists them: the model provider (its thing's id), its name as people know it

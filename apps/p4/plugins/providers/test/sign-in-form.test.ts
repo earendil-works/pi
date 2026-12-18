@@ -16,14 +16,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { BUILT_IN_MODEL_PROVIDERS } from "@earendil-works/p4/v1/providers";
+import { builtInModelProviders } from "@earendil-works/p4/v1/providers";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { BROWSER_SKIP, type PageWorld, pageWorld, within } from "@earendil-works/p4/v1/testing";
 
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 
 const KIND = "pi.providers.anthropic";
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === KIND)!;
+const Anthropic = builtInModelProviders().find(({ name }) => name === KIND)!;
 
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
