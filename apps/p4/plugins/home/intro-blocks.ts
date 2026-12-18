@@ -56,24 +56,19 @@ export const SYMBOL_LEFT = 2 + X_OFFSET;
 const FPS = 18;
 const CLEAR_ROW = 6 + Y_OFFSET;
 
-/**
- * The falling pieces' faces: pi.dev's four hues (#4B607C, #8F4632, #A3A473, #D4904E), lifted in lightness and
- * saturation so they read vivid on a dark page and a light one.
- */
 const FILL: Record<Exclude<BlockColor, "ink" | SymbolColor>, string> = {
-	cyan: "#5987C5",
-	red: "#CE5B3B",
-	green: "#BCBE74",
-	orange: "#E69D56",
+	cyan: "#4B607C",
+	red: "#8F4632",
+	green: "#A3A473",
+	orange: "#D4904E",
 	flash: "#fff5b4",
 };
 
-/** Their bevels' edges: pi.dev's (#2D3D55, #4F271C, #5A5A3F, #754F2B), lifted as much as the faces. */
 const BORDER: Partial<Record<BlockColor, string>> = {
-	cyan: "#255295",
-	red: "#75311E",
-	green: "#6D6D3B",
-	orange: "#885626",
+	cyan: "#2D3D55",
+	red: "#4F271C",
+	green: "#5A5A3F",
+	orange: "#754F2B",
 };
 
 /** A piece: its color, its cells relative to its top-left, where it starts (a corner) and where it lands. */
