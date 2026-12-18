@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.bubble-wrap",
+	"title": "Bubble wrap",
+	"description": "A sheet of bubble wrap people and agents pop together, live: each popper's colour and count, a click per pop, a new sheet when it's done. Off until someone turns it on; the onboarding tour's agent does.",
+	"icon": "shapes",
+	"default": "off",
+	"requires": ["pi.harness"]
+}
