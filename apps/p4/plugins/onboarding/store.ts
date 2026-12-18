@@ -6,6 +6,7 @@ import {
 	and,
 	bool,
 	eq,
+	evolveTable,
 	type FacetHost,
 	method,
 	nullable,
@@ -24,9 +25,9 @@ import { FIRST_STEP, type TourStep, Track } from "./steps.ts";
 
 /**
  * A person's progress in one track: the track's session (none: not made yet), the step reached, whether its end was.
- * Keyed by person and track, so a person's rows are one range of the key.
+ * Keyed by person and track, so a person's rows are one range of the key. Version 1: its steps those of the tour then.
  */
-const Progress = onboardingPlugin.table("progress", {
+export const ProgressV1 = onboardingPlugin.table("progress", {
 	version: 1,
 	columns: {
 		person: PersonId,
@@ -37,6 +38,20 @@ const Progress = onboardingPlugin.table("progress", {
 	},
 	key: ["person", "track"],
 });
+
+/** The steps the tour dropped, each with the one that took its place. */
+const MOVED: Readonly<Record<string, TourStep>> = {
+	share: "make",
+	project: "anywhere",
+	instructions: "anywhere",
+	plugins: "anywhere",
+};
+
+/**
+ * Version 2: a row at a step the tour dropped moves to the one that took its place. A craft track row (the track is
+ * gone) stays: a migration rewrites no key, and the query leaves it out.
+ */
+const Progress = evolveTable(ProgressV1, (t) => t.rows((row) => ({ step: MOVED[row.step] ?? row.step })));
 
 /** A person and a track: one row's key. */
 const Key = obj({ person: PersonId, track: Track });
@@ -59,17 +74,6 @@ export const OnboardingStore = onboardingPlugin.local("store", {
 	},
 });
 
-/**
- * The steps the tour dropped, each read as the one that took its place: a row stores its step as a plain name, so one
- * written before keeps it (its column's type says only what is written now).
- */
-const MOVED: Readonly<Record<string, TourStep>> = {
-	share: "make",
-	project: "anywhere",
-	instructions: "anywhere",
-	plugins: "anywhere",
-};
-
 /** Serves `OnboardingStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(OnboardingStore, (_params, self) => {
@@ -79,16 +83,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				rows,
 				{
 					reads: ["track", "workspace", "step", "finished"],
-					map: ({ track, workspace, step, finished }) => ({
-						track,
-						workspace: workspace ?? null,
-						step: MOVED[step] ?? step,
-						finished,
-					}),
+					map: ({ track, workspace, step, finished }) => ({ track, workspace: workspace ?? null, step, finished }),
 				},
 				{
-					// A person's rows, in the key's order. A craft track row (the track is gone; a key can't be rewritten) stays
-					// stored and is left out.
+					// A person's rows, in the key's order. A craft track row (the track is gone, see `Progress`) is left out.
 					ofPerson: ({ person }: { person: PersonId }) =>
 						query(Progress).where((row) => and(eq(row.person, person), eq(row.track, "coding"))),
 				},
