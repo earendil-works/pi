@@ -467,6 +467,11 @@
 	.tour[data-talking] .stage {
 		order: 0;
 	}
+
+	/* No box before the first ask or on the phone: the card takes the whole height, its content in the middle of it. */
+	.tour[data-asking] .body {
+		grid-template-rows: minmax(0, 1fr);
+	}
 }
 
 @media (max-width: 47.99rem) {

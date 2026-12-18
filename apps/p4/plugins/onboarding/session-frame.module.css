@@ -51,7 +51,8 @@
 	min-inline-size: 0;
 }
 
-/* What lives in the session: Home's captioned squares in 6rem columns, as a captioned group lays them. */
+/* What lives in the session: Home's captioned squares, each as wide as its square or its name (up to 6rem), so the
+ * last square ends at the frame's padding as the first copy starts at it. */
 .own {
 	align-items: start;
 	justify-content: flex-end;
@@ -61,7 +62,8 @@
 
 .own > li {
 	flex-direction: column-reverse;
-	inline-size: 6rem;
+	inline-size: auto;
+	max-inline-size: 6rem;
 }
 
 /* The agent, last of what lives there (session-frame.tsx): its robot face draws small in its box, so larger. */
