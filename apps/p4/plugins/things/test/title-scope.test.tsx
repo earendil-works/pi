@@ -16,7 +16,7 @@ const pi = ids.workspace("pi");
 const team = ids.workspace("team");
 const gong = ids.thing("gong", BellKind);
 
-/** Pi > Team, holding a bell, the reader with every tick at Team (Rename, Move). */
+/** Pi > Team, holding a bell the reader may share (so move), the reader with every tick at Team (Rename, Move). */
 const TREE: StandInPlace = {
 	workspace: pi,
 	kind: ids.kind("pi.things.pi"),
@@ -26,7 +26,7 @@ const TREE: StandInPlace = {
 			workspace: team,
 			kind: ids.kind("p4-test.place"),
 			name: "Team",
-			things: [{ thing: gong, kind: BellKind.name, name: "Gong", ticks: ["hear"] }],
+			things: [{ thing: gong, kind: BellKind.name, name: "Gong", ticks: ["hear"], shares: true }],
 		},
 	],
 };

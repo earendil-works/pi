@@ -51,7 +51,8 @@ export function useSheetActions(
 			return {
 				open: row.letIn && (destination === "view" || (pages?.get(row.kind)?.value.views.length ?? 0) > 0),
 				rename: here && row.letIn && rename,
-				move: here && !row.fixed && row.kept === null && row.letIn && move,
+				// A move changes who gets the thing: only who may share it moves it (`moveThing`'s check).
+				move: here && !row.fixed && row.kept === null && row.letIn && row.shares && move,
 				override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),
 				remove: here && !row.fixed && row.kept === null && move,
 				hide: !here && hide && locked !== "loading" && !locked.has(row.thing),

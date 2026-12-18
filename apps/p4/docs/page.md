@@ -294,6 +294,21 @@ const action = useAction(held);
   is given back at the turn's end unless taken again in it (StrictMode's replayed mount keeps it); a return asks anew.
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
   hook answers `failed`, the list hooks `failed`.
+- **Holding ahead:** `usePreHold()` answers a function that takes `Type(params)` following what `read` names and gives
+  it back at once, so it lingers until a screen's `useHeld` of the same params and read set takes it, its answers in.
+  For what a press opens, before its click, while the page still decides the address: the coding rail's press holds
+  the row's `Locate` (`preHoldLocate(preHold, target)`, the page's own params and read set) and what its kind's
+  `CodingRailRows` entry names (`prehold`). Only what one press opens, never a list's every row: what lingers is capped
+  (above), and a flood of unopened rows would push out the screens just left.
+
+```tsx
+const preHold = usePreHold();
+const press = () => {
+	preHoldLocate(preHold, { kind: "workspace", workspace: session });
+	preHold(AgentConversation, { session, conversation: main }, NO_READ); // as the screen will hold it
+};
+<a href={href} onPointerDown={press}>…</a>
+```
 
 ## The first wave
 
@@ -757,9 +772,13 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   pixels from the content's top, as `scrollTop` counts), again as its layout changes, and drops it once
   `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
   Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
-- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
-  calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
-  (`plugins/things/sheet-frame.tsx`). **A question before an act**: a row's act asks in place, `ConfirmPopover {
+- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, full-screen drawer below); every
+  dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
+  (`plugins/things/sheet-frame.tsx`). A phone sheet only as tall as its content uses Elanor's `Drawer` with
+  `Drawer.Backdrop`, never a fixed panel of its own. Use `useSheet` for Back and let the drawer handle outside presses,
+  swipes, Escape and focus (`plugins/coding/strip-picker.tsx`). For form fields wrap the portal in
+  `Drawer.VirtualKeyboardProvider` and keep the drawer above the keyboard (`plugins/home/act.tsx`).
+- **A question before an act**: a row's act asks in place, `ConfirmPopover {
   trigger, title, text, act, onConfirm, data? }`, a popover beside the row's act button (`trigger`) at its start, at
   every width, so it covers its own row's words and never another row's act (`plugins/things/confirm-popover.tsx`; a
   sign-in's Sign out, `plugins/chrome/me-sign-ins.tsx`). Closing the question returns focus without running the

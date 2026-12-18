@@ -18,8 +18,10 @@ The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
-server (`setMain`), followed by the worker in `SessionSettings.main`, read by pages with `useMainConversation(session)`
-(`undefined` until A answers: draw the loading rows, never another conversation). Never compare a key with the root's
+server (`setMain`, which publishes the session's summary with it), followed by the worker in `SessionSettings.main`,
+read by pages with `useMainConversation(session)` from the session's summary (`SessionSummary`'s `main`, version 2:
+the session's own hold, never a list and A; loading until it answers: draw the loading rows, never another
+conversation). Never compare a key with the root's
 to ask "is it main"; a "main only" check is the calling conversation's record (`topLevel`, `/v1/worker/harness`).
 
 ### The session workspace
@@ -414,6 +416,10 @@ carried page by page to the conversation's start.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
   conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
   `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
+  It mounts once the feed's Send is known, so what it reads first (the choice, the models offered: both on the server)
+  is held ahead by whatever knows the conversation sooner (`preHoldSessionComposer(preHold, session, conversation)`,
+  `/v1/web/transcript`): the session screens once they know the main conversation, a session row's press in the coding
+  rail.
   For a reader with Configure on the feed, a send whose said text is `/compact [instructions]` compacts the context
   instead (`compact-command.ts`; pi's built-in command: never a message, and a prompt template named `compact` is left
   out, `COMPACT_COMMAND`); the `/` list offers it as a command (`compact-completion.tsx`), and the command menu's

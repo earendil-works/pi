@@ -18,7 +18,7 @@ import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { useAction, useKeyMatch, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
-import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
+import { MentionTypes, pastedMentionParts } from "@earendil-works/p4/v1/web/mentions";
 import {
 	type KeyboardEvent,
 	memo,
@@ -483,8 +483,10 @@ const DraftRoot = memo(function DraftRoot(props: {
 	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: focused once, when the composer comes.
 	useEffect(() => {
-		// Not on a touch screen: the focus would raise the keyboard unasked.
-		if (!props.touch) actions.current?.focus({ at: "end" });
+		// Never raise a touch keyboard unasked or interrupt a field (or a control still loading its action)
+		// the person focused while the conversation was opening.
+		if (props.touch || document.activeElement?.matches('input, textarea, [aria-busy="true"]')) return;
+		actions.current?.focus({ at: "end" });
 	}, []);
 	// Around the root: Elanor renders the chips beside its children, inside its own contexts only.
 	return (
@@ -497,7 +499,13 @@ const DraftRoot = memo(function DraftRoot(props: {
 					getChipDescription={describe}
 					getChipRemovedMessage={(chip) => t("chipRemoved", spokenLabel(chip))}
 					getChipSelectedMessage={(chip, key) => t("chipSelected", spokenLabel(chip), describe(chip), key)}
-					getPastedValue={(text) => pastedValue(text, (lines) => t("lines", lines))}
+					getPastedValue={(text, { event }) =>
+						pastedValue(
+							text,
+							(lines) => t("lines", lines),
+							event.clipboardData === null ? undefined : pastedMentionParts(event.clipboardData),
+						)
+					}
 					historyKey={props.draft}
 					onAttach={props.onAttach}
 					onSubmit={props.onSubmit}

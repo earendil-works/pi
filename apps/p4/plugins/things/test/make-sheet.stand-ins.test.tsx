@@ -126,12 +126,13 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() => assert.equal(out.length, 1, "the make out"));
 			await press("[data-things-make-back]");
 			await press(place);
-			await present("[data-things-make-go][disabled]");
+			const go = await present("[data-things-make-go]");
+			assert.ok(go.matches(":disabled"), "the second kind waits for the first make");
 			assert.equal(makes().length, 1, "one make call");
 		});
 
 		// Page audit (things.md, React 1): a kind without a make form is made as its step mounts, which bypassed Make's hold.
-		it("All kinds while a make is out: a kind without a form waits too, one call goes", async () => {
+		async function waitingDocument() {
 			await opened("add-closed", {}, viewport);
 			await openList();
 			await press(`[data-things-make-choices] [data-things-make="${PLACE}"]`);
@@ -139,8 +140,33 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() => assert.equal(out.length, 1, "the make out"));
 			await press("[data-things-make-back]");
 			await press(`[data-things-make-choices] [data-things-make="${DocumentKind.name}"]`);
-			await present(`[data-things-make-step="${DocumentKind.name}"] [data-things-make-go][disabled]`);
+			const go = await present(`[data-things-make-step="${DocumentKind.name}"] [data-things-make-go]`);
+			assert.ok(go.matches(":disabled"), "Document waits for the first make");
 			assert.equal(makes().length, 1, "one make call");
+		}
+
+		it("a delayed Document uses the edited name when the earlier make is refused", async () => {
+			await waitingDocument();
+			await typeName(" draft");
+			const draft = nameShown()!;
+			await page!.user.keyboard("{Enter}");
+			out[0]!.refuse();
+			await waitFor(() => assert.equal(makes().length, 2));
+			assert.deepEqual(makes()[1]!.args, { kind: DocumentKind.name, name: draft.trim(), input: {} });
+		});
+
+		it("a delayed Document never submits a blank name or an unfinished rename", async () => {
+			await waitingDocument();
+			await press("[data-things-make-name-open]");
+			const field = await present("[data-things-make-name]");
+			await page!.user.clear(field);
+			out[0]!.refuse();
+			await page!.user.type(field, "Ideas");
+			await present("[data-things-make-go]:not([disabled])");
+			assert.equal(makes().length, 1, "the draft is not submitted");
+			await press("[data-things-make-go]");
+			await waitFor(() => assert.equal(makes().length, 2));
+			assert.deepEqual(makes()[1]!.args, { kind: DocumentKind.name, name: "Ideas", input: {} });
 		});
 	});
 

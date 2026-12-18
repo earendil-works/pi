@@ -10,6 +10,11 @@
 	min-inline-size: 0;
 }
 
+/* Methods have no secondary value. Give the name all the room before the checkmark. */
+.form button[data-providers-method-item] {
+	grid-template-columns: minmax(0, 1fr) max-content;
+}
+
 /* A step's number, where a row's icon stands. */
 .number {
 	color: var(--semantic-color-text-secondary);
@@ -105,15 +110,39 @@
 	}
 }
 
-@media (width < 48rem) {
-	.quiet {
-		min-inline-size: var(--semantic-dimension-size-x-large);
-		min-block-size: var(--semantic-dimension-size-large);
-	}
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-self: stretch;
+	gap: var(--semantic-dimension-space-control-gap-medium);
+}
+
+.buttons,
+.wide {
+	margin-block-start: var(--semantic-dimension-space-padding-small);
 }
 
 .wide {
+	display: grid;
 	align-self: stretch;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.wide > button {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+@media (width < 48rem) {
+	.field > input,
+	.quiet,
+	.actions > button {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.quiet {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 /* A step opening an address: its number where a row's icon stands, its words wrapping in the link colour. */
@@ -134,14 +163,23 @@
 	color: var(--semantic-color-text-link);
 	font: var(--semantic-typography-ui-primary);
 	text-decoration: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	-webkit-tap-highlight-color: transparent;
 }
 
-.step:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+@media (hover: hover) {
+	.step:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.step:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 .step:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 
 .stepLabel {
@@ -164,6 +202,32 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A finished key leaves no steps. Don't draw a second divider above Signed in. */
+[data-providers-attempt] > ul:empty {
+	display: none;
+}
+
+/* A lone key lines up with the method above, without a step number. */
+[data-providers-attempt]:has(.prompt[data-providers-question="secret"]:only-child) {
+	> ul {
+		border-block-start: 0;
+	}
+
+	.prompt {
+		display: block;
+	}
+
+	.promptNumber {
+		display: none;
+	}
+
+	/* The form ends in actions. A provider card keeps the row's own rule. */
+	.form > & .prompt {
+		padding-block-end: var(--semantic-dimension-space-padding-medium);
+		border-block-end: 0;
+	}
 }
 
 /* "Doesn't work?" unfolded under the steps: the pasted address, then the other ways. */

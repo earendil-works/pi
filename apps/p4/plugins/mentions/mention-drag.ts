@@ -1,13 +1,15 @@
-// Mentions carried by a drag (target §18, "Mentions on the page"): put on by `dragMentions`, read by `droppedMentions`.
-// They travel as the page's own type, `application/x-pi-mentions+json`, beside plain text for other targets. A browser
-// shows a page's own type only to same-origin pages (Safari) or to any page (Chromium), so the data names its origin
-// and a page of another origin (another Pi) reads none. Over a target only the types can be read, never the data, so
-// each mention type is a type of its own too (`application/x-pi-mention.<type>`) for targets taking only some.
+// Mentions carried by a drag or a copy (target §18, "Mentions on the page"): a drag's put on by `dragMentions`, read by
+// `droppedMentions`; a copy's words and mentions in order put on by `copyMentionParts`, read by `pastedMentionParts`.
+// They travel as the page's own types, `application/x-pi-mentions+json` and `application/x-pi-mention-parts+json`,
+// beside plain text for other targets. A browser shows a page's own type only to same-origin pages (Safari) or to any
+// page (Chromium), so the data names its origin and a page of another origin (another Pi) reads none. Over a drag's
+// target only the types can be read, never the data, so each mention type is a type of its own too
+// (`application/x-pi-mention.<type>`) for targets taking only some.
 //
-// The data is read only at the drop, a trust boundary: checked against its schema, each subject later against its type
-// where it is used, as a draft's chips are.
+// The data is read only at the drop or the paste, a trust boundary (`ownData`): checked against its schema, each
+// subject later against its type where it is used, as a draft's chips are.
 
-import { arr, checkValue, obj, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { arr, checkValue, obj, type Schema, str, union, WorkspaceId } from "@earendil-works/p4/v1";
 import { MENTIONS_MAX, MentionPart, type MentionTypeName } from "./contract.ts";
 
 /** A drag's mentions: those it carries, and the workspace it started in (where a mention's bytes are read). */
@@ -59,7 +61,48 @@ export function carriesMentions(data: DataTransfer, types?: readonly MentionType
  * carries none: none put on it, data dragged from another origin, or data that doesn't fit.
  */
 export function droppedMentions(data: DataTransfer): DraggedMentions | undefined {
-	const text = data.getData(MENTIONS_TYPE);
+	const dragged = ownData(data, MENTIONS_TYPE, Dragged);
+	return dragged === undefined ? undefined : { from: dragged.from, mentions: dragged.mentions };
+}
+
+/** A copy's text as words and mentions, in order: what a paste into a composer gives back as its words and chips. */
+export type MentionParts = readonly (string | MentionPart)[];
+
+/** The page's own type a copy's parts travel as. */
+const PARTS_TYPE = "application/x-pi-mention-parts+json";
+
+/** What the page's own type of a copy carries: the origin it was copied on and its parts, a message's. Wire input. */
+const Copied = obj({
+	origin: str({ min: 1, max: ORIGIN_MAX }),
+	parts: arr(union([str({ max: 1_000_000 }), MentionPart]), { min: 1, max: 1_000 }),
+});
+
+/** Puts `parts` on the copy `data` (in `copy`), for this origin's composers; its plain text is the caller's. */
+export function copyMentionParts(data: DataTransfer, parts: MentionParts): void {
+	data.setData(PARTS_TYPE, JSON.stringify({ origin: location.origin, parts }));
+}
+
+/**
+ * The parts the paste `data` carries, or `undefined`: none put on it, a copy from another origin, more mentions than a
+ * message takes (`MENTIONS_MAX`), or data that doesn't fit.
+ */
+export function pastedMentionParts(data: DataTransfer): MentionParts | undefined {
+	const parts = ownData(data, PARTS_TYPE, Copied)?.parts;
+	return parts !== undefined && parts.filter((part) => typeof part !== "string").length <= MENTIONS_MAX
+		? parts
+		: undefined;
+}
+
+/**
+ * The value of this origin's own type `type` on `data`, checked against `schema` (an object naming its `origin`), or
+ * `undefined`: none, not JSON, not fitting, or from another origin.
+ */
+function ownData<T extends { readonly origin: string }>(
+	data: DataTransfer,
+	type: string,
+	schema: Schema<T>,
+): T | undefined {
+	const text = data.getData(type);
 	if (text === "") return undefined;
 	let value: unknown;
 	try {
@@ -67,8 +110,8 @@ export function droppedMentions(data: DataTransfer): DraggedMentions | undefined
 	} catch {
 		return undefined;
 	}
-	if (checkValue(Dragged, value) !== undefined) return undefined;
-	// Checked against `Dragged` just above; each subject is checked against its type's schema where it is used.
-	const dragged = value as DraggedMentions & { readonly origin: string };
-	return dragged.origin === location.origin ? { from: dragged.from, mentions: dragged.mentions } : undefined;
+	if (checkValue(schema, value) !== undefined) return undefined;
+	// Checked against `schema` just above.
+	const own = value as T;
+	return own.origin === location.origin ? own : undefined;
 }

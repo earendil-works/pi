@@ -165,7 +165,7 @@ describe("a session's row", () => {
 			const [top] = await rowsOf(here, (rows) => rows[0]?.row === a, ctx, "A on top");
 			assert.deepEqual(
 				[top?.touchedAt, top?.attention, top?.summary],
-				[300, "working", { run: "busy", busy: 1, answeredAt: 200 }],
+				[300, "working", { run: "busy", busy: 1, answeredAt: 200, main: "1" }],
 			);
 			const child = presence(
 				await childOf(level, a, (row) => row?.presence.kind === "present" && row.presence.touchedAt === 300, ctx),
@@ -178,7 +178,13 @@ describe("a session's row", () => {
 			});
 			const [failed] = await rowsOf(here, (rows) => rows[0]?.attention === "failed", ctx, "A failed");
 			// The reason, never the failure's detail.
-			assert.deepEqual(failed?.summary, { run: "failed", reason: "model_error", busy: 0, answeredAt: 310 });
+			assert.deepEqual(failed?.summary, {
+				run: "failed",
+				reason: "model_error",
+				busy: 0,
+				answeredAt: 310,
+				main: "1",
+			});
 		});
 		assert.equal(s.starts.length, starts);
 	});

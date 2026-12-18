@@ -20,6 +20,7 @@
 - While `codemode` is active, the model's direct call of a tool only scripts reach (an MCP tool behind code mode, a `codemode` or `deferred` tool not loaded) fails with "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" instead of "Tool X not found"
 - pi's `User-Agent`, to providers and in its own requests, ends in `pi-coding-agent`: `pi/<version> (<platform>; <runtime>; <arch>) pi-coding-agent`
 - The `codemode` tool's description says scripts have no Node or browser APIs (`process`, `require`, `fs`, `fetch`, timers), so models stop calling them in scripts
+- The Google AI Ultra plan's default model is Gemini Helium (`gemini-helium`), was Gemini 4 Hydrogen
 
 ### Fixed
 
@@ -37,6 +38,8 @@
 - Fixed a `models.json` or extension chat model on llama.cpp's API going to pi's generic client, without llama.cpp's own request handling, until llama.cpp had listed its first model; and requests on an API switching clients when a catalog refresh removed the provider's last model on it. Providers now list the APIs they implement (`Provider.chatApis`, `classifierApis`, `imageApis`), and pi routes by that list as well as by the provider's models
 - Fixed a decision model with an API its provider does not implement being sent to the provider's classifier anyway (on llama.cpp, a misspelled API ran `llama-cpp-classify`): it now fails with "has no classifier implementation"
 - Fixed `Ctrl+G` in fullscreen mode leaving only the first line of the conversation visible while the external editor is open. It now clears terminal scrollback and prints the full transcript
+- Fixed Gemini Helium (`gemini-helium`), `gemini-pro-latest` and other Gemini models whose IDs have no version getting a token budget instead of a thinking level, no tool call IDs and no strict tools on the `google` and `google-vertex` providers. For such models in `models.json`, set `compat.thinkingConfig`, `compat.requiresToolCallId` and `compat.supportsStrictMode`
+- Fixed `gemini-flash-latest` offering the `minimal` thinking level, which Google rejects, and `gemini-flash-latest` and `gemini-flash-lite-latest` showing wrong prices
 
 ## [1.10.0] - 2026-12-11
 

@@ -1,46 +1,43 @@
-// The act (`Act`): the one panel beside the map where the person acts on the thing it is about, its head that thing's
-// mini square, its name and where it lives. On a desktop a column beside the map; it comes in from the side (16 px, a
-// blur that clears, after the map made room) and its content rises when it changes. On a phone a sheet docked at the
-// bottom over the page (the map stays in view and in reach above it, so no scrim but for a modal act): it slides up,
-// goes down faster, follows its height as its content changes, and the provider choice opens at the size that keeps
-// the floor in view (`featured`: Radius and OpenRouter whole and the top of what follows; `all`: the whole list), its
-// handle switching between them. An act that can close closes on Escape too, on either.
+// An act is a panel beside the map on desktop. On phones Elanor owns the modal surface, Pi's sheet owns Back.
+// A stand-alone act opens on mount. Home can change acts inside one opening (Models → Session defaults → Models).
 
-import { CloseIcon, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Drawer, IconButton } from "@earendil-works/elanor-react";
+import { CloseIcon, ExpandLessIcon, ExpandMoreIcon, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { CommandScopeProvider, useDialog, useOverlayCommandScope } from "@earendil-works/p4/v1/web/kit";
+import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./act.module.css";
 import { messages } from "./messages.ts";
-import { EASE_IN, EASE_OUT, M, reducedMotion, rise } from "./motion.ts";
+import { EASE_OUT, M, reducedMotion, rise } from "./motion.ts";
 
 /** The act's head: its mini square (the thing's look), its title and where the thing lives. */
 export type ActHead = { readonly mini: ReactNode; readonly title: string; readonly meta: string | undefined };
 
-/**
- * How the act sits on a phone: a sheet the size of its content (`fit`), the provider choice with its two sizes and a
- * close button (`sizes`), a modal one over a scrim with a close button (`modal`), or no sheet: in the page's column as
- * on a desktop, rising in on each change, not as it first shows (`inline`, the returning Home's).
- */
+/** A content-sized drawer (fit or modal), an expandable provider list (sizes), or an in-page panel (inline). */
 export type SheetKind = "fit" | "sizes" | "modal" | "inline";
 
 /** What the act takes (see `Act`). */
 export type ActProps = {
-	/** Which act it is: a new one rises in (and on a phone, a new sheet comes up). */
 	readonly name: string;
 	readonly head: ActHead;
 	readonly sheet: SheetKind;
-	/** The act's close: Escape, and on a phone the sheet's × (a modal one's scrim too). */
+	/** Escape on desktop, or the end of a stand-alone drawer on a phone. */
 	readonly onClose?: () => void;
 	readonly children: ReactNode;
 };
 
+/** Home owns the opening: the entrance, tiles and provider landing can all open or close it. */
+export type ActDrawer = {
+	readonly open: boolean;
+	readonly onOpenChange: (open: boolean) => void;
+	readonly trigger?: ReactElement;
+};
+
 /** The act (see the file's head). */
-export function Act(props: ActProps) {
-	// A new act on a phone is a new sheet: it comes up afresh.
-	return useNarrowViewport() && props.sheet !== "inline" ? (
-		<ActSheet key={props.name} {...props} />
-	) : (
-		<ActPanel {...props} />
-	);
+export function Act({ drawer, ...props }: ActProps & { readonly drawer?: ActDrawer }) {
+	const narrow = useNarrowViewport();
+	if (!narrow || props.sheet === "inline") return <ActPanel {...props} />;
+	if (drawer === undefined) return <StandaloneAct {...props} />;
+	return <HomeDrawer {...props} drawer={drawer} />;
 }
 
 /** The act beside the map. */
@@ -121,137 +118,83 @@ function Head({ head }: { readonly head: ActHead }) {
 	);
 }
 
-/** The provider choice's sheet sizes (see the file's head). */
-type SheetSize = "featured" | "all";
+function StandaloneAct(props: ActProps) {
+	const { sheet, open } = useDialog(() => props.onClose?.());
+	return <HomeDrawer {...props} drawer={{ open, onOpenChange: () => sheet.close() }} />;
+}
 
-/** The act as a sheet docked at the bottom. */
-function ActSheet({ name, head, sheet, onClose, children }: ActProps) {
-	const { t } = useMessages(messages);
-	const panel = useRef<HTMLDivElement>(null);
-	const [size, setSize] = useState<SheetSize>("all");
-	useEscape(onClose);
-	useSlideUp(panel);
-	useFollowSize(panel);
-	useLayoutEffect(() => {
-		const element = panel.current;
-		if (element === null || sheet !== "sizes") return;
-		setSize(openingSize(element));
-	}, [sheet]);
+function HomeDrawer({ drawer, ...props }: ActProps & { readonly drawer: ActDrawer }) {
 	return (
-		<>
-			{sheet === "modal" ? (
-				// The scrim is a pointer's way out; the sheet's close button is the keyboard's.
-				<div aria-hidden="true" className={styles.scrim} data-on="" onClick={onClose} />
-			) : null}
-			<div
-				aria-labelledby="home-act-title"
-				className={styles.sheet}
-				data-act={name}
-				data-act-sheet=""
-				data-size={sheet === "sizes" ? size : undefined}
-				ref={panel}
-				role="dialog"
-			>
-				{sheet === "sizes" ? (
-					<button
-						aria-label={size === "all" ? t("showFewerProviders") : t("showAllProviders")}
-						className={styles.grab}
-						onClick={() => setSize(size === "all" ? "featured" : "all")}
-						type="button"
-					/>
-				) : (
-					<span aria-hidden="true" className={styles.grab} />
-				)}
-				<div className={styles.sheetHead}>
-					<span aria-hidden="true" className={styles.miniBox} data-act-mini="">
-						{head.mini}
-					</span>
-					<h2 className={styles.title} id="home-act-title">
-						{head.title}
-					</h2>
-					{sheet !== "fit" && onClose !== undefined ? (
-						<button aria-label={t("close")} className={styles.close} onClick={onClose} type="button">
-							<CloseIcon />
-						</button>
-					) : null}
-				</div>
-				<div className={styles.sheetBody}>
-					<section className={styles.act} data-act={name}>
-						{children}
-					</section>
-				</div>
-			</div>
-		</>
+		<Drawer.Root open={drawer.open} onOpenChange={drawer.onOpenChange}>
+			{drawer.trigger === undefined ? null : <Drawer.Trigger render={drawer.trigger} />}
+			<Drawer.VirtualKeyboardProvider>
+				<Drawer.Portal>
+					<Drawer.Backdrop data-act-backdrop="" />
+					<Drawer.Viewport className={styles.viewport}>
+						<ActPopup {...props} />
+					</Drawer.Viewport>
+				</Drawer.Portal>
+			</Drawer.VirtualKeyboardProvider>
+		</Drawer.Root>
 	);
 }
 
-/** The sheet comes up from the bottom as it mounts (a fade with reduced motion). */
-function useSlideUp(panel: { readonly current: HTMLElement | null }): void {
+/** Only an open drawer holds a command scope. Keep its header in place as the rows scroll or change. */
+function ActPopup({ name, head, sheet, children }: ActProps) {
+	const { t } = useMessages(messages);
+	const scope = useOverlayCommandScope();
+	// Short phones start with the featured cards in view. All rows scroll into reach at either size.
+	const [expanded, setExpanded] = useState(() => matchMedia("(min-height: 48rem)").matches);
+	const title = useRef<HTMLHeadingElement>(null);
+	const previous = useRef(name);
 	useLayoutEffect(() => {
-		const element = panel.current;
-		if (element === null) return;
-		const reduced = reducedMotion();
-		element.dataset.moving = "";
-		const slide = element.animate(
-			reduced ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: "translateY(100%)" }, { transform: "none" }],
-			{ duration: reduced ? M.fade : M.sheetIn, easing: EASE_OUT },
-		);
-		void slide.finished.then(
-			() => delete element.dataset.moving,
-			() => undefined,
-		);
-	}, [panel]);
-}
-
-/**
- * The sheet's top edge follows its height: a change starts it offset by the change and settles (additive, so one
- * during another settles smoothly); not while it slides up, nor with reduced motion.
- */
-function useFollowSize(panel: { readonly current: HTMLElement | null }): void {
-	useLayoutEffect(() => {
-		const element = panel.current;
-		if (element === null) return;
-		let last = element.offsetHeight;
-		const observer = new ResizeObserver(() => {
-			const now = element.offsetHeight;
-			const change = now - last;
-			last = now;
-			if (Math.abs(change) < 2 || element.dataset.moving !== undefined || reducedMotion()) return;
-			element.animate([{ transform: `translateY(${change}px)` }, { transform: "translateY(0px)" }], {
-				duration: M.sheetSize,
-				easing: EASE_OUT,
-				composite: "add",
-			});
-		});
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, [panel]);
-}
-
-/**
- * The size the provider choice opens at: the whole list where it leaves the screen's upper part free for the floor
- * and its lines (about 23rem: a 390 x 844 phone), else featured (a 375 x 667 one).
- */
-function openingSize(sheet: HTMLElement): SheetSize {
-	const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-	return innerHeight - sheet.scrollHeight >= 21 * rem ? "all" : "featured";
-}
-
-/** Goes down faster than it came up; resolves once out (at once with nothing to move). */
-export function slideDown(sheet: Element | null): Promise<void> {
-	if (sheet === null) return Promise.resolve();
-	const reduced = reducedMotion();
-	return sheet
-		.animate(
-			reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: "none" }, { transform: "translateY(100%)" }],
-			{
-				duration: reduced ? M.fade : M.sheetOut,
-				easing: EASE_IN,
-				fill: "forwards",
-			},
-		)
-		.finished.then(
-			() => undefined,
-			() => undefined,
-		);
+		// Elanor handles focus on open and close. When a row replaces the contents, announce the new title.
+		if (previous.current !== name) title.current?.focus();
+		previous.current = name;
+	}, [name]);
+	return (
+		<Drawer.Popup className={styles.sheet} data-act={name} data-act-sheet="" ref={scope.ref}>
+			<CommandScopeProvider scope={scope}>
+				<div className={styles.sheetHead} data-act-head="">
+					<span aria-hidden="true" className={styles.miniBox} data-act-mini="">
+						{head.mini}
+					</span>
+					<Drawer.Title className={styles.title} ref={title} tabIndex={-1}>
+						{head.title}
+					</Drawer.Title>
+					{sheet === "sizes" ? (
+						<IconButton
+							aria-label={expanded ? t("showFewerProviders") : t("showAllProviders")}
+							className={styles.action}
+							density="default"
+							hierarchy="tertiary"
+							onClick={() => setExpanded(!expanded)}
+						>
+							{expanded ? <ExpandMoreIcon /> : <ExpandLessIcon />}
+						</IconButton>
+					) : null}
+					<Drawer.Close
+						render={
+							<IconButton
+								aria-label={t("close")}
+								className={styles.action}
+								data-sheet-close=""
+								density="default"
+								hierarchy="tertiary"
+							/>
+						}
+					>
+						<CloseIcon />
+					</Drawer.Close>
+				</div>
+				<div
+					className={styles.sheetBody}
+					data-featured={sheet === "sizes" && !expanded ? "" : undefined}
+					key={name}
+				>
+					{children}
+				</div>
+			</CommandScopeProvider>
+		</Drawer.Popup>
+	);
 }

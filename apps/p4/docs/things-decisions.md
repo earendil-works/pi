@@ -3655,3 +3655,26 @@ builds it.
        registration) leave every rung's set while in force; server code keeps every tick.
      - **Stored:** `pi.things.policy-pushed` version 1 (new: an older store opens with it empty, so its first start
        pushes every entry once); `ThingsStore` 23 (its pushers' members).
+
+## Moving needs Share on what moves (2026-12-18)
+
+273. DECIDED (Armin, on the security review before the release): **a move needs Share's check on what moves**, beside
+     Move at both ends: `moveWorkspace` Share in the moved workspace, `moveThing` Share at `from` and Admin on the
+     thing as seen from there (`moveWorkspaceCheck`, `moveCheck`; `MovePreview`'s admission too). Supersedes the "let
+     in on the thing" rule of `moveThing`, which Share's check covers.
+     - **Problem:** a move decides who gets what moves, and the maker of a place is its Admin. An Editor at A made
+       project B in A (Admin of B as its maker), then moved a session S of A into B: the check asked only Move at A
+       and at B, and B's Admin row came down to S, past Private. A Private session they didn't see, its transcript,
+       its agent and its roles became theirs; a thing moved the same way gave them its Admin ticks (a model
+       provider's Configure). A session's agents, Editors with Move, could do it under a prompt injection.
+     - **Why Share:** moving changes who gets it as sharing does, so who may share it moves it; one sentence to
+       explain, the check Share already has. Rejected: refusing a move that raises the mover's own rung (compare the
+       rung before and after: Private, hidden-from-above, rows on things and capped rungs from above each a case to get
+       right, and a refusal hard to explain: "you may move this to X but not to Y"); it also left an Editor free to
+       carry a colleague's session out of a shared project.
+     - **The cost:** an Editor moves only what they may share (what they made, or were given Admin on); a session's
+       agents, Editors in it, no longer move their own session or what they made in it (they make it where it
+       belongs). Archive and Remove keep needing only Move above.
+     - **The page:** Move is offered only where Share's check holds: a place's own Share (`usePlaceActs`' `moveTo`,
+       the rail's and the Settings' Move), a thing row's `shares` (`RailRow.shares`, the row sheet, the thing's
+       Settings); a bare row never offers Move.

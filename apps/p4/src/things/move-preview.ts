@@ -1,9 +1,10 @@
 // `MovePreview` served (target §8, the move dialog's report), over one source object per move and caller.
 // It reads the whole report from the store (`ThingsStore.moveReport`) at its start and again at each pulse of the
 // World's for the move. The contributions tell no changes of their own, so they are read again with the rest: the
-// report is never a mix of two moments. Admitted for a caller holding Move at the parent (live), refused in words while
-// no read can change the move's structure: the moved workspace's kind not registered, or, for a caller with Move at
-// the destination, a destination holding no workspaces (a leaf, or of a kind no plugin registers now: reached by Up).
+// report is never a mix of two moments. Admitted for a caller holding Move at the parent and Share in the moved
+// workspace (live), refused in words while no read can change the move's structure: the moved workspace's kind not
+// registered, or, for a caller with Move at the destination, a destination holding no workspaces (a leaf, or of a kind
+// no plugin registers now: reached by Up).
 // The store's read runs under the move's own check, which refuses the rest of what the move would refuse.
 
 import {
@@ -93,7 +94,8 @@ const HOLDS_NONE: Admission<never> = deny(
 );
 
 /**
- * `MovePreview`'s admission: the caller holds Move at the parent (their answer there, through `Gives`), live; refused
+ * `MovePreview`'s admission: the caller holds Move at the parent and Share in the moved workspace (their answers
+ * there, through `Gives`: the move's own check), live, so nothing is told of a workspace they may not move; refused
  * in words while the moved workspace's kind is not registered, or, for a caller with Move at the destination too (the
  * store's check tells its permission first, so the structure only to them), while the destination holds no
  * workspaces: the move's own check would refuse it until a plugin registers the kind again, not a read to wait on.
@@ -109,13 +111,15 @@ function admitMover(
 ): Watchable<Admission<Record<string, never>>> {
 	const key = callerKey(principal);
 	const atParent = self.get(Gives, { workspace: parent, callerKey: key }).answers;
+	const atMoved = self.get(Gives, { workspace, callerKey: key }).answers;
 	const atTo = self.get(Gives, { workspace: to, callerKey: key }).answers;
 	const kind = self.get(WorkspaceKindOf, { workspace }).kind;
 	const toKind = self.get(WorkspaceKindOf, { workspace: to }).kind;
 	return self.derive(
-		[atParent, atTo, kind, toKind, self.registry(WorkspaceKinds)],
-		([parentAnswers, toAnswers, kindNow, toKindNow, kinds]) => {
+		[atParent, atMoved, atTo, kind, toKind, self.registry(WorkspaceKinds)],
+		([parentAnswers, movedAnswers, toAnswers, kindNow, toKindNow, kinds]) => {
 			if (parentAnswers[parent]?.ticks.includes("move") !== true) return DENIED;
+			if (movedAnswers[workspace]?.ticks.includes("share") !== true) return DENIED;
 			// No line: the store's check refuses it as the move would.
 			if (kindNow !== null && !kinds.has(kindNow)) return UNREGISTERED;
 			const holds = toKindNow === null || kinds.get(toKindNow)?.value.leaf === false;

@@ -182,9 +182,14 @@ function shellAt(box: Box): HTMLElement {
 /**
  * The page growing out of `tile` over `view` (the app's area): a surface clipped to the tile, its lit icon copied in
  * place and fading, the clip widening to the whole view while `home` sinks. Resolves once grown, with the surface;
- * `fade` then sinks it away (once the app is drawn under it).
+ * `fade` then sinks it away (once the app is drawn under it). Aborting takes the surface away and restores Home.
  */
-export async function growFrom(tile: Element, view: Box, home: Element): Promise<{ readonly fade: () => void }> {
+export async function growFrom(
+	tile: Element,
+	view: Box,
+	home: Element,
+	signal?: AbortSignal,
+): Promise<{ readonly fade: () => void }> {
 	const from = tile.getBoundingClientRect();
 	const surface = document.createElement("div");
 	surface.className = styles.grow;
@@ -206,9 +211,17 @@ export async function growFrom(tile: Element, view: Box, home: Element): Promise
 			copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: 250, fill: "forwards" });
 	}
 	document.body.append(surface);
+	signal?.addEventListener(
+		"abort",
+		() => {
+			for (const animation of surface.getAnimations({ subtree: true })) animation.cancel();
+			surface.remove();
+		},
+		{ once: true },
+	);
 	const fade = () => void sink(surface, 300).then(() => surface.remove());
 	if (reducedMotion()) return { fade };
-	void sink(home, M.homeOut);
+	void sink(home, M.homeOut, signal);
 	// Clipped to the tile's own corners (its radius token), so the surface starts as the tile.
 	const corner = getComputedStyle(tile).borderTopLeftRadius;
 	const inset = `inset(${from.top - view.top}px ${view.left + view.width - from.right}px ${view.top + view.height - from.bottom}px ${from.left - view.left}px round ${corner})`;

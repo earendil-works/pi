@@ -1,7 +1,8 @@
-// Mentions on a drag (`mention-drag.ts`), on a page stand-in's window (its origin): what a source puts on the drag
-// reads back at the drop as it was put, with the workspace it started in, its text for any other target, copying; while the drag is over a target it
-// says that it carries mentions, and which types; a drag from another origin, or one whose data doesn't fit, reads as
-// none.
+// Mentions on a drag or a copy (`mention-drag.ts`), on a page stand-in's window (its origin): what a source puts on the
+// drag reads back at the drop as it was put, with the workspace it started in, its text for any other target, copying;
+// while the drag is over a target it says that it carries mentions, and which types; a drag from another origin, or one
+// whose data doesn't fit, reads as none. A copy's words and mentions read back at the paste as put; from another
+// origin, not fitting, or with more mentions than a message takes, as none.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,10 +12,19 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { dragData } from "../../../test/drag-data.ts";
 import { type MentionPart, mentionPart, PartyMention, thingMentionType, WorkspaceMention } from "../contract.ts";
-import { carriesMentions, dragMentions, droppedMentions } from "../mention-drag.ts";
+import {
+	carriesMentions,
+	copyMentionParts,
+	dragMentions,
+	droppedMentions,
+	pastedMentionParts,
+} from "../mention-drag.ts";
 
 /** The page's own type: the wire's name, as another page writes it. */
 const MENTIONS = "application/x-pi-mentions+json";
+
+/** The page's own type of a copy's parts, as another page writes it. */
+const PARTS = "application/x-pi-mention-parts+json";
 
 const plan = ids.thing("n1", DocumentKind);
 const team = ids.workspace("team");
@@ -75,5 +85,26 @@ describe("mentions on a drag", () => {
 		assert.equal(put(JSON.stringify({ origin: location.origin, from: team, mentions: [{ type: "" }] })), undefined);
 		assert.equal(put("{"), undefined, "not JSON");
 		assert.equal(droppedMentions(dragData() as DataTransfer), undefined, "nothing put");
+	});
+
+	it("reads a copy's words and mentions back at the paste as put", () => {
+		const data = dragData();
+		copyMentionParts(data as DataTransfer, ["See ", DOCUMENT, " and ", TEAM]);
+		assert.deepEqual(pastedMentionParts(data as DataTransfer), ["See ", DOCUMENT, " and ", TEAM]);
+	});
+
+	it("reads a copy as none from another origin, not fitting, or with more mentions than a message takes", () => {
+		const put = (value: string) => {
+			const data = dragData();
+			data.setData(PARTS, value);
+			return pastedMentionParts(data as DataTransfer);
+		};
+		const wire = (parts: unknown, origin = location.origin) => JSON.stringify({ origin, parts });
+		assert.equal(put(wire(["See ", TEAM], "https://other.example")), undefined, "another origin");
+		assert.equal(put("{"), undefined, "not JSON");
+		assert.equal(put(wire([{ kind: "mention", type: WorkspaceMention.name }])), undefined, "no label");
+		assert.equal(put(wire(Array.from({ length: 101 }, () => TEAM))), undefined, "101 mentions");
+		assert.equal(put(wire(Array.from({ length: 100 }, () => TEAM)))?.length, 100, "100 mentions");
+		assert.equal(pastedMentionParts(dragData() as DataTransfer), undefined, "nothing put");
 	});
 });

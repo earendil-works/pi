@@ -12,7 +12,7 @@ import { type Attention, type SessionId, sessionOf } from "@earendil-works/p4/v1
 import { BROWSER_SKIP, ids, type PageWorld, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
 import { LOOKS } from "../../../test/page-tools.ts";
 import type { SessionSummary } from "../contract.ts";
-import { ReadAt, SessionWorkspace } from "../contract.ts";
+import { ReadAt, ROOT_MAIN, SessionWorkspace } from "../contract.ts";
 
 const PLUGINS = ["test/plugins/session-marks-probe"];
 
@@ -58,29 +58,35 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 			try {
 				const failed = await session(w, "Failed", {
 					attention: "failed",
-					summary: { run: "failed", reason: "model_error", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: {
+						run: "failed",
+						reason: "model_error",
+						busy: 0,
+						answeredAt: ids.epochMs(1200),
+						main: ROOT_MAIN,
+					},
 					read: 900,
 				});
 				// Failed comes before unread; without a reason it is named by its status alone.
 				const failedUnread = await session(w, "Failed unread", {
 					attention: "failed",
-					summary: { run: "failed", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: { run: "failed", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 					read: 900,
 				});
 				const unread = await session(w, "Unread", {
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 					read: 900,
 				});
 				// Working comes before unread: a run under way, its reader behind what it answered before.
 				const working = await session(w, "Working", {
 					attention: "working",
-					summary: { run: "busy", busy: 1, answeredAt: ids.epochMs(1200) },
+					summary: { run: "busy", busy: 1, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 					read: 900,
 				});
 				const idle = await session(w, "Idle", {
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 				});
 				const expected = [
 					[failed, { status: "failed", name: "Failed: model_error", hidden: false }],

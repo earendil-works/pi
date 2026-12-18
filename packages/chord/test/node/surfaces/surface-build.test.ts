@@ -99,7 +99,7 @@ describe("one shared first build", () => {
 			expect(building.built).toEqual(first);
 			await waitFor(() => expect(seen.map((state) => state.kind)).toEqual(["building", "built"]));
 			expect(seen[1]).toMatchObject({ set: { base } });
-			expect((await building.file(`${WEB_PREFIX}base.${base}.js`)).kind).not.toBe("error");
+			expect((await building.file(`${WEB_PREFIX}base.${base}.js`, null)).kind).not.toBe("error");
 			scripts.release();
 		} finally {
 			await close();
@@ -170,7 +170,7 @@ describe("a failed first build", () => {
 		const { entry } = await project({ "main.ts": "export const broken = ;\n" });
 		const { server, plugins, building, close } = await surface(entry);
 		try {
-			expect(await building.file(`${WEB_PREFIX}base.0.js`)).toEqual({ kind: "error", status: 503 });
+			expect(await building.file(`${WEB_PREFIX}base.0.js`, null)).toEqual({ kind: "error", status: 503 });
 			const outcome = await building.build();
 			expect(outcome.kind === "failed" ? String(outcome.error) : outcome).toMatch(/Unexpected ";"/);
 			const { hosts } = await step(building, plugins);

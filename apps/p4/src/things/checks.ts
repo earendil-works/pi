@@ -175,9 +175,10 @@ export function offerCheck({
 }
 
 /**
- * Moving's check (target §8, `moveThing`), at the write's turn: Move in `workspace` and in `from`, the caller let in on
- * `thing` at `from`, and, when `from` is above `workspace` (on its path, keyed: O(depth)), the thing available in
- * `workspace` (not hidden on its way down). Refused with `mayNotMove`.
+ * Moving's check (target §8, `moveThing`), at the write's turn: Move in `workspace` and in `from`, Share's check on
+ * `thing` at `from` (a move changes who gets it, so only who may share it moves it: an Editor's Admin of a place they
+ * made never takes in what they hold less on), and, when `from` is above `workspace` (on its path, keyed: O(depth)),
+ * the thing available in `workspace` (not hidden on its way down). Refused with `mayNotMove`.
  */
 export function moveCheck(
 	{ workspace, from, thing }: { readonly workspace: WorkspaceId; readonly from: WorkspaceId; readonly thing: ThingId },
@@ -186,7 +187,7 @@ export function moveCheck(
 	return {
 		allowed: (asks) => {
 			if (!holds(asks, workspace, "move", caller) || !holds(asks, from, "move", caller)) return false;
-			if (asks.answer(from, thing, caller) === undefined) return false;
+			if (!sharesThing(asks, from, thing, caller)) return false;
 			const line = asks.reads.workspaces.get({ workspace });
 			const above = asks.reads.workspaces.get({ workspace: from });
 			if (line === undefined) return false;
@@ -256,12 +257,8 @@ export function shareCheck(
 	caller: Caller,
 ): Permission {
 	return {
-		allowed: (asks) => {
-			if (!holds(asks, workspace, "share", caller)) return false;
-			if (thing === undefined) return true;
-			const given = asks.available(workspace, thing);
-			return given !== undefined && asks.roleOn(asks.who(caller), workspace, thing, given).role === admin;
-		},
+		allowed: (asks) =>
+			thing === undefined ? holds(asks, workspace, "share", caller) : sharesThing(asks, workspace, thing, caller),
 		refusal: () =>
 			forbidden(`things: no Share in ${workspace}${thing === undefined ? "" : ` on ${thing}`}`, {
 				message: messages.message("notGiven"),
@@ -270,17 +267,35 @@ export function shareCheck(
 }
 
 /**
- * Move in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent`, target §8).
+ * Move in `parent` and in `to` and Share in `workspace` for `caller`, at the write's turn (moving `workspace` right below
+ * `parent`, target §8): a move changes who gets the workspace, so only who may share it moves it (an Editor's Admin of
+ * a place they made never takes in a workspace they hold less in, a Private one they don't see included).
  */
 export function moveWorkspaceCheck(
-	{ parent, to }: { readonly parent: WorkspaceId; readonly to: WorkspaceId },
+	{
+		parent,
+		workspace,
+		to,
+	}: { readonly parent: WorkspaceId; readonly workspace: WorkspaceId; readonly to: WorkspaceId },
 	caller: Caller,
 ): Permission {
 	return {
-		allowed: (asks) => holds(asks, parent, "move", caller) && holds(asks, to, "move", caller),
+		allowed: (asks) =>
+			holds(asks, parent, "move", caller) &&
+			holds(asks, to, "move", caller) &&
+			holds(asks, workspace, "share", caller),
 		refusal: () =>
-			forbidden(`things: no Move in ${parent} and in ${to}`, { message: messages.message("mayNotMoveWorkspace") }),
+			forbidden(`things: no Move in ${parent} and in ${to}, or no Share in ${workspace}`, {
+				message: messages.message("mayNotMoveWorkspace"),
+			}),
 	};
+}
+
+/** Whether `caller` may share `thing` in `workspace` now: Share there, and Admin on it as seen from there. */
+function sharesThing(asks: Asks, workspace: WorkspaceId, thing: ThingId, caller: Caller): boolean {
+	if (!holds(asks, workspace, "share", caller)) return false;
+	const given = asks.available(workspace, thing);
+	return given !== undefined && asks.roleOn(asks.who(caller), workspace, thing, given).role === admin;
 }
 
 /** Whether `caller` holds `Workspace` tick `tick` in `workspace` now. */

@@ -268,10 +268,12 @@ export function agentsStandIn(sessions: readonly SessionId[], opens?: Promise<vo
 					host.serve(
 						ConversationChoice,
 						({ session, conversation }, _principal, _admitted, self) => {
-							const choice = self.derive(
-								[byThing.get(agentOf(session))!.choices.watch(self)],
-								([all]) => all[conversation] ?? UNKNOWN,
-							);
+							// A session the world didn't name (a composer asking ahead for no session) knows no choice.
+							const lists = byThing.get(agentOf(session));
+							const choice =
+								lists === undefined
+									? constant(UNKNOWN)
+									: self.derive([lists.choices.watch(self)], ([all]) => all[conversation] ?? UNKNOWN);
 							return {
 								model: self.derive([choice], ([{ model }]) => model),
 								name: self.derive([choice], ([{ name }]) => name),

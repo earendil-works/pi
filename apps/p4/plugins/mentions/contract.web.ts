@@ -32,9 +32,12 @@ import { mentionsPlugin } from "./plugin.ts";
 
 export {
 	carriesMentions,
+	copyMentionParts,
 	type DraggedMentions,
 	dragMentions,
 	droppedMentions,
+	type MentionParts,
+	pastedMentionParts,
 } from "./mention-drag.ts";
 export { useMentionSearch } from "./mention-search.ts";
 export { byRank } from "./rank.ts";
@@ -80,6 +83,7 @@ export type MentionTypePage<R extends JsonValue> = {
 	/**
 	 * The text a sent chip of `subject` (labelled `label`) dragged out carries for targets other than this origin's page
 	 * (a field, a terminal, another app): a file's full path. None: the address a click on it opens, else `@<label>`.
+	 * A copy of a sent chip gives it too; none: `@<label>`.
 	 */
 	readonly dragText?: (subject: R, label: string) => string;
 	/**

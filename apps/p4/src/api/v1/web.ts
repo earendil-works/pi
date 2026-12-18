@@ -222,7 +222,7 @@ export {
 	kindGrouping,
 	useKindGrouping,
 } from "../../things/kind-groups.ts";
-export { type TargetNamesAnswer, useTargetNames } from "../../things/lists-page.ts";
+export { preHoldLocate, type TargetNamesAnswer, useTargetNames } from "../../things/lists-page.ts";
 export { locatedThing } from "../../things/locate.ts";
 export { inEffectOf, overrideStateOf } from "../../things/override-state.ts";
 export { usePerson } from "../../things/people-page.ts";
@@ -241,7 +241,7 @@ export { useCommandKeys, useCommandTakes, useKeyMatch } from "./web/command-hook
 export { CommandScope, useCommand, usePageCommands } from "./web/command-scope.ts";
 export { type Command, type CommandResult, command, type KeyBinding, type KeyPlatform } from "./web/commands.ts";
 export { Components, componentOf, useComponent } from "./web/component-tokens.ts";
-export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
+export { type Hold, type PreHold, useHeld, useHeldEach, usePreHold } from "./web/held.ts";
 export { LinkBase, useLinkHref } from "./web/links.ts";
 export { namedContext } from "./web/named.ts";
 export { ContextMenu, Menu, Popover, type PopupRootProps } from "./web/overlay-wrappers.ts";

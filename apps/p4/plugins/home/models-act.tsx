@@ -19,7 +19,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { firstOffered, useSessionModels } from "@earendil-works/p4/v1/web/providers";
-import { type ReactNode, useState } from "react";
+import { useId, useState } from "react";
 import { useChosenModel } from "./defaults-act.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
@@ -50,6 +50,8 @@ export function ModelsRows({
 	const { t } = useMessages(messages);
 	const offered = useSessionModels(pi, "new");
 	const models = offered.kind === "ready" ? offered.rows : undefined;
+	const summaryId = useId();
+	const choice = useDefaultsModel(pi, defaults, models);
 	const held = useWorkspace(pi, NO_READ);
 	const move = held.kind === "ready" ? held.held.can.move : undefined;
 	// Who may make a model provider in Pi (Present's makes, watched as the sessions' first-login ask does).
@@ -59,6 +61,14 @@ export function ModelsRows({
 	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
 	const [leaving, setLeaving] = useState<GlobalThing>();
 	const [adding, setAdding] = useState(false);
+
+	// A provider can be missing while it joins or if access is refused. Only an answered list can be empty.
+	const summary = (provider: ThingId) => {
+		if (offered.kind === "loading") return t("loadingModels");
+		const count = models?.find((row) => row.provider === provider)?.models.length;
+		if (count === undefined) return t("modelsUnavailable");
+		return count === 0 ? t("noModels") : t("modelsCount", count);
+	};
 	return (
 		<>
 			<div className={rows.rows}>
@@ -67,10 +77,13 @@ export function ModelsRows({
 						<span aria-hidden="true" className={rows.mark}>
 							<Mark kind={provider.kind} name={provider.name} />
 						</span>
-						<span className={rows.key}>{provider.name}</span>
-						<span className={rows.value}>{t("modelsCount", countOf(models, provider.thing))}</span>
+						<span className={rows.key}>
+							{provider.name}
+							<span className={rows.detail}>{summary(provider.thing)}</span>
+						</span>
 						{move === undefined ? null : (
 							<Button
+								aria-label={t("disconnectProvider", provider.name)}
 								className={rows.disconnect}
 								density="compact"
 								hierarchy="tertiary"
@@ -81,13 +94,24 @@ export function ModelsRows({
 						)}
 					</div>
 				))}
-				<button className={rows.row} data-home-defaults-row="" onClick={onDefaults} type="button">
+				<button
+					aria-describedby={choice === undefined ? undefined : summaryId}
+					aria-label={t("sessionDefaults")}
+					className={rows.row}
+					data-home-defaults-row=""
+					onClick={onDefaults}
+					type="button"
+				>
 					<span aria-hidden="true" className={rows.mark}>
 						<SettingsIcon />
 					</span>
-					<span className={rows.key}>{t("sessionDefaults")}</span>
-					<span className={rows.value}>
-						<DefaultsValue defaults={defaults} models={models} pi={pi} />
+					<span className={rows.key}>
+						{t("sessionDefaults")}
+						{choice === undefined ? null : (
+							<span className={rows.detail} id={summaryId}>
+								{choice.name} ·&nbsp;{choice.thinking}
+							</span>
+						)}
 					</span>
 					<ChevronRightIcon />
 				</button>
@@ -118,30 +142,6 @@ export function ModelsRows({
 					title={t("disconnectTitle", leaving.name)}
 				/>
 			)}
-		</>
-	);
-}
-
-/** How many models provider `provider` offers new sessions. */
-function countOf(models: readonly ProviderRows[] | undefined, provider: ThingId): number {
-	return models?.find((row) => row.provider === provider)?.models.length ?? 0;
-}
-
-/** Session defaults' model as Models shows it: its name in the text colour, its thinking level after it. */
-function DefaultsValue({
-	pi,
-	defaults,
-	models,
-}: {
-	readonly pi: WorkspaceId;
-	readonly defaults: GlobalThing | undefined;
-	readonly models: readonly ProviderRows[] | undefined;
-}): ReactNode {
-	const choice = useDefaultsModel(pi, defaults, models);
-	if (choice === undefined) return null;
-	return (
-		<>
-			<b>{choice.name}</b> · {choice.thinking}
 		</>
 	);
 }

@@ -3,7 +3,17 @@ import { defineProvider, withInputLimits } from "../define.ts";
 
 // Google AI Ultra plan models, served by the Interactions API on the user's plan quota. The plan has no
 // model list endpoint, so the partner docs require this fixed list. Usage is covered by the plan: no cost.
-// Thinking levels per the partner docs: Neon and Hydrogen low..xhigh, Carbon low..high, Flash-Lite minimal..high.
+// Thinking levels per the partner docs: Helium minimal..xhigh, Neon and Hydrogen low..xhigh, Carbon low..high,
+// Flash-Lite minimal..high.
+const MINIMAL_TO_XHIGH: ThinkingLevelMap = {
+	off: null,
+	minimal: "minimal",
+	low: "low",
+	medium: "medium",
+	high: "high",
+	xhigh: "xhigh",
+	max: null,
+};
 const GEMINI_4_XHIGH: ThinkingLevelMap = {
 	off: null,
 	minimal: null,
@@ -33,9 +43,10 @@ const FLASH_LITE: ThinkingLevelMap = {
 };
 
 const MODELS: { id: string; name: string; thinkingLevelMap: ThinkingLevelMap }[] = [
-	{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", thinkingLevelMap: GEMINI_4_XHIGH },
-	{ id: "gemini-4-neon", name: "Gemini 4 Neon", thinkingLevelMap: GEMINI_4_XHIGH },
-	{ id: "gemini-4-carbon", name: "Gemini 4 Carbon", thinkingLevelMap: GEMINI_4 },
+	{ id: "gemini-helium", name: "Gemini Helium", thinkingLevelMap: MINIMAL_TO_XHIGH },
+	{ id: "gemini-4-hydrogen", name: "Gemini Hydrogen", thinkingLevelMap: GEMINI_4_XHIGH },
+	{ id: "gemini-4-neon", name: "Gemini Neon", thinkingLevelMap: GEMINI_4_XHIGH },
+	{ id: "gemini-4-carbon", name: "Gemini Carbon", thinkingLevelMap: GEMINI_4 },
 	{ id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", thinkingLevelMap: FLASH_LITE },
 ];
 

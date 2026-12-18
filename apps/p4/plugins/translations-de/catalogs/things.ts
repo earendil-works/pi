@@ -70,8 +70,10 @@ export const catalog = {
 		stillMaking: "Dies wird noch eingerichtet. Versuche es gleich noch einmal.",
 		restoreFromNearest:
 			"Stelle dies vom nächsten übergeordneten Arbeitsbereich wieder her, der nicht archiviert ist.",
-		mayNotMove: "Zum Verschieben benötigst du das Recht Verschieben hier und am bisherigen Ort.",
-		mayNotMoveWorkspace: "Zum Verschieben benötigst du das Recht Verschieben am bisherigen und am neuen Ort.",
+		mayNotMove:
+			"Zum Verschieben benötigst du das Recht Verschieben hier und am bisherigen Ort sowie die Rolle Admin dafür.",
+		mayNotMoveWorkspace:
+			"Zum Verschieben benötigst du das Recht Verschieben am bisherigen und am neuen Ort sowie die Rolle Admin dafür.",
 		notMovedHere: "Dieser Typ von Arbeitsbereich kann nicht hierher verschoben werden.",
 		moveIntoItself:
 			"Ein Arbeitsbereich kann nicht in sich selbst oder in einen untergeordneten Arbeitsbereich verschoben werden.",

@@ -375,6 +375,15 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test -- plugins/coding/test/rail-view.test.ts --name "draws every state"` (in
   `apps/p4`).
 
+### Renaming in the rail
+
+On a desktop, choose **Rename** from a row's menu to edit its name without opening it. To open it too,
+double-click its link: the first click opens it at once, the second selects its name for editing if the menu
+offers Rename. For a place that opens in another app, use the menu. On a phone, Rename edits the sheet's title.
+
+Enter or leaving the field saves a changed name. Escape cancels. A refusal leaves the draft in the field and
+says why below it.
+
 ### Searching sessions and messages from the rail
 
 Choose the magnifying glass between **+ New** and ⋯ in the Coding sidebar or phone drawer. The focused search field
@@ -442,8 +451,11 @@ starts with the requested workspace and role, even if you previously picked a br
   Pin or Unpin comes first in a present session's menu, and only when the list is ready. In the coding app's
   session frame, ⌘K offers the same action as **Pin session** or **Unpin session**, even with the sidebar
   collapsed or the phone drawer closed. A `SessionFrame` placed by another app offers neither.
-- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions? }` (the first in plugin order
-  wins a kind). A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
+- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions?, prehold? }` (the first in
+  plugin order wins a kind). `prehold(row, preHold)` runs on a press of a row's link, before its click: what the
+  screen it opens holds first, asked for while the page still locates the address (the rail holds the row's `Locate`
+  itself, `preHoldLocate`); the session kind's holds the session's workspace with its row facts and its main
+  conversation, so a switch draws the transcript after one round trip. A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
   the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any

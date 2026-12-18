@@ -73,7 +73,12 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   to a restarted server) gets the first set when it lands; a rollout step publishes without waiting for clients and
   reports the plugins added, changed and removed against the set before.
 - **Files** (`served.ts`): `Cache-Control: private, max-age=31536000, immutable` (the baseline's `no-store` overridden
-  for these routes only).
+  for these routes only). A script, stylesheet, SVG, JSON or WebAssembly file of 1 KiB or more goes Brotli-compressed
+  (`Content-Encoding: br`, `Vary: Accept-Encoding`) to a request whose `Accept-Encoding` names `br`: compressed at
+  quality 5 on the thread pool at its first such request (a three-megabyte bundle in about 40 ms, to a fifth of its
+  size), kept beside the file as long as the file is served (a `WeakMap`), so a page reached through a relay or a
+  tunnel sends its bundles over the server's uplink at a fraction of their size. Other files, and clients that don't
+  accept Brotli, get the bytes as they are. An app serving the files itself passes the header to `file(path, accepts)`.
 - **A page's load:** the page, two scripts (the combined plugins file, deferred, then the base bundle, a module script:
   both run in document order once the page is parsed), the base's shared chunks if any (preloaded), and one stylesheet
   per plugin that has CSS (beside the base bundle's own); the bootstrap (written before the stylesheets) names each plugin's

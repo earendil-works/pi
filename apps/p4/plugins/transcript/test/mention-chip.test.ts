@@ -116,8 +116,8 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 				await b.call("Input.dispatchKeyEvent", { type: "keyDown", ...key });
 				await b.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
 				const copied = await b.evaluate<string>("navigator.clipboard.readText()");
-				// Elanor's chips are flex boxes, which a copy sets apart with line breaks: the words are the said text's.
-				assert.equal(copied.replace(/\s+/g, " ").trim(), "@Leo and @Card", "the said text's words");
+				// The transcript's copy (`mention-copy.ts`): each chip as its copy text, no line breaks around its flex box.
+				assert.equal(copied, "@Leo and @Card", "the said text");
 				// Chips stay selectable: a copy leaves out what can't be selected.
 				const selects = await w.world.page.browser.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-transcript-user] [data-mention-open]")].map((chip) => getComputedStyle(chip).userSelect)`,

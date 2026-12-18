@@ -28,6 +28,8 @@ import {
 	KeepOffIcon,
 	type KindGrouping,
 	type Links,
+	type PreHold,
+	preHoldLocate,
 	type RegisteredApps,
 	type Target,
 	type WholeHold,
@@ -239,6 +241,11 @@ export type RailModel = {
 	look(row: RailRow): RowLook;
 	/** The row's link's `href` (see the file's head). */
 	linkOf(row: RailRow): string;
+	/**
+	 * A press on the row's link, before its click: holds ahead (`preHold`) the row's place, which the page locates first,
+	 * and what the row's kind's `CodingRailRows` entry holds for its screen (`prehold`).
+	 */
+	press(row: RailRow, preHold: PreHold): void;
 	/** A link's `href` as the full address a drag carries (`RailInputs.address`): one function while it stays. */
 	readonly addressOf: (href: string) => string;
 	/**
@@ -457,6 +464,10 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		holdsOwn,
 		look: (row) => lookOf(row, inputs),
 		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),
+		press: (row, preHold) => {
+			preHoldLocate(preHold, targetOf(row));
+			inputs.rows.get(row.kind === "workspace" ? row.workspaceKind : row.thingKind)?.prehold?.(row, preHold);
+		},
 		addressOf: inputs.address,
 		mentionOf: (row) => {
 			const part = row.name === "" ? undefined : partOf(row);
@@ -618,6 +629,7 @@ function thingsOf(
 			kindTitle,
 			from: row.from,
 			letIn: row.letIn,
+			shares: row.shares,
 			fixed: row.fixed,
 			kept: row.kept !== null,
 			hidden: row.hidden,
@@ -903,23 +915,26 @@ function workspaceItems(
 	const leave = () => {
 		if (next !== undefined) act.leave(row.workspace, next);
 	};
-	items.push({
-		order: SLOT.move,
-		item: {
-			id: "pi.coding.move",
-			title: m("move"),
-			icon: "move",
-			danger: false,
-			kind: "dialog",
-			dialog: {
-				kind: "move-workspace",
-				parent: row.path.at(-2)!,
-				workspace: row.workspace,
-				workspaceKind: row.workspaceKind,
-				name: row.name,
+	// A move changes who gets the workspace: offered to who may share it (`moveWorkspace`'s check); Archive and Remove
+	// need only Move above.
+	if (own.may.share)
+		items.push({
+			order: SLOT.move,
+			item: {
+				id: "pi.coding.move",
+				title: m("move"),
+				icon: "move",
+				danger: false,
+				kind: "dialog",
+				dialog: {
+					kind: "move-workspace",
+					parent: row.path.at(-2)!,
+					workspace: row.workspace,
+					workspaceKind: row.workspaceKind,
+					name: row.name,
+				},
 			},
-		},
-	});
+		});
 	const archive: MenuItem = {
 		id: "pi.coding.archive",
 		title: m("archive"),
@@ -950,8 +965,9 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 	if (here && rename !== undefined)
 		items.push(renameItem(row, (name, ctx) => rename.renameThing({ thing: row.thing, name }, ctx)));
 	const move = may.move;
-	// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
-	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn)
+	// A move changes who gets the thing: offered to who may share it (`moveThing`'s check), never on a row the reader
+	// isn't let in on (it would escape a None row by its destination).
+	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn && row.shares)
 		items.push({
 			order: SLOT.move,
 			item: {
@@ -1015,7 +1031,7 @@ function settingsItem(href: string, title: "settings" | "openSettings"): Slotted
 	};
 }
 
-/** Rename: in place (a phone's sheet head, a desktop's rename sheet), ending with `rename`. */
+/** Rename: in place (a phone's sheet head, a desktop's rail row), ending with `rename`. */
 function renameItem(row: RailRow, rename: (name: string, ctx: Context) => Promise<unknown>): Slotted {
 	return {
 		order: SLOT.rename,

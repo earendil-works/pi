@@ -209,7 +209,7 @@ export const railFixtures = {
 			things: {
 				[RAIL.project]: ready([
 					thing(RAIL.defaults, KINDS.defaults, "Defaults", null, { fixed: true }),
-					thing(RAIL.plan, KINDS.document, "Release plan", null),
+					thing(RAIL.plan, KINDS.document, "Release plan", null, { shares: true }),
 					thing(RAIL.tools, KINDS.tools, "Coding tools", RAIL.pi),
 					thing(RAIL.anthropic, KINDS.provider, "Anthropic", RAIL.pi),
 					thing(RAIL.openai, KINDS.openai, "OpenAI", RAIL.pi),
@@ -269,7 +269,19 @@ export const railFixtures = {
 			levels: treeLevels(),
 			expanded: [RAIL.project],
 			switches: { showThings: true },
-			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.document, "Release plan", null, { letIn: false })]) },
+			things: {
+				[RAIL.project]: ready([
+					thing(RAIL.plan, KINDS.document, "Release plan", null, { letIn: false, shares: true }),
+				]),
+			},
+		}),
+	/** Things on, a row the reader is let in on but may not share (Move here, no Admin on it). */
+	unsharedRow: () =>
+		fixture({
+			levels: treeLevels(),
+			expanded: [RAIL.project],
+			switches: { showThings: true },
+			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.document, "Release plan", null)]) },
 		}),
 	/** Things on, a thing kept from a config file (Move here: none offered on it). */
 	keptRow: () =>

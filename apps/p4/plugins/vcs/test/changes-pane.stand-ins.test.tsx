@@ -398,6 +398,53 @@ describe("large ranges", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("keeps keyboard focus on a file when a refresh starts or stops abbreviating its count", async () => {
+		let lines = 999;
+		page = await opened(stackOf([COMMIT]), () => ({ files: [file("x", lines)], folders: [], cut: false }));
+		page.render(<ChangesPane {...PROPS} />);
+		const row = () => document.querySelector<HTMLButtonElement>('[data-vcs-tree-file="x"]');
+		await waitFor(() => assert.match(row()?.textContent ?? "", /\+999$/));
+		const button = row()!;
+		button.focus();
+		for (const [count, shown] of [
+			[1_000, "+1K"],
+			[999, "+999"],
+		] as const) {
+			lines = count;
+			// A background refresh doesn't move focus to Refresh as a pointer click would.
+			page.screen.getByRole("button", { name: "Refresh" }).click();
+			await waitFor(() => assert.ok(row()?.textContent.endsWith(shown)));
+			assert.ok(document.activeElement === button, "the same file button keeps focus");
+		}
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shortens large line counts only in the file tree and shows the exact counts on the file button", async () => {
+		page = await opened(stackOf([COMMIT]), () => ({
+			files: [{ ...file("big.ts", 1_234_567), status: "modified", deletions: 12_345 }, file("small.ts", 999)],
+			folders: [],
+			cut: false,
+		}));
+		page.render(<ChangesPane {...PROPS} />);
+		await waitFor(() => assert.deepEqual(sections(), ["big.ts", "small.ts"]));
+		const big = document.querySelector<HTMLButtonElement>('[data-vcs-tree-file="big.ts"]')!;
+		const small = document.querySelector('[data-vcs-tree-file="small.ts"]')!;
+		assert.match(big.textContent, /big\.ts\+1\.2M−12\.3K$/);
+		assert.match(small.textContent, /small\.ts\+999$/);
+		assert.equal(small.getAttribute("aria-description"), null);
+		assert.match(document.querySelector('[data-vcs-file="big.ts"] header')!.textContent, /\+1234567−12345/);
+		assert.match(document.querySelector("[data-vcs-navigator]")!.textContent, /\+1235566−12345/);
+		const detail = "Added: 1,234,567 · Removed: 12,345";
+		assert.equal(big.getAttribute("aria-description"), detail);
+		assert.equal(big.tabIndex, 0);
+		assert.ok(big.querySelector("button") === null);
+		await page.user.hover(big);
+		await page.screen.findByText(detail);
+		await page.user.click(big);
+		await waitFor(() => assert.equal(expanded("big.ts"), "true"));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("opens the diff of a file of many lines only on a click", async () => {
 		page = await opened(stackOf([COMMIT]), () => ({
 			files: [file("src/a.ts"), file("src/huge.ts", 5000)],

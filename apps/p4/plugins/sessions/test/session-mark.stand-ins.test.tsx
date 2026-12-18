@@ -20,7 +20,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { Components, componentOf, useSelection, useWorkspace } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { ReadAt, type SessionSummary, SessionWorkspace } from "../contract.ts";
+import { ReadAt, ROOT_MAIN, type SessionSummary, SessionWorkspace } from "../contract.ts";
 import { markOf, reasonOf, SessionMark } from "../contract.web.ts";
 import { SessionMarkView } from "../session-mark.tsx";
 
@@ -65,29 +65,35 @@ const TREE: StandInPlace = {
 			children: [
 				session(failed, "Failed", {
 					attention: "failed",
-					summary: { run: "failed", reason: "model_error", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: {
+						run: "failed",
+						reason: "model_error",
+						busy: 0,
+						answeredAt: ids.epochMs(1200),
+						main: ROOT_MAIN,
+					},
 					read: 900,
 				}),
 				// Failed comes before unread; without a reason it is named by its status alone.
 				session(failedUnread, "Failed unread", {
 					attention: "failed",
-					summary: { run: "failed", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: { run: "failed", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 					read: 900,
 				}),
 				session(unread, "Unread", {
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 					read: 900,
 				}),
 				// Working comes before unread: a run under way, its reader behind what it answered before.
 				session(working, "Working", {
 					attention: "working",
-					summary: { run: "busy", busy: 1, answeredAt: ids.epochMs(1200) },
+					summary: { run: "busy", busy: 1, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 					read: 900,
 				}),
 				session(idle, "Idle", {
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200) },
+					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 				}),
 			],
 		},

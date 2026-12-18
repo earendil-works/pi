@@ -74,6 +74,9 @@ describe("the session frame", () => {
 			assert.ok(document.querySelector(header) === null, `no ${header}`);
 		const chip = await present("[data-coding-here]");
 		assert.ok(chip.hasAttribute("data-coding-here-share"), "alone: the share stand-in");
+		assert.equal(chip.getAttribute("aria-label"), "Invite people to this session");
+		assert.equal(chip.textContent, "");
+		assert.ok(chip.querySelector('[data-coding-here-glyph="share"] svg[aria-hidden="true"]'));
 		assert.deepEqual(page.errors, []);
 	});
 

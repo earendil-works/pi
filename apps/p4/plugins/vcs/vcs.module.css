@@ -26,52 +26,99 @@
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
-/* The head: sticky over the pane's scroller, so Send and Refresh stay in reach. */
+/* The head stays above both scrollers. The folded navigator supplies the divider in narrow panes. */
 .head {
-	position: sticky;
-	inset-block-start: 0;
-	z-index: 2;
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-padding-small);
-	background: var(--semantic-color-background-canvas);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
 .headLine {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-medium);
 }
 
 .headIcon {
 	display: inline-flex;
+	flex: none;
 	color: var(--semantic-color-text-secondary);
 }
 
 .branch {
-	overflow: hidden;
+	display: flex;
+	column-gap: 1ch;
+	min-inline-size: 0;
 	font: var(--semantic-typography-code-secondary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	-webkit-user-select: text;
 	user-select: text;
 }
 
+.branch > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A long branch shouldn't swallow the comparison target. */
+.branch > span + span {
+	flex: none;
+	max-inline-size: 60%;
+	color: var(--semantic-color-text-secondary);
+}
+
 .headTools {
 	display: flex;
+	flex: none;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
 	margin-inline-start: auto;
 }
 
-/* Adjacent segments need separate finger targets; growing them avoids overlapping hit areas. */
+.refresh {
+	min-inline-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
 @media (width < 48rem) {
-	.layoutItem {
+	.headLine {
 		min-block-size: var(--semantic-dimension-size-x-large);
-		min-inline-size: var(--semantic-dimension-size-x-large);
+		gap: var(--semantic-dimension-space-control-gap-medium);
+	}
+
+	.branch {
+		flex-wrap: wrap;
+	}
+
+	.branch > span + span {
+		max-inline-size: 100%;
+	}
+
+	/* Keep the compact controls. Each 36px segment gets half the 8px gap and 8px on its outer edge. */
+	.headTools {
+		--reach: var(--semantic-dimension-space-gap-small);
+		gap: calc(var(--reach) + var(--semantic-dimension-space-padding-small));
+		padding-inline-end: var(--reach);
+	}
+
+	.layoutItem::after {
+		inset-block: calc((100% - var(--semantic-dimension-size-x-large)) / 2);
+		inset-inline: calc(var(--semantic-dimension-space-control-gap-large) / -2);
+	}
+
+	.layoutItem:first-child::after {
+		inset-inline-start: calc(-1 * var(--reach));
+	}
+
+	.layoutItem:last-child::after {
+		inset-inline-end: calc(-1 * var(--reach));
+	}
+
+	.refresh::after {
+		position: absolute;
+		inset: calc(-1 * var(--reach));
+		content: "";
 	}
 }
 
@@ -90,11 +137,25 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-small);
+	gap: var(--semantic-dimension-space-control-gap-medium) var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
 	border-radius: var(--semantic-dimension-radius-medium);
 	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.head .note,
+.summary > :first-child,
+.viewed,
+.send {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.sendLine .note {
+	flex: 1 1 9rem;
+}
+
+.send {
+	margin-inline-start: auto;
 }
 
 /* The revisions: a list of rows, the picked ones filled. */
@@ -106,18 +167,28 @@
 
 .revision {
 	display: grid;
-	grid-template-columns: auto 1fr;
-	grid-template-areas: "sha title" "sha meta";
-	align-items: baseline;
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-areas: "title title" "sha meta";
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-medium);
 	column-gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
 	border: none;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
 	color: var(--semantic-color-text-primary);
-	font: inherit;
+	font: var(--semantic-typography-ui-secondary);
 	text-align: start;
 	cursor: pointer;
+}
+
+.revision[data-vcs-all] {
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas: "title meta";
+}
+
+.revision[data-kind="working"] {
+	grid-template-areas: "title title";
 }
 
 .revision:hover {
@@ -130,7 +201,8 @@
 
 .sha {
 	grid-area: sha;
-	font: var(--semantic-typography-code-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-family: var(--semantic-typography-code-secondary-font-family);
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -141,12 +213,9 @@
 	white-space: nowrap;
 }
 
-.revision[data-kind="working"] .revisionTitle {
-	font-style: italic;
-}
-
 .revisionMeta {
 	grid-area: meta;
+	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
@@ -167,6 +236,7 @@
 .navigator {
 	display: flex;
 	flex: none;
+	min-inline-size: 0;
 	flex-direction: column;
 	max-block-size: 60%;
 	min-block-size: 0;
@@ -177,8 +247,8 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	min-block-size: var(--semantic-dimension-size-large);
-	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding: 0 var(--semantic-dimension-space-padding-xx-small);
 	border: none;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
@@ -207,7 +277,7 @@
 .navigatorBody {
 	display: none;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-small);
 	min-block-size: 0;
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 	overflow-y: auto;
@@ -225,12 +295,18 @@
 
 .diffs {
 	flex: 1 1 0;
+	min-inline-size: 0;
 	min-block-size: 0;
 	overflow: auto;
 	padding-block-end: var(--semantic-dimension-space-padding-large);
 }
 
 @container vcs-pane (width >= 52rem) {
+	.head {
+		padding-block-end: var(--semantic-dimension-space-padding-x-small);
+		border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	}
+
 	.split {
 		flex-direction: row;
 		gap: var(--semantic-dimension-space-gap-medium);
@@ -249,11 +325,15 @@
 
 	.navigatorSummary {
 		display: block;
+		margin-block-start: var(--semantic-dimension-space-gap-small);
+		padding-block-start: var(--semantic-dimension-space-padding-medium);
+		border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	}
 
 	.navigatorBody {
 		display: flex;
 		flex: 1;
+		padding-inline-end: var(--semantic-dimension-space-padding-medium);
 	}
 }
 
@@ -289,7 +369,7 @@
 .files {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-padding-large);
 }
 
 .files[data-stale],
@@ -300,8 +380,10 @@
 
 .summary {
 	display: inline-flex;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: var(--semantic-dimension-space-gap-small);
+	column-gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
 }
 
 /* The file tree: rows indented by depth (`--vcs-depth`), a folder's chevron or a file's status first. */
@@ -313,11 +395,12 @@
 
 .treeRow {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	column-gap: var(--semantic-dimension-space-gap-x-small);
 	inline-size: 100%;
 	padding-block: 2px;
-	padding-inline: calc(var(--semantic-dimension-space-padding-small) + var(--vcs-depth, 0) * 1rem)
+	padding-inline: min(25%, calc(var(--semantic-dimension-space-padding-small) + var(--vcs-depth, 0) * 1rem))
 		var(--semantic-dimension-space-padding-small);
 	border: none;
 	border-radius: var(--semantic-dimension-radius-small);
@@ -353,11 +436,16 @@
 }
 
 .treeName {
-	flex: 1;
+	flex: 1 1 8ch;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.treeRow .counts,
+.treeCount {
+	margin-inline-start: auto;
 }
 
 .treeCount {
@@ -411,6 +499,8 @@
 
 .counts {
 	display: inline-flex;
+	flex: none;
+	white-space: nowrap;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	font: var(--semantic-typography-code-secondary);
 }
@@ -431,7 +521,7 @@
 	font: var(--semantic-typography-code-secondary);
 }
 
-/* A file's section: its head sticks under the pane's head while its diff scrolls. */
+/* A file's section. The counts stay with the name when the tools need their own line. */
 .file {
 	display: flex;
 	flex-direction: column;
@@ -443,7 +533,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-control-gap-medium);
 	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-surface);
@@ -455,56 +545,110 @@
 	flex: none;
 }
 
-/* Room for a name before the tools: past it they wrap under the path (a phone). */
-.filePath {
-	flex: 1 1 14rem;
+.fileLabel {
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	gap: var(--semantic-dimension-space-control-gap-medium);
 	min-inline-size: 0;
-	overflow: hidden;
+	font: var(--semantic-typography-code-secondary);
+}
+
+.filePath {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	inline-size: 13ch;
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-small);
 	padding: 0;
 	border: none;
 	background: transparent;
-	font: var(--semantic-typography-code-secondary);
+	font: inherit;
 	text-align: start;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	cursor: pointer;
+}
+
+.filePath .folder,
+.filePath .name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: pre;
+}
+
+.filePath .name {
+	flex: none;
+	max-inline-size: 100%;
 }
 
 .filePath:hover .name {
 	text-decoration: underline;
 }
 
+.fileLabel .counts:empty {
+	display: none;
+}
+
+/* In a tight split, keep long totals under the end of the name, not at the far edge of the pane. */
+@container vcs-pane (inline-size < 20rem) {
+	.fileLabel[data-long] {
+		display: grid;
+		grid-template-columns: minmax(0, max-content) auto;
+		grid-template-areas: "path comments" "counts comments";
+		justify-content: start;
+		justify-items: end;
+		row-gap: 0;
+	}
+
+	.fileLabel[data-long] .filePath {
+		grid-area: path;
+		inline-size: auto;
+		max-inline-size: 100%;
+		min-block-size: 0;
+	}
+
+	.fileLabel[data-long] .counts {
+		grid-area: counts;
+		max-inline-size: 100%;
+		flex-wrap: wrap;
+		justify-content: end;
+		row-gap: 0;
+	}
+
+	.fileLabel[data-long] .commentCount {
+		grid-area: comments;
+	}
+
+	.fileHead:has([data-long]) .status {
+		margin-block-end: 1lh;
+	}
+}
+
 .fileTools {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-x-small);
 	margin-inline-start: auto;
 }
 
-.allLines {
-	padding-block: var(--semantic-dimension-space-control-padding-block-small);
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-secondary);
+.allLines,
+.send {
+	min-block-size: var(--semantic-dimension-size-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
 }
 
-/* Split the check's space across both sides to center the idle label without moving Viewed. */
+/* Reserve the check on the left so neither the label nor Viewed moves when pressed. */
 .allLines[aria-pressed="false"] {
-	--check-space: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-control-gap-small));
-	padding-inline: calc(var(--semantic-dimension-space-padding-small) + var(--check-space) / 2);
+	padding-inline-start: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-control-gap-small)
+	);
 }
 
 .allLines[aria-pressed="true"] {
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	color: var(--semantic-color-text-primary);
-}
-
-@media (width < 48rem) {
-	.allLines,
-	.allFiles,
-	.cancel,
-	.viewed {
-		min-block-size: var(--semantic-dimension-size-x-large);
-	}
 }
 
 .viewed {
@@ -513,6 +657,64 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-secondary);
 	cursor: pointer;
+}
+
+.viewed input {
+	margin: 0;
+}
+
+@media (width < 48rem) {
+	.navigatorBar,
+	.revision,
+	.treeRow,
+	.filePath,
+	.chevron,
+	.allFiles,
+	.cancel,
+	.viewed {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.chevron {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.fileHead {
+		padding-block: 0;
+		padding-inline-start: 0;
+		row-gap: 0;
+	}
+
+	.filePath {
+		inline-size: 11ch;
+	}
+
+	.send {
+		margin-block: var(--semantic-dimension-space-padding-small);
+	}
+
+	.send::after,
+	.allLines::after {
+		inset-block: calc((100% - var(--semantic-dimension-size-x-large)) / 2);
+	}
+
+	@container vcs-pane (inline-size < 20rem) {
+		/* Cover the two lines together, without pushing the totals down. */
+		.fileLabel[data-long] .filePath {
+			position: relative;
+			justify-self: stretch;
+			justify-content: end;
+			min-inline-size: var(--semantic-dimension-size-x-large);
+		}
+
+		.fileLabel[data-long] .filePath::after {
+			position: absolute;
+			inset-block-start: calc(1lh - var(--semantic-dimension-size-x-large) / 2);
+			inset-inline: 0;
+			block-size: var(--semantic-dimension-size-x-large);
+			content: "";
+		}
+	}
 }
 
 /* A query container: what shows under a row is as wide as the section, however wide the code scrolls. */

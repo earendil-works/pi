@@ -21,7 +21,7 @@ import {
 	useThing,
 	useThings,
 } from "@earendil-works/p4/v1/web";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useId } from "react";
 import { messages } from "./messages.ts";
 import { Mark } from "./provider-mark.tsx";
 import styles from "./radius-rows.module.css";
@@ -40,6 +40,7 @@ const BACKUP = ["enabled", "target"] as const;
 export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly place: RadiusRowsPlace }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
+	const machinesId = useId();
 	const listed = useThings(pi, { from: "here" });
 	const listedRows = listed.kind === "ready" ? listed.rows : undefined;
 	const radiusId = listedRows?.map((row) => idOf(RadiusAccount, row)).find(Boolean);
@@ -82,9 +83,9 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 				<Row
 					Icon={PublicIcon}
 					end={
-						remoteOn ? (
-							<span className={rows.value}>{t("on")}</span>
-						) : setRemote === undefined ? null : (
+						remoteOn || setRemote === undefined ? (
+							<span className={rows.value}>{remoteOn ? t("on") : t("off")}</span>
+						) : (
 							<TurnOn
 								onPress={() => void remoteAction.run((ctx) => setRemote({ on: true }, ctx))}
 								pending={remoteAction.pending}
@@ -99,6 +100,8 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 					title={t("backupsOfPi")}
 				/>
 				<button
+					aria-describedby={machinesId}
+					aria-label={t("machines")}
 					className={rows.row}
 					onClick={() => links.open({ kind: "thing", workspace: pi, thing: radiusId }, SETTINGS)}
 					type="button"
@@ -106,8 +109,12 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 					<span aria-hidden="true" className={rows.mark}>
 						<ComputerIcon />
 					</span>
-					<span className={rows.key}>{t("machines")}</span>
-					<span className={rows.value}>{t("fromRadius", fromRadius)}</span>
+					<span className={rows.key}>
+						{t("machines")}
+						<span className={rows.detail} id={machinesId}>
+							{t("fromRadius", fromRadius)}
+						</span>
+					</span>
 					<ChevronRightIcon />
 				</button>
 			</div>

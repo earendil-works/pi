@@ -2,9 +2,8 @@
 // phone's width (400 px) and a desktop's (1300 px), on the coding world (Pi > p3 > Deploy fix, Loose ends at Pi) with
 // Ann an Editor of p3, Team infra (a group) and Kim given roles in Deploy fix, and a Private session, Secret, in p3 with
 // Kim in it. The rail marks p3 and Deploy fix with people (shared there) and Secret with a lock, Loose ends nothing.
-// Deploy fix's chip: nobody here, "2 with access"; Kim and Ann here (Ann from p3, not the session's), "Ann, Kim · 2
-// with access"; Secret's: a lock, "Kim · 1 with access". Labels say it in a sentence.
-// Shots of each, looked at.
+// Deploy fix's chip: nobody here, "2 with access"; Kim and Ann here (Ann from p3, not the session's), "Ann, Kim".
+// Secret's: a lock, "Kim". The labels keep the access counts.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -104,17 +103,28 @@ for (const { name, viewport, phone } of LOOKS) {
 			try {
 				const { browser } = w.page;
 				const { ann, kim, secret } = await cast(w);
+				await browser.call("Emulation.setEmulatedMedia", {
+					features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+				});
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
 				await browser.wait(COMPOSER);
 				await browser.wait(`document.querySelector("[data-coding-here]") !== null`);
 				// Nobody here: the session is shared with Kim and Team infra.
 				assert.equal(await label(w), "Shared with 2 people or groups");
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-coding-here]").textContent`),
+					"2 with access",
+				);
 				await browser.settled("[data-coding-session]");
 				await browser.screenshot(join(SHOTS, `access-shared-${name}.png`));
 				// Kim (given access here) and Ann (from p3) come in.
 				tabs.push(await tab(w, kim, w.deployFix), await tab(w, ann, w.deployFix));
 				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "2"`);
 				assert.equal(await label(w), "Ann and Kim are here · Shared with 2 people or groups");
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-coding-here]").textContent`),
+					"Ann, Kim",
+				);
 				await browser.settled("[data-coding-session]");
 				await browser.screenshot(join(SHOTS, `access-here-${name}.png`));
 				// The rail: on a phone in its drawer.
@@ -138,6 +148,10 @@ for (const { name, viewport, phone } of LOOKS) {
 				await browser.wait(COMPOSER);
 				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "1"`);
 				assert.equal(await label(w), "Private · Kim is here · Shared with 1 person or group");
+				assert.ok(
+					await browser.evaluate(`document.querySelector('[data-coding-here-glyph="lock"]')?.checkVisibility()`),
+				);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-coding-here]").textContent`), "Kim");
 				await browser.settled("[data-coding-session]");
 				await browser.screenshot(join(SHOTS, `access-private-${name}.png`));
 				assert.deepEqual(browser.errors, []);

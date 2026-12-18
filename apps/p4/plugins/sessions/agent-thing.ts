@@ -15,6 +15,7 @@ import {
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
 import { checkModel, placedMove } from "./choice-checks.ts";
 import { AgentKind, type ConversationInfo, type SubagentRow } from "./contract.ts";
+import { FactsPublisher } from "./facts.ts";
 import { withPlacedLocation } from "./placed-fields.ts";
 import { AgentStore } from "./store.ts";
 
@@ -23,6 +24,7 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 	thingServer(host, AgentKind, {
 		implement: ({ thing: agentThing, workspace, caller, self }) => {
 			const store = self.get(AgentStore, {});
+			const facts = self.get(FactsPublisher, {});
 			const runtime = self.registry(ServerRuntime);
 			// A's one workspace is its session.
 			const session = sessionOf(workspace);
@@ -52,7 +54,12 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 				// Spawn's, the agents' only: a subagent's tools are the main agent's to choose.
 				setTools: (args, ctx) => store.setTools({ agentThing, ...args }, ctx),
 				archiveAgent: (args, ctx) => store.archive({ agentThing, ...args }, ctx),
-				setMain: (args, ctx) => store.setMain({ agentThing, ...args }, ctx),
+				// The session's summary names its main conversation: published with it, as a report's change is.
+				setMain: async (args, ctx) => {
+					await store.setMain({ agentThing, ...args }, ctx);
+					await facts.publish({ session }, ctx);
+					return null;
+				},
 				// Spawn's, the agents' only: its first choices checked as each choice's own method checks it.
 				addAgent: async (agent, ctx) => {
 					if (agent.model !== undefined && agent.model !== null)

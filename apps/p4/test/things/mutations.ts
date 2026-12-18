@@ -1954,9 +1954,10 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a kind picked in an interface's step goes back to that step",
 		file: "plugins/things/add-thing.tsx",
-		find: "? { label: group.title, go: () => setChosen(undefined) }",
-		replace: "? { label: group.title, go: () => (setChosen(undefined), setGroup(undefined)) }",
+		find: 'setStep(previous ? { kind: "group", group: previous } : { kind: "all" })',
+		replace: 'setStep({ kind: "all" })',
 		tests: ["plugins/things/test/add-thing.test.ts"],
+		fails: "Back returns to the group that offered the kind",
 	},
 	{
 		rule: "4a AddThing: what was made opens only with opens",
@@ -2465,7 +2466,7 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: moving a thing needs its mover let in where it lives",
 		file: "src/things/checks.ts",
-		find: "			if (asks.answer(from, thing, caller) === undefined) return false;\n",
+		find: "			if (!sharesThing(asks, from, thing, caller)) return false;\n",
 		replace: "",
 		tests: ["test/things/list-objects.test.ts"],
 		fails: "a bare row's thing is never moved",
@@ -2609,7 +2610,7 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: a managed thing's face offers Delete only to a Move holder of a thing living here",
 		file: "plugins/things/thing-settings.tsx",
-		find: 'const moves = row.letIn && offers("move");',
+		find: 'const moves = row.letIn && row.shares && offers("move");',
 		replace: 'const moves = offers("move");',
 		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
 		fails: "[data-things-move-open]",
@@ -6636,9 +6637,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 
 	{
-		rule: "target §8: `moveThing` checks the caller let in on the thing at `from`",
+		rule: "target §8: `moveThing` checks the caller may share the thing at `from`",
 		file: "src/things/checks.ts",
-		find: "if (asks.answer(from, thing, caller) === undefined) return false;",
+		find: "if (!sharesThing(asks, from, thing, caller)) return false;",
 		replace: "",
 		tests: ["test/things/workspace-object.test.ts"],
 	},
@@ -9065,6 +9066,28 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'const origin = hold.kind === "ready" ? hold.held.data.origin : null;',
 		tests: ["test/public-href.test.tsx"],
 		fails: "nothing before the public origin answered",
+	},
+	{
+		rule: "the security review: a workspace moves only for who may share it (no Editor's Admin of a place they made)",
+		file: "src/things/checks.ts",
+		find: 'holds(asks, to, "move", caller) &&\n\t\t\tholds(asks, workspace, "share", caller),',
+		replace: 'holds(asks, to, "move", caller),',
+		tests: ["test/things/move-workspace.test.ts"],
+	},
+	{
+		rule: "the security review: a move's report is held only by who may share the workspace moved",
+		file: "src/things/move-preview.ts",
+		find: 'if (movedAnswers[workspace]?.ticks.includes("share") !== true) return DENIED;',
+		replace: "",
+		tests: ["test/things/move-workspace.test.ts"],
+	},
+	{
+		rule: "the security review: a thing's Settings offers Move only to who may share it",
+		file: "plugins/things/thing-settings.tsx",
+		find: 'const moves = row.letIn && row.shares && offers("move");',
+		replace: 'const moves = row.letIn && offers("move");',
+		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
+		fails: "no Move without Share's check",
 	},
 ];
 

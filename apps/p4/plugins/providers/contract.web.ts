@@ -8,6 +8,7 @@ import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import {
 	type CommandResult,
+	type PreHold,
 	plugin,
 	type ReadData,
 	useHeld,
@@ -239,6 +240,14 @@ export function useSessionModels(workspace: WorkspaceId | undefined, agents: "ow
 }
 
 const LOADING = { kind: "loading" } as const;
+
+/**
+ * Holds ahead (`preHold`) the models offered at `workspace` to `agents`, as `useSessionModels` holds them (its params
+ * and its read set, so its first answer carries the providers): a screen about to show a model picker there.
+ */
+export function preHoldSessionModels(preHold: PreHold, workspace: WorkspaceId, agents: "own" | "new"): void {
+	preHold(SessionModels, { workspace, agents }, LIST);
+}
 
 /** What `useSessionModels` reads of the list: the providers with their names, and whether it is complete. */
 const LIST = ["listed", "complete"] as const;

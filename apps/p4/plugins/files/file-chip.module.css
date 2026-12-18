@@ -1,6 +1,7 @@
 /*
  * A file mention's chip (`file-chip.tsx`): its place and its name, shown and read aloud but never copied; its path, read
- * aloud alone; and its said text, the `@<label>` a copy of it gives, neither seen nor read aloud. Elanor's tokens only.
+ * aloud alone; and its said text, `@<label>`, neither seen nor read aloud (the browser's own copy, `mention-copy.ts`).
+ * Elanor's tokens only.
  */
 
 /* Left out of a copy (Safari takes the prefixed property). */
@@ -9,7 +10,7 @@
 	user-select: none;
 }
 
-/* Never seen: the path a screen reader hears, the said text a copy gives. */
+/* Never seen: the path a screen reader hears, the said text the browser's own copy gives. */
 .unseen {
 	position: absolute;
 	inline-size: 1px;

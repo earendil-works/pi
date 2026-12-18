@@ -40,6 +40,7 @@ import {
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import {
+	type AnchorHTMLAttributes,
 	type ComponentType,
 	type Dispatch,
 	Fragment,
@@ -70,22 +71,25 @@ import {
 	type RailMenus,
 	type RowMenu,
 } from "./rail-model.ts";
+import { RenameField, useRenameLink } from "./rail-rename.tsx";
 import { useFailure } from "./session-rows.tsx";
 
 /**
  * A row's head in its sheets: its icon, its line (its kind, or nothing where its name says it) and its note (a fixed
  * thing's "Fixed: it comes with this place", a failed session's failure; else nothing), which its menu starts with.
  */
-export type RowHead = { readonly Icon: ComponentType; readonly line: string | null; readonly note: string | null };
+type RowHead = { readonly Icon: ComponentType; readonly line: string | null; readonly note: string | null };
 
 /**
- * `children` (a row's lead and name) with the row's menu, by the viewport's form, and `end` (its words at the line's
+ * The row's lead and link with its menu, by the viewport's form, and `end` (its words at the line's
  * end) or in their place `status` (its status mark: given where the row's kind gives a mark, drawing nothing while it
  * has none); `Icon` the row's (its sheet's head).
  */
 export function RowActions({
 	row,
 	link,
+	lead,
+	away,
 	Icon,
 	menus,
 	end,
@@ -94,11 +98,13 @@ export function RowActions({
 }: {
 	readonly row: RailRow;
 	readonly link: RefObject<HTMLAnchorElement | null>;
+	readonly lead: ReactNode;
+	readonly away: boolean;
 	readonly Icon: ComponentType;
 	readonly menus: RailMenus;
 	readonly end: ReactNode;
 	readonly status?: ReactNode;
-	readonly children: ReactNode;
+	readonly children: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
@@ -112,13 +118,23 @@ export function RowActions({
 		line: kind === row.name ? null : kind,
 		note: row.kind === "thing" && row.fixed ? t("fixed") : failure,
 	};
+	const { dialog, setDialog } = state;
+	const editing = dialog?.kind === "rename";
+	const [checking, setChecking] = useState(false);
+	const onLink = !narrow && !away && !state.open;
+	const gesture = useRenameLink(() => setChecking(true));
 	const levels = menus.levelsOf(row);
-	const own = menus.source.useFacts(state.held ? levels.own : undefined);
-	const parent = menus.source.useFacts(state.held ? levels.parent : undefined);
-	const sessions = menus.source.useLevel(state.held ? levels.sessions?.at(-1) : undefined, levels.sessions ?? NO_PATH);
+	const own = menus.source.useFacts(state.held || checking ? levels.own : undefined);
+	// Rename uses only the row's own call. The other actions can also need its parent or its neighbours.
+	const withNeighbours = state.held && !editing;
+	const parent = menus.source.useFacts(withNeighbours || checking ? levels.parent : undefined);
+	const sessions = menus.source.useLevel(
+		withNeighbours ? levels.sessions?.at(-1) : undefined,
+		levels.sessions ?? NO_PATH,
+	);
 	const canPin = useCanPin(state.open && levels.sessions !== undefined);
 	const marks = usePinSource().usePin(canPin ? row : undefined);
-	const move = useRowFocus(link, row, state.held, sessions);
+	const move = useRowFocus(link, row, withNeighbours, sessions);
 	const pin: PinCall | undefined =
 		marks.kind === "ready"
 			? (session, pinned, ctx) => {
@@ -126,13 +142,50 @@ export function RowActions({
 					return marks.value.pin(session, pinned, ctx);
 				}
 			: undefined;
-	const items = state.open ? builtInMenu(menus, row, { own, parent, sessions, pin }) : LOADING;
+	const items = state.open || checking ? builtInMenu(menus, row, { own, parent, sessions, pin }) : LOADING;
+	const back = useRef(false);
+	useLayoutEffect(() => {
+		if (!editing && back.current) {
+			back.current = false;
+			if (document.activeElement === document.body) link.current?.focus();
+		}
+	}, [editing, link]);
+	// The row may not be held yet. A key, moving focus or opening another menu withdraws the request.
+	useLayoutEffect(() => {
+		if (!checking || (onLink && items.kind === "loading")) return;
+		setChecking(false);
+		if (!onLink || link.current !== document.activeElement || items.kind !== "ready") return;
+		for (const item of items.items) {
+			if (item.kind === "dialog" && item.dialog.kind === "rename") {
+				setDialog(item.dialog);
+				break;
+			}
+		}
+	}, [checking, items, onLink, link, setDialog]);
+	const cancel = checking ? () => setChecking(false) : undefined;
 	let menu: LineMenu = items;
 	if (marks.kind === "failed") menu = { ...items, pinNotice: <ErrorLine text={marks.error} /> };
 	if (marks.kind === "unavailable") menu = { ...items, pinNotice: <Text>{marks.why ?? t("notAvailable")}</Text> };
 	return (
 		<MenuActions end={end} head={head} menu={menu} name={row.name} narrow={narrow} state={state} status={status}>
-			{children}
+			{lead}
+			{children({
+				...(onLink ? gesture : undefined),
+				"aria-busy": checking || undefined,
+				hidden: editing,
+				onBlur: cancel,
+				onKeyDown: cancel,
+			})}
+			{editing ? (
+				<RenameField
+					dialog={dialog}
+					name={row.name}
+					onEnd={(focus) => {
+						back.current = focus === "row";
+						closeOf(setDialog, dialog)();
+					}}
+				/>
+			) : null}
 		</MenuActions>
 	);
 }
@@ -261,7 +314,9 @@ export function MenuActions({
 }) {
 	const { dialog, setDialog } = state;
 	const shown =
-		dialog === undefined ? null : <RailDialogView dialog={dialog} head={head} onClose={closeOf(setDialog, dialog)} />;
+		dialog === undefined || dialog.kind === "rename" ? null : (
+			<RailDialogView dialog={dialog} onClose={closeOf(setDialog, dialog)} />
+		);
 	// The dialog sits beside the line, not in it: its events never reach the line's menu triggers.
 	return (
 		<>
@@ -281,6 +336,7 @@ export function MenuActions({
 				<DesktopActions
 					context={state.context}
 					controls={controls}
+					editing={dialog?.kind === "rename"}
 					end={end}
 					menu={menu}
 					more={state.more}
@@ -351,6 +407,7 @@ function DesktopActions({
 	onDialog,
 	context,
 	more: menu,
+	editing,
 	end,
 	status,
 	controls,
@@ -362,6 +419,7 @@ function DesktopActions({
 	readonly onDialog: (dialog: RailDialog) => void;
 	readonly context: Popup;
 	readonly more: Popup;
+	readonly editing: boolean;
 	readonly end: ReactNode;
 	readonly status: ReactNode;
 	readonly controls: ReactNode;
@@ -395,12 +453,12 @@ function DesktopActions({
 		menu.onOpenChange(true);
 	};
 	return (
-		<ContextMenu.Root popup={context}>
-			<ContextMenu.Trigger onKeyDown={onKeyDown} render={<div className={styles.line} />}>
+		<ContextMenu.Root disabled={editing} popup={context}>
+			<ContextMenu.Trigger onKeyDown={editing ? undefined : onKeyDown} render={<div className={styles.line} />}>
 				{children}
 				<LineEnd status={status} words={end}>
 					{controls}
-					<Menu.Root popup={menu}>
+					<Menu.Root disabled={editing} popup={menu}>
 						<Menu.Trigger
 							render={
 								<IconButton

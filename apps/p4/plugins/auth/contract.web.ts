@@ -11,7 +11,7 @@ const authWeb = plugin("pi.auth");
 /**
  * How a `SignInForm` resumes attempts: `matching` (the default) resumes the person's matching attempt;
  * `started-here` only shows and hands on an attempt explicitly started in this mounted form. Use the latter
- * around a Make request's kind form, where a matching sign-in from another operation carries no consent.
+ * for a Make request and for presses that create a provider: another operation's sign-in carries no consent.
  */
 export const SignInResume = namedContext<"matching" | "started-here">(authWeb.id("sign-in-resume"), "matching");
 
@@ -36,7 +36,7 @@ export type SignInFormProps = {
 	readonly press?: "button" | "row";
 	/** The row press's icon. */
 	readonly Icon?: ComponentType;
-	/** A secondary action at the left of the press's row, then under a line, until the press (a card's Not now). */
+	/** A secondary action beside the press (below it on a phone), until the press. */
 	readonly secondary?: ReactNode;
 	readonly onDone: (attempt: AttemptId) => void;
 	readonly onUndone?: () => void;

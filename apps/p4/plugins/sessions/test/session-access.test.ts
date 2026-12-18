@@ -189,7 +189,8 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 			"setModel",
 			"stop",
 		]);
-		// Makes, moves, removes and renames in S (and hides there); Share stays with Admins.
+		// Makes, removes and renames in S (and hides there); Share stays with Admins, and so does moving what is in S
+		// (a move changes who gets it: Share's check, which an Editor in S lacks even on what she made).
 		await onWorkspace(kim, session, async (ref, ctx) => {
 			assert.deepEqual(workspaceMethods(ref), [
 				"makeThing",
@@ -202,8 +203,11 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 			const { thing } = await ref.makeThing!({ kind: Board.name, name: "Kim's", input: {} }, ctx);
 			await ref.renameThing!({ thing, name: "Kim's board" }, ctx);
 			await ref.setName!({ name: "S renamed" }, ctx);
-			await onWorkspace(kim, other, (to, inner) => to.moveThing!({ thing, from: session }, inner));
-			await onWorkspace(kim, other, (to, inner) => to.removeThing!({ thing }, inner));
+			await assert.rejects(
+				onWorkspace(kim, other, (to, inner) => to.moveThing!({ thing, from: session }, inner)),
+				/no Move/,
+			);
+			await ref.removeThing!({ thing }, ctx);
 		});
 		const [line] = s.n.world.rows("workspaces").filter((row) => row.workspace === session);
 		assert.equal(line?.name, "S renamed");

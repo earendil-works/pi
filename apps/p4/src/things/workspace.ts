@@ -163,8 +163,8 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		removeThing: method(obj({ thing: ThingId })),
 		/**
 		 * Moves `thing` from workspace `from`, where it lives, to here in one commit. Checked in the commit: Move here and
-		 * at `from`, the caller let in on the thing at `from`, not hidden on the way, not fixed, one of an `override`
-		 * kind per workspace.
+		 * at `from`, Share's check on the thing at `from` (a move changes who gets it), not hidden on the way, not fixed,
+		 * one of an `override` kind per workspace.
 		 */
 		moveThing: method(obj({ thing: ThingId, from: WorkspaceId })),
 		/**
@@ -176,7 +176,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		removeWorkspace: method(obj({ workspace: WorkspaceId })),
 		/**
 		 * Moves `workspace`, a live workspace right below, with everything in it to right below `to` in one commit
-		 * (target §8): Move here and in `to`; `to` live, holding workspaces, not it nor below it. The uses of groups
+		 * (target §8): Move here and in `to` and Share in `workspace` (a move changes who gets it); `to` live, holding workspaces, not it nor below it. The uses of groups
 		 * managed by a workspace it leaves, at or below it, go with the move; answers how many.
 		 */
 		moveWorkspace: method(obj({ workspace: WorkspaceId, to: WorkspaceId }), MovedUses),

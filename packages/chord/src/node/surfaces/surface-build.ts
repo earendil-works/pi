@@ -72,11 +72,14 @@ export class SurfaceBuild {
 		return publicOutcome(await this.#ready());
 	}
 
-	/** The response for a file of the built surface (its base bundle's, a published set's), 503 when the build failed. */
-	async file(path: string): Promise<HttpResponse> {
+	/**
+	 * The response for a file of the built surface (its base bundle's, a published set's), encoded as `accepts` (the
+	 * request's `Accept-Encoding`) allows; 503 when the build failed.
+	 */
+	async file(path: string, accepts: string | null): Promise<HttpResponse> {
 		const outcome = await this.#ready();
 		if (outcome.kind === "failed") return { kind: "error", status: 503 };
-		return served(outcome.base.files.get(path) ?? outcome.published.file(path));
+		return served(outcome.base.files.get(path) ?? outcome.published.file(path), accepts);
 	}
 
 	/** The built parts for a request (the build started when nothing did), `undefined` when it failed. */

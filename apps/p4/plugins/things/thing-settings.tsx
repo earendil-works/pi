@@ -448,7 +448,8 @@ function Manage({
 		move !== undefined && row.kept === null && face.manage.includes(item) && manage.includes(item);
 	const renames = row.letIn && rename !== undefined && startRename !== undefined;
 	const opens = row.letIn && manage.includes("opensWith") && choices.length > 0;
-	const moves = row.letIn && offers("move");
+	// A move changes who gets the thing: only who may share it moves it (`moveThing`'s check).
+	const moves = row.letIn && row.shares && offers("move");
 	const deletes = offers("delete");
 	if (!renames && !opens && !moves && !deletes) return null;
 	return (

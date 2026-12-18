@@ -25,7 +25,7 @@
 }
 
 .providers {
-	--row: 3rem;
+	--row: var(--semantic-dimension-size-x-large);
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -68,6 +68,7 @@
 
 button.head {
 	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
 }
 
 button.head:disabled {
@@ -184,16 +185,17 @@ button.head:disabled {
 }
 
 .card[data-provider="radius"] .head {
-	block-size: calc(2 * var(--row));
+	block-size: auto;
+	min-block-size: calc(2 * var(--row));
 }
 
-.card[data-provider="radius"]:is(:hover, :has(> .head:focus-visible), [data-state]) {
+.card[data-provider="radius"]:is(:has(> button.head:enabled:is(:active, :focus-visible)), [data-state]) {
 	--ring-mix: 100%;
 	--tint: var(--tint-lit, 18%);
 	transition-duration: 250ms;
 }
 
-.card[data-provider="radius"]:is(:hover, :has(> .head:focus-visible), [data-state])::before {
+.card[data-provider="radius"]:is(:has(> button.head:enabled:is(:active, :focus-visible)), [data-state])::before {
 	opacity: var(--glow, 0.5);
 	transition-duration: 250ms;
 }
@@ -250,14 +252,33 @@ button.head:disabled {
 		box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.card[data-provider="openrouter"]:is(:hover, :has(> .head:focus-visible), [data-state]) {
+.card[data-provider="openrouter"]:is(:has(> button.head:enabled:is(:active, :focus-visible)), [data-state]) {
 	border-color: color-mix(in oklab, var(--openrouter) 85%, var(--semantic-color-border-secondary));
 	box-shadow: 0 10px 24px -8px var(--openrouter-glow);
 	transition-duration: 250ms;
 }
 
+@media (hover: hover) {
+	.card[data-provider="radius"]:has(> button.head:enabled:hover) {
+		--ring-mix: 100%;
+		--tint: var(--tint-lit, 18%);
+		transition-duration: 250ms;
+	}
+
+	.card[data-provider="radius"]:has(> button.head:enabled:hover)::before {
+		opacity: var(--glow, 0.5);
+		transition-duration: 250ms;
+	}
+
+	.card[data-provider="openrouter"]:has(> button.head:enabled:hover) {
+		border-color: color-mix(in oklab, var(--openrouter) 85%, var(--semantic-color-border-secondary));
+		box-shadow: 0 10px 24px -8px var(--openrouter-glow);
+		transition-duration: 250ms;
+	}
+}
+
 /* OpenRouter's keyboard focus: a grape ring 2px clear of the card, over its lit glow. */
-.card[data-provider="openrouter"]:has(> .head:focus-visible) {
+.card[data-provider="openrouter"]:has(> button.head:enabled:focus-visible) {
 	box-shadow:
 		0 0 0 2px var(--semantic-color-background-canvas),
 		0 0 0 calc(2px + var(--semantic-dimension-border-width-focus-ring)) var(--openrouter),
@@ -316,6 +337,8 @@ button.head:disabled {
 }
 
 .points {
+	flex-wrap: wrap;
+	white-space: normal;
 	gap: 0 0.875rem;
 }
 
@@ -385,25 +408,31 @@ button.head:disabled {
 	fill: currentColor;
 }
 
-button.head:is(:hover, :focus-visible) .end {
+button.head:is(:active, :focus-visible) .end {
 	color: var(--semantic-color-text-primary);
+}
+
+@media (hover: hover) {
+	button.head:enabled:hover .end {
+		color: var(--semantic-color-text-primary);
+	}
 }
 
 /* The chevron turns down while the ways are open, and back as they fold. */
 .end svg,
-.row > svg {
+.rows > li > button > svg {
 	transition: rotate 250ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 [data-state="choosing"] > .head .end svg,
-[data-state="choosing"] > .row > svg {
+.rows > [data-state="choosing"] > button > svg {
 	rotate: 90deg;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.fold,
 	.end svg,
-	.row > svg {
+	.rows > li > button > svg {
 		transition: none;
 	}
 }
@@ -425,18 +454,23 @@ button.head:is(:hover, :focus-visible) .end {
 	line-height: 1.25rem;
 	white-space: nowrap;
 	cursor: pointer;
-	transition:
-		background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-		transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
+	-webkit-tap-highlight-color: transparent;
 }
 
-.cancel:hover {
-	background: var(--semantic-color-background-fill-ghost-hover);
+@media (width < 48rem) {
+	.cancel {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+@media (hover: hover) {
+	.cancel:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
 }
 
 .cancel:active {
-	background: var(--semantic-color-background-fill-ghost-active);
-	transform: scale(0.98);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 .cancel:focus-visible {
@@ -457,68 +491,9 @@ button.head:is(:hover, :focus-visible) .end {
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
-.row {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-padding-large);
-	inline-size: 100%;
-	min-block-size: 3rem;
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
-	border: 0;
-	background: none;
-	color: var(--semantic-color-text-primary);
-	font: inherit;
-	text-align: start;
-}
-
-button.row {
-	cursor: pointer;
-}
-
-button.row:hover {
-	background: var(--semantic-color-background-fill-ghost-hover);
-}
-
-/* Inside the row: the list's hairlines and the act's edge would cut a ring outside it. */
-button.row:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
-}
-
-.row > svg {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	fill: var(--semantic-color-icon-secondary);
-}
-
-.letter {
-	display: grid;
-	place-items: center;
-	flex: none;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
-	font-family: var(--semantic-font-family-ui);
-	font-size: 0.8125rem;
-	font-weight: 600;
-	line-height: 1;
-}
-
-.letter {
-	--provider-mark-size: 1.25rem;
-}
-
+/* The mark flies without its square. */
 .rowMark {
 	display: grid;
-}
-
-/* All model providers' key icon (a provider's mark is sized by its own box above). */
-.letter > svg:not([data-provider-mark]) {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	fill: currentColor;
 }
 
 /* In a row the ways start at the name, past its mark's tile. */
@@ -587,8 +562,6 @@ button.row:focus-visible {
 
 @media (width < 23rem) {
 	.points {
-		flex-wrap: wrap;
-		white-space: normal;
 		font-size: 0.8125rem;
 	}
 }

@@ -43,6 +43,8 @@ export function SignInPressView({ flow, name, methods: only, onDone, children }:
 	const foldOnEscape = (event: KeyboardEvent) => {
 		if (event.key !== "Escape") return;
 		event.preventDefault();
+		// Base UI also listens on the document: folding the methods must not dismiss the drawer.
+		event.stopPropagation();
 		setPicking(false);
 	};
 	const options =

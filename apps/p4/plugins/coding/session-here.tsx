@@ -1,24 +1,13 @@
-// Who is in the session (target §20, "The session frame"): a chip in the conversation's dock, beside the subagents'
-// summary above the composer: the others who have the session open now by name, two at most ("● Ann, Kim +2 more"),
-// then how many people and groups the session itself gives a role, a count only ("3 with access"); a lock first while
-// Private. In the dock it shows to every reader,
-// with or without a composer (Send), and stays while a phone's keyboard hides the composer's footer. Access from above
-// is not the session's: the place above that gives it carries it (the rail's mark). Its label and tooltip say it in a
-// sentence (`SessionPresence` gives a count and the first four by name, never everyone); everyone's names and roles
-// are Share's, which its press opens (Share's whole list of who is here is held only while the sheet shows).
-// While the reader is alone and the session gives nobody a role, a stand-in for a reader who may share it (Admin): a
-// person-add glyph alone (its label and tooltip "Invite people to this session"), its press opening the same sheet, so
-// letting people in is one press from the composer; for anyone else nothing. The sheet stays open once the chip goes: a sheet hidden while open would keep its
-// history entry for Back to spend.
+// Share in the conversation's dock, with or without a composer. Show who else is here, otherwise the session's own
+// access count, otherwise just the invitation for a reader who may share. The label and tooltip keep both counts.
+// Only the open sheet holds the whole list. Keep it open even if the button goes away: Back must close a visible sheet.
 
 import { Chip, Tooltip } from "@earendil-works/elanor-react";
-import type { PersonId, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { PersonId, SessionId } from "@earendil-works/p4/v1";
 import { SessionHere as Here, SessionPresence } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
-	GroupIcon,
 	LockIcon,
-	PersonAddIcon,
 	Share,
 	SheetFrame,
 	useHeld,
@@ -30,6 +19,7 @@ import { useMemo } from "react";
 import { usePlaceAccess } from "./access.ts";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { ShareGlyph } from "./share-glyph.tsx";
 
 /** At most this many names in the label; the rest are "N more". */
 const NAMED = 2;
@@ -46,8 +36,7 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 	const me = useMe();
 	const sheet = useSheet();
 	const reader = me?.kind === "person" ? me.person : undefined;
-	// A session's id is its workspace's.
-	const access = usePlaceAccess(session as string as WorkspaceId, reader);
+	const access = usePlaceAccess(session, reader);
 	const list = useMemo(() => new Intl.ListFormat(locale, { type: "conjunction" }), [locale]);
 	// The reader holds the presence too: counted once among them.
 	const others = count - 1;
@@ -60,6 +49,8 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 		.slice(0, NAMED)
 		.map((row) => row.name);
 	const rest = others - named.length;
+	// More than two: keep the second name in the tooltip but leave room for the total on the button.
+	const crowded = others > NAMED;
 	const label = [
 		...(access?.private ? [t("accessPrivate")] : []),
 		...(others > 0 ? [t("hereNamed", list.format(rest > 0 ? [...named, t("hereMore", rest)] : named), others)] : []),
@@ -78,37 +69,26 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 								data-coding-here-granted={String(granted)}
 								data-coding-here-share={standIn ? "" : undefined}
 								render={<button aria-label={label} onClick={() => sheet.open(SHEET)} type="button" />}
-								variant="soft"
 							/>
 						}
 					>
 						{access?.private ? (
-							<span aria-hidden className={styles.hereGlyph}>
+							<Chip.Icon data-coding-here-glyph="lock">
 								<LockIcon />
-							</span>
+							</Chip.Icon>
 						) : null}
 						{others > 0 ? (
 							<span className={styles.herePart} data-coding-here-part="here">
-								<span aria-hidden className={styles.hereLive} />
-								<span className={styles.hereNames}>{named.join(", ")}</span>
-								{rest > 0 ? <span className={styles.hereRest}>{t("hereRest", rest)}</span> : null}
+								<span aria-hidden className={styles.hereLive} data-coding-here-live="" />
+								<span className={styles.hereNames}>{crowded ? named[0] : named.join(", ")}</span>
+								{crowded ? <span className={styles.hereRest}>{t("hereRest", others - 1)}</span> : null}
 							</span>
+						) : granted > 0 ? (
+							<span data-coding-here-part="access">{t("accessCount", granted)}</span>
 						) : null}
-						{granted > 0 ? (
-							<span className={styles.herePart} data-coding-here-part="access">
-								<span aria-hidden className={styles.hereGlyph}>
-									<GroupIcon />
-								</span>
-								{t("accessCount", granted)}
-							</span>
-						) : null}
-						{standIn ? (
-							<span className={styles.herePart} data-coding-here-part="share">
-								<span aria-hidden className={styles.hereGlyph}>
-									<PersonAddIcon />
-								</span>
-							</span>
-						) : null}
+						<Chip.Icon className={styles.hereGlyph} data-coding-here-glyph="share">
+							<ShareGlyph />
+						</Chip.Icon>
 					</Tooltip.Trigger>
 					<Tooltip.Portal>
 						<Tooltip.Positioner>
@@ -142,8 +122,7 @@ function HereShare({ session, reader }: { readonly session: SessionId; readonly 
 	return (
 		<>
 			<ErrorLine text={refused} />
-			{/* A session's id is its workspace's. */}
-			<Share here={here} inSheet workspace={session as string as WorkspaceId} />
+			<Share here={here} inSheet workspace={session} />
 		</>
 	);
 }

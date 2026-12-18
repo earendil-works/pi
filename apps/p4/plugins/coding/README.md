@@ -66,6 +66,10 @@ return workspace;
   you drag, split and resize, kept per session; on a phone one view under a strip of tabs. "+" after a pane's tabs
   opens a view; the layers button brings back a thing not shown. In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
+- **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:
+  “Ann, Kim” or, with more people, “Ann + 2 others”. When nobody else is here, Share counts the people and groups
+  given access directly on the session. If there are none, only people who can share see the grey invitation icon.
+  A lock marks a Private session. Open Share to see the full list, with the people here now first.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
 - **Inbox** opens in the main area. **Waiting for me** groups requests by workspace. **History** appears when

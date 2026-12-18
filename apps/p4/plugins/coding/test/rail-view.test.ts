@@ -7,7 +7,9 @@
 // path with the app kept (its arrival address pushed, then replaced) and Back steps back; on a phone ☰ opens the drawer
 // as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the levels above
 // it as text and no + New; the row menu on right click and ⋯ (desktop) and from its ⋯ as the row's sheet (phone; Back
-// closes it first), its Rename in place (no Save, the name's bound) and Archive; a place opening with Home: its name
+// closes it first), its Rename in place (no Save, the name's bound) and Archive; a double click opening a session
+// once and editing its name even when the composer mounts late or the path reaches a manually expanded project;
+// a place opening with Home: its name
 // whole or cut but always shown, Home's small mark after it in its link, a tap on the mark opening Home there, its ⋯
 // "Open in Coding" showing it in the coding app once; the root's Archive listing a session archived inside a project
 // "in" it (on a phone its ⋯ alone, a touch target; a long place name cut first), Restore from its ⋯ bringing it back,
@@ -22,11 +24,11 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, type WorkspaceId } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { homeFolder } from "../../../test/home-folder.ts";
-import { pathTo, recordFrames, sentHolds } from "../../../test/page-tools.ts";
+import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames, sentHolds } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { Project } from "../contract.ts";
 import { KINDS, PROVIDER_INTERFACE, RAIL, railFixtures } from "../fixtures/rail.ts";
@@ -71,7 +73,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				const facts = {
 					touchedAt: epochPlus(epochNow(), 60_000),
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: 0 },
+					summary: { run: "idle", busy: 0, answeredAt: 0, main: ROOT_MAIN },
 				} as const;
 				await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: w.loose, ...facts }, ctx);
 			}, context);
@@ -186,13 +188,13 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 		await w.page.server.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const at = (ms: number) => epochPlus(epochNow(), ms);
-			const busy = { run: "busy", busy: 1, answeredAt: 0 } as const;
+			const busy = { run: "busy", busy: 1, answeredAt: 0, main: ROOT_MAIN } as const;
 			const loose = { touchedAt: at(-23 * 3_600_000), attention: "working", summary: busy } as const;
 			const fix = { touchedAt: at(0), attention: "failed", summary: { ...busy, reason: REASON } } as const;
 			await setRowFacts(things, SessionWorkspace, { row: w.loose, ...loose }, ctx);
 			await setRowFacts(things, SessionWorkspace, { row: w.deployFix, ...fix }, ctx);
 			const old = { touchedAt: at(-120 * 86_400_000), attention: "none" } as const;
-			const rest = { run: "idle", busy: 0, answeredAt: 0 } as const;
+			const rest = { run: "idle", busy: 0, answeredAt: 0, main: ROOT_MAIN } as const;
 			await setRowFacts(things, SessionWorkspace, { row: idle, ...old, summary: rest }, ctx);
 		}, context);
 	}
@@ -700,6 +702,57 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	for (const level of ["root", "manually expanded project"]) {
+		it(`a double click opens an inactive session once and the arriving composer leaves its rename focused (${level})`, async () => {
+			const w = await codingWorld(DESKTOP);
+			try {
+				const { browser } = w.page;
+				await recordFrames(w.page);
+				await w.page.open(w.at([w.pi]));
+				if (level === "manually expanded project") {
+					const fold = `[data-coding-fold='${w.p3}'][aria-expanded='false']`;
+					await browser.wait(shows(fold));
+					await browser.click(fold);
+				}
+				const session = level === "root" ? w.loose : w.deployFix;
+				const line = `[data-coding-row='${session}']`;
+				await browser.wait(shows(line));
+				const name = await browser.text(line);
+				const box = await browser.box(line);
+				const x = box.x + box.width / 2;
+				const y = box.y + box.height / 2;
+				await browser.evaluate(RECORD_NAVS);
+				// No navigation or permission answer until both clicks have landed.
+				await gateFrames(w.page, session);
+				for (const clickCount of [1, 2]) {
+					for (const type of ["mousePressed", "mouseReleased"])
+						await browser.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
+					if (clickCount === 1) await gatedFrames(w.page);
+				}
+				await browser.wait(shows(`${line}[aria-busy='true']`));
+				assert.equal(await browser.evaluate(none("[data-coding-rename]")), true);
+				await releaseFrames(w.page);
+				await browser.wait(shows(`[data-coding-session='${session}'] [data-message]`));
+				await browser.wait(shows(`[data-coding-item='${session}'] [data-coding-rename]:focus`));
+				assert.equal(
+					await browser.evaluate(
+						`document.activeElement.value.slice(document.activeElement.selectionStart, document.activeElement.selectionEnd)`,
+					),
+					name,
+				);
+				assert.deepEqual(await browser.evaluate("window.navs"), ["push", "replace"]);
+				await browser.call("Input.insertText", { text: "  Fixed  " });
+				await browser.enter();
+				await browser.wait(`document.querySelector(${JSON.stringify(line)})?.textContent === "Fixed"`);
+				await browser.wait(shows(`${line}:focus`));
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
 	it("opens on ⋯ and on a right click; Rename renames, Archive archives the place (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
@@ -712,10 +765,16 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.wait(shows("[data-coding-menu] [data-coding-action='pi.coding.rename']"));
 			await browser.click("[data-coding-menu] [data-coding-action='pi.coding.rename']");
-			// A rename-only sheet: the name a focused field, Enter saves, no Save.
-			await browser.wait(shows("[data-coding-rename] [data-things-row-rename]"));
-			await browser.wait(`document.activeElement?.hasAttribute("data-things-row-rename") === true`);
-			await browser.evaluate(`document.activeElement.select()`);
+			// No sheet or navigation: the name selected in the row, Enter saves.
+			await browser.wait(shows(`[data-coding-item='${w.p3}'] [data-coding-rename]:focus`));
+			assert.equal(await browser.evaluate(HERE), w.at([w.pi]));
+			assert.equal(
+				await browser.evaluate(
+					`document.activeElement.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`,
+				),
+				true,
+				"the native text menu",
+			);
 			// The field stops at the name's wire bound (200): a paste past it never reaches the rename.
 			await browser.call("Input.insertText", { text: "n".repeat(260) });
 			assert.equal(await browser.evaluate(`document.activeElement.value.length`), 200);

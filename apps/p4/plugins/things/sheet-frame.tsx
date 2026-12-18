@@ -11,7 +11,7 @@ import { CommandScopeProvider, type SheetFrameProps, useOverlayCommandScope } fr
 import { type ComponentType, createContext, type ReactElement, type ReactNode, useContext } from "react";
 import styles from "./sheet-frame.module.css";
 
-/** A decorative icon for this frame's title only. Nested pickers keep their own titles. */
+/** The icon or Back button before this frame's title. Nested pickers keep their own titles. */
 export const SheetTitleIcon = createContext<ReactNode>(null);
 
 /** A sheet's frame: a modal on a wide viewport, a full-screen drawer on a phone. */
@@ -28,7 +28,7 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	const close = text(messages.message("close"));
 	const content = (Title: FrameTitle, Close: FrameClose) => (
 		<>
-			<Stack align="start" direction="row" gap="auto">
+			<Stack align="center" direction="row" gap="auto">
 				{icon ? (
 					<Stack align="center" direction="row" gap="small">
 						{icon}
@@ -37,7 +37,17 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 				) : (
 					<Title>{title}</Title>
 				)}
-				<Close render={<IconButton aria-label={close} className={styles.close} data-sheet-close="" />}>
+				<Close
+					render={
+						<IconButton
+							aria-label={close}
+							className={styles.close}
+							data-sheet-close=""
+							density="default"
+							hierarchy="tertiary"
+						/>
+					}
+				>
 					<CloseIcon />
 				</Close>
 			</Stack>
@@ -51,14 +61,16 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	if (narrow)
 		return (
 			<Drawer.Root open onOpenChange={dismissed}>
-				<Drawer.Portal>
-					<Drawer.Backdrop />
-					<Drawer.Viewport>
-						<Drawer.Popup className={styles.drawer} data-sheet-frame="drawer" ref={scope.ref}>
-							{content(Drawer.Title, Drawer.Close)}
-						</Drawer.Popup>
-					</Drawer.Viewport>
-				</Drawer.Portal>
+				<Drawer.VirtualKeyboardProvider>
+					<Drawer.Portal>
+						<Drawer.Backdrop />
+						<Drawer.Viewport className={styles.viewport}>
+							<Drawer.Popup className={styles.drawer} data-sheet-frame="drawer" ref={scope.ref}>
+								{content(Drawer.Title, Drawer.Close)}
+							</Drawer.Popup>
+						</Drawer.Viewport>
+					</Drawer.Portal>
+				</Drawer.VirtualKeyboardProvider>
 			</Drawer.Root>
 		);
 	return (

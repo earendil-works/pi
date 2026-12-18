@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { gatedFrames, gateFrames, PAINTED, press, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, renameIn } from "./share-page.ts";
 
 describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
@@ -20,9 +20,11 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 	] as const) {
 		it(`a thing here: its row opens its Settings face; its ⋯'s sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			// Admin of Team: Move… asks Share's check on the thing.
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport, as: "admin" });
 			try {
 				const plan = await w.thing("Plan", { kind: DocumentKind.name });
+				await w.recordFrames();
 				const sheet = `[data-things-thing-sheet="${plan}"]`;
 				const row = `${FACE} [data-things-list] [data-things-row="${plan}"]`;
 				const more = `${row} ~ [data-things-row-more="${plan}"]`;
@@ -34,7 +36,13 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.settled(sheet);
 				await w.shows(`${sheet} [data-things-row-move="${plan}"]`);
 				assert.ok(await w.gone(`${sheet} [data-things-row-hide]`), "a thing here is not hidden here");
+				// Enter saves. Hold its answer until the disabled field has blurred: blur must not try to save again.
+				await gateFrames(w.page, "Plan B");
 				await renameIn(w, `${sheet} [data-things-row-rename="${plan}"]`, "[data-things-row-rename]", "Plan B");
+				await gatedFrames(w.page);
+				await w.page.browser.evaluate(PAINTED);
+				assert.deepEqual(w.page.browser.errors, []);
+				await releaseFrames(w.page);
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(row)})?.textContent === "Plan B"`);
 				// Open shows the thing.
 				await press(w, `${sheet} [data-things-row-view="${plan}"]`);

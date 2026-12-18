@@ -48,6 +48,7 @@ import {
 	ConversationSetting,
 	LocationOrNull,
 	ModelChoiceOrNull,
+	ROOT_MAIN,
 	RunState,
 	SubagentRow,
 } from "./contract.ts";
@@ -65,7 +66,6 @@ import {
 	providerOf,
 	RECENT_FOLDERS,
 	Recent,
-	ROOT_MAIN,
 	type SettingLine,
 	Settings,
 } from "./tables.ts";

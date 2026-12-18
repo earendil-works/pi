@@ -3,12 +3,12 @@
 // `opens`, what was made opens while the sheet is still open, so the page takes the sheet's entry and Back lands where
 // the person was; a make answered after Back opens nothing.
 
-import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Heading, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import { type KindName, NAME_MAX, type PluginName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	type Action,
 	ArrowBackIcon,
 	ChevronRightIcon,
+	EditIcon,
 	type MakeState,
 	Recommended,
 	SearchField,
@@ -38,7 +38,7 @@ import {
 	usePluginInfo,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web/kit";
-import { type ComponentType, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, type KeyboardEvent, type Ref, use, useEffect, useMemo, useRef, useState } from "react";
 import { interfaceOffers, isFolded, type Offer, type Offered, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -47,6 +47,7 @@ import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ChoiceRow, FoldRow, RowList } from "./rows.tsx";
+import { SheetTitleIcon } from "./sheet-frame.tsx";
 import { INFO } from "./workspace-info.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
@@ -60,6 +61,20 @@ export type AddInstead = ReadonlyMap<KindName, (workspace: WorkspaceId) => void>
 
 /** An interface's row picked: its name and heading; its kinds are read from the offers as they are now. */
 type Group = { readonly name: KindName; readonly title: string };
+
+/** The path from the list. A make remembers which list its kind was picked from. */
+type Step =
+	| { readonly kind: "all" }
+	| { readonly kind: "group"; readonly group: Group }
+	| { readonly kind: "make"; readonly group: Group | undefined; readonly offer: Offer };
+
+/** The sheet owns writes across steps and across Modal/Drawer remounts. */
+type SheetMake = {
+	readonly blocked: boolean;
+	readonly refusal: string | undefined;
+	readonly run: (offer: Offer, name: string, input: unknown) => void;
+	readonly atOnce: (offer: Offer, name: string | undefined) => void;
+};
 
 /** The add sheet of `workspace` (see the file's head). */
 export function AddThing({
@@ -93,12 +108,23 @@ export function AddThing({
 	const links = useLinks();
 	const held = useWorkspace(workspace, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	// A direct start stays at the root: there is no previous list, just the sheet's close.
+	const [step, setStep] = useState<Step>({ kind: "all" });
+	const make = held.kind === "ready" ? held.held.can.make : undefined;
+	// Losing Make while a call is out must not lose its refusal or release the sheet's pending guard.
+	const action = useAction(held.kind === "ready" ? held.held : undefined);
+	const [madeAlready, setMadeAlready] = useState(false);
+	const blocked = make === undefined || action.pending || madeAlready;
+	// Each pick has its own identity, even picking the same kind after going back.
+	const [sent, setSent] = useState<Step>();
+	const automatic = useRef<Step>(undefined);
 	if (!open) return null;
 	// With `opens`, what was made opens while the sheet is open: the page's navigation takes the sheet's entry, so Back
 	// from it lands where the person was, and the sheet's end hands it to `onAdded`. Without, the sheet closes first.
 	const added = (what: Added) => {
 		if (!live.current) return;
 		made.current = what;
+		setMadeAlready(true);
 		if (opens !== true) return sheet.close();
 		links.open(
 			what.kind === "workspace"
@@ -106,38 +132,87 @@ export function AddThing({
 				: { kind: "thing", workspace, thing: what.thing },
 		);
 	};
-	return (
-		<SheetFrame onClose={sheet.close} title={t("newIn", info === undefined ? "" : names.place(info.kind, info.name))}>
-			<OffersHold kind={kind} workspace={workspace}>
-				{(offers, elsewhere, planned) => (
-					<div
-						className={styles.fields}
-						data-things-add-thing={workspace}
-						// Set once what the sheet offers is known: its `makes`, the kinds and what overrides read.
-						data-things-held={offers === undefined ? undefined : ""}
-					>
-						<Steps
-							close={sheet.close}
-							elsewhere={elsewhere}
-							instead={instead}
-							kind={kind}
-							offers={offers}
-							onAdded={added}
-							planned={planned}
-							start={start}
-							workspace={workspace}
-						/>
-					</div>
-				)}
-			</OffersHold>
-		</SheetFrame>
+	const run: SheetMake["run"] = (offer, name, input) => {
+		if (blocked || !name.trim()) return;
+		setSent(step);
+		void action.run(async (ctx) => {
+			const args = { kind: offer.kind, name: name.trim(), input };
+			if (offer.makes === "workspace")
+				added({ kind: "workspace", workspace: (await make.makeWorkspace(args, ctx)).workspace });
+			else added({ kind: "thing", thing: (await make.makeThing(args, ctx)).thing });
+		});
+	};
+	const write: SheetMake = {
+		blocked,
+		refusal: sent === step ? action.error : undefined,
+		atOnce: (offer, name) => {
+			if (blocked || automatic.current === step) return;
+			automatic.current = step;
+			// If the previous write finished mid-rename, leave submission to the Make button.
+			if (name !== undefined) run(offer, name, {});
+		},
+		run,
+	};
+	const previous = step.kind === "make" ? step.group : undefined;
+	const backLabel = t("pickerBackToTab", previous?.title ?? t("allKinds"));
+	const leading = step.kind !== "all" && (
+		<span className={makeStyles.back}>
+			<IconButton
+				aria-label={backLabel}
+				data-things-interface-back={step.kind === "group" ? "" : undefined}
+				data-things-make-back={step.kind === "make" ? "" : undefined}
+				density="default"
+				hierarchy="tertiary"
+				onClick={() => setStep(previous ? { kind: "group", group: previous } : { kind: "all" })}
+				title={backLabel}
+			>
+				<ArrowBackIcon />
+			</IconButton>
+		</span>
 	);
+	return (
+		<SheetTitleIcon.Provider value={leading}>
+			<SheetFrame
+				onClose={sheet.close}
+				title={t("newIn", info === undefined ? "" : names.place(info.kind, info.name))}
+			>
+				<FrameBack />
+				<OffersHold kind={kind} workspace={workspace}>
+					{(offers, elsewhere, planned) => (
+						<div
+							className={styles.fields}
+							data-things-add-thing={workspace}
+							// Set once what the sheet offers is known: its `makes`, the kinds and what overrides read.
+							data-things-held={offers === undefined ? undefined : ""}
+						>
+							<Steps
+								step={step}
+								onStep={setStep}
+								elsewhere={elsewhere}
+								instead={instead}
+								kind={kind}
+								offers={offers}
+								write={write}
+								planned={planned}
+								start={start}
+								workspace={workspace}
+							/>
+						</div>
+					)}
+				</OffersHold>
+			</SheetFrame>
+		</SheetTitleIcon.Provider>
+	);
+}
+
+/** The built-in frame takes Back into its title and clears the context. Other frames get it in the body. */
+function FrameBack() {
+	return use(SheetTitleIcon);
 }
 
 /**
  * The sheet's steps over `offers` (`undefined` while they load): the list, or a kind's make step (a kind made
- * elsewhere: `instead`'s or `elsewhere`'s way to it). The sheet makes once at a time, whatever step shows: its one
- * action, held here, and once a make succeeded (what it made opening) no other.
+ * elsewhere: `instead`'s or `elsewhere`'s way to it).
  */
 function Steps({
 	workspace,
@@ -147,8 +222,9 @@ function Steps({
 	start,
 	instead,
 	elsewhere,
-	close,
-	onAdded,
+	step,
+	onStep,
+	write,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
@@ -158,56 +234,34 @@ function Steps({
 	readonly start: AddStart | undefined;
 	readonly instead: AddInstead | undefined;
 	readonly elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined;
-	readonly close: () => void;
-	readonly onAdded: (added: Added) => void;
+	readonly step: Step;
+	readonly onStep: (step: Step) => void;
+	readonly write: SheetMake;
 }) {
 	const { t } = useMessages(page);
-	// The sheet's one action, on the workspace whose Make the steps call (held here as well: the same reference), so a
-	// make out keeps it held.
-	const place = useWorkspace(workspace, NO_READ);
-	const action = useAction(place.kind === "ready" ? place.held.can.make : undefined);
-	const [made, setMade] = useState(false);
-	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
-	// thing here first) leaves the form and the make's refusal in place.
-	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
 	// A pick: the kind's make step, or what the caller or the kind's plugin does instead (the page takes the sheet's
 	// entry if it navigates).
 	const choose = (offer: Offer) => {
 		const open = instead?.get(offer.kind) ?? elsewhere?.get(offer.kind)?.open;
-		if (open === undefined) setChosen(offer);
+		if (open === undefined) onStep({ kind: "make", group: step.kind === "group" ? step.group : undefined, offer });
 		else open(workspace);
 	};
-	// The interface row picked in More (its name and heading), its kinds the step shown, as `offers` lists them now (and
-	// the step a make step's back returns to).
-	const [group, setGroup] = useState<Group | undefined>(undefined);
 	// The search's words and whether Configuration is open, kept across the steps.
 	const [query, setQuery] = useState("");
 	const [unfolded, setUnfolded] = useState(false);
-	const offered = start === undefined ? undefined : offers?.find((each) => each.kind === start.kind);
-	// `start`'s kind is chosen once it is offered (`makes` and the kinds view come in a moment after the sheet).
-	const [started, setStarted] = useState(false);
-	if (!started && offered !== undefined) {
-		setStarted(true);
-		setChosen(offered);
+	// Keep a direct start's first offer like a pick: a later change to `makes` leaves its draft and refusal in place.
+	const [initial, setInitial] = useState<Offer>();
+	if (start !== undefined && initial === undefined) {
+		const offered = offers?.find((each) => each.kind === start.kind);
+		if (offered !== undefined) setInitial(offered);
 	}
+	const chosen = step.kind === "make" ? step.offer : initial;
 	if (chosen !== undefined)
 		return (
 			<MakeStep
-				back={
-					start !== undefined
-						? { label: t("cancel"), go: close }
-						: group !== undefined
-							? { label: group.title, go: () => setChosen(undefined) }
-							: { label: t("allKinds"), go: () => setChosen(undefined) }
-				}
-				action={action}
-				held={made}
+				write={write}
 				key={chosen.kind}
 				offer={chosen}
-				onAdded={(what) => {
-					setMade(true);
-					onAdded(what);
-				}}
 				// `start` may name the one it overrides (Override here); else the offer carries the one in effect above.
 				overrides={start?.overrides ?? chosen.overrides}
 				workspace={workspace}
@@ -215,17 +269,8 @@ function Steps({
 		);
 	// Not offered yet (`makes` and the kinds view come a moment after the sheet), or not to this reader here.
 	if (start !== undefined) return offers === undefined ? null : <p className={styles.faded}>{t("notOffered")}</p>;
-	if (group !== undefined)
-		return (
-			<GroupStep
-				back={() => setGroup(undefined)}
-				group={group}
-				kind={kind}
-				offers={offers}
-				onChoose={choose}
-				workspace={workspace}
-			/>
-		);
+	if (step.kind === "group")
+		return <GroupStep group={step.group} kind={kind} offers={offers} onChoose={choose} workspace={workspace} />;
 	return (
 		<Choices
 			kind={kind}
@@ -233,7 +278,7 @@ function Steps({
 			planned={planned}
 			onChoose={choose}
 			onFold={() => setUnfolded(!unfolded)}
-			onGroup={setGroup}
+			onGroup={(group) => onStep({ kind: "group", group })}
 			query={query}
 			setQuery={setQuery}
 			unfolded={unfolded}
@@ -409,7 +454,7 @@ function GroupRow({
 }
 
 /**
- * An interface's step: its back control to the list, its heading, then its kinds by title, each naming its plugin: the
+ * An interface's step: its heading, then its kinds by title, each naming its plugin: the
  * kinds `offers` lists of it now that Recommended doesn't show, as the interface's row counted them.
  */
 function GroupStep({
@@ -417,17 +462,14 @@ function GroupStep({
 	kind,
 	group,
 	offers,
-	back,
 	onChoose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
 	readonly group: Group;
 	readonly offers: readonly Offer[] | undefined;
-	readonly back: () => void;
 	readonly onChoose: (offer: Offer) => void;
 }) {
-	const { t } = useMessages(page);
 	const icon = useKindIcon();
 	const recommended = useRecommended(workspace, kind);
 	const kinds = useMemo(
@@ -438,11 +480,6 @@ function GroupStep({
 	const plugins = usePluginInfo(useMemo(() => pluginsOf(kinds), [kinds]));
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
-			<div>
-				<Button data-things-interface-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back}>
-					{t("allKinds")}
-				</Button>
-			</div>
 			<Heading level={4}>{group.title}</Heading>
 			<RowList>
 				{kinds.map((offer) => {
@@ -551,8 +588,8 @@ function OfferRow({
 }
 
 /**
- * Making `offer`, the thing's Settings face before it exists: its back control; the head (the kind's icon, the name as
- * the title, prefilled with the kind's title and renamed in place, where it will live); the kind's make form, its rows
+ * Making `offer`, the thing's Settings face before it exists: the head (the kind's icon, the name as the title
+ * renamed in place, the kind when different); the kind's make form, its rows
  * (`MakeProps`); then one Make with one muted line saying what is missing (a blank name, or the form's line), a
  * refusal's text above it, the form keeping what was set. A kind with no make form asks nothing but its name: it is
  * made at once, named by its kind, and opens (Make stays for another try after a refusal).
@@ -561,28 +598,16 @@ function MakeStep({
 	workspace,
 	offer,
 	overrides,
-	back,
-	action,
-	held: madeAlready,
-	onAdded,
+	write,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly offer: Offer;
 	readonly overrides: ThingId | undefined;
-	readonly back: { readonly label: string; readonly go: () => void };
-	/** The sheet's one action: a make out holds Make on every step. */
-	readonly action: Action;
-	/** A make succeeded already (what it made is opening): no other goes out. */
-	readonly held: boolean;
-	readonly onAdded: (added: Added) => void;
+	readonly write: SheetMake;
 }) {
 	const { t } = useMessages(page);
-	const names = useNames();
 	const narrow = useNarrowViewport();
 	const Icon = useKindIcon()(offer.kind);
-	const held = useWorkspace(workspace, INFO);
-	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const make = held.kind === "ready" ? held.held.can.make : undefined;
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
 	// Whether the kind has a make form (a thing kind's or a workspace kind's); `undefined` while the registries load.
@@ -594,53 +619,27 @@ function MakeStep({
 	// The person's own name, once they edit it: from then on the form's proposal (`state.name`) doesn't show.
 	const [edited, setEdited] = useState<string | undefined>(undefined);
 	const name = edited ?? (state.name === undefined || state.name === "" ? offer.title : state.name);
-	const blocked = make === undefined || action.pending || madeAlready;
-	// This step's refusal: the sheet's one action is every step's, so a refusal of another step never shows here.
-	const [refusal, setRefusal] = useState<string | undefined>(undefined);
-	const run = async (input: unknown) => {
-		setRefusal(undefined);
-		const result = await action.run(async (ctx) => {
-			if (make === undefined) return;
-			const args = { kind: offer.kind, name: name.trim(), input };
-			if (offer.makes === "workspace")
-				onAdded({ kind: "workspace", workspace: (await make.makeWorkspace(args, ctx)).workspace });
-			else onAdded({ kind: "thing", thing: (await make.makeThing(args, ctx)).thing });
-		});
-		if (result.kind === "failed") setRefusal(result.error);
-	};
-	// A kind without a make form: made once, as soon as nothing holds Make (the make tick in, no make of the sheet's
-	// out, none succeeded).
-	const atOnce = useRef(false);
+	const { blocked, refusal } = write;
+	const nameField = useRef<HTMLInputElement>(null);
 	useEffect(() => {
-		if (form !== false || blocked || atOnce.current) return;
-		atOnce.current = true;
-		run({});
+		if (form === false) write.atOnce(offer, nameField.current === null ? name : undefined);
 	});
 	const missing =
 		name.trim() === "" ? t("nameMissing") : form === true && state.kind === "missing" ? state.line : undefined;
 	const ready = !blocked && name.trim() !== "" && (form === false || state.kind === "ready");
 	const go = () => {
 		if (!ready) return;
-		if (state.kind === "ready") run(state.input);
-		else run({});
+		write.run(offer, name, state.kind === "ready" ? state.input : {});
 	};
-	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	return (
 		<div className={makeStyles.step} data-things-make-step={offer.kind}>
-			<div>
-				<Button data-things-make-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back.go}>
-					{back.label}
-				</Button>
-			</div>
 			<div className={makeStyles.head}>
 				<span className={makeStyles.kindIcon}>
 					<Icon />
 				</span>
 				<div className={makeStyles.headText}>
-					<NameInPlace onChange={setEdited} value={name} />
-					<Text className={makeStyles.line}>
-						{name.trim() === offer.title ? t("inPlace", place) : t("kindIn", offer.title, place)}
-					</Text>
+					<NameInPlace ref={nameField} onChange={setEdited} value={name} />
+					{name.trim() === offer.title ? null : <Text className={makeStyles.line}>{offer.title}</Text>}
 				</div>
 			</div>
 			{form === true ? (
@@ -652,10 +651,14 @@ function MakeStep({
 					workspace={workspace}
 				/>
 			) : null}
-			<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
+			<div
+				className={makeStyles.foot}
+				data-form-state={form ? state.kind : undefined}
+				data-narrow={narrow ? "" : undefined}
+			>
 				<ErrorLine text={refusal} />
 				{missing === undefined ? null : (
-					<Text className={makeStyles.missing} data-things-make-missing="">
+					<Text className={makeStyles.missing} data-things-make-missing={name.trim() ? "form" : "name"}>
 						{missing}
 					</Text>
 				)}
@@ -677,7 +680,9 @@ const WAITING: MakeState<unknown> = { kind: "waiting" };
 export function NameInPlace({
 	value,
 	onChange,
+	ref,
 }: {
+	readonly ref?: Ref<HTMLInputElement>;
 	readonly value: string;
 	readonly onChange: (name: string) => void;
 }) {
@@ -687,14 +692,16 @@ export function NameInPlace({
 	if (before === undefined)
 		return (
 			<button
+				aria-label={`${t("rename")}: ${value.trim() || t("name")}`}
 				className={makeStyles.titleButton}
 				data-things-make-name-open=""
 				onClick={() => setBefore(value)}
 				type="button"
 			>
 				<Heading className={makeStyles.title} level={2}>
-					{value === "" ? t("name") : value}
+					{value.trim() || t("name")}
 				</Heading>
+				<EditIcon />
 			</button>
 		);
 	return (
@@ -705,12 +712,14 @@ export function NameInPlace({
 			autoFocus
 			className={makeStyles.titleInput}
 			data-things-make-name=""
+			ref={ref}
 			maxLength={NAME_MAX}
 			onBlur={() => setBefore(undefined)}
 			onChange={(event) => onChange(event.currentTarget.value)}
 			onKeyDown={(event: KeyboardEvent) => {
 				if (event.key === "Enter") setBefore(undefined);
 				if (event.key === "Escape") {
+					event.stopPropagation();
 					onChange(before);
 					setBefore(undefined);
 				}
@@ -722,9 +731,6 @@ export function NameInPlace({
 
 /** What the recommendations read of the place. */
 const INFO_MAKES = ["info", "makes"] as const;
-
-/** The sheet's own hold of the workspace reads nothing: Make is a grant, in `held.can`. */
-const NO_READ = [] as const;
 
 /** The plugins `offers` name at their rows, each once: none for one saying "Override here". */
 function pluginsOf(offers: readonly Offer[]): readonly PluginName[] {

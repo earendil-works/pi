@@ -1,7 +1,14 @@
 // German catalog for pi.vcs.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/vcs";
+
+const SHORT: Intl.NumberFormatOptions = {
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+	useGrouping: false,
+};
 
 export const catalog = {
 	namespace: "pi.vcs",
@@ -13,7 +20,7 @@ export const catalog = {
 		nowhere: "Diese Unterhaltung arbeitet in keinem Ordner, also hat sie keine Änderungen zu zeigen.",
 		noRepository: (folder: string) => `${folder} liegt in keinem Repository, das dieses Pi lesen kann.`,
 		noBackend: "Kein Plugin für Versionsverwaltung ist eingeschaltet: Schalte Git unter Plugins ein.",
-		branchOnBase: (branch: string, base: string) => `${branch} → ${base}`,
+		branchBase: (base: string) => `→ ${base}`,
 		detached: "Losgelöst",
 		noBase: "Kein Basis-Branch gefunden",
 		allChanges: "Alle Änderungen",
@@ -24,6 +31,9 @@ export const catalog = {
 		filesChanged: (count: number) => (count === 1 ? "1 Datei geändert" : `${count} Dateien geändert`),
 		filesCut: "Es wurden mehr Dateien geändert als aufgelistet.",
 		files: "Dateien",
+		treeNumber: (value: number) => formatNumber(value, SHORT),
+		addedLines: (n: number) => `Hinzugefügt: ${formatNumber(n)}`,
+		removedLines: (n: number) => `Entfernt: ${formatNumber(n)}`,
 		fileCount: (count: number) => (count === 1 ? "1 Datei" : `${count} Dateien`),
 		manyFiles: "Viele Dateien geändert: Wähle eine in der Dateiliste, um ihren Diff zu sehen.",
 		foldersInList:

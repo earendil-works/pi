@@ -5,6 +5,7 @@
 
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { brotliDecompressSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { hostKind } from "../../../src/contracts/index.ts";
@@ -69,7 +70,9 @@ function urlsOf(html: string): string[] {
 
 describe("the base bundle and the page", () => {
 	it("serves the page with the bootstrap, the scripts and the stylesheets; the files forever", async () => {
-		const { app, port } = await webApp({ plugins: { notes: WEB_PLUGIN } });
+		// A base of several kilobytes, so its script is worth compressing.
+		const main = await entry(`globalThis.started = true;\nglobalThis.filler = "${"chord ".repeat(1024)}";\n`);
+		const { app, port } = await webApp({ plugins: { notes: WEB_PLUGIN }, main });
 		const headers = await owner(app);
 		const answer = await send(port, "GET", "/", { headers });
 		expect(answer.status).toBe(200);
@@ -97,6 +100,11 @@ describe("the base bundle and the page", () => {
 		expect(base.headers["content-type"]).toBe("text/javascript; charset=utf-8");
 		expect(base.body.toString()).toContain("globalThis.started=!0");
 		expect((await send(port, "GET", urls[0]!, { headers })).body.toString()).toContain("--brand:");
+		// A client that accepts Brotli gets the same script compressed.
+		const compressed = await send(port, "GET", urls[3]!, { headers: { ...headers, "accept-encoding": "gzip, br" } });
+		expect(compressed.headers["content-encoding"]).toBe("br");
+		expect(compressed.headers.vary).toBe("Accept-Encoding");
+		expect(brotliDecompressSync(compressed.body).toString()).toBe(base.body.toString());
 		await app.close(context);
 	});
 
@@ -445,9 +453,9 @@ describe("an app serving the surface itself (routes: false)", () => {
 				plugins: set.combined,
 				styles: [`/_chord/web/base.${base}.css`],
 			});
-			const file = await web.file(set.combined);
+			const file = await web.file(set.combined, null);
 			expect(file.kind).toBe("bytes");
-			expect((await web.file("/_chord/web/none.js")).kind).toBe("error");
+			expect((await web.file("/_chord/web/none.js", null)).kind).toBe("error");
 			scripts.release();
 		} finally {
 			await http.close(context);

@@ -9,7 +9,7 @@ import type { SentMention } from "@earendil-works/p4/v1/harness";
 import { type MentionPart, type MentionWhere, PartyMention } from "@earendil-works/p4/v1/mentions";
 import type { SendPart } from "@earendil-works/p4/v1/sessions";
 import { DescriptionIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { MentionChip } from "@earendil-works/p4/v1/web/mentions";
+import { MentionChip, type MentionParts } from "@earendil-works/p4/v1/web/mentions";
 import { createContext, type ReactNode, use, useSyncExternalStore } from "react";
 import styles from "./composer.module.css";
 import type { Quote } from "./contract.web.ts";
@@ -86,6 +86,15 @@ export function toParts(value: Message): SendPart[] {
 	return parts;
 }
 
+/**
+ * Mention `part` as a new chip of the composer's (dropped, pasted). Its editor's id is a key within the draft, never
+ * sent nor a stored record's id; its subject came as JSON (checked against its type's schema where the chip is drawn),
+ * which the part's `unknown` hides from TypeScript.
+ */
+export function mentionChip(part: MentionPart): MentionChip {
+	return { ...part, id: crypto.randomUUID(), subject: part.subject as JsonValue };
+}
+
 /** A mention chip as a send carries it: without the editor's id. */
 function mentionPart({ type, subject, label }: MentionChip): MentionPart {
 	return { kind: "mention", type, subject, label };
@@ -142,12 +151,16 @@ export const renderChip = (chip: MessageChip): ReactNode => <ChipView chip={chip
 const MAX_PASTED_LINES = 10;
 
 /**
- * A pasted `text` as it goes in: itself, or a chip past `MAX_PASTED_LINES`. Elanor does not call it for
+ * A pasted `text` as it goes in: a chip past `MAX_PASTED_LINES`; else a copy of sent chips (`copied`, its words and
+ * mentions: `pastedMentionParts`) as its words and the chips again; else itself. Elanor does not call it for
  * Cmd/Ctrl+Shift+V, which pastes the text as text, and Undo after a chip gives the text as text (spec row).
  */
-export function pastedValue(text: string, label: (lines: number) => string): Message {
+export function pastedValue(text: string, label: (lines: number) => string, copied?: MentionParts): Message {
 	const lines = text.split("\n").length;
-	if (lines <= MAX_PASTED_LINES) return [text];
+	if (lines <= MAX_PASTED_LINES)
+		return copied === undefined
+			? [text]
+			: copied.map((part) => (typeof part === "string" ? part : mentionChip(part)));
 	// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 	return [{ kind: "paste", id: crypto.randomUUID(), label: label(lines), text }];
 }

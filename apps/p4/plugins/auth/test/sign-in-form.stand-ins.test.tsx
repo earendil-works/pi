@@ -8,13 +8,14 @@
 // with the provider's name, a flow's own words as they are. Cancel goes while a paste is still out. A sign-in for a
 // thing resumes only in the form of its target, not in one for another target in the same thing. Over the redirect
 // probe's login flow: nothing starts before the press, a press starts by the default way and shows no choice of way
-// (the server answered it), and a choice without a default is asked, the pick answering it and the attempt done. The
+// (the server answered it). Picking another way supersedes the first at once, but Cancel still stops both. A choice
+// without a default is asked, the pick answering it and the attempt done. A notice leaves a key in progress intact. The
 // real flows behind it, the methods offered and the browser's return: `sign-in-form.test.ts`,
 // `plugins/providers/test/sign-in-form.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type MessageData } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, invalid, type MessageData } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -23,9 +24,10 @@ import {
 	type StandInValue,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
 import { OAUTH_CALLBACK_PATH } from "../contract.server.ts";
 import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, type PromptId } from "../contract.ts";
+import { SignInResume } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import { SignInFormView } from "../sign-in-form.tsx";
 
@@ -82,7 +84,7 @@ type Flows = {
 function signIns(
 	flows: Flows,
 	attempt: StandInValue<Attempt | null>,
-	started: (method: string) => Attempt,
+	started: (method: string) => Attempt | Promise<Attempt>,
 	answered: (args: { readonly prompt: PromptId; readonly value: string }) => Promise<null>,
 ): StandIn {
 	return {
@@ -94,8 +96,9 @@ function signIns(
 					attempt: attempt.watch(self),
 					start: async (args) => {
 						calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
-						attempt.set(started(args.method));
-						return ATTEMPT;
+						const next = await started(args.method);
+						attempt.set(next);
+						return next.attempt;
 					},
 					answer: async (args) => {
 						calls.record({ contract: CredentialSignIn.name, params: {}, method: "answer", args });
@@ -227,6 +230,54 @@ describe(`"Doesn't work?"'s paste`, () => {
 
 // ERNDL-1793: Cancel runs its own calls, so an answer out never makes it busy.
 describe("cancelling while an answer is out", () => {
+	it("never hands on a late success after Cancel in a started-here form", async () => {
+		const attempt = standInValue<Attempt | null>(null);
+		const calls: AttemptId[] = [];
+		const on = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					signIns(
+						FLOWS,
+						attempt,
+						() => waitingOn(RETURN),
+						async () => null,
+					),
+				],
+			},
+			context,
+		);
+		page = on;
+		window.open = () => null;
+		// The matching form observes the same push, so we know the late success reached the page.
+		const received: AttemptId[] = [];
+		on.render(
+			<>
+				<SignInResume value="started-here">
+					<SignInFormView flow={FLOW} label="Start here" name="Anthropic" onDone={(id) => calls.push(id)} />
+				</SignInResume>
+				<SignInFormView flow={FLOW} name="Other" onDone={(id) => received.push(id)} />
+			</>,
+		);
+		await on.user.click(await on.screen.findByRole("button", { name: "Start here" }));
+		await on.screen.findByText("Open Anthropic to sign in");
+		await on.user.click(document.querySelector<HTMLButtonElement>("[data-providers-cancel]")!);
+		await waitFor(() => assert.ok(on.log.calls.some((call) => call.method === "cancel")));
+		attempt.set({
+			status: "done",
+			attempt: ATTEMPT,
+			flow: FLOW,
+			method: "oauth",
+			thing: null,
+			target: "",
+			chose: null,
+			notices: [],
+		});
+		await waitFor(() => assert.deepEqual(received, [ATTEMPT]));
+		assert.deepEqual(calls, []);
+		assert.deepEqual(on.errors, []);
+	});
+
 	it("cancels: Cancel never waits on the paste the flow hasn't answered yet", async () => {
 		let take = () => {};
 		const on = await pressed(
@@ -269,6 +320,42 @@ describe("leaving the form", () => {
 });
 
 describe("the form's own calls and hold", () => {
+	it("keeps an unfinished key and its visibility when a notice arrives during the same question", async () => {
+		const asking: Attempt = {
+			status: "working",
+			attempt: ATTEMPT,
+			flow: FLOW,
+			method: "oauth",
+			thing: null,
+			target: "",
+			chose: null,
+			// SAFETY: the stand-in assigns this opaque id in place of the sign-in server.
+			prompt: { prompt: "prompt-key" as PromptId, type: "secret", said: { kind: "theirs", text: "API key" } },
+			notices: [],
+		};
+		const attempt = standInValue<Attempt | null>(asking);
+		const auth = signIns(
+			FLOWS,
+			attempt,
+			() => asking,
+			async () => null,
+		);
+		const on = await pageStandIns({ builtIns: ["things"], serve: [auth] }, context);
+		page = on;
+		on.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
+		await on.user.click(await on.screen.findByRole("button", { name: "Show" }));
+		const submit = on.screen.getByRole("button", { name: "Continue" });
+		await on.user.type(on.screen.getByLabelText("API key"), "unfinished");
+		attempt.set({ ...asking, notices: [{ type: "info", said: { kind: "theirs", text: "Use a personal key." } }] });
+		await on.screen.findByText("Use a personal key.");
+		const field = on.screen.getByLabelText<HTMLInputElement>("API key");
+		assert.equal(field.value, "unfinished");
+		assert.equal(field.type, "text");
+		assert.ok(document.activeElement === field);
+		assert.ok(on.screen.getByRole("button", { name: "Continue" }) === submit);
+		assert.deepEqual(on.errors, []);
+	});
+
 	// Page audit round 2 (auth-small-1 P4): a second Continue while the first answer was out sent it again, and the flow's
 	// refusal of the second ("no longer asked") showed under a sign-in going fine.
 	it("takes no second answer while one is out", async () => {
@@ -602,6 +689,98 @@ describe("a flow's choice of way", () => {
 		assert.ok(document.querySelector("[data-providers-option]") === null, "no choice shown");
 		assert.ok(document.querySelector("[data-providers-prompt]") === null, "no paste field");
 		assert.ok(document.querySelector("[data-providers-doesnt-work]") !== null, "the paste under Doesn't work?");
+		assert.deepEqual(on.errors, []);
+	});
+
+	// SAFETY: the stand-in issues this opaque id for its second attempt.
+	const other = "attempt-2" as AttemptId;
+	const finished = (attempt: AttemptId): Attempt => ({
+		status: "done",
+		attempt,
+		flow: LOGIN,
+		method: "oauth",
+		thing: null,
+		target: "",
+		chose: null,
+		notices: [],
+	});
+
+	/** The person picked another way, but the second start hasn't answered yet. */
+	async function replacing() {
+		const attempt = standInValue<Attempt | null>(null);
+		const replacement = Promise.withResolvers<Attempt>();
+		let first = true;
+		const begin = (method: string) => {
+			if (!first) return replacement.promise;
+			first = false;
+			return started(method);
+		};
+		const on = await pageStandIns(
+			{
+				builtIns: ["things"],
+				address: "http://localhost:8788/",
+				serve: [signIns(LOGIN_FLOWS, attempt, begin, async () => null)],
+			},
+			context,
+		);
+		page = on;
+		window.open = () => null;
+		const received: AttemptId[] = [];
+		const matching: AttemptId[] = [];
+		on.render(
+			<>
+				<section aria-label="Probe">
+					<SignInResume value="started-here">
+						<SignInFormView flow={LOGIN} methods={["oauth"]} name="Probe" onDone={(id) => received.push(id)} />
+					</SignInResume>
+				</section>
+				<SignInFormView flow={LOGIN} methods={["oauth"]} name="Other" onDone={(id) => matching.push(id)} />
+			</>,
+		);
+		const probe = within(await on.screen.findByRole("region", { name: "Probe" }));
+		await on.user.click(await probe.findByRole("button", { name: "Sign in" }));
+		await on.user.click(await probe.findByRole("button", { name: "Doesn't work?" }));
+		await on.user.click(probe.getByRole("button", { name: "Device" }));
+		await waitFor(() => assert.equal(starts(on).length, 2));
+		return { on, probe, attempt, replacement, received, matching };
+	}
+
+	it("hands on only the replacement when the first way finishes before the second starts", async () => {
+		const { on, probe, attempt, replacement, received, matching } = await replacing();
+		attempt.set(finished(ATTEMPT));
+		// The matching form confirms the first success reached the page before we let the second start.
+		await waitFor(() => assert.deepEqual(matching, [ATTEMPT]));
+		probe.getByRole("button", { name: "Cancel" });
+		replacement.resolve(finished(other));
+		await waitFor(() => assert.ok(received.includes(other)));
+		assert.deepEqual(received, [other]);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("cancels the superseded way if starting its replacement fails", async () => {
+		const { on, replacement, received } = await replacing();
+		replacement.reject(invalid("args", "test: replacement refused"));
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.flatMap(({ method, args }) => (method === "cancel" ? [args] : [])),
+				[{ attempt: ATTEMPT }],
+			),
+		);
+		assert.deepEqual(received, []);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("cancels a replacement that starts after Cancel was pressed on the previous way", async () => {
+		const { on, probe, replacement, received } = await replacing();
+		await on.user.click(probe.getByRole("button", { name: "Cancel" }));
+		replacement.resolve(finished(other));
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.flatMap(({ method, args }) => (method === "cancel" ? [args] : [])),
+				[{ attempt: ATTEMPT }, { attempt: other }],
+			),
+		);
+		assert.deepEqual(received, []);
 		assert.deepEqual(on.errors, []);
 	});
 

@@ -1804,7 +1804,8 @@ import { callerKey } from "@earendil-works/p4/v1/server";
   });
 ```
 
-- A move needs Move here and at `from`, the caller let in on the thing at `from`, the thing not hidden on the way and
+- A move needs Move here and at `from`, Share's check on the thing at `from` (Share there and Admin on it: a move
+  changes who gets it), the thing not hidden on the way and
   not fixed, and one thing of an `override` kind a place; a fixed thing is never removed or moved (`fixedStays`).
 - What comes from above is hidden here, not removed (`hideThing`, Hide); a thing of an `override` kind is never
   hidden (make one here instead), but in a quiet place (`showsThings: false`) one may be shown again.
@@ -1815,7 +1816,7 @@ See: target [§8](target-api.md#8-workspaces-and-their-workspace-kinds).
 ### I want people to move a workspace
 
 A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
-`Workspace`, with Move there and at `to`; `MovePreview { parent, workspace, to }` (held, live, nothing written) says
+`Workspace`, with Move there and at `to` and Share in the workspace (a move changes who gets it); `MovePreview { parent, workspace, to }` (held, live, nothing written) says
 first what stops coming down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination, shows the report and
 moves; a row's Move to opens it, on a desktop and a phone alike.
 
@@ -2512,8 +2513,8 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 ```
 
 - Wait on `view`, which follows each commit; `entries` pages back from it.
-- The main conversation is the agent thing's `main` (`useMainConversation(session)` on a page); subagents' keys are in
-  the agent thing's `conversations`.
+- The main conversation is the agent thing's `main`, published in the session's summary (`useMainConversation(session)`
+  on a page reads it there); subagents' keys are in the agent thing's `conversations`.
 - On the page, `<Transcript>` and `SessionComposer` (`/v1/web/transcript`) draw and write it; don't build a transcript
   of your own.
 - The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from

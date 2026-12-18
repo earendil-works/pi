@@ -1,7 +1,7 @@
 /* The first run (first-run.tsx): one column up to 64rem, from the top of the app's area (the returning Home's column
  * the same, returning-home.module.css: nothing they share moves from one to the other), its unit `--lock` (1.25rem; on
  * a phone as large as the column allows: the lockup is 22.4 units wide). The stage holds the map and the act side by
- * side (3rem apart), the map 22.344 units wide (the lockup's ink); on a phone the map alone, the act a sheet. The
+ * side (3rem apart), the map up to 22.344 units wide (the lockup's ink); on a phone the map alone, the act a sheet. The
  * map's apps two across, the floor and its caption under them; the restore offer at the page's foot, kept in view (or
  * at the phone sheet's foot). While the restore act shows the map steps back and the offer hides. The design's sizes
  * where Elanor has none (in rem); Elanor's tokens. */
@@ -59,7 +59,7 @@
 
 .map {
 	position: relative;
-	flex: none;
+	min-inline-size: 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-large);
@@ -76,6 +76,10 @@
 	display: grid;
 	grid-template-columns: 1fr 1fr;
 	gap: var(--semantic-dimension-space-padding-large);
+}
+
+.tiles > :only-child {
+	grid-column: 1 / -1;
 }
 
 .offer {
@@ -130,7 +134,7 @@
 	align-self: center;
 }
 
-@media (max-width: 47.99rem) {
+@media (width < 48rem) {
 	.home {
 		--lock: min(1rem, calc((100vw - 2rem) / 22.4));
 		gap: 1.75rem;
@@ -138,10 +142,18 @@
 	}
 
 	.stage {
-		display: block;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--semantic-dimension-space-gap-large);
 	}
 
-	.map {
-		margin-inline: auto;
+	.quiet,
+	.inline {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.trigger {
+		inline-size: calc(22.344 * var(--lock));
+		min-block-size: var(--semantic-dimension-size-x-large);
 	}
 }

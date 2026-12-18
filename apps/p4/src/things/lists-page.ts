@@ -36,7 +36,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
-import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
+import { LOADING, type PreHold, UNAVAILABLE } from "../api/v1/web/held.ts";
 import { NO_KIND, NO_WORKSPACE } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
@@ -542,6 +542,14 @@ const LIST = ["list"] as const;
 
 /** What `useLocate` reads. */
 const LOCATED = ["located"] as const;
+
+/**
+ * Holds `target`'s `Locate` ahead of the page deciding its address (`useLocate`'s params and read set, so the page's hold
+ * takes it from the linger): a press on a link to it, before its click.
+ */
+export function preHoldLocate(preHold: PreHold, target: Target): void {
+	preHold(Locate, locateParams(target), LOCATED);
+}
 
 /** The whole list objects of `lists.ts`: each has a `list` member of all its rows, given by no tick. */
 type WholeContract =

@@ -26,11 +26,38 @@ const USAGE = `Usage: npm run pieces:p4:local -- --out <dir> [--force]
   --out <dir>   Where the channel goes, outside the repository: manifest.json and files/
   --force       Replace the manifest.json and files/ a previous run left in <dir>`;
 
-/** The platforms with a Node piece: those nodejs.org has an official build of that "both" serves. */
-export const NODE_PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"] as const;
+/**
+ * Every platform pins.env pins Node for (those nodejs.org has an official build of), with the Node piece it gets:
+ * `tar.gz` is built where "both" serves; `none` is pinned only, so the version moves for every platform at once:
+ * Windows, whose `.zip` piece comes later (docs/install.md "Platforms").
+ */
+export const NODE_PINS = {
+	"darwin-arm64": "tar.gz",
+	"darwin-x64": "tar.gz",
+	"linux-x64": "tar.gz",
+	"linux-arm64": "tar.gz",
+	"windows-x64": "none",
+	"windows-arm64": "none",
+} as const satisfies Record<string, "tar.gz" | "none">;
+
+/** A platform pins.env pins Node for. */
+export type PinnedPlatform = keyof typeof NODE_PINS;
 
 /** A platform with a Node piece. */
-export type NodePlatform = (typeof NODE_PLATFORMS)[number];
+export type NodePlatform = {
+	[P in PinnedPlatform]: (typeof NODE_PINS)[P] extends "tar.gz" ? P : never;
+}[PinnedPlatform];
+
+/** The platforms with a Node piece, in NODE_PINS' order. */
+export const NODE_PLATFORMS: readonly NodePlatform[] = pinnedPlatforms().filter(
+	(platform): platform is NodePlatform => NODE_PINS[platform] === "tar.gz",
+);
+
+/** NODE_PINS' platforms, in its order. */
+function pinnedPlatforms(): PinnedPlatform[] {
+	// Object.keys types its keys as string; NODE_PINS is a literal with exactly these.
+	return Object.keys(NODE_PINS) as PinnedPlatform[];
+}
 
 /** A piece as the manifest names it. */
 export type Piece = { readonly file: string; readonly sha256: string; readonly size: number };
@@ -94,15 +121,18 @@ function byBytes(a: string, b: string): number {
 	return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 
-/** The Node pin: its version and, per platform, the official archive's and its `bin/node`'s SHA-256. */
+/**
+ * The Node pin: its version and, per platform, the official archive's and its binary's SHA-256 (`bin/node`; on
+ * Windows the `.zip` and its `node.exe`).
+ */
 export type NodePins = {
 	readonly version: string;
-	readonly hashes: Readonly<Record<NodePlatform, { readonly archive: string; readonly binary: string }>>;
+	readonly hashes: Readonly<Record<PinnedPlatform, { readonly archive: string; readonly binary: string }>>;
 };
 
 /**
  * pins.env's Node pins (`KEY=value` lines, other keys ignored): the unsuffixed hashes are darwin-arm64's (the Mac
- * app's), the others' carry the platform as a suffix (`NODE_ARCHIVE_SHA256_LINUX_X64`).
+ * app's), the others' carry the platform as a suffix (`NODE_ARCHIVE_SHA256_LINUX_X64`, `_WINDOWS_X64`).
  */
 export function nodePins(text: string): NodePins {
 	const values = new Map<string, string>();
@@ -115,17 +145,17 @@ export function nodePins(text: string): NodePins {
 		if (found === undefined || found === "") throw new Error(`install-pieces: pins.env has no ${key}`);
 		return found;
 	};
-	const suffix = (platform: NodePlatform): string =>
+	const suffix = (platform: PinnedPlatform): string =>
 		platform === "darwin-arm64" ? "" : `_${platform.toUpperCase().replace("-", "_")}`;
 	const hashes = Object.fromEntries(
-		NODE_PLATFORMS.map((platform) => [
+		pinnedPlatforms().map((platform) => [
 			platform,
 			{
 				archive: value(`NODE_ARCHIVE_SHA256${suffix(platform)}`),
 				binary: value(`NODE_BINARY_SHA256${suffix(platform)}`),
 			},
 		]),
-	) as Record<NodePlatform, { readonly archive: string; readonly binary: string }>;
+	) as Record<PinnedPlatform, { readonly archive: string; readonly binary: string }>;
 	return { version: value("NODE_VERSION"), hashes };
 }
 
