@@ -4,7 +4,7 @@
 // square). In effect is decided per kind Home knows: the Radius thing while the Pi is signed in to Radius (then with a
 // tick), the backup while it is on and has a target (off: coming soon, since backups can't be turned on yet; on
 // without a target: not set up); every other thing is in effect. Home's floor leaves out what
-// stands for a model provider shown already (`useFloorThings`).
+// stands for a model provider and what a provider's sign-in brings in besides it (`useFloorThings`).
 
 import { type IdOf, idOf, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
@@ -133,22 +133,57 @@ function ordered(things: readonly GlobalThing[]): readonly GlobalThing[] {
 const SOURCE = ["source"] as const;
 
 /**
- * Global's `things` as Home's floor shows them: Radius as its model provider alone (the provider's square with
- * Radius's mark), so without the Pi's Radius account; and without an MCP server reached through a plugin's sign-in
- * (its `source`: only that plugin's server code makes one, at the source's address, so it is that plugin's tools, part
- * of what the provider brought: Radius's), which waits off the floor until its source is read. A server added by
- * hand has no source and stays. By kind and by the server's own data, so Home names no other plugin's thing.
+ * Global's `things` as Home's floor shows them (`floorOf`): the same things before and after a model provider lands in
+ * the slot, so the floor keeps its squares and their places. The provider's square is its plugin's, so what its
+ * plugin's sign-in brings into Global besides it stays off the floor: the things of a provider's plugin (Radius's
+ * machines, made by its sync once signed in), and an MCP server reached through a plugin's sign-in (its `source`: only
+ * that plugin's server code makes one, at the source's address), which waits off the floor until its source is read; a
+ * server added by hand has no source and stays. The Pi's Radius account stands for that provider, so it is left out
+ * before one lands too. By kind and by the server's own data, so Home names no other plugin's thing.
  */
 export function useFloorThings(pi: WorkspaceId, things: readonly GlobalThing[]): readonly GlobalThing[] {
+	const listed = useThings(pi, { from: "here" });
+	const providerKinds = useMemo(
+		() =>
+			listed.kind === "ready"
+				? listed.rows
+						.filter((row) => row.letIn && !row.hidden && row.implements === ModelProviderV5.name)
+						.map((row) => row.kind)
+				: NO_KINDS,
+		[listed],
+	);
 	const servers = useMemo(() => things.filter((thing) => thing.kind === McpServerKind.name), [things]);
 	const params = useMemo(() => servers.map((server) => ({ workspace: pi, thing: server.thing })), [servers, pi]);
 	const sources = useHeldEach(McpServerKind.contract, params, SOURCE);
 	return useMemo(() => {
-		const plugins = new Set<ThingId>();
+		const throughPlugin = new Set<ThingId>();
 		servers.forEach((server, index) => {
 			const held = sources[index];
-			if (held?.kind !== "ready" || held.held.data.source !== null) plugins.add(server.thing);
+			if (held?.kind !== "ready" || held.held.data.source !== null) throughPlugin.add(server.thing);
 		});
-		return things.filter((thing) => thing.kind !== RadiusAccount.name && !plugins.has(thing.thing));
-	}, [things, servers, sources]);
+		return floorOf(things, providerKinds, throughPlugin);
+	}, [things, providerKinds, servers, sources]);
+}
+
+const NO_KINDS: readonly KindName[] = [];
+
+/**
+ * The floor's things of `things` (see `useFloorThings`): without the Pi's Radius account, the things of the plugin of
+ * a provider in Global (`providerKinds`, the providers' kinds), and the MCP servers `throughPlugin` names.
+ */
+export function floorOf(
+	things: readonly GlobalThing[],
+	providerKinds: readonly KindName[],
+	throughPlugin: ReadonlySet<ThingId>,
+): readonly GlobalThing[] {
+	const brought = new Set(providerKinds.map(pluginOf));
+	return things.filter(
+		(thing) =>
+			thing.kind !== RadiusAccount.name && !brought.has(pluginOf(thing.kind)) && !throughPlugin.has(thing.thing),
+	);
+}
+
+/** The plugin that declared kind `kind`: its name before the last dot (as `plugin(...)` makes a kind's name). */
+function pluginOf(kind: KindName): string {
+	return kind.slice(0, kind.lastIndexOf("."));
 }

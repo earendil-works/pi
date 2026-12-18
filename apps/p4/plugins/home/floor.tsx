@@ -49,7 +49,7 @@ type Layout = { readonly columns: number; readonly cells: readonly Cell[] };
  * defaults the second, right under it (so the link from it to the act drops straight down; with fewer things, it comes
  * last); the other things in their order around them, the last row ending short at its end.
  */
-function layout(things: readonly GlobalThing[]): Layout {
+export function floorLayout(things: readonly GlobalThing[]): Layout {
 	const defaults = things.find((thing) => thing.defaults);
 	const count = things.length + 1;
 	const short = (columns: number) => (columns - (count % columns)) % columns;
@@ -74,7 +74,7 @@ const SLOT: Cell = { kind: "slot" };
 
 /** The floor (see the file's head). */
 export function Floor({ things, center, stage, named, hot, onHot, active, slotLabel, slotRef }: FloorProps) {
-	const { columns, cells } = layout(things);
+	const { columns, cells } = floorLayout(things);
 	return (
 		<ol className={styles.floor} data-floor={stage} style={columnsStyle(columns)}>
 			{cells.map((cell, index) => {
@@ -123,7 +123,7 @@ function ring(index: number, columns: number): number {
 
 /** How the floor's rings take to light, from the first to the last one settled, in milliseconds, for `things`. */
 export function disclosureLength(things: readonly GlobalThing[]): number {
-	const { columns, cells } = layout(things);
+	const { columns, cells } = floorLayout(things);
 	let rings = 0;
 	for (let index = 0; index < cells.length; index++) rings = Math.max(rings, ring(index, columns));
 	return rings * M.ringStep + M.ringSettle;
