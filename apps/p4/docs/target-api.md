@@ -163,7 +163,10 @@ speaks. Its own names: `admitBySessionAccess`, `anthropicMessagesApi`, `chord`, 
 
 `testServer` (`/v1/testing`) takes `bases?: "recorded" | "installed"`. A checkout records and compares base files by
 default (`"recorded"`); `"installed"` skips that work for plugin-only applies, as a release always does. Plugin builds
-and rollout are unchanged. A restart keeps the choice.
+and rollout are unchanged. A restart keeps the choice. It takes `recording?: "recorded" | "none"` too: recorded, its
+host records every measurement in memory and `TestServer.count(name)` sums metric `name` (a plugin's own counter, as
+backup's `pi.backup.catch-up-walks`), as `thingsHost`'s `count` does; `"none"` (the default) records nothing, and
+`count` throws.
 
 **A built-in plugin's API is its contract files** (`contract.ts`, `contract.server.ts`, `contract.worker.ts`,
 `contract.web.ts`), reached through four patterns of `apps/p4/package.json`'s `exports`:

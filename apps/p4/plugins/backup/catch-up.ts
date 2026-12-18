@@ -133,6 +133,9 @@ const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
 /** A wait for a session's next settled report: the target it is for (none chosen: `undefined`), and its end. */
 type Wait = { readonly target: BackupTargetId | undefined; readonly done: (kind: StateKind) => void };
 
+/** Counts the catch-up's runs that walk the live sessions (backup on, its effects open): a test pins it. */
+export const CATCH_UP_WALKS = backupPlugin.id("catch-up-walks");
+
 /** Serves `CatchUp`, registers `LiveSessions` and runs the catch-up on `host`. */
 export function serveCatchUp(host: FacetHost<P4Principal>): void {
 	serveSelections(host, [LiveSessions]);
@@ -296,6 +299,7 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 			const run = async (runCtx: Context): Promise<"done" | "left"> => {
 				// Backup off: nothing to catch up; turning it on runs again.
 				if (!active.value) return "done";
+				runCtx.telemetry.metrics?.counter(CATCH_UP_WALKS).add(1);
 				let left = false;
 				let unreachable = false;
 				const wake = async (session: SessionId) => {

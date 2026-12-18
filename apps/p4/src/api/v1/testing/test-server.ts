@@ -39,6 +39,7 @@ import {
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
+import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
 import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
@@ -382,6 +383,11 @@ export type TestServerOptions = {
 	 */
 	readonly bases?: "recorded" | "installed";
 	/**
+	 * How its host records telemetry: every measurement in memory (`recorded`: counted work, read with `count`), or not
+	 * at all (`none`, the default). A restart records anew.
+	 */
+	readonly recording?: "recorded" | "none";
+	/**
 	 * Built-in plugins left out, by name (their directory's): a component test whose plugin brings its own page root
 	 * leaves out the chrome (the server then serves the page's `LocaleChoice` with no pick in its place). A name that is
 	 * no built-in plugin is refused (a typo in a test).
@@ -453,6 +459,11 @@ export type TestServer = {
 	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<SessionId, WorkerState>>>;
+	/**
+	 * The sum of metric `name` so far (`chord.query.runs`, a plugin's own counter, ...), on a server started with
+	 * `recording: "recorded"`; one without the recorder throws.
+	 */
+	count(name: string): number;
 	/**
 	 * Builds the changed plugins and rolls them out through the base's one apply path, as `pi-roam apply` does: the
 	 * rollout, the base files that need a restart, whether every base was compared, and the apply's record.
@@ -535,6 +546,7 @@ async function startTestServer(
 	const errors: Exclude<ServerError, { readonly kind: "apply_waiting" }>[] = [];
 	const waiting: string[] = [];
 	const signIns = testSignIns();
+	const recorder = options.recording === "recorded" ? new InMemoryTelemetryContext() : undefined;
 	try {
 		const ours = new Set(await Promise.all(BASE_TEST_PLUGINS.map((dir) => realpath(dir))));
 		for (const plugin of options.plugins ?? []) {
@@ -579,6 +591,7 @@ async function startTestServer(
 				version: version(),
 				worker: WORKER,
 				workerIdleMs: idleMs,
+				...(recorder === undefined ? {} : { telemetry: recorder }),
 				memo: MEMO,
 				...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
 				...(api === undefined ? {} : { api }),
@@ -647,6 +660,13 @@ async function startTestServer(
 			},
 			token: (principal) => signIns.issue(principal),
 			workers: async (ctx) => (await server.runner.now(ctx))?.state() ?? {},
+			count: (name) => {
+				if (recorder === undefined) throw new Error("testServer: a server without the recorder counts nothing");
+				return recorder
+					.getMetrics()
+					.filter((metric) => metric.name === name)
+					.reduce((sum, metric) => sum + metric.value, 0);
+			},
 			apply: (ctx) => server.runtime.apply(ctx),
 			restart: async (ctx) => {
 				await stop(ctx);

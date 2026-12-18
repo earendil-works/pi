@@ -85,6 +85,7 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
@@ -194,6 +195,8 @@ export type ServerOptions = {
 	readonly workerIdleMs?: number;
 	/** p4's version, for the command's `status`. */
 	readonly version: string;
+	/** Where its host records telemetry (none by default): a test server's in-memory recorder, for counted work. */
+	readonly telemetry?: TelemetryContext;
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
 	readonly facets?: readonly { readonly name: string; readonly facet: Facet<P4Principal> }[];
 	/**
@@ -440,6 +443,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// One person, one caller on every device.
 			principalKey: callerKey,
 			store,
+			...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
 			onError: (error) => {
 				if (starting && error.kind === "activation_failed" && error.object === HttpListener.name) {
 					unheard.reject(listenFailed(listen, error.failure.error.cause));
