@@ -31,7 +31,7 @@ export function StripPicker({
 	}
 	return (
 		<Drawer.Root open={sheet.isOpen("pick")} onOpenChange={(open) => (open ? sheet.open("pick") : sheet.close())}>
-			<Drawer.Trigger aria-label={title} className={styles.action} render={trigger} />
+			<Drawer.Trigger aria-label={title} render={trigger} />
 			<Drawer.Portal>
 				<Drawer.Backdrop />
 				<Drawer.Viewport>
@@ -60,7 +60,7 @@ function ChoicesSheet({
 		<Drawer.Popup className={styles.sheet} ref={scope.ref}>
 			<Stack align="center" direction="row" gap="auto">
 				<Drawer.Title>{title}</Drawer.Title>
-				<Drawer.Close render={<IconButton aria-label={t("close")} className={styles.action} data-sheet-close="" />}>
+				<Drawer.Close render={<IconButton aria-label={t("close")} data-sheet-close="" />}>
 					<CloseIcon />
 				</Drawer.Close>
 			</Stack>

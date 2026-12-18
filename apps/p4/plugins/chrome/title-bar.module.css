@@ -2,7 +2,8 @@
  * items and ⋯ at its start, the page's title taking the room left (it gives way first, truncated), the chrome's end
  * items at its end; every button keeps its size, and what doesn't fit folds into ⋯ (title-bar-fold.ts) before anything
  * is cut but the title. On a desktop the chrome's end items normally keep to half the bar, the Plugins label and the
- * account's name (capped itself) truncating.
+ * account's name (capped itself) truncating. In the shared desktop row the slots and title sit on the right in either
+ * writing direction, leaving the rest of the row to the app.
  * The title: the icon, the title in a heading's type on the bar's text baseline, the subtitle under it in a smaller
  * type, at both widths. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
@@ -88,6 +89,22 @@
 	margin-inline-start: auto;
 }
 
+/* In the row's form, the end items keep to the end, the items and the title packed beside them. */
+.bar[data-top-bar="row"] {
+	container: title-bar-row / size;
+	overflow: clip;
+	justify-content: flex-end;
+}
+
+.bar[data-top-bar="row"] > .slot[data-title-bar-slot="end"] {
+	margin-inline-start: 0;
+}
+
+/* Right to left too, the slots keep to the window's right edge in the same order, as the host's area is the window's. */
+.bar[data-top-bar="row"]:dir(rtl) {
+	flex-direction: row-reverse;
+}
+
 /* The page's items: laid out as the slot's own children. */
 .row {
 	display: contents;
@@ -163,11 +180,16 @@
 	display: none;
 }
 
-/*
- * The title's block, a grid on the bar's height: the title's line in the middle row, centred on the bar whatever the
- * subtitle, so the title's baseline is the bar's text baseline (below); the subtitle in the row under it, never moving
- * the title. The icon before the title, the subtitle under the title's text.
- */
+/* In the row's form the title takes only its words' width, up to eight control heights (20rem), never the row's rest:
+ * what it takes is the chrome's (a region of the row, title-row.ts), and the app's tabs keep the rest. Sized by its
+ * words, it is no container: its steps below don't apply, it truncates. */
+.bar[data-top-bar="row"] > .title {
+	flex: 0 1 auto;
+	max-inline-size: calc(8 * var(--semantic-dimension-size-large));
+	container-type: normal;
+}
+
+/* Equal space above and below centres the title and its icon on the bar. The subtitle sits below the title's text. */
 .titleBlock {
 	display: grid;
 	flex: 1 1 auto;
@@ -176,11 +198,21 @@
 	min-inline-size: 0;
 }
 
+/* The subtitle borrows space above the title in a short row. Below a large control's height
+ * (2.5rem), enlarged text no longer fits both lines in a fixed shell row. */
+.bar[data-top-bar="row"] .titleBlock {
+	grid-template-rows: minmax(0, 1fr) auto minmax(min-content, 1fr);
+}
+
+@container title-bar-row (height < 2.5rem) {
+	.titleBlock .subtitle {
+		display: none;
+	}
+}
+
 /*
- * The title's line: one line of the bar's own text (`ui-primary`, the type of the chrome's items and the account),
- * centred on the bar as the host's controls are on its titlebar area. A zero-width strut in that type gives the line
- * its baseline, and the title sits on it: the title's baseline is the bar's whatever the heading's size, and the line's
- * height is the strut's, so a larger heading never moves it.
+ * The title's line: one line of the bar's own text (`ui-primary`, the type of the chrome's items and the account).
+ * A zero-width strut in that type gives the line its baseline and height, so a larger heading never moves it.
  */
 .titleLine {
 	display: flex;
@@ -231,8 +263,7 @@
 
 /*
  * The subtitle: Elanor's smallest UI type in the secondary colour, one line under the title's text, truncated. It starts
- * at the title line's descent, not under its leading (the strut's half-leading taken back), so in the bar's least
- * height (48 px) it still fits below the title.
+ * at the title line's descent, not under its leading (the strut's half-leading taken back).
  */
 .subtitle {
 	display: flex;

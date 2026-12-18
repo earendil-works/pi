@@ -31,6 +31,22 @@ export type AppProps<R = undefined> = {
 	readonly route: ViewRoute<R>;
 };
 
+/** An app can control the bar's visibility or ask for room in it, not both. Neither: the bar stays above the app. */
+type AppChrome =
+	| {
+			/** The app calls `useChrome(visible)` while it renders. The chrome stays hidden until the first call. */
+			readonly chrome: "app";
+			readonly extendIntoTitleBar?: never;
+	  }
+	| {
+			readonly chrome?: undefined;
+			/**
+			 * Ask to draw in the window's top row, clear of the chrome's items (`useTitleRow`, `/v1/web/chrome`).
+			 * On phones, in native windows and if the view failed, the bar stays above the app.
+			 */
+			readonly extendIntoTitleBar?: true;
+	  };
+
 /**
  * An app as a plugin registers it: its id (a view id's characters, the plugin's short name first), its title and icon
  * (the apps' lists: the corner button's, Switch app's, the tiles'), its component, its piece's shape (none: no
@@ -54,18 +70,13 @@ export type AppView<R = undefined> = (
 			 */
 			readonly settingsPiece?: R;
 	  }
-) & {
-	readonly id: ViewId;
-	readonly title: MessageData;
-	readonly icon: ComponentType;
-	readonly listed?: boolean;
-	/**
-	 * Who decides whether the chrome (the title bar with the statuses and the account) shows with the app: `"app"`, the
-	 * app, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, the chrome hidden until its first call (a
-	 * reader the app keeps in never sees it flash). Left out, the chrome shows above the app as always.
-	 */
-	readonly chrome?: "app";
-};
+) &
+	AppChrome & {
+		readonly id: ViewId;
+		readonly title: MessageData;
+		readonly icon: ComponentType;
+		readonly listed?: boolean;
+	};
 
 /** What the page hands a registered app: `AppProps` with its route erased (`ErasedRoute`), as its shape is. */
 export type RegisteredAppProps = Omit<AppProps, "route"> & { readonly route: ErasedRoute };
@@ -81,6 +92,7 @@ export type RegisteredApp = {
 	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
 	readonly chrome: "app" | undefined;
+	readonly extendIntoTitleBar?: true;
 };
 
 /**
@@ -111,6 +123,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
 			chrome: app.chrome,
+			extendIntoTitleBar: app.extendIntoTitleBar,
 		},
 	]);
 }

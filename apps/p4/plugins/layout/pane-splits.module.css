@@ -3,10 +3,42 @@
    the ghost beside the pointer. Design tokens only (the divider, the preview and the ghost's placement are not in
    Elanor). No group is framed or marked: its band says where it begins and whether it holds the focus. */
 .root {
+	--tab-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
+
 	display: flex;
 	flex: 1;
 	min-height: 0;
 	min-width: 0;
+}
+
+/* A layout drawing in a shared title row (`data-title-row`, the layout's `extendIntoTitleBar`; pane-splits.tsx):
+   its composition lies below the row, the row's room above it its padding, empty, the window dragging from it
+   (`--app-region`, the host bridge's, inherited: taken back off the composition, whose top bands mark their own).
+   `up`, the top bands fill that room over their groups (tab-bar.module.css), and so does each divider between two of
+   their groups. */
+.root[data-title-row] {
+	--app-region: drag;
+
+	padding-block-start: var(--title-row-block-size, 0px);
+}
+
+.root[data-title-row] > * {
+	--app-region: initial;
+}
+
+/* Measure the minimum usable band independently of its placement and tab count. The 200px floor grows with
+   enlarged controls (five large control widths). Keep it out of flow, extending toward the non-scrolling edges. */
+.bandMinimum {
+	block-size: var(--tab-height);
+	inline-size: max(200px, 5 * var(--semantic-dimension-size-large));
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	position: absolute;
+	visibility: hidden;
+}
+
+.root[data-title-row="up"] .divider[data-top-band] {
+	margin-block-start: calc(-1 * var(--title-row-block-size, 0px));
 }
 
 .split {
@@ -25,6 +57,12 @@
 	flex-basis: 0;
 	min-height: 0;
 	min-width: 0;
+}
+
+/* A stacked split's first child along a shared row's composition's top (`data-top-band`) keeps its band's room (its
+   scroller's step and a tab, tab-bar.module.css), down in it or up in the row above it: never squeezed under it. */
+.split[data-direction="column"] > .cell[data-top-band] {
+	min-height: var(--tab-height);
 }
 
 .divider {
@@ -103,8 +141,12 @@
 	display: none;
 }
 
-/* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. */
+/* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. It takes
+   the window's top row's height away (the chrome's, in its row form; `initial`: every reader's fallback), so nothing in
+   a pane keeps room for the row: a layout or an app's screen placed there lies below it. */
 .body {
+	--title-row-block-size: initial;
+
 	container-type: inline-size;
 	flex: 1;
 	min-height: 0;

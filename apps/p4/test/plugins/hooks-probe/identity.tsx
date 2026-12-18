@@ -76,7 +76,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useSharedPhoneBar } from "@earendil-works/p4/v1/web/chrome";
+import { useSharedPhoneBar, useTitleRow } from "@earendil-works/p4/v1/web/chrome";
 import { useCommandMenuInput, useCommandMenuQuery, useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useFileLink } from "@earendil-works/p4/v1/web/files";
@@ -375,6 +375,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),
 	useThingFaces: () => useThingFaces(),
 	useThings: ({ w }) => useThings(w),
+	// Outside an app sharing the row: `null`, the same answer.
+	useTitleRow: () => useTitleRow(),
 	useViewChoices: ({ target }) => useViewChoices(target, "page"),
 	useViewOrder: ({ target }) => useViewOrder(target, { where: "page" }),
 	useWatch: ({ w }) => {

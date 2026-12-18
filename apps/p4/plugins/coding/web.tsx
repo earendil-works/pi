@@ -67,6 +67,8 @@ export default defineFacet((host, self) => {
 		route: codingRoute,
 		// A Settings face opened in the app (a link or a move to a target's Settings from it) shows in its main area.
 		settingsPiece: SETTINGS,
+		// A session's tabs can use the space beside the chrome's items where the bar allows it.
+		extendIntoTitleBar: true,
 	});
 	self.contribute(CodingRailSections, [
 		{ id: codingPlugin.id("inbox"), order: 4, section: InboxSection },

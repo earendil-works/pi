@@ -51,8 +51,7 @@ function itemContainer(): HTMLElement {
 }
 
 /**
- * The page's title in the title bar: `icon`, `title` on the bar's text baseline, `subtitle` under it in a smaller type;
- * the latest shows.
+ * The page's title in the title bar: `icon`, `title`, `subtitle` under it in a smaller type; the latest shows.
  */
 export function TitleBarTitlePart({
 	title,

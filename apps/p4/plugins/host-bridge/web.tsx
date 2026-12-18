@@ -7,14 +7,20 @@
 import { contribute, defineFacet, isChordError, type RegistryValue, type TableItem } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
 import { LinkBase } from "@earendil-works/p4/v1/web";
-import { HostKeepsSignIn, HostPhoneRail, rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
+import {
+	HostKeepsSignIn,
+	HostNeedsSeparateBar,
+	HostPhoneRail,
+	rememberedTheme,
+	Theme,
+} from "@earendil-works/p4/v1/web/chrome";
 import { type MentionTypeEntry, MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import { dragData, dragFiles } from "./drag-files.ts";
 import { DragMentions } from "./own.ts";
 import { hostBridgePlugin } from "./plugin.ts";
 import { removeSafeAreas } from "./safe-areas.ts";
 import { SignedInBridge } from "./signed-in.ts";
-import { hostTransport } from "./transport.ts";
+import { appChannel, hostTransport } from "./transport.ts";
 
 export default defineFacet((host) => {
 	host.serve(DragMentions, { compose: (table) => table[0]?.value });
@@ -24,6 +30,8 @@ export default defineFacet((host) => {
 		const transport = hostTransport();
 		if (transport === undefined) return;
 		self.contribute(HostKeepsSignIn, true);
+		// Only the native apps keep a separate title bar. The Radius shell keeps sign-in too, but shares the row.
+		if (appChannel() !== undefined) self.contribute(HostNeedsSeparateBar, true);
 		const rail = self.writable<number | null>(null);
 		self.contribute(HostPhoneRail, rail);
 		// Started at once with the theme this browser saw last, not after the person's preference answers: the host

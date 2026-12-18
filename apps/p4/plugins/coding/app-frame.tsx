@@ -5,6 +5,9 @@
 // shared bar, before the host's switcher); on a desktop the sidebar's collapse control is in its foot. While the
 // rail is out of view (a phone, a collapsed sidebar) the main area's screens name themselves in the title bar
 // (`RailHidden`, `screen-title.tsx`); the expanded rail selects what shows, so the bar names nothing then.
+// With `extendIntoTitleBar`, the chrome's items sit at the row's end if it grants the request. A session's
+// tabs go up into the row where they have room. Other screens leave it empty (`TitleRowSpacer`). In a browser the
+// rail starts at the top if the row is free across its width. In a native window the entire app starts below the bar.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
@@ -16,7 +19,7 @@ import {
 	usePageSlot,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { TitleBarItem, useSharedPhoneBar } from "@earendil-works/p4/v1/web/chrome";
+import { TitleBarItem, useSharedPhoneBar, useTitleRow } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
 import {
@@ -26,6 +29,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 } from "react";
@@ -186,6 +190,27 @@ function DesktopSidebar({
 	const sidebar = useRef<HTMLElement>(null);
 	const scroll = useRef<HTMLDivElement>(null);
 	const width = useRailWidth(sidebar);
+	const row = useTitleRow();
+	// The chrome's slots sit on the right even in RTL, and a plugin's items can reach the rail on the left too.
+	// Follow the rail's actual width (text scaling can change it without a render) and the row's regions.
+	useLayoutEffect(() => {
+		const element = sidebar.current;
+		if (element === null || row === null) return;
+		const place = () => {
+			const { left, right } = element.getBoundingClientRect();
+			const free = row.free().some((span) => span.left <= left && right <= span.right);
+			element.toggleAttribute("data-row-free", free);
+		};
+		const observer = new ResizeObserver(place);
+		observer.observe(element, { box: "border-box" });
+		const unwatch = row.watch(place);
+		place();
+		return () => {
+			unwatch();
+			observer.disconnect();
+			element.removeAttribute("data-row-free");
+		};
+	}, [row]);
 	return (
 		<>
 			<Sidebar.Root
@@ -195,6 +220,7 @@ function DesktopSidebar({
 				render={<aside aria-label={t("rail")} data-coding-sidebar="" ref={sidebar} />}
 				style={width.width === undefined ? undefined : ({ "--rail-width": `${width.width}px` } as CSSProperties)}
 			>
+				<TitleRowSpacer />
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
@@ -242,4 +268,34 @@ function DesktopSidebar({
 			)}
 		</>
 	);
+}
+
+/** A screen of the main area: below the window's title row, inset from the frame's edges as the chrome insets a view. */
+export function Inset({ children }: { readonly children: ReactNode }) {
+	return (
+		<BelowTitleRow>
+			<div className={styles.inset}>{children}</div>
+		</BelowTitleRow>
+	);
+}
+
+/**
+ * Keeps the window's title row clear without adding a screen inset. Start, Inbox and loading or error states keep
+ * their own spacing; `Inset` adds the app's padding for other screens.
+ */
+export function BelowTitleRow({ children }: { readonly children: ReactNode }) {
+	return (
+		<div className={styles.belowTitleRow}>
+			<TitleRowSpacer />
+			{children}
+		</div>
+	);
+}
+
+/**
+ * Empty space for dragging the window above a screen or the rail. It needs its own element since `--app-region`
+ * inherits: marking the screen would make its content drag. Under a separate bar the spacer has no height.
+ */
+function TitleRowSpacer() {
+	return <div className={styles.titleRow} data-coding-title-row="" />;
 }

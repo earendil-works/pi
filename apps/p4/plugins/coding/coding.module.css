@@ -1,13 +1,21 @@
 /* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
  * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look p4's own: these rules sit outside Elanor's
  * layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's start).
- * The app fills the page's main area, which the chrome leaves at the window's edges below the title bar, so the app
- * insets the sidebar and ordinary screens (`.inset`). Session tabs run to the edges. The conversation's column
+ * The app fills the page's main area to the window's edges, so the app insets the sidebar and ordinary screens
+ * (`.inset`). Session tabs run to the edges. The conversation's column
  * sets the side padding of both the start composer and the session's transcript and dock.
- * A session's transcript scrolls inside the app. The rail's and the settings sheet's own looks are rail.module.css and
- * settings.module.css. Elanor's tokens only. */
+ * Where the chrome shares the window's title row (`extendIntoTitleBar: true`), the main area starts at the
+ * row's top, the chrome lays its items over the row's end and publishes the row's height (`--title-row-block-size`); a
+ * session's top bands of tabs go up into the row where it has room. Other screens keep the row empty (`.titleRow`),
+ * as does the rail except where the row above it is free in a browser. On phones and in native apps the chrome
+ * draws its own bar and publishes no row. A session's transcript scrolls inside the app. The rail and settings styles
+ * are rail.module.css and settings.module.css. Elanor's tokens only. */
 
 .app {
+	/* Keep the whole shared row when the shell supplies a height (even 0px). Only in a browser
+	 * is the height absent, making this variable invalid so the free rail below falls back to zero. */
+	--host-title-row: calc(var(--title-row-block-size) + 0 * var(--titlebar-area-height));
+
 	display: flex;
 	flex: 1;
 	min-block-size: 0;
@@ -24,9 +32,9 @@
 .sidebar {
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
-	/* Its first row (the search field, in a row padded for its focus halo) as far below the sidebar's top as the rail's
-	 * gap (small) puts "+ New" below it: the field sits midway between the top and the first row. */
-	padding-block: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-padding-x-large);
+	/* Its background reaches the main area's top, its title row's room (`.titleRow`) first, then the list's own step
+	 * (`.railContent`). */
+	padding-block: 0 var(--semantic-dimension-space-padding-x-large);
 	padding-inline: 0;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
@@ -36,14 +44,19 @@
 	inline-size: auto;
 	/* In a short window, reaching the footer must scroll the rail, not the main area beside it. */
 	overflow-y: auto;
+	/* A control the focus or a script scrolls into view stops below the title row's room, which stays over the rail's
+	 * top (`.titleRow`), never under it. */
+	scroll-padding-block-start: var(--title-row-block-size, 0px);
 	scrollbar-width: none;
 }
 
-/* The sidebar's border: a hairline, the strip taking the pointer wider than the line (as the pane splits' dividers). */
+/* The sidebar's border: a hairline, the strip taking the pointer wider than the line (as the pane splits' dividers).
+ * The grip starts below any space the rail leaves for the title row. */
 .splitter {
 	position: relative;
 	/* Lay the grip on the sidebar border, so expanding changes neither its edge nor the main area's inset. */
 	margin-inline-start: calc(-1 * var(--semantic-dimension-border-width-small));
+	margin-block-start: var(--title-row-block-size, 0px);
 	flex: none;
 	inline-size: var(--semantic-dimension-border-width-small);
 	background: var(--semantic-color-border-secondary);
@@ -73,6 +86,23 @@
 		background: CanvasText;
 		forced-color-adjust: none;
 	}
+}
+
+/* Only the rail's spacer, scroll padding and grip lose the row, never the main area beside them. */
+.sidebar[data-row-free],
+.sidebar[data-row-free] + .splitter {
+	--title-row-block-size: var(--host-title-row, 0px);
+}
+
+/* The usual gap above the first row, except where the browser's rail starts beside the tabs. Centre the
+ * 32 px toolbar on the 36 px tabs there. A shell always supplies a height, even in full screen. */
+:where(.sidebar) .railContent {
+	padding-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.sidebar[data-row-free] .railContent {
+	--host-gap: calc(var(--semantic-dimension-space-gap-small) + 0 * var(--titlebar-area-height));
+	padding-block-start: var(--host-gap, var(--semantic-dimension-space-padding-small));
 }
 
 /* The list's place, above the foot. Collapsed, the list is hidden but kept with its rendering state
@@ -230,13 +260,36 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
-/* A screen of the main area, inset from its edges as the chrome insets a view under its bar. */
+/* What the main area shows below the title row (`BelowTitleRow`): the row's room, then the screen or state. */
+.belowTitleRow,
 .inset {
 	flex: 1;
 	display: flex;
 	flex-direction: column;
 	min-block-size: 0;
+}
+
+/* A screen of the main area, inset from its edges as the chrome insets a view under its bar. */
+.inset {
 	padding: var(--semantic-dimension-space-padding-x-large);
+}
+
+/* The window's title row's room at the top of a screen or the rail, as tall as the row the chrome publishes (none
+ * where it draws its own bar): empty, and the window drags from it (`--app-region`, the host bridge's stand-in for CSS
+ * `app-region`, inherited: on this element alone, never on the screen around its content). */
+.titleRow {
+	--app-region: drag;
+	flex: none;
+	block-size: var(--title-row-block-size, 0px);
+}
+
+/* The compact rail scrolls (above) below its room, never through it: the room stays at the rail's top on the rail's
+ * background, over what scrolls under it, so no control of the rail moves under the host's. */
+.sidebar[data-collapsed] > .titleRow {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background: inherit;
 }
 
 /* The rail's swipe (rail-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one
@@ -591,7 +644,7 @@
 	padding: 0;
 }
 
-/* A phone's session: the same flat band as layout's tab bar, with Chat pinned and full touch targets. */
+/* A phone's session: the same flat band as layout's tab bar, with Chat pinned and compact icon buttons. */
 .stripForm {
 	flex: 1;
 	display: flex;
@@ -608,6 +661,7 @@
 	--line: var(--semantic-dimension-border-width-default);
 	--edge: var(--semantic-color-border-secondary);
 	display: flex;
+	align-items: center;
 	flex: none;
 	background: var(--semantic-color-background-surface);
 	position: relative;
@@ -677,7 +731,8 @@
 .stripTab {
 	display: flex;
 	position: relative;
-	block-size: var(--semantic-dimension-size-x-large);
+	/* Match the desktop tabs (layout/tab-bar.module.css). */
+	block-size: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -692,7 +747,7 @@
 
 .stripViews .stripTab {
 	flex: none;
-	min-inline-size: 6.5rem;
+	min-inline-size: 0;
 	max-inline-size: min(12rem, 100% - 2 * var(--fade));
 }
 
@@ -718,17 +773,18 @@
 	flex: 1 1 auto;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: var(--semantic-dimension-size-x-large);
 	margin-inline: 0;
 	padding: 0 var(--semantic-dimension-space-padding-medium);
 	font: var(--semantic-typography-ui-secondary);
 	color: inherit;
 	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
 }
 
 /* Reserve × even on inactive tabs, so switching tabs doesn't move the next one under a second tap. */
 .stripViews .tabButton {
-	padding-inline-end: var(--semantic-dimension-size-x-large);
+	min-inline-size: 0;
+	padding-inline-end: var(--semantic-dimension-size-small);
 }
 
 .stripViews .tabButton:not(:last-child) {
@@ -757,8 +813,7 @@
 }
 
 .tabClose {
-	inline-size: var(--semantic-dimension-size-x-large);
-	block-size: var(--semantic-dimension-size-x-large);
+	align-self: center;
 }
 
 .stripTab[data-clipped] .tabClose {

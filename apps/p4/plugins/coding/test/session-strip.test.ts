@@ -22,9 +22,16 @@ import {
 	visible,
 	writeCall,
 } from "../../../test/coding-area.ts";
-import { codingWorld } from "../../../test/coding-world.ts";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { at, pathTo, press } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
+
+/** Wait for the sheet itself to finish sliding in: its items can be hit before they reach their final positions. */
+async function recall(w: CodingWorld, thing: ThingId, frame = ""): Promise<void> {
+	await press(w, `${frame} [data-coding-recall]`);
+	await w.page.browser.settled("[role=dialog]:has([data-coding-recall-menu])");
+	await press(w, `[data-coding-recall-item='${thing}']`);
+}
 
 /** The transcript's pane id. */
 const CHAT = "transcript";
@@ -48,8 +55,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await checkSides("[data-coding-strip]", 0);
 			await checkSides("[data-transcript-spacer='top']", 12);
 			await checkSides("[data-coding-session] [data-composer-field]", 12);
-			await press(w, "[data-coding-recall]");
-			await press(w, `[data-coding-recall-item='${doc}']`);
+			await recall(w, doc);
 			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 16);
 			noErrors(w);
 		} finally {
@@ -65,8 +71,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			const first = await makeDocument(w, "Release notes");
 			const more = await makeDocument(w, "More");
 			await page.open(address(deployFix, ["~thing", first]));
-			await press(w, "[data-coding-recall]");
-			await press(w, `[data-coding-recall-item='${more}']`);
+			await recall(w, more);
 			await at(page, address(deployFix, ["~thing", more]));
 			await browser.click(`[data-coding-chip='${thingPane(first)}'] [role=tab]`);
 			await at(page, address(deployFix, ["~thing", first]));
@@ -100,8 +105,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await makeDocument(w, "More");
 			await w.page.open(pathTo([w.pi, w.p3], "?app=p4-coding-frame-probe.app"));
 			const frame = `[data-coding-session='${w.deployFix}']`;
-			await press(w, `${frame} [data-coding-recall]`);
-			await press(w, `[data-coding-recall-item='${first}']`);
+			await recall(w, first, frame);
 			const { browser } = w.page;
 			const close = `${frame} [data-coding-chip-close]`;
 			await browser.settled(close);
@@ -128,12 +132,17 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				"Ideas",
 				"Migration steps",
 				"Rollback plan",
-				"Bugs",
+				"I",
 				"Metrics",
 			];
 			for (const name of names) things.push(await makeDocument(w, name));
+			// Stay in this session. Reloading after each selection races the previous page's save of its open tabs.
+			const select = (thing: ThingId) =>
+				page.browser.evaluate(
+					`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(address(deployFix, ["~thing", thing]))})`,
+				);
 			for (const [at, thing] of things.slice(0, 8).entries()) {
-				await page.open(address(deployFix, ["~thing", thing]));
+				await select(thing);
 				await page.browser.wait(
 					`document.querySelector("[data-coding-chip='${thingPane(thing)}'][data-active]") !== null`,
 				);
@@ -141,14 +150,20 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				if (at === 0 || at === 2 || at === 7)
 					await page.browser.screenshot(join(SHOTS, `session-strip-400-${at + 1}-open.png`));
 			}
-			const widths = await page.browser.evaluate<number[]>(
-				`[...document.querySelectorAll("[data-coding-strip-views] [data-coding-chip]")].map((chip) => chip.getBoundingClientRect().width)`,
-			);
+			// These labels all fit under the long-title cap. Neither stretch short labels nor squeeze tabs to fit.
+			const widths = await page.browser.evaluate<{ tab: number; expected: number }[]>(`(() => {
+				const close = document.querySelector("[data-coding-chip-close]").getBoundingClientRect().width;
+				return [...document.querySelectorAll("[data-coding-strip-views] [data-coding-chip]")].map(chip => {
+					const button = chip.querySelector("[role=tab]");
+					const label = document.createRange();
+					label.selectNodeContents(button);
+					const start = parseFloat(getComputedStyle(button).paddingInlineStart);
+					return { tab: chip.getBoundingClientRect().width, expected: start + label.getBoundingClientRect().width + close };
+				});
+			})()`);
 			assert.equal(widths.length, 8);
-			assert.ok(
-				widths.every((width) => width >= 104),
-				`tabs keep their min width: ${widths.join(", ")}`,
-			);
+			for (const { tab, expected } of widths)
+				assert.ok(Math.abs(tab - expected) < 1, `tabs fit their labels: ${tab} px, expected ${expected}`);
 			assert.equal(await page.browser.evaluate(inView(thingPane(things[7]!))), true, "the shown tab is in view");
 			assert.equal(await page.browser.evaluate(inView(CHAT)), true, "Chat pinned");
 			assert.equal(await visible(page, "[data-coding-strip] [data-coding-recall]"), true, "Layers pinned");
@@ -160,17 +175,17 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			for (const selector of [
 				"[data-coding-chip='transcript'] [role=tab]",
 				"[data-coding-chip][data-active] [role=tab]",
-				"[data-coding-chip-close]",
-				"[data-coding-add]",
-				"[data-coding-recall]",
 			]) {
 				const { width, height } = await page.browser.box(selector);
-				assert.ok(width >= 48 && height >= 48, `${selector}: ${width} × ${height}`);
+				assert.equal(height, 36, selector);
+				assert.ok(width > 0, `${selector} has room beside the controls`);
+			}
+			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]", "[data-coding-recall]"]) {
+				const { width, height } = await page.browser.box(selector);
+				assert.deepEqual([width, height], [24, 24], selector);
 			}
 			// The shown view changes to the first one, out of sight at the row's start.
-			await page.browser.evaluate(
-				`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(address(deployFix, ["~thing", things[0]!]))})`,
-			);
+			await select(things[0]!);
 			await page.browser.wait(
 				`document.querySelector("[data-coding-chip='${thingPane(things[0]!)}'][data-active]") !== null`,
 			);

@@ -8,7 +8,8 @@
 // Placed by another app (`PlacedSessionFrame`), it keeps its focused view and conversation in its own state, never the
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
 // coding app's own session screen has not: the rail shows where it is, and while the rail is out of view the window's
-// title bar names the session (`SessionTitle`).
+// title bar names the session (`SessionTitle`). Only the app's own screen sets `extendIntoTitleBar`.
+// In native windows the grid always starts below the bar.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -52,7 +53,18 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+	createContext,
+	memo,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { BelowTitleRow } from "./app-frame.tsx";
 import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
 import { Areas, type StoredArea, TRANSCRIPT } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
@@ -133,19 +145,21 @@ export function RoutedSessionFrame({
 		if (part === undefined) return undefined;
 		return { ...route, value: { kind: "side", part: part.part }, inner: part.pieceOf(message.conversation) };
 	}, [route, main, parts, message]);
+	const placed = useContext(FramePlace) === "placed";
+	const frameState = (content: ReactNode) => (placed ? content : <BelowTitleRow>{content}</BelowTitleRow>);
 	const failure = held.kind === "failed" ? held.error : agent?.kind === "failed" ? agent.error : undefined;
 	return (
 		<>
 			<MainConversationOf onTold={setTold} session={session} />
 			{denied || agent?.kind === "unavailable" ? (
-				<NotAvailable />
+				frameState(<NotAvailable />)
 			) : failure !== undefined ? (
-				<ErrorLine text={failure} />
+				frameState(<ErrorLine text={failure} />)
 			) : // Wait for the main key before a reveal, so the first frame uses the conversation's current role.
 			parts === undefined || (message !== undefined && main === undefined) ? (
-				<Skeleton data-coding-frame-loading="" />
+				frameState(<Skeleton data-coding-frame-loading="" />)
 			) : areaRoute === undefined ? (
-				<NotAvailable />
+				frameState(<NotAvailable />)
 			) : (
 				<FrameBody
 					area={area}
@@ -277,6 +291,7 @@ const FrameBody = memo(function FrameBody({
 						<SessionArea
 							conversation={main}
 							entries={parts.side}
+							extendIntoTitleBar={placed ? undefined : true}
 							menu={parts.menu}
 							moves={moves}
 							session={session}

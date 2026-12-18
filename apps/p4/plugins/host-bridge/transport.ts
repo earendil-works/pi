@@ -39,7 +39,7 @@ export function hostTransport(): Transport | undefined {
 type Channel = { postMessage(message: unknown): void };
 
 /** The app's channel, if the page is shown by an app: WebKit's handler or WebView2's channel. */
-function appChannel(): Channel | undefined {
+export function appChannel(): Channel | undefined {
 	// Feature detection: the web view puts the channel there in an app only. An element named `webkit` or `chrome` is
 	// no channel (it has no such member).
 	const page = globalThis as {

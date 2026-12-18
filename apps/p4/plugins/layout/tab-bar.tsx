@@ -10,7 +10,12 @@
 // more than one tab Close others, Close to the right, Close all. A band wider than its group scrolls, with "+n" listing
 // the tabs out of sight (Elanor's menu) to show one. Right after the tabs, kept in sight however many there are, what
 // the host shows at the group's end (`PaneLayoutProps.groupEnd`: a "+" adding a view). Closing asks the host
-// (`onClose`), which closes them and moves the history; the menus close when the page traverses (`usePopup`).
+// (`onClose`), which closes them and moves the history; the menus close when the page traverses (`usePopup`). A tab is
+// at least 60 px wide and grows with its title up to its maximum, then cuts it; tabs that don't fit scroll, the
+// scroller fading at each edge where a tab is cut (`data-cut`). A top band of a layout drawing in the window's top row
+// (`topBand`, its ref) fills the row over its group where its layout's tabs go up, its tabs and controls of their own
+// height and shape at its bottom, on the row's bottom edge, kept in the row's free span over its group; the window
+// drags from its empty parts, never from a tab (tab-bar.module.css).
 
 import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
 import {
@@ -26,7 +31,9 @@ import {
 	Fragment,
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
+	type RefCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -52,6 +59,11 @@ export type TabBarProps = {
 	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 	/** What the host shows right after the tabs (`PaneLayoutProps.groupEnd`). */
 	readonly end: ReactNode;
+	/**
+	 * A top band's ref (`PaneLayoutProps.extendIntoTitleBar`): the layout places it in the window's top row or
+	 * leaves it in its group (the file's head). `undefined`: a band as any.
+	 */
+	readonly topBand: RefCallback<HTMLElement> | undefined;
 };
 
 /** A group's band (see the file's head). */
@@ -66,6 +78,7 @@ export function TabBar({
 	onKeep,
 	onDrag,
 	end,
+	topBand,
 }: TabBarProps) {
 	const { t } = useMessages(messages);
 	const scroller = useRef<HTMLDivElement>(null);
@@ -73,6 +86,7 @@ export function TabBar({
 	// drag move).
 	const shown = useMemo(() => group.tabs.filter((tab) => panes.has(tab)), [group.tabs, panes]);
 	const hidden = useHiddenTabs(scroller, shown, panes);
+	useCutEdges(scroller);
 	// Whether a tab has a closable one to its right, from one walk: the band renders on every drag move.
 	const lastClosable = shown.findLastIndex((tab) => panes.get(tab)!.closable);
 	const active = inUse === undefined ? -1 : shown.indexOf(inUse);
@@ -83,6 +97,8 @@ export function TabBar({
 			data-focused={focused ? "" : undefined}
 			data-pane-solo={shown.length === 1 ? shown[0] : undefined}
 			data-pane-tabs=""
+			data-top-band={topBand === undefined ? undefined : ""}
+			ref={topBand}
 		>
 			<Tabs.Root className={styles.tabs} value={inUse ?? null}>
 				<div className={styles.scroller} ref={scroller}>
@@ -416,3 +432,33 @@ function useHiddenTabs(
 }
 
 const NONE_OUT: ReadonlySet<PaneId> = new Set();
+
+/**
+ * Marks on `scroller` the edges where a tab is cut (`data-cut`: `start`, `end` or both, in the reading direction),
+ * following its scroll and the sizes of it and its tabs' list; no render, the attribute alone. Before the first paint.
+ */
+function useCutEdges(scroller: { readonly current: HTMLElement | null }): void {
+	useLayoutEffect(() => {
+		const element = scroller.current;
+		if (element === null) return;
+		const mark = () => {
+			// Right to left, the scroll runs from 0 into negative values: its distance from the start either way.
+			const scrolled = Math.abs(element.scrollLeft);
+			const start = scrolled > 0.5;
+			const end = scrolled + element.clientWidth < element.scrollWidth - 0.5;
+			const cut = start ? (end ? "start end" : "start") : end ? "end" : null;
+			if (element.getAttribute("data-cut") === cut) return;
+			if (cut === null) element.removeAttribute("data-cut");
+			else element.setAttribute("data-cut", cut);
+		};
+		const resized = new ResizeObserver(mark);
+		resized.observe(element);
+		for (const child of element.children) resized.observe(child);
+		element.addEventListener("scroll", mark, { passive: true });
+		mark();
+		return () => {
+			resized.disconnect();
+			element.removeEventListener("scroll", mark);
+		};
+	}, [scroller]);
+}

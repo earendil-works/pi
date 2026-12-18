@@ -100,7 +100,8 @@ export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneE
  * person chose another pane, by its tab or by a press in it, `PaneFocus`), the panes the person closes (`onClose`: by
  * ×, middle click or the close menu; the host closes them with `closePanes` and replaces its address when the focus
  * moved), where the host accepts them, drops from outside the layout (`onExternalDrop`, a payload
- * `startPaneDrag` began), and what the host shows at a group's end (`groupEnd`).
+ * `startPaneDrag` began), what the host shows at a group's end (`groupEnd`), and whether it draws in the window's top
+ * row (`extendIntoTitleBar`).
  */
 export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];
@@ -115,6 +116,18 @@ export type PaneLayoutProps = {
 	 * group); on a phone the shown pane's group's, after the chips. Left out, or `null` for a group: nothing.
 	 */
 	readonly groupEnd?: (paneGroup: PaneGroupId) => ReactNode;
+	/**
+	 * Ask to draw the top tab bands in the window's title bar. Only the page's top layout sets this, and only
+	 * when its app requests `extendIntoTitleBar: true` in `appView`. Without a shared row (`useTitleRow`,
+	 * `/v1/web/chrome`) the layout stays below the bar. From 48rem only: the chips ignore it.
+	 *
+	 * The bands rise together only if the row fits the tab height and each top group has one free span at least
+	 * five large controls wide (never less than 200 CSS px). Otherwise all stay below the row. Only geometry
+	 * decides, never the tabs. Top groups are the first shown child of each stacked split, every child of a
+	 * side-by-side split along the top edge, or the zoomed group. Raised tabs stand at the row's bottom edge
+	 * and scroll in the widest free span over their group. Empty space drags the window.
+	 */
+	readonly extendIntoTitleBar?: true;
 };
 
 /**

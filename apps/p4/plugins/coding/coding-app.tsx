@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame } from "./app-frame.tsx";
+import { AppFrame, BelowTitleRow, Inset } from "./app-frame.tsx";
 import { type CodingRoute, INBOX, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
@@ -54,8 +54,18 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 	// Going up to Global can change the rail's root. The return from Settings belongs to the app, not the rail.
 	const main = useMainArea(railRoot, path, focus, route);
 	// At home with Pi's hold refused or failed: said, never a blank screen.
-	if (pi.kind === "unavailable") return <NotAvailable />;
-	if (pi.kind === "failed") return <ErrorLine text={pi.error} />;
+	if (pi.kind === "unavailable")
+		return (
+			<BelowTitleRow>
+				<NotAvailable />
+			</BelowTitleRow>
+		);
+	if (pi.kind === "failed")
+		return (
+			<BelowTitleRow>
+				<ErrorLine text={pi.error} />
+			</BelowTitleRow>
+		);
 	if (railRoot === undefined || main === null) return null;
 	// One rail per root: another root starts it afresh.
 	return (
@@ -122,17 +132,19 @@ function Frame({
 						<AppFrame foot={foot} rail={rail}>
 							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
 							{routedInbox ? (
-								person === undefined ? (
-									<NotAvailable />
-								) : (
-									<InboxView
-										back={() => route.replace(INBOX)}
-										inbox={inbox}
-										key={person}
-										request={route.value.request}
-										select={(request) => route.go({ kind: "inbox", request })}
-									/>
-								)
+								<BelowTitleRow>
+									{person === undefined ? (
+										<NotAvailable />
+									) : (
+										<InboxView
+											back={() => route.replace(INBOX)}
+											inbox={inbox}
+											key={person}
+											request={route.value.request}
+											select={(request) => route.go({ kind: "inbox", request })}
+										/>
+									)}
+								</BelowTitleRow>
 							) : (
 								<CanPinProvider value={pins !== undefined}>{children}</CanPinProvider>
 							)}
@@ -144,7 +156,7 @@ function Frame({
 	);
 }
 
-/** Every screen is inset from the frame's edges except a session, which insets itself. */
+/** The main area's screen for the current route. The frame draws Inbox itself, from the rail's data. */
 function useMainArea(
 	root: WorkspaceId | undefined,
 	path: readonly PathRow[],
@@ -241,22 +253,32 @@ function OrdinaryArea({
 	readonly pick: ViewPick;
 }) {
 	// A message destination that no longer names a session must say so at the requested address.
-	if (route.value.kind === "message" && session === undefined) return <NotAvailable />;
+	if (route.value.kind === "message" && session === undefined)
+		return (
+			<BelowTitleRow>
+				<NotAvailable />
+			</BelowTitleRow>
+		);
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
-	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
+	if (route.value.kind === "start")
+		return (
+			<BelowTitleRow>
+				<Start key={route.value.place} place={route.value.place} />
+			</BelowTitleRow>
+		);
 	// A session draws in the app's own frame.
 	if (session !== undefined) return <RoutedSessionFrame key={session} route={route} session={session} />;
-	if (focus === null) return <Start place={root} />;
+	if (focus === null)
+		return (
+			<BelowTitleRow>
+				<Start place={root} />
+			</BelowTitleRow>
+		);
 	return (
 		<Inset>
 			<HostedFocus pick={pick} route={route} target={focus} />
 		</Inset>
 	);
-}
-
-/** A screen of the main area inset from the frame's edges, as the chrome insets a view under its bar. */
-function Inset({ children }: { readonly children: ReactNode }) {
-	return <div className={styles.inset}>{children}</div>;
 }
 
 /** The focus's ordinary view in the main area, named in the title bar while the rail is out of view. */

@@ -50,6 +50,13 @@ the app says, live; unmounted, the app's choice is forgotten. While the page's f
 anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot
 alone, its parent the chrome around it.
 
+An app can instead request space in the title bar with `extendIntoTitleBar: true`, as the coding app does for
+a session's tabs. An app can't combine this with `chrome: "app"`.
+On desktop web and in the Radius shell, while the view has not failed, the bar lays its items over the app's top at
+the row's end. The app draws the row, keeping its controls in the row's free space (`useTitleRow`, "The chrome around
+an app"). On phones and in the macOS and Windows apps the bar stays above the app. ⌘K and the page's other commands
+stay on.
+
 An install's default home app (`DefaultApp`) that isn't registered (its plugin removed) is passed over: home
 draws the first listed app (`pickHomeApp`); nothing to migrate.
 
@@ -189,17 +196,19 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   saved answer when it is available.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
-  `pi.coding.area` (`area-grid.ts`), the focused view
-  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of tabs,
-  Back from a view landing on Chat (target §20, "The session's area"). Chat stays pinned as the open views scroll;
-  "+" and Layers offer the same choices as on desktop, each in its own bottom sheet, only while it has something
-  to offer. The area hands the grid its whole stored tree
-  (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
-  (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden,
-  while another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order
-  picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted: true`. A side entry
-  declaring `keepMounted` (`sidePart`, the Changes pane) is kept the same way, from its entry. Another app keeps its own grids the same way: a stored page slot of its own, a part
-  per what it shows (read back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it,
+  `pi.coding.area` (`area-grid.ts`), the focused view and its piece in the app's piece (`~side/<part>/…`,
+  `~thing/<thing>/…`). In the coding app's own session screen the grid's top bands of tabs can go up into a shared
+  row, all of them or none (`<PaneLayout extendIntoTitleBar />`); a session frame another app places never does.
+  On a phone one view shows under a strip of tabs, Back from a view landing on Chat (target §20, "The session's area").
+  Chat stays pinned as the open views scroll; "+" and Layers offer the same choices as on desktop, each in its own
+  bottom sheet, only while it has something to offer. The area hands the grid its whole stored tree (a view whose
+  entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id (`arranged`,
+  `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden, while
+  another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order picked
+  it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted: true`. A side entry
+  declaring `keepMounted` (`sidePart`, the Changes pane) is kept the same way, from its entry. Another app keeps its
+  own grids the same way: a stored page slot of its own, a part per what it shows (read back with `parsePaneTree`),
+  its whole tree to the grid and the grid's edits applied to it,
   removing a part whose target it meets denied.
 
 ### Where a move goes
@@ -249,6 +258,38 @@ An app draws the main area to its edges below the bar: no padding, so the app in
 app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.
 `appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
+
+`appView`'s `extendIntoTitleBar: true` requests the window's top row. The macOS and Windows host bridge asks
+for a separate bar (`HostNeedsSeparateBar`), even in full screen. The title when the rail is collapsed stays in the
+bar beside the window controls. The rail, pane splits and tabs start below it, with no extra spacer.
+
+On desktop web and in the Radius shell a working view gets the shared row. It is as tall as a large control in a
+browser (40 px by default, leaving 4 px above the tabs). In the shell it uses the reported titlebar height,
+or the bar's usual height if the shell reports zero. The app's main area starts at the row's top. The bar lies
+over it across the area's span with no canvas, hairline or drag region of its own. Only its slots take presses,
+packed at the row's right end: the page's items
+(`TitleBarItem`), its title (`TitleBarTitle`, as wide as its words up to a bound) and the chrome's statuses and
+account. What is taken in the row is the union of its regions: the host's (everything outside the area's span), the
+chrome's slots, and a control the app's shell puts in the row (`useTitleRowRegion(element)`); the row's free space is
+the row less its regions, and the app reads it with `useTitleRow()` (`/v1/web/chrome`; `null` where no app shares the
+row). The app draws the row's background, keeps its controls in the free space and marks where the window drags
+(`--app-region`); the row's height is `--title-row-block-size`, which the frame sets on its root in this form only, so
+a fallback in each read gives the look below a separate bar ([page.md "Phone and
+desktop"](page.md#phone-and-desktop), "The row an app shares"). Three kinds of app: one that fills its view with one
+component (a game) gets nothing new and keeps `useChrome(visible)`; one of components and a pane composition (the
+coding app: the rail and a session's grid) and one of a composition alone decide what lies under the row. The coding
+app shares the row: a session's top bands of tabs go up together (`<PaneLayout extendIntoTitleBar />`) only if
+the row fits the tab height and has a continuous free span above each top group at least five large controls wide
+(200 px minimum). Their empty parts drag the window.
+In a browser the rail and its resize grip start at the top if the row is free across the rail's width
+(`useTitleRow`). The rail's first row then sits 6 px from the top by default, centred on the tabs. Otherwise,
+and always in the Radius shell, they leave the shared row empty. Every other screen starts with that empty
+space (`TitleRowSpacer`, `coding/app-frame.tsx`). Settings and hosted views have the app's inset below it (`Inset`);
+Start and Inbox keep their own spacing (`BelowTitleRow`), as do a session loading, refused or failed and Pi refused
+or failed at home. While the app's root is unknown (Pi loading at home) it draws nothing. The main area still scrolls
+in this form, from the row's top: an app sharing the row keeps its content from scrolling under the host's controls
+and the bar's items by filling the main area and scrolling its own parts (the coding app: the rail, each screen,
+each pane).
 
 Its test hooks: [testing.md "UI tests"](testing.md#ui-tests).
 
@@ -549,8 +590,9 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   there).
 - Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary, `parse` as trust
   boundary).
-- The frame: `coding/app-frame.tsx` (the drawer kept mounted); `coding/rail-data.tsx` (`useRailModel`: the frame's
-  state and the model; `FRAME_LEVELS`: the level source, each hook a hold of what its caller draws).
+- The frame: `coding/app-frame.tsx` (the drawer kept mounted; `Inset`, `BelowTitleRow` and `TitleRowSpacer`, the row's room kept empty);
+  `coding/rail-data.tsx` (`useRailModel`: the frame's state and the model; `FRAME_LEVELS`: the level source, each hook a
+  hold of what its caller draws).
 - Models and views: `coding/rail-model.ts` (rules as pure functions per level; rows kept by their held level, so
   memoized lines draw again only for their change), `coding/rail-row-view.tsx` (`RowLine`: the model's derived values
   as memo props, the menus apart so a fold or a move renders no line), `coding/rail-menu.tsx` (an open menu holding

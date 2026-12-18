@@ -3,12 +3,14 @@
 // keeps one place in the tree whatever the frame shows around it, so it keeps its state. The bar holds the chrome's
 // statuses and the account at its end, the same for every app, and the items the page puts in it (`TitleBarItem`).
 // An app draws the main area to its edges and insets what it draws itself; a view and an app whose view failed are
-// inset by the main area's padding. The page's holds (`pageHold`) render here, outside every view, for the page's life,
-// inside the title bar's state and after the chrome: a hold's `TitleBarItem` shows in the bar on every page, after the
-// app's and the screen's items in tree order, so it folds into ⋯ before them. The modal route the address names
-// (`ModalRouteHost`) is drawn over whatever the frame shows, from the page's start; the frame reads only the page's part
-// of the address and keeps the main area's history entries apart (`EntryScroll`), so a modal route opened, changed or
-// closed renders nothing of the frame or the page.
+// inset by the main area's padding. On desktop web and in the Radius shell an app can share the window's top row
+// (`extendIntoTitleBar: true`): the bar overlays the row's end, and the frame gives the app the
+// row's free space (`TitleRow`, `useTitleRow`). Native windows keep a separate bar even in full screen. The page's
+// holds (`pageHold`) render here, outside every view, for the page's life, inside the title bar's state and after the
+// chrome: a hold's `TitleBarItem` shows in the bar on every page, after the app's and the screen's items in tree order,
+// so it folds into ⋯ before them. The modal route the address names (`ModalRouteHost`) is drawn over whatever the frame
+// shows, from the page's start; the frame reads only the page's part of the address and keeps the main area's history
+// entries apart (`EntryScroll`), so a modal route opened, changed or closed renders nothing of the frame or the page.
 
 import { ButtonLink, EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -32,6 +34,7 @@ import {
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ChromeChoice } from "./chrome-choice.ts";
 import { PageCommands } from "./commands.tsx";
+import { HostNeedsSeparateBar } from "./contract.web.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import { type MainShows, useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
@@ -40,8 +43,10 @@ import { messages } from "./messages.ts";
 import { ModalRouteHost } from "./modal-route-host.tsx";
 import { PhoneBarActions } from "./phone-bar.tsx";
 import { PLUGINS_PAGE, useOwner, usePluginsChip } from "./plugins-chip.tsx";
+import { useSharedRow } from "./shared-row.ts";
 import { ShownPage } from "./shown-page.ts";
-import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
+import { type BarForm, TitleBar, TitleBarProvider } from "./title-bar.tsx";
+import { TitleRowContext } from "./title-row.ts";
 import { TopBarActions } from "./top-bar.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -72,6 +77,7 @@ function Chrome() {
 	const chip = usePluginsChip();
 	const route = useRoute();
 	const components = useRegistry(Components);
+	const separateBar = useRegistry(HostNeedsSeparateBar);
 	const main = useRef<HTMLElement>(null);
 	// The entry scroll's leave (`useEntryScroll`), run as the main area's element goes: before the views in it are taken
 	// apart, a portal's too.
@@ -106,47 +112,58 @@ function Chrome() {
 		[mainScope],
 	);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
-	// Whether the page's view failed (`ViewBoundary`): the failure is said in the main area's padding, an app's too.
+	// Whether the page's view failed (`ViewBoundary`): the failure is said in the main area's padding, an app's too, under
+	// a row of the bar's own (an app that shared the row draws none of it now).
 	const [failed, setFailed] = useState(false);
 	const inset = failed || page.kind !== "app";
+	const bar: BarForm = narrow
+		? "phone"
+		: page.kind === "app" && page.app.extendIntoTitleBar && !failed && !separateBar
+			? "row"
+			: "desktop";
+	const row = useSharedRow(bar === "row");
 	return (
 		<ShownPage.Provider value={page}>
 			{/* Outside the main area: the page-level commands that read the shown page (Switch app). */}
 			<PageCommands page={page} />
-			<Layout.Root
-				className={styles.frame}
-				data-area={whole ? "page" : "main"}
-				data-frame={page.kind}
-				data-inset={inset ? "" : undefined}
-			>
-				{whole ? null : (
-					<TitleBar
-						end={narrow ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />}
-						form={narrow ? "phone" : "desktop"}
+			<TitleRowContext.Provider value={row}>
+				<Layout.Root
+					className={styles.frame}
+					data-area={whole ? "page" : "main"}
+					data-bar={bar === "row" ? "row" : undefined}
+					data-frame={page.kind}
+					data-inset={inset ? "" : undefined}
+				>
+					{whole ? null : (
+						<TitleBar
+							end={bar === "phone" ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />}
+							form={bar}
+							row={row}
+						/>
+					)}
+					<Layout.Main className={styles.main} ref={mainRef}>
+						<CommandScopeProvider scope={mainScope}>
+							<ChromeChoice.Provider value={setSaid}>
+								<ViewBoundary
+									code={[route, codeOf(page), components]}
+									details={t("details")}
+									onFailed={setFailed}
+									title={t("stopped")}
+									what="the page's view"
+								>
+									<Shown current={page === next} page={page} />
+								</ViewBoundary>
+							</ChromeChoice.Provider>
+						</CommandScopeProvider>
+					</Layout.Main>
+					{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
+					<EntryScroll
+						main={main}
+						shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"}
+						leaving={leaving}
 					/>
-				)}
-				<Layout.Main className={styles.main} ref={mainRef}>
-					<CommandScopeProvider scope={mainScope}>
-						<ChromeChoice.Provider value={setSaid}>
-							<ViewBoundary
-								code={[route, codeOf(page), components]}
-								details={t("details")}
-								onFailed={setFailed}
-								title={t("stopped")}
-								what="the page's view"
-							>
-								<Shown current={page === next} page={page} />
-							</ViewBoundary>
-						</ChromeChoice.Provider>
-					</CommandScopeProvider>
-				</Layout.Main>
-				{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
-				<EntryScroll
-					main={main}
-					shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"}
-					leaving={leaving}
-				/>
-			</Layout.Root>
+				</Layout.Root>
+			</TitleRowContext.Provider>
 			<ModalRouteHost main={main} />
 		</ShownPage.Provider>
 	);

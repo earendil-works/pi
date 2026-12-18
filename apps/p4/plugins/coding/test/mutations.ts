@@ -425,10 +425,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a phone's view tabs keep a readable width, however many there are",
 		file: `${C}/coding.module.css`,
-		find: "\tflex: none;\n\tmin-inline-size: 6.5rem;",
-		replace: "\tflex: 1 1 0;\n\tmin-inline-size: 0;",
+		find: ".stripViews .stripTab {\n\tflex: none;",
+		replace: ".stripViews .stripTab {\n\tflex: 1 1 0;",
 		tests: STRIP,
-		fails: "tabs keep their min width",
+		fails: "tabs fit their labels",
 	},
 	{
 		rule: "the shown tab scrolls into view when it changes",
