@@ -1,4 +1,5 @@
-//! The machine's OAuth host grant from the gateway: enrollment by code, the device flow without one, and refresh.
+//! The machine's OAuth host grant from the gateway: enrollment by code, the device flow without one, refresh and
+//! revocation.
 
 use super::http;
 use super::net::Origin;
@@ -85,6 +86,30 @@ pub fn refresh(gateway: &Origin, refresh_token: &str) -> Result<Grant, TokenErro
             ("client_id", CLIENT_ID),
         ],
     )
+}
+
+/// Revoke the machine's grant (RFC 7009) by its refresh token, which signs the machine out at Radius: its registration
+/// is removed. Done when the gateway answers 200, which it also does for a token it no longer knows.
+pub fn revoke(gateway: &Origin, refresh_token: &str) -> Result<(), String> {
+    let response = post_form(
+        gateway,
+        "/v1/oauth/revoke",
+        &[
+            ("token", refresh_token),
+            ("client_id", CLIENT_ID),
+            ("token_type_hint", "refresh_token"),
+        ],
+    )
+    .map_err(|error| format!("revoke request: {error}"))?;
+    if response.status == 200 {
+        return Ok(());
+    }
+    let value: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
+    Err(format!(
+        "revoke request: {} {}",
+        response.status,
+        error_text(&value, &response.body)
+    ))
 }
 
 /// The device flow (RFC 8628) for server `server_id`: `show` gets the verification URL and the user code to show the

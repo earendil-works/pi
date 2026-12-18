@@ -19,6 +19,10 @@ pub struct AgentConfig {
     pub public_origin: Option<String>,
     pub name: Option<String>,
     pub service: Option<ServiceRecord>,
+    /// Who installed the agent (`install --managed-by`, such as `pi-roam`); absent for an install by hand.
+    pub managed_by: Option<String>,
+    /// The version of the binary `install` put at `<data>/bin/pi-env`.
+    pub version: Option<String>,
 }
 
 /// The user service `install` set up: its kind (`launchd`, ...) and its name (label, unit, task or script name).
@@ -127,6 +131,8 @@ impl State {
                 }),
                 _ => None,
             },
+            managed_by: text("managedBy"),
+            version: text("version"),
         }))
     }
 
@@ -141,6 +147,12 @@ impl State {
         });
         if let Some(service) = &config.service {
             value["service"] = json!({ "kind": service.kind, "name": service.name });
+        }
+        if let Some(managed_by) = &config.managed_by {
+            value["managedBy"] = json!(managed_by);
+        }
+        if let Some(version) = &config.version {
+            value["version"] = json!(version);
         }
         self.write_json("agent.json", &value, false)
     }
@@ -265,6 +277,8 @@ mod tests {
                 kind: "launchd".into(),
                 name: "dev.pi.env".into(),
             }),
+            managed_by: Some("pi-roam".into()),
+            version: Some("1.10.0".into()),
         };
         state.write_agent(&config).unwrap();
         assert_eq!(state.agent().unwrap(), Some(config));

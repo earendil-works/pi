@@ -31,6 +31,11 @@ pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
     platform::install(state, name)
 }
 
+/// The name `install` gives the service without `--service-name`: `dev.pi.env` for launchd, else `pi-env`.
+pub fn default_name() -> &'static str {
+    platform::DEFAULT_NAME
+}
+
 /// Stop the service, so its binary can be replaced; it is started again by `install`.
 pub fn stop(state: &State, record: &ServiceRecord) {
     match record.kind.as_str() {
@@ -205,10 +210,10 @@ mod platform {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    const DEFAULT_LABEL: &str = "dev.pi.env";
+    pub const DEFAULT_NAME: &str = "dev.pi.env";
 
     pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
-        let label = name.unwrap_or(DEFAULT_LABEL).to_string();
+        let label = name.unwrap_or(DEFAULT_NAME).to_string();
         let plist = plist_path(&label);
         let arguments: String = std::iter::once(state.binary().to_string_lossy().into_owned())
             .chain(agent_args(state))
@@ -316,7 +321,7 @@ mod platform {
     use super::*;
     use std::path::PathBuf;
 
-    const DEFAULT_NAME: &str = "pi-env";
+    pub const DEFAULT_NAME: &str = "pi-env";
 
     /// How to start the agent without a user systemd.
     fn manual_notes(state: &State) -> Vec<String> {
@@ -433,7 +438,7 @@ mod platform {
     use std::os::unix::process::CommandExt;
     use std::path::PathBuf;
 
-    const DEFAULT_NAME: &str = "pi-env";
+    pub const DEFAULT_NAME: &str = "pi-env";
 
     pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
         let name = name.unwrap_or(DEFAULT_NAME).to_string();
@@ -514,7 +519,7 @@ mod platform {
 
     use super::*;
 
-    const DEFAULT_NAME: &str = "pi-env";
+    pub const DEFAULT_NAME: &str = "pi-env";
 
     pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
         let name = name.unwrap_or(DEFAULT_NAME).to_string();

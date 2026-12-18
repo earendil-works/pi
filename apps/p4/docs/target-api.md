@@ -2623,6 +2623,12 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   so workers never get the bearer. A refused upgrade says why from its own status (signed out, the session ended, the
   machine offline or removed). An agent's Work is checked at each channel and followed: its loss closes the agent's
   channels; a delete closes the machine's, a sign-out every one.
+  This device's own `pi-env agent` (one per user of the computer, read with `pi-env status` through the local daemon)
+  is never a Radius machine: the listed machine of its server id shows as This device (`inPi: "thisDevice"`), and a
+  thing the sync made of it before goes as one gone from Radius. An owner adds This device to Radius from the Radius
+  thing (`device`, `setDevice`, `replaceDevice`) or This device's Settings (`RadiusThisDevice`): the plugin's
+  `RadiusDeviceAgent`, which adopts an agent of the Pi's account installed by hand, installs it again at the server's
+  start when its version differs, and uninstalls one of the Pi's account Radius revoked that a Pi installed.
 - **Machine paths: one spelling, the machine's.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`,
   NFC `한글` where the disk keeps NFD, a link, an 8.3 name) is not the machine's spelling, and two spellings of one folder
   compared as text are two folders; case folding in JavaScript is not NTFS's either (`ς` and `σ`). So the machine

@@ -14,7 +14,10 @@ machines), This device itself, and the machine rule that says who may use a mach
   - Use (`use`, people, Participant): start sessions and work there; includes See.
   - Work here (`work`, agents, Viewer): the session's agents run commands there.
 - **This device** (kind `pi.environments.this-device`): the machine Pi's server runs on, one per Pi, at Global, named
-  "This device". The plugin makes it (again, if it is deleted); nobody else makes one. It has no ticks of its own.
+  "This device". The plugin makes it (again, if it is deleted); nobody else makes one. It has no ticks of its own. It
+  may also be one of the owner's machines at Radius, through the computer's own Radius agent (`pi.radius`: "Add this
+  device to Radius" on its Settings): other Pis then reach it as a Radius machine, while this Pi keeps it as This
+  device.
 - **The machine rule**: the one check every plugin asks before a machine is used (a session's location, a scratch
   folder, Files, terminals, port forwards): a person needs Use on the machine at the place, a session's agents Work,
   Pi's server always may. Its refusals read "This machine is not available here.", "You may not use this machine

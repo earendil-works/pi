@@ -105,6 +105,36 @@ export const catalog = {
 		removeConfirm: "Entfernen",
 		removed: "Von Radius entfernt.",
 		notListed: "Dieser Rechner gehört momentan nicht zu deinen Rechnern bei Radius.",
+		isThisDevice: "Dieser Rechner ist dieses Gerät. Er ist in Pi als „Dieses Gerät“.",
+		thisDevice: "Dieses Gerät",
+		deviceSwitch: "Dieses Gerät zu Radius hinzufügen",
+		deviceHint:
+			"Installiert den Radius-Agenten (pi-env) auf diesem Gerät, damit es einer deiner Rechner bei Radius ist und deine anderen Pis es erreichen. Ausschalten entfernt es aus Radius.",
+		deviceSignedOut: "Melde dieses Pi unter Global → Radius bei Radius an, um dieses Gerät zu Radius hinzuzufügen.",
+		deviceStopped: "Läuft nicht",
+		deviceByHand: "Von Hand installiert",
+		deviceVersion: (version: string) => `pi-env ${version}`,
+		deviceOther: (gateway: string) =>
+			`Der Radius-Agent dieses Geräts ist mit einem anderen Radius-Konto oder Radius verbunden (${gateway}). Ersetze ihn, um das Konto dieses Pi zu nutzen.`,
+		deviceOtherNamed: (name: string, gateway: string) =>
+			`Der Radius-Agent dieses Geräts ist als „${name}“ mit einem anderen Radius-Konto oder Radius verbunden (${gateway}). Ersetze ihn, um das Konto dieses Pi zu nutzen.`,
+		deviceReplace: "Durch das Konto dieses Pi ersetzen",
+		deviceReplaceTitle: "Radius-Agenten dieses Geräts ersetzen?",
+		deviceReplaceHint:
+			"Pi entfernt den Agenten des anderen Kontos (auch aus Radius, wo das geht) und fügt dieses Gerät mit dem Konto dieses Pi hinzu. Sitzungen anderer Pis auf diesem Gerät enden.",
+		deviceReplaceConfirm: "Ersetzen",
+		deviceRemoveTitle: "Dieses Gerät aus Radius entfernen?",
+		deviceRemoveHint:
+			"Sein Radius-Agent wurde von Hand installiert. Pi entfernt dieses Gerät aus Radius und deinstalliert den Agenten. Sitzungen anderer Pis auf diesem Gerät enden.",
+		deviceRemoveConfirm: "Entfernen",
+		deviceRevoked:
+			"Dieses Gerät wurde in Radius entfernt. Sein von Hand installierter Agent bleibt, wie er ist. Schalte dies ein, um das Gerät wieder hinzuzufügen, oder deinstalliere den Agenten.",
+		deviceUninstall: "Agenten von diesem Gerät deinstallieren",
+		deviceFailed:
+			"Der Radius-Agent (pi-env) dieses Geräts ließ sich nicht verwenden. Die Details sagen, was schiefging.",
+		deviceChanged:
+			"Der Radius-Agent dieses Geräts hat sich inzwischen geändert. Sieh ihn dir erneut an und versuche es dann noch einmal.",
+		ownerOnlyDevice: "Nur ein Eigentümer dieses Pi kann dieses Gerät zu Radius hinzufügen oder dort entfernen.",
 		signedInAgain: "Dieser Pi hat sich inzwischen neu bei Radius angemeldet. Versuch es noch einmal.",
 		notAgent: "Nur der Agent einer Sitzung, der auf diesem Rechner arbeitet, darf sich mit ihm verbinden.",
 		staleTarget: "Diese Verbindung zum Rechner ist nicht mehr gültig. Frage den Rechner erneut an.",

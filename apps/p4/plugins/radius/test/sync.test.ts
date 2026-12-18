@@ -11,7 +11,9 @@
 // for it. While a lock on the account can't be applied (held closed) Pi follows no listing; once it is in force the sync
 // makes what is listed; a pass under way when the effects close (or the sync turns off) stops before its next change,
 // after any wait (a removal's entry put back while it still says its going: a hand deletion told meanwhile stands), and
-// never resumes.
+// never resumes. This device's own agent (a stand-in daemon) is never a Radius machine: its row says This device, and
+// a thing made of it before it was known goes; an owner adds This device to Radius through the Radius thing (an Admin
+// who is no owner is refused), the listing then marking it, and removes it again.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -40,6 +42,7 @@ import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type Listing, RadiusAccount, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
 import { Queue } from "../queue.ts";
 import { MachineSync, RadiusSync, type SyncParts } from "../sync.ts";
+import { NOT_ENROLLED, type PiEnvStandIn, piEnvStandIn } from "./pi-env-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, RADIUS_BUILT_INS, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
 
@@ -381,6 +384,7 @@ describe("a pass a lock closes the effects of", () => {
 			const parts = {
 				open,
 				passMs: 60_000,
+				thisDevice: async () => null,
 				access: { value: { organization: "org-1" } },
 				api: {
 					list: async () =>
@@ -459,6 +463,7 @@ describe("a removal a lock stops", () => {
 		const parts = {
 			open,
 			passMs: 60_000,
+			thisDevice: async () => null,
 			access: { value: { organization: "org-1" } },
 			api: { list: async () => [] },
 			listing: { set() {} },
@@ -523,6 +528,7 @@ describe("the wait between passes", () => {
 		// Stand-ins for just the members a pass uses. The real sync follows the list, makes the thing and keeps it.
 		const parts = {
 			passMs: SHORT_PASS_MS,
+			thisDevice: async () => null,
 			access: { value: account },
 			open: { value: true },
 			api: {
@@ -616,6 +622,106 @@ describe("who may change the machines in Pi", () => {
 				within("Manage taken away", ctx),
 			);
 		}, admin);
+	});
+});
+
+describe("This device's own agent", { skip: process.platform === "win32" ? "no agent on Windows" : false }, () => {
+	let standIn: PiEnvStandIn;
+	beforeEach(async () => {
+		standIn = await piEnvStandIn({
+			status: NOT_ENROLLED,
+			version: "1.9.0",
+			notes: [],
+			unregisterFails: false,
+			enrollAs: null,
+		});
+		// This computer's daemon is the stand-in for the server started now (the device agent finds it at its start).
+		process.env.PI_ROAM_PI_ENV_DAEMONS = standIn.bin;
+		w = await radiusWorld({ leaveOut });
+	});
+	afterEach(async () => {
+		const errors = [...(w?.t.errors ?? [])];
+		try {
+			await w?.close();
+		} finally {
+			delete process.env.PI_ROAM_PI_ENV_DAEMONS;
+			await standIn.close();
+		}
+		assert.deepEqual(errors, []);
+	});
+
+	/** The stand-in's agent enrolled as Radius machine `server` with the Pi's sign-in `access`, installed by hand. */
+	async function enrolled(server: string, access: RadiusAccessValue): Promise<void> {
+		const state = await standIn.state();
+		await standIn.set({
+			...state,
+			status: {
+				...NOT_ENROLLED,
+				enrolled: true,
+				serverId: server,
+				organizationId: access.organization,
+				principalId: access.principal,
+				gateway: access.gateway,
+				name: "studio",
+				service: { kind: "launchd", name: "dev.pi.env", state: "running" },
+				relay: { relay: "connected", pid: 1, serverId: server, updatedAt: "2026-12-18T10:00:00Z" },
+			},
+		});
+	}
+
+	it("makes no Radius machine of it and lists it as This device", async () => {
+		const studio = w.radius.add("studio");
+		const box = w.radius.add("Build box");
+		await enrolled(studio, await w.signIn());
+		await w.sync();
+		assert.deepEqual(await names(), [["Build box", box]], "only the other machine in Pi");
+		assert.equal(await inPiOf(studio), "thisDevice");
+		assert.equal((await w.managing(async (account) => account.device.value)).kind, "on", "adopted: shown on");
+	});
+
+	it("deletes the Radius machine made of it before the agent was known, forgetting it", async () => {
+		const studio = w.radius.add("studio");
+		const access = await w.signIn();
+		const thing = await w.machineOf(studio);
+		await enrolled(studio, access);
+		await w.sync();
+		await assertGone(thing);
+		assert.deepEqual(await names(), []);
+		assert.equal(await inPiOf(studio), "thisDevice");
+		await standIn.set({ ...(await standIn.state()), status: NOT_ENROLLED });
+		await w.sync();
+		assert.equal(
+			await eventually(() => w.machineOf(studio)),
+			thing,
+			"a machine again once no agent is This device's",
+		);
+	});
+
+	it("is added to Radius by an owner through the Radius thing, and the listing then marks it", async () => {
+		const access = await w.signIn();
+		const studio = w.radius.add("studio");
+		await standIn.set({
+			...(await standIn.state()),
+			enrollAs: { serverId: studio, organizationId: access.organization, principalId: access.principal },
+		});
+		const admin = await person(w.t, { name: "Ada", in: [w.pi], role: "admin" }, context);
+		await assert.rejects(
+			w.managing((account, ctx) => account.setDevice({ on: true }, ctx), admin),
+			(error: { code?: string; details?: { message?: { key?: string } } }) =>
+				error.code === "forbidden" && error.details?.message?.key === "ownerOnlyDevice",
+			"an Admin who is no owner is refused",
+		);
+		await w.managing((account, ctx) => account.setDevice({ on: true }, ctx));
+		assert.equal(w.radius.enrollments.length, 1, "a fresh code of the Pi's account");
+		const install = (await standIn.calls()).find((call) => call.args[0] === "install");
+		assert.equal(install?.stdin, "code-1", "the code on stdin");
+		assert.ok(install?.args.includes(access.gateway), "the Pi's gateway");
+		assert.equal((await w.managing(async (account) => account.device.value)).kind, "on");
+		assert.equal(await inPiOf(studio), "thisDevice");
+		assert.deepEqual(await names(), []);
+		await w.managing((account, ctx) => account.setDevice({ on: false }, ctx));
+		assert.equal((await standIn.state()).status.enrolled, false, "uninstalled");
+		assert.equal((await w.managing(async (account) => account.device.value)).kind, "off");
 	});
 });
 

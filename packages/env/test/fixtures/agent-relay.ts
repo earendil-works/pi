@@ -1,4 +1,4 @@
-// A fake Radius for the agent tests: the OAuth token and device endpoints of a gateway, and a relay object speaking
+// A fake Radius for the agent tests: the OAuth token, device and revoke endpoints of a gateway, and a relay object speaking
 // the host protocol v5 (radius packages/gateway/src/servers/protocol.ts): control messages on the host socket, a
 // channel socket per WebSocket channel, and HTTP channels as data frames with credit. Tests drive channels as the
 // relay would for clients, browsers and forward origins.
@@ -47,6 +47,9 @@ export class FakeRelay {
 	host: WsPeer | undefined;
 	readonly connects: HostConnect[] = [];
 	readonly tokenRequests: Record<string, string>[] = [];
+	readonly revokeRequests: Record<string, string>[] = [];
+	/** What the revoke endpoint answers: 200 revokes, anything else is a failure of the gateway. */
+	revokeStatus = 200;
 	/** Host connects refused with 409 while another instance holds the server (no `replace`). */
 	otherHost = false;
 	revoked = false;
@@ -249,6 +252,17 @@ export class FakeRelay {
 					interval: 1,
 				},
 			];
+		}
+		if (path === "/v1/oauth/revoke") {
+			this.revokeRequests.push(form);
+			if (this.revokeStatus !== 200) return [this.revokeStatus, { error: "server_error" }];
+			if (form.client_id !== "pi-env") return [401, { error: "invalid_client" }];
+			// Revoking a host grant signs its machine out (RFC 7009: an unknown token is answered 200 as well).
+			if (this.#refresh.has(form.token ?? "")) {
+				this.revoke();
+				if (this.serverId) this.servers.delete(this.serverId);
+			}
+			return [200, {}];
 		}
 		if (path !== "/v1/oauth/token") return [404, { error: "not_found" }];
 		this.tokenRequests.push(form);
