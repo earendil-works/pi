@@ -12,7 +12,8 @@ export const catalog = {
 		tickRead: "Ansehen, welche Werkzeuge aktiv sind und ihre Grenzen",
 		tickUse: "Aktive Werkzeuge verwenden",
 		tickEdit: "Werkzeuge schalten und ihre Grenzen ändern",
-		toolsNote: "Welche Werkzeuge die Agenten hier verwenden dürfen.",
+		toolsNote:
+			"Agenten lesen, schreiben und bearbeiten Dateien und führen Befehle auf dem Rechner aus, auf dem ihre Sitzung arbeitet.",
 		toolRead: "Dateien lesen",
 		toolWrite: "Dateien schreiben",
 		toolEdit: "Dateien bearbeiten",

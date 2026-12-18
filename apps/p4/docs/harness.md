@@ -453,7 +453,7 @@ switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWIT
 // tools that kept older names keep their namespace, the part's own: switchedTools(self, Kind, tools, { name, description })
 
 // web.tsx: its Settings part and make form, worded as the coding tools' are: the kind's note, one row per switch in a
-// person's words (a line under it where there is something to know), then "Manage these tools" (`manage`)
+// person's words (a line under it where there is something to know), then "Agents pick their own tools" (`manage`)
 switchesPage(self, DocsToolsKind, {
 	title: messages.message("kindTitle"),
 	icon: DescriptionIcon,
@@ -469,7 +469,7 @@ tool, and a call is checked again (its thing still the nearest, Use held, its sw
 whatever the switches (docs' `identity`, the things tools' `where`) stays in an always-installed extension. The kind's
 own tools are always `make`, `config` (read its switches and values), `switch` (one tool on or off) and, for a kind with
 values, `configure` (the values given); made and switched by people at Editor and agents at Admin, so a session's own
-agents use the tools but don't switch them. One more switch, `manage` ("Manage these tools"), gives or withholds the
+agents use the tools but don't switch them. One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
 kind's own tools where its thing is in effect (a call checks again); with nothing held they are given, so an agent may
 make the first. With every switch off, the namespace's line goes too. A kind with values of its own (coding tools' output limits, code mode's
 budget, context tools' search hits) declares them beside `disabled` and serves its own part (`plugins/tools`,

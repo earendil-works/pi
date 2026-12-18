@@ -80,7 +80,8 @@ export const messages = vcsPlugin.messages({
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Review tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
-		toolsNote: "Which tools for review comments in the Changes pane the agents here may use.",
+		toolsNote:
+			"Agents read the comments people leave in the Changes pane, comment on lines themselves, reply and resolve threads.",
 		toolsHidden: "Disabled here: agents here and below get no review tools.",
 		toolComments: "Read comments",
 		toolComment: "Comment on lines",

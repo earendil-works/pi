@@ -118,7 +118,7 @@ export const messages = terminalsPlugin.messages({
 		toolsTitle: "Terminal tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
 		toolsNote:
-			"Which tools for the session's terminals the agents here may use. People watch them in the Terminals pane.",
+			"Agents open terminals in the session, type into them and read what runs there: dev servers, REPLs, interactive programs. You watch the same terminals in the Terminals pane.",
 		toolsHidden: "Disabled here: agents here and below get no terminal tools.",
 		toolOpen: "Open terminals",
 		toolOpenLine: "Can run a command as it opens.",

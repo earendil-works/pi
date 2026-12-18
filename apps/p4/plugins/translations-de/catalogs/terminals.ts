@@ -94,7 +94,7 @@ export const catalog = {
 		interrupted: "Ein Neustart hat diesen Aufruf unterbrochen: Was er getan hat, ist unbekannt.",
 		toolsTitle: "Terminalwerkzeuge",
 		toolsNote:
-			"Welche Werkzeuge für die Terminals der Sitzung die Agenten hier verwenden dürfen. Personen sehen sie im Bereich Terminals.",
+			"Agenten öffnen Terminals in der Sitzung, tippen hinein und lesen, was dort läuft: Entwicklungsserver, REPLs, interaktive Programme. Du siehst dieselben Terminals im Bereich Terminals.",
 		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Terminalwerkzeuge.",
 		toolOpen: "Terminals öffnen",
 		toolOpenLine: "Kann beim Öffnen einen Befehl ausführen.",

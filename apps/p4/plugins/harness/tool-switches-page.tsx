@@ -1,6 +1,6 @@
 // Tool switches on the page (`toolSwitches`, target §18, §20 "Override here"): a tool switches kind's page, its Settings
 // part and its make form, worded as the coding tools' are: the kind's note, one switch row per tool in plain words (a
-// line under it where there is something to know), then Manage these tools. A flip switches only its tool
+// line under it where there is something to know), then Agents pick their own tools (`manage`). A flip switches only its tool
 // (`switchTool`), so another person's flip meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";

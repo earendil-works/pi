@@ -14,11 +14,13 @@ export const messages = harnessPlugin.messages({
 		tickSwitchesRead: "See which tools are on",
 		tickSwitchesUse: "Use the tools that are on",
 		tickSwitchesEdit: "Switch tools on and off",
-		switchesManage: "Manage these tools",
-		switchesManageLine: "Agents may make these switches in a place, read them and switch them.",
+		switchesManage: "Agents pick their own tools",
+		switchesManageLine:
+			"Where a person made them Admin, agents can switch these tools on or off, including ones turned off here.",
 		placesTitle: "Places and things",
 		// The places and things tools' Settings (`switchesPage`): the note, what hiding it means, a row per switch.
-		placesNote: "Which tools for places and things the agents here may use.",
+		placesNote:
+			"Agents find places and things, show things to the people in the session, rename, move, archive or delete them, and ask people questions or for a role.",
 		placesHidden: "Disabled here: agents here and below get no tools for places and things.",
 		placesThings: "List things",
 		placesWorkspaces: "List places",
@@ -46,7 +48,8 @@ export const messages = harnessPlugin.messages({
 		tickCodemodeRead: "See whether code mode is on",
 		tickCodemodeUse: "Use code mode when it is on",
 		tickCodemodeEdit: "Switch code mode and change its budget",
-		codemodeNote: "Scripts the agents here write to call their tools.",
+		codemodeNote:
+			"Agents call their tools from small scripts they write: many calls in one step, only what they need back. Most tools are reached this way.",
 		codemodeSwitch: "Code mode",
 		codemodeSwitchLine: "Without it, the agents get only the tools offered to them directly.",
 		codemodeBudget: "Output budget",

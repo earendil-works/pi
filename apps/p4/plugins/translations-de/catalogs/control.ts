@@ -100,7 +100,7 @@ export const catalog = {
 		itemPlugins: "Plugins",
 		toolsTitle: "Plugin-Werkzeuge",
 		toolsNote:
-			"Welche Werkzeuge für die Plugins von Pi die Agenten hier verwenden dürfen. Sie ändern, was auf diesem Pi läuft.",
+			"Agenten laden geänderte Plugins, starten den Server neu, schalten Plugins ein und aus und installieren, aktualisieren oder erstellen sie: Sie ändern, was auf diesem Pi läuft.",
 		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Plugin-Werkzeuge.",
 		toolApply: "Plugin-Änderungen anwenden",
 		toolApplyLine: "Lädt geänderte Plugins auf dem Server und in jeder Sitzung.",

@@ -12,7 +12,8 @@ export const catalog = {
 		tickRead: "Ansehen, welche Kontextwerkzeuge aktiv sind",
 		tickUse: "Aktive Kontextwerkzeuge verwenden",
 		tickEdit: "Kontextwerkzeuge schalten und ihre Werte ändern",
-		toolsNote: "Welche Werkzeuge über ihr eigenes Gespräch die Agenten hier verwenden dürfen.",
+		toolsNote:
+			"Agenten durchsuchen und lesen frühere Nachrichten ihres eigenen Gesprächs, auch die, die eine Verdichtung oder Übergabe aus dem Blick genommen hat, und übergeben an einen frischen Kontext, wenn du darum bittest.",
 		toolSearch: "Frühere Nachrichten durchsuchen",
 		toolRead: "Frühere Nachrichten lesen",
 		toolHandoff: "An einen frischen Kontext übergeben",

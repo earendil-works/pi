@@ -1,5 +1,5 @@
 // The subagent tools' switch (target §3, §18, §20 "Override here"): the kind's Settings part and its make form, one
-// switch row each. One column, desktop and phone alike.
+// switch row each under the kind's note. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
@@ -8,6 +8,7 @@ import {
 	type MakeProps,
 	type OverriddenStart,
 	RowList,
+	RowNote,
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
@@ -93,7 +94,7 @@ export function SubagentToolsSettings({ held, readOnly }: ThingSettingsProps<typ
 	);
 }
 
-/** The switch row, on as `enabled` says; read-only without `onSwitch`. */
+/** The kind's note and the switch row, on as `enabled` says; read-only without `onSwitch`. */
 function Switch({
 	enabled,
 	onSwitch,
@@ -103,14 +104,16 @@ function Switch({
 }) {
 	const { t } = useMessages(messages);
 	return (
-		<RowList>
-			<SwitchRow
-				checked={enabled}
-				data={{ "data-subagents-switch": "" }}
-				description={t("switchLine")}
-				label={t("switchLabel")}
-				onChange={onSwitch}
-			/>
-		</RowList>
+		<>
+			<RowNote>{t("toolsNote")}</RowNote>
+			<RowList>
+				<SwitchRow
+					checked={enabled}
+					data={{ "data-subagents-switch": "" }}
+					label={t("switchLabel")}
+					onChange={onSwitch}
+				/>
+			</RowList>
+		</>
 	);
 }

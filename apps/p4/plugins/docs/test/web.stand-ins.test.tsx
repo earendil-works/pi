@@ -1,6 +1,6 @@
 // The docs tools' page (the harness's `switchesPage`) on page stand-ins, Pi's docs tools and Anna an Editor of them:
 // the Settings part words them as the coding tools' are (the kind's note, one row per tool in a person's words, then
-// Manage these tools with its line), each on unless switched off; a flip switches its switch alone, Manage's too.
+// Agents pick their own tools with its line), each on unless switched off; a flip switches its switch alone, `manage`'s too.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -64,11 +64,15 @@ describe("the docs tools' page on stand-ins", () => {
 		const p = await open(["read"]);
 		p.render(<ThingPart part="Settings" readOnly={false} thing={docs} workspace={pi} />);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-switch]").length, 3, "the rows drawn"));
-		assert.match(document.body.textContent ?? "", /Which tools for reading Pi Roam's documentation/);
+		assert.match(document.body.textContent ?? "", /Agents read Pi Roam's documentation and every plugin's/);
 		assert.deepEqual(rows(), [
 			["list", "List docs", true],
 			["read", "Read docs", false],
-			["manage", "Manage these toolsAgents may make these switches in a place, read them and switch them.", true],
+			[
+				"manage",
+				"Agents pick their own toolsWhere a person made them Admin, agents can switch these tools on or off, including ones turned off here.",
+				true,
+			],
 		]);
 		await p.user.click(document.querySelector<HTMLElement>('[data-switch="manage"]')!);
 		await waitFor(() => assert.deepEqual(rows().at(-1)?.[2], false, "Manage switched off"));

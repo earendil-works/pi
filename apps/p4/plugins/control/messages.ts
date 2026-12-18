@@ -99,7 +99,8 @@ export const messages = controlPlugin.messages({
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Plugin tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
-		toolsNote: "Which tools for Pi's plugins the agents here may use. They change what runs on this Pi.",
+		toolsNote:
+			"Agents load changed plugins, restart the server, turn plugins on and off, and install, update or create them: they change what runs on this Pi.",
 		toolsHidden: "Disabled here: agents here and below get no plugin tools.",
 		toolApply: "Apply plugin changes",
 		toolApplyLine: "Loads changed plugins on the server and in every session.",

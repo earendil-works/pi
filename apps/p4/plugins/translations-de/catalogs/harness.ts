@@ -12,10 +12,12 @@ export const catalog = {
 		tickSwitchesRead: "Ansehen, welche Werkzeuge aktiv sind",
 		tickSwitchesUse: "Die aktiven Werkzeuge verwenden",
 		tickSwitchesEdit: "Werkzeuge ein- und ausschalten",
-		switchesManage: "Diese Werkzeuge verwalten",
-		switchesManageLine: "Agenten dürfen diese Schalter an einem Ort anlegen, lesen und umschalten.",
+		switchesManage: "Agenten wählen ihre Werkzeuge selbst",
+		switchesManageLine:
+			"Wo eine Person sie zum Admin gemacht hat, können Agenten diese Werkzeuge ein- und ausschalten, auch die hier ausgeschalteten.",
 		placesTitle: "Orte und Dinge",
-		placesNote: "Welche Werkzeuge für Orte und Dinge die Agenten hier verwenden dürfen.",
+		placesNote:
+			"Agenten finden Orte und Dinge, zeigen den Personen in der Sitzung Dinge, benennen sie um, verschieben, archivieren oder löschen sie und stellen Personen Fragen oder bitten um eine Rolle.",
 		placesHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Werkzeuge für Orte und Dinge.",
 		placesThings: "Dinge auflisten",
 		placesWorkspaces: "Orte auflisten",
@@ -42,7 +44,8 @@ export const catalog = {
 		tickCodemodeRead: "Ansehen, ob der Code-Modus aktiv ist",
 		tickCodemodeUse: "Den Code-Modus verwenden, wenn er aktiv ist",
 		tickCodemodeEdit: "Den Code-Modus schalten und sein Budget ändern",
-		codemodeNote: "Skripte, mit denen die Agenten hier ihre Werkzeuge aufrufen.",
+		codemodeNote:
+			"Agenten rufen ihre Werkzeuge aus kleinen Skripten auf, die sie schreiben: viele Aufrufe in einem Schritt, nur das Nötige zurück. Die meisten Werkzeuge erreichen sie so.",
 		codemodeSwitch: "Code-Modus",
 		codemodeSwitchLine: "Ohne ihn erhalten die Agenten nur die Werkzeuge, die ihnen direkt angeboten werden.",
 		codemodeBudget: "Ausgabebudget",
