@@ -9207,8 +9207,8 @@ or can't be fetched, installed or accepted by the candidate check, so the droppe
 remembers a failure only for a source that needs
 work: a failed update of one running what its list asks leaves it ready); Retry of a ready source running what its list
 asks fetches nothing ("nothing to retry"); the device policy's sources are the start's. `ControlPlugins` (version 7;
-version 10 adds `cancel` and a row's `needs_p4` naming the p4 that runs, `runs`) carries its rows, the schedule and its
-methods; the chip counts the updates. `pi-roam plugin install <source> [--yes]`
+version 10 adds `cancel` and a row's `needs_p4` naming the Pi Roam version that runs, `runs`)
+carries its rows, the schedule and its methods; the chip counts the updates. `pi-roam plugin install <source> [--yes]`
 shows the preview and asks first (`--yes` doesn't; without a terminal `--yes` is needed), a relative folder from the
 working folder; `remove <source>`, `update [<source>]`, `retry <source>` (a source by its key, its label as `sources`
 prints it, or what added it: a relative folder from the working folder), `check-updates` and `sources [--json]` (`{ v:
