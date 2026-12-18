@@ -1,7 +1,8 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home. A new Pi's owner gets the first
 // run (`FirstRun`: the hero, the apps with the model provider choice open beside Global's things, then into an app),
 // kept until they leave home, also once a provider reaches new sessions; everyone else, and the owner coming back,
-// gets the returning Home (`ReturningHome`: the welcome, the apps, Global's things, Models). On a new Pi's first start
+// gets the returning Home: the same page in its returning mode (the welcome in the hero's room, the apps, Models,
+// drawn at once, nothing it shares with the connected state moved). On a new Pi's first start
 // the Pi Roam intro plays on the first run once per person and device, landing on its hero. It reads no path or focus:
 // at home both are empty, and named on a workspace it draws the same.
 
@@ -14,7 +15,6 @@ import { type Entrance, FirstRun } from "./first-run.tsx";
 import { type GlobalThing, useFloorThings, useGlobalThings } from "./global-things.ts";
 import styles from "./home.module.css";
 import { RoamIntro } from "./intro.tsx";
-import { ReturningHome } from "./returning-home.tsx";
 import { homeWeb } from "./web-plugin.ts";
 
 /**
@@ -65,10 +65,17 @@ function HomeView({ entrance }: { readonly entrance: Entrance }) {
 	const global = useGlobalThings(pi ?? PI_WORKSPACE);
 	const floor = useFloorThings(pi ?? PI_WORKSPACE, global.kind === "ready" ? global.things : NO_THINGS);
 	if (pi === undefined || global.kind !== "ready" || first === undefined) return null;
-	return first ? (
-		<FirstRun entrance={entrance} pi={pi} providers={global.providers} radius={global.radius} things={floor} />
-	) : (
-		<ReturningHome pi={pi} providers={global.providers} radius={global.radius} things={global.things} />
+	// The returning Home is the first run's page as its connected state leaves it, so nothing shared moves between them.
+	return (
+		<FirstRun
+			entrance={entrance}
+			key={first ? "first" : "returning"}
+			mode={first ? "first" : "returning"}
+			pi={pi}
+			providers={global.providers}
+			radius={global.radius}
+			things={floor}
+		/>
 	);
 }
 

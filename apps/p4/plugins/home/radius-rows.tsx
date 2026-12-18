@@ -67,15 +67,14 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 				<h3 className={styles.label} id="home-radius-label">
 					{place === "back" ? t("radius") : t("alsoWithRadius")}
 				</h3>
-				{place === "back" ? (
-					<span className={styles.account}>
-						{account.user === null
-							? account.organization
-							: t("radiusAccount", account.user, account.organization)}
-					</span>
-				) : null}
 			</div>
-			{place === "connected" ? <p className={styles.why}>{t("radiusWhy")}</p> : null}
+			<p className={styles.why}>
+				{place === "connected"
+					? t("radiusWhy")
+					: account.user === null
+						? account.organization
+						: t("radiusAccount", account.user, account.organization)}
+			</p>
 			<div className={rows.rows}>
 				<Row
 					Icon={PublicIcon}
@@ -101,7 +100,9 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 					onClick={() => links.open({ kind: "thing", workspace: pi, thing: radiusId }, SETTINGS)}
 					type="button"
 				>
-					<ComputerIcon />
+					<span aria-hidden="true" className={rows.mark}>
+						<ComputerIcon />
+					</span>
 					<span className={rows.key}>{t("machines")}</span>
 					<span className={rows.value}>{t("fromRadius", fromRadius)}</span>
 					<ChevronRightIcon />
@@ -118,7 +119,9 @@ const SETTINGS = { kind: "settings" } as const;
 function Row({ Icon, title, end }: { readonly Icon: ComponentType; readonly title: string; readonly end: ReactNode }) {
 	return (
 		<div className={rows.row}>
-			<Icon />
+			<span aria-hidden="true" className={rows.mark}>
+				<Icon />
+			</span>
 			<span className={rows.key}>{title}</span>
 			{end}
 		</div>

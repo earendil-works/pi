@@ -8678,10 +8678,11 @@ the model provider choice beside them, each provider a card that is Auth's `Sign
 flies into the slot and Session defaults takes the model new
 sessions start with. While the Pi is new it offers the owner a restore from a backup (the backup plugin's
 `RestoreBackup` with its `entry`, drawn only then). Anyone else, and the owner once a provider reaches a new session,
-gets the returning Home, laid out as the first run (nothing they share moves between them): "Welcome, <name>", the two
-app tiles, and Models (the providers with Disconnect, Session defaults, Sign in, the Radius plugin's rows). Its look is
-component tokens other plugins draw (`/v1/web/home`), and other plugins add to it through `HomeParts` (`homePart(self,
-part)`: a chip under the welcome, `welcome`; where Craft an app's next tap goes, `craft`), so Home names none of them:
+gets the returning Home, the first run's page in its returning mode (nothing they share moves between them): "Welcome,
+<name>" in the hero's room, the two app tiles, and the same act holding Models (the providers with Disconnect, Session
+defaults, Sign in, the Radius plugin's rows). Its look is component tokens other plugins draw (`/v1/web/home`), and
+other plugins add to it through `HomeParts` (`homePart(self, part)`: a chip under the welcome, `welcome`; where Craft an
+app's next tap goes, `craft`), so Home names none of them:
 the onboarding plugin adds Show me around and its craft track there. Before all of this, a new Pi's first start opens
 with the Pi Roam intro (`intro.tsx`):
 when home opens for Pi's owner present in Pi while that same list is complete and lists no provider (the first run will
