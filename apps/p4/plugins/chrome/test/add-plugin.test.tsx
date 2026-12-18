@@ -210,7 +210,7 @@ describe("Add plugin", () => {
 		await page.user.click(field);
 		await page.user.keyboard("{End}{Backspace}");
 		assert.equal((field as HTMLInputElement).value, "npm:a");
-		assert.equal(document.querySelector("[data-chrome-add-plugin-install]"), null, "no Install for the cancelled a");
+		assert.ok(document.querySelector("[data-chrome-add-plugin-install]") === null, "no Install for the cancelled a");
 		ab.resolve({ ...POLLS, ticket: "ab" });
 		assert.ok(!stand.calls.some(({ method }) => method === "install"));
 		assert.deepEqual(page.errors, []);
