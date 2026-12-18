@@ -9,7 +9,8 @@
 //   row says by whom), and denied it refuses the start with the chain;
 // - an admin's one-repository folder and a git source are installed and linked by the plugin sources' start before
 //   discovery, required and recorded as the device policy's, also under `ownFolder: false` or `allowSources: []`, which
-//   gate only the owner's sources; a changed request it can't install, or whose plugins would break the set, keeps the
+//   gate only the owner's sources; an edit of the file while the start installs is reported against the policy the
+//   start compiled; a changed request it can't install, or whose plugins would break the set, keeps the
 //   earlier copy serving; one the start can't install, with nothing earlier serving, refuses the start; its folder
 //   gone, the next apply is refused by name while the set that runs stays, and the folder back, accepted;
 // - an owner's source the device policy no longer admits keeps its link, record and switch but runs nowhere (after a
@@ -26,7 +27,22 @@
 // None of the built-ins is loaded: each case starts a server of its own, on its own files.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readlink, realpath, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { constants } from "node:fs";
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	open,
+	readFile,
+	readlink,
+	realpath,
+	rename,
+	rm,
+	symlink,
+	unlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -88,7 +104,53 @@ async function started(t: TestContext, at: { readonly dataDir: string; readonly 
 	return server;
 }
 
-/** The start's refusal by the required set (it must refuse): its problems. */
+/**
+ * A git address `https://git.test/acme/<name>` served from the bare repository `bare` through a gate: its first fetch
+ * says it `reached` the gate and waits there until `open` (every later fetch goes through). Folders from `temp`.
+ */
+async function gated(
+	name: string,
+	bare: string,
+	temp: () => Promise<string>,
+): Promise<{ readonly source: string; reached(): Promise<void>; open(): Promise<void>; close(): Promise<void> }> {
+	const dir = await temp();
+	for (const fifo of ["reached", "gate"]) execFileSync("mkfifo", [join(dir, fifo)]);
+	const script = join(dir, "gate.sh");
+	await writeFile(
+		script,
+		`if [ ! -e "${dir}/open" ]; then : > "${dir}/reached"; cat "${dir}/gate" > /dev/null; fi\nexec "$1" "${bare}"\n`,
+	);
+	// Git's `ext::` transport runs the script with the service (`git-upload-pack`); the server's git inherits these.
+	const index = Number(process.env.GIT_CONFIG_COUNT ?? "0");
+	process.env[`GIT_CONFIG_KEY_${index}`] = `url.ext::sh ${script} %S.insteadOf`;
+	process.env[`GIT_CONFIG_VALUE_${index}`] = `https://git.test/acme/${name}`;
+	process.env[`GIT_CONFIG_KEY_${index + 1}`] = "protocol.ext.allow";
+	process.env[`GIT_CONFIG_VALUE_${index + 1}`] = "always";
+	process.env.GIT_CONFIG_COUNT = String(index + 2);
+	let opened = false;
+	return {
+		source: `git:git.test/acme/${name}`,
+		// Read to its end: the script's write closes it once a fetch waits at the gate.
+		reached: async () => void (await readFile(join(dir, "reached"))),
+		open: async () => {
+			opened = true;
+			await writeFile(join(dir, "open"), "");
+			// Opened for writing once the waiting fetch reads it; closed, its read ends.
+			await writeFile(join(dir, "gate"), "");
+		},
+		// A case that failed before `open`: a fetch waiting at the gate goes through, none waits from now on.
+		close: async () => {
+			if (opened) return;
+			await writeFile(join(dir, "open"), "");
+			const waiting = await open(join(dir, "gate"), constants.O_WRONLY | constants.O_NONBLOCK).catch(
+				() => undefined,
+			);
+			await waiting?.close();
+		},
+	};
+}
+
+/** The start's refusal by the required set/** The start's refusal by the required set (it must refuse): its problems. */
 async function refusedStart(t: TestContext, at: { readonly dataDir: string; readonly admin: string }) {
 	const error = await started(t, at).then(
 		() => assert.fail("the start was refused"),
@@ -282,6 +344,32 @@ describe("the admin's installed sources", () => {
 		const second = await first.restart(context);
 		t.after(() => second.close(context));
 		assert.ok((await rowOf(second, "acme.gittools")) !== undefined, "its earlier copy serves");
+	});
+
+	// Design §5: boot g1, g2 published during a cold admin install: g1's policy runs, g2 is what the next start takes.
+	it("reports an edit made while the start installs against the policy the start compiled", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("cold", sourcePlugin("acme.cold"), temp);
+		const gate = await gated("cold-gated", repository.bare, temp);
+		t.after(() => gate.close());
+		await policy(at.admin, { sources: [gate.source] });
+		const starting = started(t, at);
+		await gate.reached();
+		await policy(at.admin, { sources: [gate.source], deny: ["acme.other"] });
+		await gate.open();
+		const server = await starting;
+		assert.ok((await rowOf(server, "acme.cold")) !== undefined, "the source the start compiled is installed");
+		const runtime = await runtimeOf(server);
+		const deny = await eventually(
+			async () =>
+				(await runtime.config.reports(context))
+					.find(({ name }) => name === "pi.json")
+					?.entries.find((entry) => entry.at === "/plugins/deny"),
+			(entry) => entry?.status === "next-start",
+		);
+		assert.deepEqual([deny?.running, deny?.effective], [[], ["acme.other"]], "running the start's, the edit's next");
 	});
 
 	// Final review (Astra 1): `allowSources` gates the owner's sources, never the device policy's own.
