@@ -1,14 +1,17 @@
 // Plugin sources on every host (`src/plugin-sources/plugin-sources.ts` through the control plugin's commands, target
 // §21, "Plugin sources"): a git source whose plugin has server, worker and web facets, installed, runs on the server, a
-// running session's routed worker and the page; updated to a new commit, it is rolled out to all three; removed, no host
-// runs it. p4's real server and workers; git through `file://` bare repositories, no network.
+// running session's routed worker and the page; updated to a new commit, it is delivered to all three (each runs the
+// new copy's folder); removed, no host runs it. p4's real server and workers; git through `file://` bare repositories, no network.
 // p4-test: heavy (launches workers and applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
+import { realpath } from "node:fs/promises";
+import { join } from "node:path";
 import { after, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, owner, testServer } from "@earendil-works/p4/v1/testing";
+import { sourceDirs } from "../../src/files.ts";
 import { Probe } from "../plugins/probe/contract.ts";
 import { AGENTS_PROBE, letIn, onlyBuiltIns, PROBE, pageHtml } from "../support.ts";
 import { warmWorkers } from "../worker-cache.ts";
@@ -51,28 +54,30 @@ async function started(t: TestContext) {
 		// The control plugin's answer to its own command, as declared.
 		return (await found.run(context, args)) as T;
 	};
-	return { runtime, command };
+	return { server, runtime, command };
 }
 
-/** The host kinds running a folder under link `link` now, by the base's record (sorted). */
-async function kindsOf(runtime: ServerRuntime, link: string): Promise<string[]> {
+/** The host kinds running a folder under link `link` now, by the base's record (sorted), each with that folder. */
+async function foldersOf(runtime: ServerRuntime, link: string): Promise<[string, string][]> {
 	const attached = (await runtime.plugins.applied({ advance: () => {}, end: () => {} }, context))!;
 	attached.detach();
 	return Object.entries(attached.value.kinds)
-		.filter(([, found]) => found.some(({ plugin }) => plugin === link || plugin.startsWith(`${link}/`)))
-		.map(([kind]) => kind)
-		.sort();
+		.flatMap(([kind, found]): [string, string][] =>
+			found.filter(({ plugin }) => plugin === link || plugin.startsWith(`${link}/`)).map(({ dir }) => [kind, dir]),
+		)
+		.sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** What a source command answers: its kind and each source's outcome. */
 type Answered = {
 	readonly kind: string;
 	readonly sources?: readonly { readonly outcome: { readonly kind: string } }[];
+	readonly rollout?: { readonly kind: string };
 };
 
 describe("a plugin source on every host", () => {
 	it("runs on the server, a session's worker and the page once installed and updated, and on none once removed", async (t) => {
-		const { runtime, command } = await started(t);
+		const { server, runtime, command } = await started(t);
 		const repository = await gitRepository("hosts", everywhere("acme.hosts", "1.0.0"), temp);
 		const installed = await command<Answered>("plugin-install", {
 			kind: "source",
@@ -81,21 +86,27 @@ describe("a plugin source on every host", () => {
 		});
 		assert.equal(installed.kind, "installed", JSON.stringify(installed));
 		const link = runtime.plugins.rows().byName(ids.plugin("acme.hosts"))?.plugin ?? "";
-		assert.deepEqual(await kindsOf(runtime, link), ["server", "web", "worker"], "every host runs it");
+		// Each host runs the folder the link points at: the copy installed now.
+		const linked = async () => realpath(join(sourceDirs(server.dataDir).sources, link));
+		const first = await linked();
+		const everyHost = (dir: string) => ["server", "web", "worker"].map((kind) => [kind, dir]);
+		assert.deepEqual(await foldersOf(runtime, link), everyHost(first), "every host runs it");
 		await repository.commit(everywhere("acme.hosts", "2.0.0"));
 		const updated = await command<Answered>("plugin-update", { source: repository.source });
 		assert.deepEqual(
-			updated.sources?.map(({ outcome }) => outcome.kind),
-			["updated"],
+			[updated.sources?.map(({ outcome }) => outcome.kind), updated.rollout?.kind],
+			[["updated"], "applied"],
 			JSON.stringify(updated),
 		);
-		assert.equal(runtime.plugins.rows().byName(ids.plugin("acme.hosts"))?.manifest?.version, "2.0.0");
-		assert.deepEqual(await kindsOf(runtime, link), ["server", "web", "worker"], "every host runs the update");
+		const second = await linked();
+		assert.notEqual(second, first, "a new copy");
+		// Astra, ERNDL-1737 review r6 (3): the same link name before and after said nothing of what each host received.
+		assert.deepEqual(await foldersOf(runtime, link), everyHost(second), "every host runs the update's copy");
 		const removed = await command<Answered>("plugin-remove", { source: repository.source });
 		assert.deepEqual(
 			removed.sources?.map(({ outcome }) => outcome.kind),
 			["removed"],
 		);
-		assert.deepEqual(await kindsOf(runtime, link), [], "no host runs it");
+		assert.deepEqual(await foldersOf(runtime, link), [], "no host runs it");
 	});
 });
