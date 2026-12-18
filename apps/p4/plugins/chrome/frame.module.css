@@ -73,6 +73,22 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
+/* The host's controls stay in a measured row even when Pi's text size grows. */
+.frame > header[data-shared-phone-bar] {
+	--phone-button: 32px;
+	--phone-room: calc(var(--titlebar-area-width) - var(--phone-button));
+	min-block-size: var(--titlebar-area-height);
+	padding-right: calc(100% - var(--titlebar-area-x) - var(--phone-room));
+	padding-left: var(--titlebar-area-x);
+}
+
+.frame > header[data-second-row] {
+	block-size: auto;
+	--halo: var(--semantic-dimension-border-width-focus-halo);
+	padding: calc(var(--titlebar-area-height) + var(--halo)) max(8px, var(--safe-area-inset-right)) var(--halo)
+		max(8px, var(--safe-area-inset-left));
+}
+
 .main {
 	position: relative;
 	isolation: isolate;

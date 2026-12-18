@@ -33,6 +33,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
 	useMakeState: "answers nothing",
 	useMentionSearch: "answers nothing",
 	usePageCommands: "answers nothing",
+	usePhoneNavigation: "answers nothing",
 	useWarmCodeColors: "answers nothing",
 };
 

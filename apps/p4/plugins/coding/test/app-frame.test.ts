@@ -121,6 +121,30 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("keeps New, Search and More in the drawer at double text size (narrow phone)", async () => {
+		const w = await codingWorld({ ...PHONE, width: 280 });
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3]));
+			await browser.wait(shown("[data-coding-rail-open]"));
+			await browser.evaluate('document.documentElement.style.fontSize = "200%"');
+			await browser.click("[data-coding-rail-open]");
+			await browser.settled("[data-coding-drawer]");
+			await browser.wait(shown("[data-coding-new-more]"));
+			const rail = await browser.box("[data-coding-rail-scroll]");
+			for (const control of ["[data-coding-new]", "[data-coding-search-toggle]", "[data-coding-new-more]"]) {
+				const box = await browser.box(control);
+				assert.ok(box.width >= 48 && box.height >= 48, `${control} keeps its touch target`);
+				assert.ok(box.x >= rail.x && box.x + box.width <= rail.x + rail.width, `${control} fits without scrolling`);
+			}
+			await browser.click("[data-coding-new-more]");
+			await browser.wait(shown("[data-coding-new-menu]"));
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("takes the focus from the main area's field when a swipe opens the drawer (phone)", async () => {
 		const w = await codingWorld(PHONE);
 		try {

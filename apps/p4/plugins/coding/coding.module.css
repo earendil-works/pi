@@ -441,6 +441,18 @@
 	border-radius: 0;
 }
 
+.belowBar {
+	inset-block-start: var(--safe-area-inset-top);
+	min-block-size: 0;
+}
+
+.belowBar .drawer {
+	block-size: 100%;
+	padding-block-start: 0;
+	padding-left: var(--safe-area-inset-left, 0px);
+	padding-block-end: max(var(--semantic-dimension-space-padding-medium), var(--safe-area-inset-bottom, 0px));
+}
+
 /* Closed, the drawer stays mounted (`keepMounted`) and Base UI marks it `hidden`: the flex above would draw it anyway. */
 .drawer[hidden] {
 	display: none;

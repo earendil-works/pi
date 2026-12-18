@@ -99,10 +99,10 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		await page.browser.wait(`document.querySelector("[data-connection]")?.dataset.connection === "waiting"`);
 		assert.equal(
 			await page.browser.evaluate(
-				`document.querySelector("[data-connection]").checkVisibility({ visibilityProperty: true, opacityProperty: true })`,
+				`document.querySelector("[data-connection] svg").checkVisibility({ visibilityProperty: true, opacityProperty: true })`,
 			),
 			true,
-			"the connection chip says offline",
+			"the offline icon is visible",
 		);
 		assert.notEqual(
 			await page.browser.evaluate<string>(

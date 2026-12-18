@@ -1,7 +1,166 @@
-/* The chrome's own items in a phone's title bar (the account, account.tsx; ⋯, title-bar-more.tsx): a touch target,
- * 48 px (Elanor's x-large size, 3rem), the icon drawn at its own size inside it. Elanor's tokens only. */
+/* Title bar actions and the shared phone bar's navigation drawer. */
 
 .touch {
 	block-size: var(--semantic-dimension-size-x-large);
 	inline-size: var(--semantic-dimension-size-x-large);
+}
+
+/* Keep a digit and its ellipsis beside the icon even when both statuses are showing. */
+.plugins {
+	max-inline-size: max-content;
+	min-inline-size: calc(
+		2ch +
+		20px +
+		2 *
+		var(--semantic-dimension-space-control-padding-inline-small) +
+		var(--semantic-dimension-space-gap-x-small)
+	);
+}
+
+.status {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-icon-warning);
+}
+
+.status[data-connection] {
+	pointer-events: none;
+}
+
+.status:is([data-plugins-chip="failed"], [data-plugins-chip="policy"], [data-connection="waiting"]) {
+	color: var(--semantic-color-icon-negative);
+}
+
+.status > svg {
+	flex: none;
+}
+
+.label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-primary);
+}
+
+/* Same medium control in both phone bars. Keep the count clear of the icon at every text size. */
+.compact {
+	flex: none;
+	inline-size: 32px;
+	block-size: 32px;
+	padding: 0;
+}
+
+.compact:has(.count) {
+	padding-right: 8px;
+}
+
+.compact:has([data-plugins-count="overflow"]) {
+	padding-right: 12px;
+}
+
+/* The visual centres of the count and Inbox dot sit 7px above the icons' centre. */
+.count {
+	position: absolute;
+	top: 3px;
+	right: 0;
+	font-size: 11px;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	line-height: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Both phone bars show only the icons. Keep the changing text in the live region for screen readers. */
+.statuses {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+}
+
+/* The empty live region must stay in the accessibility tree without adding a flex gap beside the account. */
+.statuses:has(> :only-child:empty) {
+	position: absolute;
+}
+
+.status:empty,
+.statuses .label {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	clip-path: inset(50%);
+}
+
+/* Keep the menu pinned to the right of the host's available span. The fold measures this same
+ * span even when the items and statuses have moved down to a second row. */
+.span {
+	position: absolute;
+	left: var(--titlebar-area-x);
+	inline-size: var(--phone-room);
+	block-size: var(--titlebar-area-height);
+	display: flex;
+	align-items: center;
+	pointer-events: none;
+}
+
+.span > button {
+	position: absolute;
+	left: 100%;
+	pointer-events: auto;
+}
+
+[data-second-row] .span {
+	top: 0;
+}
+
+/* The menu stays on the physical right, unlike the standalone account. */
+[data-shared-phone-bar] .statuses:dir(rtl) {
+	flex-direction: row-reverse;
+}
+
+[data-shared-phone-bar] .statuses:has([data-connection]) {
+	padding-right: 4px;
+}
+
+.notice {
+	position: absolute;
+	top: 6px;
+	right: 0;
+	inline-size: 6px;
+	aspect-ratio: 1;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+}
+
+@media (forced-colors: active) {
+	.notice {
+		forced-color-adjust: none;
+		background: CanvasText;
+	}
+}
+
+/* As for the left drawer, the host's controls stay above the frame even over a modal. */
+.belowBar {
+	inset-block-start: var(--safe-area-inset-top);
+	min-block-size: 0;
+}
+
+.drawer {
+	/* Let the safe inset widen the drawer instead of squeezing its labels. At large text sizes
+	 * keep the rows' icon gaps at their usual size. */
+	--semantic-dimension-space-gap-medium: min(1rem, 16px);
+	inline-size: min(20rem, 100vw, 85vw + var(--safe-area-inset-right, 0px));
+	border-radius: 0;
+	padding-block-start: 0;
+	padding-block-end: max(var(--safe-area-inset-bottom, 0px), var(--semantic-dimension-space-padding-medium));
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	padding-right: max(var(--safe-area-inset-right, 0px), var(--semantic-dimension-space-padding-medium));
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
 }

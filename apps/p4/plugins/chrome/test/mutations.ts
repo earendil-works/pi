@@ -402,13 +402,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: 'querySelector("[data-corner-popup]") === null',
 	},
 	{
-		rule: "the bar shows no connection chip while connected, on a desktop and a phone",
+		rule: "the bar shows no connection status while connected, on a desktop and a phone",
 		file: `${C}/connection.tsx`,
-		find: 'if (state === undefined || state === "connected") return null;\n\tconst { word, semantic, Icon } = SHOWN[state];',
-		replace:
-			'if (state === undefined) return null;\n\tconst { word, semantic, Icon } = SHOWN[state === "connected" ? "connecting" : state];',
+		find: 'const disconnected = state === "connected" ? undefined : state;',
+		replace: 'const disconnected = state === "connected" ? "connecting" : state;',
 		tests: [`${C}/test/top-bar.stand-ins.test.tsx`, `${C}/test/connection.test.ts`, `${C}/test/phone-bar.test.ts`],
-		fails: "connected: no chip",
+		fails: "connected: no status",
 	},
 	{
 		rule: "the phone's bar buttons are touch targets",
@@ -555,18 +554,26 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no item of a hosted view in the bar",
 	},
 	{
-		rule: "the Plugins chip names itself on both layouts",
+		rule: "the Plugins status names itself on both layouts",
 		file: `${C}/plugins-chip.tsx`,
 		find: "aria-label={text}",
-		replace: "aria-label={narrow ? text : undefined}",
+		replace: "aria-label={compact ? text : undefined}",
 		tests: [`${C}/test/plugins-chip.test.ts`],
+	},
+	{
+		rule: "the connection is an existing live region at the first disconnect",
+		file: `${C}/connection.tsx`,
+		find: "const text = shown && t(shown.word);",
+		replace: "if (!shown) return null; const text = t(shown.word);",
+		tests: [`${C}/test/top-bar.stand-ins.test.tsx`],
+		fails: "an empty live region before disconnect",
 	},
 	{
 		rule: "the connection names itself on both layouts",
 		file: `${C}/connection.tsx`,
-		find: "aria-label={t(word)}",
+		find: "aria-label={text}",
 		replace: "aria-label={undefined}",
-		tests: [`${C}/test/connection.test.ts`],
+		tests: [`${C}/test/top-bar.stand-ins.test.tsx`, `${C}/test/connection.test.ts`],
 	},
 	{
 		rule: "the view's boundary reports a view that throws",

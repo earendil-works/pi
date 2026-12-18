@@ -27,9 +27,7 @@ type HostCapabilityMessage = Extract<
 /** The signed-in page's bridge to its host over `transport`. */
 export class SignedInBridge {
 	readonly #handshake: Handshake<HostHello, HostValues, HostCapabilityMessage>;
-	readonly #linkBase: (base: string | null) => void;
-	/** The link base told last; `null` while none is given. */
-	#base: string | null = null;
+	readonly #layout: (base: string | null, left: number | null) => void;
 	/** The capabilities the host named in this visit's latest `hello`. */
 	#capabilities: ReadonlySet<string> = new Set();
 	readonly #controls: TitlebarControls;
@@ -40,8 +38,12 @@ export class SignedInBridge {
 	/** The page's own drag the host carries, played over the page where the host says. */
 	readonly #ownDrag = new OwnDrag();
 
-	constructor(transport: Transport, linkBase: (base: string | null) => void, appearance: Appearance) {
-		this.#linkBase = linkBase;
+	constructor(
+		transport: Transport,
+		layout: (base: string | null, left: number | null) => void,
+		appearance: Appearance,
+	) {
+		this.#layout = layout;
 		this.#controls = new TitlebarControls((ask, control) =>
 			this.#handshake.send({ kind: "pointer", version: VERSION, sequence: this.#handshake.sequence, ask, control }),
 		);
@@ -151,9 +153,10 @@ export class SignedInBridge {
 	#apply(values: Values, origin: string | undefined): void {
 		applySafeAreas(values);
 		const base = values.linkBase === undefined || origin === undefined ? null : checkedBase(values.linkBase, origin);
-		if (base === this.#base) return;
-		this.#base = base;
-		this.#linkBase(base);
+		// The framed shell leaves a 32px button and 8px gap before its phone switcher. No such space in an
+		// app, under a separate bar, or with a host that hasn't reserved it.
+		const switcher = base === null ? undefined : values.regions.find((region) => region.id === "pi-phone-switcher");
+		this.#layout(base, switcher && switcher.x >= 40 ? switcher.x - 40 : null);
 	}
 }
 

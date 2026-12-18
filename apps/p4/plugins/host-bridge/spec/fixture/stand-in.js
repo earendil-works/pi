@@ -2910,9 +2910,7 @@
 	// plugins/host-bridge/signed-in.ts
 	var SignedInBridge = class {
 		#handshake;
-		#linkBase;
-		/** The link base told last; `null` while none is given. */
-		#base = null;
+		#layout;
 		/** The capabilities the host named in this visit's latest `hello`. */
 		#capabilities = /* @__PURE__ */ new Set();
 		#controls;
@@ -2922,8 +2920,8 @@
 		#fileDrag;
 		/** The page's own drag the host carries, played over the page where the host says. */
 		#ownDrag = new OwnDrag();
-		constructor(transport2, linkBase, appearance) {
-			this.#linkBase = linkBase;
+		constructor(transport2, layout, appearance) {
+			this.#layout = layout;
 			this.#controls = new TitlebarControls((ask, control) =>
 				this.#handshake.send({
 					kind: "pointer",
@@ -3027,9 +3025,8 @@
 		#apply(values, origin) {
 			applySafeAreas(values);
 			const base = values.linkBase === void 0 || origin === void 0 ? null : checkedBase(values.linkBase, origin);
-			if (base === this.#base) return;
-			this.#base = base;
-			this.#linkBase(base);
+			const switcher = base === null ? void 0 : values.regions.find((region2) => region2.id === "pi-phone-switcher");
+			this.#layout(base, switcher && switcher.x >= 40 ? switcher.x - 40 : null);
 		}
 	};
 	function readHost(value) {

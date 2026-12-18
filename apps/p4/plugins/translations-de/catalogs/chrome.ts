@@ -1,6 +1,6 @@
 // German catalog for pi.chrome.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/web/chrome";
 
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
@@ -16,13 +16,15 @@ export const catalog = {
 		searchApps: "Apps suchen",
 		more: "Mehr",
 		settings: "Einstellungen",
-		pluginsChanged: (count: number) => (count === 1 ? "1 Plugin geändert" : `${count} Plugins geändert`),
+		pluginCount: (count: number) => (count > 9 ? `${formatNumber(9)}+` : formatNumber(count)),
+		pluginsChanged: (count: number) =>
+			count === 1 ? "1 Plugin geändert" : `${formatNumber(count)} Plugins geändert`,
 		restartNeeded: "Neustart erforderlich",
 		restartShort: "Neustart",
 		policyProblem: "Geräterichtlinie hat ein Problem",
 		policyShort: "Richtlinie",
 		updatesAvailable: (count: number) =>
-			count === 1 ? "1 Plugin-Aktualisierung" : `${count} Plugin-Aktualisierungen`,
+			count === 1 ? "1 Plugin-Aktualisierung" : `${formatNumber(count)} Plugin-Aktualisierungen`,
 		updatesShort: (count: number) => (count === 1 ? "1 Aktualisierung" : `${count} Aktualisierungen`),
 		plugins: "Plugins",
 		policyTitle: "Richtlinie",
@@ -46,7 +48,8 @@ export const catalog = {
 		policyReleased: (why: string) => `Nicht in Kraft: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
 			`make: ${make}, ${allow} erlaubt, ${deny} verweigert`,
-		pluginsFailed: (count: number) => (count === 1 ? "1 Plugin fehlgeschlagen" : `${count} Plugins fehlgeschlagen`),
+		pluginsFailed: (count: number) =>
+			count === 1 ? "1 Plugin fehlgeschlagen" : `${formatNumber(count)} Plugins fehlgeschlagen`,
 		restartWhy: (why: string) => `Neustart erforderlich: ${why} geändert`,
 		changesToApply: (count: number) => (count === 1 ? "1 ausstehende Änderung" : `${count} ausstehende Änderungen`),
 		noChanges: "Keine Änderungen ausstehend",

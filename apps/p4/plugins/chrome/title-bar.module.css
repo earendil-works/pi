@@ -1,14 +1,62 @@
 /* The window's title bar (title-bar.tsx, title-bar-items.tsx, title-bar-more.tsx): one row, never wrapped; the page's
  * items and ⋯ at its start, the page's title taking the room left (it gives way first, truncated), the chrome's end
  * items at its end; every button keeps its size, and what doesn't fit folds into ⋯ (title-bar-fold.ts) before anything
- * is cut but the title. On a desktop the chrome's end items keep to half the bar, the statuses whole, the account's name (capped
- * itself) truncating.
+ * is cut but the title. On a desktop the chrome's end items normally keep to half the bar, the Plugins label and the
+ * account's name (capped itself) truncating.
  * The title: the icon, the title in a heading's type on the bar's text baseline, the subtitle under it in a smaller
  * type, at both widths. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
 .bar {
 	flex-wrap: nowrap;
 	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* Elanor extends compact links' hit areas beyond their boxes. Keep taps below either row on the page. */
+.bar[data-framed-bar] {
+	overflow-y: clip;
+}
+
+/* The first row has a fixed height. The second grows around the focus halo (frame.module.css). */
+.bar[data-framed-bar]:not([data-second-row]) :is(.item > button, .item > a, .more, .bounded > a) {
+	max-block-size: calc(
+		max(44px, var(--titlebar-area-height)) -
+		var(--semantic-dimension-border-width-default) -
+		2 *
+		var(--semantic-dimension-border-width-focus-halo)
+	);
+}
+
+/* The host leaves one separate slot on the physical left, outside the span the fold measures. The menu
+ * stays on the physical right even with right-to-left labels. */
+.bar[data-shared-phone-bar] {
+	position: relative;
+	gap: 0;
+}
+
+.rail {
+	position: absolute;
+	display: flex;
+}
+
+.bar[data-second-row] .rail {
+	top: calc((var(--titlebar-area-height) - var(--phone-button)) / 2);
+}
+
+/* Match the host's medium controls, including the hover fill, independently of Pi's text size. */
+.bar[data-shared-phone-bar] :is(.rail > button, .more, [data-phone-menu]) {
+	--semantic-dimension-size-medium: var(--phone-button);
+	--semantic-dimension-size-icon: 20px;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+}
+
+.bar[data-shared-phone-bar]:dir(rtl) {
+	flex-direction: row-reverse;
+}
+
+.bar[data-shared-phone-bar]:dir(rtl) [data-title-bar-slot="end"] {
+	margin-right: 0;
+	margin-left: auto;
 }
 
 .slot {
@@ -18,6 +66,16 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
+}
+
+/* At double text size the two 3rem phone buttons alone take 192px. Keep the 48px touch targets but
+ * leave room for both statuses, the gaps and the edge padding when the standalone bar is narrow. */
+.bar[data-top-bar="phone"]:not([data-shared-phone-bar]):has([data-plugins-link], [data-connection]) {
+	gap: min(16px, var(--semantic-dimension-space-gap-medium));
+
+	.slot {
+		--semantic-dimension-size-x-large: clamp(48px, 50vw - 3rem, 3rem);
+	}
 }
 
 /* A slot nothing shows in takes no room and no gap (`:has` from Chrome 105: before, an empty slot keeps its gap). */
@@ -58,11 +116,35 @@
 
 .bounded {
 	max-inline-size: 50%;
+	block-size: 100%;
 }
 
-/* The plugins chip and the connection: whole whatever the account's name. */
-.bounded [role="status"] {
-	flex: none;
+/* The host's desktop bar can be just 44px tall even when the page's text is doubled. Keep the links
+ * inside the bar without scaling their labels down. */
+.bounded > a {
+	max-block-size: 100%;
+}
+
+/* Large text can need more than half for Plugins, Offline and a clickable account. Leave room for
+ * ⋯ and both gaps, even when the title between the slots has shrunk to zero. */
+.bar:has(.bounded [data-plugins-link]) {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.bounded:has([data-plugins-link]) {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: clamp(50%, 15rem, 100% - var(--semantic-dimension-size-medium));
+}
+
+/* The links start at their minimums. Give the connection its natural width if it fits between
+ * them, then share the remaining room between the Plugins label and the person's name. */
+.bounded:has([data-connection]) > a {
+	flex: 1 1 0;
+}
+
+.bounded [data-connection] {
+	min-inline-size: 20px;
+	max-block-size: 100%;
 }
 
 /* The title takes the room the slots leave, never theirs: a long name gives way, never the controls. Without a title
@@ -76,7 +158,8 @@
 	container: title-bar-title / inline-size;
 }
 
-.title:empty {
+.title:empty,
+.bar[data-shared-phone-bar] .title {
 	display: none;
 }
 

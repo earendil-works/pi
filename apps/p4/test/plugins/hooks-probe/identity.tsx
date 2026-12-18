@@ -76,6 +76,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { useSharedPhoneBar } from "@earendil-works/p4/v1/web/chrome";
 import { useCommandMenuInput, useCommandMenuQuery, useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useFileLink } from "@earendil-works/p4/v1/web/files";
@@ -311,6 +312,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMoveRead: ({ moved, w }) => useMoveRead(moved, w),
 	useNames: () => useNames(),
 	useNarrowViewport: () => useNarrowViewport(),
+	useSharedPhoneBar: () => useSharedPhoneBar(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
 	useMarkRead: ({ session }) => useMarkRead(session),
 	useOpenConversation: () => useOpenConversation(),

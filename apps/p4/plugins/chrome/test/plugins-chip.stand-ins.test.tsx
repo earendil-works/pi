@@ -5,10 +5,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import type { PluginsStatus } from "@earendil-works/p4/v1/control";
+import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { ErrorIcon, PolicyIcon, PublishedWithChangesIcon, RestartAltIcon, ShapesIcon } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { PI, Root } from "./chrome-stand-ins.tsx";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ownerPluginsStandIn } from "../../../test/owner-plugins-stand-in.ts";
+import { chromeStandIns, PI, Root } from "./chrome-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
 afterEach(async () => {
@@ -22,7 +26,37 @@ afterEach(async () => {
 	}
 });
 
-describe("the Plugins chip on stand-ins", () => {
+describe("the Plugins status on stand-ins", () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`names each status in full and uses its own icon (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const status = standInValue<PluginsStatus>({ kind: "none" });
+			page = await chromeStandIns(
+				{ address: "/", owner: true, viewport, serve: ownerPluginsStandIn(status) },
+				context,
+			);
+			for (const [state, Icon, text, count] of [
+				[{ kind: "updates", count: 2 }, ShapesIcon, "2 plugin updates", "2"],
+				[{ kind: "changed", count: 25 }, PublishedWithChangesIcon, "25 plugins changed", "9+"],
+				[{ kind: "restart" }, RestartAltIcon, "Restart needed", ""],
+				[{ kind: "failed", count: 3 }, ErrorIcon, "3 plugins failed", ""],
+				[{ kind: "policy" }, PolicyIcon, "Device policy has a problem", ""],
+			] as const) {
+				status.set(state);
+				const shown = await waitFor(() => {
+					const element = document.querySelector(`[data-plugins-chip="${state.kind}"]`);
+					assert.ok(element !== null, text);
+					return element;
+				});
+				assert.equal(shown.getAttribute("aria-label"), text);
+				assert.equal(shown.getAttribute("aria-live"), "polite");
+				assert.equal(shown.closest("a")?.getAttribute("href"), "/?app=pi.chrome.plugins");
+				assert.equal(shown.closest("a")?.getAttribute("aria-labelledby"), shown.id);
+				assert.equal(shown.querySelector("svg")?.outerHTML, renderToStaticMarkup(<Icon />));
+				assert.equal(shown.textContent, viewport.phone ? count : text);
+			}
+		});
+	}
+
 	it("is not shown to a person who isn't an owner, who never holds pi.control.plugins", async () => {
 		page = await pageStandIns(
 			{

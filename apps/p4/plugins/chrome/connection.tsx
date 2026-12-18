@@ -1,41 +1,26 @@
-// The page's connection to its server, as a chip in the title bar.
-// Elanor has no status indicator, hence a soft chip in its semantic colour. Its word is its accessible name: a status
-// takes its name from its label, not from its text.
+// The page's connection to its server, separate from the host's machine status.
 
-import { Chip } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
-import { PageConnection, RefreshIcon, useMessages, useRegistry, WarningIcon } from "@earendil-works/p4/v1/web";
+import { CloudOffIcon, CloudSyncIcon, PageConnection, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
+import styles from "./top-bar.module.css";
 
-/** Each state's word, semantic colour and icon, but connected's, which shows none. */
 const SHOWN = {
-	connecting: { word: "connecting", semantic: "warning", Icon: RefreshIcon },
-	waiting: { word: "offline", semantic: "negative", Icon: WarningIcon },
+	connecting: { word: "connecting", Icon: CloudSyncIcon },
+	waiting: { word: "offline", Icon: CloudOffIcon },
 } as const;
 
-/**
- * The connection's chip, with its word, only while not connected. Nothing until the registry answers (a chip mounted
- * again, a bar coming back, would else say "Connecting…" for a frame).
- */
+/** Keep the live region mounted and empty until a disconnect, so its first change is announced too. */
 export function ConnectionStatus() {
 	const { t } = useMessages(messages);
 	const state: ConnectionState | undefined = useRegistry(PageConnection);
-	if (state === undefined || state === "connected") return null;
-	const { word, semantic, Icon } = SHOWN[state];
+	const disconnected = state === "connected" ? undefined : state;
+	const shown = disconnected === undefined ? undefined : SHOWN[disconnected];
+	const text = shown && t(shown.word);
 	return (
-		<Chip.Root
-			aria-label={t(word)}
-			aria-live="polite"
-			data-connection={state}
-			density="compact"
-			role="status"
-			semantic={semantic}
-			variant="soft"
-		>
-			<Chip.Icon>
-				<Icon />
-			</Chip.Icon>
-			<Chip.Label>{t(word)}</Chip.Label>
-		</Chip.Root>
+		<output className={styles.status} data-connection={disconnected} aria-label={text} aria-live="polite">
+			{shown && <shown.Icon />}
+			{text && <span className={styles.label}>{text}</span>}
+		</output>
 	);
 }

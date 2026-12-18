@@ -28,6 +28,8 @@ export type FoldElements = {
 	readonly end: HTMLElement | null;
 	/** ⋯'s panel while it is open. */
 	readonly panel: HTMLElement | null;
+	/** Room beside the pinned phone menu, independent of which row holds the items. */
+	readonly span: HTMLElement | null;
 };
 
 /** Lays out `items` in the bar's `elements` (see the file's head). Answers how many items are folded. */
@@ -44,26 +46,27 @@ export function useFold({
 	// The latest layout, for the observer's calls.
 	const lay = useRef(() => {});
 	lay.current = () => setFolded(layOut(elements, items, widths.current));
-	const { header, end } = elements;
+	const { header, end, span } = elements;
 	useLayoutEffect(() => lay.current());
 	useLayoutEffect(() => {
 		if (header === null) return;
 		let frame = 0;
 		const observer = new ResizeObserver((entries) => {
-			if (entries.some((entry) => entry.target === header || entry.target === end)) lay.current();
+			if (entries.some((entry) => entry.target === header || entry.target === end || entry.target === span))
+				lay.current();
 			else if (frame === 0)
 				frame = requestAnimationFrame(() => {
 					frame = 0;
 					lay.current();
 				});
 		});
-		for (const element of [header, end]) if (element !== null) observer.observe(element);
+		for (const element of [header, end, span]) if (element !== null) observer.observe(element);
 		for (const item of items) observer.observe(item.container);
 		return () => {
 			observer.disconnect();
 			cancelAnimationFrame(frame);
 		};
-	}, [header, end, items]);
+	}, [header, end, items, span]);
 	return folded;
 }
 
@@ -78,15 +81,21 @@ function layOut(elements: FoldElements, items: readonly BarItem[], widths: WeakM
 	for (const item of sorted)
 		if (item.container.parentElement === row)
 			widths.set(item.container, item.container.getBoundingClientRect().width);
-	const shown =
-		header.clientWidth === 0
-			? sorted.length
-			: shownCount(
-					sorted.map((item) => widths.get(item.container) ?? 0),
-					roomOf(elements, header),
-					gapOf(row),
-					moreWidth(header),
-				);
+	const sizes = sorted.map((item) => widths.get(item.container) ?? 0);
+	const gap = gapOf(row);
+	const more = moreWidth(header);
+	const { span } = elements;
+	if (span !== null && elements.end !== null) {
+		// If not even the statuses and ⋯ fit beside the pinned menu, give the ordinary fold the row below.
+		const room = span.getBoundingClientRect();
+		const end = elements.end.getBoundingClientRect();
+		const needed = Math.min(more, itemsWidth(sizes, gap) - gap);
+		header.toggleAttribute(
+			"data-second-row",
+			end.width + Math.max(0, needed) > room.width || end.height > room.height,
+		);
+	} else header.removeAttribute("data-second-row");
+	const shown = header.clientWidth === 0 ? sorted.length : shownCount(sizes, roomOf(elements, header), gap, more);
 	place(row, sorted.slice(0, shown));
 	place(panel ?? holder, sorted.slice(shown));
 	return sorted.length - shown;
@@ -112,13 +121,17 @@ function place(parent: HTMLElement, items: readonly BarItem[]): void {
  * place and free nothing. An item of no width (empty) takes no gap either.
  */
 export function shownCount(widths: readonly number[], room: number, gap: number, more: number): number {
-	const taken = (count: number) =>
-		widths.slice(0, count).reduce((sum, width) => (width === 0 ? sum : sum + width + gap), 0);
+	const taken = (count: number) => itemsWidth(widths.slice(0, count), gap);
 	const all = taken(widths.length);
 	if (all - gap <= room) return widths.length;
 	let count = widths.length;
 	while (count > 0 && taken(count) + more > room) count -= 1;
 	return all - taken(count) - gap <= more ? widths.length : count;
+}
+
+/** The items' width, including a trailing gap for ⋯. */
+function itemsWidth(widths: readonly number[], gap: number): number {
+	return widths.reduce((sum, width) => (width === 0 ? sum : sum + width + gap), 0);
 }
 
 /** The room (px) the items have: the bar's content box less the end items and their gap. */
@@ -137,8 +150,8 @@ function gapOf(row: HTMLElement): number {
 	return slot === null ? 0 : Number.parseFloat(getComputedStyle(slot).columnGap) || 0;
 }
 
-/** ⋯'s width (px): its stylesheet's, also while it is hidden. */
+/** The room ⋯ takes in the row, also while hidden. None in the host's separate left slot. */
 function moreWidth(header: HTMLElement): number {
-	const more = header.querySelector("[data-title-bar-more]");
+	const more = header.querySelector('[data-title-bar-slot="items"] [data-title-bar-more]');
 	return more === null ? 0 : Number.parseFloat(getComputedStyle(more).inlineSize) || 0;
 }

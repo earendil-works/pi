@@ -678,7 +678,12 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 
 - **The window's top row is the chrome's title bar** (`plugins/chrome/title-bar.tsx`), one per window. In the macOS and
   Windows apps it sits beside the window's controls; in a browser it is an ordinary top row. It holds the chrome's end
-  items, the same for every app: the owner's Plugins chip, the connection while not connected, the account. No π, no app
+  items, the same for every app: the owner's Plugins link, the connection while not connected, the account (a menu in
+  the shared phone bar). The Plugins link shows the current status with its icon and label on desktop, just the icon
+  on phones with a count for updates and changes (9+ above nine). The full status always names the link. The page's
+  connection is informational: an amber syncing cloud while connecting, a red crossed-out cloud while offline, and
+  nothing while connected. The desktop also shows the localized label. Both layouts keep one polite live region
+  mounted, empty while connected, so the first disconnect and subsequent changes can be announced. No π, no app
   switcher, no app's or screen's name: the bar names nothing itself (an app's own rail says where the page is; apps are
   switched from the main area, ⌘K's Switch app and the host's Back and Forward). Never draw a bar of your own. A control
   that must stay in reach while the main area changes (the coding app's ☰ on a phone, where its rail has no room) goes
@@ -720,13 +725,21 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   have a `fill-selected` top hairline.
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
-  panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
+  panel of your own that reaches the window's top (a drawer, a sheet) keeps its content below
   `max(var(--safe-area-inset-top, 0px), calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px)))`, so
   the window's buttons never cover it (`plugins/things/sheet-frame.module.css`, the coding app's `.drawer`). The
-  host's own controls (the Radius shell's switcher) don't reach the page yet: nothing keeps clear of them. A view whose
-  foot keeps its own room to the window's bottom edge marks that element `data-main-foot`, and the chrome's main area
-  leaves out its bottom padding while it holds one, so the two never add up (`plugins/chrome/frame.module.css`; the
-  transcript's `TranscriptDock`).
+  Radius shell reports the usable span and height of its bar (`titlebarArea`), normally 44px on desktop and 48px
+  on phones. On desktop the page follows the host's Radius mark, machine switcher and Home. On phones the bridge
+  gives the chrome space before the switcher (`HostPhoneRail`). The bar omits its title and offers Home and
+  Profile in a menu on the right, before the Radius mark. When `useSharedPhoneBar()` is true, Coding uses
+  `usePhoneNavigation` (`/v1/web/chrome`) to give the bar its rail button and the menu its Inbox row.
+  On a page without a rail button, ⋯ uses that left slot when items fold, keeping the menu clear.
+  The menu and sidebar buttons match the host's 32px controls.
+  If the items (or ⋯) and the status icons can't fit beside the menu, they use a second row below the host controls.
+  Both drawers and their backdrops start below the host's top inset. A view whose foot keeps its own room to the
+  window's bottom edge marks that element `data-main-foot`, and the chrome's main area leaves out its bottom
+  padding while it holds one, so the two never add up (`plugins/chrome/frame.module.css`; the transcript's
+  `TranscriptDock`).
 - **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).

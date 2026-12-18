@@ -47,7 +47,7 @@
 @media (width < 48rem) {
 	.toolbarIcon {
 		min-block-size: var(--semantic-dimension-size-large);
-		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: 48px;
 	}
 }
 
@@ -171,6 +171,14 @@
 	align-items: center;
 	min-inline-size: 0;
 	border-radius: var(--semantic-dimension-radius-small);
+}
+
+/* At large text sizes, wrap the actions instead of pushing More outside the drawer. */
+@media (width < 48rem) {
+	.top {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
 }
 
 /* On a desktop its ⋯ (`.more`) ends where a row's ⋯ ends: a row's end padding in. On a phone both reach the edge. */
@@ -626,6 +634,7 @@
 }
 
 .plainRow[data-narrow] {
+	flex-basis: auto;
 	min-block-size: var(--semantic-dimension-size-large);
 }
 
@@ -637,6 +646,32 @@
 
 .inboxRow[data-narrow] {
 	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.inboxText {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+/* In the shared phone menu, line up with the choices above Inbox. */
+.menuInbox {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.menuInbox .inboxRow {
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.menuInbox .inboxRow[aria-current="page"] {
+	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
 .plainRow > svg {

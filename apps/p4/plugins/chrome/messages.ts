@@ -1,6 +1,6 @@
 // The chrome's texts: everything that reaches the page is a message.
 
-import { formatTime, type MessagesOf, type Translator } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translator } from "@earendil-works/p4/v1";
 import { chromePlugin } from "./plugin.ts";
 
 /**
@@ -22,12 +22,13 @@ export const messages = chromePlugin.messages({
 		searchApps: "Search apps",
 		more: "More",
 		settings: "Settings",
-		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
+		pluginCount: (count: number) => (count > 9 ? `${formatNumber(9)}+` : formatNumber(count)),
+		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${formatNumber(count)} plugins changed`),
 		restartNeeded: "Restart needed",
 		restartShort: "Restart",
 		policyProblem: "Device policy has a problem",
 		policyShort: "Policy",
-		updatesAvailable: (count: number) => (count === 1 ? "1 plugin update" : `${count} plugin updates`),
+		updatesAvailable: (count: number) => (count === 1 ? "1 plugin update" : `${formatNumber(count)} plugin updates`),
 		updatesShort: (count: number) => (count === 1 ? "1 update" : `${count} updates`),
 		// The Plugins page (`plugins-page.tsx`).
 		plugins: "Plugins",
@@ -53,7 +54,7 @@ export const messages = chromePlugin.messages({
 		policyReleased: (why: string) => `Not in force: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
 			`make: ${make}, ${allow} allowed, ${deny} denied`,
-		pluginsFailed: (count: number) => (count === 1 ? "1 plugin failed" : `${count} plugins failed`),
+		pluginsFailed: (count: number) => (count === 1 ? "1 plugin failed" : `${formatNumber(count)} plugins failed`),
 		restartWhy: (why: string) => `Restart needed: ${why} changed`,
 		changesToApply: (count: number) => (count === 1 ? "1 change to apply" : `${count} changes to apply`),
 		noChanges: "No changes pending",

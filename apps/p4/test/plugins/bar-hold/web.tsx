@@ -1,17 +1,18 @@
-// A page hold with a title-bar control (`plugins/chrome/test/frame.test.ts`, "a page hold's title-bar item"): a
-// plugin's control on every page, as a font switcher in the bar would be.
+// A page hold with a compact title-bar link on every page, for the frame and shared phone bar tests.
 
+import { ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet } from "@earendil-works/p4/v1";
-import { pageHold } from "@earendil-works/p4/v1/web";
+import { homePath, pageHold, useLinkHref } from "@earendil-works/p4/v1/web";
 import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 
 /** The control, in the bar wherever the page is. */
 function BarHold() {
+	const href = useLinkHref();
 	return (
 		<TitleBarItem>
-			<button data-bar-hold="" type="button">
+			<ButtonLink data-bar-hold="" density="compact" hierarchy="tertiary" href={href(homePath([]))}>
 				Aa
-			</button>
+			</ButtonLink>
 		</TitleBarItem>
 	);
 }

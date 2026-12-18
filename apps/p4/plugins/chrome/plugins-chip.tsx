@@ -1,22 +1,27 @@
-// The owner's Plugins chip (target §21, "Plugins"): the status of `pi.control.plugins` in the title bar, a link to the
-// Plugins page. On a phone its words are short ones; the full words are always its accessible name.
+// The owner's Plugins status in the title bar links to the Plugins page. The full label names the link and
+// the live status, including on a phone where only changes and updates show a count.
 // A person who isn't an owner never holds the object (the frame's page hold asks only for an owner).
 
-import { Chip, Link } from "@earendil-works/elanor-react";
+import { ButtonLink } from "@earendil-works/elanor-react";
 import { ControlPlugins, type PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
 	ErrorIcon,
 	type Hold,
 	homePath,
+	PolicyIcon,
+	PublishedWithChangesIcon,
 	type Read,
+	RestartAltIcon,
+	ShapesIcon,
 	useHeld,
 	useLinkHref,
 	useMe,
 	useMessages,
-	WarningIcon,
 } from "@earendil-works/p4/v1/web";
+import { useId } from "react";
 import { PluginsApp } from "./contract.web.ts";
 import { type ChromeWords, messages } from "./messages.ts";
+import styles from "./top-bar.module.css";
 
 /**
  * The owner's `pi.control.plugins`, the page's one reference, reading what `read` names; loading for anyone else (nothing
@@ -51,44 +56,56 @@ const NO_CHIP: PluginsStatus = { kind: "none" };
 /** The owner's Plugins app's page, in the home form. */
 export const PLUGINS_PAGE = homePath([], PluginsApp);
 
-/**
- * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name
- * on both (a status takes its name from its label, not from its text, and the link around it takes the status's);
- * a click opens the Plugins page (a history step).
- */
+const ICONS = {
+	updates: ShapesIcon,
+	changed: PublishedWithChangesIcon,
+	restart: RestartAltIcon,
+	failed: ErrorIcon,
+	policy: PolicyIcon,
+};
+
+/** A link to Plugins, never an action on the pending changes. */
 export function PluginsChip({
 	state,
 	compact,
 }: {
 	readonly state: Exclude<PluginsStatus, { readonly kind: "none" }>;
-	/** A phone's: its icon and a short word ("1 change", "Restart"); the full words stay its name. */
 	readonly compact: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const short = chipShort(state, t);
 	const linkHref = useLinkHref();
+	const id = useId();
 	const text = chipText(state, t);
-	const Icon = state.kind === "failed" || state.kind === "policy" ? ErrorIcon : WarningIcon;
+	const Icon = ICONS[state.kind];
+	const counted = compact && (state.kind === "changed" || state.kind === "updates");
 	return (
-		<Link data-plugins-link="" href={linkHref(PLUGINS_PAGE)}>
-			<Chip.Root
-				aria-label={text}
-				data-plugins-chip={state.kind}
-				density="compact"
-				role="status"
-				semantic={state.kind === "failed" || state.kind === "policy" ? "negative" : "warning"}
-				variant="soft"
-			>
-				<Chip.Icon>
-					<Icon />
-				</Chip.Icon>
-				<Chip.Label>{compact ? short : text}</Chip.Label>
-			</Chip.Root>
-		</Link>
+		<ButtonLink
+			aria-labelledby={id}
+			className={compact ? styles.compact : styles.plugins}
+			data-plugins-link=""
+			hierarchy="tertiary"
+			href={linkHref(PLUGINS_PAGE)}
+			semantic={state.kind === "failed" || state.kind === "policy" ? "negative" : "neutral"}
+		>
+			<output aria-label={text} aria-live="polite" className={styles.status} data-plugins-chip={state.kind} id={id}>
+				<Icon />
+				{counted ? (
+					<span
+						className={styles.count}
+						data-plugins-count={state.count > 9 ? "overflow" : ""}
+						aria-hidden="true"
+						dir="ltr"
+					>
+						{t("pluginCount", state.count)}
+					</span>
+				) : null}
+				{compact ? null : <span className={styles.label}>{text}</span>}
+			</output>
+		</ButtonLink>
 	);
 }
 
-/** A status in a phone's short words. */
+/** The short status for the Plugins row in Settings. */
 export function chipShort(state: Exclude<PluginsStatus, { readonly kind: "none" }>, t: ChromeWords): string {
 	switch (state.kind) {
 		case "failed":

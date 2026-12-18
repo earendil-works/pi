@@ -156,10 +156,13 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   stored page slot set as a drag ends; a width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact
   rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
   things switch: a window's width is the device's). A phone has no collapse: the drawer is already out of the way,
-  behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row).
+  behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row). In the shared phone
+  bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
+  The button goes before the host's switcher.
 - **The rail's foot** (`coding/rail-foot.tsx`) keeps a decorative monochrome Pi mark at the bottom left. Collapse
   sits to its right on an expanded desktop, Expand above it in the compact rail. Things and Settings sit at the
-  right on an expanded desktop and in the phone drawer. As in every app, the account is in the title bar.
+  right on an expanded desktop and in the phone drawer. In the shared phone bar, open the account through Profile
+  in the right menu. Elsewhere the account sits at the end of the bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
@@ -168,7 +171,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   Archive in the expanded sidebar and the phone drawer. Both labels use the session names' type (14 px). Inbox stays
   available when the reader cannot create sessions. The row and the compact sidebar icon share the frame's
   `useInbox(person)` through a Coding context. The blue badge hides at zero and shows `99+` above 99.
-  The accessible name gives the exact count.
+  The accessible name gives the exact count. In the shared phone bar, the right menu takes the Inbox row instead
+  of the rail and its button shows a dot for waiting requests. Both draw from the same hold.
   Inbox opens in the main area at `~inbox`. Back returns to the previous Coding screen. On desktop, selecting
   a request opens a sheet over the list. Closing it returns focus to the row or, if it disappeared, the Inbox
   heading. On a phone the list takes the drawer's history entry and a request opens at `~inbox/<request>`.
@@ -220,16 +224,20 @@ The title bar has no app switcher. An app is picked from the main area (`AppTile
 ways on), from ⌘K's Switch app (`pi.chrome.switch-app`: every listed app in plugin order, by its title and icon), and
 over a whole-page view from the corner button's menu (Home, the apps, the drawing one ✓). Each keeps the current path
 with `?app=` (at home, `/?app=<app>`), whatever Opens with says there: this place in that app; moves from there stay in
-it until one reaches a workspace that opens with another app. Home is ⌘K's Home, the corner button's, and the host's own
-(the macOS app's Home). They read only page-wide holds (`switcher.ts`), so they cost a page no wave.
+it until one reaches a workspace that opens with another app. Home is available from ⌘K, the corner button, and
+hosts such as the macOS app. In Radius, Home is beside the machine switcher on desktop and in Pi's right menu on
+phones. The Radius mark links to Radius itself. The app lists read only page-wide holds (`switcher.ts`), so they
+cost a page no wave.
 
 ### The chrome around an app
 
 The chrome draws the window's one title bar above every app ([page.md "Phone and desktop"](page.md#phone-and-desktop)),
-holding its own items at the bar's end, the same for every app, never folded: the owner's Plugins chip, the connection
-while not connected, the account. It names no app and no screen. An app may put a control there that must stay in
-reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a phone, its drawer behind it), and name its
-screen with a `TitleBarTitle` where nothing else on screen does. The coding app gives a title only while its rail is
+holding its own items at the bar's end, the same for every app, never folded: the owner's Plugins link, a cloud icon
+while reconnecting or offline, and the account (the menu in the shared phone bar). The cloud reports the page's
+connection, not the host's machine status. The bar names no app and no screen. An app may put
+a control there that must stay in reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a
+standalone phone), and name its screen with a `TitleBarTitle` where nothing else on screen does. The shared phone
+bar leaves out this title to make room for the host. The coding app gives a title only while its rail is
 out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`): the session (its status mark, its
 name or a subagent's breadcrumb) or the focus (its kind's icon and name), the place it is in under it (none at Global,
 where every path starts); beside the

@@ -1,8 +1,8 @@
 // The coding frame: keeps the main area mounted across desktop and phone layouts.
 // The rail stays mounted at both widths (collapsed, the sidebar only hides it; closed, the drawer keeps it, hidden and
 // inert), so what it holds, its folds and its scroll position wait for its return and reopening sends nothing. The
-// phone drawer is a sheet, so Back closes it before leaving the screen. The app's one title bar item is ☰ on a phone,
-// where the rail has no room beside the main area; on a desktop the sidebar's collapse control is in its foot. While the
+// phone drawer is a sheet, so Back closes it before leaving the screen. A phone's title bar item opens the rail (in a
+// shared bar, before the host's switcher); on a desktop the sidebar's collapse control is in its foot. While the
 // rail is out of view (a phone, a collapsed sidebar) the main area's screens name themselves in the title bar
 // (`RailHidden`, `screen-title.tsx`); the expanded rail selects what shows, so the bar names nothing then.
 
@@ -16,7 +16,7 @@ import {
 	usePageSlot,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
+import { TitleBarItem, useSharedPhoneBar } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
 import {
@@ -26,12 +26,14 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useMemo,
 	useRef,
 } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { SidebarCommands } from "./pane-commands.tsx";
 import type { RailFootProps } from "./rail-foot.tsx";
+import { SharedNavigation } from "./rail-inbox.tsx";
 import { useRailSwipe } from "./rail-swipe.ts";
 import { useRailWidth } from "./rail-width.ts";
 import { codingWeb } from "./web-plugin.ts";
@@ -79,7 +81,10 @@ export function AppFrame({
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
-	const openDrawer = useCallback(() => sheet.open("rail"), [sheet]);
+	const { open } = sheet;
+	const openDrawer = useCallback(() => open("rail"), [open]);
+	const shared = useSharedPhoneBar();
+	const belowBar = shared ? styles.belowBar : undefined;
 	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: openDrawer });
 	// Opening the drawer (☰ or a swipe) takes the focus from the main area: a field there keeping it (the
 	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
@@ -89,6 +94,23 @@ export function AppFrame({
 		// The page's focused element: the browser's, typed only as an `Element`.
 		if (opening && focused instanceof HTMLElement && swipe.main.current?.contains(focused)) focused.blur();
 	}, [opening, swipe.main]);
+	// DockToRight is the same glyph as on the desktop sidebar: its narrow panel is on the physical left.
+	const button = useMemo(
+		() =>
+			narrow ? (
+				<IconButton
+					aria-label={t("openRail")}
+					className={shared ? undefined : styles.railOpen}
+					data-coding-rail-open=""
+					density={shared ? "default" : "compact"}
+					hierarchy="tertiary"
+					onClick={openDrawer}
+				>
+					{shared ? <DockToRightIcon /> : <MenuIcon />}
+				</IconButton>
+			) : null,
+		[narrow, openDrawer, shared, t],
+	);
 	// One tree for both forms, the main area at the same place in it: a viewport crossing the phone's width keeps what
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
@@ -101,19 +123,7 @@ export function AppFrame({
 				setCollapsed={setCollapsed}
 			/>
 			{narrow ? null : <DesktopSidebar collapsed={collapsed} setCollapsed={setCollapsed} rail={rail} foot={foot} />}
-			{narrow ? (
-				<TitleBarItem>
-					<IconButton
-						aria-label={t("openRail")}
-						className={styles.railOpen}
-						data-coding-rail-open=""
-						hierarchy="tertiary"
-						onClick={() => sheet.open("rail")}
-					>
-						<MenuIcon />
-					</IconButton>
-				</TitleBarItem>
-			) : null}
+			{shared ? <SharedNavigation rail={button} /> : narrow ? <TitleBarItem>{button}</TitleBarItem> : null}
 			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
 				<RailHidden.Provider value={narrow || collapsed}>{children}</RailHidden.Provider>
 			</main>
@@ -124,8 +134,8 @@ export function AppFrame({
 					swipeDirection="left"
 				>
 					<Drawer.Portal keepMounted>
-						<Drawer.Backdrop ref={swipe.backdrop} />
-						<Drawer.Viewport>
+						<Drawer.Backdrop className={belowBar} ref={swipe.backdrop} />
+						<Drawer.Viewport className={belowBar}>
 							<Drawer.Popup
 								className={styles.drawer}
 								// The drawer while open; kept, hidden while closed (`data-coding-drawer-kept` either way).

@@ -17,6 +17,7 @@ import {
 	openPage,
 	owner,
 	type PagePerson,
+	PHONE,
 	person,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
@@ -24,6 +25,7 @@ import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
 import { LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
 import { pluginFile } from "../../../test/support.ts";
+import { setTitlebarArea, token } from "../../../test/titlebar-area.ts";
 import { eventually } from "../../../test/until.ts";
 import { statusNames } from "./chrome-page.ts";
 
@@ -68,17 +70,77 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			await page.server.apply(context);
 			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), `${WEB_OK}// edited\n`);
 			await page.browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
+			const { browser } = page;
+			assert.equal(await browser.evaluate(`getComputedStyle(${CHIP}).backgroundColor`), "rgba(0, 0, 0, 0)");
+			await browser.size({ ...PHONE, width: 320 });
+			await browser.wait(`${CHIP}?.textContent === "1"`);
+			assert.ok((await statusNames(page)).includes("1 plugin changed"));
+			for (const size of ["200%", ""]) {
+				await browser.evaluate(`document.documentElement.style.fontSize = "${size}"`);
+				const link = await browser.box("[data-plugins-link]");
+				const icon = await browser.box("[data-plugins-link] svg");
+				const account = await browser.box("[data-account] svg");
+				assert.equal(link.width, 32);
+				assert.equal(link.height, 32);
+				assert.equal(icon.y + icon.height / 2, account.y + account.height / 2);
+				assert.ok(link.x >= 0 && link.x + link.width <= account.x, JSON.stringify({ link, account }));
+			}
+			await browser.click("[data-plugins-link]");
+			await browser.wait(`location.pathname + location.search === "${PLUGINS_TAB}"`);
+			await browser.evaluate("history.back()");
+			await browser.size(DESKTOP);
+			await browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
 			await page.server.apply(context);
 			await page.browser.wait(`${CHIP} === null`);
 			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await page.browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
 			await page.server.apply(context);
 			await page.browser.wait(`${CHIP}?.textContent === "1 plugin failed"`);
-			assert.equal(await page.browser.evaluate(`${CHIP}.getAttribute("role")`), "status");
+			assert.equal(await page.browser.evaluate(`${CHIP}.getAttribute("aria-live")`), "polite");
 			// Astra, ERNDL-1271 round 1, should 8: a status names itself only by its label, not by its text.
 			assert.ok((await statusNames(page)).includes("1 plugin failed"));
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("keeps the standalone phone's sidebar and account in reach with both statuses and enlarged text", async () => {
+		const page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
+		const { server, browser } = page;
+		try {
+			await mkdir(server.userRoot, { recursive: true });
+			await writeFile(await pluginFile(server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
+			await server.apply(context);
+			await page.open("/?app=pi.coding.app");
+			await browser.wait(`${CHIP} && document.querySelector("[data-coding-rail-open]")`);
+			await browser.evaluate(`document.documentElement.style.fontSize = "200%"`);
+			for (const state of ["connected", "offline"]) {
+				if (state === "offline") {
+					await server.stop(context);
+					await browser.wait(`document.querySelector("[data-connection]") !== null`);
+				}
+				for (const width of [280, 320]) {
+					await browser.size({ ...PHONE, width });
+					for (const dir of ["ltr", "rtl"]) {
+						await browser.evaluate(`document.documentElement.dir = "${dir}"`);
+						const selectors = ["[data-coding-rail-open]", "[data-plugins-link]", "[data-account]"];
+						if (state === "offline") selectors.splice(2, 0, "[data-connection] svg");
+						if (dir === "rtl") selectors.reverse();
+						let left = 0;
+						for (const selector of selectors) {
+							const box = await browser.box(selector);
+							const trace = JSON.stringify({ state, width, dir, selector, box, left });
+							assert.ok(box.x >= left && box.x + box.width <= width, trace);
+							if (selector === "[data-connection] svg") assert.equal(box.width, 20, trace);
+							else if (selector === "[data-plugins-link]") assert.equal(box.width, 32, trace);
+							else assert.ok(box.width >= 48, trace);
+							left = box.x + box.width;
+						}
+					}
+				}
+			}
 		} finally {
 			await page.close(context);
 		}
@@ -117,6 +179,64 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("keeps both statuses and Account inside a narrow desktop host's area at double text size", async () => {
+		const width = 768;
+		const page = await openPage(
+			{ plugins: [FRAMING_HOST, "test/plugins/bar-hold"], as: owner, viewport: { ...DESKTOP, width } },
+			context,
+		);
+		const { server, browser } = page;
+		try {
+			await mkdir(server.userRoot, { recursive: true });
+			const file = await pluginFile(server.userRoot, "probe", "web.tsx");
+			await writeFile(file, WEB_OK);
+			await server.apply(context);
+			await page.open("/?app=pi.onboarding.app");
+			await browser.wait(`document.querySelector("[data-bar-hold]") && document.querySelector("[data-tour-close]")`);
+			await writeFile(file, `${WEB_OK}// edited\n`);
+			await browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
+			await browser.evaluate(`document.documentElement.style.fontSize = "200%"`);
+			const accountMinimum = await token(browser, "--semantic-dimension-size-x-large");
+			await server.stop(context);
+			await browser.wait(`document.querySelector('[data-connection="waiting"]')`);
+			// The host's mark, switcher and Home, then two longer machine names beside a 55px left inset.
+			for (const x of [217.5, 355.75, 383]) {
+				for (const dir of ["ltr", "rtl"]) {
+					await browser.evaluate(`document.documentElement.dir = "${dir}"`);
+					await setTitlebarArea(browser, { x, y: 0, width: width - x, height: 44 });
+					const more = await browser.box("[data-title-bar-more]");
+					const link = await browser.box("[data-plugins-link]");
+					const cloud = await browser.box("[data-connection]");
+					const account = await browser.box("[data-account]");
+					const trace = JSON.stringify({ dir, x, more, link, cloud, account });
+					const boxes = [more, link, cloud, account];
+					if (dir === "rtl") boxes.reverse();
+					let left = x;
+					for (const box of boxes) {
+						assert.ok(box.width > 0 && box.x >= left && box.x + box.width <= width, trace);
+						left = box.x + box.width;
+					}
+					assert.ok(account.width >= accountMinimum, trace);
+					assert.equal((await browser.box("[data-plugins-link] svg")).width, 20, trace);
+					assert.equal((await browser.box("[data-connection] svg")).width, 20, trace);
+					assert.ok((await browser.box("[data-plugins-chip] > span")).width > 0, trace);
+					if (x === 217.5) {
+						assert.equal(
+							await browser.evaluate(`(() => {
+							const label = document.querySelector("[data-connection] > span");
+							return label.scrollWidth === label.clientWidth;
+						})()`),
+							true,
+							trace,
+						);
+					}
+				}
+			}
+		} finally {
+			await page.close(context);
+		}
+	});
+
 	it("links to the Plugins page under a framing host's link base", async () => {
 		const page = await openPage({ plugins: [FRAMING_HOST], as: owner, viewport: DESKTOP }, context);
 		try {
@@ -134,6 +254,30 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 				"the chip's href under the link base",
 			);
 			assert.deepEqual(page.browser.errors, []);
+			// A narrow desktop: the label gives way before it reaches the account or the connection status.
+			const { browser } = page;
+			await browser.size({ ...DESKTOP, width: 768 });
+			for (const [size, next] of [
+				["200%", "[data-account]"],
+				["125%", "[data-connection]"],
+				["200%", "[data-connection]"],
+			] as const) {
+				await browser.evaluate(`document.documentElement.style.fontSize = "${size}"`);
+				if (size === "125%") {
+					await page.server.stop(context);
+					await browser.wait(`document.querySelector("[data-connection]") !== null`);
+				}
+				const link = await browser.box("[data-plugins-link]");
+				const icon = await browser.box("[data-plugins-link] svg");
+				const status = await browser.box("[data-plugins-chip]");
+				const adjacent = await browser.box(next);
+				const end = await browser.box('[data-title-bar-slot="end"]');
+				const account = await browser.box("[data-account]");
+				const trace = JSON.stringify({ size, link, icon, status, adjacent, account, end });
+				assert.ok(account.width > 0 && account.x + account.width <= end.x + end.width, trace);
+				assert.ok(icon.width === 20 && icon.x >= link.x && icon.x + icon.width <= link.x + link.width, trace);
+				assert.ok(status.x + status.width <= link.x + link.width && link.x + link.width <= adjacent.x, trace);
+			}
 		} finally {
 			await page.close(context);
 		}

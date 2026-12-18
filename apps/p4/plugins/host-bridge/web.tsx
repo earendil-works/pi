@@ -7,7 +7,7 @@
 import { contribute, defineFacet, isChordError, type RegistryValue, type TableItem } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
 import { LinkBase } from "@earendil-works/p4/v1/web";
-import { HostKeepsSignIn, rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
+import { HostKeepsSignIn, HostPhoneRail, rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
 import { type MentionTypeEntry, MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import { dragData, dragFiles } from "./drag-files.ts";
 import { DragMentions } from "./own.ts";
@@ -24,10 +24,20 @@ export default defineFacet((host) => {
 		const transport = hostTransport();
 		if (transport === undefined) return;
 		self.contribute(HostKeepsSignIn, true);
+		const rail = self.writable<number | null>(null);
+		self.contribute(HostPhoneRail, rail);
 		// Started at once with the theme this browser saw last, not after the person's preference answers: the host
 		// holds its cover until `ready`, and the page draws before its connection is up. The preference follows.
 		const opened = self.open(
-			async () => new SignedInBridge(transport, (base) => linkBase.set(base), rememberedTheme()),
+			async () =>
+				new SignedInBridge(
+					transport,
+					(base, left) => {
+						linkBase.set(base);
+						rail.set(left);
+					},
+					rememberedTheme(),
+				),
 			(bridge, reason) => {
 				bridge.stop();
 				// Replaced (reload), the properties stay until the next code's hello, so the layout does not jump.

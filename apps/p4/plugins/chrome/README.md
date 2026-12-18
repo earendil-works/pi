@@ -7,8 +7,13 @@ also gives the page its theme, language and text size.
 ## What it adds
 
 - **The title bar**: the window's one top row, the same for every app. The page's items (an app's controls) come
-  first, with ⋯ for those that don't fit, then the page's title, then the chrome's end items: the owner's Plugins chip,
-  the connection while not connected ("Connecting…", "Offline"), and the account.
+  first, with ⋯ for those that don't fit, then the page's title, then the chrome's end items: the owner's Plugins link,
+  the page's connection status and the account. An amber cloud means “Connecting…”, a red crossed-out cloud means
+  “Offline”. Neither is a button. Desktop shows the label beside the cloud; phones show just the icon. Both announce
+  the status to screen readers. Once connected, the cloud disappears. In the phone bar shared with
+  Radius, the title gives way to the machine switcher. The menu on the right opens Home, Profile and, in Coding,
+  Inbox. The Plugins link stays in the bar. If even the folded page controls won't fit beside the menu, the
+  controls and statuses move to a second row.
 - **The corner button**: over a view that takes the whole page, a button no view covers, with Home, the apps and your
   settings (on a phone, the apps sheet).
 - **Your settings** (the modal route `pi.chrome.me`, `?modal=pi.chrome.me/<section>`): drawn over whatever page shows,
@@ -26,7 +31,8 @@ also gives the page its theme, language and text size.
 
 ## For people
 
-- **Your account**, at the end of the title bar, opens your settings:
+- **Your account** opens your settings. In the shared phone bar, choose Profile and use the back arrow to see
+  all settings. Elsewhere, choose the account at the end of the title bar:
   - **Profile**: your name (rename yourself in place where you may), your role and your groups.
   - **Preferences**: Theme (System, Light, Dark) under Appearance, Language (the browser's, or an installed
     translation) under Language and region, and other plugins' rows. An owner also sets Start app under This Pi: the
@@ -35,10 +41,11 @@ also gives the page its theme, language and text size.
   - **Sign out** of this browser. Not offered in the desktop apps or the Radius shell, which keep the page signed in.
 - **Switch app**: the command menu's Switch app… or the corner button's menu moves the place shown into another app.
 - **Text size**: Bigger text, Smaller text and Actual text size scale the page as a zoom does, kept per device.
-- **Plugins** (owners): open them from the Plugins chip, This Pi → Plugins in Pi's Settings, the command menu or the
+- **Plugins** (owners): open them from the title bar's status link, This Pi → Plugins in Pi's Settings, the command menu or the
   corner button. The link with a left chevron names the page above: Home, Plugins or the plugin itself.
-  - The chip says, first that applies: plugins failed, Device policy has a problem, Restart needed, plugins changed,
-    plugin updates.
+  - The link shows the first that applies: plugins failed, Device policy has a problem, Restart needed, plugins changed,
+    plugin updates. On a desktop it shows the status icon and label. On a phone it shows the icon and, for changes or
+    updates, a count (9+ above nine). The accessible name always gives the full status, including the exact count.
   - The top is Apply's and Restart's: Apply delivers pending changes; Restart (only where a supervisor runs the server,
     `pi-roam start`) restarts it after base files or device policy changed. "What changed" and "Restart needed" open
     one sheet listing each plugin an Apply would take and why (files changed, dependencies to install, turning on or

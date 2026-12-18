@@ -1,5 +1,5 @@
 // The phone's bar (`phone-bar.tsx`) in a browser: the account as an icon at the bar's end linking to the person's own
-// modal route (its sections, Sign out), no connection chip while connected; every button and the account a touch
+// modal route (its sections, Sign out), no connection icon while connected; every button and the account a touch
 // target of at least 44 px, and the modal route's rows too. What the bar leaves out (the switcher, the command menu's
 // button) is `top-bar.stand-ins.test.tsx`'s; ⋯ on a phone: `title-bar-more.test.ts`. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
