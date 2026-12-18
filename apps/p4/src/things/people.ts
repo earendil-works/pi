@@ -7,6 +7,7 @@ import {
 	type Brand,
 	EpochMs,
 	eq,
+	evolveTable,
 	GroupId,
 	int,
 	invalid,
@@ -123,11 +124,11 @@ export const OwnerMark = thingsPlugin.table("owner", {
  * picks their own name), until when (ms), how often it may be used (`uses`: a count or `unlimited`) and how often it
  * was (`used`), the group it joins too (`""`: none), who made it (`by`: a person or an agent, kept to check their Share
  * again at redemption, or an automated source, whose cleanup takes it), and for a one-use link redeemed by a new person
- * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none). Its secret is kept only as its hash. By
+ * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none). Its secret is checked by its hash. By
  * expiry (the sweep), by maker (a source's or a removed person's cleanup), by workspace (a removed workspace's; Share's
  * links list), by target (a removed thing's), by group (a removed group's).
  */
-export const Invites = thingsPlugin.table("invites", {
+export const InvitesV1 = thingsPlugin.table("invites", {
 	version: 1,
 	columns: {
 		invite: str<InviteId>(),
@@ -153,6 +154,12 @@ export const Invites = thingsPlugin.table("invites", {
 		by_group: ["group"],
 	},
 });
+
+/**
+ * Version 2 keeps the link's secret (`secret`, `""` for a link made before) so its Share holders can copy the link
+ * again (`Workspace.inviteLink`); redemption still checks the hash. Never in the World's cache: read by key only.
+ */
+export const Invites = evolveTable(InvitesV1, (t) => t.add("secret", str({ default: "" })));
 
 /** An invite link's target when it is the workspace itself. */
 export const NO_TARGET = "" as ThingId;

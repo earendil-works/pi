@@ -124,7 +124,7 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
  * `archiveWorkspace`, `removeWorkspace` and `moveWorkspace` (a workspace right below; what a move would take is
  * `MovePreview`'s); Rename `setName` and `setOpensWith` (the workspace itself), `renameThing` and `setView` (things
  * here); Hide `hideThing` and `setShowsThings`; Share the plugin roles offered here (`roles`) and the people calls
- * (`setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`, `removeGroup`; whom to give a role is
+ * (`setRole`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`, `removeGroup`; whom to give a role is
  * `PickerList`'s, what a link would give `InvitePreview`'s); the internal tick `make` gives `makeThing` and
  * `makeWorkspace`.
  */
@@ -132,8 +132,8 @@ export const Workspace = thingsPlugin.remote("workspace", {
 	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`. 4: the row facts leave `info` for `activity`. 5: the
 	// plugin roles offered here (`roles`, given by `share`), which `setRole` checks `extras` against; `moveReport` and
 	// `invitePreview` leave for the objects `MovePreview` and `InvitePreview`, `InviteAgents`; a child row's `leaf`.
-	// 6: people with Request may raise a request. 7: a present child row's own access (`RowAccess`).
-	version: 7,
+	// 6: people with Request may raise a request. 7: a present child row's own access (`RowAccess`). 8: `inviteLink`.
+	version: 8,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
@@ -233,6 +233,11 @@ export const Workspace = thingsPlugin.remote("workspace", {
 			obj({ url: str(), invite: str<InviteId>() }),
 		),
 		/**
+		 * Open invite link `invite`, made here, as its address again (as `invite` answered it); `null` for a link gone,
+		 * expired, or made before links were kept to show again.
+		 */
+		inviteLink: method(obj({ invite: str<InviteId>() }), union([obj({ url: str() }), nul()])),
+		/**
 		 * Ends invite link `invite`, made here, at once (a newcomer mid-sign-in included); `removePeople` also unsets the
 		 * rows it wrote (the people stay persons).
 		 */
@@ -259,7 +264,17 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
 		share: {
 			label: messages.message("tickShare"),
-			gives: ["roles", "setRole", "unsetRole", "setPrivate", "invite", "revokeInvite", "makeGroup", "removeGroup"],
+			gives: [
+				"roles",
+				"setRole",
+				"unsetRole",
+				"setPrivate",
+				"invite",
+				"inviteLink",
+				"revokeInvite",
+				"makeGroup",
+				"removeGroup",
+			],
 		},
 	},
 });

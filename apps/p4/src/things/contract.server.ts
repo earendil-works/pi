@@ -513,8 +513,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// settle by what was read, a lock's expiry. 31: one typed worker raise replaces the Question-only worker raise
 	// and the two internal Role and Make raises (no stored changes).
 	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card. 34: a push
-	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`).
-	version: 34,
+	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`). 35: `inviteLink`.
+	version: 35,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -770,6 +770,11 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * answers `<invite>.<secret>` and the link's id. With `caller` (`Workspace.invite`), Share there (and Admin on the
 		 * thing) and the group's manager check asked at the write's turn.
 		 */
+		/**
+		 * Open invite link `invite` made at `workspace`, as `<invite>.<secret>` to copy again; `null` for one gone, made
+		 * elsewhere, expired or made before secrets were kept. Trusted: the caller's Share is the asking object's check.
+		 */
+		inviteLink: method(obj({ workspace: WorkspaceId, invite: str() }), union([str(), nul()])),
 		createInvite: method(
 			obj({
 				workspace: WorkspaceId,

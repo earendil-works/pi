@@ -1596,9 +1596,10 @@ describe("people", () => {
 - Who wins: a party's own nearest row decides over group rows farther up; a nearer group row only raises; its own
   None takes them out here and below; an Admin row from above passes None and Private (target §11).
 - A row for a session's agents outside their session makes that session Private in the same commit.
-- Links expire (7 days by default, at most 90); `uses` is a count or `"unlimited"`; `revokeInvite({ invite,
-  removePeople })` ends one (its people's rows too with `removePeople`). `note` is only for the inviter ("for Bo"); the
-  newcomer types their own name on the link's page, which offers it.
+- Links expire (7 days by default, at most 90); `uses` is a count or `"unlimited"`; `inviteLink({ invite })` answers an
+  open link's address again (`null` for one made before links were kept); `revokeInvite({ invite, removePeople })`
+  ends one (its people's rows too with `removePeople`). `note` names the link for its Admins ("for Bo"); the newcomer
+  types their own name on the link's page, which offers the note for a one-use link.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites), [§11](target-api.md#11-roles-who-may).
 

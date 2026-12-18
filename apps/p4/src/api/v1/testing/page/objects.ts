@@ -301,6 +301,7 @@ function serveWorkspace(
 				unsetRole: answer("unsetRole"),
 				setPrivate: answer("setPrivate"),
 				invite: answer("invite"),
+				inviteLink: answer("inviteLink"),
 				revokeInvite: answer("revokeInvite"),
 				makeGroup: answer("makeGroup"),
 				removeGroup: answer("removeGroup"),

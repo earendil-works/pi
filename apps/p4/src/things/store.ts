@@ -1501,6 +1501,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
+			inviteLink: ({ workspace, invite }, ctx) =>
+				self.tx(async (tx) => (await invites.link(tx, workspace, invite)) ?? null, ctx),
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => invites.create(tx, args),
