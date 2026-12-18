@@ -1,6 +1,6 @@
 // The Radius plugin's web facet: the looks of the Radius thing, machines and models (Radius's symbol their icon), its
-// symbol for other plugins (`RadiusMark`: the providers' marks of the built-in `radius` type), the invite sheet's offer
-// of remote access (`PublicAddressSetup`), the Radius row of a person's own profile, and This device's Radius agent on
+// symbol for other plugins (`RadiusMark`: the providers' marks of the built-in `radius` type), its sign-in for another
+// plugin's card (`RadiusSignIn`), the invite sheet's offer of remote access (`PublicAddressSetup`), the Radius row of a person's own profile, and This device's Radius agent on
 // This device's Settings (`MachineSettingsParts`). Machines and models have no make form: the sync and the plugin make
 // them.
 
@@ -11,12 +11,13 @@ import { profileRow } from "@earendil-works/p4/v1/web/preferences";
 import { PublicAddressSetup } from "@earendil-works/p4/v1/web/things";
 import { RadiusAccountSettings } from "./account-settings.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModels } from "./contract.ts";
-import { RadiusMark } from "./contract.web.ts";
+import { RadiusMark, RadiusSignIn } from "./contract.web.ts";
 import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
 import { RadiusModelsSettings, RadiusModelsStatus, SETTINGS_READ, STATUS_READ } from "./models-settings.tsx";
 import { radiusPlugin } from "./plugin.ts";
 import { RadiusProfileRow } from "./profile-row.tsx";
+import { RadiusSignInView } from "./radius-sign-in.tsx";
 import { RadiusSymbol } from "./radius-symbol.tsx";
 import { RemoteOffer } from "./remote-offer.tsx";
 import { ThisDevicePart } from "./this-device-part.tsx";
@@ -46,7 +47,11 @@ export default defineFacet((_host, self) => {
 		settings: { component: RadiusModelsSettings, read: SETTINGS_READ },
 		status: { component: RadiusModelsStatus, read: STATUS_READ },
 	});
-	self.contribute(Components, [componentOf(PublicAddressSetup, RemoteOffer), componentOf(RadiusMark, RadiusSymbol)]);
+	self.contribute(Components, [
+		componentOf(PublicAddressSetup, RemoteOffer),
+		componentOf(RadiusMark, RadiusSymbol),
+		componentOf(RadiusSignIn, RadiusSignInView),
+	]);
 	profileRow(self, { name: "radius", component: RadiusProfileRow });
 	self.contribute(MachineSettingsParts, { part: radiusPlugin.id("this-device"), component: ThisDevicePart });
 	self.contribute(Translations, messages.translations);

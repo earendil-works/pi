@@ -3,13 +3,12 @@
 // Radius's remote access. Signed in to Radius: Remote sessions, a switch (an owner's `setRemote`, as Settings → Radius);
 // on and online, its address at Radius in a field to copy and take to a phone, and Show QR code to scan it; connecting,
 // a line; offline, the problem's words. Not signed in (another provider, or none): why Radius, free to try in alpha, and
-// Sign in with Radius (Auth's sign-in press, then the Radius thing's `signIn`: the sign-in only, the model providers
-// stay as they are), the switch coming once signed in. No Radius thing (its plugin off): neither. End the tour, under
-// the phone, finishes the track (onboarding-app.tsx).
+// Sign in with Radius (Radius's own sign-in, `RadiusSignIn`: the sign-in only, the model providers stay as they are), the
+// switch coming once signed in. No Radius thing (its plugin off): neither. End the tour, under the phone, finishes the
+// track (onboarding-app.tsx).
 
 import { Button, CopyButton, Input } from "@earendil-works/elanor-react";
-import { flowOf } from "@earendil-works/p4/v1/auth";
-import { RadiusAccount, type RemoteStatus } from "@earendil-works/p4/v1/radius";
+import type { RadiusAccount, RemoteStatus } from "@earendil-works/p4/v1/radius";
 import {
 	ErrorLine,
 	type Held,
@@ -20,7 +19,8 @@ import {
 	useMessages,
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
-import { SignInPress, type SignInPressState } from "@earendil-works/p4/v1/web/auth";
+import type { SignInPressState } from "@earendil-works/p4/v1/web/auth";
+import { RadiusSignIn } from "@earendil-works/p4/v1/web/radius";
 import { QrCode } from "@earendil-works/p4/v1/web/things";
 import { useState } from "react";
 import { messages } from "../messages.ts";
@@ -44,41 +44,26 @@ export function AnywhereStep({ pi }: StepProps) {
 			{held === undefined ? null : held.data.account.status === "signedIn" ? (
 				<Remote held={held} />
 			) : (
-				<SignIn held={held} />
+				<SignIn pi={pi} />
 			)}
 		</div>
 	);
 }
 
-/** OAuth only for the Pi's Radius sign-in (as Home's Radius card). */
-const OAUTH = ["oauth"] as const;
-
-/** Not signed in to Radius: why it, then its sign-in (see the file's head). */
-function SignIn({ held }: { readonly held: RadiusHeld }) {
+/** Not signed in to Radius: why it, then Radius's sign-in (see the file's head). */
+function SignIn({ pi }: { readonly pi: StepProps["pi"] }) {
 	const { t } = useMessages(messages);
-	const Press = useComponent(SignInPress);
-	const action = useAction(held);
-	const manage = held.can.manage;
+	const Radius = useComponent(RadiusSignIn);
 	return (
 		<div className={`${styles.controls} ${styles.signIn}`}>
 			<p className={styles.status}>{t("radiusWhy")}</p>
-			{Press === undefined || manage === undefined ? null : (
-				<Press
-					flow={flowOf(RadiusAccount)}
-					methods={OAUTH}
-					name={t("radius")}
-					onDone={(attempt) => void action.run((ctx) => manage.signIn({ attempt }, ctx))}
-				>
-					{(press) => <SignInButton pending={action.pending} press={press} />}
-				</Press>
-			)}
-			<ErrorLine text={action.error} />
+			{Radius === undefined ? null : <Radius pi={pi}>{(press) => <SignInButton press={press} />}</Radius>}
 		</div>
 	);
 }
 
 /** Sign in with Radius as its press stands: the button at rest, a line and Cancel while it waits for the person. */
-function SignInButton({ press, pending }: { readonly press: SignInPressState; readonly pending: boolean }) {
+function SignInButton({ press }: { readonly press: SignInPressState }) {
 	const { t } = useMessages(messages);
 	switch (press.kind) {
 		case "loading":
@@ -88,12 +73,7 @@ function SignInButton({ press, pending }: { readonly press: SignInPressState; re
 			return <p className={styles.status}>{press.why}</p>;
 		case "rest":
 			return (
-				<Button
-					data-tour-radius-sign-in=""
-					hierarchy="secondary"
-					onClick={press.start}
-					pending={press.pending || pending}
-				>
+				<Button data-tour-radius-sign-in="" hierarchy="secondary" onClick={press.start} pending={press.pending}>
 					{t("signInRadius")}
 				</Button>
 			);

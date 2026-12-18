@@ -5,8 +5,9 @@
 // (pressed again, or Escape, folds them; opening another's folds them too, so one is open at most); while signing in
 // the same skeleton holds "Waiting for you to sign in…" (none while a step under it asks for a key or shows a code)
 // and a ghost Cancel, focus on it (Cancel puts the button back and focuses it; the ring shows there only when the
-// press was the keyboard's); signed in, how many models came. A signed-in built-in provider is made in Pi here; Radius
-// makes its own models provider once the Pi is signed in (no Radius card without the Radius plugin's thing).
+// press was the keyboard's); signed in, how many models came. A signed-in built-in provider is made in Pi here; Radius's
+// card is Radius's own sign-in (`RadiusSignIn`), which signs the Pi in, Radius then making its models provider (no Radius
+// card without the Radius plugin's thing).
 // `onSignedIn` hands the flight its source, the card's mark.
 
 import type { IdOf, KindName, WorkspaceId } from "@earendil-works/p4/v1";
@@ -18,7 +19,6 @@ import {
 	CheckIcon,
 	ChevronRightIcon,
 	CloudIcon,
-	ErrorLine,
 	KeyIcon,
 	MemoryIcon,
 	PublicIcon,
@@ -30,6 +30,7 @@ import {
 	useThing,
 } from "@earendil-works/p4/v1/web";
 import { SignInPress, type SignInPressProps, type SignInPressState } from "@earendil-works/p4/v1/web/auth";
+import { RadiusSignIn } from "@earendil-works/p4/v1/web/radius";
 import {
 	type ComponentType,
 	createContext,
@@ -50,9 +51,6 @@ import { Mark } from "./provider-mark.tsx";
 
 /** The common providers shown as rows, by pi-ai's id. */
 const COMMON = ["anthropic", "openai", "github-copilot", "google"] as const;
-
-/** OAuth only for the Pi's Radius sign-in (as Settings offers it). */
-const OAUTH = ["oauth"] as const;
 
 /** A sign-in finished: where its mark sits (the flight's source), none for a row (its mark appears in place). */
 export type SignedIn = { readonly source: HTMLElement | null };
@@ -78,7 +76,7 @@ export function ProviderChoice({ pi, radius, models, onSignedIn }: ProviderChoic
 				{Press === undefined ? null : (
 					<>
 						{radius === undefined ? null : (
-							<RadiusCard models={models} onSignedIn={onSignedIn} pi={pi} Press={Press} radius={radius} />
+							<RadiusCard models={models} onSignedIn={onSignedIn} pi={pi} radius={radius} />
 						)}
 						<BuiltInCard models={models} onSignedIn={onSignedIn} pi={pi} Press={Press} />
 					</>
@@ -146,104 +144,94 @@ const NO_SOURCE: SignedIn = { source: null };
 type PressComponent = ComponentType<SignInPressProps>;
 
 /**
- * Radius's card: the Pi's own Radius sign-in, its models provider made by Radius once signed in. Signed in with that
- * provider turned off (deleted by hand), its title asks to enable Radius's models, its line says they are off, and its press opens Radius's Settings, where its
- * switch turns it back on. A failed sign-in says why under it.
+ * Radius's card: the Pi's own Radius sign-in, through Radius's own sign-in (`RadiusSignIn`: Radius signs itself in and says
+ * why under the card if it fails), its models provider made by Radius once signed in. Signed in with that provider
+ * turned off (deleted by hand), its title asks to enable Radius's models, its line says they are off, and its press
+ * opens Radius's Settings, where its switch turns it back on.
  */
 function RadiusCard({
 	pi,
 	radius,
 	models,
-	Press,
 	onSignedIn,
 }: {
 	readonly pi: WorkspaceId;
 	readonly radius: IdOf<typeof RadiusAccount>;
 	readonly models: number | undefined;
-	readonly Press: PressComponent;
 	readonly onSignedIn: (signedIn: SignedIn) => void;
 }) {
 	const { t } = useMessages(messages);
+	const SignIn = useComponent(RadiusSignIn);
 	const hold = useThing(RadiusAccount, pi, radius, RADIUS_READ);
 	const held = hold.kind === "ready" ? hold.held : undefined;
-	const manage = held?.can.manage;
-	const action = useAction(held);
 	const mark = useRef<HTMLSpanElement>(null);
-	// Both fields read on every render: the hold warns about a read field a render never touches.
-	const account = held?.data.account;
-	const signedIn = account?.status === "signedIn" ? account : undefined;
 	const links = useLinks();
-	// Signed in, its models off (the provider deleted by hand): Radius's switch is in its Settings, where the press goes.
-	const toSettings: SignInPressState | undefined =
-		held === undefined || held.data.models || signedIn === undefined
-			? undefined
-			: {
+	if (SignIn === undefined) {
+		return null;
+	}
+	// Both fields read on every render: the hold warns about a read field a render never touches.
+	const data = held?.data;
+	const modelsOn = data?.models;
+	const modelsOff = data?.account.status === "signedIn" && modelsOn === false;
+	// Signed in, its models off: say so, the press opening Radius's Settings, where its switch is.
+	if (modelsOff) {
+		return (
+			<FeaturedCard
+				action={t("enableRadiusModels")}
+				description={`${t("radiusPoints")} ${t("radiusWhy")}`}
+				line={<span className={styles.status}>{t("radiusModelsOff")}</span>}
+				mark={<Mark kind={RadiusModels.name} name={t("radius")} />}
+				markOf={RadiusModels.name}
+				markRef={mark}
+				models={models}
+				name={t("enableRadiusModels")}
+				press={{
 					kind: "rest",
 					pending: false,
 					options: null,
 					start: () => links.open({ kind: "thing", workspace: pi, thing: radius }, { kind: "settings" }),
-				};
-	return (
-		<>
-			<Press
-				flow={flowOf(RadiusAccount)}
-				methods={OAUTH}
-				name={t("radius")}
-				onDone={(attempt) => {
-					if (manage === undefined) return;
-					void action
-						.run((ctx) => manage.signIn({ attempt }, ctx))
-						.then((done) => {
-							if (done.kind === "done") onSignedIn({ source: mark.current });
-						});
 				}}
-			>
-				{(press) => (
-					<FeaturedCard
-						action={toSettings === undefined ? t("signInRadius") : t("enableRadiusModels")}
-						description={`${t("radiusPoints")} ${t("radiusWhy")}`}
-						line={
-							// Signed in, its models off: say so, the press opening Radius's Settings.
-							toSettings !== undefined ? (
-								<span className={styles.status}>{t("radiusModelsOff")}</span>
-							) : (
-								<span aria-hidden="true" className={styles.points}>
-									<span className={styles.point}>
-										<MemoryIcon />
-										{t("pointInference")}
-									</span>
-									<span className={styles.point}>
-										<PublicIcon />
-										{t("pointRoaming")}
-									</span>
-									<span className={styles.point}>
-										<CloudIcon />
-										{t("pointBackups")}
-									</span>
-								</span>
-							)
-						}
-						mark={<Mark kind={RadiusModels.name} name={t("radius")} />}
-						markOf={RadiusModels.name}
-						markRef={mark}
-						models={models}
-						name={toSettings === undefined ? t("radius") : t("enableRadiusModels")}
-						press={toSettings ?? (manage === undefined ? NO_PRESS : press)}
-						provider="radius"
-					/>
-				)}
-			</Press>
-			{/* Its sign-in or turn-on failed: why, under the card. */}
-			<ErrorLine text={action.error} />
-		</>
+				provider="radius"
+			/>
+		);
+	}
+	return (
+		<SignIn onDone={() => onSignedIn({ source: mark.current })} pi={pi}>
+			{(press) => (
+				<FeaturedCard
+					action={t("signInRadius")}
+					description={`${t("radiusPoints")} ${t("radiusWhy")}`}
+					line={
+						<span aria-hidden="true" className={styles.points}>
+							<span className={styles.point}>
+								<MemoryIcon />
+								{t("pointInference")}
+							</span>
+							<span className={styles.point}>
+								<PublicIcon />
+								{t("pointRoaming")}
+							</span>
+							<span className={styles.point}>
+								<CloudIcon />
+								{t("pointBackups")}
+							</span>
+						</span>
+					}
+					mark={<Mark kind={RadiusModels.name} name={t("radius")} />}
+					markOf={RadiusModels.name}
+					markRef={mark}
+					models={models}
+					name={t("radius")}
+					press={press}
+					provider="radius"
+				/>
+			)}
+		</SignIn>
 	);
 }
 
 /** What Radius's card reads of the Radius thing: whether it is signed in, and whether its models provider is kept. */
 const RADIUS_READ = ["account", "models"] as const;
-
-/** A press that can't start (the Radius thing not held for managing). */
-const NO_PRESS: SignInPressState = { kind: "loading" };
 
 /** OpenRouter's card: a built-in provider made in Pi once signed in. */
 function BuiltInCard({
