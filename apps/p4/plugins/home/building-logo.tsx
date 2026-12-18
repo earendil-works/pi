@@ -95,7 +95,6 @@ function painter(element: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 			blue: token("--semantic-color-logo-symbol-1"),
 			coral: token("--semantic-color-logo-symbol-2"),
 			yellow: token("--semantic-color-logo-symbol-3"),
-			calamine: token("--semantic-color-logo-symbol-4"),
 		};
 		const ratio = devicePixelRatio || 1;
 		// Sized only when its box changed: setting a canvas's size clears it and costs a frame's work.

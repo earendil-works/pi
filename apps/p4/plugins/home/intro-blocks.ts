@@ -6,7 +6,7 @@
 // cell per frame, and ends on the whole lockup (the symbol glided left, "ROAM" fading in beside it).
 
 /**
- * A block's color: one of the falling pieces' four (named after pi.dev's, painted in the Pi logo's), the clear row's flash, the settled word's (`ink`: the page's
+ * A block's color: one of the falling pieces' four, the clear row's flash, the settled word's (`ink`: the page's
  * text), or one of the Pi symbol's three (`coral`, `blue`, `yellow`: the brand's logo tokens, flat).
  */
 export type BlockColor = "cyan" | "red" | "green" | "orange" | "flash" | "ink" | SymbolColor;
@@ -14,11 +14,8 @@ export type BlockColor = "cyan" | "red" | "green" | "orange" | "flash" | "ink" |
 /** The Pi symbol's colors. */
 export type SymbolColor = "coral" | "blue" | "yellow";
 
-/**
- * The colors the page gives: its text, the symbol's three and the logo's fourth, calamine blue (the brand's logo
- * tokens `--semantic-color-logo-symbol-1..4`); without `calamine` the green piece takes the symbol's blue.
- */
-export type Palette = { readonly ink: string; readonly calamine?: string } & Readonly<Record<SymbolColor, string>>;
+/** The colors the page gives: its text and the symbol's three (the brand's logo tokens). */
+export type Palette = { readonly ink: string } & Readonly<Record<SymbolColor, string>>;
 
 /** Cells by `row:column` key, each with its color. */
 export type Cells = ReadonlyMap<string, BlockColor>;
@@ -60,24 +57,24 @@ const FPS = 18;
 const CLEAR_ROW = 6 + Y_OFFSET;
 
 /**
- * The falling pieces' colors are the Pi logo's four (the brand's logo tokens, as bright as the symbol they become):
- * the orange piece cream yellow, the red coral red, the cyan cerulean blue, the green calamine blue.
+ * The falling pieces' faces: pi.dev's four hues (#4B607C, #8F4632, #A3A473, #D4904E), lifted in lightness and
+ * saturation so they read vivid on a dark page and a light one.
  */
-const PIECE_TONE: Partial<Record<BlockColor, "blue" | "coral" | "calamine" | "yellow">> = {
-	cyan: "blue",
-	red: "coral",
-	green: "calamine",
-	orange: "yellow",
+const FILL: Record<Exclude<BlockColor, "ink" | SymbolColor>, string> = {
+	cyan: "#5987C5",
+	red: "#CE5B3B",
+	green: "#BCBE74",
+	orange: "#E69D56",
+	flash: "#fff5b4",
 };
 
-/** The clear row's flash. */
-const FLASH = "#fff5b4";
-
-/**
- * How strong a piece's bevel is: its edges are its own color under black at this fraction of pi.dev's alphas, so the
- * hue reads as the logo's rather than darkened.
- */
-const SHADE = 0.32;
+/** Their bevels' edges: pi.dev's (#2D3D55, #4F271C, #5A5A3F, #754F2B), lifted as much as the faces. */
+const BORDER: Partial<Record<BlockColor, string>> = {
+	cyan: "#255295",
+	red: "#75311E",
+	green: "#6D6D3B",
+	orange: "#885626",
+};
 
 /** A piece: its color, its cells relative to its top-left, where it starts (a corner) and where it lands. */
 type Piece = {
@@ -407,22 +404,20 @@ type Box = { readonly left: number; readonly top: number; readonly width: number
 type Sides = { readonly top: boolean; readonly right: boolean; readonly bottom: boolean; readonly left: boolean };
 
 /**
- * One block as pi.dev draws it: its face, a touch lighter above and darker below, and bevelled edges, fainter where it
- * meets a block of its own color; a piece's face is the logo's color itself and its bevel a light shade of it. The
- * flash, the word's color and the symbol's are flat.
+ * One block as pi.dev draws it: its face, lighter above and darker below, and bevelled edges, fainter where it meets a
+ * block of its own color. The flash, the word's color and the symbol's are flat.
  */
 function paintBlock(ctx: CanvasRenderingContext2D, box: Box, color: BlockColor, palette: Palette, same: Sides) {
-	const tone = PIECE_TONE[color];
-	const symbol = color === "ink" || color === "coral" || color === "blue" || color === "yellow";
-	ctx.fillStyle = symbol ? palette[color] : tone === undefined ? FLASH : (palette[tone] ?? palette.blue);
+	ctx.fillStyle =
+		color === "ink" || color === "coral" || color === "blue" || color === "yellow" ? palette[color] : FILL[color];
 	ctx.fillRect(box.left, box.top, box.width, box.height);
-	if (tone === undefined) return;
-	const border = "#000000";
+	const border = BORDER[color];
+	if (border === undefined) return;
 	const inner = { left: box.left + 1, top: box.top + 1, width: box.width - 2, height: box.height - 2 };
 	const inset = box.width > 4 && box.height > 4;
 	const fill = (style: string, alpha: number, x: number, y: number, w: number, h: number) => {
 		if (alpha <= 0 || w <= 0 || h <= 0) return;
-		ctx.globalAlpha = style === border ? alpha * SHADE : alpha;
+		ctx.globalAlpha = alpha;
 		ctx.fillStyle = style;
 		ctx.fillRect(x, y, w, h);
 		ctx.globalAlpha = 1;

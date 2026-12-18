@@ -4,7 +4,7 @@
 // a time as the hero's own wordmark, and Home's entrance follows. Nothing fades out and nothing is drawn twice: the
 // intro's last frame is the hero. A tap or a key (not Tab, not a shortcut) skips to the whole lockup. With reduced
 // motion nothing travels: the symbol fades in where it lives, then the wordmark. It draws on a canvas over Home's area
-// on the display's frames, in the page's colors (its text, the brand's logo tokens, which the falling pieces take too), and hands the hero over through
+// on the display's frames, in the page's colors (its text, the brand's logo tokens), and hands the hero over through
 // the view's `data-intro-symbol` and `data-intro-letters` (`home.module.css` hides both until then).
 
 import { type RefObject, useEffect, useRef } from "react";
@@ -204,7 +204,6 @@ function canvasPainter({ canvas, ctx }: Scene) {
 			blue: token("--semantic-color-logo-symbol-1"),
 			coral: token("--semantic-color-logo-symbol-2"),
 			yellow: token("--semantic-color-logo-symbol-3"),
-			calamine: token("--semantic-color-logo-symbol-4"),
 		};
 	};
 	return {
