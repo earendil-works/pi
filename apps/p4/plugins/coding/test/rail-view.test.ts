@@ -11,8 +11,8 @@
 // whole or cut but always shown, Home's small mark after it in its link, a tap on the mark opening Home there, its ⋯
 // "Open in Coding" showing it in the coding app once; the root's Archive listing a session archived inside a project
 // "in" it (on a phone its ⋯ alone, a touch target; a long place name cut first), Restore from its ⋯ bringing it back,
-// Delete removing it after its one question (from its ⋯ on a phone, from the line's own Delete on a desktop), its list
-// kept across navigation; a session's row starting with its name and ending with its time, then its mark (an idle one's
+// Delete removing it after its one question (from its ⋯ on a phone, from the line's own Delete on a desktop), a click
+// on its line restoring it and opening it, its list kept across navigation; a session's row starting with its name and ending with its time, then its mark (an idle one's
 // box empty), the marks and the times in columns, ⋯ in the time's place on hover, the mark staying; a click on a mark
 // that has no tooltip (any but a failed one's) opening the row.
 // The rest is page stand-ins' (`rail-view.stand-ins.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
@@ -473,10 +473,11 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shows(`${row} [data-coding-archived-in='${w.p3}']`));
 			assert.equal(await browser.text(`${row} [data-coding-archived-in]`), "in p3");
 			await browser.screenshot(join(SHOTS, "rail-archive-phone.png"));
-			// On a phone the row ends in its time and its ⋯ alone, a full touch target.
+			// On a phone the row ends in its time and its ⋯ alone, a full touch target (the line itself restores it).
 			await browser.wait(shows(`${row} [data-coding-archived-at]`));
+			const buttons = `${row} button:not([data-coding-restore-line])`;
 			const heights = await browser.evaluate<number[]>(
-				`[...document.querySelectorAll(${JSON.stringify(`${row} button`)})].map((b) => b.getBoundingClientRect().height)`,
+				`[...document.querySelectorAll(${JSON.stringify(buttons)})].map((b) => b.getBoundingClientRect().height)`,
 			);
 			assert.equal(heights.length, 1);
 			for (const height of heights) assert.ok(height >= 40, `a button is ${height}px high`);
@@ -571,6 +572,41 @@ describe("the rail's Archive on a desktop", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shows("[data-coding-confirm] [data-things-confirm-go]"));
 			await browser.click("[data-coding-confirm] [data-things-confirm-go]");
 			await browser.wait(none(row));
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a click on an archived row restores it and opens it (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.store((store, ctx) =>
+				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
+			);
+			await w.page.open(w.at([w.pi]));
+			await browser.wait(shows("[data-coding-archive-fold]"));
+			await browser.click("[data-coding-archive-fold]");
+			const row = `[data-coding-archived-row='${w.deployFix}']`;
+			// The line's button: its click area covers the whole line, its name included.
+			await browser.wait(shows(`${row} [data-coding-restore-line]`));
+			assert.ok(
+				await browser.evaluate<boolean>(`(() => {
+					const name = document.querySelector(${JSON.stringify(`${row} [data-coding-archived-name]`)}).getBoundingClientRect();
+					const hit = document.elementFromPoint(name.left + 2, name.top + name.height / 2);
+					return hit?.closest("[data-coding-restore-line]") !== null;
+				})()`),
+			);
+			await browser.click(`${row} [data-coding-restore-line]`);
+			await browser.wait(none(row));
+			await browser.wait(`location.pathname.includes(${JSON.stringify(w.deployFix)})`);
+			await browser.wait(shows(`[data-coding-session='${w.deployFix}']`));
+			await w.page.server.host.root(async (ctx) => {
+				const [line] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [w.deployFix] }, ctx);
+				assert.equal(line?.archived, false);
+			}, context);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

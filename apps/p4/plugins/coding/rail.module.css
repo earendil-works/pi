@@ -233,7 +233,7 @@
 }
 
 /* The keyboard's focus on a row's link rings the whole line, as its hover and selection fill it. */
-.line:has(> .link:focus-visible) {
+.line:has(> :is(.link, .restoreLine):focus-visible) {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: 0;
 }
@@ -249,11 +249,11 @@
 	background: transparent;
 }
 
-.line .link:focus-visible {
+.line :is(.link, .restoreLine):focus-visible {
 	outline: none;
 }
 
-.line .link::after {
+.line :is(.link, .restoreLine)::after {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -262,7 +262,7 @@
 
 /* The line's controls, a link in its end and the link's own parts above its click area: a hit on the fold or ⋯ finds
  * them. Of the status marks only a failed one, whose reason is its tooltip; a click on any other mark opens the row. */
-.line :is(button, input, [role="button"], .status:has([data-session-mark="failed"]), .end a),
+.line :is(button:not(.restoreLine), input, [role="button"], .status:has([data-session-mark="failed"]), .end a),
 .line .link > * {
 	position: relative;
 	z-index: 1;
@@ -613,13 +613,26 @@
 }
 
 /* An archived row's name and where it is ("Fix · in Mono"), greyed: each ends in an ellipsis when longer than its
- * room, the place giving way first. Not a link: it opens nothing. */
+ * room, the place giving way first. Where it can be restored, a button restoring and opening it (`.restoreLine`). */
 .archivedText {
 	display: flex;
 	align-items: baseline;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 	color: var(--semantic-color-text-secondary);
+}
+
+/* An archived row's button (see `.archivedText`): no look of its own; as a live row's link, its click area is the line's
+ * (`.line .link` above), under the line's own controls. */
+.restoreLine {
+	position: static;
+	justify-self: stretch;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
 }
 
 .archivedName,

@@ -11,7 +11,9 @@
 // count before the chevron) and its panel pads its top, insets its links by its own measure and animates its height,
 // against the rows' grid and their 28 px nesting. The root's Archive is read only while open, as the app's list (its
 // screen the app's, not the history entry's: switching sessions keeps what More loaded and opens no new list); its
-// rows' Restore and Delete go through one hold per distinct place among the loaded rows, shared with the tree.
+// rows' Restore and Delete go through one hold per distinct place among the loaded rows, shared with the tree. An
+// archived row can't be opened (nobody reaches an archived workspace), so a click on it restores it and opens it, as
+// a pick in the menu's Restore session… does; where its place gives no Move, it is plain text.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import { type ArchivedRow, type ChildRow, type Context, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -25,6 +27,7 @@ import {
 	useAction,
 	useArchived,
 	useKindIcon,
+	useLinks,
 	useMessages,
 	useNames,
 	useNarrowViewport,
@@ -164,8 +167,9 @@ const INFO = ["info"] as const;
 
 /**
  * An archived row, on a live row's grid: its kind's icon (a session's none: it starts with its name), its name, "in
- * <place>" below the root, and how long ago it was archived at its end. Where its place gives Move: its menu (Restore,
- * Delete), and on a desktop Delete beside ⋯, in the time's place while the line is hovered or focused.
+ * <place>" below the root, and how long ago it was archived at its end. Where its place gives Move: a click on the
+ * line restores it and opens it, its menu (Restore, Delete), and on a desktop Delete beside ⋯, in the time's place while
+ * the line is hovered or focused; a refusal below the line.
  */
 function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
@@ -173,30 +177,31 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 	const kindIcon = useKindIcon();
 	const narrow = useNarrowViewport();
 	const state = useMenuState();
+	const links = useLinks();
 	const place = useWorkspace(row.parent, INFO);
 	const held = place.kind === "ready" ? place.held : undefined;
+	const action = useAction(held);
 	const info = held?.data.info;
 	const move = held?.can.move;
 	const Icon = kindIcon(row.kind);
 	const kind = names.kind(row.kind);
-	const line = (
+	// A session starts with its name, as a live session's row does.
+	const lead =
+		row.kind === SessionWorkspace.name ? null : (
+			<span className={styles.lead}>
+				<Icon />
+			</span>
+		);
+	const text = (
 		<>
-			{/* A session starts with its name, as a live session's row does. */}
-			{row.kind === SessionWorkspace.name ? null : (
-				<span className={styles.lead}>
-					<Icon />
+			<span className={styles.archivedName} data-coding-archived-name="">
+				{row.name}
+			</span>
+			{row.parent === root || info === undefined ? null : (
+				<span className={styles.archivedPlace} data-coding-archived-in={row.parent}>
+					{t("archivedIn", names.place(info.kind, info.name))}
 				</span>
 			)}
-			<span className={styles.archivedText}>
-				<span className={styles.archivedName} data-coding-archived-name="">
-					{row.name}
-				</span>
-				{row.parent === root || info === undefined ? null : (
-					<span className={styles.archivedPlace} data-coding-archived-in={row.parent}>
-						{t("archivedIn", names.place(info.kind, info.name))}
-					</span>
-				)}
-			</span>
 		</>
 	);
 	const time = <TimeAgo at={row.archivedAt} data-coding-archived-at="" />;
@@ -204,11 +209,17 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 		return (
 			<SideNavigation.Item data-coding-archived-row={row.workspace}>
 				<div className={styles.line}>
-					{line}
+					{lead}
+					<span className={styles.archivedText}>{text}</span>
 					<LineEnd words={time} />
 				</div>
 			</SideNavigation.Item>
 		);
+	const restore = (ctx: Context) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx);
+	const restoreAndOpen = async (ctx: Context) => {
+		await restore(ctx);
+		links.open({ kind: "workspace", workspace: row.workspace });
+	};
 	const remove: RailDialog = {
 		kind: "remove",
 		name: row.name,
@@ -224,7 +235,7 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 				icon: "restore",
 				danger: false,
 				kind: "run",
-				run: (ctx) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx),
+				run: restore,
 			},
 		],
 		end: [
@@ -260,8 +271,18 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 				narrow={narrow}
 				state={state}
 			>
-				{line}
+				{lead}
+				<button
+					aria-description={t("restoreAndOpen")}
+					className={`${styles.archivedText} ${styles.restoreLine}`}
+					data-coding-restore-line={row.workspace}
+					onClick={() => action.run(restoreAndOpen)}
+					type="button"
+				>
+					{text}
+				</button>
 			</MenuActions>
+			<ErrorLine text={action.error} />
 		</SideNavigation.Item>
 	);
 }

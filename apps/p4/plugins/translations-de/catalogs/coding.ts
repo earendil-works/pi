@@ -101,6 +101,7 @@ export const catalog = {
 		nothingHere: "Noch nichts hier.",
 		inPinned: (count: number) => (count === 1 ? "1 Sitzung ist angeheftet" : `${count} Sitzungen sind angeheftet`),
 		restore: "Wiederherstellen",
+		restoreAndOpen: "Wird wiederhergestellt und geöffnet",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `${name} löschen`,
 		things: "Dinge",

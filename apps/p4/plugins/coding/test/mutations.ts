@@ -833,10 +833,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b an archived session starts with its name, as a live one does",
 		file: `${C}/rail-sections.tsx`,
-		find: "\t\t\t{row.kind === SessionWorkspace.name ? null : (\n\t\t\t\t<span className={styles.lead}>",
-		replace: "\t\t\t{false ? null : (\n\t\t\t\t<span className={styles.lead}>",
+		find: "\t\trow.kind === SessionWorkspace.name ? null : (\n\t\t\t<span className={styles.lead}>",
+		replace: "\t\tfalse ? null : (\n\t\t\t<span className={styles.lead}>",
 		tests: [`${C}/test/rail-view.test.ts`],
 		fails: "archived at",
+	},
+	{
+		rule: "a click on an archived row opens it once restored",
+		file: `${C}/rail-sections.tsx`,
+		find: '\t\tlinks.open({ kind: "workspace", workspace: row.workspace });\n',
+		replace: "",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "a click on an archived row restores it and opens it",
 	},
 	{
 		rule: "4b the Archive's note stands where its rows' names would",
