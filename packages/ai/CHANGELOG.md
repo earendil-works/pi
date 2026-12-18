@@ -31,6 +31,7 @@
 - Fixed a cached Radius catalog of another gateway being restored, which could send the configured gateway's bearer to that catalog's `baseUrl`: the catalog is stored with its gateway and only the configured gateway's is restored. A catalog cached before without a gateway, also one a pre-ModelsStore credential carries (`gatewayConfig`), is discarded and fetched again
 - Fixed `Models.checkAuth()` and `getAvailable()` able to refresh an expired OAuth token, which checking must never do: for a provider with an API key and OAuth, the check read the credential a second time and could find an OAuth credential written after the first read ([#11692](https://github.com/earendil-works/pi/issues/11692))
 - Fixed Gemini models whose IDs have no version (`gemini-helium`, `gemini-pro-latest`, `gemini-robotics-er-2-preview`) getting a token budget instead of a thinking level, no tool call IDs and no strict tools on `google` and `google-vertex`; `gemini-flash-latest` and `gemini-flash-lite-latest` also lacked the tool call IDs and strict tools
+- Fixed `gemini-flash-latest` and `gemini-flash-lite-latest` taking the thinking levels and prices of the models they pointed to once (`gemini-3.5-flash`, `gemini-3.1-flash-lite`): `gemini-flash-latest` offered `minimal`, which Google rejects, and both had wrong prices (`gemini-flash-latest` at $1.50/$9 instead of $0.75/$3.75 per million tokens). The aliases now take their own models.dev entries
 
 ## [1.10.0] - 2026-12-11
 

@@ -64,7 +64,7 @@ describe("Google model generation", () => {
 			{
 				"gemini-helium": ["minimal", "low", "medium", "high", "xhigh"],
 				"gemini-3.5-flash": ["minimal", "low", "medium", "high"],
-				"gemini-flash-latest": undefined,
+				"gemini-flash-latest": ["low", "medium", "high"],
 				"gemini-2.5-flash": undefined,
 				"gemma-4-31b-it": undefined,
 			},
@@ -72,8 +72,9 @@ describe("Google model generation", () => {
 		);
 
 		expect(models.google["gemini-helium"]?.compat).toEqual(GEMINI_3_OR_LATER);
-		// An alias takes its target's levels, so its flags too.
+		// A rolling alias takes its own models.dev entry, not that of a model it once pointed to.
 		expect(models.google["gemini-flash-latest"]?.compat).toEqual(GEMINI_3_OR_LATER);
+		expect(models.google["gemini-flash-latest"]?.thinkingLevelMap?.minimal).toBeNull();
 		expect(models.google["gemini-2.5-flash"]?.compat).toEqual(GEMINI_2_5);
 		// Gemma 4 takes thinking levels but is no Gemini model.
 		expect(models.google["gemma-4-31b-it"]?.compat).toEqual({
