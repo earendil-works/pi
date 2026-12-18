@@ -6,7 +6,8 @@
 // server starts at a location and answers a call, in the location's folder or its `cwd`, with the file's variables and
 // the machine's inherited one; readiness waits for a server slow to start at most a second, its tools coming once it
 // lists them; an edit of its entry restarts it (one program alive after), an edit of another entry leaves it running;
-// the file removed, or its entry disabled, stops it; the project's file runs only with its switch on (shown as there
+// the watcher keeps working without keeping its environment; the file removed, or its entry disabled, stops the server;
+// the project's file runs only with its switch on (shown as there
 // but unread while it is off), and can turn a machine's server off; the location left stops its servers, a location
 // again starts them anew, never twice at once; a program that ends is started again after a pause, its failure shown
 // meanwhile; a program that fails at its start shows its error output, a call to it refused with that output, and is
@@ -43,7 +44,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type ThisDevicePrograms, thisDevicePrograms } from "../../../test/this-device.ts";
-import { eventually } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import type { FileServerRun } from "../file-server.ts";
 import { type AuthSink, FileServers, fileKey, type PlaceState } from "../file-servers.ts";
 import { fileTools } from "../file-tools.ts";
@@ -696,6 +697,23 @@ function retry(test: TestContext): void {
 }
 
 describe("a place's servers", () => {
+	it("keep watching without keeping the environment that started the watch", async () => {
+		const refs: WeakRef<ExecutionEnv>[] = [];
+		files.attach({
+			env: async () => {
+				const env = new NodeExecutionEnv({ cwd: work.folder });
+				refs.push(new WeakRef(env));
+				return env;
+			},
+		} as unknown as OpenHarness);
+		files.sync(locations);
+		await files.ready(context);
+		assert.ok(refs.length > 0);
+		assert.ok(await collected(refs), "the MCP files watcher lets go of its environment");
+		await machineFile({ fake: fake() });
+		await connected("fake");
+	});
+
 	it("stop when the location is left, and start anew when it is back, never twice at once", async () => {
 		await machineFile({ fake: fake() });
 		files.sync(locations);
