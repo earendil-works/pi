@@ -46,7 +46,9 @@ small file:
   depends on (`apps/p4/package.json`), for the platform. No npm: p4 never runs it, and starts every process of its own
   with `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
   Node version is the one `apps/p4-mac/scripts/pins/pins.env` pins with each platform's hashes (the unsuffixed ones
-  darwin-arm64's, the Mac app's): the Mac app and the command run one Node.
+  darwin-arm64's, the Mac app's): the Mac app and the command run one Node. It pins Windows x64's and arm64's too
+  (`_WINDOWS_X64`, `_WINDOWS_ARM64`: the official `.zip` and its `node.exe`), ahead of their Node piece, so a version
+  moves for every platform at once (`nodePins` refuses a pins.env without them).
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
   version unpack into one folder, which the p4 piece reaches as pi-env's `bin/` (below). The version and the daemons are
   the ones `apps/p4-mac/scripts/pins/pi-env-daemons.txt` pins. A server needs every system's daemon, because it deploys

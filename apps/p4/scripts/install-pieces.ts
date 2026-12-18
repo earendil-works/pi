@@ -31,6 +31,15 @@ export const NODE_PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux
 /** A platform with a Node piece. */
 export type NodePlatform = (typeof NODE_PLATFORMS)[number];
 
+/**
+ * The platforms pins.env pins Node for: those with a Node piece, and Windows, whose `.zip` piece comes later
+ * (docs/install.md "Platforms"). Pinned now so the Windows hashes move with the version.
+ */
+export const PINNED_PLATFORMS = [...NODE_PLATFORMS, "windows-x64", "windows-arm64"] as const;
+
+/** A platform pins.env pins Node for. */
+export type PinnedPlatform = (typeof PINNED_PLATFORMS)[number];
+
 /** A piece as the manifest names it. */
 export type Piece = { readonly file: string; readonly sha256: string; readonly size: number };
 
@@ -87,15 +96,18 @@ function byBytes(a: string, b: string): number {
 	return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 
-/** The Node pin: its version and, per platform, the official archive's and its `bin/node`'s SHA-256. */
+/**
+ * The Node pin: its version and, per platform, the official archive's and its binary's SHA-256 (`bin/node`; on
+ * Windows the `.zip` and its `node.exe`).
+ */
 export type NodePins = {
 	readonly version: string;
-	readonly hashes: Readonly<Record<NodePlatform, { readonly archive: string; readonly binary: string }>>;
+	readonly hashes: Readonly<Record<PinnedPlatform, { readonly archive: string; readonly binary: string }>>;
 };
 
 /**
  * pins.env's Node pins (`KEY=value` lines, other keys ignored): the unsuffixed hashes are darwin-arm64's (the Mac
- * app's), the others' carry the platform as a suffix (`NODE_ARCHIVE_SHA256_LINUX_X64`).
+ * app's), the others' carry the platform as a suffix (`NODE_ARCHIVE_SHA256_LINUX_X64`, `_WINDOWS_X64`).
  */
 export function nodePins(text: string): NodePins {
 	const values = new Map<string, string>();
@@ -108,17 +120,17 @@ export function nodePins(text: string): NodePins {
 		if (found === undefined || found === "") throw new Error(`install-pieces: pins.env has no ${key}`);
 		return found;
 	};
-	const suffix = (platform: NodePlatform): string =>
+	const suffix = (platform: PinnedPlatform): string =>
 		platform === "darwin-arm64" ? "" : `_${platform.toUpperCase().replace("-", "_")}`;
 	const hashes = Object.fromEntries(
-		NODE_PLATFORMS.map((platform) => [
+		PINNED_PLATFORMS.map((platform) => [
 			platform,
 			{
 				archive: value(`NODE_ARCHIVE_SHA256${suffix(platform)}`),
 				binary: value(`NODE_BINARY_SHA256${suffix(platform)}`),
 			},
 		]),
-	) as Record<NodePlatform, { readonly archive: string; readonly binary: string }>;
+	) as Record<PinnedPlatform, { readonly archive: string; readonly binary: string }>;
 	return { version: value("NODE_VERSION"), hashes };
 }
 
