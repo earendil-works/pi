@@ -3,7 +3,8 @@
 // - `ownFolder: false` leaves the owner's plugin folders unlisted; an owner's folder linked to the device policy's own
 //   folder refuses the start, naming both;
 // - a denied plugin is listed, locked off with the file that denies it, whatever the Pi's own pi.json says; a denied
-//   name no plugin has is reported, again once a plugin has it, and still while another name's edit is pending;
+//   name no plugin has is reported, again once a plugin has it, and still while another name's edit is pending; no
+//   facet of a denied plugin runs on the server, a session's worker or the page;
 // - an admin's folder of repositories loads, every plugin of it required; a required name no shipped or admin plugin
 //   holds refuses the start, also when only an owner's copy has it; a required plugin's requirement is turned on (its
 //   row says by whom), and denied it refuses the start with the chain;
@@ -74,6 +75,9 @@ async function folder(t: TestContext, prefix: string): Promise<string> {
 	return dir;
 }
 
+/** A facet that does nothing, for any host. */
+const EMPTY_FACET = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
+
 /** A plugin folder `dir` named `name`, requiring `requires`, whose server facet does nothing. */
 async function plugin(dir: string, name: string, requires: readonly string[] = []): Promise<void> {
 	await mkdir(dir, { recursive: true });
@@ -81,10 +85,7 @@ async function plugin(dir: string, name: string, requires: readonly string[] = [
 		join(dir, "plugin.json"),
 		JSON.stringify({ name, version: "1.0.0", title: name, description: "A test's plugin.", requires }),
 	);
-	await writeFile(
-		join(dir, "server.ts"),
-		'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
-	);
+	await writeFile(join(dir, "server.ts"), EMPTY_FACET);
 }
 
 /** A case's Pi: its data folder (its config too: `pi.json` and the owner's `plugins/`) and its device policy's folder. */
@@ -220,6 +221,25 @@ describe("deny", () => {
 			on: false,
 			by: { kind: "denied", origin: { kind: "file", path: join(at.admin, "pi.json") } },
 		});
+	});
+
+	// Design §5: a denied plugin has no facet on the server, a session's worker or the page.
+	it("runs no facet of a denied plugin on any host, the plugin beside it running on each", async (t) => {
+		const at = await pi(t);
+		for (const name of ["ssh", "notes"]) {
+			const dir = join(at.dataDir, "plugins", name);
+			await plugin(dir, `acme.${name}`);
+			for (const facet of ["worker.ts", "web.ts"]) await writeFile(join(dir, facet), EMPTY_FACET);
+		}
+		await policy(at.admin, { deny: ["acme.ssh"] });
+		const server = await started(t, at);
+		// An apply builds the set of every host kind: what the server loads, a worker's start takes, the page loads.
+		await server.apply(context);
+		const { kinds } = await followed((await runtimeOf(server)).plugins.applied, () => true);
+		const names = Object.fromEntries(
+			["server", "worker", "web"].map((kind) => [kind, kinds[kind]?.map(({ name }) => name)]),
+		);
+		assert.deepEqual(names, { server: ["acme.notes"], worker: ["acme.notes"], web: ["acme.notes"] });
 	});
 
 	// Opus, W1 review: nothing showed the report made again after an installed discovery.
