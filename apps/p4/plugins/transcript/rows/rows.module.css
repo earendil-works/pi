@@ -1,6 +1,6 @@
 /*
  * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height, a failed load's words and Retry too),
- * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them; its working comet), an answer's
+ * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them; its working mark), an answer's
  * prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place when alone), a thought
  * as a row of its own, a standalone tool call's card (its line, its detail), what calls made for the reader under
  * their heading. Elanor's tokens only.
@@ -18,7 +18,7 @@
 }
 
 /*
- * A going run's comet (`WorkingMark`), at the start of its line in the place of the steps' icons (hidden while it
+ * A going run's working mark (`WorkingMark`, the Pi pieces' cube), at the start of its line in the place of the steps' icons (hidden while it
  * shows), as far from the words as an icon: the Line's gap is wider than an item's icon gap, so its end margin takes
  * back the difference.
  */

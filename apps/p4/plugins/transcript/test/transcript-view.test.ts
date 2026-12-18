@@ -783,7 +783,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const line = `document.querySelector("[data-transcript-activity]")`;
 				await w.page.browser.wait(`${line}?.dataset.active !== undefined`);
 				await frames(w.page.browser, 4);
-				// The going run's comet starts the line, in the place of the step's icon.
+				// The going run's working mark starts the line, in the place of the step's icon.
 				assert.deepEqual(
 					await read<{ mark: boolean; icon: boolean }>(
 						w,

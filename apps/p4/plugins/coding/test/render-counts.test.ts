@@ -87,7 +87,7 @@ async function report(w: CodingWorld, session: WorkspaceId): Promise<void> {
 }
 
 /**
- * What a session's own report may draw again: its rail row (level, item, row, its mark's box, mark and comet, time and
+ * What a session's own report may draw again: its rail row (level, item, row, its mark's box, mark and working mark, time and
  * ⋯).
  */
 const RAIL_ROW: ReadonlySet<string> = new Set([

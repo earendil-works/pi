@@ -2,8 +2,8 @@
 // The words are the tool cards' (`ToolCards`): the transcript knows no tool by name. It rolls only for what this
 // element saw happen (`live`): a conversation opened again mounts its lines at their newest item. It re-renders when a
 // step comes or a call's status changes, never for a call's output or a streamed token: a streaming thought and a
-// streaming call's words are components of their own. The braille comet starting a running line is a stand-in until
-// the design's own sign of a working agent.
+// streaming call's words are components of their own. A running line starts with the working mark (the Pi pieces'
+// cube); its words turn as the faces of a prism (`prism.ts`), not slide.
 
 import { Ticker } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId, TableItem } from "@earendil-works/p4/v1";
@@ -46,6 +46,7 @@ import { useRunShown } from "../steps-shown.ts";
 import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
+import { prism } from "./prism.ts";
 import styles from "./rows.module.css";
 import { WorkingMarkView } from "./working-mark.tsx";
 
@@ -165,7 +166,7 @@ export function ActivityRow(props: {
 						<WorkingMarkView working />
 					</span>
 				) : null}
-				<Ticker.Viewport>{items}</Ticker.Viewport>
+				<Ticker.Viewport ref={prism}>{items}</Ticker.Viewport>
 				<Ticker.End aria-hidden>
 					<RunTime from={startOf(steps, streaming)} to={going ? undefined : endOf(steps, streaming)} />
 					{press === undefined ? null : <ChevronRightIcon />}
