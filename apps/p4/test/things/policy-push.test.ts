@@ -19,7 +19,8 @@
 // recorded); a record that fails to write is kept and written later, the push never repeated; nothing counts as removed
 // while a layer can't be read; a delete a restore refused runs at its end; a removal is forgotten once nothing older
 // is left.
-// A lock's edges: a lock with no value freezes every field at the value read; a request runs one step (its own bind
+// A lock's edges: gated, the seed answers server code only; in force, people lose Edit and server code keeps it; a lock
+// with no value freezes every field at the value read; a request runs one step (its own bind
 // and settle wake nothing); an answer a restore refused to record is kept and written first after it, a person's edit
 // then standing.
 // What comes of it is told: `pi.json`'s report (each field at its own pointer, a field the kind doesn't have never named
@@ -51,6 +52,7 @@ import {
 	str,
 	until,
 	viewer,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import {
 	type Applied,
@@ -63,7 +65,8 @@ import {
 	ServerRuntime,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
-import { within } from "@earendil-works/p4/v1/testing";
+import { type PagePerson, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { editorIn } from "../../src/api/v1/testing/kind-server.ts";
 import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
 import { FilePolicy } from "../../src/things/file-policy.ts";
 import type { PolicyNow } from "../../src/things/policy.ts";
@@ -736,6 +739,44 @@ describe("a lock's edges", () => {
 		assert.deepEqual(pushes, []);
 		assert.equal(await write({ mode: "manual" }), undefined, "an unchanged write passes");
 		assert.equal(await write({ on: true }), "forbidden", "a change refused");
+	});
+
+	it("closes the seed to all but server code while gated; in force, people lose Edit, server code keeps it", async () => {
+		const things = await thingsStore(w.host, context);
+		const ed = await editorIn(things, "Ed", things.pi, context);
+		/** The ticks `principal` holds on the light (`refused`: no answer). */
+		const ticksOf = (principal?: PagePerson) =>
+			w.host
+				.root(
+					async (ctx) => {
+						const ref = await ctx.get(Switch.contract, { workspace: things.pi, thing: lamp });
+						try {
+							return (["read", "edit"] as const).filter((tick) => withTicks(ref, tick) !== undefined);
+						} finally {
+							ref.release();
+						}
+					},
+					context,
+					principal === undefined ? {} : { principal },
+				)
+				.catch((error: unknown) => (isChordError(error, "forbidden") ? "refused" : Promise.reject(error)));
+		assert.deepEqual(await ticksOf(ed), ["read", "edit"], "an Editor before the lock");
+		const converting = Promise.withResolvers<void>();
+		hooks.converting = converting.promise;
+		try {
+			await file({ "acme.lights.switch": { value: { on: true }, lock: true } });
+			await eventually(
+				async () => conversions,
+				(n) => n > 0,
+			);
+			assert.equal(await ticksOf(ed), "refused", "gated: no answer to people");
+			assert.deepEqual(await ticksOf(), ["read", "edit"], "server code keeps every tick");
+		} finally {
+			converting.resolve();
+		}
+		await policyUntil((now) => now.locked.has(Switch.name), "in force");
+		assert.deepEqual(await ticksOf(ed), ["read"], "in force: Edit withheld");
+		assert.deepEqual(await ticksOf(), ["read", "edit"], "server code keeps every tick");
 	});
 
 	it("runs one step for a lock request: binding and settling it wake nothing", async () => {
