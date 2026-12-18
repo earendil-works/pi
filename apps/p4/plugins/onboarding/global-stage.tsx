@@ -1,7 +1,7 @@
 // What the head, the card and Global's box share (`GlobalStage`): Global's things as Home draws them (`global`, through
-// Home's `GlobalThingsOf`), whether the first screen's logo has built (`built`: the box draws itself in then, as the
-// reference's), whose thing moved from the card into the box (`placedAt`: the
-// shell's reading timer calls `place`, the reference's hero then block), the box's slot (the flight's target) and how a
+// Home's `GlobalThingsOf`), the furthest step the owner reached in the track (`furthest`: its things stay in the box, its steps
+// done, when they go back), whose thing moved from the card into the box (`placedAt`: the
+// shell's timer calls `place`, the reference's hero then block), the box's slot (the flight's target) and how a
 // provider connected in the tour lands there. The card and the box are sibling trees of the shell, and an element is no
 // page slot's value, so the shell wraps its frame in this provider and both read it (`useGlobalStage`).
 
@@ -15,7 +15,6 @@ import {
 	type RefObject,
 	type SetStateAction,
 	use,
-	useCallback,
 	useMemo,
 	useRef,
 	useState,
@@ -41,14 +40,15 @@ export type Landing =
 export type Stage = {
 	/** Global's things as Home draws them. */
 	readonly global: GlobalThings;
+	/** The furthest step the owner reached in the track: the steps before it are done, their things in the box. */
+	readonly furthest: TourStep;
 	/** The step whose thing moved into the box (the latest placed; `undefined`: none yet). */
 	readonly placedAt: TourStep | undefined;
-	/** Places `step`'s thing: its hero leaves the card for its square in the box (the shell calls it inside `morph`). */
-	readonly place: (step: TourStep) => void;
-	/** Whether the first screen's logo has built itself (the head's `BuildingLogo`): the box draws itself in then. */
-	readonly built: boolean;
-	/** The logo has built (its `onBuilt`, also when shown built at once). */
-	readonly build: () => void;
+	/**
+	 * Places `step`'s thing: its hero leaves the card for its square in the box (the shell calls it inside `morph`);
+	 * `undefined` takes the provider back out when it is disconnected.
+	 */
+	readonly place: (step: TourStep | undefined) => void;
 	readonly slot: RefObject<HTMLLIElement | null>;
 	readonly landing: Landing;
 	readonly setLanding: Dispatch<SetStateAction<Landing>>;
@@ -57,20 +57,18 @@ export type Stage = {
 /** Nothing under way. */
 export const NO_LANDING: Landing = { kind: "none" };
 
-/** What the stage takes: Pi, whose things it reads, and the tour's frame. */
-export type GlobalStageProps = { readonly pi: WorkspaceId; readonly children: ReactNode };
+/** What the stage takes: Pi, whose things it reads, the furthest step reached (see `Stage`) and the tour's frame. */
+export type GlobalStageProps = { readonly pi: WorkspaceId; readonly furthest: TourStep; readonly children: ReactNode };
 
 /** The stage the card and Global's box share, around the tour's frame. */
-export function GlobalStage({ pi, children }: GlobalStageProps) {
+export function GlobalStage({ pi, furthest, children }: GlobalStageProps) {
 	const slot = useRef<HTMLLIElement>(null);
 	const [landing, setLanding] = useState<Landing>(NO_LANDING);
 	const [placedAt, place] = useState<TourStep>();
-	const [built, setBuilt] = useState(false);
-	const build = useCallback(() => setBuilt(true), []);
 	const Things = useComponent(GlobalThingsOf);
 	const local = useMemo(
-		(): Omit<Stage, "global"> => ({ placedAt, place, built, build, slot, landing, setLanding }),
-		[placedAt, built, build, landing],
+		(): Omit<Stage, "global"> => ({ furthest, placedAt, place, slot, landing, setLanding }),
+		[furthest, placedAt, landing],
 	);
 	// Without Home's token Global's things never come: the steps reading them wait, as while they load.
 	if (Things === undefined)

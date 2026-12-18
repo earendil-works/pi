@@ -61,7 +61,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 				"The invite link (for Kim)",
 			);
 			// The link's QR code, always shown beside it.
-			await w.shows("[data-things-invite-qr] path");
+			await w.shows("[data-things-qr] path");
 			// The open links under Share show it as made (the sheet closed first): its row, then its sheet.
 			await press(w, "[data-sheet-frame] [data-sheet-close]");
 			await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);

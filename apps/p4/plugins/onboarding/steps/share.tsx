@@ -1,43 +1,100 @@
-// The share step's control: the place's Share (`ManageDialog`), where the person invites someone. The coding track
-// shares the session's project ("Share the project"); the craft track, which makes no project, the session itself
-// ("Share the session", optional: its Next never waits). The step is Done once anyone else has a role there.
+// The tour's Share (`TourShare`): the coding app's who-is-here chip (`SessionHere`) above the session's composer, which
+// alone is Share's person-add glyph and opens Share. On the make step a tip flies in below it, the chip ringed (`tip`):
+// any session can be shared with anyone, then Share and Not now. While the tip waits a press on the chip opens the tour's
+// own invite sheet (`Invite`) instead of the chip's, the chip's being out of the tour's reach: so either Share goes on
+// (`onDone`) once its sheet closes, Not now at once. A press outside leaves the tip open: it waits for one of the two.
+// Once the sheet opened the tip fades out (Elanor's popup closing) and stays closed.
+//
+// A link opens only where the Pi can be reached, and Pi Roam serves on this computer alone (127.0.0.1): Radius reaches
+// it from elsewhere. So with Radius not signed in (or its plugin off) the tip has no sharing at all: Next alone, going
+// on at once, and the chip opens nothing more than its own sheet.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { ManageDialog, useMessages } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Invite, Popover, useMessages } from "@earendil-works/p4/v1/web";
+import { SessionHere } from "@earendil-works/p4/v1/web/coding";
+import { useRef, useState } from "react";
 import { messages } from "../messages.ts";
-import type { TextKey } from "../step-copy.ts";
-import type { StepProps } from "../step-props.ts";
-import type { Track } from "../steps.ts";
-import type { TourFacts } from "../tour-facts.ts";
+import { useRadius } from "./radius.tsx";
 import styles from "./session-steps.module.css";
 
-/** The share step's control (see the file's head). */
-export function ShareStep({ track, facts }: StepProps) {
+/** What Share takes: Pi, the session, and its tip (`undefined`: the chip alone) with what follows it. */
+export type TourShareProps = {
+	readonly pi: WorkspaceId;
+	readonly session: WorkspaceId;
+	readonly tip: { readonly onDone: () => void } | undefined;
+};
+
+/** What Share reads of the Radius thing: its sign-in. */
+const ACCOUNT = ["account"] as const;
+
+/** The tour's Share (see the file's head). */
+export function TourShare({ pi, session, tip }: TourShareProps) {
 	const { t } = useMessages(messages);
-	const [open, setOpen] = useState(false);
-	const place = sharedPlace(track, facts);
-	if (place === undefined) return null;
+	const radius = useRadius({ pi, read: ACCOUNT });
+	// The invite sheet: not opened yet (the tip shows), open, or closed again.
+	const [invite, setInvite] = useState<"never" | "open" | "closed">("never");
+	const anchor = useRef<HTMLDivElement>(null);
+	const tipped = tip !== undefined && invite === "never";
+	const shares = radius.kind === "ready" && radius.held.data.account.status === "signedIn";
 	return (
-		<div className={styles.controls}>
-			<Button data-tour-share={place.workspace} hierarchy="secondary" onClick={() => setOpen(true)}>
-				{t(place.words)}
-			</Button>
-			{open ? <ManageDialog onClose={() => setOpen(false)} workspace={place.workspace} /> : null}
-		</div>
+		<>
+			<div
+				className={styles.share}
+				data-tour-share={session}
+				data-tour-tipped={tipped ? "" : undefined}
+				onClickCapture={
+					tipped && shares
+						? (event) => {
+								event.stopPropagation();
+								setInvite("open");
+							}
+						: undefined
+				}
+				ref={anchor}
+			>
+				<SessionHere session={sessionOf(session)} />
+			</div>
+			{tip === undefined ? null : (
+				<Popover.Root popup={{ open: tipped, onOpenChange: stay }}>
+					<Popover.Portal>
+						<Popover.Positioner align="end" anchor={anchor} side="bottom" sideOffset={12}>
+							<Popover.Popup className={styles.tip} data-tour-tip="" finalFocus={false} initialFocus={false}>
+								<Popover.Title className={styles.tipTitle}>{t("shareTipTitle")}</Popover.Title>
+								<p className={styles.tipText}>{t("shareTipText")}</p>
+								<div className={styles.presses}>
+									{shares ? (
+										<>
+											<Button data-tour-not-now="" hierarchy="tertiary" onClick={tip.onDone}>
+												{t("notNow")}
+											</Button>
+											<Button data-tour-share-now="" hierarchy="primary" onClick={() => setInvite("open")}>
+												{t("share")}
+											</Button>
+										</>
+									) : (
+										<Button data-tour-tip-next="" hierarchy="primary" onClick={tip.onDone}>
+											{t("next")}
+										</Button>
+									)}
+								</div>
+							</Popover.Popup>
+						</Popover.Positioner>
+					</Popover.Portal>
+				</Popover.Root>
+			)}
+			{invite === "open" ? (
+				<Invite
+					onClose={() => {
+						setInvite("closed");
+						tip?.onDone();
+					}}
+					workspace={session}
+				/>
+			) : null}
+		</>
 	);
 }
 
-/** The place `track` shares and its press's words: the project (coding) or the session (craft); none before it is there. */
-function sharedPlace(
-	track: Track,
-	{ projectFact, sessionFact }: TourFacts,
-): { readonly workspace: WorkspaceId; readonly words: TextKey } | undefined {
-	switch (track) {
-		case "coding":
-			return projectFact.kind === "in" ? { workspace: projectFact.project, words: "shareProject" } : undefined;
-		case "craft":
-			return sessionFact.kind === "live" ? { workspace: sessionFact.session, words: "shareSession" } : undefined;
-	}
-}
+/** The tip's open state stays as it is: only Share and Not now end it. */
+function stay() {}

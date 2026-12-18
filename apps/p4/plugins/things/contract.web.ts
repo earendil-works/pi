@@ -1,6 +1,7 @@
 // The command menu's commands on a shown target (`TargetCommands`: Copy link, Share…, Copy invite link…) for a host
 // drawing a target's view itself rather than through `HostedView` (the coding app's session frame); and the offer of a
-// public address the invite sheet shows under a link that works only on this device (`PublicAddressSetup`).
+// public address the invite sheet shows under a link that works only on this device (`PublicAddressSetup`); and a QR
+// code a phone scans (`QrCode`).
 
 import { plugin, type Target } from "@earendil-works/p4/v1/web";
 import { thingsPlugin } from "./plugin.ts";
@@ -18,3 +19,9 @@ export const TargetCommands = plugin(thingsPlugin.name).component<{ readonly tar
  * where the link works only on this device. Nothing for a reader who can't act on it.
  */
 export const PublicAddressSetup = plugin(thingsPlugin.name).component<Record<never, never>>("public-address-setup");
+
+/**
+ * `text` as a QR code a phone scans (dark on light in every theme), named `label` for a screen reader: the invite sheet's
+ * link, and a Pi's address to open on a phone (the onboarding's).
+ */
+export const QrCode = plugin(thingsPlugin.name).component<{ readonly text: string; readonly label: string }>("qr-code");

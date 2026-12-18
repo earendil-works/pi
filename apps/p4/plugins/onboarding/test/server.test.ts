@@ -65,18 +65,14 @@ describe("the owner's onboarding", () => {
 		assert.deepEqual(await tracksOf(kim), []);
 	});
 
-	it("records the step reached and the end, per track", async () => {
+	it("records the step reached and the end", async () => {
 		const ann = await newOwner();
 		await as(ann, async (onboarding) => {
-			await onboarding.reach({ track: "coding", step: "project" }, context);
-			await onboarding.reach({ track: "craft", step: "places" }, context);
-			await onboarding.finish({ track: "craft" }, context);
+			await onboarding.reach({ track: "coding", step: "anywhere" }, context);
+			await onboarding.finish({ track: "coding" }, context);
 			return null;
 		});
-		assert.deepEqual(await tracksOf(ann), [
-			{ track: "coding", workspace: null, step: "project", finished: false },
-			{ track: "craft", workspace: null, step: "places", finished: true },
-		]);
+		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: null, step: "anywhere", finished: true }]);
 	});
 
 	it("makes the track's session in Global once, and answers the same one while it is live", async () => {
@@ -89,7 +85,7 @@ describe("the owner's onboarding", () => {
 		held.release();
 		assert.ok(info.present, "live");
 		assert.equal(info.parent, pi, "in Global");
-		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: first, step: "provider", finished: false }]);
+		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: first, step: "things", finished: false }]);
 	});
 
 	it("makes one session when two tabs open the track at once", async () => {
@@ -99,13 +95,13 @@ describe("the owner's onboarding", () => {
 			as(ann, (onboarding) => onboarding.open({ track: "coding" }, context)),
 		]);
 		assert.equal(second, first);
-		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: first, step: "provider", finished: false }]);
+		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: first, step: "things", finished: false }]);
 	});
 
 	it("makes the session anew once it was archived or removed, keeping the step reached", async () => {
 		const ann = await newOwner();
 		const first = await as(ann, async (onboarding) => {
-			await onboarding.reach({ track: "coding", step: "ask" }, context);
+			await onboarding.reach({ track: "coding", step: "make" }, context);
 			return onboarding.open({ track: "coding" }, context);
 		});
 		const store = await thingsStore(t.host, context);
@@ -116,6 +112,6 @@ describe("the owner's onboarding", () => {
 		await store.removeWorkspace({ workspace: second }, context);
 		const third = await as(ann, (onboarding) => onboarding.open({ track: "coding" }, context));
 		assert.ok(third !== first && third !== second, "made anew once removed");
-		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: third, step: "ask", finished: false }]);
+		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: third, step: "make", finished: false }]);
 	});
 });

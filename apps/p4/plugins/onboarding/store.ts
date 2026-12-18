@@ -3,8 +3,10 @@
 // caller (`Onboarding` admits owners and names the person).
 
 import {
+	and,
 	bool,
 	eq,
+	evolveTable,
 	type FacetHost,
 	method,
 	nullable,
@@ -23,9 +25,9 @@ import { FIRST_STEP, type TourStep, Track } from "./steps.ts";
 
 /**
  * A person's progress in one track: the track's session (none: not made yet), the step reached, whether its end was.
- * Keyed by person and track, so a person's rows are one range of the key.
+ * Keyed by person and track, so a person's rows are one range of the key. Version 1: its steps those of the tour then.
  */
-const Progress = onboardingPlugin.table("progress", {
+export const ProgressV1 = onboardingPlugin.table("progress", {
 	version: 1,
 	columns: {
 		person: PersonId,
@@ -36,6 +38,20 @@ const Progress = onboardingPlugin.table("progress", {
 	},
 	key: ["person", "track"],
 });
+
+/** The steps the tour dropped, each with the one that took its place. */
+const MOVED: Readonly<Record<string, TourStep>> = {
+	share: "make",
+	project: "anywhere",
+	instructions: "anywhere",
+	plugins: "anywhere",
+};
+
+/**
+ * Version 2: a row at a step the tour dropped moves to the one that took its place. A craft track row (the track is
+ * gone) stays: a migration rewrites no key, and the query leaves it out.
+ */
+const Progress = evolveTable(ProgressV1, (t) => t.rows((row) => ({ step: MOVED[row.step] ?? row.step })));
 
 /** A person and a track: one row's key. */
 const Key = obj({ person: PersonId, track: Track });
@@ -70,8 +86,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					map: ({ track, workspace, step, finished }) => ({ track, workspace: workspace ?? null, step, finished }),
 				},
 				{
-					// The key's first column: a person's rows, in the key's order.
-					ofPerson: ({ person }: { person: PersonId }) => query(Progress).where((row) => eq(row.person, person)),
+					// A person's rows, in the key's order. A craft track row (the track is gone, see `Progress`) is left out.
+					ofPerson: ({ person }: { person: PersonId }) =>
+						query(Progress).where((row) => and(eq(row.person, person), eq(row.track, "coding"))),
 				},
 			),
 			workspaceOf: ({ person, track }, ctx) =>

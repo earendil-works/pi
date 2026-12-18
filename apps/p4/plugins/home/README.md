@@ -27,8 +27,7 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
   the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
   (`GlobalThingsOf`, handing them to its children) and the mark's flight (`MarkFlight`), all component tokens; besides
-  them only their props' types, the tile's (`HomeTile`, `PixelGlyph`) and Craft an app's address (`CRAFT_PATH`, the
-  tour's), no code to copy. The onboarding draws Home's
+  them only their props' types, the tile's (`HomeTile`, `PixelGlyph`), no code to copy. The onboarding draws Home's
   look through it.
 - **Its parts for other plugins** (`HomeParts`, `homePart` in the same contract): the tile beside Coding (`tile`:
   drawing nothing, it tells Home the tile's title, pixel icon and address; it asks for a model provider as Coding
@@ -42,7 +41,7 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   building the lockup in the middle of the screen; the finished lockup then moves up to the top of the first run, whose
   parts come in: the two tiles, Coding asking for a model provider, the provider choice beside Global's things (on a
   phone a drawer; either tile reopens it), "Moving from another Pi? Restore it from a backup" at the
-  foot. Show me around (the onboarding's tile, the owner's) asks instead when pressed, then opens the tour. Without
+  foot. Show me around (the onboarding's tile, the owner's) asks instead when pressed, then opens the tour's coding track. Without
   the onboarding plugin Coding stands alone. Not every provider needs a card: All model providers lists
   every kind. A provider with several ways to sign in (its browser, an API key) opens them inside its card when
   pressed: pick one, or press the card again (or Escape) to fold them (opening another provider folds them too); one with a single way starts it at once. Once a

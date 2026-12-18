@@ -11,17 +11,17 @@ export { messages } from "./messages.ts";
 export const OnboardingApp = onboardingPlugin.app("app");
 
 /**
- * Which tour: `coding` (hands-on, every step, from Coding's Show me around) or `craft` (guided, 6 screens ending in
- * Craft an app, from Home's first Craft an app tap). Each has its own session and progress.
+ * Which tour: `coding`, the one there is (hands-on, every step, from Home's and Coding's Show me around). It names the
+ * tour in the address and keys its session and progress, so another tour can come with its own.
  */
-export const Track = oneOf("coding", "craft");
+export const Track = oneOf("coding");
 
 /** Which tour (see `Track`). */
 export type Track = Static<typeof Track>;
 
-/** Every step, in the order the coding track walks them (the craft track walks some of them, in the same order). */
+/** Every step, in the order the tour walks them. */
 export const TOUR_STEPS = [
-	"logo",
+	"things",
 	"provider",
 	"machine",
 	"defaults",
@@ -31,13 +31,8 @@ export const TOUR_STEPS = [
 	"places",
 	"session",
 	"agent",
-	"ask",
-	"disable",
 	"make",
-	"project",
-	"instructions",
-	"share",
-	"plugins",
+	"anywhere",
 ] as const;
 
 /** A step of the tour (see `TOUR_STEPS`). */
@@ -57,12 +52,13 @@ export type TrackProgress = Static<typeof TrackProgress>;
 
 /**
  * The calling owner's onboarding, owners only: their progress per track (`tracks`, one entry per track they began,
- * theirs alone; no `craft` entry: they never opened the craft track). `open` makes the track's session in Global on its
+ * theirs alone). `open` makes the track's session in Global on its
  * first call, and again once it was archived or removed, and answers it; `reach` records the step reached; `finish`
  * that the track's end was reached.
  */
 export const Onboarding = onboardingPlugin.remote("tracks", {
-	version: 1,
+	// 2: the craft track and the steps share (as a step), project, instructions and plugins gone. 3: restart gone.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.

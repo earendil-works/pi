@@ -4,23 +4,21 @@
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { TrackProgress } from "./contract.ts";
-import type { StepState, TourStep, Track } from "./steps.ts";
+import type { StepState, TourStep } from "./steps.ts";
 import type { TourFacts } from "./tour-facts.ts";
 
 /** The moves a step view may make; the frame's Back and Next make the others. */
 export type TourMoves = {
-	/** To the step the track walks next (a history step), as Next does; also where the craft track's "Later" goes. */
+	/** To the next step (a history step), as Next does. */
 	readonly next: () => void;
-	/** The first screen's choice: track `track`, where its owner left it (its first step when new or finished). */
-	readonly choose: (track: Track) => void;
 	/**
 	 * Makes the track's session in Global (the server's `open`): on the first call, and again once it was archived or
 	 * removed; the live one otherwise. Its progress shows in `StepProps.opening`, the session in `facts.sessionFact`.
 	 */
 	readonly openSession: () => void;
 	/**
-	 * Records that the walked track ended (the server's `finish`): on its final press, the craft track's Craft an app
-	 * and the coding track's Open it in Coding. The call goes on when that press leaves the tour.
+	 * Records that the track ended (the server's `finish`): on its final press, Open it in Coding. The call goes on when
+	 * that press leaves the tour.
 	 */
 	readonly finish: () => void;
 };
@@ -39,8 +37,6 @@ export type StepProps = {
 	/** Pi's id (Global), as its `info` gave it. */
 	readonly pi: WorkspaceId;
 	readonly step: TourStep;
-	/** The track walked. */
-	readonly track: Track;
 	readonly state: StepState;
 	readonly facts: TourFacts;
 	/** The track's session as the server stores it (`null`: none made yet); whether it is live is `facts.sessionFact`. */
@@ -60,16 +56,11 @@ export type StepProps = {
 export type MapProps = {
 	readonly pi: WorkspaceId;
 	readonly step: TourStep;
-	readonly track: Track;
 	readonly facts: TourFacts;
 	readonly placed: boolean;
 };
 
-/**
- * What the session embedded in the card gets on a talking step: the live session, and the words the step puts in its
- * composer's draft (`undefined`: the draft is left as it is), replacing what it held.
- */
+/** What the session embedded in the card gets on a talking step: the live session. */
 export type ChatProps = {
 	readonly session: WorkspaceId;
-	readonly prompt: string | undefined;
 };

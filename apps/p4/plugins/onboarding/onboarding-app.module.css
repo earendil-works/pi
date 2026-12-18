@@ -1,5 +1,5 @@
-/* The onboarding app's own part (onboarding-app.tsx): the screen where it can't go, centred in the app's area.
- * Elanor's tokens. */
+/* The onboarding app's own part (onboarding-app.tsx): the screen where it can't go, centred in the app's area; the
+ * anywhere step's phone, the session in it and a sheet rising in it from below. Elanor's tokens. */
 
 .away {
 	box-sizing: border-box;
@@ -11,4 +11,85 @@
 	min-block-size: 100%;
 	padding: var(--semantic-dimension-space-padding-xx-large);
 	text-align: center;
+}
+
+/* The anywhere step: the phone in the middle of the screen. */
+.phoneStep {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-large);
+	min-block-size: 100%;
+}
+
+/* A phone: upright, 70% of the window's height in a phone's proportions (60% and slimmer in a window over 1400px high),
+ * squircle corners, empty but for its sheet, inside its edge (`.chrome`). */
+.phone {
+	position: relative;
+	display: flex;
+	block-size: 70vh;
+	aspect-ratio: 10 / 18;
+	max-inline-size: 100%;
+	padding: 3px;
+	overflow: hidden;
+	border-radius: 3rem;
+	/* biome-ignore lint/correctness/noUnknownProperty: corner-shape is new (Chrome 139); Biome does not know it yet. */
+	corner-shape: squircle;
+	background: var(--semantic-color-background-canvas);
+}
+
+/* The phone's edge, over all of it, the sheet's sides too: an element of its own, no ground. The step change draws the
+ * same ground and edge on its shrinking box (frame.module.css). */
+.chrome {
+	position: absolute;
+	inset: 0;
+	border: 3px solid var(--semantic-color-border-primary);
+	border-radius: inherit;
+	/* biome-ignore lint/correctness/noUnknownProperty: corner-shape is new (Chrome 139); Biome does not know it yet. */
+	corner-shape: squircle;
+	pointer-events: none;
+}
+
+@media (height > 1400px) {
+	.phone {
+		block-size: 60vh;
+		aspect-ratio: 9 / 18;
+	}
+}
+
+/* The sheet: a bottom sheet over the session's lower part, its press in the middle. It sits flush on the phone's sides
+ * and bottom, its bottom corners the phone's own, so no second box shows inside the phone's edge; the edge draws over its
+ * sides. It comes in with the phone, once the composer grew into it (frame.module.css). */
+.sheet {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-block-size: 80%;
+	padding: var(--semantic-dimension-space-padding-x-large);
+	overflow: auto;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-block-end: none;
+	border-radius: var(--semantic-dimension-radius-large) var(--semantic-dimension-radius-large) 3rem 3rem;
+	/* biome-ignore lint/correctness/noUnknownProperty: corner-shape is new (Chrome 139); Biome does not know it yet. */
+	corner-shape: squircle;
+	background: var(--semantic-color-background-canvas);
+	/* Upwards only: pulled in by its blur on the sides, so none spills past the phone while it animates (the phone's
+	 * edge clips it only at rest). Light in light mode, stronger in dark. */
+	box-shadow: 0 -1.5rem 2rem -2rem light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.5));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sheet {
+		animation: sheet-faded var(--semantic-transition-fade-duration) linear backwards;
+	}
+
+	@keyframes sheet-faded {
+		from {
+			opacity: 0;
+		}
+	}
 }

@@ -787,7 +787,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					true,
 				);
 				await browser.evaluate(press("Continue"));
-				await browser.wait(`location.search === "?app=pi.onboarding.app"`);
+				await browser.wait(`location.pathname === "/-/coding" && location.search === "?app=pi.onboarding.app"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

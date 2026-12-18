@@ -28,6 +28,7 @@ import {
 	RailRowView,
 	RailView,
 	SessionFrame,
+	SessionHere,
 	StartComposer,
 } from "./contract.web.ts";
 import { FirstSendsHold } from "./first-sends.tsx";
@@ -44,6 +45,7 @@ import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { PlacedSessionFrame } from "./session-frame.tsx";
+import { SessionHere as SessionHereImpl } from "./session-here.tsx";
 import { preholdSession, SessionRowMark, SessionTime } from "./session-rows.tsx";
 import { StartComposerImpl } from "./start-composer.tsx";
 
@@ -79,6 +81,7 @@ export default defineFacet((host, self) => {
 		componentOf(RailRowView, RailRowViewImpl),
 		componentOf(StartComposer, StartComposerImpl),
 		componentOf(SessionFrame, PlacedSessionFrame),
+		componentOf(SessionHere, SessionHereImpl),
 	]);
 	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
 	// first (instructions join when the prompt plugin recommends them); a session, whose configuration kinds are folded,

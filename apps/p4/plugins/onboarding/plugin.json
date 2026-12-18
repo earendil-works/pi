@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.onboarding",
 	"title": "Build your Pi",
-	"description": "A walk through your real Pi for its owners: Global's things, a session and its agent, a project, plugins. Show me around opens it from Coding or from Craft an app.",
+	"description": "A walk through your real Pi for its owners: Global's things, a session and its agent, what it makes, and your Pi on your phone. Show me around opens it from Home or from a new session in Coding.",
 	"icon": "auto_awesome",
-	"requires": ["pi.home", "pi.transcript", "pi.sessions"]
+	"requires": ["pi.home", "pi.transcript", "pi.sessions", "pi.coding"]
 }

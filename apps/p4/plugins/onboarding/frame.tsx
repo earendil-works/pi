@@ -1,194 +1,215 @@
-// The tour's frame, the reference's layout in Home's look: the head (on the first screen the Pi Roam logo building
-// itself, then "This is your Pi." and the step's control rising under it; elsewhere Home's lockup, small), then the
-// body: Global's box (`stage`) and the step's card (`panel`). Off the first screen the lockup is small, the card above
-// the box in one centred column; while the session talks (a talking step, the session live) there is no head, and the
-// card holding the session and the box sit side by side, the window's height and no more (the box above the card on a
-// narrow screen). The card: the step's sentence, its caption, the hero's slot on a thing step (the thing big until it
-// is placed, then the step's control in its place; with none, the slot keeps the hero's height, so Next stays put), the
-// control, the session, Next and Back. The lockup, the box and the card carry view transition names: a step change
-// (`morph`) glides them. In the title bar: Close (to Home).
+// The tour's frame, the reference's layout in Home's look: the head (Home's lockup with its tagline, at Home's size),
+// then the body: Global's map (`stage`, its title above it) and, under it, the step's card (`panel`), in
+// one centred column; while the session talks (a talking step, the session live) there is no head, and the session
+// (`TourChat`, the card and Back and Next in it above its composer) and the map (a third wide, at its right) sit side by
+// side, the window's height and no more (the map above on a narrow screen); before the first ask on the make step (`ask`),
+// the session alone, its intro and composer in the middle of the screen, no map; on the anywhere step (`phone`) the
+// session shrunk into a phone in the middle of the screen, no map, the card in a sheet in it. The card: the step's sentence, its caption,
+// the hero's slot on a thing step (the thing big, its name under it, until it is placed, then the step's control in its
+// place; with none, the slot goes), the control. Back and Next (`nav`), Back left and Next right: on a screen wider
+// than a phone in the tour's bar, around its presses; on a phone at the top; in the session under the card. The lockup, the map and the card carry view transition
+// names: a step change (`morph`) glides them. The tour's bar (`TourBar`) at the window's bottom, End the tour in it.
 
 import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { HomeApp } from "@earendil-works/p4/v1/home";
-import { CloseIcon, homePath, useLinkHref, useMessages } from "@earendil-works/p4/v1/web";
-import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
-import { BuildingLogo, Hero } from "@earendil-works/p4/v1/web/home";
-import type { ComponentType, ReactNode } from "react";
+import {
+	type Command,
+	ConfirmSheet,
+	homePath,
+	navigate,
+	useCommand,
+	useLinkHref,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import { Hero } from "@earendil-works/p4/v1/web/home";
+import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import styles from "./frame.module.css";
 import { messages } from "./messages.ts";
+import { onboardingPlugin } from "./plugin.ts";
 import type { TourStep } from "./steps.ts";
 
-/** What the frame takes (see the file's head): the step shown, whether it talks, the head's control, the box, the card. */
+/** What the frame takes (see the file's head): the step shown, its layout, the box, the card, Back and Next. */
 export type TourFrameProps = {
 	readonly step: TourStep;
-	readonly talking: boolean;
-	/** The first screen's logo (see `FirstLogo`). */
-	readonly logo: FirstLogo;
-	/** Under "This is your Pi." on the first screen (the step's control); none elsewhere. */
-	readonly start: ReactNode;
+	readonly layout: TourLayout;
 	readonly box: ReactNode;
-	/** The card (`undefined`: none, the first screen). */
 	readonly card: ReactNode;
+	/** Back and Next (`TourNav`; none while the session talks: they stand in it). */
+	readonly nav: ReactNode;
 };
 
 /**
- * The first screen's logo: whether it has built (the box draws in then, "This is your Pi." and the control after it),
- * whether it shows built from the start (the first screen reached again: Back after it played), and what
- * runs once it has built.
+ * How the frame lays a step out: the head over the box and card, the session beside the box, the session alone, or the
+ * session in a phone.
  */
-export type FirstLogo = { readonly built: boolean; readonly shownBuilt: boolean; readonly onBuilt: () => void };
+export type TourLayout = "page" | "talk" | "ask" | "phone";
 
 /** The frame (see the file's head). */
-export function TourFrame({ step, talking, logo, start, box, card }: TourFrameProps) {
-	const first = step === "logo";
+export function TourFrame({ step, layout, box, card, nav }: TourFrameProps) {
+	const talking = layout !== "page";
 	return (
 		<div
 			className={styles.tour}
-			data-built={first && logo.built ? "" : undefined}
-			data-first={first ? "" : undefined}
+			data-asking={layout === "ask" || layout === "phone" ? "" : undefined}
+			data-phone={layout === "phone" ? "" : undefined}
 			data-talking={talking ? "" : undefined}
 			data-tour-frame={step}
 		>
-			{talking ? null : <TourHead first={first} logo={logo} start={start} />}
+			{talking ? null : (
+				<header className={styles.head}>
+					<div className={styles.logo}>
+						<Hero />
+					</div>
+				</header>
+			)}
 			<div className={styles.body}>
-				<div className={styles.stage} data-tour-box="">
-					{box}
-				</div>
-				{card === undefined ? null : <div className={styles.panel}>{card}</div>}
+				{layout === "ask" || layout === "phone" ? null : (
+					<div className={styles.stage} data-tour-box="">
+						{box}
+					</div>
+				)}
+				<div className={styles.panel}>{card}</div>
+				{nav}
 			</div>
 		</div>
 	);
 }
-
-/** What the head takes: whether it is the first screen, its logo and its control there. */
-type TourHeadProps = { readonly first: boolean; readonly logo: FirstLogo; readonly start: ReactNode };
-
-/**
- * The head (see the file's head). On the first screen the logo builds itself (Home's `BuildingLogo`, 1.3 times as slow
- * as Home's intro); once built, it shrinks a little, "This is your Pi." rises, then the control (`frame.module.css`).
- * Elsewhere Home's lockup, small.
- */
-function TourHead({ first, logo, start }: TourHeadProps) {
-	const { t } = useMessages(messages);
-	if (!first)
-		return (
-			<header className={styles.head}>
-				<div className={styles.logo}>
-					<Hero unit={SMALL_UNIT} />
-				</div>
-			</header>
-		);
-	return (
-		<header className={styles.head}>
-			<div className={`${styles.logo} ${styles.building}`}>
-				<BuildingLogo built={logo.shownBuilt} onBuilt={logo.onBuilt} pace={BUILD_PACE} />
-			</div>
-			<h1 className={styles.yours} data-tour-heading="">
-				{t("thisIsYourPi")}
-			</h1>
-			<div className={styles.start}>{start}</div>
-		</header>
-	);
-}
-
-/** How many times as slow as Home's intro the first screen's logo builds (the reference's pace). */
-const BUILD_PACE = 1.3;
-
-/** The lockup's unit off the first screen: about 300 px wide, as the reference's small logo; narrower on a phone. */
-const SMALL_UNIT = "min(0.85rem, calc((100vw - 2rem) / 22.4))";
 
 /** What the card takes (see the file's head). */
 export type TourCardProps = {
 	readonly step: TourStep;
 	readonly sentence: string;
+	/** A line under the sentence (`undefined`: none yet). */
 	readonly caption: string | undefined;
-	/** The step's control, drawn under the caption (in the hero's slot on a thing step, once placed). */
+	/** The step's control, drawn under the sentence (in the hero's slot on a thing step, once placed). */
 	readonly control: ReactNode;
 	/** The hero's slot on a thing step (`undefined`: none). */
 	readonly hero: HeroSlot | undefined;
-	/** The session, on a talking step once it is live (`undefined`: none). */
-	readonly chat: ReactNode;
-	readonly foot: ReactNode;
 };
 
-/** A thing step's hero: the thing's icon, and whether it is placed (gone into the box). */
-export type HeroSlot = { readonly Icon: ComponentType; readonly placed: boolean };
+/** A thing step's hero: the thing's icon and name, and whether it is placed (gone into the box). */
+export type HeroSlot = { readonly Icon: ComponentType; readonly name: string; readonly placed: boolean };
 
 /** The card (see the file's head); keyed by its step where it is drawn, so each step's card rises in. */
-export function TourCard({ step, sentence, caption, control, hero, chat, foot }: TourCardProps) {
+export function TourCard({ step, sentence, caption, control, hero }: TourCardProps) {
 	return (
 		<div className={styles.card} data-tour-card={step}>
-			<h2 className={styles.line} data-tour-sentence="">
-				{sentence}
-			</h2>
-			{caption === undefined ? null : (
-				<p className={styles.caption} data-tour-caption="">
-					{caption}
-				</p>
-			)}
+			<header className={styles.words}>
+				<h2 className={styles.line} data-tour-sentence="">
+					{sentence}
+				</h2>
+				{caption === undefined ? null : (
+					// Keyed by its text, so a caption that comes once the step is done rises in.
+					<p className={styles.caption} data-tour-caption="" key={caption}>
+						{caption}
+					</p>
+				)}
+			</header>
 			{hero === undefined ? (
 				control
 			) : (
 				<div className={styles.slot} data-tour-slot={hero.placed ? "placed" : "hero"}>
-					{hero.placed ? control : <HeroTile Icon={hero.Icon} step={step} />}
+					{hero.placed ? control : <HeroTile hero={hero} step={step} />}
 				</div>
 			)}
-			{chat === undefined ? null : <div className={styles.embedded}>{chat}</div>}
-			{foot}
 		</div>
 	);
 }
 
-/** The thing big in the card, named for the view transition that carries it into its square in the box. */
-function HeroTile({ Icon, step }: { readonly Icon: ComponentType; readonly step: TourStep }) {
+/**
+ * The thing big in the card, its name under it as Home labels its squares; the square alone is named for the view
+ * transition that carries it into its square in the box, the name fading with the card's content.
+ */
+function HeroTile({ hero, step }: { readonly hero: HeroSlot; readonly step: TourStep }) {
 	return (
-		<span className={styles.hero} data-tour-hero={step} style={{ viewTransitionName: `thing-${step}` }}>
-			<Icon />
-		</span>
+		<figure className={styles.heroTile}>
+			<span className={styles.hero} data-tour-hero={step} style={{ viewTransitionName: `thing-${step}` }}>
+				<hero.Icon />
+			</span>
+			<figcaption className={styles.heroName}>{hero.name}</figcaption>
+		</figure>
 	);
 }
 
-/** What the card's foot takes: Next (none: not shown; `waits`: shown, not pressable yet) and Back (none: not shown). */
-export type CardFootProps = {
+/** What Back and Next take: Next (none: not shown; `waits`: shown, not pressable yet) and Back (none: not shown). */
+export type TourNavProps = {
 	readonly next: (() => void) | undefined;
 	readonly waits: boolean;
 	readonly back: (() => void) | undefined;
 };
 
-/** Next and Back, Next first, as the reference. */
-export function CardFoot({ next, waits, back }: CardFootProps) {
+/** Back and Next, Next last (see the file's head for where they sit). */
+export function TourNav({ next, waits, back }: TourNavProps) {
 	const { t } = useMessages(messages);
 	if (back === undefined && next === undefined) return null;
 	return (
 		<div className={styles.actions}>
+			{back === undefined ? null : (
+				<Button data-tour-back="" hierarchy="secondary" onClick={back}>
+					{t("back")}
+				</Button>
+			)}
 			{next === undefined ? null : (
 				<Button data-tour-next="" disabled={waits} hierarchy="primary" onClick={next}>
 					{t("next")}
-				</Button>
-			)}
-			{back === undefined ? null : (
-				<Button data-tour-back="" hierarchy="tertiary" onClick={back}>
-					{t("back")}
 				</Button>
 			)}
 		</div>
 	);
 }
 
-/** The title bar's item: Close, to Home. */
-export function TourBar() {
+/** What the tour's bar takes. */
+export type TourBarProps = {
+	/** Where End the tour goes instead of Home, and what its press does too (`undefined`: Home). */
+	readonly end: { readonly href: string; readonly onClick: () => void } | undefined;
+	/** Back and Next, drawn around the bar's presses, Back first and Next last (`null`: not in the bar). */
+	readonly nav: ReactNode;
+};
+
+/** End the tour, as a command: Escape asks first, then goes to Home (`TourBar`). */
+export const EndTour: Command = {
+	id: onboardingPlugin.id("end-tour"),
+	title: messages.message("endTour"),
+	keys: ["escape"],
+};
+
+/**
+ * The tour's bar, fixed at the window's bottom on its own ground, in the middle (the app hides the chrome's title bar):
+ * End the tour, always there: to Home, or where `end` says; Back and Next around them on a screen wider than a phone.
+ * A press on End the tour leaves at once; its command (`EndTour`, Escape) asks first, a key pressed by mistake losing
+ * the place, and goes to Home. A sheet or popup open over the tour is a scope of its own, so its Escape stays its own.
+ */
+export function TourBar({ end, nav }: TourBarProps) {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
+	const [asking, setAsking] = useState(false);
+	// Leave once the question ended: it is a history entry of its own, which its closing goes back over.
+	const leaving = useRef(false);
+	const home = homePath([], HomeApp);
+	useCommand(EndTour, () => setAsking(true));
 	return (
-		<TitleBarItem>
-			<ButtonLink
-				data-tour-close=""
-				hierarchy="tertiary"
-				href={href(homePath([], HomeApp))}
-				iconStart={<CloseIcon />}
-			>
-				{t("close")}
+		<div className={styles.bar}>
+			{nav}
+			<ButtonLink data-tour-end="" hierarchy="tertiary" href={end?.href ?? href(home)} onClick={end?.onClick}>
+				{t("endTour")}
 			</ButtonLink>
-		</TitleBarItem>
+			{asking ? (
+				<ConfirmSheet
+					act={t("leave")}
+					danger={false}
+					onClose={() => {
+						setAsking(false);
+						if (leaving.current) {
+							navigate(home);
+						}
+					}}
+					onConfirm={async () => {
+						leaving.current = true;
+					}}
+					text={t("leaveText")}
+					title={t("leaveTitle")}
+				/>
+			) : null}
+		</div>
 	);
 }

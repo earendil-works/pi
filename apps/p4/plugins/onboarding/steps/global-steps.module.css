@@ -1,6 +1,5 @@
 /* The Global steps' controls (steps/*.tsx of T-B): a column of their parts, a line in the card's words (the UI font,
- * 1rem), a provider's mark beside its name, and the first screen's track choice. Elanor's tokens; the design's sizes
- * where Elanor has none (in rem). */
+ * 1rem), and a provider's mark beside its name. Elanor's tokens; the design's sizes where Elanor has none (in rem). */
 
 /* The card centres its parts and their text (the reference's): a step's rows take its whole width, read from the start. */
 .stack {
@@ -23,18 +22,28 @@
 	user-select: text;
 }
 
+/* A provider row's end, as Home's Models: its models' count, muted, then Disconnect. */
+.end {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.count {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.9375rem;
+	font-weight: 500;
+}
+
+/* Sign in for another provider, at the rows' end as Home's. */
+.acts {
+	display: flex;
+	justify-content: flex-end;
+}
+
 .provider {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-padding-medium);
 	--provider-mark-size: 1.25rem;
-}
-
-.tracks {
-	inline-size: min(26rem, 100%);
-	min-inline-size: 0;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	text-align: start;
 }

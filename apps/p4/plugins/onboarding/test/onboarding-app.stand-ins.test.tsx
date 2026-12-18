@@ -1,11 +1,10 @@
 // The onboarding app's shell (`onboarding-app.tsx`, `frame.tsx`) drawn by the page host at home on page stand-ins, the
-// owner's progress served as the server would: a person who isn't an owner told so; the first screen as the head alone
-// (the logo building itself, then "This is your Pi." and the box, no card), shown built when the tour was opened at a
-// later step; a track alone corrected in place to where its owner left it (its first step when new or finished); Next
+// owner's progress served as the server would: a person who isn't an owner told so; the address with no track opening
+// the coding track at what a Pi is made of (no first screen); a track alone corrected in place to where its owner left it (its first step when new or finished); Next
 // and Back history steps, each step reached recorded on the server, never the end (its final press is the step view's);
 // a thing step's hero in its slot until its sentence could be read, then the step's control in its place, Next waiting
-// until then; Next waiting in the coding track on a gated step not made yet, never in the craft track; the craft track
-// in its own words, Back from screen 3 on; a talking step with no head. Home's lockup and building logo are stand-ins
+// until then; Next pressable at once, a step not made yet too, but on the provider step, which waits for a provider
+// and a model; a talking step with no head. Home's lockup and building logo are stand-ins
 // here (Home's own tests draw them).
 
 import assert from "node:assert/strict";
@@ -20,6 +19,7 @@ import {
 	pageStandIns,
 	type StandIn,
 	type StandInPlace,
+	type StandInThing,
 	standIn,
 	standInRows,
 	standInValue,
@@ -64,11 +64,28 @@ function models(provider: boolean): StandIn {
 	};
 }
 
-/** Global's defaults, naming no model. */
-const DEFAULTS = standIn(SessionDefaultsKind, () => ({
-	defaults: () => constant(FIRST_DEFAULTS),
-	setFields: async () => FIRST_DEFAULTS,
-}));
+/** Global holding the provider (OpenRouter) and the Session defaults, as once a provider is connected. */
+const CONNECTED: readonly StandInThing[] = [
+	{
+		thing: PROVIDER,
+		kind: ids.kind("pi.providers.openrouter"),
+		name: "OpenRouter",
+		ticks: ["read", "edit"],
+		implements: ModelProviderV5.name,
+	},
+	{ thing: ids.thing("defaults"), kind: SessionDefaultsKind.name, name: "Session defaults", ticks: ["read", "edit"] },
+];
+
+/** Global's defaults, naming the provider's model when `model`, else none. */
+function defaults(model: boolean): StandIn {
+	const value = model
+		? { ...FIRST_DEFAULTS, model: { provider: PROVIDER, model: ids.model("m"), thinking: "medium" as const } }
+		: FIRST_DEFAULTS;
+	return standIn(SessionDefaultsKind, () => ({
+		defaults: () => constant(value),
+		setFields: async () => value,
+	}));
+}
 
 /**
  * The owner's onboarding as the server serves it: `tracks` the test seeds, each call recorded and applied as the
@@ -167,19 +184,23 @@ describe("the onboarding app's shell", () => {
 			tracks = [],
 			owner = true,
 			provider = true,
+			model = false,
 			children = [],
+			things = [],
 		}: {
 			tracks?: readonly TrackProgress[];
 			owner?: boolean;
 			provider?: boolean;
+			model?: boolean;
 			children?: readonly StandInPlace[];
+			things?: readonly StandInThing[];
 		} = {},
 	): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
 				as: { person: anna, name: "Anna", owner },
-				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root", children },
-				serve: [models(provider), DEFAULTS, onboarding(tracks)],
+				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root", children, things },
+				serve: [models(provider), defaults(model), onboarding(tracks)],
 				builtIns: ["things"],
 				facets: [{ name: "onboarding", facet: onboardingWeb }],
 				components: [
@@ -207,13 +228,13 @@ describe("the onboarding app's shell", () => {
 		assert.ok(document.querySelector("[data-tour-frame]") === null, "no tour");
 	});
 
-	it("shows the first screen as the head alone: the logo building, This is your Pi., the box, no card and no Next", async () => {
-		await opened(at());
-		await waitFor(() => assert.equal(shown().frame, "logo"));
-		assert.deepEqual([shown().heading, shown().card, shown().next], ["This is your Pi.", null, "none"]);
-		assert.equal(document.querySelector<HTMLElement>("[data-building]")?.dataset.building, "builds", "it builds");
-		await waitFor(() => assert.ok(document.querySelector("[data-tour-frame][data-built]") !== null, "built"));
-		assert.ok(document.querySelector("[data-tour-box]") !== null, "the box");
+	it("opens the coding track at what a Pi is made of in place of the first screen", async () => {
+		const tour = await opened(at());
+		await waitFor(() => assert.equal(shown().card, "things"));
+		assert.deepEqual(tour.log.moves.slice(-2), [
+			{ kind: "replace", to: at("coding") },
+			{ kind: "replace", to: at("coding", "things") },
+		]);
 	});
 
 	it("fills a track alone in place: where its owner left it, the first step when new or finished", async () => {
@@ -224,11 +245,11 @@ describe("the onboarding app's shell", () => {
 		assert.deepEqual(left.log.moves.at(-1), { kind: "replace", to: at("coding", "tools") });
 		await left.close(context);
 		page = undefined;
-		const done = await opened(at("craft"), {
-			tracks: [{ track: "craft", workspace: null, step: "plugins", finished: true }],
+		const done = await opened(at("coding"), {
+			tracks: [{ track: "coding", workspace: null, step: "anywhere", finished: true }],
 		});
-		await waitFor(() => assert.equal(shown().card, "provider"));
-		assert.deepEqual(done.log.moves.at(-1), { kind: "replace", to: at("craft", "provider") });
+		await waitFor(() => assert.equal(shown().card, "things"));
+		assert.deepEqual(done.log.moves.at(-1), { kind: "replace", to: at("coding", "things") });
 	});
 
 	it("steps with Next and Back, and records each step reached on the server", async () => {
@@ -261,15 +282,15 @@ describe("the onboarding app's shell", () => {
 	});
 
 	it("records the last step reached but no end: the track's final press records that", async () => {
-		const tour = await opened(at("coding", "plugins"), {
-			tracks: [{ track: "coding", workspace: null, step: "share", finished: false }],
+		const tour = await opened(at("coding", "anywhere"), {
+			tracks: [{ track: "coding", workspace: null, step: "make", finished: false }],
 		});
 		await waitFor(() =>
 			assert.ok(
 				onboardingCalls(tour).some((call) =>
-					isDeepStrictEqual(call, { method: "reach", args: { track: "coding", step: "plugins" } }),
+					isDeepStrictEqual(call, { method: "reach", args: { track: "coding", step: "anywhere" } }),
 				),
-				"plugins reached",
+				"anywhere reached",
 			),
 		);
 		assert.ok(
@@ -279,10 +300,10 @@ describe("the onboarding app's shell", () => {
 		assert.equal(shown().next, "none", "no Next on the last step");
 	});
 
-	it("shows a thing step's hero until its sentence could be read, then its control in the slot, Next waiting until then", async () => {
+	it("shows a thing step's hero until its sentence could be read, then its control in the slot, Next pressable all along", async () => {
 		await opened(at("coding", "skills"));
 		await waitFor(() => assert.equal(shown().card, "skills"));
-		assert.deepEqual([shown().slot, shown().next, shown().caption], ["hero", "waits", null]);
+		assert.deepEqual([shown().slot, shown().next, shown().caption], ["hero", "goes", null]);
 		assert.ok(document.querySelector('[data-tour-hero="skills"]') !== null, "the hero");
 		// "Skills give your agents know-how.": five words, 2.5 s to read.
 		await waitFor(() => assert.equal(shown().slot, "placed"), { timeout: 4000 });
@@ -291,34 +312,65 @@ describe("the onboarding app's shell", () => {
 		assert.ok(document.querySelector("[data-tour-hero]") === null, "the hero gone into the box");
 	});
 
-	it("waits with Next in the coding track on a gated step not made yet, never in the craft track", async () => {
+	it("lets Next go on at once, a gated step not made yet too", async () => {
 		await opened(at("coding", "session"));
-		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "waits"]));
-		await page?.close(context);
-		page = undefined;
-		await opened(at("craft", "session"));
 		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "goes"]));
 	});
 
-	it("says the craft track's own words, with Back from screen 3 on", async () => {
-		await opened(at("craft", "provider"));
-		await waitFor(() => assert.equal(shown().card, "provider"));
-		assert.ok(document.querySelector("[data-tour-back]") === null, "no Back on screen 2");
-		await page?.close(context);
-		page = undefined;
-		await opened(at("craft", "session"));
-		await waitFor(() => assert.equal(shown().sentence, "Your first session, with its agent."));
-		assert.ok(document.querySelector("[data-tour-back]") !== null, "Back on screen 4");
+	it("keeps Next waiting on the provider step while no model is chosen", async () => {
+		await opened(at("coding", "provider"), { things: CONNECTED });
+		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["provider", "waits"]));
 	});
 
-	it("talks on a talking step once the session is live: no head, the session in the card, Next still shown", async () => {
-		await opened(at("coding", "ask"), {
-			tracks: [{ track: "coding", workspace: session, step: "ask", finished: false }],
+	it("lets Next go on from the provider step once a provider and a model are chosen", async () => {
+		await opened(at("coding", "provider"), { model: true, things: CONNECTED });
+		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["provider", "goes"]));
+	});
+
+	it("talks on the make step once the session is live: no head, no card and no Next, only the session", async () => {
+		await opened(at("coding", "make"), {
+			tracks: [{ track: "coding", workspace: session, step: "make", finished: false }],
 			children: [{ workspace: session, kind: SessionWorkspace.name, name: "My first session" }],
 		});
 		await waitFor(() => assert.ok(shown().talking, "talking"), { timeout: 4000 });
-		assert.deepEqual([shown().sentence, shown().next], ["Ask it what it can do.", "goes"]);
+		assert.deepEqual([shown().sentence, shown().next], [null, "none"]);
 		assert.ok(document.querySelector("[data-hero]") === null, "no head");
+	});
+
+	it("ends in the phone: the bar's End the tour opens the session in Coding and records the end", async () => {
+		const tour = await opened(at("coding", "anywhere"), {
+			tracks: [{ track: "coding", workspace: session, step: "anywhere", finished: false }],
+			children: [{ workspace: session, kind: SessionWorkspace.name, name: "My first session" }],
+		});
+		await waitFor(
+			() =>
+				assert.ok(
+					document.querySelector("[data-tour-phone] [data-tour-sheet] [data-tour-card]") !== null,
+					"the card in the sheet",
+				),
+			{ timeout: 4000 },
+		);
+		const end = tour.screen.getByRole("link", { name: "End the tour" });
+		assert.equal(shown().next, "none");
+		assert.ok(document.querySelector("[data-tour-back]") === null, "no Back");
+		assert.match(end.getAttribute("href") ?? "", /session/);
+		await tour.user.click(end);
+		await waitFor(() =>
+			assert.ok(
+				onboardingCalls(tour).some((call) => call.method === "finish"),
+				"finished",
+			),
+		);
+	});
+
+	it("ends to Home on End the tour at once before the last step, and on Escape once asked", async () => {
+		const tour = await opened(at("coding", "places"));
+		const close = await waitFor(() => tour.screen.getByRole("link", { name: "End the tour" }));
+		assert.match(close.getAttribute("href") ?? "", /home/);
+		await tour.user.keyboard("{Escape}");
+		await waitFor(() => tour.screen.getByText("Leave the tour?"));
+		await tour.user.click(tour.screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => assert.ok(tour.screen.queryByText("Leave the tour?") === null, "the confirm closed"));
 	});
 });
 

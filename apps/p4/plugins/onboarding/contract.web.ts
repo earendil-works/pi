@@ -5,7 +5,7 @@
 import type { Track } from "./contract.ts";
 import { onboardingWeb } from "./web-plugin.ts";
 
-/** What Show me around takes: the track it opens (`null`: none, the first screen, or where the owner left off). */
+/** What Show me around takes: the track it opens (`null`: none given, the app opening the coding track). */
 export type ShowAroundProps = { readonly track: Track | null };
 
 /**

@@ -42,7 +42,9 @@ export default defineFacet((host) => {
 				finish: ({ track }, ctx) => store.finish({ person, track }, ctx),
 			};
 
-			/** The track's live session, made in Pi by `person` where none is stored or it was archived or removed. */
+			/**
+			 * The track's live session, made in Pi by `person` where none is stored or it was archived or removed.
+			 */
 			async function open(person: PersonId, track: Track, ctx: Ctx<P4Principal>): Promise<WorkspaceId> {
 				const live = await liveSession(await store.workspaceOf({ person, track }, ctx), ctx);
 				if (live !== undefined) return live;
@@ -67,8 +69,8 @@ export default defineFacet((host) => {
 	);
 });
 
-/** How many tracks there are: the most rows a person has (one per track, the key). */
-const TRACKS = 2;
+/** How many tracks there are: the most rows a person's query answers (one per track, the key). */
+const TRACKS = 1;
 
 /** `workspace` where it is live (not archived, not removed); `undefined` for none or one that isn't. */
 async function liveSession(workspace: WorkspaceId | null, ctx: Ctx<P4Principal>): Promise<WorkspaceId | undefined> {

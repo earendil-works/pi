@@ -1,11 +1,10 @@
-// The Global steps (`strip.tsx`, `global-stage.tsx`, `steps/logo.tsx`, `provider.tsx`, `defaults.tsx`, `switches.tsx`,
+// The Global steps (`strip.tsx`, `global-stage.tsx`, `provider.tsx`, `defaults.tsx`, `switches.tsx`,
 // `global-thing.tsx`) on page stand-ins, Home's tokens and the providers' and sessions' drawn by stand-ins that show what
 // they were given: Global's box holds the person's own things the walk reached (each once its step is past or its thing
-// placed; on the craft track only the provider and Session defaults), lights on `places`, holds the slot while no
-// provider is connected; the first screen offers both tracks, a choice opening its track; the provider step shows the
+// placed), lights on `places`, holds the slot while no provider is connected; the provider step shows the
 // choice, keeps it until a provider signed in here landed (the slot holding its place), places it then (at once when one
-// was there on arrival) and shows who is connected as quiet rows, a row's press opening its Settings part, the craft
-// track Session defaults' model rows under them; the compact rows write each change at once (the defaults' model and
+// was there on arrival) and shows who is connected as quiet rows, a row's press opening its Settings part, Session
+// defaults' model rows under them; the compact rows write each change at once (the defaults' model and
 // folder, a coding tool, an AGENTS.md and a skills switch); nothing read is left unused.
 
 import assert from "node:assert/strict";
@@ -34,8 +33,6 @@ import {
 	type ProviderSquareProps,
 	SlotSquare,
 	type SlotSquareProps,
-	SquareGroup,
-	type SquareGroupProps,
 	ThingSquare,
 	type ThingSquareProps,
 } from "@earendil-works/p4/v1/web/home";
@@ -51,10 +48,10 @@ import type { ComponentType } from "react";
 import { GlobalStage, useGlobalStage } from "../global-stage.tsx";
 import type { StepProps, TourMoves } from "../step-props.ts";
 import { DefaultsStep } from "../steps/defaults.tsx";
-import { LogoStep } from "../steps/logo.tsx";
 import { ProviderStep } from "../steps/provider.tsx";
 import { AgentsStep, SkillsStep, ToolsStep } from "../steps/switches.tsx";
-import type { StepState, TourStep, Track } from "../steps.ts";
+import { ThingsStep } from "../steps/things.tsx";
+import type { StepState, TourStep } from "../steps.ts";
 import { GlobalBox } from "../strip.tsx";
 import type { TourFacts } from "../tour-facts.ts";
 import { GLOBAL_THINGS } from "./global-things-stand-in.tsx";
@@ -85,7 +82,10 @@ const SEEDED: readonly StandInThing[] = [
 /** OpenRouter connected in Global. */
 const CONNECTED = thing("openrouter", "pi.providers.openrouter", "OpenRouter", { implements: ModelProviderV5.name });
 
-/** The models a new session's agents get at Pi: none listed, the list whole (so the rows are read, empty). */
+/**
+ * The models a new session's agents get at Pi: OpenRouter's (so the defaults' Claude is a choice), none listed, the
+ * list whole (so the rows are read, empty).
+ */
 const MODELS: StandIn = {
 	serve: (host) => {
 		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
@@ -94,7 +94,7 @@ const MODELS: StandIn = {
 			SessionModels,
 			(_params, _principal, _admitted, self) => ({
 				complete: constant(true),
-				providers: constant([]),
+				providers: constant([OPENROUTER]),
 				listed: listed.list(self, "listed").value,
 				definition: async () => null,
 				list: async () => [],
@@ -142,15 +142,6 @@ function SlotStandIn({ label }: SlotSquareProps) {
 	return <li aria-label={label} data-square="slot" />;
 }
 
-/** A group as given: its label and squares. */
-function GroupStandIn({ label, children }: SquareGroupProps) {
-	return (
-		<section data-group={label}>
-			<ol>{children}</ol>
-		</section>
-	);
-}
-
 /** The provider choice: a press standing for a sign-in finished with no card (All model providers' sheet). */
 function ChoiceStandIn({ onSignedIn }: ProviderChoiceProps) {
 	return (
@@ -189,14 +180,13 @@ function MarkStandIn({ kind }: ProviderMarkProps) {
 	return <i data-provider-mark={kind} />;
 }
 
-/** The moves a step made: Next's count, the tracks chosen. */
-type Moved = { next: number; readonly chosen: Track[] };
+/** The moves a step made: Next's count. */
+type Moved = { next: number };
 
 /** The moves of a step, each counted in `moved`. */
 function movesOf(moved: Moved): TourMoves {
 	return {
 		next: () => moved.next++,
-		choose: (track) => moved.chosen.push(track),
 		openSession: () => undefined,
 		finish: () => undefined,
 	};
@@ -209,19 +199,13 @@ function factsOf(provider: boolean): TourFacts {
 		defaultsModel: true,
 		session: false,
 		agent: false,
-		toolsDisabled: false,
-		widget: false,
-		project: false,
-		instructions: false,
-		shared: false,
-		sessionShared: false,
+		asked: false,
 		sessionFact: { kind: "none" },
-		projectFact: { kind: "none" },
 	};
 }
 
-/** What a staged step shows: its step, track and state, and whether a provider is connected. */
-type Shown = { readonly step: TourStep; readonly track: Track; readonly state: StepState; readonly provider?: boolean };
+/** What a staged step shows: its step and state, and whether a provider is connected. */
+type Shown = { readonly step: TourStep; readonly state: StepState; readonly provider?: boolean };
 
 /**
  * The box and step `View` as the shell draws them, inside one stage: the step placed as the stage says (`placed` true on
@@ -237,7 +221,7 @@ function Staged({
 	readonly moved: Moved;
 }) {
 	return (
-		<GlobalStage pi={pi}>
+		<GlobalStage furthest={shown.step} pi={pi}>
 			<Stepped moved={moved} shown={shown} View={View} />
 		</GlobalStage>
 	);
@@ -254,12 +238,12 @@ function Stepped({
 	readonly moved: Moved;
 }) {
 	const { placedAt, place } = useGlobalStage();
-	const { step, track, state } = shown;
+	const { step, state } = shown;
 	const facts = factsOf(shown.provider === true);
 	const placed = placedAt === step;
 	return (
 		<>
-			<GlobalBox facts={facts} pi={pi} placed={placed} step={step} track={track}>
+			<GlobalBox facts={facts} open={undefined} pi={pi} placed={placed} step={step} title={undefined}>
 				<p data-children="" />
 			</GlobalBox>
 			<View
@@ -272,7 +256,6 @@ function Stepped({
 				session={null}
 				state={state}
 				step={step}
-				track={track}
 			/>
 			<button data-place="" data-placed={placed ? "" : undefined} onClick={() => place(step)} type="button">
 				Place
@@ -290,7 +273,7 @@ function squares(): string[] {
 
 /** No moves counted yet. */
 function fresh(): Moved {
-	return { next: 0, chosen: [] };
+	return { next: 0 };
 }
 
 describe("the Global steps", () => {
@@ -315,7 +298,6 @@ describe("the Global steps", () => {
 					componentOf(ThingSquare, SquareStandIn),
 					componentOf(ProviderSquare, ProviderStandIn),
 					componentOf(SlotSquare, SlotStandIn),
-					componentOf(SquareGroup, GroupStandIn),
 					componentOf(ProviderChoice, ChoiceStandIn),
 					componentOf(ProviderMark, MarkStandIn),
 					componentOf(ModelPicker, PickerStandIn),
@@ -349,7 +331,7 @@ describe("the Global steps", () => {
 			page?.render(
 				<Staged
 					moved={fresh()}
-					shown={{ step: "skills", track: "coding", state: { kind: "set-up" }, provider: true }}
+					shown={{ step: "skills", state: { kind: "set-up" }, provider: true }}
 					View={SkillsStep}
 				/>,
 			);
@@ -361,54 +343,23 @@ describe("the Global steps", () => {
 				"Coding tools",
 				"AGENTS.md files",
 			]);
-			assert.equal(document.querySelector<HTMLElement>("[data-group]")?.dataset.group, "Global");
+			assert.equal(document.querySelector("[data-tour-box] ol")?.getAttribute("aria-label"), "Global");
+			assert.equal(document.querySelectorAll("[data-tour-box] ol > li[aria-hidden]").length, 1, "one dim cell");
 			assert.ok(document.querySelector("[data-tour-box] [data-children]") !== null, "the session's frame inside");
 			await press("[data-place]");
 			await waitFor(() => assert.ok(squares().includes("Skills*"), "Skills placed, ringed"));
 		});
 
-		it("holds only the provider and Session defaults on the craft track", async () => {
+		it("is empty on the first step", async () => {
 			await opened([...SEEDED, CONNECTED]);
-			page?.render(
-				<Staged
-					moved={fresh()}
-					shown={{ step: "places", track: "craft", state: { kind: "done" }, provider: true }}
-					View={LogoStep}
-				/>,
-			);
-			await waitFor(() => assert.ok(squares().length === 2, "two squares"));
-			assert.deepEqual(squares(), ["OpenRouter", "Session defaults"]);
-			assert.ok(document.querySelector("[data-tour-box][data-lit]") !== null, "lit on places");
-		});
-
-		it("is empty on the first screen", async () => {
-			await opened([...SEEDED, CONNECTED]);
-			page?.render(
-				<Staged
-					moved={fresh()}
-					shown={{ step: "logo", track: "coding", state: { kind: "open" } }}
-					View={LogoStep}
-				/>,
-			);
-			await waitFor(() => assert.ok(document.querySelector("[data-group]") !== null, "the box"));
+			page?.render(<Staged moved={fresh()} shown={{ step: "things", state: { kind: "done" } }} View={ThingsStep} />);
+			await waitFor(() => assert.ok(document.querySelector("[data-tour-box] ol") !== null, "the box"));
 			assert.deepEqual(squares(), []);
-		});
-	});
-
-	describe("the first screen", () => {
-		it("offers both tracks, craft first; a choice opens its track", async () => {
-			const moved = fresh();
-			await opened(SEEDED);
-			page?.render(
-				<Staged moved={moved} shown={{ step: "logo", track: "coding", state: { kind: "open" } }} View={LogoStep} />,
+			assert.equal(
+				document.querySelectorAll("[data-tour-box] ol > li[aria-hidden]").length,
+				6,
+				"a row of dim cells",
 			);
-			await waitFor(() => assert.ok(document.querySelectorAll("[data-tour-track]").length === 2, "two tracks"));
-			assert.deepEqual(
-				[...document.querySelectorAll<HTMLElement>("[data-tour-track]")].map((track) => track.dataset.tourTrack),
-				["craft", "coding"],
-			);
-			await press('[data-tour-track="coding"] button, button[data-tour-track="coding"]');
-			assert.deepEqual(moved.chosen, ["coding"]);
 		});
 	});
 
@@ -416,11 +367,7 @@ describe("the Global steps", () => {
 		it("shows Home's provider choice while none is connected, the slot in the box", async () => {
 			await opened(SEEDED);
 			page?.render(
-				<Staged
-					moved={fresh()}
-					shown={{ step: "provider", track: "coding", state: { kind: "now" } }}
-					View={ProviderStep}
-				/>,
+				<Staged moved={fresh()} shown={{ step: "provider", state: { kind: "now" } }} View={ProviderStep} />,
 			);
 			await waitFor(() => assert.ok(document.querySelector("[data-choice]") !== null, "the choice"));
 			assert.deepEqual(squares(), ["slot"]);
@@ -433,7 +380,6 @@ describe("the Global steps", () => {
 					moved={fresh()}
 					shown={{
 						step: "provider",
-						track: "coding",
 						state: provider ? { kind: "done" } : { kind: "now" },
 						provider,
 					}}
@@ -453,42 +399,38 @@ describe("the Global steps", () => {
 			);
 			await waitFor(() => assert.ok(document.querySelector("[data-place][data-placed]") !== null, "placed"));
 			assert.ok(!squares().includes("slot"), "the slot gone");
-			await waitFor(() =>
-				assert.ok(document.querySelector("[data-tour-connected=coding]") !== null, "who is connected"),
-			);
+			await waitFor(() => assert.ok(document.querySelector("[data-tour-connected]") !== null, "who is connected"));
 		});
 
-		it("places a provider there on arrival at once, its row quiet, a press opening its Settings part", async () => {
+		it("places a provider there on arrival at once, its row as Home's: its models' count, Disconnect asked first", async () => {
 			await opened([...SEEDED, CONNECTED]);
 			page?.render(
 				<Staged
 					moved={fresh()}
-					shown={{ step: "provider", track: "coding", state: { kind: "done" }, provider: true }}
+					shown={{ step: "provider", state: { kind: "done" }, provider: true }}
 					View={ProviderStep}
 				/>,
 			);
 			await waitFor(() => assert.ok(document.querySelector("[data-place][data-placed]") !== null, "placed"));
 			assert.ok(
-				document.querySelector("[data-tour-connected=coding] p") === null,
-				"no line of its own (the shell's)",
+				document.querySelector("[data-tour-connected] p") === null,
+				"no line of its own while a model is picked (the shell's)",
 			);
 			const row = document.querySelector<HTMLElement>(`[data-tour-provider="${OPENROUTER}"]`);
 			assert.equal(row?.textContent?.includes("0 models"), true, "its models' count");
-			await press(`[data-tour-provider="${OPENROUTER}"] button, button[data-tour-provider="${OPENROUTER}"]`);
-			await waitFor(() =>
-				assert.ok(
-					document.querySelector(`[data-tour-provider-settings="${OPENROUTER}"]`) !== null,
-					"its Settings part",
-				),
-			);
+			const before = page?.log.calls.length ?? 0;
+			await press(`[data-tour-disconnect="${OPENROUTER}"]`);
+			assert.deepEqual(callsSince(before), [], "asked first");
+			await press("[data-things-confirm-go]");
+			await waitFor(() => assert.deepEqual(callsSince(before), [["removeThing", { thing: OPENROUTER }]]));
 		});
 
-		it("draws Session defaults' model rows under the provider in the craft track, a pick saved at once", async () => {
+		it("draws Session defaults' model rows under the provider, a pick saved at once", async () => {
 			await opened([...SEEDED, CONNECTED]);
 			page?.render(
 				<Staged
 					moved={fresh()}
-					shown={{ step: "provider", track: "craft", state: { kind: "done" }, provider: true }}
+					shown={{ step: "provider", state: { kind: "done" }, provider: true }}
 					View={ProviderStep}
 				/>,
 			);
@@ -497,10 +439,6 @@ describe("the Global steps", () => {
 					document.querySelector<HTMLElement>("[data-tour-model] [data-picker]")?.dataset.picker,
 					"claude",
 				),
-			);
-			assert.equal(
-				document.querySelector("[data-tour-connected=craft] p")?.textContent,
-				"New sessions start with claude. Every project and session below inherits both.",
 			);
 			const before = page?.log.calls.length ?? 0;
 			await press("[data-tour-model] [data-picker]");
@@ -512,11 +450,7 @@ describe("the Global steps", () => {
 		it("writes the defaults' model and folder at once", async () => {
 			await opened(SEEDED);
 			page?.render(
-				<Staged
-					moved={fresh()}
-					shown={{ step: "defaults", track: "coding", state: { kind: "done" } }}
-					View={DefaultsStep}
-				/>,
+				<Staged moved={fresh()} shown={{ step: "defaults", state: { kind: "done" } }} View={DefaultsStep} />,
 			);
 			await waitFor(() =>
 				assert.equal(document.querySelector<HTMLElement>("[data-picker]")?.dataset.picker, "claude"),
@@ -534,13 +468,7 @@ describe("the Global steps", () => {
 
 		it("shows each coding tool's switch with its note, a flip switching that tool", async () => {
 			await opened(SEEDED);
-			page?.render(
-				<Staged
-					moved={fresh()}
-					shown={{ step: "tools", track: "coding", state: { kind: "set-up" } }}
-					View={ToolsStep}
-				/>,
-			);
+			page?.render(<Staged moved={fresh()} shown={{ step: "tools", state: { kind: "set-up" } }} View={ToolsStep} />);
 			await waitFor(() => assert.ok(document.querySelectorAll("[data-tour-switch]").length === 4, "four switches"));
 			// The switch carries the row's hook; its label holds the note.
 			const label = document.querySelector('[data-tour-switch="bash"]')?.closest("label")?.textContent;
@@ -554,16 +482,8 @@ describe("the Global steps", () => {
 			await opened(SEEDED);
 			page?.render(
 				<>
-					<Staged
-						moved={fresh()}
-						shown={{ step: "agents", track: "coding", state: { kind: "set-up" } }}
-						View={AgentsStep}
-					/>
-					<Staged
-						moved={fresh()}
-						shown={{ step: "skills", track: "coding", state: { kind: "set-up" } }}
-						View={SkillsStep}
-					/>
+					<Staged moved={fresh()} shown={{ step: "agents", state: { kind: "set-up" } }} View={AgentsStep} />
+					<Staged moved={fresh()} shown={{ step: "skills", state: { kind: "set-up" } }} View={SkillsStep} />
 				</>,
 			);
 			await waitFor(() => assert.ok(document.querySelectorAll("[data-tour-switch]").length === 5, "five switches"));

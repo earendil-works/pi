@@ -1,49 +1,113 @@
-/* Global's box (strip.tsx), the reference's frame in Elanor's tokens: a rounded frame as tall as what it holds (at least
- * a row of squares and its label), Home's square group inside, the session's frame below. It lights on `places` (its
- * edge in the information blue, as a ringed square's), and on the first screen it waits for the logo to build, then
- * draws itself in: a fade and a small grow (a fade alone with reduced motion). The design's sizes where Elanor has none (in rem). */
+/* Global's map (strip.tsx), in Home's look: no frame, the floor six medium squares across (0.375rem
+ * apart, Home's floor gap), its dim cells as Home's dim squares, the session's frame below. The floor centred, the
+ * title from its left edge. On `places` the floor gets a ring in the information blue, then Global its card.
+ * Home's sizes where Elanor has none (in rem); Elanor's tokens, the logo's among them. */
 
 .box {
-	box-sizing: border-box;
+	/* A cell: the squares' size (`BOX_SQUARE`). */
+	--cell: 2.75rem;
+	--floor: calc(6 * var(--cell) + 5 * var(--semantic-dimension-space-padding-small));
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	min-block-size: 8rem;
 	inline-size: 100%;
-	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large)
-		var(--semantic-dimension-space-padding-x-large);
+}
+
+/* The title above the floor: plain text, at the floor's width. */
+.title {
+	align-self: center;
+	inline-size: min(var(--floor), 100%);
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1rem;
+	font-weight: 400;
+	line-height: 1.5rem;
+}
+
+.floor {
+	/* Its own name: it glides from the centre to the card's left edge when Global becomes a card. */
+	view-transition-name: tour-floor;
+	display: grid;
+	grid-template-columns: repeat(6, var(--cell));
+	gap: var(--semantic-dimension-space-padding-small);
+	align-self: center;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-radius: var(--semantic-dimension-radius-medium);
+	outline: 1.5px solid transparent;
+	outline-offset: var(--semantic-dimension-space-padding-medium);
+	transition: outline-color 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.box[data-lit] .floor {
+	outline-color: var(--semantic-color-border-information);
+}
+
+/* Global's things and what it frames. Plain until `places` (or a session shows in it), then a card of its own,
+ * labelled, its floor from the left, the session's card nested in it on the page's colour, as Home's places nest; the
+ * title above then lines up with the card. */
+.global {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.globalLabel {
+	display: none;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.5rem;
+}
+
+.global[data-carded],
+.global:has(> [data-tour-session-frame]) {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large)
+		var(--semantic-dimension-space-padding-large);
 	border: 1.5px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-large);
-	background: var(--semantic-color-background-canvas);
-	transition: border-color 450ms cubic-bezier(0.22, 1, 0.36, 1);
-}
+	background: color-mix(in oklch, var(--semantic-color-text-primary) 3%, transparent);
 
-.box[data-lit] {
-	border-color: var(--semantic-color-border-information);
-}
+	& > .globalLabel {
+		display: block;
+	}
 
-.box[data-first="building"] {
-	visibility: hidden;
-}
+	& > .floor {
+		align-self: start;
+	}
 
-/* As the reference's: with "This is your Pi.", at its pace. */
-.box[data-first="built"] {
-	animation: draw-in 1600ms cubic-bezier(0.16, 1, 0.3, 1) 900ms backwards;
-
-	@media (prefers-reduced-motion: reduce) {
-		animation: fade-in var(--semantic-transition-fade-duration) linear backwards;
+	& > [data-tour-session-frame] {
+		background: var(--semantic-color-background-canvas);
 	}
 }
 
-@keyframes draw-in {
-	from {
-		opacity: 0;
-		transform: scale(0.94);
+.box:has(> .global[data-carded], > .global > [data-tour-session-frame]) > .title {
+	inline-size: 100%;
+}
+
+@media (max-width: 47.99rem) {
+	.global[data-carded],
+	.global:has(> [data-tour-session-frame]) {
+		padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
+			var(--semantic-dimension-space-padding-medium);
 	}
 }
 
-@keyframes fade-in {
+.empty {
+	block-size: var(--cell);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklch, var(--semantic-color-background-fill-secondary) 50%, transparent);
+}
+
+@keyframes line-rise {
 	from {
 		opacity: 0;
+		transform: translateY(14px);
 	}
 }

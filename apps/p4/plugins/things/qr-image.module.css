@@ -1,0 +1,10 @@
+/* A QR code (qr-image.tsx): black on white in every theme, so a phone's camera reads it; big enough to scan off a
+ * screen. Elanor's tokens. */
+
+.qr {
+	inline-size: 12rem;
+	block-size: 12rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--primitive-color-white);
+	fill: var(--primitive-color-black);
+}

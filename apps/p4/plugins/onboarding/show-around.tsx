@@ -1,9 +1,8 @@
 // Show me around (`ShowAroundChip`, the `ShowAround` token's component; spec §3.2): the B17/B18 design's tour chip, one
-// look wherever the tour is entered, linking to the onboarding app at its track; nothing for anyone but an owner. On
-// Home it is the tile beside Coding, opening the first screen or where the owner left off (`ShowAroundTile`, Home's
-// `tile` part). Under a new session's composer it is the first chip of the row under the frame (`ShowAroundPart`,
-// the composer's `below` slot), opening the coding track, and draws nothing in a session's own composer. Craft an
-// app's own composer, once it has one, places the craft track's.
+// look wherever the tour is entered, linking to the onboarding app's one track, coding; nothing for anyone but an
+// owner. On Home it is the tile beside Coding, opening the track where the owner left off (`ShowAroundTile`, Home's
+// `tile` part). Under a new session's composer it is the first chip of the row under the frame (`ShowAroundPart`, the
+// composer's `below` slot), opening the track too, and draws nothing in a session's own composer.
 
 import { homePath, PiMark, useLinkHref, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import type { HomeTileProps, PixelGlyph } from "@earendil-works/p4/v1/web/home";
@@ -54,7 +53,7 @@ const COMPASS: PixelGlyph = {
 };
 
 /**
- * Show me around as Home's tile beside Coding (Home's `tile` part): the first screen, or where the owner left off; none
+ * Show me around as Home's tile beside Coding (Home's `tile` part): the coding track where the owner left off; none
  * for anyone but an owner. Tells Home before the page paints, so the tile is there with the page.
  */
 export function ShowAroundTile({ onTile }: HomeTileProps) {
@@ -63,7 +62,7 @@ export function ShowAroundTile({ onTile }: HomeTileProps) {
 	const owner = me?.kind === "person" && me.owner;
 	const title = t("showAround");
 	useLayoutEffect(() => {
-		onTile(owner ? { title, glyph: COMPASS, path: homePath([], OnboardingApp) } : null);
+		onTile(owner ? { title, glyph: COMPASS, path: homePath(["coding"], OnboardingApp) } : null);
 	}, [onTile, owner, title]);
 	return null;
 }

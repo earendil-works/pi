@@ -1,6 +1,5 @@
-/* The session embedded in the card (tour-chat.tsx): a column filling its place (the card's frame around it gives it the
- * room left), the transcript filling what the composer leaves and scrolling, as the reference's embedded view.
- * Elanor's tokens. */
+/* The session on a talking step (tour-chat.tsx): a framed column filling its place, the transcript filling what the
+ * dock (the step's card, the composer) leaves and scrolling, as the reference's embedded view. Elanor's tokens. */
 
 .chat {
 	display: flex;
@@ -11,4 +10,66 @@
 	min-block-size: 0;
 	overflow: hidden;
 	text-align: start;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+/* Before the first ask on the make step: no frame, the intro and the composer under it in the middle of the screen. */
+.chat[data-asking] {
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-large);
+	border-color: transparent;
+}
+
+/* On the make step once asked: the talk so far, under the intro, in a short box that scrolls. */
+.recent {
+	display: flex;
+	flex-direction: column;
+	flex: none;
+	block-size: 13rem;
+	min-block-size: 0;
+}
+
+.intro {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	text-align: center;
+}
+
+.intro h1 {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1.5rem;
+	font-weight: 600;
+}
+
+.intro p {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* The step's card above the composer: a card of the transcript's, the tour's only, on the transcript's own ground. */
+.step {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+/* Share's line above the composer (steps/share.tsx), at its end, as the coding app's who-is-here line; gone while the
+ * chip shows nothing. */
+.dockLine {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.dockLine:not(:has([data-coding-here])) {
+	display: none;
 }

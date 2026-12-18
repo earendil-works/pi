@@ -1,12 +1,10 @@
-/* The session's and the project's frames in Global's box (session-frame.tsx), as the reference's: each a frame of its
- * own, the project's around its group and the session's frame. The session's frame: its label as Home's group labels,
- * then one row, the copies of Global's things a compact run of small squares on the left, what lives in the session
- * (its widget, its agent) large captioned squares on the right, as the reference's session blocks; a phone stacks them.
+/* The session's frame in Global's box (session-frame.tsx), as the reference's: its label as Home's group labels,
+ * then one row, the copies of Global's things a run of squares Global's size on the left, what lives in the session
+ * (its widget, its agent) squares of the same size on the right, their names above them, as the reference's session blocks; a phone stacks them.
  * A frame rises in as the reference's (opacity and a small rise, 1000 ms, Home's ease-out); with reduced motion a
  * 160 ms fade. Elanor's tokens, the frame's edge the box's information blue as the reference's session frame. */
 
-.session,
-.project {
+.session {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -17,15 +15,7 @@
 		color-mix(in oklch, var(--semantic-color-border-information) 55%, var(--semantic-color-border-secondary));
 	border-radius: var(--semantic-dimension-radius-large);
 	background: color-mix(in oklch, var(--semantic-color-text-primary) 3%, transparent);
-	animation: frame-in 1000ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.project {
-	gap: var(--semantic-dimension-space-gap-medium);
-}
-
-.project > .session {
-	background: var(--semantic-color-background-canvas);
+	animation: frame-in 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .label {
@@ -40,7 +30,8 @@
 .row {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
+	/* The squares on one line, at its bottom: what lives there has its name above. */
+	align-items: flex-end;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
@@ -56,11 +47,12 @@
 }
 
 .copies {
-	gap: 0.375rem;
+	gap: var(--semantic-dimension-space-padding-small);
 	min-inline-size: 0;
 }
 
-/* What lives in the session: Home's captioned squares in 6rem columns, as a captioned group lays them. */
+/* What lives in the session: Home's captioned squares, each as wide as its square or its name (up to 6rem), so the
+ * last square ends at the frame's padding as the first copy starts at it. */
 .own {
 	align-items: start;
 	justify-content: flex-end;
@@ -69,7 +61,15 @@
 }
 
 .own > li {
-	inline-size: 6rem;
+	flex-direction: column-reverse;
+	inline-size: auto;
+	max-inline-size: 6rem;
+}
+
+/* The agent, last of what lives there (session-frame.tsx): its robot face draws small in its box, so larger. */
+.own > li:last-child [data-size] svg:not([data-provider-mark]) {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
 }
 
 @keyframes frame-in {
@@ -80,16 +80,14 @@
 }
 
 @media (max-width: 47.99rem) {
-	.session,
-	.project {
+	.session {
 		padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
 			var(--semantic-dimension-space-padding-medium);
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.session,
-	.project {
+	.session {
 		animation: frame-in-faded var(--semantic-transition-fade-duration) linear backwards;
 	}
 
@@ -101,8 +99,7 @@
 }
 
 @media (forced-colors: active) {
-	.session,
-	.project {
+	.session {
 		border-color: CanvasText;
 	}
 }

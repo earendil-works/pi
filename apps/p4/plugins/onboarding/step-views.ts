@@ -6,20 +6,15 @@
 import type { ComponentType } from "react";
 import type { StepProps } from "./step-props.ts";
 import { AgentStep } from "./steps/agent.tsx";
-import { AskStep } from "./steps/ask.tsx";
+import { AnywhereStep } from "./steps/anywhere.tsx";
 import { DefaultsStep } from "./steps/defaults.tsx";
-import { DisableStep } from "./steps/disable.tsx";
-import { InstructionsStep } from "./steps/instructions.tsx";
-import { LogoStep } from "./steps/logo.tsx";
 import { MachineStep } from "./steps/machine.tsx";
 import { MakeStep } from "./steps/make.tsx";
 import { PlacesStep } from "./steps/places.tsx";
-import { PluginsStep } from "./steps/plugins.tsx";
-import { ProjectStep } from "./steps/project.tsx";
 import { ProviderStep } from "./steps/provider.tsx";
 import { SessionStep } from "./steps/session.tsx";
-import { ShareStep } from "./steps/share.tsx";
 import { AgentsStep, SkillsStep, ToolsStep } from "./steps/switches.tsx";
+import { ThingsStep } from "./steps/things.tsx";
 import type { TourStep } from "./steps.ts";
 
 export { SessionMap } from "./session-frame.tsx";
@@ -30,7 +25,7 @@ export type StepViews = { readonly [S in TourStep]: ComponentType<StepProps> };
 
 /** Each step's control, drawn in the card under its sentence and caption. */
 export const STEP_VIEWS: StepViews = {
-	logo: LogoStep,
+	things: ThingsStep,
 	provider: ProviderStep,
 	machine: MachineStep,
 	defaults: DefaultsStep,
@@ -40,11 +35,6 @@ export const STEP_VIEWS: StepViews = {
 	places: PlacesStep,
 	session: SessionStep,
 	agent: AgentStep,
-	ask: AskStep,
-	disable: DisableStep,
 	make: MakeStep,
-	project: ProjectStep,
-	instructions: InstructionsStep,
-	share: ShareStep,
-	plugins: PluginsStep,
+	anywhere: AnywhereStep,
 };
