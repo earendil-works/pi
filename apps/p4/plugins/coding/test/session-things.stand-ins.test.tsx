@@ -5,7 +5,7 @@
 // M2: the whole listing was sent and filtered on the page). On the coding app's page (`coding-stand-ins.tsx`), at a
 // phone's width and a desktop's, its conversation Durable's own (`test/conversation-stand-in.ts`): a script calling
 // `open` for the reader (written as Durable writes it, step by step) shows its card as a row of its own after the
-// script's, while it runs and once it settled (a file card: "Plan", "shown", Open), at the same row; a thing
+// script's, while it runs and once it settled (an item card: "Plan", "Shown", Open), at the same row; a thing
 // the reader isn't let in on reads "Showed something", "Not available", no Open; Things · N in a placed frame's header
 // (`test/plugins/coding-frame-probe`) counts the session's things but its fixed parts (its agent thing) and lists them as
 // Settings does, a popover on a desktop and a sheet on a phone; the recall button beside "+" offers the same things,
@@ -179,7 +179,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			await present("[data-transcript-shown]");
 			await writes.shown({ call: "s1", things: [plan], to: ANNA, step: "end" }, context);
 			await waitFor(() => {
-				assert.ok(card(plan)?.includes("shown"), "shown");
+				assert.ok(card(plan)?.includes("Shown"), "Shown");
 				assert.ok(card(plan)?.startsWith("Plan"), "named Plan");
 			});
 			await present(`[data-things-shown='${plan}'] [data-things-shown-open]`);
@@ -197,7 +197,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 					"the same row once settled",
 				),
 			);
-			assert.ok(card(plan)?.includes("shown") && card(plan)?.startsWith("Plan"), "the card as it was");
+			assert.ok(card(plan)?.includes("Shown") && card(plan)?.startsWith("Plan"), "the card as it was");
 			assert.deepEqual(page!.errors, []);
 		});
 
