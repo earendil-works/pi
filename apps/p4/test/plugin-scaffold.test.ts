@@ -377,8 +377,8 @@ describe("the longest name", () => {
 		const maker = await readFile(join(made.folder, "plugin.ts"), "utf8");
 		assert.deepEqual(pluginTsName(maker), { kind: "name", name });
 		assert.deepEqual(pluginTsName(maker.replace(name, "acme.other")), { kind: "name", name: "acme.other" });
-		// `p4 plugin check` of the formatted repository: no finding but the dashed name's; a literal changed after the
-		// format, the mismatch.
+		// `pi-roam plugin check` of the formatted repository: no finding but the dashed name's; a literal changed
+		// after the format, the mismatch.
 		const findings = await checkPluginRepository(made.folder, P4.version, context);
 		assert.deepEqual(
 			findings.map(({ level, path }) => `${level} ${path}`),

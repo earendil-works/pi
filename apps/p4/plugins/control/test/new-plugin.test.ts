@@ -55,7 +55,7 @@ async function made(answer: () => Promise<InstallAnswer>) {
 			return answer();
 		},
 	} as never;
-	const result = await makeAndInstall(REQUEST, runtime, sources, "p4 restart", context);
+	const result = await makeAndInstall(REQUEST, runtime, sources, "pi-roam restart", context);
 	return { result, makes, added };
 }
 

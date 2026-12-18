@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.context",
 	"title": "Context tools",
 	"description": "The agents' tools over their own context: search and read their conversation's earlier messages, and hand off to a fresh context.",
