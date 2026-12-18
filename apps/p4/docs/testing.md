@@ -78,22 +78,35 @@ file except for slow cases and grouped stand-ins. What it does:
   facets.
 - **A temporary folder of the run's own:** every process the runner starts gets `TMPDIR` (and `TEMP`, `TMP`) set to a
   new folder under the user's cache folder (`~/.cache/p4-tests/`, `~/Library/Caches/p4-tests/`,
-  `%LOCALAPPDATA%\p4-tests\`), removed when the runner exits; leftovers of a run killed hard go after a day. A system
+  `%LOCALAPPDATA%\p4-tests\`), removed when the runner exits; a run killed hard leaves it for the next run's start
+  (below). A system
   temporary folder holds whatever every program left in it (35,000 entries on one machine), and esbuild lists every
   ancestor folder of a file it bundles in full, once per build: a test server building a copy of the plugins under it
   took a second or more per plugin, against 30 to 100 ms elsewhere (the vanilla files: 18 minutes and 20,500 CPU-s
   before, 4.4 minutes and 3,900 CPU-s after). So run test files through the runner (`npm test -- <files>`), not
   `node --test <file>`. The mutation runner (`test/mutate.ts`, rule 12) uses the same helper (`scripts/test-temp.ts`):
   its copy of Pi Roam and the tests it launches use one temporary folder per run, removed at exit.
-- **No process outlives its run:** before a run's folder goes (at the run's end, however it ends but a SIGKILL, or a
-  day later), every process under it ends (`scripts/test-temp.ts` `endProcessesUnder`): one whose working directory
-  or command line lies under the folder, on Linux also one whose environment names it (the `TMPDIR` everything a run
-  starts inherits), and their children; SIGTERM, then SIGKILL after 5 s. A launched copy's supervisor
-  (`src/supervisor.ts`) detaches into a session of its own, out of reach of the job's process group: it and its
-  server would outlive a job that timed out or a run that was stopped. On Linux the runner also ends a timed-out
-  job's leftovers at once: each job's processes carry `P4_TEST_JOB`, a name unique to the job. macOS reads command
-  lines with `ps` and working directories with `lsof`; Windows reaps nothing. A process outside the run's folder is
-  never touched (another run's, the live site's).
+- **No process outlives its run:** a launched copy's supervisor (`src/supervisor.ts`) detaches into a session of its
+  own, out of reach of the job's process group, and would outlive a job that timed out or a run that was stopped,
+  with its server and workers. So before a run's folder goes, every process the run launched ends
+  (`scripts/test-temp.ts` `endRun`), chosen by evidence of the launch only:
+  - on Linux, its environment: `TMPDIR`, `TEMP` or `TMP` (everything a run starts inherits them) or `P4_TEST_JOB`
+    (the runner's mark of each job) equal to or under the run's folder; no other variable (`OLDPWD`, `PWD`);
+  - a launched copy's supervisor: Node running `src/supervisor.ts` (`dist/supervisor.js`) with a data folder under
+    the run's folder, the only evidence on macOS (`ps`, no environments);
+  - the descendants of those (a supervisor's server and workers).
+
+  Never a process that only names the folder (its working directory or an argument: a person's shell, editor or
+  `tail -f` in it), never one with a controlling terminal (a run's are all detached). Each gets SIGTERM once (the
+  runner's own stop of a job's process group counts), SIGKILL after 5 s, and only while its pid still has the start
+  the scan saw. The run's end sweeps until two scans in a row find nothing; a folder whose processes did not all end
+  stays, its leftovers named on stderr. On Linux a timed-out job's leftovers (its `P4_TEST_JOB`) end at once, at the
+  job's end. A run killed hard (SIGKILL) leaves its folder with an `owner` file naming its runner (pid and start):
+  the next run's start finds the owner gone, ends the run's processes and removes the folder; a live run is never
+  touched however old, a folder without the file goes a day after its last change, a link named like a run is
+  never followed. Not reaped: on macOS a launched copy's server whose supervisor is gone, and anything else that
+  left its job's group; on Windows nothing. The mutation runner (`test/mutate.ts`) gets the same through
+  `setTestTemp`, SIGINT and SIGTERM included.
 - **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
   A session worker uses its Pi's own `cacheDir/node`. `warmWorkers` ("Fast tests") links just `node` to a compile
