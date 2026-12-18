@@ -97,7 +97,11 @@ describe("Global → Radius, read only", () => {
 			);
 			await waitFor(() => assert.ok(document.querySelector('[data-radius-account="signedIn"]') !== null));
 			assert.equal(document.querySelector("[data-radius-signed-in]")?.textContent, "owner@example.com (Example)");
-			assert.match(document.querySelector("[data-radius-account]")?.textContent ?? "", /https:\/\/radius\.example/);
+			assert.doesNotMatch(
+				document.querySelector("[data-radius-account]")?.textContent ?? "",
+				/https:\/\/radius\.example/,
+				"no gateway URL",
+			);
 			await bothMachines();
 			for (const each of SWITCHES) assert.ok(readOnly(each), `${each} read only`);
 			for (const absent of [
