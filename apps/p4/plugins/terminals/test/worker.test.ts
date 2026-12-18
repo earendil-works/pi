@@ -17,7 +17,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until, uuidv7 } from "@earendil-works/p4/v1";
+import { awaitWithContext, BACKGROUND_CONTEXT as context, until, uuidv7 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { OneThing } from "@earendil-works/p4/v1/server";
@@ -33,6 +33,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Shows } from "@earendil-works/p4/v1/worker/harness";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { liveHost, RunningTerminalsRegistry } from "../host.ts";
 import { TerminalTools, type ToolRead } from "../own.ts";
@@ -136,6 +137,19 @@ describe("the terminal tools", () => {
 		assert.equal(result.typed.waited, "match");
 		assert.match(result.typed.output, /^done-2$/m);
 		assert.deepEqual([h.errors, t.errors], [[], []]);
+	});
+
+	it("shows the terminal it opens to the pages viewing the session: its Terminals pane, at the terminal", async () => {
+		// Held while the call runs, as a page showing the session holds `ShownThings`.
+		await h.host.root(async (ctx) => {
+			const heard = Promise.withResolvers<unknown>();
+			await (await ctx.get(Shows, {})).shownPart.on(({ value }) => heard.resolve(value), ctx);
+			const opened = (await script(`return await tools.terminal__open({ name: "shown" });`)) as ToolRead;
+			assert.deepEqual(await awaitWithContext(heard.promise, within("the shown terminal", ctx)), {
+				part: "pi.terminals.pane",
+				value: opened.terminal,
+			});
+		}, context);
 	});
 
 	it("open in `cwd` relative to the conversation's folder", async () => {

@@ -26,7 +26,7 @@ import {
 	type ThingId,
 	type TickName,
 } from "@earendil-works/p4/v1";
-import { conversationId, type ShownThing, ShownThings } from "@earendil-works/p4/v1/harness";
+import { conversationId, type ShownPart, type ShownThing, ShownThings } from "@earendil-works/p4/v1/harness";
 import { Mentions } from "@earendil-works/p4/v1/mentions";
 import { AgentConversation, type Returned } from "@earendil-works/p4/v1/sessions";
 import type { StandIn } from "@earendil-works/p4/v1/testing/page";
@@ -138,7 +138,9 @@ export async function conversationStandIn(
 							shows.delete(shown);
 						},
 					);
-					return { shown: () => shown };
+					// No side entry is shown on stand-ins: a source that never emits.
+					const shownPart = self.events<ShownPart>();
+					return { shown: () => shown, shownPart: () => shownPart };
 				},
 				{ admit: () => constant(allow({ granted: ticks.includes("read") ? READ : NO_READ })) },
 			);

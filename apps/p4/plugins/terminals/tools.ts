@@ -27,10 +27,11 @@ import {
 	type ToolOutcome,
 } from "@earendil-works/p4/v1/worker";
 import type { CodeModeTool } from "@earendil-works/p4/v1/worker/harness";
-import { defineTool } from "@earendil-works/p4/v1/worker/harness";
+import { defineTool, Shows } from "@earendil-works/p4/v1/worker/harness";
 import { usedTerminal } from "./call-line.ts";
 import type { TerminalId } from "./contract.ts";
 import { TerminalName, TerminalTools, type ToolRead, WindowName } from "./own.ts";
+import { terminalsPlugin } from "./plugin.ts";
 import { CaptureAnswer, CloseAnswer, ListAnswer, ReadAnswer } from "./tool-answers.ts";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 import { captureText, closeText, listText, readText } from "./tool-text.ts";
@@ -67,7 +68,10 @@ const READ_ANSWER =
 /** A tool's `window` parameter. */
 const WINDOW = described(WindowName, "The window's number (1, 2, ...) or the name it was opened with.");
 
-/** `terminal__open`: a new terminal where the calling conversation works, `command` typed into its shell. */
+/**
+ * `terminal__open`: a new terminal where the calling conversation works, `command` typed into its shell, shown beside the
+ * conversation on the pages viewing the session (the Terminals pane, without taking the focus).
+ */
 function openTool(session: SessionId, locationOf: LocationOf) {
 	return defineTool({
 		name: OPEN_TOOL,
@@ -105,6 +109,12 @@ function openTool(session: SessionId, locationOf: LocationOf) {
 						},
 						ctx,
 					),
+				context,
+			);
+			// The people viewing the session see the terminal open beside the conversation, as a thing `open` shows.
+			await chord(
+				async (ctx) =>
+					(await ctx.get(Shows, {})).showPart({ part: terminalsPlugin.id("pane"), value: read.terminal }, ctx),
 				context,
 			);
 			return readAnswer(read);

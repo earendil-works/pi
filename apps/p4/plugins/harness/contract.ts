@@ -4,6 +4,7 @@
 import {
 	arr,
 	type Brand,
+	evolve,
 	FolderPath,
 	int,
 	type JsonValue,
@@ -421,7 +422,7 @@ export type ShownThing = Static<typeof ShownThing>;
  * later gets only the call's card. Its tick is named like the agent thing's Read (`admitBySessionAccess`), which every
  * holder has.
  */
-export const ShownThings = harnessPlugin.remote("shown-things", {
+const ShownThingsV1 = harnessPlugin.remote("shown-things", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
@@ -430,3 +431,20 @@ export const ShownThings = harnessPlugin.remote("shown-things", {
 	events: { shown: ShownThing },
 	ticks: { read: { gives: ["shown"] } },
 });
+
+/**
+ * A side entry the agents opened for the people viewing their session: its token's name (`SidePartToken.name`) and its
+ * value (a terminal's id): the session area opens it beside the conversation, without taking the focus.
+ */
+export const ShownPart = obj({ part: str({ max: 200 }), value: str({ max: 200 }) });
+
+/** A side entry the agents opened (see `ShownPart`). */
+export type ShownPart = Static<typeof ShownPart>;
+
+/**
+ * Version 2: also `shownPart`, a side entry the agents opened (a terminal `terminal__open` opened), which every session
+ * area showing the session opens beside it, without taking the focus, as a shown thing.
+ */
+export const ShownThings = evolve(ShownThingsV1, (e) =>
+	e.addEvent("shownPart", ShownPart).changeTick("read", { gives: ["shown", "shownPart"] }),
+);
