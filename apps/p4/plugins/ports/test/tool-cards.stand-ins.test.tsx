@@ -125,7 +125,7 @@ describe("the forward tools' cards on stand-ins (desktop)", () => {
 		const line = await present(`[data-ports-card-forward="${WEB.forward}"]`);
 		assert.match(line.textContent ?? "", /^Web/, "its name");
 		assert.equal(
-			line.querySelector("[data-ports-card-open]")?.getAttribute("href"),
+			line.querySelector("[data-ports-card-open]")?.getAttribute("data-ports-card-open"),
 			WEB.url,
 			"Open goes to its address",
 		);

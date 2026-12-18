@@ -21,6 +21,7 @@ export const messages = modelToolsPlugin.messages({
 		cardClassified: "Classified",
 		cardGenerating: "Generating images",
 		cardGenerated: "Generated images",
+		itemGenerated: "Generated",
 		cardListing: "Listing models",
 		cardListed: "Listed models",
 	},

@@ -19,7 +19,7 @@ function drawReset(page: PageStandIns, entry: EntryRecord): void {
 		[{ kind: "entry", entry }],
 		new RowCache(),
 		new CallCache(),
-		new Set(),
+		new Map(),
 		{ of: () => false, nested: () => [] },
 		2,
 	);

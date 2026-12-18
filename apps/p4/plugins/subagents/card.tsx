@@ -1,18 +1,18 @@
 // The `subagent` tool's card (target §18 "Tool cards").
-// A spawn's result, in place after the call, says what it made ("Spawned [plus-menu]"): a lone name would say neither
-// what happened nor that it opens. The other actions (send, answer, configure, stop, archive) name their subagent in
-// the run's line alone: a script archiving twelve put twelve rows under its line. The subagent's chip opens the conversation the call resolved (its
-// result's details keep it), whoever has the name later: in its tab (the host's opener, as the summary's list opens
-// it). A settled script's calls keep no
-// details: their chips find the subagent by its name, the one not archived that has it now.
+// A spawn is a row of its own (`standalone` for a spawn's arguments only), its item card the subagent it started (Elanor's
+// `FileCard`, as a shown thing's): its name, "Started", and a press opening the conversation the call resolved (its
+// result's details keep it), in its tab (the host's opener, as the summary's list opens it). A settled script's calls
+// keep no details: their card finds the subagent by its name, the one not archived that has it now. The other actions
+// (send, answer, configure, stop, archive) name their subagent in the run's line alone: a script archiving twelve put
+// twelve rows under its line.
 
-import { Chip } from "@earendil-works/elanor-react";
+import { FileCard, IconButton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { SmartToyIcon, useMessages, useMessageText } from "@earendil-works/p4/v1/web";
+import { OpenInFullIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
-import { type ToolCall, type ToolCard, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
-import { wordsOf } from "./card-words.ts";
+import { type ItemCall, type ToolCard, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
+import { spawns, wordsOf } from "./card-words.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
 
@@ -27,54 +27,36 @@ export const subagentCard: ToolCard = {
 		return { kind: "agent", verb: spawn ? messages.message("spawning") : verb, object: name };
 	},
 	summary: (count) => ({ message: messages.message("calls", count), count }),
-	hasResult: (call) => {
-		const { name, spawn } = wordsOf(call);
-		return spawn && name !== undefined;
-	},
-	result: SubagentResult,
+	standalone: spawns,
+	item: ({ call }) => <Spawned call={call} />,
 };
 
 /**
- * What a call did to the subagent it names: its verb, then the subagent's chip, a button opening it where the host can
- * and the conversation is known (else a plain chip: a call still starting, a host that opens none). A call a settled
- * script made keeps no details (Durable lists a script's calls without them): its subagent is found by its name.
+ * A spawn's row: the subagent it started as an item card, opening its tab where the host opens subagents and its
+ * conversation is known: the call's details, else (a settled script's call) the subagent not archived that has its
+ * name now; its name alone otherwise.
  */
-function SubagentResult({ call }: { readonly call: ToolCall }) {
-	const text = useMessageText();
-	const { verb, name, spawn } = wordsOf(call);
+function Spawned({ call }: { readonly call: ItemCall }) {
+	const { name } = wordsOf(call);
 	if (name === undefined) return null;
 	const conversation = resolved(call);
-	return (
-		<div className={styles.cardResult} data-subagent-card={name}>
-			<span>{text(spawn && call.status === "running" ? messages.message("spawning") : verb)}</span>
-			{conversation === undefined && call.subject !== undefined ? (
-				<NamedChip name={name} session={call.session} />
-			) : (
-				<SubagentChip conversation={conversation} name={name} />
-			)}
-		</div>
+	return conversation === undefined ? (
+		<Named name={name} session={call.session} />
+	) : (
+		<SpawnedCard conversation={conversation} name={name} />
 	);
 }
 
-/** What a script's call's chip reads of A: its subagents not archived (one hold the page shares). */
-const NAMED_READ = ["subagents"] as const;
-
-/**
- * The chip of a settled script's call: the subagent now named `name` (names are unique among those not archived);
- * plain while A loads, or once none has the name (archived since, its name gone).
- */
-function NamedChip({ session, name }: { readonly session: SessionId; readonly name: string }) {
+/** A spawn's card whose call kept no conversation: the subagent now named `name` (names are unique among those not archived). */
+function Named({ session, name }: { readonly session: SessionId; readonly name: string }) {
 	const hold = useSessionAgent(session, NAMED_READ);
 	const conversation =
 		hold.kind === "ready" ? hold.held.data.subagents.rows.find((row) => row.name === name)?.conversation : undefined;
-	return <SubagentChip conversation={conversation} name={name} />;
+	return <SpawnedCard conversation={conversation} name={name} />;
 }
 
-/**
- * A subagent's chip: a robot and its name, a button opening its subagent's tab where the host opens subagents and
- * `conversation` is known.
- */
-function SubagentChip({
+/** The card of subagent `name`: opening `conversation` where it is known and the host opens subagents. */
+function SpawnedCard({
 	name,
 	conversation,
 }: {
@@ -83,33 +65,37 @@ function SubagentChip({
 }) {
 	const { t } = useMessages(messages);
 	const open = useOpenConversation();
-	const label = (
-		<>
-			<Chip.Icon>
+	const press = open === undefined || conversation === undefined ? undefined : () => open(conversation);
+	return (
+		<FileCard.Root className={styles.card} data-subagent-card={name}>
+			<FileCard.Icon>
 				<SmartToyIcon />
-			</Chip.Icon>
-			<Chip.Label>{name}</Chip.Label>
-		</>
-	);
-	return open === undefined || conversation === undefined ? (
-		<Chip.Root density="compact" variant="soft">
-			{label}
-		</Chip.Root>
-	) : (
-		<Chip.Root
-			aria-label={t("openAgent", name)}
-			data-subagent-card-open={name}
-			density="compact"
-			render={<button onClick={() => open(conversation)} type="button" />}
-			variant="soft"
-		>
-			{label}
-		</Chip.Root>
+			</FileCard.Icon>
+			<FileCard.Title render={press === undefined ? undefined : <button onClick={press} type="button" />}>
+				{name}
+			</FileCard.Title>
+			<FileCard.Description>{t("itemStarted")}</FileCard.Description>
+			{press === undefined ? null : (
+				<FileCard.Actions>
+					<IconButton
+						aria-label={t("openAgent", name)}
+						data-subagent-card-open={name}
+						hierarchy="tertiary"
+						onClick={press}
+					>
+						<OpenInFullIcon />
+					</IconButton>
+				</FileCard.Actions>
+			)}
+		</FileCard.Root>
 	);
 }
 
-/** The conversation the call resolved, from its result's details (none while it runs). */
-function resolved(call: ToolCall): ConversationKey | undefined {
+/** What a spawn's card reads of A: its subagents not archived (one hold the page shares). */
+const NAMED_READ = ["subagents"] as const;
+
+/** The conversation the call resolved, from its result's details (none while it runs, nor for a settled script's). */
+function resolved(call: ItemCall): ConversationKey | undefined {
 	// Stored with the result: read as unknown.
 	const conversation = (call.details as { readonly conversation?: unknown } | null | undefined)?.conversation;
 	return typeof conversation === "string" ? (conversation as ConversationKey) : undefined;

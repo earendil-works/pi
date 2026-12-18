@@ -119,7 +119,7 @@ describe("the open card", () => {
 			assert.ok(card !== null, "the card, not Not available");
 			assert.ok(card.textContent?.startsWith("Plan") === true, card.textContent ?? "");
 			assert.ok(card.textContent?.includes("shown") === false, "no label beside the name");
-			const open = card.querySelector<HTMLAnchorElement>("[data-things-shown-open]")?.getAttribute("href") ?? "";
+			const open = card.querySelector<HTMLAnchorElement>("a[href]")?.getAttribute("href") ?? "";
 			assert.ok(open.startsWith(`/at/w/${session}/t/${plan}`), open);
 			assert.deepEqual(page.errors, []);
 		});
@@ -129,7 +129,7 @@ describe("the open card", () => {
 			{
 				as: { person: ids.person("anna"), name: "Anna" },
 				tree: OWNED,
-				builtIns: ["things"],
+				builtIns: ["things", "transcript", "preferences"],
 				serve: [thingPlace(new Map([[plan, p3]]))],
 			},
 			context,
@@ -137,7 +137,8 @@ describe("the open card", () => {
 		const Result = OPEN_CARD.result!;
 		page.render(<Result call={call(false)} inline={false} />);
 		await waitFor(() => assert.ok(document.querySelector(`[data-things-shown="${plan}"]`) !== null));
-		const open = document.querySelector<HTMLAnchorElement>("[data-things-shown-open]")?.getAttribute("href") ?? "";
+		const open =
+			document.querySelector<HTMLAnchorElement>(`[data-things-shown="${plan}"] a[href]`)?.getAttribute("href") ?? "";
 		assert.ok(open.startsWith(`/at/w/${p3}/t/${plan}`), open);
 		assert.deepEqual(page.errors, []);
 	});
@@ -164,7 +165,7 @@ describe("the open card", () => {
 				{
 					as: { person: ids.person("kim"), name: "Kim" },
 					tree: TREE,
-					builtIns: ["things"],
+					builtIns: ["things", "transcript", "preferences"],
 					serve: [thingPlace(new Map([[plan, p3]]))],
 					allowWarnings: "a hold the test breaks is reported",
 				},
@@ -186,7 +187,7 @@ describe("the open card", () => {
 			{
 				as: { person: ids.person("kim"), name: "Kim" },
 				tree: TREE,
-				builtIns: ["things"],
+				builtIns: ["things", "transcript", "preferences"],
 				serve: [thingPlace(new Map())],
 			},
 			context,

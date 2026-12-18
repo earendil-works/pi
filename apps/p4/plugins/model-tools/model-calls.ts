@@ -33,7 +33,7 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import { ModelId, ProviderId, TypedModelType, TypedProviderRows } from "@earendil-works/p4/v1/providers";
-import type { ExecutionEnv, ImageContent, ImagesOutputContent, Usage } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, ImageContent, ImagesOutputContent, ToolOutcome, Usage } from "@earendil-works/p4/v1/worker";
 import { answered, type CodeModeTool, defineTool } from "@earendil-works/p4/v1/worker/harness";
 import type { TypedModelAccess } from "@earendil-works/p4/v1/worker/providers";
 import { ModelToolsKind } from "./contract.ts";
@@ -179,6 +179,17 @@ const Generated = obj({
 	errorMessage: opt(str()),
 });
 
+/**
+ * A generation's subject, for a script's list of its calls: the images it wrote (`{ images: [{ path, mimeType }] }`,
+ * from its answer; none for one that failed or was stopped), so its card shows them after the script settled.
+ */
+function writtenImages(_args: object, outcome: ToolOutcome | undefined): JsonObject {
+	const answer = outcome?.structuredOutput;
+	// The tool's own answer (`Generated`), as Durable kept it.
+	const images = answer !== null && typeof answer === "object" && !Array.isArray(answer) ? answer.images : undefined;
+	return Array.isArray(images) ? { images } : {};
+}
+
 /** `generate_images`: an image model's images for a prompt, shown by a script and written to the session's machine. */
 function imagesTool(source: ModelCallSource) {
 	return defineTool({
@@ -201,6 +212,7 @@ function imagesTool(source: ModelCallSource) {
 			name: opt(described(str({ min: 1, max: 100, pattern: NAME_PATTERN }), "The files' name, without extension.")),
 		}),
 		structuredOutputSchema: Generated,
+		subject: writtenImages,
 		execute: async ({ provider, model, input, aspectRatio, size, name }, api, context) => {
 			const env = api.env;
 			if (env === undefined) throw noMachine();

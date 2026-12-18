@@ -323,7 +323,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the version 1 caller's admission and the upgraded carrier's: one",
 	},
 	{
-		rule: "subagents: a call's card opens the conversation it resolved",
+		rule: "subagents: a spawn's card opens the conversation it resolved",
 		file: `${S}/card.tsx`,
 		find: "const conversation = resolved(call);",
 		replace: "const conversation: ConversationKey | undefined = undefined;",

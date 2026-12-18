@@ -300,7 +300,7 @@ function settledNested(listed: ListedCall, parent: string, script: Pick<CardCall
  * A listed call's arguments: code mode keeps them as compact JSON cut for display, so a short call's parse whole (an
  * object) and a long one's doesn't (the cut text). Stored text, a trust boundary: parsed, never trusted.
  */
-function listedArgs(text: string): CardArgs {
+export function listedArgs(text: string): CardArgs {
 	try {
 		const value: unknown = JSON.parse(text);
 		if (typeof value === "object" && value !== null && !Array.isArray(value))
@@ -311,13 +311,25 @@ function listedArgs(text: string): CardArgs {
 	return { kind: "cut", text };
 }
 
-/** No standalone tools. */
-const NO_TOOLS: ReadonlySet<string> = new Set();
+/** The tools some of whose calls are rows of their own, by name: all of them, or those its card's test picks. */
+export type Standalone = ReadonlyMap<string, true | ((args: CardArgs) => boolean)>;
 
-/** The names of the tools whose cards are `standalone`: their calls are rows of their own, outside their run. */
-export function standaloneTools(cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined): ReadonlySet<string> {
-	const names = [...(cards?.values() ?? [])].filter((item) => item.value.card.standalone === true);
-	return names.length === 0 ? NO_TOOLS : new Set(names.map((item) => item.value.tool));
+/** No standalone tools. */
+const NO_TOOLS: Standalone = new Map();
+
+/** The tools whose cards are `standalone` (see `Standalone`). */
+export function standaloneTools(cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined): Standalone {
+	const shown = [...(cards?.values() ?? [])].filter((item) => item.value.card.standalone !== undefined);
+	return shown.length === 0 ? NO_TOOLS : new Map(shown.map((item) => [item.value.tool, item.value.card.standalone!]));
+}
+
+/**
+ * Whether tool `name`'s call is a row of its own; `args`, its arguments, read only for a tool whose card tests them
+ * (a script's listed call keeps them as text, parsed then).
+ */
+export function isStandalone(standalone: Standalone, name: string, args: () => CardArgs): boolean {
+	const which = standalone.get(name);
+	return which === true || (which?.(args()) ?? false);
 }
 
 /** No script's call shows a result. */
@@ -350,7 +362,8 @@ export function resultPlacement(
 			for (const each of listed) {
 				// The cards first: only a call of a tool with a result is made a call to ask.
 				const card = cards?.get(each.name)?.value.card;
-				if (card?.result === undefined || card.standalone === true) continue;
+				if (card?.result === undefined) continue;
+				if (card.standalone === true || card.standalone?.(listedArgs(each.args))) continue;
 				const nested = settledNested(each, call.toolCall, script);
 				if (card.hasResult !== undefined && !card.hasResult(nestedToolCall(nested))) continue;
 				shown.push(nested);

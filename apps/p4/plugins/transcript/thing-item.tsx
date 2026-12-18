@@ -4,7 +4,7 @@
 // person likes. The thing is located as the reader: where it lives, and from the session only where that refuses (a
 // guest of the session sees a thing coming down to it).
 
-import { Button, FileCard } from "@earendil-works/elanor-react";
+import { FileCard, IconButton } from "@earendil-works/elanor-react";
 import type { KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
@@ -12,6 +12,7 @@ import {
 	type Hold,
 	locatedThing,
 	navigate,
+	OpenInFullIcon,
 	useHeld,
 	useKindIcon,
 	useLinks,
@@ -149,14 +150,14 @@ function Line({
 			</FileCard.Title>
 			<FileCard.Description>{said}</FileCard.Description>
 			<FileCard.Actions>
-				<Button
+				<IconButton
+					aria-label={t("itemOpen")}
 					data-things-shown-open=""
-					density="compact"
-					hierarchy="secondary"
+					hierarchy="tertiary"
 					onClick={href === undefined ? open : () => navigate(href)}
 				>
-					{t("itemOpen")}
-				</Button>
+					<OpenInFullIcon />
+				</IconButton>
 			</FileCard.Actions>
 		</FileCard.Root>
 	);

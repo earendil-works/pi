@@ -1,11 +1,11 @@
-// The transcript's cards of the agents' port forward tools: a forward an item card (Elanor's `FileCard`, as a shown
-// thing's), below its call's line. What a card shows is looked up as the reader, live: a settled script keeps only its calls' arguments. A forward
-// closed since shows as closed from the call's arguments (its address is gone with it), so the open's row never stands
-// empty.
+// The transcript's cards of the agents' port forward tools: a forward opened is a row of its own, its item card (Elanor's
+// `FileCard`, as a shown thing's); a list and a close stay in their run's line. What a card shows is looked up as the
+// reader, live: a settled script keeps only its calls' arguments. A forward closed since shows as closed from the
+// call's arguments (its address is gone with it), so the open's row never stands empty.
 
-import { Button, CopyButton, FileCard, Stack } from "@earendil-works/elanor-react";
+import { CopyButton, FileCard, IconButton, Stack } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ErrorLine, LanIcon, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
+import { ErrorLine, LanIcon, OpenInNewIcon, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { Fragment, useMemo } from "react";
@@ -22,8 +22,6 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 			describe: (call) => ({ kind: "tool", verb: messages.message("cardForwarded"), object: portOf(call) }),
 			running: (call) => ({ kind: "tool", verb: messages.message("cardForwarding"), object: portOf(call) }),
 			summary: (count) => ({ message: messages.message("cardRuns", count), count }),
-			hasResult: (call) => call.status === "done",
-			result: ({ call }) => <Forwards call={call} port={portArgument(call)} />,
 			callDetail: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
 			standalone: true,
 			item: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
@@ -34,8 +32,6 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 		card: {
 			describe: () => ({ kind: "tool", verb: messages.message("cardListed"), object: undefined }),
 			running: () => ({ kind: "tool", verb: messages.message("cardListing") }),
-			hasResult: (call) => call.status === "done",
-			result: ({ call }) => <Forwards call={call} port={undefined} />,
 		},
 	},
 	{
@@ -156,21 +152,17 @@ function ForwardLine({ row }: { readonly row: Forward }) {
 			</FileCard.Description>
 			{row.url === null ? null : (
 				<FileCard.Actions>
-					<Button
-						data-ports-card-open=""
-						density="compact"
-						hierarchy="secondary"
+					<IconButton
+						aria-label={t("open")}
+						data-ports-card-open={row.url}
+						hierarchy="tertiary"
 						onClick={() => openForward(row.url)}
 					>
-						{t("open")}
-					</Button>
-					<CopyButton aria-label={t("copyLink")} copiedLabel={t("copied")} value={row.url}>
-						{t("copyLink")}
-					</CopyButton>
+						<OpenInNewIcon />
+					</IconButton>
+					<CopyButton aria-label={t("copyLink")} copiedLabel={t("copied")} value={row.url} />
 					{row.publicUrl === null ? null : (
-						<CopyButton aria-label={t("copyPublicLink")} copiedLabel={t("copied")} value={row.publicUrl}>
-							{t("copyPublicLink")}
-						</CopyButton>
+						<CopyButton aria-label={t("copyPublicLink")} copiedLabel={t("copied")} value={row.publicUrl} />
 					)}
 				</FileCard.Actions>
 			)}

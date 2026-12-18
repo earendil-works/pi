@@ -759,8 +759,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a standalone tool's script calls show no result",
 		file: `${T}/cards.ts`,
-		find: "if (card?.result === undefined || card.standalone === true) continue;",
-		replace: "if (card?.result === undefined) continue;",
+		find: "\t\t\t\tif (card.standalone === true || card.standalone?.(listedArgs(each.args))) continue;\n",
+		replace: "",
 		tests: [`${T}/test/cards.test.ts`],
 		fails: "only the calls their cards show a result of",
 	},

@@ -32,7 +32,7 @@ import {
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
-import { standaloneTools } from "./cards.ts";
+import { type Standalone, standaloneTools } from "./cards.ts";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
@@ -575,7 +575,7 @@ function useTail(
 	live: LiveStore,
 	committed: ReadonlySet<string>,
 	last: Row,
-	standalone: ReadonlySet<string>,
+	standalone: Standalone,
 	detail: Detail,
 ): readonly TailRow[] {
 	const previous = useRef<readonly TailRow[]>([]);

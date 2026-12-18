@@ -47,6 +47,7 @@ export const messages = subagentsPlugin.messages({
 		// The subagent tool's card.
 		spawned: "Started subagent",
 		spawning: "Starting subagent",
+		itemStarted: "Started",
 		calls: (count: number) => (count === 1 ? "1 subagent call" : `${count} subagent calls`),
 		messaged: "Messaged",
 		asked: "Asked",

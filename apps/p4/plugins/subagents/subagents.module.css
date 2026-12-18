@@ -441,15 +441,11 @@
 	}
 }
 
-/* A call's result: its verb in the secondary colour, then the subagent's chip, on one line that wraps when narrow. */
-.cardResult {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+/* A spawn's row (`card.tsx`): Elanor's `FileCard`, as wide as the transcript's column. */
+.card {
+	flex: 1 1 auto;
 	min-inline-size: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	max-inline-size: none;
 }
 
 .refused {

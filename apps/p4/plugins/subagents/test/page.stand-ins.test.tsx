@@ -146,17 +146,14 @@ describe("subagents on the page, on stand-ins", () => {
 		agent.archive(first);
 		const second = await subagent("helper");
 		await call({ action: "spawn", name: "helper", task: "Check the logs again" }, second);
-		// Each spawn's result row says what it made, its chip a button where the result kept the conversation it resolved;
-		// the send names helper in the run's line alone.
-		const results = () =>
-			[...document.querySelectorAll<HTMLElement>(`${host.root} [data-transcript-results]`)].filter(
-				(row) => row.querySelector('[data-subagent-card="helper"]') !== null,
-			);
-		await waitFor(() => assert.equal(results().length, 2, "each spawn's result names helper"));
+		// Each spawn is a row of its own, its card the subagent it started, opening the conversation the call resolved; the
+		// send names helper in the run's line alone.
+		const results = () => [...document.querySelectorAll<HTMLElement>(`${host.root} [data-subagent-card="helper"]`)];
+		await waitFor(() => assert.equal(results().length, 2, "each spawn's card names helper"));
 		assert.deepEqual(
 			results().map((row) => row.textContent),
-			["Started subagenthelper", "Started subagenthelper"],
-			"each with its verb",
+			["helperStarted", "helperStarted"],
+			"each saying what happened",
 		);
 		// A chip opens its subagent as the summary's list does: in a tab beside the main transcript (the frame's area).
 		for (const [at, conversation] of [first, second].entries()) {
@@ -188,9 +185,9 @@ describe("a script's subagent calls, on stand-ins", () => {
 			},
 			context,
 		);
-		// A script's calls' results show once its turn answered, at the script's place.
+		// A script's spawn is a row of its own right after the script's.
 		await conversations.writes.answer({ text: "Started counter." }, context);
-		const chip = await present(`${host.root} [data-transcript-results] [data-subagent-card-open="counter"]`);
+		const chip = await present(`${host.root} [data-subagent-card-open="counter"]`);
 		await page.user.click(chip);
 		await waitFor(() =>
 			assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${counter}`), "its tab, found by its name"),

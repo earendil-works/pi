@@ -2,9 +2,9 @@
 // the `open` tool's shown thing (its Open in the session's side pane). The card needs the terminal's id: a call's
 // `details` carry it, a settled script's call its subject.
 
-import { Button, CodeSnippet, FileCard, Text } from "@earendil-works/elanor-react";
+import { CodeSnippet, FileCard, IconButton, Text } from "@earendil-works/elanor-react";
 import type { FacetSelf, JsonObject, JsonValue } from "@earendil-works/p4/v1";
-import { TerminalIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { OpenInFullIcon, TerminalIcon, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	type CardCall,
 	type Label,
@@ -94,9 +94,14 @@ function OpenLink({ used }: { readonly used: TerminalSubject | undefined }) {
 			</FileCard.Title>
 			<FileCard.Description>{t("itemOpened")}</FileCard.Description>
 			<FileCard.Actions>
-				<Button data-terminals-open={used.terminal} density="compact" hierarchy="secondary" onClick={open}>
-					{t("cardOpen")}
-				</Button>
+				<IconButton
+					aria-label={t("cardOpen")}
+					data-terminals-open={used.terminal}
+					hierarchy="tertiary"
+					onClick={open}
+				>
+					<OpenInFullIcon />
+				</IconButton>
 			</FileCard.Actions>
 		</FileCard.Root>
 	);

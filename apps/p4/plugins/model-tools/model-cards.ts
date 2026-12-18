@@ -1,9 +1,11 @@
 // The model tools' cards' words (target §18, "Tool cards"): each call's verb while it runs and after, and the model it
-// called (or the type it listed), from its arguments; a script's call whose arguments were kept cut names none.
+// called (or the type it listed), from its arguments; a script's call whose arguments were kept cut names none. A
+// generation is a row of its own, its images' cards (`images-card.tsx`).
 
 import { agentTool, type MessageData } from "@earendil-works/p4/v1";
 import type { CardCall, Label, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ModelToolsKind } from "./contract.ts";
+import { GeneratedImages } from "./images-card.tsx";
 import { messages } from "./messages.ts";
 
 /** The model tools' cards, by tool name. */
@@ -12,7 +14,7 @@ export const MODEL_CARDS: readonly { readonly tool: string; readonly card: ToolC
 	{ tool: agentTool(ModelToolsKind.name, "classify"), card: wordsOf("model", "cardClassifying", "cardClassified") },
 	{
 		tool: agentTool(ModelToolsKind.name, "generate-images"),
-		card: wordsOf("model", "cardGenerating", "cardGenerated"),
+		card: { ...wordsOf("model", "cardGenerating", "cardGenerated"), standalone: true, item: GeneratedImages },
 	},
 ];
 

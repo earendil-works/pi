@@ -11,7 +11,7 @@ import { describe, it } from "node:test";
 import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
-import { CODEMODE_TOOL } from "../cards.ts";
+import { CODEMODE_TOOL, type Standalone } from "../cards.ts";
 import type { NestedCall } from "../contract.web.ts";
 import { Layout } from "../list/layout.ts";
 import { RowCache } from "../row-cache.ts";
@@ -75,7 +75,7 @@ function fixture(): TranscriptItem[] {
 }
 
 /** No standalone tools. */
-const NONE: ReadonlySet<string> = new Set();
+const NONE: Standalone = new Map();
 
 /** No call makes a result for the reader. */
 const NO_RESULTS: ResultPlacement = { of: () => false, nested: () => [] };
@@ -255,7 +255,7 @@ describe("a result whose call isn't loaded", () => {
 
 describe("standalone tools' calls", () => {
 	const OPEN = "pi__things__workspace__open";
-	const SHOWN: ReadonlySet<string> = new Set([OPEN]);
+	const SHOWN: Standalone = new Map([[OPEN, true]]);
 	const anna = { kind: "person", person: "p1", name: "Anna" };
 	const input = (author: object) =>
 		entry(INPUT_ENTRY, { role: "user", content: [{ type: "text", text: "go" }], timestamp: id }, { author });
