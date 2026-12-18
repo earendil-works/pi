@@ -89,7 +89,8 @@ async function shellHomeAndPlugins(page: OpenedPage, missing: string): Promise<v
 		// The first listed app takes home.
 		await browser.wait(`location.search === "?app=pi.coding.app"`);
 	} else {
-		await browser.wait(present("[data-home-welcome]"));
+		// Both the first run and the returning Home (without providers) draw app tiles. Only the latter greets us.
+		await browser.wait(present("[data-home-app] [data-app-tile]"));
 		assert.equal(await browser.evaluate("location.search"), "?app=pi.home.app");
 	}
 	await page.open(PLUGINS_PAGE);
