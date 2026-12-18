@@ -148,16 +148,35 @@ export interface AgentOptions {
 	identity?: ClientIdentity;
 }
 
+/** How an item left the pending message queue. */
+export type QueueExit = "selected" | "cleared";
+type QueueExitObserver = (exit: QueueExit) => void | Promise<void>;
+
+interface QueueExitSubscription {
+	onExit?: QueueExitObserver;
+	exit?: QueueExit;
+}
+
 class PendingMessageQueue {
 	private messages: AgentMessage[] = [];
+	// Index by queue occurrence, not message identity: a caller can enqueue the same object twice.
+	private exitSubscriptions?: Array<QueueExitSubscription | undefined>;
 	public mode: QueueMode;
 
 	constructor(mode: QueueMode) {
 		this.mode = mode;
 	}
 
-	enqueue(message: AgentMessage): void {
-		this.messages.push(message);
+	enqueue(message: AgentMessage, onExit?: QueueExitObserver): (() => QueueExit | undefined) | undefined {
+		const length = this.messages.push(message);
+		if (!onExit) return;
+		const subscription: QueueExitSubscription = { onExit };
+		this.exitSubscriptions ??= [];
+		this.exitSubscriptions[length - 1] = subscription;
+		return () => {
+			subscription.onExit = undefined;
+			return subscription.exit;
+		};
 	}
 
 	hasItems(): boolean {
@@ -173,11 +192,32 @@ class PendingMessageQueue {
 	drain(): AgentMessage[] {
 		const drained = this.peek();
 		this.messages = this.messages.slice(drained.length);
+		if (this.exitSubscriptions) this.notifyExit(this.exitSubscriptions, drained.length, "selected");
 		return drained;
 	}
 
 	clear(): void {
+		const count = this.messages.length;
 		this.messages = [];
+		if (this.exitSubscriptions) this.notifyExit(this.exitSubscriptions, count, "cleared");
+	}
+
+	private notifyExit(subscriptions: Array<QueueExitSubscription | undefined>, count: number, exit: QueueExit): void {
+		this.exitSubscriptions = count < subscriptions.length ? subscriptions.slice(count) : undefined;
+		for (let index = 0; index < Math.min(count, subscriptions.length); index++) {
+			const subscription = subscriptions[index];
+			if (!subscription?.onExit) continue;
+			subscription.exit = exit;
+			// Let continue() reserve its run before observers can call back into the agent.
+			// This microtask still precedes the loop's awaited message lifecycle events.
+			void Promise.resolve()
+				.then(() => {
+					const onExit = subscription.onExit;
+					subscription.onExit = undefined;
+					return onExit?.(exit);
+				})
+				.catch(() => {});
+		}
 	}
 }
 
@@ -314,9 +354,12 @@ export class Agent {
 		this.steeringQueue.enqueue(message);
 	}
 
+	/** Queue a follow-up and notify `onExit` asynchronously. The returned function detaches it and returns any recorded exit. */
+	followUp(message: AgentMessage, onExit: QueueExitObserver): () => QueueExit | undefined;
 	/** Queue a message to run only after the agent would otherwise stop. */
-	followUp(message: AgentMessage): void {
-		this.followUpQueue.enqueue(message);
+	followUp(message: AgentMessage): void;
+	followUp(message: AgentMessage, onExit?: QueueExitObserver): (() => QueueExit | undefined) | undefined {
+		return this.followUpQueue.enqueue(message, onExit);
 	}
 
 	/** Remove all queued steering messages. */

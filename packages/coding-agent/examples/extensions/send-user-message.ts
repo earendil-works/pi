@@ -8,7 +8,7 @@
  * Usage:
  *   /ask What is 2+2?     - Sends a user message (always triggers a turn)
  *   /steer Focus on X     - Sends while streaming with steer delivery
- *   /followup And then?   - Sends while streaming with followUp delivery
+ *   /followup And then?   - Sends with followUp delivery and observes the submission
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -53,23 +53,23 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
-	// Command that queues a follow-up message
+	// Command that sends and observes one follow-up submission
 	pi.registerCommand("followup", {
-		description: "Queue a follow-up message (waits for current processing)",
+		description: "Send a follow-up message (queues if the agent is busy)",
 		handler: async (args, ctx) => {
 			if (!args.trim()) {
 				ctx.ui.notify("Usage: /followup <message>", "warning");
 				return;
 			}
 
-			if (ctx.isIdle()) {
-				// Not streaming, just send normally
-				pi.sendUserMessage(args);
-			} else {
-				// Streaming - queue as follow-up
-				pi.sendUserMessage(args, { deliverAs: "followUp" });
-				ctx.ui.notify("Follow-up queued", "info");
-			}
+			pi.sendUserMessage(args, {
+				deliverAs: "followUp",
+				onSubmissionStatus(status) {
+					if (status.kind === "queued") ctx.ui.notify("Follow-up queued", "info");
+					if (status.kind === "appended") ctx.ui.notify(`Follow-up appended: ${status.entryId}`, "info");
+					if (status.kind === "cleared") ctx.ui.notify("Follow-up cleared from the queue", "info");
+				},
+			});
 		},
 	});
 

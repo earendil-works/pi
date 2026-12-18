@@ -666,6 +666,32 @@ describe("Agent", () => {
 		expect(agent.state.messages).not.toContainEqual(message);
 	});
 
+	it("clears queued follow-up occurrences before notifying their observers", async () => {
+		const agent = new Agent({ streamFn: unusedStreamFunction });
+		const followUp = createUserMessage("Follow-up");
+		const exits: string[] = [];
+		agent.followUp(followUp);
+		agent.followUp(followUp, (exit) => {
+			exits.push(`first: ${exit}`);
+			agent.followUp(followUp);
+			throw new Error("observer threw");
+		});
+		const detach = agent.followUp(followUp, (exit) => {
+			exits.push(`detached: ${exit}`);
+		});
+		agent.followUp(followUp, async (exit) => {
+			exits.push(`last: ${exit}`);
+			throw new Error("observer rejected");
+		});
+		detach();
+
+		agent.clearAllQueues();
+		expect(agent.hasQueuedMessages()).toBe(false);
+		await Promise.resolve();
+		expect(exits).toEqual(["first: cleared", "last: cleared"]);
+		expect(agent.peekQueuedMessages()).toEqual([followUp]);
+	});
+
 	it("should handle abort controller", () => {
 		const agent = new Agent({ streamFn: unusedStreamFunction });
 
@@ -819,6 +845,44 @@ describe("Agent", () => {
 
 		expect(hasQueuedFollowUp).toBe(true);
 		expect(agent.state.messages[agent.state.messages.length - 1].role).toBe("assistant");
+	});
+
+	it("reserves an assistant-tail continuation before calling its follow-up observer", async () => {
+		const followUp = createUserMessage("Queued follow-up");
+		const agent = new Agent({
+			initialState: { messages: [createUserMessage("Initial"), createAssistantMessage("Initial response")] },
+			streamFn: () => {
+				const stream = createAssistantMessageEventStream();
+				queueMicrotask(() => {
+					stream.push({ type: "done", reason: "stop", message: createAssistantMessage("Processed") });
+				});
+				return stream;
+			},
+		});
+		const order: string[] = [];
+		let reentry: Promise<string> | undefined;
+		agent.followUp(followUp, (exit) => {
+			order.push(exit);
+			reentry = agent.prompt("Re-entrant prompt").then(
+				() => "started",
+				(error: Error) => error.message,
+			);
+		});
+		agent.subscribe((event) => {
+			if (event.type === "message_start" && event.message === followUp) order.push("message_start");
+		});
+
+		try {
+			await expect(agent.continue()).resolves.toBeUndefined();
+		} finally {
+			await agent.waitForIdle();
+		}
+		expect(await reentry).toContain("Agent is already processing");
+		expect(order).toEqual(["selected", "message_start"]);
+		expect(agent.state.messages.filter((message) => message.role === "user")).toEqual([
+			expect.objectContaining({ content: "Initial" }),
+			followUp,
+		]);
 	});
 
 	it.each([

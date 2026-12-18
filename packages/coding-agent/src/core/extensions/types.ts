@@ -1669,6 +1669,18 @@ export interface ResolvedCommand extends RegisteredCommand {
 // biome-ignore lint/suspicious/noConfusingVoidType: void allows bare return statements
 export type ExtensionHandler<E, R = undefined> = (event: E, ctx: ExtensionContext) => Promise<R | void> | R | void;
 
+/** Status of one follow-up submission made with `pi.sendUserMessage()`. Only `appended` carries a session entry ID. */
+export type UserMessageSubmissionStatus =
+	| { kind: "queued" | "selected" | "picked_up" | "cleared" | "rejected" | "unknown" }
+	| { kind: "appended"; entryId: string };
+
+export interface SendUserMessageOptions {
+	deliverAs?: "steer" | "followUp";
+	expandPromptTemplates?: boolean;
+	/** Observe this submission without awaiting the callback. Requires `deliverAs: "followUp"`. */
+	onSubmissionStatus?: (status: UserMessageSubmissionStatus) => void | Promise<void>;
+}
+
 /**
  * ExtensionAPI passed to extension factory functions.
  */
@@ -1824,10 +1836,7 @@ export interface ExtensionAPI {
 	 * When the agent is streaming, use deliverAs to specify how to queue the message.
 	 * Set expandPromptTemplates to dispatch extension commands and expand skill commands and prompt templates.
 	 */
-	sendUserMessage(
-		content: string | (TextContent | ImageContent)[],
-		options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
-	): void;
+	sendUserMessage(content: string | (TextContent | ImageContent)[], options?: SendUserMessageOptions): void;
 
 	/** Append a custom entry to the session for state persistence (not sent to LLM). */
 	appendEntry<T = unknown>(customType: string, data?: T): void;
@@ -2161,10 +2170,7 @@ export type SendMessageHandler = <T = unknown>(
 	options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
 ) => void;
 
-export type SendUserMessageHandler = (
-	content: string | (TextContent | ImageContent)[],
-	options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
-) => void;
+export type SendUserMessageHandler = ExtensionAPI["sendUserMessage"];
 
 export type AppendEntryHandler = <T = unknown>(customType: string, data?: T) => void;
 

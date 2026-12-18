@@ -1675,8 +1675,35 @@ pi.sendUserMessage("/review src/index.ts", { expandPromptTemplates: true });
   - `"steer"` - Queues the message for delivery after the current assistant turn finishes executing its tool calls
   - `"followUp"` - Waits for agent to finish all tools
 - `expandPromptTemplates` - Dispatch extension commands and expand skill commands and prompt templates. Defaults to `false`.
+- `onSubmissionStatus` - Optional callback for this call only. Requires `deliverAs: "followUp"`.
 
 When not streaming, the message is sent immediately and triggers a new turn. When streaming without `deliverAs`, the message is rejected and Pi reports an extension error.
+
+```typescript
+pi.sendUserMessage("And then summarize", {
+  deliverAs: "followUp",
+  onSubmissionStatus(status) {
+    if (status.kind === "appended") {
+      const entry = ctx.sessionManager.getEntry(status.entryId);
+      // The entry is for this submission, even if another call sent identical text.
+    }
+  },
+});
+```
+
+| `status.kind` | What Pi observed |
+|---|---|
+| `queued` | The follow-up entered the queue. |
+| `selected` | The agent took it out of the queue for a turn. It has not necessarily started the message. |
+| `picked_up` | The agent started the user message (`message_start`). |
+| `appended` | The user message was appended to the session, with its exact `entryId` (also in an in-memory session). |
+| `cleared` | The queue was cleared before this follow-up was selected. |
+| `rejected` | The submission failed before admission, for example when authentication is unavailable while idle or the observer is used without `deliverAs: "followUp"`. Pi still reports the submission error. |
+| `unknown` | Pi can't link the submission to an append. This includes handled input, extension command dispatch, an explicit `message_end` substitution, a selected message that did not append before the run ended, a deferred submission skipped after an error, and a pending observation ended by reload or session disposal. |
+
+`appended`, `cleared`, `rejected`, and `unknown` end the observation. An idle submission skips `queued` and `selected`. A follow-up still in the queue after an aborted run stays pending until it is selected, cleared, or its observation ends. Reload or disposal ends the observation without clearing the queue. A selection or clear that already happened is still reported before observation ends. Notifications are not awaited; throws and rejected callback promises do not affect delivery. Keep callbacks short and don't use stale extension state after reload or session replacement.
+
+This API follows the resulting message, not the original bytes. Normal input transforms, template expansion, and image normalization can change what is appended. An append does not guarantee provider delivery or a completed response. The callback adds no data to the session or provider request and is not replayed after restart.
 
 See [send-user-message.ts](../examples/extensions/send-user-message.ts) for a complete example.
 

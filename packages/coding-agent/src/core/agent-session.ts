@@ -28,6 +28,7 @@ import {
 	type BeforeToolCallContext,
 	type BeforeToolCallResult,
 	type PrepareNextTurnContext,
+	type QueueExit,
 	runToolCall,
 	type StreamFn,
 	type ThinkingLevel,
@@ -97,6 +98,7 @@ import {
 	type MessageStartEvent,
 	type MessageUpdateEvent,
 	type ReplacedSessionContext,
+	type SendUserMessageOptions,
 	type SessionBeforeCompactResult,
 	type SessionBeforeTreeResult,
 	type SessionBoundaryDraft,
@@ -112,6 +114,7 @@ import {
 	type ToolLoadout,
 	type TreePreparation,
 	type TurnStartEvent,
+	type UserMessageSubmissionStatus,
 	wrapRegisteredTools,
 } from "./extensions/index.ts";
 import { type BeforeAgentStartTrigger, emitSessionShutdownEvent } from "./extensions/runner.ts";
@@ -340,6 +343,12 @@ export interface PromptOptions {
 	preflightResult?: (disposition: PromptDisposition) => void;
 }
 
+interface FollowUpSubmission {
+	phase: "preflight" | "queued" | "in_run";
+	message?: UserMessage;
+	detachFromQueue?: () => QueueExit | undefined;
+}
+
 /** Options for model/thinking mutations. */
 export interface ModelMutationOptions {
 	/** Persist the new value to global defaults. Defaults to session-only. */
@@ -449,6 +458,8 @@ export class AgentSession {
 	private _steeringMessages: string[] = [];
 	/** Tracks pending follow-up messages for UI display. Removed when delivered. */
 	private _followUpMessages: string[] = [];
+	private _followUpSubmissions?: Map<FollowUpSubmission, NonNullable<SendUserMessageOptions["onSubmissionStatus"]>>;
+	private _followUpSubmissionsByMessage?: WeakMap<AgentMessage, FollowUpSubmission>;
 	/** Queued user messages whose images are normalized when they are delivered. */
 	private _queuedMessagesWithImages = new WeakSet<AgentMessage>();
 	/** Messages queued to be included with the next user prompt as context ("asides"). */
@@ -487,7 +498,7 @@ export class AgentSession {
 	private _isBeforeSettle = false;
 	private _abortDuringBeforeSettle = false;
 	private _isEmittingAgentSettled = false;
-	private readonly _deferredSettledActions: Array<() => Promise<void>> = [];
+	private readonly _deferredSettledActions: Array<{ run: () => Promise<void>; submission?: FollowUpSubmission }> = [];
 
 	private _resourceLoader: ResourceLoader;
 	private _customTools: ToolDefinition[];
@@ -1192,27 +1203,32 @@ export class AgentSession {
 	}
 
 	private async _emitAgentSettled(): Promise<void> {
-		this._cacheWarmer?.onAgentSettled();
 		this._isAgentRunActive = false;
 		this._isEmittingAgentSettled = true;
+		let deferred: typeof this._deferredSettledActions | undefined;
+		let next = 0;
 		try {
-			const aborted = this._agentRunAbortRequested;
-			await this._extensionRunner.emit({ type: "agent_settled", aborted });
-			this._emit({ type: "agent_settled", aborted });
-		} finally {
-			this._isEmittingAgentSettled = false;
-		}
-
-		const deferred = this._deferredSettledActions.splice(0);
-		if (deferred.length > 0) {
 			try {
-				for (const action of deferred) await action();
+				const aborted = this._agentRunAbortRequested;
+				await this._extensionRunner.emit({ type: "agent_settled", aborted });
+				this._emit({ type: "agent_settled", aborted });
 			} finally {
-				this._resolveIdleWaitIfIdle();
+				this._isEmittingAgentSettled = false;
+				deferred = this._deferredSettledActions.splice(0);
 			}
-			return;
+			while (next < deferred.length) {
+				const action = deferred[next++];
+				await action.run();
+			}
+		} finally {
+			// Failed dispatch must not leave skipped actions for an unrelated run to pick up.
+			if (deferred) {
+				for (; next < deferred.length; next++) {
+					this._notifyFollowUpSubmission(deferred[next].submission, { kind: "unknown" });
+				}
+			}
+			this._resolveIdleWaitIfIdle();
 		}
-		this._resolveIdleWaitIfIdle();
 	}
 
 	/** Internal handler for agent events - shared by subscribe and reconnect */
@@ -1236,6 +1252,8 @@ export class AgentSession {
 		// When a user message starts, check if it's from either queue and remove it BEFORE emitting
 		// This ensures the UI sees the updated queue state
 		if (event.type === "message_start" && event.message.role === "user") {
+			const submission = this._followUpSubmissionsByMessage?.get(event.message);
+			if (submission) this._notifyFollowUpSubmission(submission, { kind: "picked_up" });
 			this._overflowRecoveryAttempted = false;
 			const messageText = contentText(event.message.content, "");
 			// Check steering queue first
@@ -1285,6 +1303,13 @@ export class AgentSession {
 				entryId = this.sessionManager.appendMessage(event.message);
 			}
 			if (entryId) this._entryIdsByMessage.set(event.message, entryId);
+			const submission = this._followUpSubmissionsByMessage?.get(event.message);
+			if (submission) {
+				this._notifyFollowUpSubmission(
+					submission,
+					event.message.role === "user" && entryId ? { kind: "appended", entryId } : { kind: "unknown" },
+				);
+			}
 			// Other message types (bashExecution, compactionSummary, branchSummary) are persisted elsewhere
 
 			if (event.message.role === "assistant") {
@@ -1458,6 +1483,11 @@ export class AgentSession {
 			};
 			const replacement = await this._extensionRunner.emitMessageEnd(extensionEvent);
 			if (replacement) {
+				if (replacement !== event.message) {
+					this._notifyFollowUpSubmission(this._followUpSubmissionsByMessage?.get(event.message), {
+						kind: "unknown",
+					});
+				}
 				// Untyped extension handlers can return messages with null/missing content;
 				// normalize so it never enters agent state or session history.
 				const normalized =
@@ -1530,6 +1560,7 @@ export class AgentSession {
 	 * Call this when completely done with the session.
 	 */
 	dispose(): void {
+		this._endFollowUpObservations();
 		try {
 			this.abortRetry();
 			this.abortCompaction();
@@ -2034,12 +2065,16 @@ export class AgentSession {
 	 * starting another, and an abort requested meanwhile aborts the run as soon as it exists.
 	 * @param onStarted Called once the run's messages are prepared, before the first request.
 	 */
-	private async _startRun(trigger: BeforeAgentStartTrigger, onStarted?: () => void): Promise<void> {
+	private async _startRun(
+		trigger: BeforeAgentStartTrigger,
+		onStarted?: () => void,
+		submission?: FollowUpSubmission,
+	): Promise<void> {
 		this._isAgentRunActive = true;
 		this._agentRunAbortRequested = false;
 		let messages: AgentMessage[];
 		try {
-			messages = await this._prepareRun(trigger);
+			messages = await this._prepareRun(trigger, submission);
 		} catch (error) {
 			this._isAgentRunActive = false;
 			this._flushPendingBashMessages();
@@ -2060,6 +2095,7 @@ export class AgentSession {
 		// are dropped, so a tool that never registers does not stay pending.
 		this._pendingToolNames.clear();
 		try {
+			if (submission) submission.phase = "in_run";
 			await this.agent.prompt(messages);
 			while (!this._agentRunAbortRequested) {
 				if (await this._handlePostAgentRun()) {
@@ -2072,13 +2108,28 @@ export class AgentSession {
 				await this.agent.continue();
 			}
 		} finally {
+			await this._settleRun();
+		}
+	}
+
+	private async _settleRun(): Promise<void> {
+		// Selected messages won't be queued again. End their observations even if the final flush fails.
+		for (const submission of this._followUpSubmissions?.keys() ?? []) {
+			if (submission.phase === "in_run") this._notifyFollowUpSubmission(submission, { kind: "unknown" });
+		}
+		try {
 			if (this._agentRunAbortRequested) this._finishCancelledRetry();
 			this._failedResponse = undefined;
 			this._runSystemPromptOptions = undefined;
 			this._flushPendingBashMessages();
 			this._flushPendingCustomMessages();
-			await this._emitAgentSettled();
+			this._cacheWarmer?.onAgentSettled();
+		} catch (error) {
+			this._isAgentRunActive = false;
+			this._resolveIdleWaitIfIdle();
+			throw error;
 		}
+		await this._emitAgentSettled();
 	}
 
 	/**
@@ -2087,7 +2138,10 @@ export class AgentSession {
 	 * message followed by pending nextTurn messages (consumed here) and handler messages, with a
 	 * system patch first when the prompt changed.
 	 */
-	private async _prepareRun(trigger: BeforeAgentStartTrigger): Promise<AgentMessage[]> {
+	private async _prepareRun(
+		trigger: BeforeAgentStartTrigger,
+		submission?: FollowUpSubmission,
+	): Promise<AgentMessage[]> {
 		// Check if we need to compact before sending (catches aborted responses).
 		// The starting message is sent below, so do not call agent.continue() here.
 		const lastAssistant = this._findLastAssistantMessage();
@@ -2114,11 +2168,13 @@ export class AgentSession {
 			const normalized = await this._normalizePromptImages(trigger.images);
 			const text =
 				normalized.hints.length > 0 ? `${trigger.prompt}\n\n${normalized.hints.join("\n")}` : trigger.prompt;
-			messages.push({
+			const message: UserMessage = {
 				role: "user",
 				content: [{ type: "text", text }, ...normalized.images],
 				timestamp: Date.now(),
-			});
+			};
+			this._trackFollowUpMessage(submission, message);
+			messages.push(message);
 		}
 		// Inject any pending "nextTurn" messages as context alongside the starting message
 		messages.push(...this._pendingNextTurnMessages);
@@ -2254,11 +2310,33 @@ export class AgentSession {
 	 * @throws Error if streaming and no streamingBehavior specified
 	 * @throws Error if no model selected or no API key available (when not streaming)
 	 */
-	async prompt(text: string, options?: PromptOptions): Promise<void> {
+	prompt(text: string, options?: PromptOptions): Promise<void> {
+		return this._prompt(text, options);
+	}
+
+	private _prompt(text: string, options?: PromptOptions, submission?: FollowUpSubmission): Promise<void> {
 		if (this._isEmittingAgentSettled) {
-			this._deferredSettledActions.push(async () => await this.prompt(text, options));
-			return;
+			this._deferredSettledActions.push({ run: () => this._prompt(text, options, submission), submission });
+			return Promise.resolve();
 		}
+		const dispatched = this._dispatchPrompt(text, options, submission);
+		return submission
+			? dispatched.catch((error) => {
+					if (submission.phase !== "queued") {
+						this._notifyFollowUpSubmission(submission, {
+							kind: submission.phase === "preflight" ? "rejected" : "unknown",
+						});
+					}
+					throw error;
+				})
+			: dispatched;
+	}
+
+	private async _dispatchPrompt(
+		text: string,
+		options?: PromptOptions,
+		submission?: FollowUpSubmission,
+	): Promise<void> {
 		const expandPromptTemplates = options?.expandPromptTemplates ?? true;
 		const preflightResult = options?.preflightResult;
 		// Handle extension commands first (execute immediately, even during streaming)
@@ -2267,6 +2345,7 @@ export class AgentSession {
 			const handled = await this._tryExecuteExtensionCommand(text);
 			if (handled) {
 				// Extension command executed, no prompt to send
+				this._notifyFollowUpSubmission(submission, { kind: "unknown" });
 				preflightResult?.("handled");
 				return;
 			}
@@ -2284,10 +2363,13 @@ export class AgentSession {
 		let prepared: { text: string; images: ImageContent[] | undefined } | undefined;
 		try {
 			prepared = await this._preparePrompt(text, options);
-			if (!prepared) return;
+			if (!prepared) {
+				this._notifyFollowUpSubmission(submission, { kind: "unknown" });
+				return;
+			}
 			// A prompt sent while a run streams is queued into it, without requiring a model and auth.
 			if (this.isStreaming) {
-				await this._queuePrompt(prepared.text, prepared.images, options);
+				await this._queuePrompt(prepared.text, prepared.images, options, submission);
 				return;
 			}
 			await this._validateModelAndAuth();
@@ -2299,11 +2381,13 @@ export class AgentSession {
 		// agent.prompt() after before_agent_start ran and nextTurn messages were consumed. No await
 		// separates this check from _startRun marking the run active, so only one prompt can start.
 		if (this.isStreaming) {
-			await this._queuePrompt(prepared.text, prepared.images, options);
+			await this._queuePrompt(prepared.text, prepared.images, options, submission);
 			return;
 		}
-		await this._startRun({ messageType: "user", prompt: prepared.text, images: prepared.images }, () =>
-			preflightResult?.("started"),
+		await this._startRun(
+			{ messageType: "user", prompt: prepared.text, images: prepared.images },
+			() => preflightResult?.("started"),
+			submission,
 		);
 	}
 
@@ -2368,6 +2452,7 @@ export class AgentSession {
 		text: string,
 		images: ImageContent[] | undefined,
 		options: PromptOptions | undefined,
+		submission?: FollowUpSubmission,
 	): Promise<void> {
 		if (!options?.streamingBehavior) {
 			throw new Error(
@@ -2375,7 +2460,7 @@ export class AgentSession {
 			);
 		}
 		if (options.streamingBehavior === "followUp") {
-			await this._queueFollowUp(text, images);
+			await this._queueFollowUp(text, images, submission);
 		} else {
 			await this._queueSteer(text, images);
 		}
@@ -2522,16 +2607,25 @@ export class AgentSession {
 	/**
 	 * Internal: Queue a follow-up message (already expanded, no extension command check).
 	 */
-	private async _queueFollowUp(text: string, images?: ImageContent[]): Promise<void> {
+	private async _queueFollowUp(text: string, images?: ImageContent[], submission?: FollowUpSubmission): Promise<void> {
 		this._followUpMessages.push(text);
 		this._emitQueueUpdate();
 		const content: (TextContent | ImageContent)[] = [{ type: "text", text }];
 		if (images) {
 			content.push(...images);
 		}
-		const message: AgentMessage = { role: "user", content, timestamp: Date.now() };
+		const message: UserMessage = { role: "user", content, timestamp: Date.now() };
 		if (images?.length) this._queuedMessagesWithImages.add(message);
-		this.agent.followUp(message);
+		const tracked = this._trackFollowUpMessage(submission, message);
+		if (!tracked) {
+			this.agent.followUp(message);
+			return;
+		}
+		tracked.detachFromQueue = this.agent.followUp(message, (kind) => {
+			tracked.detachFromQueue = undefined;
+			this._notifyFollowUpSubmission(tracked, { kind });
+		});
+		this._notifyFollowUpSubmission(tracked, { kind: "queued" });
 	}
 
 	/** Replace a queued user message's images in place with normalized ones, appending hints to its text. */
@@ -2600,7 +2694,7 @@ export class AgentSession {
 			}
 		} else if (options?.triggerTurn) {
 			if (this._isEmittingAgentSettled) {
-				this._deferredSettledActions.push(async () => await this.sendCustomMessage(message, options));
+				this._deferredSettledActions.push({ run: () => this.sendCustomMessage(message, options) });
 				return;
 			}
 			await this._startRun({ messageType: "custom", message: appMessage });
@@ -2648,10 +2742,11 @@ export class AgentSession {
 	 * @param content User message content (string or content array)
 	 * @param options.deliverAs Delivery mode when streaming: "steer" or "followUp"
 	 * @param options.expandPromptTemplates Whether to dispatch extension commands and expand skill commands and prompt templates. Default: false.
+	 * @param options.onSubmissionStatus Optional per-call observer for follow-up delivery.
 	 */
 	async sendUserMessage(
 		content: string | (TextContent | ImageContent)[],
-		options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
+		options?: SendUserMessageOptions,
 	): Promise<void> {
 		// Normalize content to text string + optional images
 		let text: string;
@@ -2673,12 +2768,71 @@ export class AgentSession {
 			if (images.length === 0) images = undefined;
 		}
 
-		await this.prompt(text, {
+		const promptOptions: PromptOptions = {
 			expandPromptTemplates: options?.expandPromptTemplates ?? false,
 			streamingBehavior: options?.deliverAs,
 			images,
 			source: "extension",
-		});
+		};
+		if (!options?.onSubmissionStatus) return this.prompt(text, promptOptions);
+
+		const submission: FollowUpSubmission = { phase: "preflight" };
+		this._followUpSubmissions ??= new Map();
+		this._followUpSubmissions.set(submission, options.onSubmissionStatus);
+		if (options.deliverAs !== "followUp") {
+			this._notifyFollowUpSubmission(submission, { kind: "rejected" });
+			throw new Error('onSubmissionStatus requires deliverAs: "followUp".');
+		}
+		return this._prompt(text, promptOptions, submission);
+	}
+
+	private _trackFollowUpMessage(
+		submission: FollowUpSubmission | undefined,
+		message: UserMessage,
+	): FollowUpSubmission | undefined {
+		if (!submission || !this._followUpSubmissions?.has(submission)) return;
+		submission.message = message;
+		this._followUpSubmissionsByMessage ??= new WeakMap();
+		this._followUpSubmissionsByMessage.set(message, submission);
+		return submission;
+	}
+
+	private _notifyFollowUpSubmission(
+		submission: FollowUpSubmission | undefined,
+		status: UserMessageSubmissionStatus,
+	): void {
+		if (!submission) return;
+		const observe = this._followUpSubmissions?.get(submission);
+		if (!observe) return;
+		switch (status.kind) {
+			case "queued":
+				submission.phase = "queued";
+				break;
+			case "selected":
+			case "picked_up":
+				submission.phase = "in_run";
+				break;
+			default:
+				this._followUpSubmissions?.delete(submission);
+				if (submission.message) this._followUpSubmissionsByMessage?.delete(submission.message);
+				submission.message = undefined;
+				submission.detachFromQueue?.();
+				submission.detachFromQueue = undefined;
+		}
+		// Run extension code outside the queue operation and never await it.
+		void Promise.resolve()
+			.then(() => observe(status))
+			.catch(() => {});
+	}
+
+	private _endFollowUpObservations(): void {
+		for (const submission of this._followUpSubmissions?.keys() ?? []) {
+			// Teardown can run after a native exit but before its asynchronous notification.
+			const exit = submission.detachFromQueue?.();
+			submission.detachFromQueue = undefined;
+			if (exit) this._notifyFollowUpSubmission(submission, { kind: exit });
+			if (exit !== "cleared") this._notifyFollowUpSubmission(submission, { kind: "unknown" });
+		}
 	}
 
 	/**
@@ -3949,6 +4103,7 @@ export class AgentSession {
 		const previousFlagValues = oldRunner.getFlagValues();
 		await emitSessionShutdownEvent(oldRunner, { type: "session_shutdown", reason: "reload" });
 		oldRunner.invalidate();
+		this._endFollowUpObservations();
 		const getDefaultTools = () =>
 			this._usesDefaultTools
 				? applyToolModifiers(
