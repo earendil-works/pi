@@ -1,17 +1,25 @@
 // What the tour reads of the reader's real Pi (`useTourFacts`, spec §3.4): whether a model reaches new sessions, whether
-// Global's Session defaults name a model a connected provider offers, whether the tour's session is live and what lives in it (its agent, a widget,
-// Global's coding tools disabled there), its project (the session's parent while that is a project, so a move by hand
-// is followed), the project's instructions, and whether anyone else has a role in the project (the coding track's
-// share) or in the session (the craft track's). Read, never stored: each fact is the page's live answer, `undefined`
+// Global's Session defaults name a model a connected provider offers, whether the tour's session is live and what lives
+// in it (its agent, a widget: the first one, which the make step shows), whether anyone else has a role in it (the
+// share step), its project (the session's parent while that is a project, so a move by hand is followed) and the
+// project's instructions. Read, never stored: each fact is the page's live answer, `undefined`
 // while it is read. The step table (`steps.ts`) turns them into states.
 
-import { idOf, NO_KIND, type PersonId, type ThingListRow, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	idOf,
+	NO_KIND,
+	type PersonId,
+	type ThingId,
+	type ThingListRow,
+	ThingsList,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { SheetKind } from "@earendil-works/p4/v1/bubble-wrap";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
 import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
 import { type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
-import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { useHeld, useMe, usePeople, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { useMemo } from "react";
@@ -36,11 +44,23 @@ export type ProjectFact =
 	| { readonly kind: "loading" }
 	| { readonly kind: "in"; readonly project: WorkspaceId; readonly name: string };
 
-/** Everything the tour reads (see the file's head): the step table's facts, with the session and the project. */
-export type TourFacts = FactValues & { readonly sessionFact: SessionFact; readonly projectFact: ProjectFact };
+/**
+ * Everything the tour reads (see the file's head): the step table's facts, with the session, the first widget living in
+ * it (`undefined`: none, or still read), whether the session's agent was asked anything yet and the project.
+ */
+export type TourFacts = FactValues & {
+	readonly sessionFact: SessionFact;
+	readonly widgetThing: ThingId | undefined;
+	/** Whether the session's agent was asked anything: a run going or ended, or an answer (its row's summary says). */
+	readonly asked: boolean;
+	readonly projectFact: ProjectFact;
+};
 
 /** What the facts read of a workspace: its name, kind and parent. */
 const INFO = ["info"] as const;
+
+/** What the facts read of the session: its info, and its row's facts (whether its agent was asked). */
+const SESSION_READ = ["info", "activity"] as const;
 
 /** A things list, read by the hold so its first answer carries it. */
 const LIST = ["list"] as const;
@@ -60,7 +80,7 @@ export function useTourFacts(pi: WorkspaceId, session: WorkspaceId | null): Tour
 	// A model of a provider since disconnected names none: the tour asks for a model anew.
 	const defaultsModel =
 		model === undefined || providers === undefined ? undefined : model !== null && providers.includes(model.provider);
-	const sessionHold = useWorkspace(session ?? undefined, INFO);
+	const sessionHold = useWorkspace(session ?? undefined, SESSION_READ);
 	const sessionFact = useMemo((): SessionFact => {
 		if (session === null) return NO_SESSION;
 		switch (sessionHold.kind) {
@@ -80,6 +100,9 @@ export function useTourFacts(pi: WorkspaceId, session: WorkspaceId | null): Tour
 		}
 	}, [session, sessionHold]);
 	const live = sessionFact.kind === "live" ? sessionFact.session : undefined;
+	// The sessions plugin's summary (`SessionSummary`): `idle` with no answer until the first ask.
+	const summary = sessionHold.kind === "ready" ? sessionHold.held.data.activity.summary : null;
+	const asked = summary !== null && (summary.run !== "idle" || summary.answeredAt !== 0);
 	const sessionThings = useList(live);
 	const parent = sessionFact.kind === "live" ? sessionFact.parent : undefined;
 	// Pi itself is no project: no hold for it.
@@ -100,30 +123,33 @@ export function useTourFacts(pi: WorkspaceId, session: WorkspaceId | null): Tour
 	}, [pi, parent, parentHold, sessionFact.kind]);
 	const project = projectFact.kind === "in" ? projectFact.project : undefined;
 	const projectThings = useList(project);
-	const shared = useSharedFact(pi, project);
 	const sessionShared = useSharedFact(pi, live);
 	return useMemo((): TourFacts => {
 		const atSession = sessionRead(sessionFact, sessionThings);
 		const atProject = projectRead(projectFact, projectThings);
+		const widgetThing = Array.isArray(sessionThings)
+			? sessionThings
+					.filter((row) => row.from === null)
+					.map((row): ThingId | undefined => idOf(WidgetKind, row) ?? idOf(SheetKind, row))
+					.find(Boolean)
+			: undefined;
 		return {
 			provider,
 			defaultsModel,
 			session: sessionFact.kind === "loading" ? undefined : sessionFact.kind === "live",
 			agent: atSession((rows) => rows.some((row) => row.from === null && idOf(AgentKind, row) !== undefined)),
-			toolsDisabled: atSession((rows) =>
-				rows.some((row) => row.from !== null && row.hidden && idOf(CodingToolsKind, row) !== undefined),
-			),
-			widget: atSession((rows) => rows.some((row) => row.from === null && idOf(WidgetKind, row) !== undefined)),
+			widget: atSession(() => widgetThing !== undefined),
+			sessionShared: sessionFact.kind === "live" ? sessionShared : atSession(() => false),
 			project: projectFact.kind === "loading" ? undefined : projectFact.kind === "in",
 			instructions: atProject((rows) =>
 				rows.some((row) => row.from === null && idOf(InstructionsKind, row) !== undefined),
 			),
-			shared: projectFact.kind === "in" ? shared : atProject(() => false),
-			sessionShared: sessionFact.kind === "live" ? sessionShared : atSession(() => false),
 			sessionFact,
+			widgetThing,
+			asked,
 			projectFact,
 		};
-	}, [provider, defaultsModel, sessionFact, sessionThings, projectFact, projectThings, shared, sessionShared]);
+	}, [provider, defaultsModel, sessionFact, sessionThings, asked, projectFact, projectThings, sessionShared]);
 }
 
 const NO_SESSION: SessionFact = { kind: "none" };
@@ -186,7 +212,7 @@ function projectRead(fact: ProjectFact, rows: Rows): ListFact {
 }
 
 /**
- * Whether `workspace` (the project in the coding track, the session in the craft track) has a party with a role of its
+ * Whether `workspace` (the tour's session) has a party with a role of its
  * own there other than the reader, the owners and a session's own agents (the share step's fact); `undefined` while
  * read. Without a workspace `usePeople` is held at `pi` and its answer unused: the hook takes no "nothing yet", and Pi's
  * people list is one the page may hold anyway.

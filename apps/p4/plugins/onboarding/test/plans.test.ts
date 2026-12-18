@@ -34,7 +34,7 @@ describe("the plan of the onboarding store's query", () => {
 			const person = ids.person("ann");
 			await onboarding.reach({ person, track: "coding", step: "tools" }, context);
 			await onboarding.reach({ person, track: "craft", step: "places" }, context);
-			await onboarding.reach({ person: ids.person("kim"), track: "coding", step: "ask" }, context);
+			await onboarding.reach({ person: ids.person("kim"), track: "coding", step: "make" }, context);
 			await assertPlans(recording, [
 				["progress.ofPerson", pages(onboarding.progress.ofPerson, { person }), undefined],
 			]);

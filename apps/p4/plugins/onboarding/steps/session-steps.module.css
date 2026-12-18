@@ -9,8 +9,46 @@
 	min-inline-size: 0;
 }
 
+/* The share step's: how to invite, then Not now and Invite at the card's bottom right. */
+.invite {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.presses {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.how {
+	align-self: stretch;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
 .status {
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-primary);
+}
+
+/* The widget made, under the box beside the session: room to pop, the rest of the column's height where the column is
+ * a flex one (frame.module.css, talking on a wide screen). */
+.widget {
+	display: flex;
+	flex: 1 0 auto;
+	inline-size: 100%;
+	min-block-size: min(26rem, 50vh);
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	overflow: hidden;
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.widget > * {
+	flex: 1;
+	min-inline-size: 0;
 }

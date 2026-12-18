@@ -1,10 +1,12 @@
 // What the card says for each step, as the reference says it: its sentence (the card's heading; its Done words once
 // its fact holds) and its caption under it (shown always, once done, or once the step's thing is placed in the box), the
-// craft track's own where it has its own; and each step's icon, which its thing's hero and square wear. Words a step's
+// craft track's own where it has its own; and each step's icon, which its thing's hero and square wear, and the
+// name the hero wears under it (a thing step's; the provider's flies in as its mark, none). Words a step's
 // control reads from the Pi (a provider's name, the defaults' model) are the step view's.
 
 import type { MessagesOf } from "@earendil-works/p4/v1";
 import {
+	AppsIcon,
 	AutoAwesomeIcon,
 	BuildIcon,
 	ChatBubbleIcon,
@@ -16,6 +18,7 @@ import {
 	KeyIcon,
 	LayersIcon,
 	PersonAddIcon,
+	PublicIcon,
 	SettingsIcon,
 	ShapesIcon,
 	SmartToyIcon,
@@ -44,7 +47,11 @@ export type Words = {
 };
 
 /** One step's words (see the file's head): its icon, its words, and the craft track's where they differ. */
-export type StepCopy = Words & { readonly Icon: ComponentType; readonly craft?: Partial<Words> };
+export type StepCopy = Words & {
+	readonly Icon: ComponentType;
+	readonly name?: TextKey;
+	readonly craft?: Partial<Words>;
+};
 
 /** Every step's words, by step. */
 export type StepCopyTable = { readonly [S in TourStep]: StepCopy };
@@ -52,22 +59,39 @@ export type StepCopyTable = { readonly [S in TourStep]: StepCopy };
 /** Every step's words. */
 export const STEP_COPY: StepCopyTable = {
 	logo: { Icon: AutoAwesomeIcon, sentence: "thisIsYourPi" },
+	things: { Icon: AppsIcon, sentence: "thingsText" },
 	provider: {
 		Icon: KeyIcon,
 		sentence: "providerText",
 		done: "providerAdded",
 		caption: { when: "done", text: "addMoreLater" },
 	},
-	machine: { Icon: ComputerIcon, sentence: "machineText", caption: { when: "placed", text: "machineMore" } },
+	machine: {
+		Icon: ComputerIcon,
+		name: "machineName",
+		sentence: "machineText",
+		caption: { when: "placed", text: "machineMore" },
+	},
 	defaults: {
 		Icon: SettingsIcon,
+		name: "defaultsName",
 		sentence: "defaultsText",
 		done: "defaultsChosen",
 		caption: { when: "done", text: "defaultsWhere" },
 	},
-	tools: { Icon: TerminalIcon, sentence: "toolsText", caption: { when: "placed", text: "toolsMore" } },
-	agents: { Icon: DescriptionIcon, sentence: "agentsText" },
-	skills: { Icon: BuildIcon, sentence: "skillsText", caption: { when: "placed", text: "skillsMore" } },
+	tools: {
+		Icon: TerminalIcon,
+		name: "toolsName",
+		sentence: "toolsText",
+		caption: { when: "placed", text: "toolsMore" },
+	},
+	agents: { Icon: DescriptionIcon, name: "agentsName", sentence: "agentsText" },
+	skills: {
+		Icon: BuildIcon,
+		name: "skillsName",
+		sentence: "skillsText",
+		caption: { when: "placed", text: "skillsMore" },
+	},
 	places: { Icon: LayersIcon, sentence: "placesText" },
 	session: {
 		Icon: ChatBubbleIcon,
@@ -75,15 +99,10 @@ export const STEP_COPY: StepCopyTable = {
 		caption: { when: "done", text: "sessionMore" },
 		craft: { sentence: "sessionCraftText", caption: { when: "done", text: "sessionCraftMore" } },
 	},
-	agent: { Icon: SmartToyIcon, sentence: "agentText" },
-	ask: { Icon: SmartToyIcon, sentence: "askText" },
-	disable: {
-		Icon: TerminalIcon,
-		sentence: "disableText",
-		done: "disabledText",
-		caption: { when: "done", text: "disabledMore" },
-	},
-	make: { Icon: CodeIcon, sentence: "makeText", done: "madeText", caption: { when: "done", text: "madeMore" } },
+	agent: { Icon: SmartToyIcon, name: "agentName", sentence: "agentText" },
+	make: { Icon: CodeIcon, sentence: "makeText", caption: { when: "done", text: "madeMore" } },
+	share: { Icon: PersonAddIcon, sentence: "shareText", caption: { when: "always", text: "shareMore" } },
+	anywhere: { Icon: PublicIcon, sentence: "anywhereText", caption: { when: "always", text: "anywhereMore" } },
 	project: {
 		Icon: FolderIcon,
 		sentence: "projectText",
@@ -95,12 +114,6 @@ export const STEP_COPY: StepCopyTable = {
 		sentence: "instructionsText",
 		done: "instructionsMadeText",
 		caption: { when: "done", text: "instructionsMore" },
-	},
-	share: {
-		Icon: PersonAddIcon,
-		sentence: "shareText",
-		caption: { when: "always", text: "shareMore" },
-		craft: { caption: { when: "always", text: "shareCraftMore" } },
 	},
 	plugins: {
 		Icon: ShapesIcon,

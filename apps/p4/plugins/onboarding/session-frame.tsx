@@ -1,9 +1,10 @@
 // The tour's session drawn in Global's box (`SessionMap`), as the reference's session frame, in Home's squares: once the
 // session is live and the walk reached its step, a frame labelled "Session" holding the copies of what Global's box
-// shows (Home's copy look; the coding tools' copy struck through once the session disabled them), the project's
-// instructions come down to it, then what lives in it: the widget its agent made and its agent. The agent shows once
-// the card's hero is placed on the agent step (its square takes the hero's view-transition name, `thing-agent`, so the
-// hero glides into it), on every step after it, and with the session in the craft track, which walks no agent step.
+// shows (Home's copy look), the project's instructions come down to it, then what lives in it: the widget its agent made and its agent. Each shows from
+// its own step on, so going back hides what came later: the widget from the make step, the instructions from theirs;
+// the agent once the card's hero is placed on the agent step (its square takes the hero's view-transition name,
+// `thing-agent`, so the hero glides into it), on every step after it, and with the session in the craft track, which
+// walks no agent step.
 // Once the session sits in a project, the project's frame (its name, its instructions) holds the session's.
 //
 // Motion, the reference's in Home's values: the frame rises in; on the session step the copies come in one after
@@ -11,10 +12,10 @@
 // widget, the instructions) lights up as it arrives. With reduced motion only the tones fade.
 
 import { idOf, type ThingId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SheetKind } from "@earendil-works/p4/v1/bubble-wrap";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
 import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
-import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { ErrorLine, useKindIcon, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import {
 	type GlobalThing,
@@ -49,26 +50,36 @@ export function SessionMap(props: MapProps) {
 
 /** The session's frame: Global's copies, then what lives in it. */
 function SessionFrame({ map, session }: { readonly map: MapProps; readonly session: WorkspaceId }) {
-	const { step, track, placed, facts } = map;
+	const { step, track, placed } = map;
 	const { t } = useMessages(messages);
 	const labelId = useId();
 	const iconOf = useKindIcon();
 	const box = useBoxThings(step, track);
 	const listed = useThings(session);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
+	const reached = (at: TourStep) => TOUR_STEPS.indexOf(step) >= TOUR_STEPS.indexOf(at);
 	// `placed` is true on every step without a thing: only the agent step's says the agent is placed.
 	const agentHere =
 		track === "craft" || TOUR_STEPS.indexOf(step) > TOUR_STEPS.indexOf("agent") || (step === "agent" && placed);
-	const toolsDisabled = facts.toolsDisabled === true;
+	const widgetHere = reached("make");
+	const instructionsHere = reached("instructions");
 	const squares = useMemo(
-		() => (rows === undefined ? undefined : sessionSquares(box, rows, { agent: agentHere, toolsDisabled }, iconOf)),
-		[box, rows, agentHere, toolsDisabled, iconOf],
+		() =>
+			rows === undefined
+				? undefined
+				: sessionSquares(
+						box,
+						rows,
+						{ agent: agentHere, widget: widgetHere, instructions: instructionsHere },
+						iconOf,
+					),
+		[box, rows, agentHere, widgetHere, instructionsHere, iconOf],
 	);
 	const lightOf = useArrivals(squares, step === "session");
 	const square = (each: SessionSquare) => (
 		<ThingSquare
 			active={activeIn(step, each)}
-			caption={each.caption === undefined ? undefined : { title: t(each.caption), line: each.thing.name }}
+			caption={each.caption === undefined ? undefined : { title: each.thing.name, line: t(each.caption) }}
 			hot={false}
 			key={each.thing.thing}
 			// The agent arrives by the hero's morph, as the reference's block: no light-up of its own.
@@ -95,7 +106,7 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 
 /**
  * A square of the session's frame: the thing, its look, what it is there and, for what lives there (a large square, as
- * the reference's blocks), its caption's title; a copy has none (a small square).
+ * the reference's blocks), the word under its name ("App", "Agent"); a copy has none (a small square).
  */
 type SessionSquare = {
 	readonly thing: GlobalThing;
@@ -104,17 +115,14 @@ type SessionSquare = {
 	readonly caption?: TextKey;
 };
 
-/** What the session's squares show besides its things: whether its agent is shown yet, its coding tools disabled. */
-type Shown = { readonly agent: boolean; readonly toolsDisabled: boolean };
-
 /**
- * The session's squares in the reference's order: the copies of Global's box (the coding tools' struck through once
- * the session disabled them), the instructions come down from its project, the widgets living there, its agent.
+ * The session's squares in the reference's order: the copies of Global's box, the instructions come down from its
+ * project, the widgets living there, its agent; each of the last three only once `here` says the walk reached it.
  */
 function sessionSquares(
 	box: readonly GlobalThing[],
 	rows: readonly ThingListRow[],
-	{ agent, toolsDisabled }: Shown,
+	here: { readonly agent: boolean; readonly widget: boolean; readonly instructions: boolean },
 	iconOf: (kind: GlobalThing["kind"]) => ComponentType,
 ): readonly SessionSquare[] {
 	const shown = rows.filter((row) => row.letIn);
@@ -130,18 +138,19 @@ function sessionSquares(
 		caption,
 	});
 	return [
-		...box.map(
-			(thing): SessionSquare => ({
-				thing,
-				tone: toolsDisabled && thing.kind === CodingToolsKind.name ? "disabled" : "copy",
-				place: "copy",
-			}),
-		),
-		...shown.filter((row) => row.from !== null && idOf(InstructionsKind, row) !== undefined).map(copy),
-		...shown
-			.filter((row) => row.from === null && idOf(WidgetKind, row) !== undefined)
-			.map((row) => own(row, "widget", "blockWidget")),
-		...(agent
+		...box.map((thing): SessionSquare => ({ thing, tone: "copy", place: "copy" })),
+		...(here.instructions
+			? shown.filter((row) => row.from !== null && idOf(InstructionsKind, row) !== undefined).map(copy)
+			: []),
+		...(here.widget
+			? shown
+					.filter(
+						(row) =>
+							row.from === null && (idOf(WidgetKind, row) !== undefined || idOf(SheetKind, row) !== undefined),
+					)
+					.map((row) => own(row, "widget", "blockApp"))
+			: []),
+		...(here.agent
 			? shown
 					.filter((row) => row.from === null && idOf(AgentKind, row) !== undefined)
 					.map((row) => own(row, "agent", "blockAgent"))
@@ -225,13 +234,11 @@ function useArrivals(squares: readonly SessionSquare[] | undefined, stagger: boo
 const LIT: SquareLight = { kind: "lit" };
 const ARRIVING: SquareLight = { kind: "arriving", delay: 0 };
 
-/** Whether `square` is the one the step is about: the agent, the coding tools' copy, the widget, the instructions. */
-function activeIn(step: TourStep, { place, thing }: SessionSquare): boolean {
+/** Whether `square` is the one the step is about: the agent, the widget. */
+function activeIn(step: TourStep, { place }: SessionSquare): boolean {
 	switch (step) {
 		case "agent":
 			return place === "agent";
-		case "disable":
-			return place === "copy" && thing.kind === CodingToolsKind.name;
 		case "make":
 			return place === "widget";
 		default:

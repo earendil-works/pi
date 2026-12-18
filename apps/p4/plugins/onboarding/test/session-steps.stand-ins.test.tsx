@@ -58,7 +58,6 @@ import { type ConversationStandIn, conversationStandIn } from "../../../test/con
 import { GlobalStage } from "../global-stage.tsx";
 import { SessionMap } from "../session-frame.tsx";
 import type { Opening, StepProps, TourMoves } from "../step-props.ts";
-import { DisableStep } from "../steps/disable.tsx";
 import { InstructionsStep } from "../steps/instructions.tsx";
 import { PluginsStep } from "../steps/plugins.tsx";
 import { ProjectStep } from "../steps/project.tsx";
@@ -257,11 +256,11 @@ function factsOf(
 		defaultsModel: true,
 		session: sessionFact.kind === "live",
 		agent: sessionFact.kind === "live",
-		toolsDisabled: false,
 		widget: false,
+		widgetThing: undefined,
+		asked: false,
 		project: projectFact.kind === "in",
 		instructions: false,
-		shared: false,
 		sessionShared: false,
 		sessionFact,
 		projectFact,
@@ -431,27 +430,6 @@ describe("the session steps", () => {
 		});
 	});
 
-	describe("disable", () => {
-		it("disables Global's coding tools in the session on the press, nothing before", async () => {
-			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])]);
-			at.render(<DisableStep {...propsOf("disable", "coding", factsOf(live()), noMoves())} />);
-			const button = await waitFor(() => at.screen.getByRole("button", { name: "Disable the coding tools here" }));
-			assert.deepEqual(callsOf(at, "hideThing"), []);
-			await at.user.click(button);
-			await waitFor(() =>
-				assert.deepEqual(callsOf(at, "hideThing"), [{ workspace: session, args: { thing: TOOLS, shown: false } }]),
-			);
-		});
-
-		it("offers nothing more once they are disabled", async () => {
-			const at = await opened([sessionPlace([])]);
-			const facts = factsOf(live(), undefined, { toolsDisabled: true });
-			at.render(<DisableStep {...propsOf("disable", "coding", facts, noMoves())} />);
-			await new Promise((resolve) => setTimeout(resolve, 20));
-			assert.ok(at.screen.queryByRole("button") === null, "no press");
-		});
-	});
-
 	describe("project", () => {
 		it("makes a project at the session's folder, then moves the session into it", async () => {
 			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])]);
@@ -556,13 +534,26 @@ describe("the session steps", () => {
 			});
 			// A fill replaces the whole draft: React's development check may make one twice, which changes nothing.
 			const fills = () => filled.filter((text, at) => text !== filled[at - 1]);
-			at.render(<TourChat prompt="What tools do you have?" session={session} />);
+			const noOpen = () => {};
+			at.render(
+				<TourChat intro={null} onOpen={noOpen} prompt="What tools do you have?" session={session}>
+					{null}
+				</TourChat>,
+			);
 			await waitFor(() => assert.deepEqual(fills(), ["What tools do you have?"]));
 			assert.equal(document.querySelector<HTMLElement>("[data-transcript]")?.dataset.transcript, ROOT_CONVERSATION);
-			at.render(<TourChat prompt="What tools do you have now?" session={session} />);
+			at.render(
+				<TourChat intro={null} onOpen={noOpen} prompt="What tools do you have now?" session={session}>
+					{null}
+				</TourChat>,
+			);
 			await waitFor(() => assert.deepEqual(fills(), ["What tools do you have?", "What tools do you have now?"]));
 			const before = filled.length;
-			at.render(<TourChat prompt={undefined} session={session} />);
+			at.render(
+				<TourChat intro={null} onOpen={noOpen} prompt={undefined} session={session}>
+					{null}
+				</TourChat>,
+			);
 			await new Promise((resolve) => setTimeout(resolve, 20));
 			assert.equal(filled.length, before);
 			assert.ok(!at.log.calls.some((call) => call.method === "submit"), "nothing sent");
@@ -571,21 +562,11 @@ describe("the session steps", () => {
 		it("names the reference's prompt for each step and state", () => {
 			const facts = factsOf(live(project), IN_PROJECT);
 			const prompts = (extra: Partial<TourFacts>) =>
-				(
-					["session", "agent", "ask", "disable", "make", "project", "instructions", "share", "plugins"] as const
-				).map((step) => promptOf(step, { ...facts, ...extra }) ?? "-");
-			assert.deepEqual(prompts({}), ["-", "-", "askTools", "-", "askWidget", "-", "-", "-", "askPlugin"]);
-			assert.deepEqual(prompts({ toolsDisabled: true, instructions: true }), [
-				"-",
-				"-",
-				"askTools",
-				"askAgain",
-				"askWidget",
-				"-",
-				"askAbout",
-				"-",
-				"askPlugin",
-			]);
+				(["session", "agent", "make", "project", "instructions", "share", "plugins"] as const).map(
+					(step) => promptOf(step, { ...facts, ...extra }) ?? "-",
+				);
+			assert.deepEqual(prompts({}), ["-", "-", "-", "-", "-", "-", "askPlugin"]);
+			assert.deepEqual(prompts({ instructions: true }), ["-", "-", "-", "-", "askAbout", "-", "askPlugin"]);
 		});
 	});
 
@@ -645,13 +626,13 @@ describe("the session steps", () => {
 			);
 		});
 
-		it("strikes the coding tools' copy through once disabled, ringing it on the disable step; a widget there", async () => {
+		it("shows Global's copies and a widget living there", async () => {
 			const at = await opened([sessionPlace(THINGS)]);
-			at.render(<InBox facts={factsOf(live(), undefined, { toolsDisabled: true })} step="disable" />);
+			at.render(<InBox facts={factsOf(live())} step="share" />);
 			await waitFor(() => assert.equal(squares().length, 4));
-			assert.deepEqual(squares(), ["Session defaults (copy)", "Coding tools* (disabled)", "Clock", "Agent"]);
+			assert.deepEqual(squares(), ["Session defaults (copy)", "Coding tools (copy)", "Clock", "Agent"]);
 			assert.ok(document.querySelector("[data-morph]") === null, "no morph name off the agent step");
-			assert.equal(document.querySelector<HTMLElement>('[data-square="Clock"]')?.dataset.caption, "Widget · Clock");
+			assert.equal(document.querySelector<HTMLElement>('[data-square="Clock"]')?.dataset.caption, "Clock · App");
 		});
 
 		it("frames the session in its project, the instructions there and come down to it", async () => {

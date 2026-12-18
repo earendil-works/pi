@@ -5,8 +5,8 @@ device, Session defaults, coding tools, AGENTS.md files, skills), a session and 
 project with its own instructions, sharing, and plugins. Your Pi is drawn as a box (Global, the session inside it, its
 project around it), and each step's card says what the step is about: a thing is shown big, then moves into its place
 in the box, its settings coming in. Every step acts on the real Pi, and Next never moves on by itself. Two tracks:
-**coding** (hands-on, all seventeen steps, the session embedded in the card from its first question on, from Coding's
-Show me around) and **craft** (guided, six screens ending in Craft an app, picked on the tour's first screen). Each track has its own
+**coding** (hands-on, all eighteen steps, the session embedded in the card from its first question on, from Coding's
+Show me around) and **craft** (guided, seven screens ending in Craft an app, picked on the tour's first screen). Each track has its own
 session, made in Global when the tour reaches it, and its progress is kept per owner on the server, so the tour picks
 up where it was left on any device.
 

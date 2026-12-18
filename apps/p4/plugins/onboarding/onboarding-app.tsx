@@ -10,7 +10,7 @@
 // history steps; each step reached is recorded on the server.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { HomeApp } from "@earendil-works/p4/v1/home";
 import {
 	type AppProps,
@@ -26,17 +26,18 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Onboarding, type TrackProgress } from "./contract.ts";
-import { CardFoot, type FirstLogo, TourBar, TourCard, TourFrame } from "./frame.tsx";
+import { type FirstLogo, TourBar, TourCard, TourFrame, TourNav } from "./frame.tsx";
 import { GlobalStage, useGlobalStage } from "./global-stage.tsx";
 import { messages } from "./messages.ts";
 import { morph, useMorphed } from "./morph.ts";
 import styles from "./onboarding-app.module.css";
-import type { OnboardingPiece } from "./onboarding-route.ts";
+import { type OnboardingPiece, START } from "./onboarding-route.ts";
 import { captionOf, STEP_COPY, sentenceOf } from "./step-copy.ts";
 import type { MapProps, Opening, StepProps, TourMoves } from "./step-props.ts";
 import { GlobalBox, SessionMap, STEP_VIEWS } from "./step-views.ts";
+import { SessionWidget } from "./steps/make.tsx";
 import {
 	FIRST_STEP,
 	hasBack,
@@ -57,6 +58,9 @@ import { type TourFacts, useTourFacts } from "./tour-facts.ts";
 
 /** What the app reads of Global: its id. */
 const INFO = ["info"] as const;
+
+/** A hold reading no member: only its ticks. */
+const NO_READ = [] as const;
 
 /** What the app reads of the owner's onboarding: their tracks. */
 const TRACKS = ["tracks"] as const;
@@ -159,12 +163,34 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 			? shown.step
 			: latest([seen[walking], stored?.finished ? trackSteps(walking).at(-1) : stored?.step, shown.step]);
 	if (walking !== undefined && seen[walking] !== furthest) setSeen({ ...seen, [walking]: furthest });
+	// For now, while the tour is built: the track again from a step (Start over, Restart at Craft), its session archived
+	// through the place it sits in (Pi, or its project), where it is still live.
+	const sessionHold = useWorkspace(stored?.workspace ?? undefined, INFO);
+	const above = useWorkspace(
+		sessionHold.kind === "ready" ? (sessionHold.held.data.info.parent ?? undefined) : undefined,
+		NO_READ,
+	);
+	const archive = above.kind === "ready" ? above.held.can.move?.archiveWorkspace : undefined;
+	const restarter = useAction();
+	const restart =
+		walking === undefined
+			? undefined
+			: (step: TourStep) =>
+					void restarter.run(async (ctx) => {
+						if (archive !== undefined && stored?.workspace)
+							await archive({ workspace: stored.workspace, archived: true }, ctx);
+						await held.plain.restart({ track: walking, step }, ctx);
+						setSeen({});
+						route.go(step === FIRST_STEP ? START : { kind: "walk", track: walking, step });
+					});
+	const pass = useMemo(() => passOf(shown, route), [shown, route]);
 	if (correction !== undefined || (piece.kind === "walk" && piece.step === undefined)) return null;
 	return (
 		<GlobalStage furthest={furthest} pi={pi}>
-			<TourBar />
+			<TourBar error={restarter.error} restart={restart} />
 			<TourPage
 				back={backOf(shown, route)}
+				pass={pass}
 				moves={moves}
 				open={walking === undefined ? undefined : (step) => route.go({ kind: "walk", track: walking, step })}
 				opening={opening}
@@ -185,23 +211,32 @@ type TourPageProps = {
 	readonly moves: TourMoves;
 	/** Back (`undefined`: not shown). */
 	readonly back: (() => void) | undefined;
+	/** To the step after this one in its place (`undefined`: none): the make step's, once its app is there. */
+	readonly pass: (() => void) | undefined;
 	/** To a step done, a history step, from its square in the box (`undefined`: none, the first screen). */
 	readonly open: ((step: TourStep) => void) | undefined;
 };
 
 /**
  * One step's page, inside the stage it shares with Global's box: the facts, the placing of the step's thing, the box
- * (`GlobalBox` holding `SessionMap`, the caption under it) and the card (sentence, hero's slot, control, session, Next
- * and Back).
+ * (`GlobalBox` holding `SessionMap`), the card (sentence, caption, hero's slot, control, session) and
+ * Back and Next.
  */
-function TourPage({ pi, shown, progress, opening, moves, back, open }: TourPageProps) {
+function TourPage({ pi, shown, progress, opening, moves, back, pass, open }: TourPageProps) {
 	const { t } = useMessages(messages);
 	const { step } = shown;
 	const track = shown.track ?? "craft";
 	const facts = useTourFacts(pi, progress?.workspace ?? null);
+	// The thing a card in the session opened last, kept with its session (a restart's new session shows its own).
+	const [opened, setOpened] = useState<{ readonly session: WorkspaceId; readonly thing: ThingId }>();
 	const states = useMemo(() => stepStates(facts, { track, step }), [facts, track, step]);
 	const state = states[step];
 	const placed = usePlacing(step, facts);
+	// The make step has no card: once the app the agent made is there, the tour goes on to share it, in its place.
+	const made = step === "make" && facts.widgetThing !== undefined;
+	useEffect(() => {
+		if (made) pass?.();
+	}, [made, pass]);
 	const logo = useFirstLogo(step);
 	const View = STEP_VIEWS[step];
 	const session = progress?.workspace ?? null;
@@ -210,46 +245,100 @@ function TourPage({ pi, shown, progress, opening, moves, back, open }: TourPageP
 	const standing = { step, track, state, placed };
 	const caption = step === "logo" ? undefined : captionOf(standing);
 	const live = facts.sessionFact.kind === "live" ? facts.sessionFact.session : undefined;
-	// Only the coding track talks: the craft track is guided, no prompts and no chat.
-	const talking = track === "coding" && STEPS[step].talks && live !== undefined;
+	const talking = STEPS[step].talks && live !== undefined;
+	const openBeside = useCallback(
+		(thing: ThingId) => {
+			if (live !== undefined) setOpened({ session: live, thing });
+		},
+		[live],
+	);
+	// The widget the agent made sits beside the session, under the box, from the make step on; a thing a card opened
+	// takes its place.
+	const widget =
+		talking && facts.widgetThing !== undefined && TOUR_STEPS.indexOf(step) >= TOUR_STEPS.indexOf("make")
+			? opened?.session === live
+				? opened?.thing
+				: facts.widgetThing
+			: undefined;
 	const box = (
-		<GlobalBox
-			{...map}
-			caption={caption === undefined ? undefined : t(caption)}
-			open={open}
-			title={step === "logo" || talking ? undefined : t("configureYourPi")}
-		>
-			<SessionMap {...map} />
-		</GlobalBox>
+		<>
+			<GlobalBox {...map} open={open} title={step === "logo" || talking ? undefined : t("configureYourPi")}>
+				<SessionMap {...map} />
+			</GlobalBox>
+			{live === undefined || widget === undefined ? null : <SessionWidget session={live} widget={widget} />}
+		</>
 	);
 	if (step === "logo")
 		return (
-			<TourFrame box={box} card={undefined} logo={logo} start={<View {...props} />} step={step} talking={false} />
+			<TourFrame
+				box={box}
+				card={undefined}
+				logo={logo}
+				nav={null}
+				start={<View {...props} />}
+				step={step}
+				layout="page"
+			/>
 		);
 	const prompt = promptOf(step, facts);
+	const { Icon, name } = STEP_COPY[step];
 	const card = (
 		<TourCard
-			chat={
-				talking && live !== undefined ? (
-					<TourChat prompt={prompt === undefined ? undefined : t(prompt)} session={live} />
-				) : undefined
-			}
+			caption={caption === undefined ? undefined : t(caption)}
 			control={<View {...props} />}
-			foot={
-				<CardFoot
-					back={back}
-					next={nextOf(step, placed, moves)}
-					// The provider step waits for a model too, in both tracks: no session starts without one.
-					waits={!placed || nextWaits(track, step, state) || (step === "provider" && facts.defaultsModel !== true)}
-				/>
-			}
-			hero={STEPS[step].thing && step !== "provider" ? { Icon: STEP_COPY[step].Icon, placed } : undefined}
+			// The provider's thing has no hero: its mark flies in from its control.
+			hero={STEPS[step].thing && name !== undefined ? { Icon, name: t(name), placed } : undefined}
 			key={step}
 			sentence={t(sentenceOf(standing))}
 			step={step}
 		/>
 	);
-	return <TourFrame box={box} card={card} logo={logo} start={null} step={step} talking={talking} />;
+	const nav = (
+		<TourNav
+			back={back}
+			next={nextOf(step, placed, moves)}
+			// The provider step waits for a model too, in both tracks: no session starts without one.
+			waits={!placed || nextWaits(track, step, state) || (step === "provider" && facts.defaultsModel !== true)}
+		/>
+	);
+	// Talking, the card and Back and Next stand in the session, above its composer. The make step has none: the person
+	// sends the ask in the composer, and before they do, the session stands alone, its intro over the composer in the
+	// middle of the screen. The share step's card has no Back and Next: its Invite is its one press.
+	if (talking && live !== undefined) {
+		const asking = step === "make" && facts.widgetThing === undefined && !facts.asked;
+		const intro = asking ? (
+			<>
+				<h1>{t("craftTitle")}</h1>
+				<p>{t("craftLead")}</p>
+			</>
+		) : null;
+		return (
+			<TourFrame
+				box={box}
+				card={
+					<TourChat
+						intro={intro}
+						onOpen={openBeside}
+						prompt={prompt === undefined ? undefined : t(prompt)}
+						session={live}
+					>
+						{step === "make" ? null : (
+							<>
+								{card}
+								{step === "share" ? null : nav}
+							</>
+						)}
+					</TourChat>
+				}
+				logo={logo}
+				nav={null}
+				start={null}
+				layout={asking ? "ask" : "talk"}
+				step={step}
+			/>
+		);
+	}
+	return <TourFrame box={box} card={card} layout="page" logo={logo} nav={nav} start={null} step={step} />;
 }
 
 /** Next on `step` (`undefined`: none): never on the last step (its control ends the track), nor before a provider is placed. */
@@ -259,14 +348,16 @@ function nextOf(step: TourStep, placed: boolean, moves: TourMoves): (() => void)
 }
 
 /**
- * Whether `step`'s thing is placed in the box (`true` on a step with no thing, and on a step done: gone back to), and
- * its placing: once the card has risen in (`PLACE_MS`), the agent's only once the agent is there, the hero moves into
- * its square (`morph`). The provider is placed by its own step, once its mark landed in the box.
+ * Whether `step`'s thing is placed in the box (`true` on a step with no thing), and its placing: on every arrival, a
+ * step gone back to as well, once the card has risen in (`PLACE_MS`), the agent's only once the agent is there, the hero
+ * moves into its square (`morph`). The provider is placed by its own step, once its mark landed in the box, and stays
+ * placed on a step done.
  */
 function usePlacing(step: TourStep, facts: TourFacts): boolean {
 	const { furthest, placedAt, place } = useGlobalStage();
 	const thing = STEPS[step].thing;
-	const placed = !thing || placedAt === step || TOUR_STEPS.indexOf(step) < TOUR_STEPS.indexOf(furthest);
+	const placed =
+		!thing || placedAt === step || (step === "provider" && TOUR_STEPS.indexOf(step) < TOUR_STEPS.indexOf(furthest));
 	const ready = step !== "agent" || facts.agent === true;
 	useEffect(() => {
 		if (placed || step === "provider" || !ready) return;
@@ -351,6 +442,13 @@ function movesOf(piece: OnboardingPiece, route: ViewRoute<OnboardingPiece>): Pic
 		},
 		choose: (track) => route.go({ kind: "walk", track, step: undefined }),
 	};
+}
+
+/** The step after where the tour stands, in its place: the address replaced, so Back skips it (`undefined`: none). */
+function passOf({ track, step }: Shown, route: ViewRoute<OnboardingPiece>): (() => void) | undefined {
+	if (track === undefined) return undefined;
+	const after = nextStep(track, step);
+	return after === undefined ? undefined : () => route.replace({ kind: "walk", track, step: after });
 }
 
 /** Back from where the tour stands (`undefined`: none, before the step after the provider's), a history step. */

@@ -1,7 +1,6 @@
 // The tour's step table: its 17 steps in the order the coding track walks them, each with whether the craft track walks
-// it (and its fact and wait there where they differ), the fact that makes it Done, what it waits for, whether the
-// coding track's Next waits for its fact, whether its thing is shown big before it moves into Global's box, and whether
-// the coding track's session talks in its card; and the one rule that turns the facts into each step's state (Done, Set
+// it, the fact that makes it Done, what it waits for, whether the coding track's Next waits for its fact, whether its
+// thing is shown big before it moves into Global's box, and whether the session talks (the step's card in its chat); and the one rule that turns the facts into each step's state (Done, Set
 // up, Now, Not yet), which the shell reads for Next and for each step's words. Data and pure functions only: the page
 // reads the facts (`tour-facts.ts`), this file decides.
 
@@ -16,12 +15,10 @@ export type FactKey =
 	| "defaultsModel"
 	| "session"
 	| "agent"
-	| "toolsDisabled"
 	| "widget"
+	| "sessionShared"
 	| "project"
-	| "instructions"
-	| "shared"
-	| "sessionShared";
+	| "instructions";
 
 /**
  * What makes a step Done: a fact (`fact`), a thing a first start made, there unchanged (`seeded`: Set up), always
@@ -39,15 +36,13 @@ export type StepDone =
  */
 export type Prerequisite = "session" | "project";
 
-/** What a step's fact is, and what it waits for, in one track. */
+/** What a step's fact is, and what it waits for. */
 export type StepFact = { readonly done: StepDone; readonly waits: Prerequisite | null };
 
 /** One row of the step table (see the file's head). */
 export type StepInfo = StepFact & {
 	/** Whether the craft track walks it; the coding track walks every step. */
 	readonly craft: boolean;
-	/** Its fact and wait in the craft track where they differ from the coding track's (`done`, `waits`). */
-	readonly inCraft?: StepFact;
 	/** Whether the coding track's Next waits for its fact (the reference's gates); the craft track never waits. */
 	readonly gate: boolean;
 	/**
@@ -55,7 +50,7 @@ export type StepInfo = StepFact & {
 	 * box once its sentence could be read (the reference's hero, then block); Next waits for the placing.
 	 */
 	readonly thing: boolean;
-	/** Whether the coding track's session talks in its card (embedded under the step's control), once it is live. */
+	/** Whether the session talks: the step's card stands in its chat, above the composer, once the session is live. */
 	readonly talks: boolean;
 };
 
@@ -70,6 +65,7 @@ export type StepTable = { readonly [S in TourStep]: StepInfo };
 /** The step table (see the file's head and spec §4.3). */
 export const STEPS: StepTable = {
 	logo: { craft: true, done: NONE, waits: null, gate: false, thing: false, talks: false },
+	things: { craft: true, done: ALWAYS, waits: null, gate: false, thing: false, talks: false },
 	provider: {
 		craft: true,
 		done: FACT("provider"),
@@ -107,23 +103,23 @@ export const STEPS: StepTable = {
 		thing: true,
 		talks: false,
 	},
-	ask: { craft: false, done: NONE, waits: "session", gate: false, thing: false, talks: true },
-	disable: {
-		craft: false,
-		done: FACT("toolsDisabled"),
-		waits: "session",
-		gate: true,
-		thing: false,
-		talks: true,
-	},
 	make: {
-		craft: false,
+		craft: true,
 		done: FACT("widget"),
 		waits: "session",
 		gate: false,
 		thing: false,
 		talks: true,
 	},
+	share: {
+		craft: true,
+		done: FACT("sessionShared"),
+		waits: "session",
+		gate: false,
+		thing: false,
+		talks: true,
+	},
+	anywhere: { craft: true, done: NONE, waits: null, gate: false, thing: false, talks: true },
 	project: {
 		craft: false,
 		done: FACT("project"),
@@ -137,16 +133,6 @@ export const STEPS: StepTable = {
 		done: FACT("instructions"),
 		waits: "project",
 		gate: true,
-		thing: false,
-		talks: true,
-	},
-	share: {
-		craft: true,
-		done: FACT("shared"),
-		waits: "project",
-		// The craft track shares its session (no project there), and never waits for it.
-		inCraft: { done: FACT("sessionShared"), waits: "session" },
-		gate: false,
 		thing: false,
 		talks: true,
 	},
@@ -173,21 +159,12 @@ export function stepIn(track: Track, step: TourStep): TourStep {
 	return walks(track, step) ? step : (nextStep(track, step) ?? "plugins");
 }
 
-/** The first step past the first screen: where a track starts. */
-export const FIRST_STEP: TourStep = "provider";
+/** The first step past the first screen: where a track starts (what a Pi is made of, before its first thing). */
+export const FIRST_STEP: TourStep = "things";
 
-/**
- * Whether Back shows on `step`: from the step after the provider's on (the coding track's `machine`, as the
- * reference; the craft track's screen 3, `places`).
- */
+/** Whether Back shows on `step`: from the step after the first one on (the provider's). */
 export function hasBack(step: TourStep): boolean {
 	return TOUR_STEPS.indexOf(step) > TOUR_STEPS.indexOf(FIRST_STEP);
-}
-
-/** `step`'s fact and wait in `track`. */
-export function factIn(track: Track, step: TourStep): StepFact {
-	const info = STEPS[step];
-	return track === "craft" ? (info.inCraft ?? info) : info;
 }
 
 /** The steps `track` walks, in order. */
@@ -227,11 +204,11 @@ export function stepStates(facts: FactValues, standing: Standing): StepStates {
 }
 
 /**
- * `step`'s state in `track`, first rule that applies: a fact still read is `loading`; a fact that holds is Done (a
+ * `step`'s state, first rule that applies: a fact still read is `loading`; a fact that holds is Done (a
  * seeded thing Set up); a fact waiting for another is Not yet; the current step is Now; anything else is open.
  */
-export function stateOf(step: TourStep, facts: FactValues, { track, step: current }: Standing): StepState {
-	const info = factIn(track, step);
+export function stateOf(step: TourStep, facts: FactValues, { step: current }: Standing): StepState {
+	const info = STEPS[step];
 	switch (info.done.kind) {
 		case "seeded":
 			return SET_UP;

@@ -26,11 +26,9 @@ const ALL: FactValues = {
 	defaultsModel: true,
 	session: true,
 	agent: true,
-	toolsDisabled: true,
 	widget: true,
 	project: true,
 	instructions: true,
-	shared: true,
 	sessionShared: true,
 };
 
@@ -46,9 +44,9 @@ function facts(no: readonly (keyof FactValues)[] = [], loading: readonly (keyof 
 const CODING: Standing = { track: "coding", step: "provider" };
 
 describe("the walk", () => {
-	it("walks every step in the coding track and the six screens of the craft track", () => {
-		assert.equal(trackSteps("coding").length, 17);
-		assert.deepEqual(trackSteps("craft"), ["logo", "provider", "places", "session", "share", "plugins"]);
+	it("walks every step in the coding track and the seven screens of the craft track", () => {
+		assert.equal(trackSteps("coding").length, 18);
+		assert.deepEqual(trackSteps("craft"), ["logo", "things", "provider", "places", "session", "share", "plugins"]);
 	});
 
 	it("steps to the next and the previous step the track walks", () => {
@@ -67,14 +65,14 @@ describe("the walk", () => {
 		assert.equal(stepIn("coding", "make"), "make");
 	});
 
-	it("shows Back from the step after the provider's: the coding track's machine, the craft track's screen 3", () => {
+	it("shows Back from the step after the first one: the provider's", () => {
 		assert.deepEqual(
-			(["logo", "provider", "machine", "defaults"] as const).map((step) => hasBack(step)),
+			(["logo", "things", "provider", "machine"] as const).map((step) => hasBack(step)),
 			[false, false, true, true],
 		);
 		assert.deepEqual(
 			trackSteps("craft").map((step) => hasBack(step)),
-			[false, false, true, true, true, true],
+			[false, false, true, true, true, true, true],
 		);
 	});
 
@@ -101,17 +99,11 @@ describe("a step's state", () => {
 		assert.equal(stateOf("tools", facts(), CODING).kind, "set-up");
 	});
 
-	it("is, for the craft track's share, its session's: Done once shared, Not yet without the session", () => {
-		const craft: Standing = { track: "craft", step: "share" };
-		assert.equal(stateOf("share", facts(["shared"]), craft).kind, "done");
-		assert.equal(stateOf("share", facts(["sessionShared"]), craft).kind, "now");
-		assert.deepEqual(stateOf("share", facts(["session", "sessionShared"]), craft), {
+	it("is, for share, its session's: Done once shared, Not yet without the session", () => {
+		assert.equal(stateOf("share", facts(["sessionShared"]), CODING).kind, "done");
+		assert.deepEqual(stateOf("share", facts(["session", "sessionShared"]), CODING), {
 			kind: "not-yet",
 			why: { kind: "waits", on: "session" },
-		});
-		assert.deepEqual(stateOf("share", facts(["project", "shared"]), CODING), {
-			kind: "not-yet",
-			why: { kind: "waits", on: "project" },
 		});
 	});
 
@@ -131,9 +123,8 @@ describe("a step's state", () => {
 	});
 
 	it("is Now as the current step, open as any other", () => {
-		assert.equal(stateOf("disable", facts(["toolsDisabled"]), { ...CODING, step: "disable" }).kind, "now");
-		assert.equal(stateOf("disable", facts(["toolsDisabled"]), CODING).kind, "open");
-		assert.equal(stateOf("ask", facts(), { ...CODING, step: "ask" }).kind, "now");
+		assert.equal(stateOf("make", facts(["widget"]), { ...CODING, step: "make" }).kind, "now");
+		assert.equal(stateOf("make", facts(["widget"]), CODING).kind, "open");
 	});
 });
 

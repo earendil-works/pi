@@ -105,7 +105,7 @@ describe("the owner's onboarding", () => {
 	it("makes the session anew once it was archived or removed, keeping the step reached", async () => {
 		const ann = await newOwner();
 		const first = await as(ann, async (onboarding) => {
-			await onboarding.reach({ track: "coding", step: "ask" }, context);
+			await onboarding.reach({ track: "coding", step: "make" }, context);
 			return onboarding.open({ track: "coding" }, context);
 		});
 		const store = await thingsStore(t.host, context);

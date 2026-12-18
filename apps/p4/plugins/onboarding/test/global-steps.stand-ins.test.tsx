@@ -201,11 +201,11 @@ function factsOf(provider: boolean): TourFacts {
 		defaultsModel: true,
 		session: false,
 		agent: false,
-		toolsDisabled: false,
 		widget: false,
+		widgetThing: undefined,
+		asked: false,
 		project: false,
 		instructions: false,
-		shared: false,
 		sessionShared: false,
 		sessionFact: { kind: "none" },
 		projectFact: { kind: "none" },
@@ -251,16 +251,7 @@ function Stepped({
 	const placed = placedAt === step;
 	return (
 		<>
-			<GlobalBox
-				caption={undefined}
-				facts={facts}
-				open={undefined}
-				pi={pi}
-				placed={placed}
-				step={step}
-				title={undefined}
-				track={track}
-			>
+			<GlobalBox facts={facts} open={undefined} pi={pi} placed={placed} step={step} title={undefined} track={track}>
 				<p data-children="" />
 			</GlobalBox>
 			<View

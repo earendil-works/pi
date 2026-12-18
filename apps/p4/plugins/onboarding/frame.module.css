@@ -1,8 +1,8 @@
 /* The tour's frame (frame.tsx), the reference's layout (concepts.module.css) in Home's look: one column up to 1180px,
  * the head (the lockup building on the first screen, settling at Home's size; Home's lockup elsewhere), then the body:
  * Global's map under the head, then the card, in a centred 680px column; while the session talks, no head, the card (with the session) and the box side
- * by side up to 1500px, the window's height, the box above the card under 900px. The hero's slot keeps its height when
- * the hero leaves. The reference's sizes where Elanor has none; Elanor's tokens, the logo's among them. */
+ * by side up to 1500px, the window's height, the box above the card under 900px. The hero's slot goes when the hero leaves
+ * with nothing in its place. The reference's sizes where Elanor has none; Elanor's tokens, the logo's among them. */
 
 .tour {
 	--ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -144,7 +144,7 @@
 	min-inline-size: 0;
 }
 
-/* The step's card: its sentence, its hero or control, the session, the way on. */
+/* The step's card: the way on (top right), its sentence, its hero or control, the session. */
 .card {
 	display: flex;
 	flex-direction: column;
@@ -161,10 +161,17 @@
 	}
 }
 
+/* The step's sentence and its caption under it; room between them and what the step shows. */
+.words {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-end: var(--semantic-dimension-space-gap-large);
+}
+
 .line {
 	margin: 0;
-	/* Room between the step's sentence and what it shows. */
-	margin-block-end: var(--semantic-dimension-space-gap-large);
 	color: var(--semantic-color-text-primary);
 	font-family: var(--semantic-font-family-ui);
 	font-size: 1.5rem;
@@ -175,26 +182,22 @@
 	user-select: text;
 }
 
-/* The session, on a talking step. */
-.embedded {
-	display: flex;
-	flex-direction: column;
-	inline-size: 100%;
-	block-size: 60vh;
-	min-block-size: 0;
-	overflow: hidden;
-	text-align: start;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
+.caption {
+	max-inline-size: 30rem;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.9375rem;
+	font-weight: 500;
+	line-height: 1.375rem;
+	text-wrap: pretty;
+	-webkit-user-select: text;
+	user-select: text;
+	animation: card-rise 700ms var(--ease) 150ms both;
 }
 
-.embedded > * {
-	flex: 1;
-	min-block-size: 0;
-}
-
-/* The hero's slot: the hero with its margins, so the card below it stays put when the hero leaves with nothing in its
- * place; the control in its place sets its height instead (inside the placing's view transition: what follows glides). */
+/* The hero's slot: the hero with its margins; once placed, the control in its place sets its height (inside the
+ * placing's view transition: what follows glides). */
 .slot {
 	display: flex;
 	flex-direction: column;
@@ -206,16 +209,34 @@
 }
 
 /* Placed: a step with a control (rows) takes the control's height, the placing's view transition gliding what follows;
- * a step with none (machine, agent: its view draws nothing) keeps the hero's height, so Next stays put. */
+ * a step with none (machine, agent: its view draws nothing) drops the slot, so Next comes up under the sentence. */
 .slot[data-tour-slot="placed"] {
 	justify-content: flex-start;
-}
-
-.slot[data-tour-slot="placed"]:not(:empty) {
 	min-block-size: 0;
 }
 
+.slot[data-tour-slot="placed"]:empty {
+	display: none;
+}
+
 .slot[data-tour-slot="placed"] > * {
+	animation: card-rise 700ms var(--ease) 300ms both;
+}
+
+/* The hero with its name under it, as Home labels its squares. */
+.heroTile {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+}
+
+.heroName {
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.9375rem;
+	font-weight: 600;
 	animation: card-rise 700ms var(--ease) 300ms both;
 }
 
@@ -241,29 +262,59 @@
 	fill: currentColor;
 }
 
+/* Back and Next: by default a row at the top, Back left and Next right (Next keeps right with no Back). The body
+ * spans it across its columns, first (`order`); out of a talk on a narrow screen the body lets its items into the
+ * tour's column (`display: contents`), so the row goes above the logo. On a wide screen out of a talk the row comes
+ * last instead, under the card, room above it. */
 .actions {
 	view-transition-name: tour-actions;
 	display: flex;
-	justify-content: center;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-small);
-	/* Room between the step's content and the way on. */
-	margin-block-start: var(--semantic-dimension-space-gap-x-large);
+	order: -1;
+	grid-column: 1 / -1;
+	align-items: center;
+	inline-size: 100%;
 }
 
-/* Talking to the session: one screen, never scrolled. The card with the session takes the room; the box sits beside it
- * on a wide screen and above it on a narrow one. No head: the session needs the room. */
+.actions > [data-tour-next] {
+	margin-inline-start: auto;
+}
+
+@media (max-width: 63.99rem) {
+	.tour:not([data-talking]) .body {
+		display: contents;
+	}
+}
+
+@media (min-width: 64rem) {
+	.tour:not([data-talking]) .stage {
+		grid-area: 1 / 1;
+	}
+
+	.tour:not([data-talking]) .panel {
+		grid-area: 2 / 1;
+	}
+
+	.tour:not([data-talking]) .actions {
+		grid-area: 3 / 1;
+		/* Room above them, whatever the card ends with. */
+		margin-block-start: var(--semantic-dimension-space-padding-xx-large);
+	}
+}
+
+/* Talking to the session: one screen, never scrolled. The session takes the room, two thirds of it, the step's card and
+ * Back and Next in it above its composer, smaller; the box sits at its right, a third wide, on a wide screen and above
+ * it on a narrow one. No head: the session needs the room. */
 .tour[data-talking] {
 	inline-size: min(1500px, 100%);
 	block-size: 100%;
-	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-small);
 	overflow: hidden;
 }
 
 .tour[data-talking] .body {
 	flex: 1;
 	min-block-size: 0;
-	grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 	grid-template-rows: minmax(0, 1fr);
 	align-items: stretch;
 }
@@ -274,19 +325,37 @@
 }
 
 .tour[data-talking] .card {
-	flex: 1;
-	min-block-size: 0;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	text-align: start;
+}
+
+.tour[data-talking] .words {
+	align-items: flex-start;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.tour[data-talking] .line {
+	font-size: 1.125rem;
+}
+
+.tour[data-talking] .actions {
+	order: 0;
+	margin-block-start: var(--semantic-dimension-space-gap-small);
 }
 
 .tour[data-talking] .stage {
-	align-self: start;
+	/* After the card: its right column, the box on top and the widget made filling the rest. */
+	order: 1;
+	display: flex;
+	flex-direction: column;
 	max-block-size: 100%;
 	overflow: auto;
 }
 
-.tour[data-talking] .embedded {
-	flex: 1;
-	block-size: auto;
+/* Before the first ask on the make step: the session alone, in a centred column (tour-chat.module.css centres it). */
+.tour[data-asking] .body {
+	grid-template-columns: minmax(0, 760px);
 }
 
 @media (max-width: 900px) {
@@ -295,8 +364,8 @@
 		grid-template-rows: auto minmax(0, 1fr);
 	}
 
-	.tour[data-talking] .panel {
-		order: 1;
+	.tour[data-talking] .stage {
+		order: 0;
 	}
 }
 
@@ -329,7 +398,9 @@
 	.tour[data-built] .yours,
 	.tour[data-built] .start,
 	.card,
+	.caption,
 	.hero,
+	.heroName,
 	.slot[data-tour-slot="placed"] > * {
 		animation: none;
 	}

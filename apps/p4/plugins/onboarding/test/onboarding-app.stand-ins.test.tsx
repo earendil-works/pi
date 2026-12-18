@@ -105,6 +105,11 @@ function onboarding(tracks: readonly TrackProgress[]): StandIn {
 						changed(args.track, (row) => ({ ...row, finished: true }));
 						return null;
 					},
+					restart: async (args) => {
+						calls.record({ contract: Onboarding.name, params: {}, method: "restart", args });
+						changed(args.track, (row) => ({ ...row, workspace: null, step: args.step, finished: false }));
+						return null;
+					},
 				}),
 				{ admit: () => constant(allow({})) },
 			);
@@ -312,12 +317,12 @@ describe("the onboarding app's shell", () => {
 	});
 
 	it("talks on a talking step once the session is live: no head, the session in the card, Next still shown", async () => {
-		await opened(at("coding", "ask"), {
-			tracks: [{ track: "coding", workspace: session, step: "ask", finished: false }],
+		await opened(at("coding", "make"), {
+			tracks: [{ track: "coding", workspace: session, step: "make", finished: false }],
 			children: [{ workspace: session, kind: SessionWorkspace.name, name: "My first session" }],
 		});
 		await waitFor(() => assert.ok(shown().talking, "talking"), { timeout: 4000 });
-		assert.deepEqual([shown().sentence, shown().next], ["Ask it what it can do.", "goes"]);
+		assert.deepEqual([shown().sentence, shown().next], ["Craft anything.", "goes"]);
 		assert.ok(document.querySelector("[data-hero]") === null, "no head");
 	});
 });

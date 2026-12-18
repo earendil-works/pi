@@ -11,7 +11,7 @@ export { messages } from "./messages.ts";
 export const OnboardingApp = onboardingPlugin.app("app");
 
 /**
- * Which tour: `coding` (hands-on, every step, from Coding's Show me around) or `craft` (guided, 6 screens ending in
+ * Which tour: `coding` (hands-on, every step, from Coding's Show me around) or `craft` (guided, a few screens ending in
  * Craft an app, from Home's first Craft an app tap). Each has its own session and progress.
  */
 export const Track = oneOf("coding", "craft");
@@ -22,6 +22,7 @@ export type Track = Static<typeof Track>;
 /** Every step, in the order the coding track walks them (the craft track walks some of them, in the same order). */
 export const TOUR_STEPS = [
 	"logo",
+	"things",
 	"provider",
 	"machine",
 	"defaults",
@@ -31,12 +32,11 @@ export const TOUR_STEPS = [
 	"places",
 	"session",
 	"agent",
-	"ask",
-	"disable",
 	"make",
+	"share",
+	"anywhere",
 	"project",
 	"instructions",
-	"share",
 	"plugins",
 ] as const;
 
@@ -59,7 +59,9 @@ export type TrackProgress = Static<typeof TrackProgress>;
  * The calling owner's onboarding, owners only: their progress per track (`tracks`, one entry per track they began,
  * theirs alone; no `craft` entry: they never opened the craft track). `open` makes the track's session in Global on its
  * first call, and again once it was archived or removed, and answers it; `reach` records the step reached; `finish`
- * that the track's end was reached.
+ * that the track's end was reached; `restart` (for now, while the tour is built) starts the track again at `step`:
+ * no session, nothing finished, a new session made when `step` comes after the session step (the page archives the
+ * old one first).
  */
 export const Onboarding = onboardingPlugin.remote("tracks", {
 	version: 1,
@@ -72,5 +74,6 @@ export const Onboarding = onboardingPlugin.remote("tracks", {
 		open: method(obj({ track: Track }), WorkspaceId),
 		reach: method(obj({ track: Track, step: TourStep })),
 		finish: method(obj({ track: Track })),
+		restart: method(obj({ track: Track, step: TourStep })),
 	},
 });

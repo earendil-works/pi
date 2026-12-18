@@ -124,11 +124,9 @@ function drawn(facts: TourFacts) {
 		defaultsModel: facts.defaultsModel ?? "loading",
 		session: facts.session ?? "loading",
 		agent: facts.agent ?? "loading",
-		toolsDisabled: facts.toolsDisabled ?? "loading",
 		widget: facts.widget ?? "loading",
 		project: facts.project ?? "loading",
 		instructions: facts.instructions ?? "loading",
-		shared: facts.shared ?? "loading",
 		sessionShared: facts.sessionShared ?? "loading",
 		sessionFact: facts.sessionFact.kind,
 		projectFact: facts.projectFact.kind === "in" ? facts.projectFact.name : facts.projectFact.kind,
@@ -167,11 +165,9 @@ async function settled(): Promise<Drawn> {
 const NO_SESSION = {
 	session: false,
 	agent: false,
-	toolsDisabled: false,
 	widget: false,
 	project: false,
 	instructions: false,
-	shared: false,
 	sessionShared: false,
 	sessionFact: "none",
 	projectFact: "none",
@@ -209,19 +205,19 @@ describe("the tour's facts", () => {
 		assert.deepEqual(await settled(), { provider: false, defaultsModel: false, ...NO_SESSION });
 	});
 
-	it("reads a live session's agent, its widget and Global's coding tools disabled there", async () => {
-		const at = await opened({ provider: true, model: true, toolsHidden: true }, [
+	it("reads a live session's agent and its widget", async () => {
+		const at = await opened({ provider: true, model: true }, [
 			sessionPlace([thing("agent", AgentKind, "Agent"), thing("clock", WidgetKind, "Clock")]),
 		]);
 		at.render(<Probe tour={session} />);
 		const facts = await settled();
 		assert.deepEqual(
-			[facts.session, facts.agent, facts.widget, facts.toolsDisabled, facts.project, facts.sessionFact],
-			[true, true, true, true, false, "live"],
+			[facts.session, facts.agent, facts.widget, facts.project, facts.sessionFact],
+			[true, true, true, false, "live"],
 		);
 	});
 
-	it("reads the session's project, its instructions and another party's role there", async () => {
+	it("reads the session's project and its instructions", async () => {
 		const at = await opened({ provider: true, model: true }, [
 			{
 				workspace: project,
@@ -234,25 +230,7 @@ describe("the tour's facts", () => {
 		]);
 		at.render(<Probe tour={session} />);
 		const facts = await settled();
-		assert.deepEqual(
-			[facts.project, facts.projectFact, facts.instructions, facts.shared],
-			[true, "My first project", true, true],
-		);
-	});
-
-	it("reads a project nobody else has a role in as not shared: the reader and the owners don't count", async () => {
-		const at = await opened({ provider: true, model: true }, [
-			{
-				workspace: project,
-				kind: Project.name,
-				name: "My first project",
-				people: [row("anna", false), row("olga", true)],
-				children: [sessionPlace([])],
-			},
-		]);
-		at.render(<Probe tour={session} />);
-		const facts = await settled();
-		assert.deepEqual([facts.project, facts.instructions, facts.shared], [true, false, false]);
+		assert.deepEqual([facts.project, facts.projectFact, facts.instructions], [true, "My first project", true]);
 	});
 
 	it("reads a session another party has a role in as shared, the owners and its agents not counting", async () => {
