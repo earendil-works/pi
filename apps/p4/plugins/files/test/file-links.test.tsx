@@ -2,8 +2,9 @@
 // (`files-stand-in.ts`) in a session whose agent thing names its location, inside a session area of the test's own that
 // records what it opens: a path links from its form alone (full, or in the session's folder), nothing asked while it
 // draws; a press asks its machine once: a file opens in the File pane's pending tab as the machine named it, its line
-// asked (`AskedLines`) for the pane to mark and bring into sight; a path naming nothing or a folder stops linking,
-// opening nothing; nothing links where the session shows without an area.
+// asked (`AskedLines`) for the pane to mark and bring into sight; a path naming no file there is searched for below the
+// session's folder: the one file ending in it opens (a bare `app.ts` its `src/app.ts`), none is said in a popover at
+// the link, which stays a link; nothing links where the session shows without an area.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -51,7 +52,7 @@ function Probe({ path, line }: { readonly path: string; readonly line?: number }
 	return open === undefined ? (
 		<span data-probe-words={path}>{path}</span>
 	) : (
-		<button data-probe-link={path} onClick={() => open(line)} type="button">
+		<button data-probe-link={path} onClick={(event) => open(line, event.currentTarget)} type="button">
 			{path}
 		</button>
 	);
@@ -144,7 +145,7 @@ describe("the links to a session's files", () => {
 	/** The paths that link now. */
 	const links = () => [...document.querySelectorAll("[data-probe-link]")].map((link) => link.textContent);
 
-	it("links paths from their form, asking nothing; a press asks once, a path naming no file stops linking", async () => {
+	it("links paths from their form, asking nothing; a press on one naming no file searches, says none, keeps the link", async () => {
 		await open();
 		page.render(
 			<InArea>
@@ -153,21 +154,33 @@ describe("the links to a session's files", () => {
 				<Probe path={`${DIR}/src/app.ts`} />
 				<Probe path="missing.ts" />
 				<Probe path="src" />
+				<Probe path="app.ts" />
 			</InArea>,
 		);
-		const all = ["a.txt", "a.txt", `${DIR}/src/app.ts`, "missing.ts", "src"];
+		const all = ["a.txt", "a.txt", `${DIR}/src/app.ts`, "missing.ts", "src", "app.ts"];
 		await waitFor(() => assert.deepEqual(links(), all));
-		const asked = () => page.log.calls.filter((call) => call.method === "info").map((call) => call.args);
+		const asked = () =>
+			page.log.calls.filter((call) => call.method === "info" || call.method === "search").map((call) => call.method);
 		assert.deepEqual(asked(), [], "drawing asks nothing");
 		for (const path of ["missing.ts", "src"]) {
 			const link = document.querySelector<HTMLElement>(`[data-probe-link="${path}"]`);
 			assert.ok(link !== null);
 			await page.user.click(link);
-			await waitFor(() => assert.ok(document.querySelector(`[data-probe-words="${path}"]`) !== null, path));
+			await waitFor(() =>
+				assert.match(document.querySelector("[data-files-link-none]")?.textContent ?? "", new RegExp(path), path),
+			);
+			await page.user.keyboard("{Escape}");
 		}
-		assert.deepEqual(links(), ["a.txt", "a.txt", `${DIR}/src/app.ts`], "no link to nothing or a folder");
-		assert.deepEqual(asked(), [{ path: `${DIR}/missing.ts` }, { path: `${DIR}/src` }], "one ask per pressed path");
-		assert.deepEqual(opened, [], "nothing opened");
+		assert.deepEqual(links(), all, "every path still links");
+		assert.equal(opened.length, 0, "nothing opened");
+		await page.user.click(document.querySelector<HTMLElement>('[data-probe-link="app.ts"]')!);
+		await waitFor(() => assert.equal(opened.length, 1, "the one file ending in it"));
+		assert.deepEqual(opened[0]!.value, { machine, path: `${DIR}/src/app.ts` });
+		assert.deepEqual(
+			asked(),
+			["info", "search", "info", "search", "info", "search"],
+			"an info and a search per press",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -102,6 +102,11 @@ export const messages = filesPlugin.messages({
 		fileMention: "file",
 		/** A file mention's chip, read aloud after its place and name: its path as the label says it. */
 		chipPath: (path: string) => `, ${path}`,
+		/** A pressed link to a path naming no file (`file-links.tsx`): several files end in it, or none. */
+		linkChoose: "Which file?",
+		linkNotFound: (path: string, folder: string) => `No file named ${path} in ${folder} or below.`,
+		linkNotThere: (path: string) => `${path} isn't there.`,
+		linkPartial: "The folder is large: the search may have missed some.",
 		/** A file mention's chip: the place of a file uploaded from the browser. */
 		uploadPlace: "Upload",
 		/** A file mention's chip, composing: the agent can't read the file. */

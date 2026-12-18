@@ -740,7 +740,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an answer's path names the file as the machine answered it",
 		file: `${F}/file-path.ts`,
-		find: "const answered = { machine, path: checked };",
+		find: "const answered = { machine, path: entry.path };",
 		replace: "const answered = subject;",
 		tests: [`${F}/test/file-path.test.ts`],
 		fails: "the machine's spelling",
@@ -756,7 +756,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an answer names nothing for a file past what a mention carries",
 		file: `${F}/file-path.ts`,
-		find: "if (checkValue(FileSubject, answered) !== undefined) return undefined;",
+		find: "if (checkValue(FileSubject, answered) !== undefined) return NOT_SEARCHED;",
 		replace: "",
 		tests: [`${F}/test/file-path.test.ts`],
 		fails: "no invalid subject",

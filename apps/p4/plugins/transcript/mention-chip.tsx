@@ -8,10 +8,18 @@
 // takes no look with it. A chip with a `check` (a path's, placed from its form alone) asks what it names when pressed
 // and opens that.
 
-import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
+import { Button, Chip, Text, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
 import { type MentionTypeName, type MentionWhere, mentionPart } from "@earendil-works/p4/v1/mentions";
-import { useLinks, useMessages, useMessageText, usePublicHref, useRegistry } from "@earendil-works/p4/v1/web";
+import {
+	Popover,
+	useLinks,
+	useMessages,
+	useMessageText,
+	usePopup,
+	usePublicHref,
+	useRegistry,
+} from "@earendil-works/p4/v1/web";
 import {
 	type ChipProps,
 	dragMentions,
@@ -51,10 +59,28 @@ export type MentionChipViewProps = {
 	readonly outcome?: MentionOutcome | undefined;
 	/**
 	 * Asked when the chip is pressed, before it opens: what it names now (a path's chip, placed from its form alone),
-	 * opened instead of `subject`; `undefined`: it names nothing, and the chip opens nothing.
+	 * opened instead of `subject`; several to choose from, or none, said in a popover at the chip.
 	 */
-	readonly check?: (() => Promise<{ readonly subject: JsonValue; readonly label: string } | undefined>) | undefined;
+	readonly check?: (() => Promise<ChipCheck>) | undefined;
 };
+
+/**
+ * What a press on a checked chip found: one to open; several to choose from (each `shown` as its path, `partial`: the
+ * search was cut short); or none (`written` as the chip says it, `searched`: where it was looked for).
+ */
+export type ChipCheck =
+	| { readonly kind: "open"; readonly subject: JsonValue; readonly label: string }
+	| {
+			readonly kind: "pick";
+			readonly choices: readonly { readonly subject: JsonValue; readonly label: string; readonly shown: string }[];
+			readonly partial: boolean;
+	  }
+	| {
+			readonly kind: "none";
+			readonly written: string;
+			readonly searched: string | undefined;
+			readonly partial: boolean;
+	  };
 
 /**
  * What the chips of one list share: the mention types, read once, the one tooltip every chip opens, where a chip
@@ -228,27 +254,9 @@ function Known(
 				: t("mentionOpensAfterWarned", what, warning);
 	if (check !== undefined)
 		return (
-			<button
-				aria-label={name}
-				className={styles.open}
-				data-mention-after={after}
-				data-mention-open={entry.type.name}
-				draggable
-				onClick={(event) => {
-					const origin = event.currentTarget;
-					void check().then(
-						(found) => {
-							if (found !== undefined) opened(found.subject, found.label, origin);
-						},
-						// It can't be asked now: the next press asks again.
-						() => {},
-					);
-				}}
-				onDragStart={drag}
-				type="button"
-			>
+			<CheckedChip check={check} drag={drag} name={name} after={after} type={entry.type.name} opened={opened}>
 				{drawn}
-			</button>
+			</CheckedChip>
 		);
 	if (look === undefined && at?.kind === "target")
 		return (
@@ -281,6 +289,97 @@ function Known(
 		>
 			{drawn}
 		</button>
+	);
+}
+
+/**
+ * A checked chip's button (a path's): a press checks it, then opens what it names, or says in a popover at the chip
+ * what to choose from (each a button opening it) or that nothing was found; the chip itself stays as it is.
+ */
+function CheckedChip(props: {
+	readonly check: () => Promise<ChipCheck>;
+	readonly drag: (event: DragEvent) => void;
+	readonly name: string | undefined;
+	readonly after: string | undefined;
+	readonly type: string;
+	readonly opened: (subject: JsonValue, label: string, origin: Element) => void;
+	readonly children: ReactNode;
+}) {
+	const { check, drag, name, after, type, opened, children } = props;
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const chip = useRef<HTMLButtonElement>(null);
+	const [found, setFound] = useState<Exclude<ChipCheck, { kind: "open" }> | undefined>(undefined);
+	const { onOpenChange } = popup;
+	const press = (event: MouseEvent<HTMLButtonElement>) => {
+		const origin = event.currentTarget;
+		void check().then(
+			(answer) => {
+				if (answer.kind === "open") {
+					opened(answer.subject, answer.label, origin);
+					return;
+				}
+				setFound(answer);
+				onOpenChange(true);
+			},
+			// It can't be asked now: the next press asks again.
+			() => {},
+		);
+	};
+	return (
+		<>
+			<button
+				aria-label={name}
+				className={styles.open}
+				data-mention-after={after}
+				data-mention-open={type}
+				draggable
+				onClick={press}
+				onDragStart={drag}
+				ref={chip}
+				type="button"
+			>
+				{children}
+			</button>
+			<Popover.Root popup={popup}>
+				<Popover.Portal>
+					<Popover.Positioner align="start" anchor={chip} side="bottom" sideOffset={4}>
+						<Popover.Popup className={styles.found} data-path-found={found?.kind}>
+							{found?.kind === "pick" ? (
+								<>
+									<Popover.Title className={styles.foundTitle}>{t("pathChoose")}</Popover.Title>
+									<div className={styles.foundList}>
+										{found.choices.map((choice) => (
+											<Button
+												className={styles.foundChoice}
+												data-path-choice={choice.shown}
+												density="compact"
+												hierarchy="tertiary"
+												key={choice.shown}
+												onClick={() => {
+													onOpenChange(false);
+													if (chip.current !== null) opened(choice.subject, choice.label, chip.current);
+												}}
+											>
+												{choice.shown}
+											</Button>
+										))}
+									</div>
+									{found.partial ? <Text className={styles.foundNote}>{t("pathPartial")}</Text> : null}
+								</>
+							) : found?.kind === "none" ? (
+								<Text className={styles.foundNote} data-path-none="">
+									{found.searched === undefined
+										? t("pathNotThere", found.written)
+										: t("pathNotFound", found.written, found.searched)}
+									{found.partial ? ` ${t("pathPartial")}` : ""}
+								</Text>
+							) : null}
+						</Popover.Popup>
+					</Popover.Positioner>
+				</Popover.Portal>
+			</Popover.Root>
+		</>
 	);
 }
 

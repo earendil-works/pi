@@ -1,0 +1,37 @@
+/*
+ * The popover at a pressed link to a path naming no file (`file-links.tsx`): the files ending in it to choose from,
+ * each its own line in the code's font, or why none was found. Elanor's tokens only.
+ */
+
+.found {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: min(36rem, calc(100vw - 2 * var(--semantic-dimension-space-padding-medium)));
+}
+
+.title {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	max-block-size: 18rem;
+	overflow-y: auto;
+}
+
+.choice {
+	justify-content: flex-start;
+	font: var(--semantic-typography-code-primary);
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}

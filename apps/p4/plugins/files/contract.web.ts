@@ -47,7 +47,8 @@ export type FileLinksProps = { readonly session: SessionId; readonly children: R
  * to the session's location, a relative one in its location's folder; a tool's spelling) placed on the session's start
  * machine and linked from its form alone, asking nothing while it draws; a press asks the machine what it names and
  * opens the file in the File pane's pending tab of the session's area, at a line when given (its text shown, the line
- * in sight and marked); a path a press found naming no file stops linking. Its children as they are, with
+ * in sight and marked); a path naming no file is searched for below where it was placed, the one file ending in it
+ * opened, several offered and none said in a popover at the link. Its children as they are, with
  * no links, where the session has no files the reader may use, where it shows without an area, and while no page facet
  * implements `FileLinksProvider` (the files plugin's not loaded): what it holds never goes with the links.
  */
@@ -61,22 +62,25 @@ export const FileLinksProvider = filesWeb.component<FileLinksProps>("file-links"
 
 /** The links `FileLinks` gives what it holds: what a path names, followed, and its file's opening. */
 export type FileLinking = {
-	/** Whether `path` links: placed from its form, until a press found it names no file. Asks nothing. */
+	/** Whether `path` links: placed from its form. Asks nothing. */
 	readonly named: (path: string) => boolean | undefined;
 	/** Calls `changed` when whether `path` links changes, until the returned function is called. Asks nothing. */
 	readonly follow: (path: string, changed: () => void) => () => void;
-	/** Asks what `path` names, then opens that file in the File pane's pending tab at `line` (1-based; none: kept). */
-	readonly open: (path: string, line: number | undefined) => void;
+	/**
+	 * Asks what `path` names, then opens that file in the File pane's pending tab at `line` (1-based; none: kept); a
+	 * path naming no file is searched for, several found or none said in a popover at `origin`, the pressed link.
+	 */
+	readonly open: (path: string, line: number | undefined, origin?: Element) => void;
 };
 
 /** The links of the `FileLinks` around a component (named: every importer bundles a copy of this contract). */
 export const FileLinkingContext = namedContext<FileLinking | undefined>(filesPlugin.id("file-linking"), undefined);
 
 /**
- * The link to the file `path` names (as a tool names it), inside `FileLinks`: its opening, at `line` when given;
- * `undefined` where it can't be placed, once a press found it names no file, and outside `FileLinks`.
+ * The link to the file `path` names (as a tool names it), inside `FileLinks`: its opening, at `line` when given, its
+ * popover (several files found, or none) at `origin`; `undefined` where it can't be placed and outside `FileLinks`.
  */
-export function useFileLink(path: string): ((line?: number) => void) | undefined {
+export function useFileLink(path: string): ((line?: number, origin?: Element) => void) | undefined {
 	const linking = useContext(FileLinkingContext);
 	const follow = useCallback(
 		(changed: () => void) => (linking === undefined ? NOT_FOLLOWED : linking.follow(path, changed)),
@@ -84,7 +88,10 @@ export function useFileLink(path: string): ((line?: number) => void) | undefined
 	);
 	const named = useSyncExternalStore(follow, () => linking?.named(path));
 	return useMemo(
-		() => (linking === undefined || named !== true ? undefined : (line?: number) => linking.open(path, line)),
+		() =>
+			linking === undefined || named !== true
+				? undefined
+				: (line?: number, origin?: Element) => linking.open(path, line, origin),
 		[linking, named, path],
 	);
 }

@@ -76,7 +76,7 @@ function LinkedHead(props: { readonly head: string; readonly at: number; readonl
 				aria-label={t("openLine", at)}
 				className={styles.lineLink}
 				data-tools-line={at}
-				onClick={() => open(at)}
+				onClick={(event) => open(at, event.currentTarget)}
 				type="button"
 			>
 				{number}

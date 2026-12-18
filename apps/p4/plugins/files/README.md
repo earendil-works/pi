@@ -53,8 +53,9 @@ as a mention of that path.
   shows full screen. Before a session exists, the start screen finds files where its session will work.
 - **Links in the transcript**: a path an answer writes in backticks is a chip, and a path at a line in a step's output
   a link, drawn from the path's form alone; a press asks the machine and opens the file (a folder's chip the Files
-  pane). A path found naming nothing shows struck through, its link gone. A diff's line numbers open the file at that
-  line.
+  pane). A path naming nothing there is searched for below the session's folder: the one entry ending in it opens,
+  several are offered in a popover, none is said there and the chip or link stays. A diff's line numbers open the file
+  at that line.
 
 ## Rules
 - The machine rule: a person needs Use on the machine in the session's workspace (live: Use taken away ends the hold

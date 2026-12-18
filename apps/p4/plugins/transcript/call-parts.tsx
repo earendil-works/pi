@@ -64,13 +64,13 @@ export function CallParts(props: {
 
 /**
  * The file a call acted on (`path`, as the tool was given it) as its chip, opening it as an answer's path does
- * (`PathChip`: placed from its form, asked of its machine when pressed); nothing where no reader places it, once a
- * press found it names nothing, and outside a transcript (its step's description says the path).
+ * (`PathChip`: placed from its form, asked of its machine when pressed); nothing where no reader places it and outside
+ * a transcript (its step's description says the path).
  */
 function StepFile({ path }: { readonly path: string }) {
 	const mentions = use(KnownMentionsContext);
 	const chip = usePathShown(path);
-	if (mentions === undefined || chip === undefined || chip.shown.kind === "missing") return null;
+	if (mentions === undefined || chip === undefined) return null;
 	const { found } = chip.shown;
 	return (
 		<div className={styles.file} data-step-file="">

@@ -294,7 +294,11 @@ export const messages = transcriptPlugin.messages({
 		pictureDownload: "Download",
 		pictureOpen: "Open in tab",
 		/** An answer's path a press found naming nothing: its tooltip. */
-		pathMissing: (path: string) => `${path} isn't there`,
+		/** A path's chip pressed: several entries end in it, or none. */
+		pathChoose: "Which one?",
+		pathNotFound: (path: string, folder: string) => `Nothing named ${path} in ${folder} or below.`,
+		pathNotThere: (path: string) => `${path} isn't there.`,
+		pathPartial: "The folder is large: the search may have missed some.",
 		/** A thing's item card (`ThingItem`): its button, and its words for a reader not let in on it. */
 		itemOpen: "Open",
 		itemNotAvailable: "Not available",
