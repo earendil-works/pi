@@ -1,8 +1,10 @@
 /* The provider choice (provider-choice.tsx). The featured cards rest toned down and come alive on hover, focus and while
- * signing in: Radius's ring, the logo's four colours turning (9 s a turn, paused with reduced motion), mixes from 40 %
- * to its full colours and its soft glow under the card rises (0.1 to 0.6, 0.4 on dark); OpenRouter's border and glow
+ * signing in: Radius's card is washed in the logo's colours, crisp and unblurred: yellow, coral, blue, cyan across it
+ * (neighbours only meet, so yellow never mixes with blue to brown), faint over the canvas; its border runs the same colours across (yellow, coral, blue, cyan) mixed from 45 % to its full colours, the wash rises
+ * (12 to 18 %, 7 to 11 % on dark, where warm colours this faint turn brown) and a soft glow in the border's colours lights up around the card, never inside it
+ * (masked to the card's outside, so the wash stays clean); nothing turns. OpenRouter's border and glow
  * take its brand's grape (its own colour, light and dark: no Elanor token names it). Keyboard focus draws no browser
- * ring on a card: it lights the card as hover does and adds the card's own ring outside it (Radius's turning colours,
+ * ring on a card: it lights the card as hover does and adds the card's own ring outside it (Radius's border colours,
  * OpenRouter's grape), 2px clear of the card. The card is its head (the press, or the status while signing in) and,
  * for a provider with several ways to sign in, a fold under it holding Auth's ways: it grows open and folds shut (its
  * rows' height, 250 ms) as the chevron turns down and back, both at once with reduced motion; the ways line up with
@@ -10,10 +12,10 @@
  * text colour, its keyboard focus Elanor's halo, as Elanor's buttons have. The standard rows are 3rem settings rows. Elanor's tokens, the logo's among them; the
  * design's few odd sizes (the cards' insets, the marks) stay as written. */
 
-@property --spin {
-	syntax: "<angle>";
+@property --tint {
+	syntax: "<percentage>";
 	inherits: false;
-	initial-value: 0deg;
+	initial-value: 0%;
 }
 
 @property --ring-mix {
@@ -31,6 +33,7 @@
 
 .card {
 	--openrouter: light-dark(#7624f4, #9b6bff);
+	/* The lit cards' one glow under them, Radius's filter and OpenRouter's shadow alike: 10px low, 8px in, 24px soft. */
 	/* The head's start inset and its mark's width: the fold's ways start where the name does. */
 	--inset: var(--semantic-dimension-space-padding-large);
 	--mark: 2.25rem;
@@ -75,7 +78,9 @@ button.head:disabled {
 	outline: none;
 }
 
-/* The fold: Auth's ways inside the card or row, their height growing from none. */
+/* The fold: Auth's ways inside the card or row, their height growing from none. It clips rather than hides: a hidden
+ * overflow is a scroller, and Chrome's scroll anchoring scrolls it a pixel while it grows, so the ways' top line would
+ * hide under its edge until the grow ends; a clip can't scroll, so the line comes and goes with the height. */
 .fold {
 	display: grid;
 	grid-template-rows: 0fr;
@@ -88,7 +93,7 @@ button.head:disabled {
 
 .folded {
 	min-block-size: 0;
-	overflow: hidden;
+	overflow: clip;
 }
 
 /* In a card the ways start at the name (its rows' own inset taken off), a small gap under the last. */
@@ -102,66 +107,79 @@ button.head:disabled {
 		0.625rem;
 }
 
-.card .fold[data-open] .folded {
+.card .folded > * {
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
 
 .card[data-provider="radius"] {
-	--ring-mix: 40%;
+	--ring-mix: 45%;
+	--tint: var(--tint-rest, 12%);
 	--mark: 2.5rem;
 	border: 1.5px solid transparent;
 	background:
+		linear-gradient(
+			100deg,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-3) var(--tint), transparent),
+			color-mix(in oklab, var(--semantic-color-logo-symbol-2) var(--tint), transparent) 35%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-1) var(--tint), transparent) 70%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-4) var(--tint), transparent)
+		)
+		padding-box,
 		linear-gradient(var(--semantic-color-background-canvas), var(--semantic-color-background-canvas)) padding-box,
-		conic-gradient(
-			from var(--spin),
-			color-mix(
-				in oklab,
-				var(--semantic-color-logo-symbol-2) var(--ring-mix),
-				var(--semantic-color-border-secondary)
-			),
+		linear-gradient(
+			100deg,
 			color-mix(
 				in oklab,
 				var(--semantic-color-logo-symbol-3) var(--ring-mix),
 				var(--semantic-color-border-secondary)
 			),
 			color-mix(
+					in oklab,
+					var(--semantic-color-logo-symbol-2) var(--ring-mix),
+					var(--semantic-color-border-secondary)
+				)
+				35%,
+			color-mix(
+					in oklab,
+					var(--semantic-color-logo-symbol-1) var(--ring-mix),
+					var(--semantic-color-border-secondary)
+				)
+				70%,
+			color-mix(
 				in oklab,
 				var(--semantic-color-logo-symbol-4) var(--ring-mix),
-				var(--semantic-color-border-secondary)
-			),
-			color-mix(
-				in oklab,
-				var(--semantic-color-logo-symbol-1) var(--ring-mix),
-				var(--semantic-color-border-secondary)
-			),
-			color-mix(
-				in oklab,
-				var(--semantic-color-logo-symbol-2) var(--ring-mix),
 				var(--semantic-color-border-secondary)
 			)
 		)
 		border-box;
-	animation: spin-ring 9s linear infinite;
-	transition: --ring-mix 200ms cubic-bezier(0.16, 1, 0.3, 1);
+	transition:
+		--ring-mix 200ms cubic-bezier(0.16, 1, 0.3, 1),
+		--tint 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* The glow: the border's colours blurred under the card, a little low, shown only outside the card (the mask cuts
+ * out the card's box, its content box here), so it lights the page and never muddies the wash. */
 .card[data-provider="radius"]::before {
 	content: "";
 	position: absolute;
-	inset: 6px 4px -6px;
+	inset: calc(-1.5px - 40px);
 	z-index: -1;
-	border-radius: inherit;
-	background: conic-gradient(
-		from var(--spin),
-		var(--semantic-color-logo-symbol-2),
-		var(--semantic-color-logo-symbol-3),
-		var(--semantic-color-logo-symbol-4),
-		var(--semantic-color-logo-symbol-1),
-		var(--semantic-color-logo-symbol-2)
-	);
-	filter: blur(18px);
-	opacity: 0.1;
-	animation: spin-ring 9s linear infinite;
+	padding: 40px;
+	background:
+		linear-gradient(
+			100deg,
+			var(--semantic-color-logo-symbol-3),
+			var(--semantic-color-logo-symbol-2) 35%,
+			var(--semantic-color-logo-symbol-1) 70%,
+			var(--semantic-color-logo-symbol-4)
+		)
+		center 18px / calc(100% - 16px) calc(100% - 16px) no-repeat content-box padding-box;
+	filter: blur(12px);
+	mask:
+		linear-gradient(#000 0 0) content-box exclude,
+		linear-gradient(#000 0 0);
+	opacity: 0;
+	pointer-events: none;
 	transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -171,46 +189,48 @@ button.head:disabled {
 
 .card[data-provider="radius"]:is(:hover, :has(> .head:focus-visible), [data-state]) {
 	--ring-mix: 100%;
+	--tint: var(--tint-lit, 18%);
 	transition-duration: 250ms;
 }
 
 .card[data-provider="radius"]:is(:hover, :has(> .head:focus-visible), [data-state])::before {
-	--glow: 0.6;
-	opacity: var(--glow);
+	opacity: var(--glow, 0.5);
 	transition-duration: 250ms;
 }
 
-:root[data-color-scheme="dark"] .card[data-provider="radius"]::before {
-	--glow: 0.4;
+:root[data-color-scheme="dark"] .card[data-provider="radius"] {
+	--tint-rest: 7%;
+	--tint-lit: 11%;
+	--glow: 0.36;
 }
 
 @media (prefers-color-scheme: dark) {
-	:root:not([data-color-scheme]) .card[data-provider="radius"]::before {
-		--glow: 0.4;
+	:root:not([data-color-scheme]) .card[data-provider="radius"] {
+		--tint-rest: 7%;
+		--tint-lit: 11%;
+		--glow: 0.36;
 	}
 }
 
-/* Radius's keyboard focus: a second ring in the logo's turning colours, 2px clear of the card (a mask leaves its 2px). */
+/* Radius's keyboard focus: a second ring in the border's colours, 2px clear of the card (a mask leaves its 2px). */
 .card[data-provider="radius"]::after {
 	content: "";
 	position: absolute;
 	inset: calc(-1.5px - 4px);
 	padding: var(--semantic-dimension-border-width-focus-ring);
 	border-radius: calc(var(--semantic-dimension-radius-medium) + 4px);
-	background: conic-gradient(
-		from var(--spin),
-		var(--semantic-color-logo-symbol-2),
+	background: linear-gradient(
+		100deg,
 		var(--semantic-color-logo-symbol-3),
-		var(--semantic-color-logo-symbol-4),
-		var(--semantic-color-logo-symbol-1),
-		var(--semantic-color-logo-symbol-2)
+		var(--semantic-color-logo-symbol-2) 35%,
+		var(--semantic-color-logo-symbol-1) 70%,
+		var(--semantic-color-logo-symbol-4)
 	);
 	mask:
 		linear-gradient(#000 0 0) content-box exclude,
 		linear-gradient(#000 0 0);
 	opacity: 0;
 	pointer-events: none;
-	animation: spin-ring 9s linear infinite;
 	transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -218,22 +238,12 @@ button.head:disabled {
 	opacity: 1;
 }
 
-@keyframes spin-ring {
-	to {
-		--spin: 360deg;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.card[data-provider="radius"],
-	.card[data-provider="radius"]::before,
-	.card[data-provider="radius"]::after {
-		animation: none;
-	}
-}
-
 .card[data-provider="openrouter"] {
 	border-color: color-mix(in oklab, var(--openrouter) 30%, var(--semantic-color-border-secondary));
+	--openrouter-glow: light-dark(
+		color-mix(in oklab, var(--openrouter) 40%, transparent),
+		color-mix(in oklab, var(--openrouter) 28%, transparent)
+	);
 	box-shadow: 0 6px 18px -14px color-mix(in oklab, var(--openrouter) 40%, transparent);
 	transition:
 		border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -242,9 +252,7 @@ button.head:disabled {
 
 .card[data-provider="openrouter"]:is(:hover, :has(> .head:focus-visible), [data-state]) {
 	border-color: color-mix(in oklab, var(--openrouter) 85%, var(--semantic-color-border-secondary));
-	box-shadow:
-		0 0 0 1px color-mix(in oklab, var(--openrouter) 35%, transparent),
-		0 10px 26px -10px color-mix(in oklab, var(--openrouter) 75%, transparent);
+	box-shadow: 0 10px 24px -8px var(--openrouter-glow);
 	transition-duration: 250ms;
 }
 
@@ -253,7 +261,7 @@ button.head:disabled {
 	box-shadow:
 		0 0 0 2px var(--semantic-color-background-canvas),
 		0 0 0 calc(2px + var(--semantic-dimension-border-width-focus-ring)) var(--openrouter),
-		0 10px 26px -10px color-mix(in oklab, var(--openrouter) 75%, transparent);
+		0 10px 24px -8px var(--openrouter-glow);
 }
 
 .mark {
@@ -524,7 +532,7 @@ button.row:focus-visible {
 		var(--semantic-dimension-space-padding-medium);
 }
 
-.rows .fold[data-open] .folded {
+.rows .folded > * {
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
 

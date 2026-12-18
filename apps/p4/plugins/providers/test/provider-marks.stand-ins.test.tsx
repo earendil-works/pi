@@ -134,6 +134,16 @@ describe("the provider marks", () => {
 		);
 		page.render(<Icon />);
 		await waitFor(() => assert.ok(document.querySelector('svg[data-provider-mark="openrouter"]') !== null));
+		assert.ok(
+			document.querySelector('svg[data-provider-mark="openrouter"]')?.hasAttribute("data-provider-icon"),
+			"drawn as an icon: optically as big as the icons beside it",
+		);
+	});
+
+	it("draws a mark through the token as its place sizes it, not as a kind icon", async () => {
+		await drawn([{ kind: kindOf("openrouter") }, { kind: RadiusModels.name }], ["things", "radius"]);
+		await waitFor(() => assert.ok(document.querySelector("[data-radius-symbol]") !== null));
+		assert.equal(document.querySelectorAll("[data-provider-icon]").length, 0);
 	});
 
 	it("gives the built-in radius type Radius's symbol as its icon, the brain icon while the Radius plugin is off", async () => {
@@ -173,5 +183,6 @@ describe("the provider marks", () => {
 		await waitFor(() =>
 			assert.equal(document.querySelectorAll('[data-provider-mark="radius"] [data-radius-symbol] path').length, 4),
 		);
+		assert.ok(document.querySelector('[data-provider-mark="radius"]')?.hasAttribute("data-provider-icon"));
 	});
 });
