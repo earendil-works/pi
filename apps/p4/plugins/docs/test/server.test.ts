@@ -185,7 +185,12 @@ function docOf(plugin: PluginDocs, doc: string): DocRow | undefined {
 }
 
 /** The built-ins' manifests as their files say. */
-function builtIns(): { readonly name: string; readonly title: string; readonly description: string }[] {
+function builtIns(): {
+	readonly name: string;
+	readonly title: string;
+	readonly description: string;
+	readonly default?: "on" | "off";
+}[] {
 	const plugins = new URL("../../", import.meta.url);
 	return readdirSync(plugins, { withFileTypes: true })
 		.map((entry) => new URL(`${entry.name}/plugin.json`, plugins))
@@ -221,7 +226,8 @@ describe("pi.docs.docs", () => {
 			const listedPlugin = pluginOf(listed, manifest.name);
 			assert.equal(listedPlugin.title, manifest.title, manifest.name);
 			assert.equal(listedPlugin.description, manifest.description, manifest.name);
-			assert.equal(listedPlugin.state.kind, "loaded", manifest.name);
+			// Session Info ships off (its manifest's `default`); every other built-in is loaded.
+			assert.equal(listedPlugin.state.kind, manifest.default === "off" ? "off" : "loaded", manifest.name);
 			const readme = docOf(listedPlugin, manifest.name);
 			assert.ok(readme?.kind === "doc", `${manifest.name}'s README`);
 			assert.deepEqual([readme.title, readme.summary], [manifest.title, manifest.description]);

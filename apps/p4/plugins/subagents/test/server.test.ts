@@ -1,8 +1,8 @@
 // The subagent tools on the server (`server.ts`, target §3, §4): the seeded one in Pi on, never written; a made one's
 // switch from its input, on when it leaves it out; `set` by an Editor switching it in its commit, a Viewer reading it
 // and unable to switch; the switch gone with its thing once its delete ran, and clearing again is safe. Pi's switch from
-// the files (`policy.value`): read as stored, written per field; a holder of version 1 refused (it would ignore the
-// switch); with the Pi's own pi.json locking it, Edit withheld from the owner and a server write of another value
+// the files (`policy.value`): read as stored, written per field; a holder of version 1 served (the agent tools
+// interface maps it); with the Pi's own pi.json locking it, Edit withheld from the owner and a server write of another value
 // refused at its commit.
 
 import assert from "node:assert/strict";
@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until, withTicks } from "@earendil-works/p4/v1";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids, owner, refused, testPlugin, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { ids, owner, testPlugin, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { kindServerOn, lockedOn, valueHooksOf } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { type SubagentToolsId, SubagentToolsKind } from "../contract.ts";
@@ -107,14 +107,14 @@ describe("the subagent tools on the server", () => {
 		assert.equal(await stored(n, own), undefined);
 	});
 
-	it("refuses a holder of version 1, which would read Use alone as the tool's permission", async () => {
+	it("serves a holder of version 1 through the agent tools interface: code from before the switch, until it reloads", async () => {
 		const pi = await seeded(n);
 		const V1 = SubagentToolsKind.info.versions[0]!.contract;
 		const kim = await n.person("Kim");
-		const held = n.host.root(async (ctx) => ctx.get(V1, { workspace: n.pi, thing: pi }), context, {
+		const held = await n.host.root(async (ctx) => ctx.get(V1, { workspace: n.pi, thing: pi }), context, {
 			principal: kim,
 		});
-		await refused(held, "contract_mismatch");
+		assert.equal(held.state.value.kind, "live");
 	});
 
 	it("reads Pi's switch as stored for the files, and writes it per field", async () => {

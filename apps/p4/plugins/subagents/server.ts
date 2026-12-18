@@ -66,8 +66,8 @@ export default defineFacet((host) => {
 			},
 		};
 	});
-	// No `accepts` for version 1, on purpose: a holder of it reads Use alone as the tool's permission and would ignore the
-	// switch, so it fails closed (`contract_mismatch`) until it reloads.
+	// Version 1 is served through the agent tools interface's mappings (its members need none): a holder of it, only code
+	// from before the switch, reads Use alone as the tool's permission until it reloads, which every apply makes it do.
 	thingServer(host, SubagentToolsKind, {
 		implement: ({ thing: subagentTools, self }) => {
 			const store = self.get(SubagentToolsStore, {});
