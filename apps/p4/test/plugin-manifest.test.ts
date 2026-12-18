@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { MANIFEST_BOUNDS, type PluginName, plugin } from "@earendil-works/p4/v1";
+import * as web from "@earendil-works/p4/v1/web";
 import { pluginNameProblem } from "../src/api/v1/shared/plugin.ts";
 import { PLUGIN_ICONS, pluginTsName, quoted, readManifest, reservedName } from "../src/plugin-manifest.ts";
 
@@ -197,9 +198,7 @@ describe("quoted", () => {
 
 describe("the icon set", () => {
 	it("holds exactly the icons /v1/web exports, by Material name", () => {
-		const web = readFileSync(join(import.meta.dirname, "../src/api/v1/web.ts"), "utf8");
-		const block = web.slice(web.indexOf("export {", web.indexOf("// The icons p4 offers")));
-		const exported = block.slice(0, block.indexOf("}")).match(/\w+Icon\b/g) ?? [];
+		const exported = Object.keys(web).filter((name) => name.endsWith("Icon") && !name.startsWith("use"));
 		const names = exported.map((icon) =>
 			icon
 				.slice(0, -"Icon".length)
@@ -207,7 +206,7 @@ describe("the icon set", () => {
 				.replace(/([a-z])(\d+)$/, "$1_$2")
 				.toLowerCase(),
 		);
-		assert.ok(names.length > 50, "the export block was found");
+		assert.ok(names.length > 50, "/v1/web exports the icon components");
 		assert.deepEqual(
 			[...PLUGIN_ICONS].sort(),
 			names.sort(),
