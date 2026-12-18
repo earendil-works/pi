@@ -82,7 +82,7 @@ async function freshPi(
 	return { page, pi };
 }
 
-/** The first run's tile of app `app` (`coding`, `craft`). */
+/** The first run's tile of app `app` (`coding`, `tile`: the onboarding's Show me around). */
 function tile(app: string): string {
 	return `[data-app-tile="${app}"]`;
 }
@@ -110,8 +110,8 @@ const LAST_LETTER = "[data-home-hero] [data-wordmark] path:nth-child(4)";
  * What the first run's connected state and the returning Home share: the hero's room, the tiles and (a desktop's) the
  * act and its head.
  */
-const SHARED = ["[data-home-hero]", tile("coding"), tile("craft"), "[data-act-panel]", "[data-act-head]"] as const;
-const SHARED_PHONE = ["[data-home-hero]", tile("coding"), tile("craft")] as const;
+const SHARED = ["[data-home-hero]", tile("coding"), tile("tile"), "[data-act-panel]", "[data-act-head]"] as const;
+const SHARED_PHONE = ["[data-home-hero]", tile("coding"), tile("tile")] as const;
 
 /**
  * A page expression: the boxes of what `selectors` match, from the top of home's column, rounded, as text (the act's
@@ -197,7 +197,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					// The hero whole (with reduced motion its wordmark's fade may still run), then the entrance.
 					assert.equal(await browser.evaluate(seen(HERO_SYMBOL)), true, "the hero's symbol");
 					await browser.wait(seen(LAST_LETTER));
-					await browser.wait(seen(tile("craft")));
+					await browser.wait(seen(tile("tile")));
 					await browser.reload();
 					await browser.wait(shown(tile("coding")));
 					assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "seen to its end");
@@ -244,7 +244,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					0,
 					"no empty squares",
 				);
-				assert.equal(await browser.evaluate(present(`${tile("craft")}[data-state="aside"]`)), true);
+				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="aside"]`)), true);
 				await browser.wait(present("[data-restore-offer] button"));
 				await browser.wait(`document.querySelector('[data-act="choose"]')?.getAnimations().length === 0`);
 				await browser.screenshot(join(SHOTS, `home-choose-${form}.png`));
@@ -306,13 +306,9 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					`document.getAnimations().every((animation) => !Number.isFinite(Number(animation.effect.getComputedTiming().endTime)))`,
 				);
 				await browser.screenshot(join(SHOTS, `home-back-${form}.png`));
-				// Show me around: the onboarding plugin's chip under the welcome, opening its first screen, for the owner.
-				const tour = "[data-home-welcome] [data-onboarding-show-around]";
-				await browser.wait(present(tour));
-				assert.equal(
-					await browser.evaluate(`document.querySelector(${JSON.stringify(tour)}).getAttribute("href")`),
-					"/?app=pi.onboarding.app",
-				);
+				// Show me around is the tile beside Coding (the onboarding's, the owner's), lit; no chip under the welcome.
+				await browser.wait(present(`[data-home-back] ${tile("tile")}[data-state="lit"]`));
+				assert.equal(await browser.evaluate(present("[data-home-welcome] [data-onboarding-show-around]")), false);
 				// Sign in, to add more.
 				await browser.wait(present("[data-home-sign-in]"));
 				await browser.evaluate(press("Disconnect"));
@@ -428,30 +424,34 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`opens the onboarding's craft track on the first Craft an app tap of a new Pi, then asks for a provider (${form})`, async () => {
-			const { page } = await freshPi(viewport, "owner");
+		it(`asks for a provider from Show me around, then opens the tour from Session defaults' Continue (${form})`, async () => {
+			const { page, pi } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
 				await openHome(page);
-				await browser.wait(present(`${tile("craft")}[data-opens="track"]`));
 				// Pressed in the page: an app aside stands back (its opacity), which a settled press waits out forever.
-				await browser.wait(shown(tile("craft")));
-				await browser.evaluate(`document.querySelector(${JSON.stringify(tile("craft"))}).click()`);
-				// The track resumes at its first step (`/-/craft/<step>`).
-				await browser.wait(
-					`location.pathname.startsWith("/-/craft") && location.search === "?app=pi.onboarding.app"`,
+				await browser.wait(shown(tile("tile")));
+				assert.equal(
+					await browser.evaluate(`document.querySelector(${JSON.stringify(tile("tile"))}).textContent`),
+					"Show me around",
 				);
-				// Opening the track begins it (the owner's onboarding lists it): back home, the next tap is Craft an app's own.
-				await browser.wait(present("[data-tour-frame]"));
-				await browser.back();
-				await browser.wait(present(`${tile("craft")}[data-opens="craft"]`));
-				// Pressed in the page: an app aside stands back (its opacity), which a settled press waits out forever.
-				await browser.wait(shown(tile("craft")));
-				await browser.evaluate(`document.querySelector(${JSON.stringify(tile("craft"))}).click()`);
+				await browser.evaluate(`document.querySelector(${JSON.stringify(tile("tile"))}).click()`);
 				await browser.wait(
-					`${present(`${tile("craft")}[data-state="asking"]`)} || location.pathname === "/-/craft"`,
+					`${present(`${tile("tile")}[data-state="asking"]`)} && ${present("[data-home-providers]")}`,
 				);
-				assert.equal(await browser.evaluate("location.pathname"), "/", "the second tap asks for a provider");
+				assert.equal(await browser.evaluate("location.pathname"), "/", "it asks for a provider first");
+				// SAFETY: the page signed in as a person (`freshPi`).
+				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);
+				await browser.wait(present(`[data-act="defaults"]`));
+				// Session defaults' way out is Coding (the tile asked); Continue opens the tour.
+				assert.equal(
+					await browser.evaluate(
+						`[...document.querySelectorAll("[data-act='defaults'] button")].some((button) => button.textContent === "Open Coding instead")`,
+					),
+					true,
+				);
+				await browser.evaluate(press("Continue"));
+				await browser.wait(`location.search === "?app=pi.onboarding.app"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -459,33 +459,14 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`asks for a provider from Craft an app and offers no Show me around without the onboarding plugin (${form})`, async () => {
+		it(`draws Coding alone without the onboarding plugin (${form})`, async () => {
 			const { page } = await freshPi(viewport, "owner", ["onboarding"]);
 			try {
 				const { browser } = page;
 				await openHome(page);
-				// Pressed in the page: an app aside stands back (its opacity), which a settled press waits out forever.
-				await browser.wait(shown(tile("craft")));
-				await browser.evaluate(`document.querySelector(${JSON.stringify(tile("craft"))}).click()`);
-				await browser.wait(
-					`${present(`${tile("craft")}[data-state="asking"]`)} && ${present("[data-home-providers]")}`,
-				);
-				assert.equal(await browser.evaluate(present(`${tile("coding")}[data-state="aside"]`)), true);
-				assert.equal(await browser.evaluate("location.pathname"), "/");
-				assert.deepEqual(browser.errors, []);
-				assert.deepEqual(page.server.errors, []);
-			} finally {
-				await page.close(context);
-			}
-		});
-
-		it(`offers no Radius card where the Radius plugin isn't installed (${form})`, async () => {
-			const { page } = await freshPi(viewport, "owner", ["radius"]);
-			try {
-				const { browser } = page;
-				await openHome(page);
-				await browser.wait(present(`[data-provider="openrouter"]`));
-				assert.equal(await browser.evaluate(present(`[data-provider="radius"]`)), false);
+				await browser.wait(present("[data-home-providers]"));
+				assert.equal(await browser.evaluate(present(tile("tile"))), false);
+				await browser.wait(present(`${tile("coding")}[data-state="asking"]`));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -500,6 +481,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await page.open("/");
 				await browser.wait(present(`[data-home-back] ${tile("coding")}`));
 				assert.equal(await browser.evaluate(present("[data-home-sign-in]")), false);
+				assert.equal(await browser.evaluate(present(tile("tile"))), false, "Show me around is the owner's");
 				assert.equal(
 					await browser.evaluate(present("[data-onboarding-show-around]")),
 					false,

@@ -1,5 +1,6 @@
 // The first run (`FirstRun`): a new Pi's Home until the person leaves it. It opens with the choice open, Coding asking:
-// the hero, then the map: the two apps (Coding, Craft an app), Global's things as a floor under them with the slot of
+// the hero, then the map: the two apps (Coding and another plugin's tile, the onboarding's Show me around; Coding alone
+// without one), Global's things as a floor under them with the slot of
 // the thing being added and its caption, a dashed line from the asking app into the slot; beside the map the act, the
 // provider choice (on a phone a sheet, risen once the map came in); while the Pi is new, "Restore it from a backup"
 // at the page's foot (on a phone, while the choice's sheet is up, at the sheet's foot). While the intro plays, the hero
@@ -12,8 +13,8 @@
 // (or Continue) opens it, growing out of its tile. The restore opens the backup's restore in the act; its Back (Escape,
 // the phone sheet's ×) returns to the act it replaced. There is no first screen to fold back to: on a desktop the
 // choice stays, on a phone its sheet's × lowers it and the asking app raises it again. Each moment is a script over
-// the view (`useScript`), so a later one ends it. Craft an app opens where `useCraftWay` says: a tap another plugin's
-// way sends elsewhere (the onboarding's craft track on a new Pi) goes there without asking for a provider.
+// the view (`useScript`), so a later one ends it. The tile beside Coding comes from another plugin (`useHomeTile`): it
+// asks for a model provider as Coding does, then opens where that plugin says.
 
 import { Button, Heading } from "@earendil-works/elanor-react";
 import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -42,19 +43,18 @@ import { Mini } from "./act-mini.tsx";
 import { AppTile, PIXEL_GLYPHS, type TileState } from "./app-tile.tsx";
 import { Caption, type CaptionLine } from "./caption.tsx";
 import { DefaultsAct, DefaultsRows, type FirstApp } from "./defaults-act.tsx";
-import { CRAFT_PATH } from "./destinations.ts";
 import styles from "./first-run.module.css";
 import { boxOf, flightStart, flyMark, growFrom, landingBox, onScreen, scrollerOf } from "./flight.ts";
 import { disclosureLength, Floor, type FloorCenter, type FloorStage } from "./floor.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { Hero } from "./hero.tsx";
-import { useCraftWay, useWelcomeParts } from "./home-parts.tsx";
+import { useHomeTile } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { ModelsRows } from "./models-act.tsx";
 import { EASE_IN_OUT, M, reducedMotion, rise, sink } from "./motion.ts";
 import { ProviderChoice, type SignedIn } from "./provider-choice.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
-import { type Steps, useScript } from "./script.ts";
+import { type Steps, stopped, useScript } from "./script.ts";
 import { type Link, LinkWire, MapWires } from "./wires.tsx";
 
 /**
@@ -134,7 +134,8 @@ function returningView(narrow: boolean): View {
 	return { ...start(narrow), phase: "returning", live: APPS, lit: APPS, act: "models" };
 }
 
-const APPS: readonly FirstApp[] = ["coding", "craft"];
+const APPS: readonly FirstApp[] = ["coding", "tile"];
+const CODING: readonly FirstApp[] = ["coding"];
 
 const SLOT_LINK: Link = { kind: "slot" };
 
@@ -165,8 +166,11 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	const script = useScript(setView);
 	const parts = useParts();
 	const live = useLive({ narrow, providers, origin: view.origin });
-	const craft = useCraftWay();
-	const craftPath = craft.path;
+	// The tile beside Coding, another plugin's (the onboarding's Show me around); none: Coding alone.
+	const other = useHomeTile();
+	const tile = other.tile;
+	const apps: readonly FirstApp[] = tile === undefined ? CODING : APPS;
+	const glyphOf = (app: FirstApp) => (app === "tile" && tile !== undefined ? tile.glyph : PIXEL_GLYPHS.coding);
 	const Restore = useComponent(RestoreBackup);
 	// The models are read once a provider is in Pi (how many it brought, Session defaults' rows), never before.
 	const offered = useSessionModels(providers.length > 0 ? pi : undefined, "new");
@@ -301,7 +305,10 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				// The lock: the provider in the slot flashes once (on a phone after it appeared); the caption says what was
 				// added; on a desktop Session defaults comes in as the mark lands (not earlier: its entrance moves the page
 				// under a mark in flight).
-				void swapCaption(step, { caption: "added" });
+				// Beside the script: a later moment (Continue pressed at once) ends it under the caption's step.
+				void swapCaption(step, { caption: "added" }).catch((error: unknown) => {
+					if (!stopped(error)) throw error;
+				});
 				const lock: Partial<View> = {
 					landed: { thing: provider, arrival: flies ? "flight" : "appear" },
 					receiving: false,
@@ -328,16 +335,10 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			}),
 		open: (app: FirstApp) =>
 			script.run(async (step) => {
-				const path = app === "craft" ? craftPath : homePath([], CodingApp);
+				const path = app === "tile" && tile !== undefined ? tile.path : homePath([], CodingApp);
 				if (live.narrow.current) void slideDown(parts.sheet());
 				await connect(step, app);
 				await leave(app, path);
-			}),
-		/** A Craft an app tap another plugin's way sends elsewhere: there, before any provider is in. */
-		craftWay: () =>
-			script.run(async () => {
-				if (live.narrow.current) void slideDown(parts.sheet());
-				await leave("craft", craftPath);
 			}),
 	};
 
@@ -363,7 +364,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 		setView((was) => ({ ...was, live: was.live.includes(app) ? was.live : [...was.live, app] }));
 		await step.wait(M.wire, "motion");
 		setView((was) => ({ ...was, lit: [...was.lit, app] }));
-		await step.wait(PIXEL_GLYPHS[app].columns * M.iconStep + 150, "motion");
+		await step.wait(glyphOf(app).columns * M.iconStep + 150, "motion");
 	}
 
 	/** The caption's lines change: the old sink, the new rise. */
@@ -386,11 +387,9 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	useOnEntrance(entrance, moments.enter);
 
 	const press = (app: FirstApp) => {
-		if (view.phase === "choose") {
-			// A Craft an app tap another plugin's way sends elsewhere goes there (that way brings its own provider step).
-			if (app === "craft" && craftPath !== CRAFT_PATH) moments.craftWay();
-			else moments.ask(app);
-		} else if (view.phase === "restore") moments.close();
+		// The tile asks for a model provider as Coding does (what it opens works with a model), then opens.
+		if (view.phase === "choose") moments.ask(app);
+		else if (view.phase === "restore") moments.close();
 		else if (view.phase === "connected" || view.phase === "returning") moments.open(app);
 	};
 	const pressRestore = () => {
@@ -445,7 +444,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			data-phase={view.phase}
 			ref={parts.home}
 		>
-			{craft.way}
+			{other.way}
 			<div className={styles.heroArea}>
 				<div className={returning ? styles.room : undefined} inert={returning}>
 					<Hero heroRef={parts.hero} />
@@ -456,15 +455,15 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				<figure aria-label={t("mapLabel")} className={styles.map} data-map="" ref={parts.map}>
 					{returning ? null : <MapWires ask={view.ask} live={view.live} mapRef={parts.map} />}
 					<div className={styles.tiles}>
-						{(["coding", "craft"] as const).map((app) => (
+						{apps.map((app) => (
 							<AppTile
-								data={tileData(app, craftPath !== CRAFT_PATH)}
-								glyph={PIXEL_GLYPHS[app]}
+								data={{ "data-app-tile": app }}
+								glyph={glyphOf(app)}
 								key={app}
 								onPress={() => press(app)}
 								readyNote={t("ready")}
 								state={tileState(app)}
-								title={app === "coding" ? t("coding") : t("craftApp")}
+								title={app === "tile" && tile !== undefined ? tile.title : t("coding")}
 							/>
 						))}
 					</div>
@@ -496,6 +495,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 						radius={radius}
 						defaults={defaults}
 						onShow={(act) => setView((was) => ({ ...was, act }))}
+						tileTitle={tile?.title}
 						providers={providers}
 						signedInRadius={view.landed?.thing.kind === RadiusModels.name}
 					/>
@@ -505,13 +505,6 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			{offerInSheet || returning ? null : offer}
 		</div>
 	);
-}
-
-/** A tile's data: its app, and Craft an app's where its next tap goes (`track`: another plugin's way, `useCraftWay`). */
-function tileData(app: FirstApp, craftTrack: boolean): Readonly<Record<`data-${string}`, string>> {
-	return app === "craft"
-		? { "data-app-tile": app, "data-opens": craftTrack ? "track" : "craft" }
-		: { "data-app-tile": app };
 }
 
 /** The link to the thing the act is about: Session defaults' square. */
@@ -539,6 +532,8 @@ type FirstActProps = {
 	readonly offer: ReactNode;
 	/** Global's model providers (Models lists them). */
 	readonly providers: readonly GlobalThing[];
+	/** The tile beside Coding's title (none: none is), Session defaults' way out beside Continue. */
+	readonly tileTitle: string | undefined;
 	/** Shows another of the returning Home's acts (Models, its Session defaults' rows). */
 	readonly onShow: (act: "models" | "modelsDefaults") => void;
 };
@@ -575,6 +570,7 @@ function FirstAct(props: FirstActProps) {
 						origin={props.origin}
 						pi={props.pi}
 						radius={props.signedInRadius ? <RadiusRows pi={props.pi} place="connected" /> : undefined}
+						tileTitle={props.tileTitle}
 					/>
 				</Act>
 			);
@@ -621,14 +617,13 @@ function FirstAct(props: FirstActProps) {
 }
 
 /**
- * The returning Home's welcome in the hero's room (the hero itself unseen, keeping the room's size; the welcome takes
- * none): the person's initial and greeting, other plugins' parts under them (the onboarding's Show me around).
+ * The returning Home's welcome in the hero's room, centred in it (the hero itself unseen, keeping the room's size; the
+ * welcome takes none): the person's initial and greeting.
  */
 function Welcome() {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const Initial = useComponent(PersonInitial);
-	const parts = useWelcomeParts();
 	return (
 		<div className={styles.welcome} data-home-welcome="">
 			{me?.kind === "person" ? (
@@ -639,9 +634,6 @@ function Welcome() {
 					</Heading>
 				</div>
 			) : null}
-			{parts.map(({ part, component: Part }) => (
-				<Part key={part} />
-			))}
 		</div>
 	);
 }
@@ -833,7 +825,7 @@ function useEntrance(entrance: Entrance, parts: Parts): void {
 				easing: EASE_IN_OUT,
 				fill: "backwards",
 			});
-		for (const [index, app] of (["coding", "craft"] as const).entries())
+		for (const [index, app] of APPS.entries())
 			void rise(parts.tile(app), { delay: TILES_AT + index * M.riseStagger });
 		void rise(parts.floor(), { delay: FLOOR_AT, y: 8 });
 		void rise(parts.caption(), { delay: CAPTION_AT, y: 6 });

@@ -15,7 +15,7 @@ export type PixelGlyph = {
 	readonly cells: readonly (readonly [number, number, LogoColor])[];
 };
 
-/** The first run's two apps' icons: Coding's `</>` and Craft an app's plus. */
+/** Coding's icon, `</>` (the tile beside it brings its own: `HomeTile`). */
 export const PIXEL_GLYPHS = {
 	coding: {
 		columns: 9,
@@ -35,20 +35,6 @@ export const PIXEL_GLYPHS = {
 			[2, 8, "blue"],
 			[3, 7, "blue"],
 			[4, 6, "blue"],
-		],
-	},
-	craft: {
-		columns: 5,
-		cells: [
-			[0, 2, "coral"],
-			[1, 2, "coral"],
-			[2, 0, "blue"],
-			[2, 1, "blue"],
-			[2, 2, "yellow"],
-			[2, 3, "cyan"],
-			[2, 4, "cyan"],
-			[3, 2, "yellow"],
-			[4, 2, "yellow"],
 		],
 	},
 } as const satisfies Record<string, PixelGlyph>;

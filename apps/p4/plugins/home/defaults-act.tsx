@@ -15,8 +15,8 @@ import styles from "./defaults-act.module.css";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
 
-/** The first run's two apps. */
-export type FirstApp = "coding" | "craft";
+/** The first run's two apps: Coding and the tile beside it (another plugin's, `HomeTile`). */
+export type FirstApp = "coding" | "tile";
 
 /** What the act takes (see `DefaultsAct`). */
 export type DefaultsActProps = {
@@ -25,6 +25,8 @@ export type DefaultsActProps = {
 	readonly defaults: GlobalThing | undefined;
 	/** The app that asked: Continue opens it. */
 	readonly origin: FirstApp;
+	/** The tile beside Coding's title (none: no tile, so Coding has no way out beside Continue). */
+	readonly tileTitle: string | undefined;
 	readonly onContinue: (app: FirstApp) => void;
 	/** A pick saved (the square flashes). */
 	readonly onSaved: () => void;
@@ -36,9 +38,10 @@ export type DefaultsActProps = {
 const DEFAULTS = ["defaults"] as const;
 
 /** The act (see the file's head). */
-export function DefaultsAct({ pi, defaults, origin, onContinue, onSaved, radius }: DefaultsActProps) {
+export function DefaultsAct({ pi, defaults, origin, tileTitle, onContinue, onSaved, radius }: DefaultsActProps) {
 	const { t } = useMessages(messages);
-	const other: FirstApp = origin === "craft" ? "coding" : "craft";
+	const other: FirstApp = origin === "tile" ? "coding" : "tile";
+	const way = other === "coding" ? t("codingInstead") : tileTitle;
 	return (
 		<>
 			<DefaultsRows defaults={defaults} onSaved={onSaved} pi={pi} />
@@ -46,9 +49,11 @@ export function DefaultsAct({ pi, defaults, origin, onContinue, onSaved, radius 
 				<Button className={styles.continue} hierarchy="primary" onClick={() => onContinue(origin)}>
 					{t("continue")}
 				</Button>
-				<Button className={styles.quiet} hierarchy="tertiary" onClick={() => onContinue(other)}>
-					{other === "craft" ? t("craftInstead") : t("codingInstead")}
-				</Button>
+				{way === undefined ? null : (
+					<Button className={styles.quiet} hierarchy="tertiary" onClick={() => onContinue(other)}>
+						{way}
+					</Button>
+				)}
 			</div>
 			{radius}
 		</>

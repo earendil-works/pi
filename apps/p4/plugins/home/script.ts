@@ -31,6 +31,11 @@ export type Script<V> = {
 /** A script ended under its step. */
 class Stopped extends Error {}
 
+/** Whether `error` is a script's end under one of its steps: what a step run beside the script (not awaited) may meet. */
+export function stopped(error: unknown): boolean {
+	return error instanceof Stopped;
+}
+
 /** Scripts over the view `setView` sets (see the file's head). */
 export function useScript<V>(setView: Dispatch<SetStateAction<V>>): Script<V> {
 	const pending = useRef<(() => void)[]>([]);
