@@ -19,6 +19,9 @@
 // recorded); a record that fails to write is kept and written later, the push never repeated; nothing counts as removed
 // while a layer can't be read; a delete a restore refused runs at its end; a removal is forgotten once nothing older
 // is left.
+// A lock's edges: a lock with no value freezes every field at the value read; a request runs one step (its own bind
+// and settle wake nothing); an answer a restore refused to record is kept and written first after it, a person's edit
+// then standing.
 // What comes of it is told: `pi.json`'s report (each field at its own pointer, a field the kind doesn't have never named
 // in the text, the lock, a kind no plugin registers waiting at its key; a typo with a slash left out, values on a
 // workspace kind problems, the kind's plugin's own reason in its words by the messages its hook hands over), owners'
@@ -713,6 +716,58 @@ describe("a lock's states", () => {
 			await policyUntil((now) => now.locked.has(Switch.name), "in force on the retry, with no file event");
 		} finally {
 			later.resolve();
+		}
+	});
+});
+
+describe("a lock's edges", () => {
+	it("freezes every field at the value read for a lock with no value: nothing pushed, only unchanged writes pass", async () => {
+		assert.equal(await write({ mode: "manual" }), undefined);
+		await file({ "acme.lights.switch": { lock: true } });
+		await policyUntil((now) => now.locked.has(Switch.name), "in force");
+		assert.deepEqual(
+			[...snapshot.value!.locked.get(Switch.name)!.fields],
+			[
+				["on", { kind: "value", value: false }],
+				["mode", { kind: "value", value: "manual" }],
+			],
+			"each field held at the value read",
+		);
+		assert.deepEqual(pushes, []);
+		assert.equal(await write({ mode: "manual" }), undefined, "an unchanged write passes");
+		assert.equal(await write({ on: true }), "forbidden", "a change refused");
+	});
+
+	it("runs one step for a lock request: binding and settling it wake nothing", async () => {
+		await file({ "acme.lights.switch": { value: { on: true }, lock: true } });
+		await policyUntil((now) => now.locked.has(Switch.name), "in force");
+		await reported("on", "pushed");
+		assert.equal(conversions, 1, "one conversion: its own bind and settle are no inputs");
+	});
+
+	it("keeps an answer a restore refused to record and writes it first after: a person's edit then stands", async () => {
+		const applied = Promise.withResolvers<void>();
+		hooks.applied = applied.promise;
+		const things = await w.host.get(ThingsStore, {}, context);
+		try {
+			await file({ "acme.lights.switch": { value: { on: true } } });
+			await eventually(
+				async () => pushes.length,
+				(n) => n === 1,
+			);
+			const { restore } = await things.beginRestore({ kind: Switch.name }, context);
+			applied.resolve();
+			// The step answered: its record refused by the restore's gate (nothing on disk), kept; the restore ends unfinished.
+			await reported("on", "pushed");
+			assert.deepEqual(storedRows(w.path, "policy-pushed"), [], "not written while the restore runs");
+			await things.endRestore({ restore }, context);
+			assert.equal(await write({ on: false }), undefined);
+			await file({ "acme.lights.switch": { value: { on: true } }, "acme.other": { value: { x: 1 } } });
+			await reported("on", "pushed");
+			assert.deepEqual(pushes, [{ on: true }], "the kept answer recorded, never pushed again");
+			assert.equal((await stored()).on, false, "the person's edit stands");
+		} finally {
+			applied.resolve();
 		}
 	});
 });
