@@ -132,8 +132,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a finger's held correction counts in the reader's place",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "const top = element.scrollTop + s.pending - s.origin;",
-		replace: "const top = element.scrollTop - s.origin;",
+		find: "const top = element.scrollTop + s.pending - s.origin - s.reserve;",
+		replace: "const top = element.scrollTop - s.origin - s.reserve;",
 		tests: PAGE,
 		fails: "with a finger down",
 	},

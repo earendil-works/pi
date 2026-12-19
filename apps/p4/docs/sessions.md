@@ -445,9 +445,15 @@ the reader scrolled away from the end; a press glides to the end (`list/glide.ts
 in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
 press and a release once there. Rows changing above the reader keep the first visible row in place, by the list's own hand in every browser
 (`overflow-anchor: none`: Chromium's anchoring keeps no row after a jump into rows not drawn yet). Under the reader's
-gesture (a finger or the mouse down, a fling's, wheel's or key's scroll still going), a correction is a transform of the
-rows, written to the position once the scroll settles, or at once near the edge it would push the rows past: Safari
-scrolls on its own thread, and a position written meanwhile is undone by the scroll's next step. The first row (the edge)
+gesture (a finger or the mouse down, a fling's, wheel's or key's scroll still going) nothing writes the position: Safari
+scrolls on its own thread, and a position written meanwhile is undone by the scroll's next step (the rows jump by it and
+back). While earlier entries may still come, the list keeps a reserve above its first row (`RESERVE`): a row growing
+above the reader (an earlier page arriving among them) takes from it and a row shrinking adds to it, so the rows on
+screen stay with no write; once the gesture settled one write puts the reserve back to its size and keeps the view (a
+view resting in it goes to the first row), and with the conversation's start loaded it goes. A correction the reserve
+can't take is a transform of the rows, written once the scroll settles. The gesture settles once no scroll came for
+150 ms and two frames after that; a timer or frame a long task held back waits again (`list/gesture.ts`), since the
+input held back by the task comes after it. The first row (the edge)
 is never the anchor: it stays first as an earlier page arrives below it, and a reader kept by it at the top would be
 carried page by page to the conversation's start. The rows kept are known by their `data-scroll-anchor` (a message by
 its entry, a run's row by its last step), never by their element alone: a run's row is keyed after the row before it, so

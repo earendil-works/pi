@@ -84,6 +84,7 @@ describe("the transcript's virtual list", () => {
 					restoreAnchor={() => false}
 					deferEarlier={false}
 					onEarlier={() => {}}
+					more={false}
 					toEndLabel="Scroll to the end"
 				/>,
 			);
