@@ -16,9 +16,9 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
 - **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
   sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
-- **Commands** in Cmd+K: New session, New project…, New Thing…, Open settings, Pin session, Unpin session, Rename
-  project…, Archive project, Delete project…, Restore project…, Show sidebar, Hide sidebar, Show things, Hide things,
-  Close side panel; and Open row menu (Shift+F10 or the ContextMenu key on a focused rail row).
+- **Commands** in Cmd+K: New session, New project…, New Thing…, Open settings, Open inbox, Pin session, Unpin session,
+  Rename project…, Archive project, Delete project…, Restore project…, Show sidebar, Hide sidebar, Show things, Hide
+  things, Close side panel; and Open row menu (Shift+F10 or the ContextMenu key on a focused rail row).
 - **Extension points** for other plugins' pages (`/v1/web/coding`; all of Pi Roam's: `pi:ui-extension-points`): rail
   sections (use `slot: "header"` for an icon button, omit it for a group below New), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
@@ -82,7 +82,8 @@ return workspace;
   A lock marks a Private session. Open Share to see the full list, with the people here now first.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
-- **Inbox** opens in the main area and brings together requests from your workspaces.
+- **Inbox** (its rail button, or Cmd+K's Open inbox) opens in the main area and brings together requests from your
+  workspaces.
   Its toolbar icon stays highlighted while open. Press it again to return to the tab you were using.
   **Waiting for me** lists requests from all workspaces together, newest first. The badge appears when at least
   one request is waiting. The first line shows the request type's icon and session name. When a person

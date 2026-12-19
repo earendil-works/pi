@@ -7,9 +7,10 @@
 // session follow the reader's mark, neither without a ready Pinned section or on a project; a project's screen offers
 // Rename project…, a pick renaming it through its Rename; on a desktop Hide sidebar while it is expanded, Show sidebar
 // while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Show
-// things while the rail's things switch is off and Hide things while it is on, each as the foot's switch; Close side
-// panel closes the view beside the transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is
-// open. The platform is Windows here, so `mod` is Ctrl.
+// things while the rail's things switch is off and Hide things while it is on, each as the foot's switch; Open inbox
+// opens the Inbox in the main area, and isn't offered while it shows; Close side panel closes the view beside the
+// transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The platform is Windows here,
+// so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -326,6 +327,22 @@ describe("the coding app's commands", () => {
 			assert.ok(!menuRows().includes("Show things"), menuRows().join(", "));
 			await pickRow(page, "Hide things");
 			await waitFor(() => assert.equal(switched(), "off"));
+		});
+	});
+
+	describe("Open inbox", () => {
+		it("opens the Inbox in the main area, and isn't offered while it shows", async () => {
+			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			await openMenu(page, "Open inbox");
+			await pickRow(page, "Open inbox");
+			await waitFor(menuClosed);
+			await waitFor(() => assert.ok(page!.history.url.includes("/-/~inbox?"), page!.history.url));
+			// The rail's Inbox button pressed: the frame drew the Inbox, its command's handler decided again.
+			await waitFor(() =>
+				assert.ok(document.querySelector("[data-coding-inbox-entry][aria-pressed='true']") !== null, "pressed"),
+			);
+			await openMenu(page, "New session");
+			assert.ok(!menuRows().includes("Open inbox"), menuRows().join(", "));
 		});
 	});
 
