@@ -119,7 +119,9 @@ a.row {
 	color: var(--semantic-color-text-primary);
 }
 
-.row[data-tone="danger"] {
+.row[data-tone="danger"],
+.dangerMenuItem[role="menuitem"],
+.dangerMenuItem svg {
 	color: var(--semantic-color-text-negative);
 }
 

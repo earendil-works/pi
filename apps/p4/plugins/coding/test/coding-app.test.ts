@@ -197,6 +197,13 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector('${header} [data-things-name]').textContent.trim()`),
 				"Inherited plan",
 			);
+			const note = `${drawer} [data-things-manage-note="hide"]`;
+			await browser.wait(`document.querySelector('${note}') !== null`);
+			assert.equal(await browser.text(note), "Disable here turns it off at this place and below; it stays in p3.");
+			assert.equal(
+				await browser.evaluate(`document.querySelector('${note}').previousElementSibling?.textContent`),
+				"Manage",
+			);
 			assert.equal(
 				await browser.evaluate(
 					`parseFloat(getComputedStyle(document.querySelector('${header}')).borderBlockEndWidth) > 0`,
@@ -389,6 +396,14 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 						})()`),
 						"the menu is aligned with the row's trigger",
 					);
+					assert.ok(
+						await browser.evaluate(`(() => {
+							const menu = document.querySelector('${menu}');
+							const actions = [...menu.querySelectorAll('[role="menuitem"]')];
+							return menu.textContent.trim() === actions.map((item) => item.textContent.trim()).join("");
+						})()`),
+						"the quick menu shows its action labels without explanatory copy",
+					);
 					await browser.escape();
 					await browser.wait(
 						`document.querySelector('${menu}') === null && document.activeElement?.matches('${trigger}')`,
@@ -410,6 +425,18 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					await browser.click(trigger);
 					const remove = `${menu} [data-things-row-delete="${thing}"]`;
 					await browser.settled(remove);
+					assert.ok(
+						await browser.evaluate(`(() => {
+							const item = document.querySelector('${remove}');
+							const probe = document.createElement("span");
+							probe.style.color = "var(--semantic-color-text-negative)";
+							item.append(probe);
+							const expected = getComputedStyle(probe).color;
+							probe.remove();
+							return getComputedStyle(item).color === expected && getComputedStyle(item.querySelector("svg")).color === expected;
+						})()`),
+						"Delete and its icon use the shared destructive menu color",
+					);
 					await browser.click(remove);
 					const confirm = `[data-things-confirm-delete="${thing}"]`;
 					const cancel = `${confirm} [data-things-confirm-cancel]`;
@@ -417,6 +444,16 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					await browser.click(cancel);
 					await browser.wait(
 						`document.querySelector('${confirm}') === null && document.querySelector('[data-things-row="${thing}"]') !== null`,
+					);
+					await browser.click(`[data-things-row="${thing}"]`);
+					const note = `[data-coding-settings-detail="${thing}"] [data-things-manage-note="delete"]`;
+					await browser.wait(`document.querySelector('${note}') !== null`);
+					assert.equal(await browser.text(note), "Delete removes it for everyone, everywhere.");
+					assert.equal(
+						await browser.evaluate(
+							`document.querySelector('${note}').previousElementSibling?.hasAttribute("data-things-manage")`,
+						),
+						true,
 					);
 				}
 				assert.deepEqual(browser.errors, []);

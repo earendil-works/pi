@@ -1,6 +1,5 @@
 // Actions for a thing row in Settings: an anchored menu on desktop or a row sheet on phones.
 
-import { Menu } from "@earendil-works/elanor-react";
 import type {
 	ConfigLayer,
 	Context,
@@ -16,6 +15,7 @@ import {
 	ChevronRightIcon,
 	DeleteIcon,
 	EditIcon,
+	Menu,
 	MoveDialog,
 	MoveUpIcon,
 	RowList,
@@ -25,6 +25,7 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
+	usePopup,
 	useRegistry,
 	useWorkspace,
 	VisibilityOffIcon,
@@ -35,8 +36,9 @@ import { ErrorLine } from "./error-line.tsx";
 import type { LockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import { page } from "./page-messages.ts";
-import { useSheetActions } from "./row-actions.ts";
+import { type SheetActions, useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
+import styles from "./rows.module.css";
 import { INFO } from "./workspace-info.ts";
 
 type RowScope = {
@@ -58,13 +60,41 @@ type RowItem = {
 	readonly disabled?: boolean;
 };
 
+type RowNote =
+	| { readonly kind: "blocked"; readonly reason: RowBlock["reason"]; readonly text: string }
+	| { readonly kind: "fixed"; readonly workspaceKind: KindName; readonly text: string }
+	| { readonly kind: "kept"; readonly layer: ConfigLayer; readonly text: string }
+	| { readonly kind: "delete" | "hide"; readonly text: string };
+
+/** The phone row sheet and the thing's Manage section use the same explanatory copy. */
+export function useThingRowNote(
+	{ workspace, row, from }: Pick<RowScope, "workspace" | "row" | "from">,
+	shows: SheetActions,
+): RowNote | undefined {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const fixed = useFixedLine(workspace);
+	const pageOfKind = useRegistry(ThingPages)?.get(row.kind)?.value;
+	const overrides = useKindsData(KINDS)?.kinds[row.kind]?.override === true;
+	if (row.blocked !== null)
+		return { kind: "blocked", reason: row.blocked.reason, text: text(blockedLine(row.blocked)) };
+	if (row.from === null) {
+		if (row.fixed)
+			return fixed === undefined ? undefined : { kind: "fixed", workspaceKind: fixed.kind, text: fixed.line };
+		if (row.kept !== null) return { kind: "kept", layer: row.kept.layer, text: text(keptLine(row.kept)) };
+		return shows.remove ? { kind: "delete", text: t("deleteNote") } : undefined;
+	}
+	if (!shows.hide) return undefined;
+	const hiddenLine = pageOfKind?.hiddenLine === undefined ? t("hiddenOverride") : text(pageOfKind.hiddenLine);
+	return { kind: "hide", text: overrides ? hiddenLine : t("hideNote", from) };
+}
+
 /** The same actions and permission checks serve the desktop menu and the phone drawer. */
 function useThingRowActions({ workspace, row, locked, destination, from }: RowScope) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
 	const openThing = useOpenThing();
-	const pageOfKind = useRegistry(ThingPages)?.get(row.kind)?.value;
 	const held = useWorkspace(workspace, NO_READ);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const rename = ready?.can.rename;
@@ -72,30 +102,10 @@ function useThingRowActions({ workspace, row, locked, destination, from }: RowSc
 	const hide = ready?.can.hide;
 	const asked = useMemo(() => [row], [row]);
 	const shows = useSheetActions(workspace, asked, destination, locked)(row);
-	const overrides = useKindsData(KINDS)?.kinds[row.kind]?.override === true;
 	const action = useAction(ready);
 	const name = names.thing(row.kind, row.name);
 	const kind = names.kind(row.kind);
 	const here = row.from === null;
-	const fixedLine = useFixedLine(workspace);
-	const text = useMessageText();
-	const hiddenLine = pageOfKind?.hiddenLine === undefined ? t("hiddenOverride") : text(pageOfKind.hiddenLine);
-	const note =
-		row.blocked !== null
-			? text(blockedLine(row.blocked))
-			: here
-				? row.fixed
-					? fixedLine?.line
-					: row.kept !== null
-						? text(keptLine(row.kept))
-						: move === undefined
-							? undefined
-							: t("deleteNote")
-				: !shows.hide
-					? undefined
-					: overrides
-						? hiddenLine
-						: t("hideNote", from);
 	const line = here
 		? name === kind
 			? t("livesIn", from)
@@ -141,7 +151,7 @@ function useThingRowActions({ workspace, row, locked, destination, from }: RowSc
 		items: items.filter((item) => item.shown),
 		line,
 		name,
-		note,
+		shows,
 		onRename:
 			shows.rename && rename !== undefined
 				? (next: string, ctx: Context) => rename.renameThing({ thing: row.thing, name: next }, ctx)
@@ -153,11 +163,11 @@ function useThingRowActions({ workspace, row, locked, destination, from }: RowSc
 
 /** The desktop row's ⋯ opens a menu anchored like the sidebar's. */
 export function ThingRowMenu({ trigger, ...scope }: RowScope & { readonly trigger: ReactElement }) {
-	const [open, setOpen] = useState(false);
+	const popup = usePopup();
 	const [dialog, setDialog] = useState<RowDialog>();
 	return (
 		<>
-			<Menu.Root onOpenChange={setOpen} open={open}>
+			<Menu.Root popup={popup}>
 				<Menu.Trigger render={trigger} />
 				<Menu.Portal>
 					<Menu.Positioner align="end" sideOffset={4}>
@@ -165,7 +175,7 @@ export function ThingRowMenu({ trigger, ...scope }: RowScope & { readonly trigge
 							data-things-row-menu={scope.row.thing}
 							finalFocus={dialog === undefined ? undefined : false}
 						>
-							<ThingRowMenuItems close={() => setOpen(false)} onDialog={setDialog} scope={scope} />
+							<ThingRowMenuItems close={() => popup.onOpenChange(false)} onDialog={setDialog} scope={scope} />
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>
@@ -185,15 +195,15 @@ function ThingRowMenuItems({
 	readonly onDialog: (dialog: RowDialog) => void;
 	readonly scope: RowScope;
 }) {
-	const { choose, error, items, note } = useThingRowActions(scope);
+	const { choose, error, items } = useThingRowActions(scope);
 	const firstDanger = items.find((item) => item.danger);
 	return (
 		<Menu.Group>
-			{note === undefined ? null : <Menu.GroupLabel>{note}</Menu.GroupLabel>}
-			{items.map(({ id, Icon, label, disabled }) => (
+			{items.map(({ id, Icon, label, disabled, danger }) => (
 				<Fragment key={id}>
 					{id === firstDanger?.id && id !== items[0]?.id ? <Menu.Separator /> : null}
 					<Menu.Item
+						className={danger ? styles.dangerMenuItem : undefined}
 						closeOnClick={id !== "hide"}
 						disabled={disabled}
 						icon={<Icon />}
@@ -215,7 +225,8 @@ export function ThingRowSheet({
 	only,
 	...scope
 }: RowScope & { readonly onClose: () => void; readonly only?: RowDialog }) {
-	const { choose, error, Icon, items, line, name, note, onRename, remove } = useThingRowActions(scope);
+	const { choose, error, Icon, items, line, name, shows, onRename, remove } = useThingRowActions(scope);
+	const note = useThingRowNote(scope, shows);
 	const [open, setOpen] = useState<Exclude<RowDialog, "rename">>();
 	if (only !== undefined && only !== "rename") {
 		return (
@@ -227,7 +238,7 @@ export function ThingRowSheet({
 			data={{ "data-things-thing-sheet": scope.row.thing }}
 			Icon={Icon}
 			line={line}
-			note={only === undefined ? note : undefined}
+			note={only === undefined ? note?.text : undefined}
 			onClose={onClose}
 			onRename={onRename}
 			rename={only === "rename" ? "only" : undefined}

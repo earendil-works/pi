@@ -2172,8 +2172,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "things-decisions 235: an override thing's row sheet from above says in its kind's words what hiding it means",
 		file: "plugins/things/thing-row-sheet.tsx",
-		find: "\t\t\t\t\t: overrides\n\t\t\t\t\t\t? hiddenLine\n",
-		replace: "\t\t\t\t\t: false\n\t\t\t\t\t\t? hiddenLine\n",
+		find: 'text: overrides ? hiddenLine : t("hideNote", from)',
+		replace: 'text: t("hideNote", from)',
 		tests: ["plugins/things/test/thing-row-sheet.stand-ins.test.tsx"],
 	},
 	{
