@@ -69,7 +69,7 @@ export function filesOf(file: string): Files {
 const SOURCE_FLAGS = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
 
 /** The flag a built worker needs: no experimental warning prints (`node:sqlite`). */
-export const BUILT_FLAG = "--disable-warning=ExperimentalWarning";
+const BUILT_FLAG = "--disable-warning=ExperimentalWarning";
 
 /**
  * What a session worker's V8 runs with, for its memory (owner, 2026-11-16 and 2026-11-18, measured):

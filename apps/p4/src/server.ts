@@ -149,7 +149,6 @@ import { PluginStateStore, readSelectionStore, servePluginStateStore } from "./s
 import { admittedSources, admittedVerdicts } from "./source-admission.ts";
 import { type StartCheck, startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
-import { bundleWorker } from "./worker-bundle.ts";
 
 /** What the server's start takes. */
 export type ServerOptions = {
@@ -196,12 +195,6 @@ export type ServerOptions = {
 	readonly keepPort?: (port: number) => Promise<void>;
 	/** How a session's worker process starts. */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
-	/**
-	 * A source checkout's p4 directory: once the server listens, its workers are bundled as a release's are
-	 * (`worker-bundle.ts`) and start from the bundle from then on (until then, and when the build fails, as `worker`
-	 * says). Absent (a release, a test server), they always start as `worker` says.
-	 */
-	readonly workerBundle?: string;
 	/** How long a worker idles before it stops itself: 5 minutes by default. */
 	readonly workerIdleMs?: number;
 	/** p4's version, for the command's `status`. */
@@ -279,8 +272,6 @@ export type ServerError =
 	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown }
 	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
 	| { readonly kind: "apply_record"; readonly error: unknown }
-	/** A source checkout's worker bundle did not build: its workers start from their sources. */
-	| { readonly kind: "worker_bundle"; readonly error: unknown }
 	/** An apply still in flight after another minute: what it waits on, since when. */
 	| { readonly kind: "apply_waiting"; readonly error: string }
 	/** A plugin source's command failed (its output, for the log) or its copies' sweep left a copy for the next start. */
@@ -698,8 +689,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			});
 		});
 		let listening: ListenAddress | undefined;
-		/** How a worker starts now: `options.worker`, or the checkout's bundle once built. */
-		let worker = options.worker;
 		const runtime: ServerRuntime = {
 			config: reader,
 			dataDir,
@@ -711,10 +700,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			host,
 			store,
 			sessions: recovery.handle,
-			// Read at each worker's start: the bundle's once built.
-			get worker() {
-				return worker;
-			},
+			worker: options.worker,
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
 			// Through the observed `scripts` until the workers' baseline is recorded: a first set whose requester went
 			// before it was recorded (Chord finishes it in its own context) is recorded by the next take.
@@ -883,18 +869,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		reader.listening(listening.port);
 		// Pages go out once nothing of the start can fail: one served earlier would be a failed start's.
 		pageHeadScripts.resolve(head);
-		// After the start, out of its way; a worker starting meanwhile starts from its sources.
-		const bundleRoot = options.workerBundle;
-		if (bundleRoot !== undefined) {
-			bundleWorker(bundleRoot, own.context).then(
-				(bundled) => {
-					worker = bundled;
-				},
-				(error: unknown) => {
-					if (own.context.abortSignal?.aborted !== true) options.onError({ kind: "worker_bundle", error });
-				},
-			);
-		}
 		starting = false;
 		answering.status = {
 			kind: "running",
