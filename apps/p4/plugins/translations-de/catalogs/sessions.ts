@@ -108,6 +108,7 @@ export const catalog = {
 		usePath: (path: string) => `${path} verwenden`,
 		makeDefault: "Aktuelles Modell als Standard festlegen",
 		defaultModel: "Standardmodell festlegen…",
+		defaultThinking: "Standard-Denkstufe festlegen…",
 		defaultLocation: "Standardort ändern…",
 		defaultForNew: "Standard für neue Sitzungen hier",
 		defaultsWhere: "Vorgaben festlegen für",

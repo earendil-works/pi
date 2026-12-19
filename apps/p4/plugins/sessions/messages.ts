@@ -122,6 +122,7 @@ export const messages = sessionsPlugin.messages({
 		usePath: (path: string) => `Use ${path}`,
 		makeDefault: "Set current model as default",
 		defaultModel: "Set default model…",
+		defaultThinking: "Set default thinking level…",
 		defaultLocation: "Change default location…",
 		defaultForNew: "Default for new sessions here",
 		defaultsWhere: "Set the defaults of",

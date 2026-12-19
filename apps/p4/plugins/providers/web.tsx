@@ -13,10 +13,11 @@ import {
 	ModelsRow,
 	PromptCacheSettings,
 	ProviderMark,
+	ThinkingChoices,
 } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
-import { ModelChoicesView, ModelCommandsView, modelCommands } from "./model-commands.tsx";
+import { ModelChoicesView, ModelCommandsView, modelCommands, ThinkingChoicesView } from "./model-commands.tsx";
 import { modelMentionPage } from "./model-mention-web.ts";
 import { ModelPickerView } from "./model-picker.tsx";
 import {
@@ -69,6 +70,7 @@ export default defineFacet((_host, self) => {
 		componentOf(ModelsRefreshedRow, ModelsRefreshedRowView),
 		componentOf(ModelCommands, ModelCommandsView),
 		componentOf(ModelChoices, ModelChoicesView),
+		componentOf(ThinkingChoices, ThinkingChoicesView),
 		componentOf(PromptCacheSettings, PromptCacheSettingsView),
 		componentOf(ProviderMark, ProviderMarkView),
 	]);

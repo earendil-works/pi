@@ -3,13 +3,13 @@
 // with Configure, the start screen), whose handlers sit in the holder's command scope, so of several composers on a
 // page the one around the focus wins. Each answers a page in the menu: the models as the picker lists them
 // (`ModelChoices`: grouped by provider, the one in use first, then the providers the person chose from last on this
-// device; ranked as its search while the query has words), or the thinking levels, only while the model reasons; the
-// current one checked, a pick going to the holder's `onChange` (the composer's shows at once and says a refusal above
-// its field, as the picker's pick). A page draws inside the menu, outside the holder's tree, from the node its handler
-// answered: it reads the holder's choice through a store of the holder's own (`Live`), so it follows the models loading
-// and a pick made meanwhile. Cmd+K lists Change model… among the first at an equal match (`priority` 1, as New session),
-// and finds Thinking level… by "Change model thinking" too, so "model" lists it beside the model's other commands. No
-// default keys.
+// device; ranked as its search while the query has words), or the thinking levels (`ThinkingChoices`), only while the
+// model reasons; the current one checked, a pick going to the holder's `onChange` (the composer's shows at once and
+// says a refusal above its field, as the picker's pick). A page draws inside the menu, outside the holder's tree, from
+// the node its handler answered: it reads the holder's choice through a store of the holder's own (`Live`), so it
+// follows the models loading and a pick made meanwhile. Cmd+K lists Change model… among the first at an equal match
+// (`priority` 1, as New session), and finds Thinking level… by "Change model thinking" too, so "model" lists it beside
+// the model's other commands. No default keys.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { ModelChoicesProps, ModelCommandsProps } from "./contract.web.ts";
+import type { ModelChoicesProps, ModelCommandsProps, ThinkingChoicesProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { groupedModels, type ListedModel, listedProviders, rankedModels } from "./model-list.ts";
 import { modelOffer, offeredModel } from "./model-offer.ts";
@@ -105,11 +105,18 @@ function ModelsPage({ live }: { readonly live: Live<ModelCommandsProps> }) {
 	return <ModelChoicesView models={models} onPick={onChange} value={value} />;
 }
 
-/** Thinking level…'s page: the levels matching the query, the current one checked. */
+/** Thinking level…'s page: the levels (`ThinkingChoices`), a pick going to the holder. */
 function LevelsPage({ live }: { readonly live: Live<ModelCommandsProps> }) {
-	const { value, onChange } = useSyncExternalStore(live.subscribe, live.get);
+	const { models, value, onChange } = useSyncExternalStore(live.subscribe, live.get);
+	return <ThinkingChoicesView models={models} onPick={onChange} value={value} />;
+}
+
+/** `ThinkingChoices`' implementation: the levels matching the query, the current one checked (see the token). */
+export function ThinkingChoicesView({ models, value, onPick }: ThinkingChoicesProps) {
 	const query = useCommandMenuQuery();
-	if (value === null) return null;
+	if (value === null) return <CommandGroup title={messages.message("noModelChosen")}>{null}</CommandGroup>;
+	if (!levelsShown(models === undefined ? undefined : offeredModel(models, value)))
+		return <CommandGroup title={messages.message("noThinkingLevels")}>{null}</CommandGroup>;
 	return (
 		<CommandGroup title={messages.message("thinkingLevel")}>
 			{THINKING_LEVELS.filter((level) => rankLabel(query, level) > 0).map((level) => (
@@ -117,7 +124,8 @@ function LevelsPage({ live }: { readonly live: Live<ModelCommandsProps> }) {
 					icon={level === value.thinking ? CheckIcon : undefined}
 					key={level}
 					onPick={() => {
-						if (level !== value.thinking) onChange({ ...value, thinking: level });
+						// The level chosen already, picked again, changes nothing.
+						if (level !== value.thinking) return onPick({ ...value, thinking: level });
 					}}
 					title={level}
 				/>
