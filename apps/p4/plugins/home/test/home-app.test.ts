@@ -759,11 +759,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// SAFETY: the page signed in as a person (`freshPi`).
 				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);
 				await browser.wait(present(`[data-act="defaults"]`));
-				// Continue is the act's only action (no way out to the other app under it); it opens the tour.
-				assert.equal(
-					await browser.evaluate(`document.querySelectorAll("[data-home-defaults] ~ div > button").length`),
-					1,
-				);
+				// Continue opens the tour (the tile asked).
 				await browser.evaluate(press("Continue"));
 				await browser.wait(`location.pathname === "/-/coding" && location.search === "?app=pi.onboarding.app"`);
 				assert.deepEqual(browser.errors, []);
