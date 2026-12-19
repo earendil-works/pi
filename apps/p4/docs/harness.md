@@ -454,9 +454,11 @@ switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWIT
 
 // web.tsx: its Settings part and make form, worded as the coding tools' are: the kind's note, one row per switch in a
 // person's words (a line under it where there is something to know), then "Agents pick their own tools" (`manage`)
+// CheckRow comes from /v1/web. It collects the make form's choices for submit. Settings applies switches on change.
 switchesPage(self, DocsToolsKind, {
 	title: messages.message("kindTitle"),
 	icon: DescriptionIcon,
+	makeRow: CheckRow,
 	note: messages.message("toolsNote"), // "Agents read Pi Roam's documentation and every plugin's, to learn …"
 	hiddenLine: messages.message("toolsHidden"), // "Disabled here: agents here and below get no docs tools."
 	switches: DOCS_SWITCHES,

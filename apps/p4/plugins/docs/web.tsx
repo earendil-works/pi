@@ -1,7 +1,7 @@
 // The docs plugin on the page: its tools kind's page (`switchesPage`: its switches in Settings) and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { DescriptionIcon } from "@earendil-works/p4/v1/web";
+import { CheckRow, DescriptionIcon } from "@earendil-works/p4/v1/web";
 import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { DOCS_SWITCHES, DocsToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -9,6 +9,7 @@ import { messages } from "./messages.ts";
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, DocsToolsKind, {
+		makeRow: CheckRow,
 		title: messages.message("kindTitle"),
 		icon: DescriptionIcon,
 		switches: DOCS_SWITCHES,

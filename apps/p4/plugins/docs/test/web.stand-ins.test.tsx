@@ -7,11 +7,12 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
-import { ThingPart } from "@earendil-works/p4/v1/web";
+import { AddThing, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { DocsToolsKind } from "../contract.ts";
 
 const pi = ids.workspace("pi");
+const team = ids.workspace("team");
 const docs = ids.thing("docs", DocsToolsKind);
 
 /** A docs tools switch: a tool's or `manage`. */
@@ -35,6 +36,7 @@ async function open(off: Switch[]): Promise<PageStandIns> {
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
 				things: [{ thing: docs, kind: DocsToolsKind.name, name: "Docs", ticks: ["read", "edit"] }],
+				children: [{ workspace: team, kind: ids.kind("p4-test.place"), name: "Team", makes: [DocsToolsKind.name] }],
 			},
 			serve: [
 				standIn(DocsToolsKind, ({ self }) => ({
@@ -45,6 +47,8 @@ async function open(off: Switch[]): Promise<PageStandIns> {
 					},
 				})),
 			],
+			answers: (call) =>
+				call.method === "makeThing" ? { kind: "thing", thing: ids.thing("made", DocsToolsKind) } : undefined,
 		},
 		context,
 	);
@@ -79,6 +83,33 @@ describe("the docs tools' page on stand-ins", () => {
 		assert.deepEqual(
 			p.log.calls.filter((call) => call.method === "switchTool").map((call) => call.args),
 			[{ tool: "manage", on: false }],
+		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("submits the tool checkboxes together when making an override", async () => {
+		const p = await open(["read"]);
+		p.render(
+			<AddThing
+				onAdded={() => {}}
+				onClose={() => {}}
+				start={{ kind: DocsToolsKind.name, overrides: docs }}
+				workspace={team}
+			/>,
+		);
+		await p.user.click(await p.screen.findByRole("checkbox", { name: "List docs" }));
+		assert.deepEqual(
+			p.log.calls.filter(({ method }) => method === "switchTool" || method === "makeThing"),
+			[],
+		);
+		await p.user.click(await p.screen.findByRole("button", { name: "Make" }));
+		await waitFor(() =>
+			assert.deepEqual(
+				p.log.calls
+					.filter(({ method }) => method === "makeThing")
+					.map(({ args }) => (args as { readonly input: unknown }).input),
+				[{ disabled: ["read", "list"] }],
+			),
 		);
 		assert.deepEqual(p.errors, []);
 	});

@@ -6,6 +6,7 @@
 import { Stack } from "@earendil-works/elanor-react";
 import type { AnyKind, FacetSelf, MessageData, ThingId } from "@earendil-works/p4/v1";
 import {
+	type CheckRow,
 	ErrorLine,
 	type MakeProps,
 	RowList,
@@ -37,6 +38,8 @@ export type SwitchesPage<N extends string> = {
 	readonly hiddenLine: MessageData;
 	readonly switches: readonly N[];
 	readonly labels: Readonly<Record<N, SwitchLabel>>;
+	/** The row used to collect a selection for Make. */
+	readonly makeRow?: typeof CheckRow;
 };
 
 /** Registers tool switches kind `Kind`'s page: configuration, no views, its make form and Settings part. */
@@ -47,7 +50,7 @@ export function switchesPage<N extends string>(self: FacetSelf, Kind: AnyKind, p
 		icon: page.icon,
 		views: [],
 		configuration: true,
-		make: { component: (props: Props) => <SwitchesMake {...props} Kind={Kind} words={words} /> },
+		make: { component: (props: Props) => <SwitchesMake {...props} Kind={Kind} row={page.makeRow} words={words} /> },
 		settings: {
 			component: (props: ThingSettingsProps) => <SwitchesSettings {...props} words={words} />,
 		},
@@ -62,7 +65,11 @@ type Words = { readonly note: MessageData; readonly rows: readonly ({ readonly n
 type Props = MakeProps<{ readonly disabled: string[] }>;
 
 /** The rows and kind a make form draws. */
-type Of = { readonly Kind: AnyKind; readonly words: Words };
+type Of = {
+	readonly Kind: AnyKind;
+	readonly words: Words;
+	readonly row?: typeof CheckRow;
+};
 
 /** Nothing switched off: every tool on. */
 const ALL_ON: readonly string[] = [];
@@ -93,14 +100,14 @@ function FromThing({ thing, Kind, ...props }: Props & Of & { readonly thing: Thi
 }
 
 /** The make form over the switches `start` (a Make request's suggestion first): each turn telling the frame. */
-function MakeForm({ onState, prefill, start, words }: Props & Of & { readonly start: readonly string[] }) {
+function MakeForm({ onState, prefill, start, words, row }: Props & Of & { readonly start: readonly string[] }) {
 	const text = useMessageText();
 	const [off, setOff] = useState(prefill?.disabled ?? start);
 	useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);
 	return (
 		<div data-switches-make>
 			<RowNote>{text(words.note)}</RowNote>
-			<Switches off={off} onSwitch={(name, on) => setOff(switched(off, name, on))} words={words} />
+			<Switches off={off} onSwitch={(name, on) => setOff(switched(off, name, on))} words={words} row={row} />
 		</div>
 	);
 }
@@ -149,16 +156,18 @@ function Switches({
 	off,
 	onSwitch,
 	words,
+	row: Row = SwitchRow,
 }: {
 	readonly off: readonly string[];
 	readonly onSwitch: ((name: string, on: boolean) => void) | undefined;
 	readonly words: Words;
+	readonly row?: typeof CheckRow;
 }) {
 	const text = useMessageText();
 	return (
 		<RowList data={{ "data-switches": "" }}>
 			{words.rows.map(({ name, label, line }) => (
-				<SwitchRow
+				<Row
 					checked={!off.includes(name)}
 					data={{ "data-switch": name }}
 					description={line === undefined ? undefined : text(line)}
@@ -167,7 +176,7 @@ function Switches({
 					onChange={onSwitch === undefined ? undefined : (on) => onSwitch(name, on)}
 				/>
 			))}
-			<ManageRow off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
+			<ManageRow row={Row} off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
 		</RowList>
 	);
 }
