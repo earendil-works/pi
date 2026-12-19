@@ -2,7 +2,7 @@
 // and new plugin tools (`cards.tsx`), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { ShapesIcon } from "@earendil-works/p4/v1/web";
+import { CheckRow, ShapesIcon } from "@earendil-works/p4/v1/web";
 import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import {
@@ -54,6 +54,7 @@ export default defineFacet((_host, self) => {
 	toolCard(self, NEW_TOOL, NEW_CARD);
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, PluginToolsKind, {
+		makeRow: CheckRow,
 		title: messages.message("toolsTitle"),
 		icon: ShapesIcon,
 		switches: PLUGIN_SWITCHES,
