@@ -1,7 +1,8 @@
 // The coding tools' cards in the steps view of the coding app's session area in a browser, at a phone's width and a
 // desktop's, on calls written as Durable writes them (`cards-page.ts`, `test/steps-page.ts`): what only a browser lays
 // out or loads: a failed step's exit code whole at the end of its title's line; a read of a picture opens to the
-// picture alone, which opens the viewer as a history step (pushState) that Back closes, and Download saves it through a
+// picture alone, which opens the viewer as a history step (pushState) that Back closes (on a phone above the steps
+// sheet, in its entry: Back closes both), and Download saves it through a
 // link; a command's block scrolls nothing sideways but its code, its whole output's lines drawn one a line, as written
 // (empty lines and trailing spaces kept); one long line wraps at both widths, nothing scrolling sideways and nothing
 // to open; an edit's diff
@@ -157,16 +158,21 @@ for (const viewport of [PHONE, DESKTOP]) {
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-viewer] img[data-image-viewer-picture]")?.naturalWidth === 192`,
 				);
-				await moved(page, seen, ["pushState"], "the viewer opened: a step");
+				// On a phone the steps view is a sheet already: the viewer opens above it in the sheets' one entry.
+				await moved(page, seen, viewport.phone ? [] : ["pushState"], "the viewer opened: a step");
 				// Grown from its thumbnail onto the dark stage: the shot once the flight ended.
 				await page.browser.wait(`document.getAnimations().every((animation) => animation.playState !== "running")`);
 				await page.browser.screenshot(join(SHOTS, `coding-cards-viewer-${width}.png`));
 				await page.browser.back();
 				await page.browser.wait(`!(${VIEWER_SHOWN})`);
-				assert.equal((await page.browser.history()).index, index, "Back closed the viewer, the page as it was");
+				// On a phone Back closes the sheets' stack: the viewer and the steps sheet under it.
 				assert.equal(
-					await page.browser.evaluate(`document.querySelector(${JSON.stringify(picture)}) !== null`),
-					true,
+					(await page.browser.history()).index,
+					viewport.phone ? index - 1 : index,
+					"Back closed the viewer, the page as it was",
+				);
+				await page.browser.wait(
+					`(document.querySelector(${JSON.stringify(picture)}) !== null) === ${!viewport.phone}`,
 				);
 				noErrors(w);
 			} finally {
