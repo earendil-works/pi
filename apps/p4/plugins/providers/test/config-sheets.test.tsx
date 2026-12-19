@@ -563,7 +563,7 @@ describe("the model sheet's later cases", () => {
 		});
 	}
 
-	it("adds a model's prices and images, and holds Add for a number that isn't one", async () => {
+	it("submits a model's prices and capabilities, and holds Add for a number that isn't one", async () => {
 		const p = await opened(["read", "configure"]);
 		p.render(<Provider thing={proxy} />);
 		await p.user.click(await shown("[data-providers-models-open]"));
@@ -574,7 +574,9 @@ describe("the model sheet's later cases", () => {
 		await p.user.clear(await shown('[data-providers-new-model-number="contextWindow"]'));
 		await p.user.type(await shown('[data-providers-new-model-number="contextWindow"]'), "32000");
 		await p.user.type(await shown('[data-providers-new-model-number="input"]'), "0.5");
-		await p.user.click(await p.screen.findByRole("switch", { name: "Takes images" }));
+		await p.user.click(await p.screen.findByRole("checkbox", { name: "Reasoning" }));
+		await p.user.click(await p.screen.findByRole("checkbox", { name: "Takes images" }));
+		assert.deepEqual(callsOf("setModel"), []);
 		await p.user.click(await shown("[data-providers-new-model-add]"));
 		await waitFor(() => assert.equal(callsOf("setModel").length, 1));
 		assert.deepEqual(callsOf("setModel"), [
@@ -583,7 +585,7 @@ describe("the model sheet's later cases", () => {
 				definition: {
 					id: "mine2",
 					contextWindow: 32000,
-					reasoning: false,
+					reasoning: true,
 					input: ["text", "image"],
 					cost: { input: 0.5, output: 0, cacheRead: 0, cacheWrite: 0 },
 				},

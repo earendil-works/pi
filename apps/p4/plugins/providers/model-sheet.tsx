@@ -9,6 +9,7 @@ import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
+	CheckRow,
 	ErrorLine,
 	InputRow,
 	type Owned,
@@ -421,8 +422,8 @@ function AddModel({
 				)}
 				{numberRow("contextWindow", t("fieldContextWindow"))}
 				{numberRow("maxTokens", t("fieldMaxTokens"))}
-				<SwitchRow checked={reasoning} label={t("fieldReasoning")} onChange={setReasoning} />
-				<SwitchRow checked={images} label={t("fieldImages")} onChange={setImages} />
+				<CheckRow checked={reasoning} label={t("fieldReasoning")} onChange={setReasoning} />
+				<CheckRow checked={images} label={t("fieldImages")} onChange={setImages} />
 			</RowList>
 			<RowNote>{t("pricesHint")}</RowNote>
 			<RowList>
