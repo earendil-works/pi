@@ -16,9 +16,9 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
 - **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
   sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
-- **Commands** in Cmd+K: New session, Open settings, Pin session, Unpin session, Rename project…, Archive project,
-  Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu (Shift+F10 or the
-  ContextMenu key on a focused rail row).
+- **Commands** in Cmd+K: New session, New project…, Open settings, Pin session, Unpin session, Rename project…,
+  Archive project, Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu
+  (Shift+F10 or the ContextMenu key on a focused rail row).
 - **Extension points** for other plugins' pages (`/v1/web/coding`; all of Pi Roam's: `pi:ui-extension-points`): rail
   sections (use `slot: "header"` for an icon button, omit it for a group below New), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
@@ -66,7 +66,8 @@ return workspace;
   a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
   the first message and Send: the session is made and the message is its first input. Attached files upload into the
   new session once it is made. Without a model yet, Send keeps the message and asks you to sign in to a provider.
-- **A project**: made from New Project (its folder, model and Private); opening it shows the start composer there.
+- **A project**: made from New Project or Cmd+K's New project… (its folder, model and Private); opening it shows the
+  start composer there.
   Rename, Archive and Delete are its row's ⋯ or Cmd+K's project commands; Archive and Delete of the session shown open
   the start composer of its project (or wherever it was).
 - **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
