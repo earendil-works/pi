@@ -62,11 +62,19 @@ describe("the switch kinds' make form overriding a thing", () => {
 		return states;
 	}
 
-	it("starts from the switches its hold's first answer reads", async () => {
+	it("starts its checkboxes from the source and changes the draft when a box is clicked", async () => {
 		page = await opened(["read"]);
 		const states = rendered(page);
 		await waitFor(() => assert.ok(document.querySelector("[data-skills-make]") !== null, "the form shows"));
 		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: true } });
+		const choices = page.screen.getAllByRole("checkbox");
+		assert.equal(choices.length, 2);
+		await page.user.click(choices.find((choice) => choice.getAttribute("data-skills-switch") === "project")!);
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: false } });
+		assert.deepEqual(
+			page.log.calls.filter(({ method }) => method === "set"),
+			[],
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -3,6 +3,7 @@
 
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
+	type CheckRow,
 	type MakeProps,
 	RowList,
 	RowNote,
@@ -38,7 +39,11 @@ export const SWITCHES = ["user", "project"] as const;
 const ALL_ON: Switches = { user: true, project: true };
 
 /** What the make form takes: the sheet's props, the kind and its look. */
-type MakeFormProps = MakeProps<Switches> & { readonly kind: SwitchesKind; readonly look: SwitchesLook };
+type MakeFormProps = MakeProps<Switches> & {
+	readonly kind: SwitchesKind;
+	readonly look: SwitchesLook;
+	readonly row?: typeof CheckRow;
+};
 
 /** The make form: the switches starting from the thing it overrides when given, else both on. */
 export function SwitchesMake({ overrides, ...props }: MakeFormProps) {
@@ -60,14 +65,14 @@ function FromThing({ thing, ...props }: MakeFormProps & { readonly thing: ThingI
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
-function MakeForm({ onState, start, look, prefill }: MakeFormProps & { readonly start: Switches }) {
+function MakeForm({ onState, start, look, prefill, row }: MakeFormProps & { readonly start: Switches }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState(() => ({ ...start, ...prefill }));
 	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
 	return (
 		<div {...{ [`data-${look.prefix}-make`]: "" }}>
 			<RowNote>{t(look.note)}</RowNote>
-			<SwitchRows look={look} onTurn={(name, on) => setShown({ ...shown, [name]: on })} values={shown} />
+			<SwitchRows look={look} onTurn={(name, on) => setShown({ ...shown, [name]: on })} values={shown} row={row} />
 		</div>
 	);
 }
@@ -81,17 +86,19 @@ export function SwitchRows({
 	values,
 	onTurn,
 	disabled = false,
+	row: Row = SwitchRow,
 }: {
 	readonly look: SwitchesLook;
 	readonly values: Switches;
 	readonly onTurn: ((name: keyof Switches, on: boolean) => void) | undefined;
 	readonly disabled?: boolean;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<RowList>
 			{NAMES.map((name) => (
-				<SwitchRow
+				<Row
 					checked={values[name]}
 					data={{ [`data-${look.prefix}-switch`]: name }}
 					disabled={disabled}
