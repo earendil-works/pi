@@ -62,6 +62,8 @@ async function page(
 	const forgot: string[] = [];
 	const element = (type: unknown, props: Record<string, unknown>) => ({ type, props });
 	const modules: Record<string, unknown> = {
+		// No apply here: the page's reload state never changes (its errors' keys start over at one).
+		"@earendil-works/chord": { reloadState: () => ({ subscribe: () => {}, read: () => ({ applying: false }) }) },
 		"@earendil-works/chord/web": {
 			startPage: (options: { canRetry: () => Promise<boolean>; render: (host: object) => void }) => {
 				retry = options.canRetry;
@@ -76,6 +78,14 @@ async function page(
 		"../api/v1/web/code-colors.ts": { CodeTokenizerContext: "CodeTokenizerContext" },
 		"./page-facet.ts": { pageFacet: () => ({}) },
 		"./page-plugins.ts": { pagePluginReports: () => ({ failed: () => {}, started: () => {} }) },
+		// The page's error collector sends nothing here; page-errors-collector.test.ts covers it.
+		"./page-errors.ts": {
+			PageErrorCollector: class {
+				connect() {}
+			},
+			sendOnHost: () => () => {},
+		},
+		"../api/v1/shared/report-sink.ts": { setReportSink: () => {} },
 		// No Chord host here to hold OffPlugins; quiet-reports.test.tsx covers that subscription.
 		"./quiet-reports.ts": {
 			QuietReports: class {
@@ -124,7 +134,7 @@ async function page(
 		},
 		// A browser with the Navigation API (the page's entry checks for it), and no service workers (the page
 		// registers its own where they exist: nothing for its sign-out to read).
-		window: { navigation: {} },
+		window: { navigation: {}, addEventListener: () => {} },
 		navigator: {},
 		fetch: () => reply.promise,
 		location: { reload: () => void loads.again++ },
