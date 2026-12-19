@@ -61,7 +61,7 @@ function ProbeAttacher({ where, report }: AttacherProps) {
 }
 
 const PROBE = defineFacet((_host, self) => {
-	composerPart(self, { slot: "attach", part: "attach-probe.attach", attacher: ProbeAttacher });
+	composerPart(self, { slot: "attach", part: "attach-probe.attach", component: ProbeAttacher });
 	return {};
 });
 

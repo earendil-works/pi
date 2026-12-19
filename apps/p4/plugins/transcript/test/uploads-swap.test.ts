@@ -47,7 +47,7 @@ function Attacher({ report }: { readonly report: (report: unknown) => void }) {
 	return <span data-swap-attach="GEN" />;
 }
 export default defineFacet((_host, self) => {
-	composerPart(self, { slot: "attach", part: "aaa-swap-attach.files", attacher: Attacher });
+	composerPart(self, { slot: "attach", part: "aaa-swap-attach.files", component: Attacher });
 });
 `;
 

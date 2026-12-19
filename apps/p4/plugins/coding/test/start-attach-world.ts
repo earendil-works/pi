@@ -221,7 +221,7 @@ export function Later({ where, report }) {
 }
 
 export default defineFacet((_host, self) => {
-	composerPart(self, { slot: "attach", part: "attach-later.attach", attacher: Later });
+	composerPart(self, { slot: "attach", part: "attach-later.attach", component: Later });
 	return {};
 });
 `;

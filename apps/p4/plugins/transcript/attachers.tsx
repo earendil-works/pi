@@ -84,23 +84,23 @@ export const Attachers = memo(function Attachers(props: {
 	}, [attachers, reports, t]);
 	const { onReport } = props;
 	useEffect(() => onReport(together), [together, onReport]);
-	return attachers.map(({ part, attacher: Attacher }) => (
+	return attachers.map(({ part, component: Attacher }) => (
 		<Reporting Attacher={Attacher} key={part} part={part} report={report} where={props.where} />
 	));
 });
 
 /** A part's report and the component that gave it. */
-type Reported = { readonly from: AttachPart["attacher"]; readonly report: AttachReport };
+type Reported = { readonly from: AttachPart["component"]; readonly report: AttachReport };
 
 /** Sets part `part`'s report as component `from` gives it (`undefined`: `from` ended). */
-type Report = (part: string, from: AttachPart["attacher"], report: AttachReport | undefined) => void;
+type Report = (part: string, from: AttachPart["component"], report: AttachReport | undefined) => void;
 
 const NONE: ReadonlyMap<string, Reported> = new Map();
 
 /** Part `part`'s report from its current component (`loading` until it gave one): a replaced one's is never used. */
 function reportOf(part: AttachPart, reports: ReadonlyMap<string, Reported>): AttachReport {
 	const reported = reports.get(part.part);
-	return reported?.from === part.attacher ? reported.report : LOADING;
+	return reported?.from === part.component ? reported.report : LOADING;
 }
 
 /**
@@ -111,7 +111,7 @@ function reportOf(part: AttachPart, reports: ReadonlyMap<string, Reported>): Att
 function Reporting(props: {
 	readonly part: string;
 	readonly where: MentionWhere;
-	readonly Attacher: AttachPart["attacher"];
+	readonly Attacher: AttachPart["component"];
 	readonly report: Report;
 }) {
 	const { part, report, Attacher } = props;

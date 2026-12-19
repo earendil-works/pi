@@ -36,7 +36,7 @@ export default defineFacet((_host, self) => {
 	composerPart(self, {
 		slot: "attach",
 		part: "remount.attach",
-		attacher: function Attach({ report }) {
+		component: function Attach({ report }) {
 			useEffect(() => report({ kind: "none", why: "GEN" }), [report]);
 			return null;
 		},

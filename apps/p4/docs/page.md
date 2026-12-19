@@ -1226,8 +1226,8 @@ type PlaceEntry = {
 Pinned 10, Places 50: each owner documents its numbers with the registry, so a plugin places itself between them);
 everywhere else entries come in plugin order. The place registries: `CodingRailSections` (`/v1/web/coding`: the rail's
 `header` and `body`), `SessionParts` (`/v1/web/transcript`: a session frame's `header`, a view of its area, `side`),
-`ComposerParts` (`/v1/web/transcript`: buttons at `controls`, `footer` and `below`; completions at `suggestions` and
-file uploads at `attach` with fields of their own) and `HomeParts` (`/v1/web/home`: the `tile` beside Coding).
+`ComposerParts` (`/v1/web/transcript`: buttons at `controls`, `footer` and `below`, how files upload at `attach`;
+completions at `suggestions` with fields of their own instead of a `component`) and `HomeParts` (`/v1/web/home`: the `tile` beside Coding).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);

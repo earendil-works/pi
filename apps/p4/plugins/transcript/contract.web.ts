@@ -1066,7 +1066,7 @@ export type ComposerPart =
 	| { readonly slot: "controls"; readonly part: string; readonly component: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "footer"; readonly part: string; readonly component: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "below"; readonly part: string; readonly component: ComponentType<ComposerButtonProps> }
-	| { readonly slot: "attach"; readonly part: string; readonly attacher: ComponentType<AttacherProps> }
+	| { readonly slot: "attach"; readonly part: string; readonly component: ComponentType<AttacherProps> }
 	| {
 			readonly slot: "suggestions";
 			readonly part: string;
@@ -1078,10 +1078,11 @@ export type ComposerPart =
 
 /** Every plugin's composer parts, by part name in plugin order (the first wins a name; a second is reported). */
 // 2: the button slots' `component` (it was `button`).
+// 3: the `attach` slot's `component` (it was `attacher`).
 export const ComposerParts = transcriptPlugin.registry<
 	readonly ComposerPart[],
 	ReadonlyMap<string, TableItem<ComposerPart>>
->("composer-parts", { version: 2 });
+>("composer-parts", { version: 3 });
 
 /** Contributes `part` to every composer that takes its slot. */
 export function composerPart(self: FacetSelf, part: ComposerPart): void {
