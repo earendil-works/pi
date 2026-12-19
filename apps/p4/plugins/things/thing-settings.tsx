@@ -41,7 +41,8 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type ThingFaceShown, ThingPages, useThingFaces } from "@earendil-works/p4/v1/web/kit";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ThingSettingsPane } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { FilePolicyLines, useLockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -61,14 +62,23 @@ export function ThingSettings({
 	thing,
 	titled,
 	manage,
+	navigation = "face",
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly titled?: "host";
 	readonly manage: readonly SettingsManage[];
+	readonly navigation?: "face" | "host";
 }) {
 	// Another thing is another face: it shows whole again.
-	return <Face key={thing} manage={manage} thing={thing} titled={titled} workspace={workspace} />;
+	return (
+		<Face key={thing} manage={manage} navigation={navigation} thing={thing} titled={titled} workspace={workspace} />
+	);
+}
+
+/** A hosted thing Settings face takes its Back from the pane. */
+export function ThingSettingsPaneView(props: ComponentProps<typeof ThingSettingsPane>) {
+	return <ThingSettings {...props} navigation="host" />;
 }
 
 /** The face (see the file's head), once its row is located. */
@@ -77,17 +87,33 @@ function Face({
 	thing,
 	titled,
 	manage,
+	navigation,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
+	readonly navigation: "face" | "host";
 }) {
 	const located = useLocate({ kind: "thing", workspace, thing });
-	if (located.kind !== "ready") return null;
-	const row = locatedThing(located);
-	if (row === undefined) return null;
-	return <FaceRows manage={manage} path={located.path} row={row} titled={titled} workspace={workspace} />;
+	const row = located.kind === "ready" ? locatedThing(located) : undefined;
+	const unavailable = located.kind === "unavailable" || (located.kind === "ready" && row === undefined);
+	const links = useLinks();
+	// A thing moved or removed from the session can no longer fill its detail.
+	useEffect(() => {
+		if (navigation === "host" && unavailable) links.open({ kind: "workspace", workspace }, SETTINGS);
+	}, [links, navigation, unavailable, workspace]);
+	if (located.kind !== "ready" || row === undefined) return null;
+	return (
+		<FaceRows
+			manage={manage}
+			navigation={navigation}
+			path={located.path}
+			row={row}
+			titled={titled}
+			workspace={workspace}
+		/>
+	);
 }
 
 /**
@@ -100,12 +126,14 @@ function FaceRows({
 	path,
 	titled,
 	manage,
+	navigation,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly row: ManagedRow;
 	readonly path: readonly PathRow[];
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
+	readonly navigation: "face" | "host";
 }) {
 	const pages = useRegistry(ThingPages);
 	const faces = useThingFaces();
@@ -124,9 +152,11 @@ function FaceRows({
 			ref={root}
 		>
 			{/* The way up, named from the face's path: nothing to wait for. */}
-			<div className={styles.part}>
-				<SettingsUp target={{ kind: "thing", workspace, thing }} to={path.at(-1)} />
-			</div>
+			{navigation === "face" ? (
+				<div className={styles.part}>
+					<SettingsUp target={{ kind: "thing", workspace, thing }} to={path.at(-1)} />
+				</div>
+			) : null}
 			{titled === "host" ? (
 				row.letIn ? (
 					<Status awaits={page?.status !== undefined} row={row} workspace={workspace} />

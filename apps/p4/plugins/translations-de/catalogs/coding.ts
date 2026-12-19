@@ -53,6 +53,9 @@ export const catalog = {
 		resizeRail: "Größe der Seitenleiste ändern",
 		settings: "Einstellungen",
 		home: "Startseite",
+		sessionSettings: "Sitzungseinstellungen",
+		sessionSettingsShare: "Freigeben",
+		sessionSettingsManage: "Verwalten",
 		inbox: "Posteingang",
 		inboxSubtitle: "Anfragen aus deinen Arbeitsbereichen",
 		inboxCount: (count: string, single: boolean) =>

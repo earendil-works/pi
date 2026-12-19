@@ -76,6 +76,7 @@ import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
+import { sessionSettingsPart } from "./session-settings.tsx";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { useShownThings } from "./shown-things.ts";
 
@@ -117,7 +118,10 @@ export function RoutedSessionFrame({
 }) {
 	const held = useWorkspace(session, NO_READ);
 	const entries = useRegistry(SessionParts);
-	const parts = useMemo(() => (entries === undefined ? undefined : frameParts(entries)), [entries]);
+	const parts = useMemo(
+		() => (entries === undefined ? undefined : frameParts([...entries, sessionSettingsPart])),
+		[entries],
+	);
 	// The session's main conversation (its summary's `main`, read with the session's own hold: the transcript loads
 	// until it answers) and its agent thing's refusal, told by `MainConversationOf` (which renders for the session's row
 	// facts, so this frame doesn't): a switch of the session's tree moves the main

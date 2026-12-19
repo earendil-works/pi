@@ -1,6 +1,7 @@
 // The things plugin's shared page layout, target commands, public address setup and QR code.
 
-import { plugin, type SheetFrame, type Target } from "@earendil-works/p4/v1/web";
+import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { plugin, type SettingsManage, type SheetFrame, type Target } from "@earendil-works/p4/v1/web";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -36,3 +37,30 @@ export const PublicAddressSetup = plugin(thingsPlugin.name).component<Record<nev
  * link, and a Pi's address to open on a phone (the onboarding's).
  */
 export const QrCode = plugin(thingsPlugin.name).component<{ readonly text: string; readonly label: string }>("qr-code");
+
+/** The content-sized bottom sheet for Settings details on a phone. */
+export const SettingsDetailSheet = plugin(thingsPlugin.name).component<
+	ComponentProps<typeof SheetFrame> & { readonly heading?: "content" }
+>("settings-detail-sheet");
+
+/** Reuses workspace Settings controls in a host's flat list or a detail view. */
+export const WorkspaceSettingsPane = plugin(thingsPlugin.name).component<{
+	readonly workspace: WorkspaceId;
+	readonly manage: readonly SettingsManage[];
+	readonly omitKinds: ReadonlySet<KindName>;
+	readonly page:
+		| {
+				readonly kind: "things";
+				readonly title: string;
+				readonly share: () => void;
+				readonly manage: () => void;
+		  }
+		| { readonly kind: "manage" };
+}>("workspace-settings-pane");
+
+/** The existing thing Settings face, with the host supplying its way back. */
+export const ThingSettingsPane = plugin(thingsPlugin.name).component<{
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
+	readonly manage: readonly SettingsManage[];
+}>("thing-settings-pane");

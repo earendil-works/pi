@@ -20,11 +20,13 @@ const FOOT = "[data-coding-rail-foot]";
 const GEAR = `${FOOT} [data-coding-pi-settings]`;
 
 describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
-	it("the gear goes from session settings to Global, then closes back to the session (phone)", async () => {
+	it("the gear goes from session settings to Global, then closes back to the tab (phone)", async () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
 			const session = w.at([w.pi, w.p3, w.deployFix]);
+			const settings = pathTo([w.pi, w.p3, w.deployFix], "/-/~side/pi.coding.session-settings?app=pi.coding.app");
+			const overview = '[data-coding-session-settings="things"]';
 			await w.page.open(session);
 			// The session's Settings from its rail row's ⋯ in the drawer, once the session is drawn for good: its arrival
 			// closes a drawer opened before it.
@@ -37,7 +39,7 @@ describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
 			await browser.settled("[data-coding-drawer]");
 			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
-			await browser.wait(`document.querySelector('[data-coding-place-settings="${w.deployFix}"]') !== null`);
+			await browser.wait(`document.querySelector('${overview}') !== null`);
 			for (const pressed of [false, true]) {
 				await browser.click("[data-coding-rail-open]");
 				await browser.settled("[data-coding-drawer]");
@@ -46,7 +48,7 @@ describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`document.querySelector('[data-coding-place-settings="${w.pi}"]') !== null`);
 			}
 			await browser.wait(
-				`${HERE} === ${JSON.stringify(session)} && document.querySelector("[data-coding-session]") !== null`,
+				`${HERE} === ${JSON.stringify(settings)} && document.querySelector('${overview}') !== null`,
 			);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-drawer]") === null`), true);
 			assert.deepEqual(browser.errors, []);

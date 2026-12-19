@@ -132,8 +132,9 @@ export function AppCommands({
 	// The place a new session is made in: the nearest row of the path that is no session, else the rail's root.
 	const place = path.findLast((row) => row.kind !== SessionWorkspace.name)?.workspace ?? railRoot;
 	const settled = focus === null || focus.kind === "workspace" || focus.kind === "thing";
+	const session = focus?.kind === "workspace" && path.at(-1)?.kind === SessionWorkspace.name;
 	useCommand(NewSession, () => route.go({ kind: "start", place }));
-	useCommand(OpenPlaceSettings, settled ? () => route.go(SETTINGS) : undefined);
+	useCommand(OpenPlaceSettings, settled && !session ? () => route.go(SETTINGS) : undefined);
 	useCommand(RestoreProject, () => ({ page: <PlacePage action="restore" kind={Project.name} /> }));
 	return null;
 }

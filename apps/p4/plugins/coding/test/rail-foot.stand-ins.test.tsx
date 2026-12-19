@@ -238,7 +238,7 @@ describe("the rail's foot in the coding app", () => {
 	let shown: PageStandIns | undefined;
 	afterEach(() => shown?.close(context));
 
-	it("the gear goes from session settings to Global, then closes back to the session (desktop)", async () => {
+	it("the gear goes from session settings to Global, then closes back to the tab (desktop)", async () => {
 		const session = at([PI, P3, DEPLOY_FIX]);
 		shown = await codingStandIns({ address: session, viewport: DESKTOP }, context);
 		const present = (selector: string) =>
@@ -250,13 +250,14 @@ describe("the rail's foot in the coding app", () => {
 		// The session's Settings from its rail row's ⋯.
 		await shown.user.click(await present(`[data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
 		await shown.user.click(await present('[data-coding-action="pi.coding.settings"]'));
-		await present(`[data-coding-place-settings="${DEPLOY_FIX}"]`);
+		await present('[data-coding-session-settings="things"]');
+		const settings = shown.history.url;
 		const gear = "[data-coding-sidebar] [data-coding-rail-foot] [data-coding-pi-settings]";
 		await shown.user.click(await present(`${gear}[aria-pressed="false"]`));
 		await present(`[data-coding-place-settings="${PI}"]`);
 		await shown.user.click(await present(`${gear}[aria-pressed="true"]`));
-		await waitFor(() => assert.equal(shown!.history.url, session));
-		await present("[data-coding-session]");
+		await waitFor(() => assert.equal(shown!.history.url, settings));
+		await present('[data-coding-session-settings="things"]');
 		assert.deepEqual(shown.errors, []);
 	});
 });

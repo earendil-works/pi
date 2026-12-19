@@ -143,18 +143,13 @@ describe("the coding app's commands", () => {
 			assert.deepEqual(offered(), ["Unpin session"], "Unpin follows the mark behind a fold");
 		});
 
-		it("offers Pin with the sidebar collapsed but not on the session's Settings face", async () => {
+		it("offers Pin with the sidebar collapsed", async () => {
 			page = await opened(at([PI, P3, DEPLOY_FIX]), { viewport: DESKTOP });
 			await openMenu(page, "Hide sidebar");
 			await pickRow(page, "Hide sidebar");
 			await waitFor(() => assert.equal(expanded(), "false"));
 			await openMenu(page, "Pin session");
-			await pickRow(page, "Open settings");
-			await waitFor(() =>
-				assert.ok(document.querySelector(`[data-coding-place-settings='${DEPLOY_FIX}']`) !== null),
-			);
-			await openMenu(page, "Open settings");
-			assert.deepEqual(offered(), []);
+			assert.deepEqual(offered(), ["Pin session"]);
 		});
 
 		it("withdraws both when the rail's root refuses Pinned", async () => {
@@ -195,6 +190,12 @@ describe("the coding app's commands", () => {
 			await waitFor(() =>
 				assert.ok(page!.history.url.endsWith(`/${P3}/-/~settings?app=${CodingApp}`), page!.history.url),
 			);
+		});
+
+		it("is unavailable for a session", async () => {
+			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			await openMenu(page, "Pin session");
+			assert.ok(!menuRows().includes("Open settings"));
 		});
 	});
 
@@ -263,7 +264,7 @@ describe("the coding app's commands", () => {
 			await waitFor(() =>
 				assert.ok(document.querySelector("[data-side-entry='notes']") === null, "the view closed"),
 			);
-			await openMenu(page, "Open settings");
+			await openMenu(page, "New session");
 			assert.ok(!menuRows().includes("Close side panel"), menuRows().join(", "));
 		});
 	});

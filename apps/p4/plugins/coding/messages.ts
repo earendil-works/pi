@@ -67,6 +67,9 @@ export const messages = codingPlugin.messages({
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
 		home: "Home",
+		sessionSettings: "Session Settings",
+		sessionSettingsShare: "Share",
+		sessionSettingsManage: "Manage",
 		inbox: "Inbox",
 		inboxSubtitle: "Requests from your workspaces",
 		inboxCount: (count: string, single: boolean) =>

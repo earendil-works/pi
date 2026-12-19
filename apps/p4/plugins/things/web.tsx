@@ -62,7 +62,15 @@ import { type ComponentProps, useState } from "react";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ConfirmPopover as ConfirmPopoverView } from "./confirm-popover.tsx";
-import { QrCode, RequestBrowser, TargetCommands, TitledPage } from "./contract.web.ts";
+import {
+	QrCode,
+	RequestBrowser,
+	SettingsDetailSheet,
+	TargetCommands,
+	ThingSettingsPane,
+	TitledPage,
+	WorkspaceSettingsPane,
+} from "./contract.web.ts";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
 import { GroupScreen } from "./group-view.tsx";
@@ -85,11 +93,12 @@ import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx"
 import * as rows from "./rows.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
-import { FramedSheet, RequestFrame } from "./sheet-frame.tsx";
+import { FramedSheet, RequestFrame, SettingsDetailFrame } from "./sheet-frame.tsx";
 import { TargetCommandsView, targetCommands } from "./target-commands.tsx";
+import { ThingSettingsPaneView } from "./thing-settings.tsx";
 import { TitleRow as TitleRowView } from "./title-row.tsx";
 import { TitledPageView } from "./titled-page.tsx";
-import { HereRowsView } from "./workspace-settings.tsx";
+import { HereRowsView, WorkspaceSettingsPaneView } from "./workspace-settings.tsx";
 
 export default defineFacet((_host, self) => {
 	// Its pages' own texts; the things layer's are the base's.
@@ -99,12 +108,15 @@ export default defineFacet((_host, self) => {
 		componentOf(RequestCard, RequestCardView),
 		componentOf(RequestSheet, RequestSheetView),
 		componentOf(SheetFrame, FramedSheet),
+		componentOf(SettingsDetailSheet, SettingsDetailFrame),
 		componentOf(RequestBrowser, RequestBrowserView),
 		componentOf(RowSheet, RowSheetView),
 		componentOf(ConfirmSheet, ConfirmSheetView),
 		componentOf(ConfirmPopover, ConfirmPopoverView),
 		componentOf(Settings, SettingsView),
 		componentOf(TitledPage, TitledPageView),
+		componentOf(WorkspaceSettingsPane, WorkspaceSettingsPaneView),
+		componentOf(ThingSettingsPane, ThingSettingsPaneView),
 		componentOf(AppCannotShow, AppCannotShowView),
 		componentOf(AddThing, AddThingView),
 		componentOf(PrivateChoice, PrivateChoiceView),

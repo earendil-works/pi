@@ -53,18 +53,31 @@
 	border-radius: 0;
 }
 
-/* The scroller spans the frame so a sticky footer can draw its rule all the way across. */
-.body {
+.detailHeader {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.detailClose {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+.body,
+.detailBody {
 	--search-field-ring-room: var(--semantic-dimension-border-width-focus-halo) 0;
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
 	overscroll-behavior: contain;
+}
+
+/* The scroller spans the frame so a sticky footer can draw its rule all the way across. */
+.body {
 	margin-inline: calc(-1 * var(--sheet-gutter));
 	padding-inline: var(--sheet-gutter);
 }
 
-/* Both phone drawers use Elanor's default inline padding. */
+/* The framed sheets use Elanor's default inline padding. Settings details use the row drawer's own inset. */
 [data-sheet-frame="drawer"] > .body {
 	--sheet-gutter: var(--semantic-dimension-space-padding-x-large);
 }

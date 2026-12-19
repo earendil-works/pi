@@ -41,6 +41,15 @@
 	color: var(--semantic-color-icon-primary);
 }
 
+.head:has(> .headText > :only-child),
+.head[data-settings-drawer-head] {
+	align-items: center;
+}
+
+.head[data-settings-drawer-head] {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
 .kindIcon > svg {
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);

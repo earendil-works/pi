@@ -1,8 +1,9 @@
 // Settings and pages of rows share a column and header. Only Settings can offer rename and a status line.
 
 import { Text } from "@earendil-works/elanor-react";
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, useContext } from "react";
 import type { TitledPage } from "./contract.web.ts";
+import { SettingsDrawerClose } from "./sheet-frame.tsx";
 import styles from "./thing-settings.module.css";
 import { TitleInPlace } from "./title-in-place.tsx";
 
@@ -25,19 +26,25 @@ export function PageHeader({
 }: {
 	readonly Icon: ComponentType;
 	readonly title: ReactNode;
-	readonly subtitle: string;
+	readonly subtitle?: string;
 	readonly children?: ReactNode;
 }) {
+	const drawerClose = useContext(SettingsDrawerClose);
 	return (
-		<div className={styles.head} data-things-head="">
+		<div
+			className={styles.head}
+			data-settings-drawer-head={drawerClose === null ? undefined : ""}
+			data-things-head=""
+		>
 			<span aria-hidden="true" className={styles.kindIcon}>
 				<Icon />
 			</span>
 			<div className={styles.headText}>
 				{title}
-				<Text className={styles.line}>{subtitle}</Text>
+				{subtitle === undefined ? null : <Text className={styles.line}>{subtitle}</Text>}
 				{children}
 			</div>
+			{drawerClose}
 		</div>
 	);
 }

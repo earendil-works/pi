@@ -40,6 +40,7 @@ import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import type { SidePart } from "./session-parts.ts";
+import { SessionSettingsPart } from "./session-settings-route.ts";
 import { SessionStrip } from "./session-strip.tsx";
 import { SessionTabsProvider, useSessionTabsOf } from "./session-tabs.ts";
 import type { SessionThingRows } from "./session-things.tsx";
@@ -116,6 +117,7 @@ export const SessionArea = memo(function SessionArea({
 						content: (
 							<ViewContent
 								act={act}
+								className={moves.narrow && entry?.part === SessionSettingsPart.part ? styles.inset : undefined}
 								conversation={conversation}
 								entry={entry}
 								onKeep={kept.set}
@@ -129,7 +131,7 @@ export const SessionArea = memo(function SessionArea({
 				];
 			}),
 		],
-		[views, grid.unseen, names.of, kept.of, kept.set, t, text, transcript, act, conversation, session],
+		[views, grid.unseen, names.of, kept.of, kept.set, t, text, transcript, act, conversation, session, moves.narrow],
 	);
 	const kinds = useMemo(() => new Map(views.map(({ pane, view }) => [pane, view.kind])), [views]);
 	const area = useRef<HTMLDivElement>(null);
@@ -255,6 +257,7 @@ function PartName({
  * once shown, it counts as seen. Memoized over its view: another view's move renders nothing of it.
  */
 export const ViewContent = memo(function ViewContent({
+	className = styles.areaView,
 	session,
 	conversation,
 	pane,
@@ -264,6 +267,7 @@ export const ViewContent = memo(function ViewContent({
 	act,
 	onKeep,
 }: {
+	readonly className?: string;
 	readonly session: SessionId;
 	readonly conversation: ConversationKey | undefined;
 	readonly pane: PaneId;
@@ -278,7 +282,7 @@ export const ViewContent = memo(function ViewContent({
 	const keep = useCallback((value: boolean | undefined) => onKeep(pane, value), [onKeep, pane]);
 	if (entry !== undefined)
 		return (
-			<div className={styles.areaView} data-coding-view={pane}>
+			<div className={className} data-coding-view={pane}>
 				{conversation === undefined ? (
 					<Skeleton data-coding-view-loading="" />
 				) : (
@@ -288,7 +292,7 @@ export const ViewContent = memo(function ViewContent({
 		);
 	if (thing === undefined) return null;
 	return (
-		<div className={styles.areaView} data-coding-view={pane}>
+		<div className={className} data-coding-view={pane}>
 			<ThingContent onKeep={keep} onPiece={onPiece} piece={piece} session={session} thing={thing} />
 		</div>
 	);

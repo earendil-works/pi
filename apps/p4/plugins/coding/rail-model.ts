@@ -39,6 +39,7 @@ import type { CodingRailRow, CodingRailSection, RailAction, RailRow, RowPresence
 import { messages } from "./messages.ts";
 import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
+import { SESSION_SETTINGS_DESTINATION } from "./session-settings-route.ts";
 
 /** The rail's two switches, stored per person on this device (`rail-switches.ts`). */
 export type RailSwitches = { readonly showThings: boolean };
@@ -865,7 +866,8 @@ function workspaceItems(
 				dialog: { kind: "new", workspace: row.workspace },
 			},
 		});
-	items.push(settingsItem(inputs.links.href(target, SETTINGS_FACE), "settings"));
+	const settings = row.workspaceKind === SessionWorkspace.name ? SESSION_SETTINGS_DESTINATION : SETTINGS_FACE;
+	items.push(settingsItem(inputs.links.href(target, settings), "settings"));
 	const rename = own.may.rename;
 	// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
 	if (rename !== undefined && row.workspaceKind !== Pi.name)

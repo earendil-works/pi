@@ -1,7 +1,7 @@
 // The coding app in a browser on the real server: the session, the project and the start drawn on a phone (the
 // session's real composer and transcript, the project's start in its folder, the drawer); a session archived while
-// shown going up to its place, its row back after Restore; a session's Settings face from its rail row's ⋯ on a phone,
-// its own head naming it and its way up to the parent's Settings; a guest below Pi
+// shown going up to its place, its row back after Restore; the session's flat Settings tab from its rail row on a phone,
+// opening a thing's Settings in a drawer over the list and closing it, or in the same tab on desktop; a guest below Pi
 // drawn in the app; a project made with the rail's + New (its folder picked in the folder picker) opened in the app. A
 // place's Settings face in the app: no Move, Archive or Delete (its rail row has them), a thing's row opening the
 // thing's Settings face in one step, its ⋯ the row sheet without a Settings row; the thing's face with Rename (the
@@ -104,11 +104,22 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("a session's Settings face from its rail row's ⋯ names it in its own head, its way up to the parent's (phone)", async () => {
+	it("opens a Session Settings drawer over the flat list and returns to it (phone)", async () => {
 		const w = await codingWorld(PHONE, "dark");
 		try {
 			const { browser } = w.page;
 			const session = w.at([w.pi, w.p3, w.deployFix]);
+			const [plan, notes] = await w.store(async (store, ctx) => {
+				const plan = await store.make(
+					{ workspace: w.p3, kind: DocumentKind.name, name: "Inherited plan", by: BY, input: {} },
+					ctx,
+				);
+				const notes = await store.make(
+					{ workspace: w.deployFix, kind: DocumentKind.name, name: "My notes", by: BY, input: {} },
+					ctx,
+				);
+				return [plan, notes] as const;
+			});
 			await w.page.open(session);
 			// The session drawn for good first: its arrival closes a drawer opened before it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
@@ -120,13 +131,137 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.settled("[data-coding-drawer]");
 			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
-			const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${w.deployFix}"]`;
+			const face = '[data-coding-session-settings="things"] [data-things-list]';
+			const planRow = `${face} [data-things-row="${plan}"]`;
+			const notesRow = `${face} [data-things-row="${notes}"]`;
 			await browser.wait(
-				`document.querySelector(${JSON.stringify(`${face} [data-things-head]`)})?.textContent.includes("Deploy fix") === true`,
+				`document.querySelector('${planRow}') !== null && document.querySelector('${notesRow}') !== null`,
 			);
+			assert.deepEqual(
+				await browser.evaluate(`(() => {
+					const list = document.querySelector('${face}').getBoundingClientRect();
+					return [list.left, window.innerWidth - list.right];
+				})()`),
+				[16, 16],
+			);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector('${face} [data-things-kind-group], ${face} [data-things-interface-group]') === null`,
+				),
+				true,
+			);
+			assert.equal(await browser.evaluate(`document.querySelector('${planRow} [data-things-from]') !== null`), true);
+			assert.ok(
+				await browser.evaluate(`(() => {
+					const header = document.querySelector('[data-coding-session-settings="things"] [data-things-head]');
+					const icon = header.firstElementChild.getBoundingClientRect();
+					const title = header.querySelector('[data-things-name]').getBoundingClientRect();
+					return Math.abs(icon.top + icon.height / 2 - (title.top + title.height / 2)) < 1;
+				})()`),
+				"the title is vertically centered with the icon",
+			);
+			const overview = await browser.evaluate("location.pathname + location.search");
+			// The overview arrives while the sidebar is still sliding out.
+			await browser.wait(`(() => {
+				const sidebar = document.querySelector('[data-coding-drawer-kept]');
+				return sidebar.getBoundingClientRect().right <= 0 || getComputedStyle(sidebar).visibility === "hidden";
+			})()`);
 			await browser.screenshot(join(SHOTS, "coding-settings-phone.png"));
-			await browser.click(`${face} [data-things-settings-up="${w.p3}"]`);
-			await browser.wait(`document.querySelector('[data-things-workspace-settings="${w.p3}"]') !== null`);
+			await browser.evaluate(`document.querySelector('${planRow}').scrollIntoView({ block: "nearest" })`);
+			await browser.click(planRow);
+			const drawer = '[data-sheet-frame="drawer"]';
+			await browser.wait(
+				`document.querySelector('${drawer} [data-coding-session-settings-drawer="thing"] [data-things-thing-settings="above"]:not([data-drawing])') !== null`,
+			);
+			await browser.settled(drawer);
+			const header = `${drawer} [data-settings-drawer-head]`;
+			assert.equal(
+				await browser.evaluate(`(() => {
+					const sheet = document.querySelector('${drawer}');
+					return sheet.scrollWidth - sheet.clientWidth;
+				})()`),
+				0,
+			);
+			assert.equal(await browser.evaluate(`document.querySelectorAll('${header}').length`), 1);
+			assert.equal(
+				await browser.evaluate(`document.querySelector('${header} [data-things-name]').textContent.trim()`),
+				"Inherited plan",
+			);
+			assert.equal(
+				await browser.evaluate(
+					`parseFloat(getComputedStyle(document.querySelector('${header}')).borderBlockEndWidth) > 0`,
+				),
+				true,
+			);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector('${drawer}').getBoundingClientRect().top > innerHeight * 0.1`,
+				),
+				true,
+			);
+			assert.equal(await browser.evaluate("location.pathname + location.search"), overview);
+			assert.equal(await browser.evaluate(`document.querySelector('${planRow}') !== null`), true);
+			await browser.back();
+			await browser.wait(
+				`document.querySelector('${drawer}') === null && document.querySelector('${planRow}') !== null`,
+			);
+			const manage = `${face} [data-things-pane-manage]`;
+			await browser.evaluate(`document.querySelector('${manage}').scrollIntoView({ block: "nearest" })`);
+			await browser.click(manage);
+			await browser.wait(
+				`document.querySelector('${drawer} [data-coding-session-settings-drawer="manage"] [data-things-shows-things]') !== null`,
+			);
+			await browser.settled(drawer);
+			await browser.click(`${header} [data-sheet-close]`);
+			await browser.wait(
+				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens a thing inside the same Session Settings tab and returns to the list (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			const plan = await w.store((store, ctx) =>
+				store.make({ workspace: w.deployFix, kind: DocumentKind.name, name: "Plan", by: BY, input: {} }, ctx),
+			);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			const more = `[data-coding-sidebar] [data-coding-item="${w.deployFix}"] [data-coding-more]`;
+			await browser.settled(more);
+			await browser.click(more);
+			await browser.click("[data-coding-action='pi.coding.settings']");
+			const body = '[data-pane-body][data-pane="side:pi.coding.session-settings"]';
+			const row = `${body} [data-coding-session-settings="things"] [data-things-row="${plan}"]`;
+			await browser.settled(row);
+			const overview = await browser.evaluate("location.pathname + location.search");
+			const groups = await browser.evaluate(
+				`document.querySelectorAll('[data-coding-area] [data-pane-group]').length`,
+			);
+			await browser.click(row);
+			const detail = `${body} [data-coding-session-settings="thing"] [data-things-thing-settings="here"]:not([data-drawing])`;
+			await browser.wait(`document.querySelector('${detail}') !== null`);
+			assert.equal(
+				await browser.evaluate(`document.querySelectorAll('[data-coding-area] [data-pane-group]').length`),
+				groups,
+			);
+			assert.equal(await browser.evaluate(`document.querySelector('[data-sheet-frame]') === null`), true);
+			assert.equal(await browser.evaluate(`document.querySelector('[data-pane-tab="transcript"]') !== null`), true);
+			const back = `${body} [data-coding-session-settings-back]`;
+			assert.equal(await browser.evaluate(`document.querySelector('${back}').textContent.trim()`), "Settings");
+			await browser.click(back);
+			await browser.wait(`document.querySelector('${row}') !== null`);
+			assert.equal(await browser.evaluate("location.pathname + location.search"), overview);
+			await browser.click(row);
+			await browser.wait(`document.querySelector('${detail}') !== null`);
+			await w.store((store, ctx) => store.remove({ workspace: w.deployFix, thing: plan }, ctx));
+			await browser.wait(
+				`location.pathname + location.search === ${JSON.stringify(overview)} && document.querySelector('${row}') === null`,
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

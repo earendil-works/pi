@@ -5,7 +5,7 @@
 // "Not available" (D2: it drew nothing). In the coding app's world (`coding-stand-ins.tsx`; moved from the browser's
 // `coding-app.test.ts`, ERNDL-1768): the start screen draws nothing above its composer, and the title bar holds no app
 // item but ☰ on a phone; a thing with no view shows its Settings face in the app, also by `~settings`, with its own head
-// and its way up; a session's Settings face (its rail row's ⋯) draws its own head with "‹ p3 Settings", which goes to
+// and its way up; a session's Settings face by its address draws its own head with "‹ p3 Settings", which goes to
 // p3's (desktop); Global settings' ⚙ returns to the session when it changed the rail's root; a fresh Pi and the places below draw in the coding app with no `?app=` asked; named
 // by `?app=` at home it roots its rail at Pi and hosts a thing's own view; a place opening with a view is drawn by that
 // view in the app's main area; a thing made in Settings opens its Settings face, Back returning; + New here starts a
@@ -33,6 +33,7 @@ import { at, codingStandIns, DEPLOY_FIX, sessionModels } from "../../../test/cod
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
+import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { CodingApp, Project } from "../contract.ts";
 
@@ -206,11 +207,8 @@ describe("the coding app's main area on stand-ins", () => {
 	});
 
 	it("a session's Settings face draws its own head, its way up going to the parent's Settings (desktop)", async () => {
-		const session = at([PI, P3, DEPLOY_FIX]);
+		const session = pathTo([PI, P3, DEPLOY_FIX], `/-/~settings?app=${CodingApp}`);
 		page = await codingStandIns({ address: session, viewport: DESKTOP }, context);
-		// The session's Settings from its rail row's ⋯.
-		await page.user.click(await present(`[data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
-		await page.user.click(await present('[data-coding-action="pi.coding.settings"]'));
 		const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${DEPLOY_FIX}"]`;
 		await waitFor(() =>
 			assert.ok(
@@ -221,6 +219,21 @@ describe("the coding app's main area on stand-ins", () => {
 		await page.user.click(await present(`${face} [data-things-settings-up="${P3}"]`));
 		await present(`[data-coding-hosted-settings] [data-things-workspace-settings="${P3}"]`);
 		await waitFor(() => assert.equal(page!.history.url, pathTo([PI, P3], `/-/~settings?app=${CodingApp}`)));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("omits Session Settings from the desktop add menu", async () => {
+		page = await codingStandIns(
+			{
+				address: at([PI, P3, DEPLOY_FIX]),
+				viewport: DESKTOP,
+				facets: [{ name: "coding-side", facet: codingSide }],
+			},
+			context,
+		);
+		await page.user.click(await present("[data-coding-add]"));
+		await present('[data-coding-add-item="p4-test-coding-side.notes"]');
+		assert.ok(document.querySelector('[data-coding-add-item="pi.coding.session-settings"]') === null);
 		assert.deepEqual(page.errors, []);
 	});
 

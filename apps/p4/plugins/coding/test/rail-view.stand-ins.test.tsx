@@ -989,15 +989,15 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() => assert.ok(document.querySelector("[data-coding-action]") === null, "the menu closed"));
 			if (viewport.phone)
 				await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer] [data-coding-rail]") === null));
-			// Its row menu's Settings opens its Settings face; Back returns.
+			// Its row menu's Settings opens the tab; Back returns.
 			const here = page.history.url;
 			await openRail(page, viewport);
 			await page.user.click(await present(`${rail} [data-test-root-sessions] [data-coding-more]`));
 			await page.user.click(await present("[data-coding-action='pi.coding.settings']"));
-			await present('[data-things-settings="workspace"]');
+			await present('[data-coding-session-settings="things"]');
 			page.back();
-			await waitFor(() => assert.ok(document.querySelector("[data-things-settings]") === null, "Back returns"));
-			assert.equal(page.history.url, here);
+			await waitFor(() => assert.equal(page!.history.url, here, "Back returns to the session"));
+			await present('[data-coding-area="transcript"]');
 			assert.deepEqual(page.errors, []);
 		});
 	});

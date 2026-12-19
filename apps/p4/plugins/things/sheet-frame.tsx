@@ -9,6 +9,7 @@ import { thingsMessages as messages } from "@earendil-works/p4/v1";
 import { CloseIcon, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { CommandScopeProvider, type SheetFrameProps, useOverlayCommandScope } from "@earendil-works/p4/v1/web/kit";
 import {
+	type ComponentProps,
 	type ComponentType,
 	createContext,
 	type ReactElement,
@@ -18,6 +19,7 @@ import {
 	useLayoutEffect,
 	useRef,
 } from "react";
+import type { SettingsDetailSheet } from "./contract.web.ts";
 import { BottomDrawer } from "./row-sheet.tsx";
 import styles from "./sheet-frame.module.css";
 
@@ -29,6 +31,56 @@ type BrowserProps = SheetFrameProps & { readonly navigation?: ReactNode };
 /** The request stays in the page command scope beside its list. Only the phone drawer is modal. */
 export function RequestFrame(props: BrowserProps) {
 	return useNarrowViewport() ? <FramedSheet {...props} bottomDrawer /> : <RequestPane {...props} />;
+}
+
+/** The close action that a Settings detail places in its own header. */
+export const SettingsDrawerClose = createContext<ReactNode>(null);
+
+/** Settings details use the short drawer and a single heading above their controls. */
+export function SettingsDetailFrame({ heading, title, onClose, children }: ComponentProps<typeof SettingsDetailSheet>) {
+	const text = useMessageText();
+	const scope = useOverlayCommandScope();
+	const close = (
+		<Drawer.Close
+			render={
+				<IconButton
+					aria-label={text(messages.message("close"))}
+					className={styles.detailClose}
+					data-sheet-close=""
+					hierarchy="tertiary"
+				/>
+			}
+		>
+			<CloseIcon />
+		</Drawer.Close>
+	);
+	return (
+		<BottomDrawer
+			onOpenChange={(open) => {
+				if (!open) onClose();
+			}}
+			data-sheet-frame="drawer"
+			ref={scope.ref}
+		>
+			{heading === "content" ? (
+				<Drawer.Title className={styles.accessibleTitle}>{title}</Drawer.Title>
+			) : (
+				<Stack align="center" className={styles.detailHeader} direction="row" gap="auto">
+					<Drawer.Title>{title}</Drawer.Title>
+					{close}
+				</Stack>
+			)}
+			<div className={styles.detailBody}>
+				<CommandScopeProvider scope={scope}>
+					<SheetTitleIcon.Provider value={null}>
+						<SettingsDrawerClose.Provider value={heading === "content" ? close : null}>
+							{children}
+						</SettingsDrawerClose.Provider>
+					</SheetTitleIcon.Provider>
+				</CommandScopeProvider>
+			</div>
+		</BottomDrawer>
+	);
 }
 
 function RequestPane({ title, navigation, onClose, children }: BrowserProps) {
