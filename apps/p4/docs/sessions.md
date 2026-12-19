@@ -331,8 +331,10 @@ block settles; if the answer ends without a closing fence, the last line can rem
 has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
 (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
 A `pi.reset` entry with a note marks “Context handed off”, one without it “New context” (`rows/marker-row.tsx`).
-The transcript never prints the note or a compaction summary. In a session with tabs, “View note” on a handoff and
-“View summary” on a completed compaction open the committed text in a read-only tab. Each tab names the original
+The transcript never prints the note or a compaction summary. A completed compaction's or a handoff's marker is
+itself a button, its words and a chevron, as a run's line is (`useOpenContext`, `steps-sheet.tsx`): in a session with
+tabs it opens the committed text in a read-only tab, on a phone in a sheet over the transcript, as the steps view opens.
+A live "Compacting context…" and an empty reset have no press. Each tab names the original
 conversation and entry in its address, not the current main conversation or the tool call. Opening the same entry
 again focuses its tab. The title uses the entry id (unique across the session, not a count of summaries) to tell
 tabs apart without loading their contents. The tab takes the text from the entries the transcript already holds (the

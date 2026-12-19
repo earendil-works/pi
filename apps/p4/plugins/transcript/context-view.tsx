@@ -4,6 +4,7 @@
 
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Text } from "@earendil-works/elanor-react";
+import type { SessionId } from "@earendil-works/p4/v1";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
@@ -15,7 +16,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, use, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import prose from "./answer-markdown.module.css";
 import { InColumn } from "./column.tsx";
 import { contextText } from "./content.ts";
@@ -25,7 +26,8 @@ import type { SidePartProps, SideTabNameProps } from "./contract.web.ts";
 import type { ConversationModels } from "./conversation-model.ts";
 import { messages } from "./messages.ts";
 
-type ContextKind = "pi.compaction" | "pi.reset";
+/** The entry kinds whose committed text a marker opens. */
+export type ContextKind = "pi.compaction" | "pi.reset";
 type Reader = Access<typeof AgentConversation, "read">;
 type Answer = Exclude<Result<string | undefined>, { kind: "busy" }>;
 
@@ -41,7 +43,7 @@ export function ContextTabName({
 	return null;
 }
 
-/** A tab reads only while it has Read on the conversation in its address, which can be a subagent's. */
+/** The tab of the entry its address names. */
 export function ContextView({
 	session,
 	route,
@@ -50,12 +52,27 @@ export function ContextView({
 }: SidePartProps<ContextSpot | undefined> & { readonly kind: ContextKind; readonly models: ConversationModels }) {
 	const { t } = useMessages(messages);
 	const spot = route.value;
-	const hold = useHeld(
-		AgentConversation,
-		spot === undefined ? undefined : { session, conversation: spot.conversation },
-		[],
-	);
 	if (spot === undefined) return <Status text={t("messageUnavailable")} />;
+	return <ContextNote session={session} spot={spot} kind={kind} models={models} />;
+}
+
+/**
+ * The entry of `spot`: the tab's, and the phone's sheet's (`steps-sheet.tsx`). It reads only while it has Read on the
+ * conversation `spot` names, which can be a subagent's.
+ */
+export function ContextNote({
+	session,
+	spot,
+	kind,
+	models,
+}: {
+	readonly session: SessionId;
+	readonly spot: ContextSpot;
+	readonly kind: ContextKind;
+	readonly models: ConversationModels;
+}) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(AgentConversation, { session, conversation: spot.conversation }, []);
 	switch (hold.kind) {
 		case "loading":
 			return <Status text={t("loading")} />;
@@ -154,19 +171,23 @@ function ContextText({
 	readonly text: string | undefined;
 }) {
 	const { t } = useMessages(messages);
+	const inSheet = use(InSheet);
 	if (text === undefined) return <Status text={t("messageUnavailable")} />;
-	return (
-		<InColumn>
-			<article
-				className={`${styles.context} ${prose.markdown}`}
-				data-transcript-context={spot.entry}
-				aria-label={t(kind === "pi.compaction" ? "compactionSummary" : "handoffNote")}
-			>
-				<Markdown text={text} components={imageLinks} breaks />
-			</article>
-		</InColumn>
+	const article = (
+		<article
+			className={`${styles.context} ${prose.markdown}`}
+			data-transcript-context={spot.entry}
+			aria-label={t(kind === "pi.compaction" ? "compactionSummary" : "handoffNote")}
+		>
+			<Markdown text={text} components={imageLinks} breaks />
+		</article>
 	);
+	// A sheet's padding is the room around the text, on its title's keyline; a tab's column is the transcript's.
+	return inSheet ? article : <InColumn>{article}</InColumn>;
 }
+
+/** Whether the text stands in the phone's sheet (`steps-sheet.tsx`) rather than a tab. */
+export const InSheet = createContext(false);
 
 /** A loading or unavailable tab. */
 function Status({ text }: { readonly text: string }) {

@@ -16,3 +16,9 @@
 	text-align: center;
 	overflow-wrap: anywhere;
 }
+
+/* In the phone's sheet (`steps-sheet.tsx`): the sheet's padding is the room around the text, which stands on its title's
+ * keyline. */
+.inSheet .context {
+	padding-block: 0;
+}
