@@ -48,6 +48,7 @@ export const catalog = {
 		signedIn: "Angemeldet",
 		enableRadiusModels: "Radius-Modelle einschalten",
 		radiusModelsOff: "Radius-Modelle sind in den Einstellungen aus. Schalte sie ein.",
+		connected: "Verbunden",
 		sessionDefaults: "Sitzungsvorgaben",
 		global: "Global",
 		continue: "Weiter",

@@ -47,6 +47,7 @@ export const messages = homePlugin.messages({
 		signedIn: "Signed in",
 		enableRadiusModels: "Enable Radius models",
 		radiusModelsOff: "Radius models are off in Settings. Enable them.",
+		connected: "Connected",
 		sessionDefaults: "Session defaults",
 		global: "Global",
 		continue: "Continue",

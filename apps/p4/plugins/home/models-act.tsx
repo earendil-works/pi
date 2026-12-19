@@ -37,27 +37,10 @@ export function ModelsRows({
 	const maker = useMakesProviders(pi);
 	const [adding, setAdding] = useState(false);
 
-	// A provider can be missing while it joins or if access is refused. Only an answered list can be empty.
-	const summary = (provider: ThingId) => {
-		if (offered.kind === "loading") return t("loadingModels");
-		const count = models?.find((row) => row.provider === provider)?.models.length;
-		if (count === undefined) return t("modelsUnavailable");
-		return count === 0 ? t("noModels") : t("modelsCount", count);
-	};
 	return (
 		<>
 			<div className={rows.rows}>
-				{providers.map((provider) => (
-					<div className={rows.row} data-home-provider={provider.thing} key={provider.thing}>
-						<span aria-hidden="true" className={rows.mark}>
-							<Mark kind={provider.kind} name={provider.name} />
-						</span>
-						<span className={rows.key}>
-							{provider.name}
-							<span className={rows.detail}>{summary(provider.thing)}</span>
-						</span>
-					</div>
-				))}
+				<ProviderList pi={pi} providers={providers} />
 				<button
 					aria-describedby={choice === undefined ? undefined : summaryId}
 					aria-label={t("sessionDefaults")}
@@ -99,6 +82,40 @@ export function ModelsRows({
 			) : null}
 		</>
 	);
+}
+
+/**
+ * A row for each of Global's model providers: its mark, its name and how many models it offers (in a value-rows list;
+ * also the first run's Connected act's).
+ */
+export function ProviderList({
+	pi,
+	providers,
+}: {
+	readonly pi: WorkspaceId;
+	readonly providers: readonly GlobalThing[];
+}) {
+	const { t } = useMessages(messages);
+	const offered = useSessionModels(pi, "new");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
+	// A provider can be missing while it joins or if access is refused. Only an answered list can be empty.
+	const summary = (provider: ThingId) => {
+		if (offered.kind === "loading") return t("loadingModels");
+		const count = models?.find((row) => row.provider === provider)?.models.length;
+		if (count === undefined) return t("modelsUnavailable");
+		return count === 0 ? t("noModels") : t("modelsCount", count);
+	};
+	return providers.map((provider) => (
+		<div className={rows.row} data-home-provider={provider.thing} key={provider.thing}>
+			<span aria-hidden="true" className={rows.mark}>
+				<Mark kind={provider.kind} name={provider.name} />
+			</span>
+			<span className={rows.key}>
+				{provider.name}
+				<span className={rows.detail}>{summary(provider.thing)}</span>
+			</span>
+		</div>
+	));
 }
 
 /** The model Session defaults give a new session (the first offered while none is chosen), with its name. */
