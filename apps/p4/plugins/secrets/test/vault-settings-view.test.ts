@@ -84,7 +84,7 @@ describe("Vault settings in a browser", { skip: BROWSER_SKIP }, () => {
 						["Thing", "Kind", ""],
 						["Alpha notes", "Document", ""],
 						["Model login", "Model provider", ""],
-						["Radius", "Account", ""],
+						["Radius connection", "Account", ""],
 						["Zebra runbook", "Document", ""],
 					],
 				);
