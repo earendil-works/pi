@@ -8,6 +8,7 @@ export { applying } from "../../surfaces/reloads.ts";
 export { BuildMemo, type BuildMemoOptions } from "./build-memo.ts";
 export { type BaseBundle, type BasePlatform, type BaseResolution, buildBase, processConditions } from "./bundle.ts";
 export { editedSince, nodeBaseInputs } from "./node-base.ts";
+export type { PagePosition } from "./script-positions.ts";
 export type { ServedFile } from "./served.ts";
 export type { SurfaceBuilt } from "./surface-build.ts";
 export { TUI_PREFIX, type TuiStart, type TuiSurface, type TuiSurfaceOptions, tuiSurface } from "./tui.ts";

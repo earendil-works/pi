@@ -66,7 +66,15 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   `publicPath`), and the combined file `<prefix>plugins.<hash>.js` (without source maps: a browser reads one per file);
   a plugin whose new build failed keeps its last script, CSS and assets (reported, stays dirty); the files of the last
   four sets stay served; a plugin's files are encoded once, when it is first published, and shared by every set that
-  shows it. Terminal plugins have no assets (a Node build refuses them). The scripts objects (`WebScripts`,
+  shows it. `pagePosition(url, line, column, fn?)` (on the web surface, read only; `script-positions.ts`, decision
+  "Page positions in published scripts") says where a position a page's stack names in a kept set's file is in its
+  plugin's sources: `{ plugin, source, line, column, name? }`, `source` relative to the plugin's directory. A plugin's own
+  script maps through its inline map; the combined file through the part holding the line (each part's first line is
+  kept when the file is made), then that script's map. Given the frame's function as the stack names it (`fn`,
+  minified), `name` is its original name, read from the map at its nearest whole-word occurrence before the position
+  (its declaration); without, the original name of the identifier at the position. A map is parsed at its script's
+  first lookup and kept in a `WeakMap` by the published script, so it goes with the last kept set showing it; a file of
+  no kept set answers `undefined`. Terminal plugins have no assets (a Node build refuses them). The scripts objects (`WebScripts`,
   `TuiScripts`, version 2) show where the scripts stand: `{ kind: "building" }` until the first set, then
   `{ kind: "built", set }`. They derive from a local object (`chord.web.current`, `chord.tui.current`) that follows the
   surface build's state with `self.follow`: nothing is pushed, so a client holding it during the build (one reconnecting

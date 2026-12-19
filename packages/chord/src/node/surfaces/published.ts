@@ -5,12 +5,15 @@
 // content, served forever. A publication (a rollout shipping the kind) makes one new set when a plugin's script or
 // stylesheet changed (a plugin whose new build failed keeps its last script); the files of the last few sets stay
 // served for clients that still load them. A plugin's files are encoded once, when it is first published, and shared
-// by every set showing it.
+// by every set showing it. A position a page's stack names in a kept set's file is looked up in its plugin's sources
+// (`pagePosition`): a plugin's own script directly, the combined file through the line its part starts at.
 
 import { createHash } from "node:crypto";
 import type { PluginFailure, ReloadReport } from "../../host/index.ts";
 import { registeredSource, type ScriptSet } from "../../surfaces/index.ts";
+import { splitUrl } from "../http/request.ts";
 import type { PluginScript } from "../plugins/index.ts";
+import { type PagePosition, type PositionedScript, ScriptPositions } from "./script-positions.ts";
 import { CSS, JAVASCRIPT, mimeOf, type ServedFile } from "./served.ts";
 
 /** What a publication changed: the plugins added, changed and removed against the set before, and those that failed. */
@@ -23,18 +26,32 @@ export type Publication = {
 const KEPT_SETS = 4;
 
 /**
- * One plugin's published script: its digest, its file (the registered script, its source map inline), its text for the
- * combined file (without the source map), its stylesheet and assets (kept with the script: a plugin whose next build
- * fails keeps all of them). Made once per digest and stylesheet.
+ * One plugin's published script: its plugin and digest, its file (the registered script, its source map inline), its
+ * text for the combined file (without the source map) and how many lines that is, where its build's output starts on
+ * its first line, its stylesheet and assets (kept with the script: a plugin whose next build fails keeps all of them).
+ * Made once per digest and stylesheet.
  */
-type Published = {
+type Published = PositionedScript & {
 	readonly digest: string;
 	readonly css: string | undefined;
 	readonly script: { readonly path: string; readonly file: ServedFile };
-	readonly combined: string;
+	readonly lines: number;
 	readonly style: { readonly path: string; readonly file: ServedFile } | undefined;
 	readonly assets: readonly { readonly path: string; readonly file: ServedFile }[];
 };
+
+/**
+ * A kept set: its files by path, its plugins' scripts by their files' paths, and its combined file's path with the line
+ * each plugin's part starts at (from 0), in the file's order.
+ */
+type KeptSet = {
+	readonly files: ReadonlyMap<string, ServedFile>;
+	readonly scripts: ReadonlyMap<string, Published>;
+	readonly combined: { readonly path: string; readonly parts: readonly Part[] };
+};
+
+/** A plugin's part of a combined file: the line it starts at (from 0), and its script. */
+type Part = { readonly from: number; readonly published: Published };
 
 /** A script's inline source map comment. */
 const SOURCE_MAP = /\n\/\/# sourceMappingURL=data:[^\n]*/g;
@@ -46,9 +63,10 @@ export class PublishedScripts {
 	readonly #base: string;
 	/** The published script of each plugin now, in name order. */
 	#current: ReadonlyMap<string, Published> = new Map();
-	/** The files of the last `KEPT_SETS` sets, newest last, each by path. */
-	readonly #sets: ReadonlyMap<string, ServedFile>[] = [];
+	/** The last `KEPT_SETS` sets, newest last. */
+	readonly #sets: KeptSet[] = [];
 	#set: ScriptSet | undefined;
+	readonly #positions = new ScriptPositions();
 
 	constructor(prefix: string, base: string) {
 		this.#prefix = prefix;
@@ -63,8 +81,29 @@ export class PublishedScripts {
 	/** A published file by its path, from the last few sets. */
 	file(path: string): ServedFile | undefined {
 		for (let index = this.#sets.length - 1; index >= 0; index--) {
-			const found = this.#sets[index]!.get(path);
+			const found = this.#sets[index]!.files.get(path);
 			if (found !== undefined) return found;
+		}
+		return undefined;
+	}
+
+	/**
+	 * Where position `line`:`column` (from 1, as a page's stack names them) of the file at `url` (a kept set's plugin
+	 * script or combined file, its URL as the page loaded it) is in its plugin's sources; `fn`, the frame's function as
+	 * the stack names it, is named by the map too. `undefined` for a file of no kept set, a line past every part, or a
+	 * position the map covers with no source.
+	 */
+	pagePosition(url: string, line: number, column: number, fn?: string): PagePosition | undefined {
+		const { path } = splitUrl(url);
+		for (let index = this.#sets.length - 1; index >= 0; index--) {
+			const set = this.#sets[index]!;
+			const script = set.scripts.get(path);
+			if (script !== undefined) return this.#positions.position(script, line - 1, column - 1, fn);
+			if (set.combined.path !== path) continue;
+			const part = partAt(set.combined.parts, line - 1);
+			return part === undefined
+				? undefined
+				: this.#positions.position(part.published, line - 1 - part.from, column - 1, fn);
 		}
 		return undefined;
 	}
@@ -101,7 +140,7 @@ export class PublishedScripts {
 		if (this.#set !== undefined && !changed) return { plugins, failed };
 		const combined = this.#combinedFile(next);
 		this.#current = next;
-		this.#sets.push(filesOf(next, combined));
+		this.#sets.push(keptSet(next, combined));
 		if (this.#sets.length > KEPT_SETS) this.#sets.shift();
 		const entries = [...next].map(([name, { digest, script, style }]) => ({
 			name,
@@ -115,16 +154,16 @@ export class PublishedScripts {
 
 	/** Plugin `name`'s published script of `digest`: its files encoded once. */
 	#published(
-		name: string,
+		plugin: string,
 		digest: string,
 		source: string,
 		css: string | undefined,
 		assets: readonly { readonly name: string; readonly bytes: Uint8Array }[],
 	): Published {
-		const text = registeredSource(name, digest, source);
+		const text = registeredSource(plugin, digest, source);
 		// A plugin name (a folder's path, `acme-suite/polls`) as one path segment, its slashes tildes, which no name
 		// holds: the set's URLs are looked up as they are, never parsed back.
-		const stem = `${this.#prefix}plugin/${name.replaceAll("/", "~")}.${digest}`;
+		const stem = `${this.#prefix}plugin/${plugin.replaceAll("/", "~")}.${digest}`;
 		const script = { path: `${stem}.js`, file: { mime: JAVASCRIPT, bytes: new TextEncoder().encode(text) } };
 		// Named by its own content too.
 		const style =
@@ -138,7 +177,19 @@ export class PublishedScripts {
 			path: `${this.#prefix}assets/${asset.name}`,
 			file: { mime: mimeOf(asset.name), bytes: asset.bytes },
 		}));
-		return { digest, css, script, combined: text.replace(SOURCE_MAP, ""), style, assets: files };
+		const combined = text.replace(SOURCE_MAP, "");
+		return {
+			plugin,
+			digest,
+			css,
+			script,
+			combined,
+			lines: linesOf(combined),
+			// The registering call's start before the build's output, on the first line.
+			shift: text.indexOf(source),
+			style,
+			assets: files,
+		};
 	}
 
 	/**
@@ -155,19 +206,50 @@ export class PublishedScripts {
 	}
 }
 
-/** A set's files by path: each plugin's script, stylesheet and assets, the combined file. */
-function filesOf(
+/**
+ * A set kept: its files by path (each plugin's script, stylesheet and assets, the combined file), its scripts by path,
+ * and the line each part of its combined file starts at (the parts in the order `#combinedFile` joins them).
+ */
+function keptSet(
 	scripts: ReadonlyMap<string, Published>,
 	combined: { readonly path: string; readonly file: ServedFile },
-): Map<string, ServedFile> {
+): KeptSet {
 	const files = new Map<string, ServedFile>();
-	for (const { script, style, assets } of scripts.values()) {
+	const byPath = new Map<string, Published>();
+	const parts: Part[] = [];
+	let from = 0;
+	for (const published of scripts.values()) {
+		const { script, style, assets } = published;
 		files.set(script.path, script.file);
+		byPath.set(script.path, published);
 		if (style !== undefined) files.set(style.path, style.file);
 		for (const asset of assets) files.set(asset.path, asset.file);
+		parts.push({ from, published });
+		from += published.lines;
 	}
 	files.set(combined.path, combined.file);
-	return files;
+	return { files, scripts: byPath, combined: { path: combined.path, parts } };
+}
+
+/** How many lines `text` (ending with a line break, as a registered script does) holds. */
+function linesOf(text: string): number {
+	let lines = 0;
+	for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) lines++;
+	return lines;
+}
+
+/** The part of a combined file holding line `line` (from 0), by the line each part starts at. */
+function partAt(parts: readonly Part[], line: number): Part | undefined {
+	let low = 0;
+	let high = parts.length - 1;
+	if (high < 0 || line < 0) return undefined;
+	while (low < high) {
+		const middle = (low + high + 1) >> 1;
+		if (parts[middle]!.from <= line) low = middle;
+		else high = middle - 1;
+	}
+	const part = parts[low]!;
+	return line < part.from + part.published.lines ? part : undefined;
 }
 
 /** Plugin names in code-unit order: the set's order, the same on every server. */

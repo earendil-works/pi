@@ -6193,3 +6193,22 @@ and "A watch waits through a first failure" (natives).
   at about 15 µs per walk (the earlier profile) about 35 ms per server start and 25 ms per worker start.
 - (Tests: `snapshot.test.ts`, "are checked at their first read…", "are the app's schema itself, never copied";
   `declare.test.ts`, "refuses … at its first read".)
+
+## Page positions in published scripts (ERNDL-1889, 2026-12-20; the owner said yes to the read-only `pagePosition`)
+
+- **Problem:** an app reporting errors a page threw (p4 sends them to its server, for the plugin's author and the
+  agent) gets raw frames: `at Xc (https://…/_chord/web/plugins.9f2c….js:7:812)`, minified, in a file only Chord knows
+  the layout of (a combined file of every plugin, or a plugin's own script after an apply). The page's stack is V8's,
+  unmapped; Chord keeps the published scripts and their inline maps, and says their URLs are never parsed back.
+- **Rule:** the web surface answers `pagePosition(url, line, column, fn?)`, read only: `{ plugin, source, line, column,
+  name? }` (lines and columns from 1, `source` relative to the plugin's directory as its map names it), or `undefined`
+  for a file of no kept set (the last four), a position with no source, or before the first set. A plugin's own
+  script maps through its inline map; the combined file through the plugin whose part holds the line (each part's
+  first line kept when the file is made: one pass over a new script's text), then that script's map. A map's
+  `names` name only the identifier at a position, never the function holding it, so `fn` (the frame's function as
+  the stack names it, minified) is looked up at its nearest whole-word occurrence before the position (its
+  declaration) and named by the map there; without `fn`, `name` is the identifier's at the position.
+- **Cost:** nothing until a position is looked up; then the script's map is parsed once (as `mapStack` does) with its
+  text's line starts, kept in a `WeakMap` by the published script: it goes with the last kept set showing the script.
+- (Tests: `published.test.ts` "page positions", `script-positions.test.ts`: real builds run in V8 under their URLs,
+  the combined file's parts, a set no longer kept, the names, the parsed map collected.)

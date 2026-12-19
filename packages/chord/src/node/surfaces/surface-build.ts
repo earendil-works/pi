@@ -13,6 +13,7 @@ import type { BaseInputs, Built, Plugins, RolloutStep } from "../plugins/index.t
 import type { BuildMemo } from "./build-memo.ts";
 import { type BaseBundle, type BasePlatform, type BaseResolution, buildBase, processConditions } from "./bundle.ts";
 import { PublishedScripts } from "./published.ts";
+import type { PagePosition } from "./script-positions.ts";
 import { served } from "./served.ts";
 
 /** How a surface's build ended: built (its base bundle's hash and inputs), or failed (esbuild's failure). */
@@ -86,6 +87,14 @@ export class SurfaceBuild {
 	async parts(): Promise<{ readonly base: BaseBundle; readonly published: PublishedScripts } | undefined> {
 		const outcome = await this.#ready();
 		return outcome.kind === "built" ? outcome : undefined;
+	}
+
+	/**
+	 * Where a position a page's stack names in a published file is in its plugin's sources (`PublishedScripts`'
+	 * `pagePosition`); `undefined` until the build published its first set, and after a failed build.
+	 */
+	pagePosition(url: string, line: number, column: number, fn?: string): PagePosition | undefined {
+		return this.#outcome?.kind === "built" ? this.#outcome.published.pagePosition(url, line, column, fn) : undefined;
 	}
 
 	/** Follows what the scripts objects show (`self.follow`): building, then each set published. */

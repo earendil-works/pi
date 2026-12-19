@@ -16,6 +16,7 @@ import type { Plugins, RolloutStep } from "../plugins/index.ts";
 import type { BuildMemo } from "./build-memo.ts";
 import type { BaseBundle } from "./bundle.ts";
 import { scriptsFacet } from "./current.ts";
+import type { PagePosition } from "./script-positions.ts";
 import { SurfaceBuild, type SurfaceBuilt } from "./surface-build.ts";
 
 /**
@@ -91,6 +92,13 @@ export type WebSurface<P extends Principal> = {
 	pageAssets(): Promise<PageAssets | undefined>;
 	/** The base bundle's hash now (what an outdated page compares); `undefined` when the build failed. */
 	base(): Promise<string | undefined>;
+	/**
+	 * Where position `line`:`column` (from 1, as a page's stack names them) of a plugin script or combined file of the
+	 * last few published sets (`url` as the page loaded it) is in its plugin's sources, through the script's source map;
+	 * `fn`, the frame's function as the stack names it (minified), is named by the map too. Read only; `undefined` for
+	 * any other file, a position the map covers with no source, and before the build published its first set.
+	 */
+	pagePosition(url: string, line: number, column: number, fn?: string): PagePosition | undefined;
 };
 
 /** Where the web surface's files live. */
@@ -133,6 +141,7 @@ export function webSurface<P extends Principal>(options: WebSurfaceOptions, cont
 			return parts === undefined ? undefined : pageAssets(parts.base, parts.published);
 		},
 		base: async () => (await building.parts())?.base.hash,
+		pagePosition: (url, line, column, fn) => building.pagePosition(url, line, column, fn),
 	};
 }
 
