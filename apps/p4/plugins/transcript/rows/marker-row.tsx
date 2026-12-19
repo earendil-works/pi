@@ -7,6 +7,7 @@
 
 import { Marker } from "@earendil-works/elanor-react";
 import type { PersonId } from "@earendil-works/p4/v1";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	type Access,
@@ -19,10 +20,13 @@ import {
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useRef } from "react";
+import { NotePane, SummaryPane } from "../context-route.ts";
+import { useSessionSide } from "../contract.web.ts";
 import { conversationDraft, useDraftStore } from "../draft.ts";
 import { messages } from "../messages.ts";
-import type { MarkerKind } from "../rows.ts";
+import type { AnyRow, MarkerKind } from "../rows.ts";
 import { useTranscript } from "../transcript-context.ts";
+import styles from "./rows.module.css";
 
 /** Each mark's icon (its words are the message of its name). */
 const ICONS: Record<MarkerKind, ComponentType> = {
@@ -32,21 +36,46 @@ const ICONS: Record<MarkerKind, ComponentType> = {
 	stopped: StopCircleIcon,
 };
 
-/** A marker of `marks`; `running` names the compaction task its Cancel stops, if any. */
-export function MarkerRow({ marks, running }: { readonly marks: MarkerKind; readonly running: number | undefined }) {
+/** A live or committed marker. Only the label is announced when a compaction finishes. */
+export function MarkerRow({ row }: { readonly row: Extract<AnyRow, { kind: "marker" | "compacting" }> }) {
 	const { t } = useMessages(messages);
+	const active = row.kind === "compacting";
+	const marks = active ? "compacted" : row.marks;
 	const Icon = ICONS[marks];
-	const active = running !== undefined;
 	// Cancel keyed by its task: a later task in this same marker (keyed by the row before it) gets a Cancel of its own,
 	// whose press is never `busy` from the earlier task's call still out.
 	return (
-		<Marker.Root data-transcript-marker={marks} placement={marks === "stopped" ? "start" : "center"} active={active}>
-			<Marker.Label>
+		<Marker.Root
+			className={styles.marker}
+			data-transcript-marker={marks}
+			placement={marks === "stopped" ? "start" : "center"}
+			active={active}
+		>
+			<Marker.Label className={styles.markerLabel}>
 				<Icon />
 				{active ? t("compacting") : t(marks)}
 			</Marker.Label>
-			{running === undefined ? null : <CancelCompaction key={running} task={running} />}
+			{active ? <CancelCompaction key={row.task} task={row.task} /> : <ViewContext row={row} />}
 		</Marker.Root>
+	);
+}
+
+/** A separate action, never the note itself. Hosts without a session area have nowhere to open it. */
+function ViewContext({ row }: { readonly row: Extract<AnyRow, { kind: "marker" }> }) {
+	const { t } = useMessages(messages);
+	const side = useSessionSide();
+	const { view, entry } = row;
+	if (side === undefined || view === undefined) return null;
+	const pane = view === "summary" ? SummaryPane : NotePane;
+	return (
+		<Marker.Action
+			className={styles.viewContext}
+			data-transcript-view-context={entry.id}
+			aria-label={view === "summary" ? t("viewSummaryLabel") : undefined}
+			onClick={() => side.open(pane, { conversation: conversationKey(entry.conversationId), entry: entry.id })}
+		>
+			{view === "summary" ? t("viewSummary") : t("viewNote")}
+		</Marker.Action>
 	);
 }
 

@@ -1,0 +1,149 @@
+// A committed summary or handoff note. Read just its entry, even when the transcript hasn't loaded that far back.
+
+import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
+import { Button, Text } from "@earendil-works/elanor-react";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import {
+	type Access,
+	type EntryRecord,
+	ErrorLine,
+	type Result,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import prose from "./answer-markdown.module.css";
+import { InColumn } from "./column.tsx";
+import { contextText } from "./content.ts";
+import type { ContextSpot } from "./context-route.ts";
+import styles from "./context-view.module.css";
+import type { SidePartProps, SideTabNameProps } from "./contract.web.ts";
+import { messages } from "./messages.ts";
+
+type ContextKind = "pi.compaction" | "pi.reset";
+type Reader = Access<typeof AgentConversation, "read">;
+type Answer = Exclude<Result<string | undefined>, { kind: "busy" }>;
+
+/** Unlike tabTitle, tabName can translate the label. The session-wide entry id needs no read, even in a background tab. */
+export function ContextTabName({
+	value,
+	onName,
+	title,
+}: SideTabNameProps<ContextSpot | undefined> & { readonly title: "summaryTab" | "handoffTab" }) {
+	const { t } = useMessages(messages);
+	const name = value === undefined ? undefined : t(title, value.entry);
+	useEffect(() => onName(name), [name, onName]);
+	return null;
+}
+
+/** A tab reads only while it has Read on the conversation in its address, which can be a subagent's. */
+export function ContextView({
+	session,
+	route,
+	kind,
+}: SidePartProps<ContextSpot | undefined> & { readonly kind: ContextKind }) {
+	const { t } = useMessages(messages);
+	const spot = route.value;
+	const hold = useHeld(
+		AgentConversation,
+		spot === undefined ? undefined : { session, conversation: spot.conversation },
+		[],
+	);
+	if (spot === undefined) return <Status text={t("messageUnavailable")} />;
+	switch (hold.kind) {
+		case "loading":
+			return <Status text={t("loading")} />;
+		case "failed":
+			return <Failed error={hold.error} />;
+		case "unavailable":
+			return <Status text={hold.why ?? t("denied")} />;
+		case "ready": {
+			const reader = hold.held.can.read;
+			if (reader === undefined) return <Status text={t("denied")} />;
+			return (
+				<ContextEntry
+					key={`${session}/${kind}/${spot.conversation}/${spot.entry}`}
+					reader={reader}
+					spot={spot}
+					kind={kind}
+				/>
+			);
+		}
+	}
+}
+
+/** One entry per mount. Never draw the previous grant's answer under a new grant. */
+function ContextEntry({
+	reader,
+	spot,
+	kind,
+}: {
+	readonly reader: Reader;
+	readonly spot: ContextSpot;
+	readonly kind: ContextKind;
+}) {
+	const { t } = useMessages(messages);
+	const { overlap } = useAction(reader);
+	const read = useEffectEvent(overlap);
+	const [attempt, retry] = useState(0);
+	const request = useMemo(() => ({ reader, attempt }), [reader, attempt]);
+	const [loaded, setLoaded] = useState<{ readonly request: typeof request; readonly answer: Answer }>();
+	const { conversation, entry } = spot;
+	useEffect(() => {
+		let current = true;
+		void read(async (ctx) => {
+			const page = await request.reader.entries({ minEntry: entry, maxEntry: entry, limit: 1 }, ctx);
+			// SAFETY: AgentConversation.entries returns Durable entries with image references. We read only text.
+			const found = page.items[0] as EntryRecord | undefined;
+			if (found?.id !== entry || found.kind !== kind || conversationKey(found.conversationId) !== conversation)
+				return undefined;
+			return contextText(found);
+		}).then((answer) => {
+			if (current) setLoaded({ request, answer });
+		});
+		return () => {
+			current = false;
+		};
+	}, [request, entry, conversation, kind]);
+	if (loaded?.request !== request) return <Status text={t("loading")} />;
+	const { answer } = loaded;
+	if (answer.kind === "failed") return <Failed error={answer.error} onRetry={() => retry(attempt + 1)} />;
+	if (answer.value === undefined) return <Status text={t("messageUnavailable")} />;
+	return (
+		<InColumn>
+			<article
+				className={`${styles.context} ${prose.markdown}`}
+				data-transcript-context={entry}
+				aria-label={t(kind === "pi.compaction" ? "compactionSummary" : "handoffNote")}
+			>
+				<Markdown text={answer.value} components={imageLinks} breaks />
+			</article>
+		</InColumn>
+	);
+}
+
+/** A loading or unavailable tab. */
+function Status({ text }: { readonly text: string }) {
+	return (
+		<div className={styles.status}>
+			<Text>{text}</Text>
+		</div>
+	);
+}
+
+/** A failed hold or entry read. Only a read can be retried in place. */
+function Failed({ error, onRetry }: { readonly error: string; readonly onRetry?: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.status}>
+			<ErrorLine text={error} />
+			{onRetry === undefined ? null : (
+				<Button density="compact" hierarchy="secondary" onClick={onRetry}>
+					{t("retry")}
+				</Button>
+			)}
+		</div>
+	);
+}

@@ -66,6 +66,13 @@ export const messages = transcriptPlugin.messages({
 		note: "Note",
 		compacted: "Context compacted",
 		handoff: "Context handed off",
+		viewSummary: "View summary",
+		viewSummaryLabel: "View summary",
+		viewNote: "View note",
+		compactionSummary: "Compaction summary",
+		handoffNote: "Handoff note",
+		summaryTab: (entry: number) => `Summary #${entry}`,
+		handoffTab: (entry: number) => `Handoff #${entry}`,
 		reset: "New context",
 		compacting: "Compacting context…",
 		/** A running compaction's marker's one control, and its accessible name. */

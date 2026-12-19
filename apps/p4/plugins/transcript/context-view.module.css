@@ -1,0 +1,18 @@
+/* The tab supplies the title and scrolls the document. Its text follows the transcript's column. */
+.context {
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+	overflow-wrap: anywhere;
+}
+
+.status {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+	overflow-wrap: anywhere;
+}

@@ -40,6 +40,7 @@ describe("a context marker", () => {
 		const label = await page.screen.findByText("Context handed off");
 		assert.equal(label.closest("[data-transcript-marker]")?.getAttribute("data-transcript-marker"), "handoff");
 		assert.ok(!document.body.textContent.includes(text));
+		assert.ok(page.screen.queryByRole("button") === null, "no tab action outside a session area");
 	});
 
 	it("shows only the marker for a reset without a note", async () => {

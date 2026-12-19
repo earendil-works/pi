@@ -58,6 +58,21 @@ export function textOf(content: Content | undefined): string {
 	return content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
 }
 
+// packages/durable/src/harness/compaction.ts wraps the summary for the model. A handoff is already the note.
+const SUMMARY_PREFIX =
+	"The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
+const SUMMARY_SUFFIX = "\n</summary>";
+
+/** The nonblank text Durable committed for a context marker, without the model's compaction wrapper. */
+export function contextText(entry: EntryRecord): string | undefined {
+	if (entry.model?.[0]?.role !== "user") return undefined;
+	let text = textOf(contentOf(entry));
+	if (entry.kind === "pi.compaction" && text.startsWith(SUMMARY_PREFIX) && text.endsWith(SUMMARY_SUFFIX)) {
+		text = text.slice(SUMMARY_PREFIX.length, -SUMMARY_SUFFIX.length);
+	}
+	return text.trim() === "" ? undefined : text;
+}
+
 /** The images of `content` (references). */
 export function imagesOf(content: Content | undefined): readonly ImageReference[] {
 	if (content === undefined || typeof content === "string") return NO_IMAGES;

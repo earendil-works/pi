@@ -94,6 +94,31 @@
 	white-space: nowrap;
 }
 
+/* Below one line's room in the transcript, put View below the label. Elanor's rules and dot otherwise
+ * crowd out the words at large text sizes. A running marker with Cancel keeps Elanor's layout. */
+@container (inline-size < 20rem) {
+	.marker:has(> .viewContext) {
+		flex-direction: column;
+		gap: var(--semantic-dimension-space-gap-x-small);
+		text-align: center;
+	}
+
+	.marker:has(> .viewContext)::before,
+	.marker:has(> .viewContext)::after,
+	.viewContext::before {
+		content: none;
+	}
+
+	.marker:has(> .viewContext) > .markerLabel {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.viewContext {
+		margin-inline-start: 0;
+	}
+}
+
 .thinking {
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
