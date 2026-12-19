@@ -24,6 +24,22 @@ function scroller() {
 	});
 }
 
+/**
+ * Lays `element` (the scroller) out as jsdom leaves the list's rows: each measured 0 px high, so all of them where the
+ * top spacer ends, and `below` px of content after them. The top spacer holds the list's reserve above its first row
+ * while earlier entries may come (`RESERVE` in `list/virtual-list.tsx`), 20,000 px: jsdom has no layout, so without
+ * this the scroller's height and its rows' places leave the reserve out, and the list's steering to a message (by its
+ * row's box) and its range (by the scroll position less the reserve) disagree. Returns the reserve as drawn now.
+ */
+function laidOut(element: HTMLElement, below = 2400): () => number {
+	const reserve = () =>
+		Number.parseFloat(element.querySelector<HTMLElement>('[data-transcript-spacer="top"]')?.style.height ?? "") || 0;
+	Object.defineProperty(element, "scrollHeight", { configurable: true, get: () => reserve() + below });
+	element.getBoundingClientRect = () =>
+		DOMRect.fromRect({ y: element.scrollTop - reserve(), width: element.clientWidth, height: element.clientHeight });
+	return reserve;
+}
+
 async function fixture(gate?: (query: EntriesQuery) => Promise<void>) {
 	let conversation: Conversation;
 	const requests: EntriesQuery[] = [];
@@ -187,14 +203,15 @@ it("scrolling after an in-window reveal resumes earlier paging", async () => {
 	try {
 		w.showMessage(w.tail);
 		const element = await scroller();
+		const reserve = laidOut(element);
+		// Placed a quarter of a viewport down: the rows begin below the reserve.
 		await waitFor(() => {
 			assert.ok(element.querySelector(`[data-reveal-entry="${w.tail}"]`));
-			assert.equal(element.scrollTop, 0);
+			assert.equal(element.scrollTop, reserve() - element.clientHeight / 4);
 		});
 		assert.equal(w.requests.length, 0, "placing the held hit asks for no page");
-		Object.defineProperty(element, "scrollHeight", { value: 2400 });
 		fireEvent.wheel(element, { deltaY: -120 });
-		element.scrollTop = 100;
+		element.scrollTop -= 100;
 		fireEvent.scroll(element);
 		await waitFor(() => assert.equal(w.replies.length, 1));
 		assert.equal(w.requests[0]?.limit, 100, "the reader's scroll asks for one ordinary page");
@@ -260,7 +277,7 @@ it("Back resumes a pending reveal over the chrome's restore to the end", async (
 		}
 		w.page.render(<AddressedTranscript />);
 		const element = await scroller();
-		Object.defineProperty(element, "scrollHeight", { value: 2400 });
+		const reserve = laidOut(element);
 		navigate("/-/message");
 		await w.page.screen.findByText("Finding message…");
 		const reads = () => w.requests.filter((query) => query.maxEntry === target || query.minEntry === target).length;
@@ -271,11 +288,12 @@ it("Back resumes a pending reveal over the chrome's restore to the end", async (
 		await w.page.screen.findByText("Finding message…");
 		await waitFor(() => assert.equal(reads(), 4));
 		element.dataset.restoring = "end";
-		element.scrollTop = 1600;
+		element.scrollTop = element.scrollHeight - element.clientHeight;
 		pending.resolve();
+		// Placed a quarter of a viewport down: the rows begin below the reserve.
 		await waitFor(() => {
 			assert.ok(document.querySelector(`[data-reveal-entry="${target}"]`));
-			assert.equal(element.scrollTop, 0);
+			assert.equal(element.scrollTop, reserve() - element.clientHeight / 4);
 		});
 		assert.equal(element.dataset.restoring, "end", "placed while the chrome still restores to the end");
 	} finally {
@@ -302,18 +320,19 @@ for (const input of ["a wheel", "a key"] as const)
 			}
 			w.page.render(<AddressedTranscript />);
 			const element = await scroller();
-			Object.defineProperty(element, "scrollHeight", { value: 2400 });
+			const reserve = laidOut(element);
 			navigate("/-/message");
 			await w.page.screen.findByText("Finding message…");
 			if (input === "a wheel") fireEvent.wheel(element, { deltaY: -120 });
 			else fireEvent.keyDown(element, { key: "PageUp" });
-			element.scrollTop = 900;
+			// 900 px into the rows, below the reserve.
+			element.scrollTop = reserve() + 900;
 			fireEvent.scroll(element);
 			pending.resolve();
 			await waitFor(() => assert.ok(document.querySelector(`[data-reveal-entry="${target}"]`)));
 			// A reveal would steer in the next frames: the message takes no position.
 			for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
-			assert.equal(element.scrollTop, 900, "where the reader scrolled it");
+			assert.equal(element.scrollTop - reserve(), 900, "where the reader scrolled it");
 		} finally {
 			pending.resolve();
 			await w.close(context);
