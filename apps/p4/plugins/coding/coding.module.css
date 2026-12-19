@@ -316,6 +316,17 @@
 	overflow: auto;
 }
 
+/* macOS draws its scrollbar over the scroller's end edge, taking no room (an overlay: `scrollbar-gutter` does nothing).
+ * A scroller of the main area keeps a gutter inside its end edge and reaches out by as much into the inset's padding,
+ * so its content ends where it did and the bar draws beside the rows' trailing controls, never over them. Below the
+ * split's column gap (gap-large), so the first column's bar stays clear of the second (ERNDL-1919). */
+.screen,
+.hosted {
+	--hosted-gutter: var(--semantic-dimension-space-padding-medium);
+	margin-inline-end: calc(-1 * var(--hosted-gutter));
+	padding-inline-end: var(--hosted-gutter);
+}
+
 /* On a phone ☰ in the bar, also folded into ⋯, is a touch target, as the chrome's own (48 px, Elanor's x-large
  * size). */
 @media (width < 48rem) {

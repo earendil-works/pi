@@ -43,8 +43,11 @@
 	padding-inline-start: var(--semantic-dimension-space-padding-medium);
 }
 
+/* A gutter at its end for macOS's overlay scrollbar, so it never draws over a row's controls (ERNDL-1919); inside the
+ * list, the frame around it (a sheet's or a pane's) may have no room to reach into. */
 .list {
 	max-block-size: min(60dvh, 36rem);
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
