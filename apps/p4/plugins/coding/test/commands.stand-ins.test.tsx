@@ -6,8 +6,9 @@
 // may make something there; Open settings opens the shown place's Settings face in the app; Pin session and Unpin
 // session follow the reader's mark, neither without a ready Pinned section or on a project; a project's screen offers
 // Rename project…, a pick renaming it through its Rename; on a desktop Hide sidebar while it is expanded, Show sidebar
-// while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Close
-// side panel closes the view beside the transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is
+// while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Show
+// things while the rail's things switch is off and Hide things while it is on, each as the foot's switch; Close side
+// panel closes the view beside the transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is
 // open. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
@@ -307,6 +308,24 @@ describe("the coding app's commands", () => {
 			await pickRow(page, "Show sidebar");
 			await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer]") !== null, "the drawer open"));
 			menuClosed();
+		});
+	});
+
+	describe("the things commands", () => {
+		it("show the rail's things while the switch is off, and hide them again while it is on", async () => {
+			page = await opened(at([PI]), { viewport: DESKTOP });
+			const switched = () =>
+				document.querySelector("[data-coding-things-switch]")?.getAttribute("data-coding-things-switch");
+			await waitFor(() => assert.equal(switched(), "off"));
+			await openMenu(page, "Show things");
+			assert.ok(!menuRows().includes("Hide things"), menuRows().join(", "));
+			await pickRow(page, "Show things");
+			await waitFor(() => assert.equal(switched(), "on"));
+			await waitFor(menuClosed);
+			await openMenu(page, "Hide things");
+			assert.ok(!menuRows().includes("Show things"), menuRows().join(", "));
+			await pickRow(page, "Hide things");
+			await waitFor(() => assert.equal(switched(), "off"));
 		});
 	});
 

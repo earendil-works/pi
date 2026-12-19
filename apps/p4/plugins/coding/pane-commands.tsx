@@ -2,14 +2,24 @@
 // that hold what they change. Show sidebar and Hide sidebar by the app's frame (`SidebarCommands`): on a desktop the
 // sidebar's collapse, the one the collapse control writes (Show while collapsed, Hide while expanded); on a phone Show
 // opens the drawer while it is closed (a pick in the command menu closes the menu before it runs, so the drawer's sheet
-// opens after the menu's closed and never closes with it). Close side panel by a session's frame (`SidePanelCommand`),
-// in its command scope, while any view beside the transcript is open in its area: it closes the focused view if one
-// beside the transcript is focused, else the one most recently opened or shown (an agent's open beside, a tab picked,
-// a view focused and left), as its tab's ×, the focus going to its neighbour. No default keys: Cmd+B and Ctrl+B are the
-// browsers' bookmarks.
+// opens after the menu's closed and never closes with it). Show things and Hide things by the app's frame
+// (`RailThingsCommands`): the rail's things switch, the one its foot's button writes (Show while off, Hide while on),
+// also while the sidebar is collapsed or the drawer closed, where the switch shows once the rail does. Close side panel
+// by a session's frame (`SidePanelCommand`), in its command scope, while any view beside the transcript is open in its
+// area: it closes the focused view if one beside the transcript is focused, else the one most recently opened or shown
+// (an agent's open beside, a tab picked, a view focused and left), as its tab's ×, the focus going to its neighbour. No
+// default keys: Cmd+B and Ctrl+B are the browsers' bookmarks.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
-import { CloseIcon, type Command, command, DockToRightIcon, MenuIcon, useCommand } from "@earendil-works/p4/v1/web";
+import {
+	CloseIcon,
+	type Command,
+	command,
+	DockToRightIcon,
+	LayersIcon,
+	MenuIcon,
+	useCommand,
+} from "@earendil-works/p4/v1/web";
 import { groupsOf, type PaneId, panesOf } from "@earendil-works/p4/v1/web/layout";
 import { type RefObject, useEffect, useRef } from "react";
 import { TRANSCRIPT } from "./area-grid.ts";
@@ -31,6 +41,20 @@ export const HideSidebar: Command = {
 	icon: DockToRightIcon,
 };
 
+/** Show things: each level of the rail shows its things. */
+export const ShowThings: Command = {
+	id: codingPlugin.id("show-things"),
+	title: messages.message("showThings"),
+	icon: LayersIcon,
+};
+
+/** Hide things: the rail shows places and sessions only. */
+export const HideThings: Command = {
+	id: codingPlugin.id("hide-things"),
+	title: messages.message("hideThings"),
+	icon: LayersIcon,
+};
+
 /** Close side panel: a view beside the transcript closed. */
 export const CloseSidePanel: Command = {
 	id: codingPlugin.id("close-side-panel"),
@@ -42,6 +66,8 @@ export const CloseSidePanel: Command = {
 export function paneCommands(self: FacetSelf): void {
 	command(self, ShowSidebar);
 	command(self, HideSidebar);
+	command(self, ShowThings);
+	command(self, HideThings);
 	command(self, CloseSidePanel);
 }
 
@@ -60,6 +86,13 @@ export function SidebarCommands(props: {
 	const show = narrow ? (drawerOpen ? undefined : openDrawer) : collapsed ? () => setCollapsed(false) : undefined;
 	useCommand(ShowSidebar, show);
 	useCommand(HideSidebar, !narrow && !collapsed ? () => setCollapsed(true) : undefined);
+	return null;
+}
+
+/** The app frame's things commands: Show while the rail's things switch is off (`on`), else Hide (`set`). */
+export function RailThingsCommands({ on, set }: { readonly on: boolean; readonly set: (on: boolean) => void }) {
+	useCommand(ShowThings, on ? undefined : () => set(true));
+	useCommand(HideThings, on ? () => set(false) : undefined);
 	return null;
 }
 
