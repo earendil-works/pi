@@ -1,16 +1,18 @@
-// The coding app's command menu commands (`commands.tsx`, `pane-commands.tsx`) on page stand-ins (`coding-stand-ins.tsx`,
-// the commands plugin loaded): New session opens the app's start screen with its Where preset to the place shown (in a
-// session, the place it is in), and outside the app the app's own start at home; Open settings opens the shown place's
-// Settings face in the app; Pin session and Unpin session follow the reader's mark, neither without a ready Pinned
-// section or on a project; a project's screen offers Rename project…, a pick renaming it through its Rename; on a
-// desktop Hide sidebar while it is expanded, Show sidebar while collapsed, each as the collapse control; on a phone Show
-// sidebar opens the drawer once the menu closed; Close side panel closes the view beside the transcript
-// (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The platform is Windows here, so `mod` is
-// Ctrl.
+// The coding app's command menu commands (`commands.tsx`, `pane-commands.tsx`) on page stand-ins
+// (`coding-stand-ins.tsx`, the commands plugin loaded): New session opens the app's start screen with its Where preset
+// to the place shown (in a session, the place it is in), and outside the app the app's own start at home; New project…
+// opens the add sheet on a project's make form at the rail's root, offered only where the reader may make one there;
+// Open settings opens the shown place's Settings face in the app; Pin session and Unpin session follow the reader's
+// mark, neither without a ready Pinned section or on a project; a project's screen offers Rename project…, a pick
+// renaming it through its Rename; on a desktop Hide sidebar while it is expanded, Show sidebar while collapsed, each as
+// the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Close side panel closes the view
+// beside the transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The platform is
+// Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, MyMarks, Workspace } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -84,6 +86,29 @@ describe("the coding app's commands", () => {
 			await openMenu(page, "New session");
 			await pickRow(page, "New session");
 			await waitFor(() => assert.equal(page!.history.url, `/?app=${CodingApp}`));
+		});
+	});
+
+	describe("New project…", () => {
+		it("opens the add sheet on a project's make form at the rail's root, from a session too", async () => {
+			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			await openMenu(page, "New project…");
+			await pickRow(page, "New project…");
+			await waitFor(menuClosed);
+			await waitFor(() =>
+				assert.ok(
+					document.querySelector(`[data-things-add-thing='${PI}'] [data-coding-project-make]`) !== null,
+					"the project's make form at Pi",
+				),
+			);
+		});
+
+		it("isn't offered where the reader may make no project at the rail's root", async () => {
+			page = await opened(at([PI, P3]), { piMakes: [SessionWorkspace.name] });
+			// The rail's + New reads the same hold of the root's makes: drawn, the command's handler has decided.
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-new]") !== null, "+ New"));
+			await openMenu(page, "New session");
+			assert.ok(!menuRows().includes("New project…"), menuRows().join(", "));
 		});
 	});
 

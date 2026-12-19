@@ -1,25 +1,36 @@
 // The coding app's command menu commands (target §21, "Commands and keys"; §20), but the sidebar's and the side panel's
-// (`pane-commands.tsx`). The app's frame handles New session, Settings and Restore project… for the place it shows
-// (`AppCommands`, in the main area's scope, so a focus anywhere in the app reaches them). New session: the app's start
-// screen with its Where preset to the place shown (the rail's focus; in a session, the place it is in; with nothing
-// focused, the rail's root), as the app's own "new session" opens it (the piece `~new/<place>`); a place that makes
-// none for the reader says so under Where. Outside the app the page hold (`NewSessionHold`) handles it at the page
-// level: the app's start at home, whose Where is Global. Cmd+K lists it among the first at an equal match (`priority`
-// 1, as Switch session…). Settings: the shown place's or thing's Settings face in the app (`~settings`), as the rail's
-// ⚙ opens it. Restore project…: the archived projects below Global (the sessions plugin's page over a place,
-// `PlacePage`). A project's screen handles Rename project…, Archive project and Delete project… for its project
-// (`ProjectCommands`, in its view's scope), each the sessions plugin's page over a place, only where the reader may
-// (`usePlaceActs`: Rename, the parent's Move), and the commands on its session defaults (`PlaceDefaultsCommands`). The
-// rail orders projects by name, with no order of the person's: no Move up or Move down. A session frame handles Pin
-// session or Unpin session in its view's scope, only for a present session below the coding rail's root while its
-// Pinned list and the reader's marks are ready (neither in a frame another app places). The list reports readiness
-// through the rail's private context. The mark is on the session's row in its parent's children, not inferred from the
-// pages Pinned loaded. No default keys: Cmd+N and Cmd+, are the browser's own.
+// (`pane-commands.tsx`). The app's frame handles New session, New project…, Settings and Restore project… for the place
+// it shows (`AppCommands`, in the main area's scope, so a focus anywhere in the app reaches them). New session: the
+// app's start screen with its Where preset to the place shown (the rail's focus; in a session, the place it is in; with
+// nothing focused, the rail's root), as the app's own "new session" opens it (the piece `~new/<place>`); a place that
+// makes none for the reader says so under Where. Outside the app the page hold (`NewSessionHold`) handles it at the
+// page level: the app's start at home, whose Where is Global. Cmd+K lists it among the first at an equal match
+// (`priority` 1, as Switch session…). New project…: the add sheet on a project's make form at the rail's root, only
+// where the reader may make one there, opening the project made (as the rail's "+ New" ⋯ New Project does); the sheet
+// opens from the frame's state once the handler ran, after the command menu closed. Settings: the shown place's or
+// thing's Settings face in the app (`~settings`), as the rail's ⚙ opens it. Restore project…: the archived projects
+// below Global (the sessions plugin's page over a place, `PlacePage`). A project's screen handles Rename project…,
+// Archive project and Delete project… for its project (`ProjectCommands`, in its view's scope), each the sessions
+// plugin's page over a place, only where the reader may (`usePlaceActs`: Rename, the parent's Move), and the commands
+// on its session defaults (`PlaceDefaultsCommands`). The rail orders projects by name, with no order of the person's:
+// no Move up or Move down. A session frame handles Pin session or Unpin session in its view's scope, only for a present
+// session below the coding rail's root while its Pinned list and the reader's marks are ready (neither in a frame
+// another app places). The list reports readiness through the rail's private context. The mark is on the session's row
+// in its parent's children, not inferred from the pages Pinned loaded. No default keys: Cmd+N and Cmd+, are the
+// browser's own.
 
-import { type FacetSelf, MyMarks, type PathRow, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type FacetSelf,
+	MyMarks,
+	mayMake,
+	type PathRow,
+	type SessionId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	AddIcon,
+	AddThing,
 	ArchiveIcon,
 	type Command,
 	command,
@@ -40,6 +51,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { PlaceDefaultsCommands, PlacePage, usePlaceActs } from "@earendil-works/p4/v1/web/sessions";
+import { useState } from "react";
 import { type CodingRoute, SETTINGS } from "./app-route.ts";
 import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -52,6 +64,13 @@ export const NewSession: Command = {
 	id: codingPlugin.id("new-session"),
 	title: messages.message("newSession"),
 	priority: 1,
+	icon: AddIcon,
+};
+
+/** New project…: the add sheet on a project's make form at the rail's root. */
+export const NewProject: Command = {
+	id: codingPlugin.id("new-project"),
+	title: messages.message("newProject"),
 	icon: AddIcon,
 };
 
@@ -108,6 +127,7 @@ export const RestoreProject: Command = {
 export function codingCommands(self: FacetSelf): void {
 	for (const each of [
 		NewSession,
+		NewProject,
 		PinSession,
 		UnpinSession,
 		OpenPlaceSettings,
@@ -118,6 +138,12 @@ export function codingCommands(self: FacetSelf): void {
 	])
 		command(self, each);
 }
+
+/** What New project… reads of the rail's root: what the reader may make there. */
+const MAKES = ["makes"] as const;
+
+/** The add sheet's start for New project…: the project's make form. */
+const MAKE_PROJECT = { kind: Project.name } as const;
 
 /** The app frame's handlers for the place it shows (see the file's head). */
 export function AppCommands({
@@ -135,10 +161,24 @@ export function AppCommands({
 	const place = path.findLast((row) => row.kind !== SessionWorkspace.name)?.workspace ?? railRoot;
 	const settled = focus === null || focus.kind === "workspace" || focus.kind === "thing";
 	const session = focus?.kind === "workspace" && path.at(-1)?.kind === SessionWorkspace.name;
+	const top = useWorkspace(railRoot, MAKES);
+	const [making, setMaking] = useState(false);
 	useCommand(NewSession, () => route.go({ kind: "start", place }));
+	useCommand(
+		NewProject,
+		top.kind === "ready" && mayMake(top.held.data.makes, Project) ? () => setMaking(true) : undefined,
+	);
 	useCommand(OpenPlaceSettings, settled && !session ? () => route.go(SETTINGS) : undefined);
 	useCommand(RestoreProject, () => ({ page: <PlacePage action="restore" kind={Project.name} /> }));
-	return null;
+	return making ? (
+		<AddThing
+			onAdded={() => setMaking(false)}
+			onClose={() => setMaking(false)}
+			opens
+			start={MAKE_PROJECT}
+			workspace={railRoot}
+		/>
+	) : null;
 }
 
 /** The page hold: New session outside the app, the app's start at home. */
