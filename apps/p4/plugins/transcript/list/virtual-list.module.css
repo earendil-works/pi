@@ -35,7 +35,10 @@
 	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
 }
 
-.row {
+/* A renderer may draw nothing inside its own wrapper. Let that wrapper react to :empty
+ * directly: WebKit can miss changes to :empty inside :has. */
+.row:not(:empty):not(:has(> [data-transcript-entry])),
+.row > [data-transcript-entry]:not(:empty) {
 	padding-block: var(--semantic-dimension-space-gap-small);
 }
 

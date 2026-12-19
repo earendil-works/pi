@@ -390,7 +390,7 @@ line in their middle; arriving while that line was on screen it fades in over a 
 (`in-place.ts`, `WaitingLines`: the line shows itself there, the answer copies its element as it mounts).
 
 **The list** (`list/virtual-list.tsx`, Max's [Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25)
-spec): a fade at its top (rows scrolling up fade out under it; the column starts its height lower), its rows 16px
+spec): a fade at its top (rows scrolling up fade out under it; the column starts its height lower), its visible rows 16px
 apart (8px above and below each, not yet the spec's 24px: a new row's estimate can be a line off, and a 24px gap put
 a drawn row within that of the overscan's edge, redrawing it) in the conversation's column (`column.module.css`: at
 most 832px with its padding, 32px at each side in a view wider than 42rem, 12px in a narrower one), and over its lower
@@ -398,16 +398,30 @@ edge the to-end button, an Elanor `IconButton` (secondary, "Scroll to the end"),
 in and out (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while
 the reader scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it,
 in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
-press and a release once there. Rows changing above the reader keep the first visible row in place, by the list's own hand in every browser
-(`overflow-anchor: none`: Chromium's anchoring keeps no row after a jump into rows not drawn yet). Under the reader's
-gesture (a finger or the mouse down, a fling's, wheel's or key's scroll still going), a correction is a transform of the
-rows, written to the position once the scroll settles, or at once near the edge it would push the rows past: Safari
-scrolls on its own thread, and a position written meanwhile is undone by the scroll's next step. The first row (the edge)
+press and a release once there.
+
+The list keeps measured heights for the width of the text column. With no text width or no viewport height, it
+keeps the previous measurements and the reader's place. It draws a viewport and another 1.5 viewports each way.
+While measuring a change it also keeps the visible rows that survive: opening a run into steps can put
+a Question past the estimated range for one render, and unmounting it would lose the draft. An empty row takes no
+spacing and teaches the estimator nothing. The list tries further rows in batches, yielding between long runs of
+empty ones. Renderers in the band stay mounted even at zero height: a subscription can still give them content.
+
+Rows changing above the reader keep the first visible row in place, by the list's own hand in every browser
+(`overflow-anchor: none`: Chromium's anchoring keeps no row after a jump into rows not drawn yet). A shorter list can
+clamp the position before the size report: the list counts that part of the correction only once. A clamp to the
+end isn't the reader scrolling there: the next append doesn't resume following. Under the reader's gesture (a finger
+or the mouse down, a fling's, wheel's or key's scroll still going), the list shifts the column by
+its top margin: the end of the scroll range moves with the last row. It writes the correction to the scroll position
+once the scroll settles, or at once near the edge it would push the rows past: Safari scrolls on its own thread, and
+a position written meanwhile is undone by the scroll's next step. The first row (the edge)
 is never the anchor: it stays first as an earlier page arrives below it, and a reader kept by it at the top would be
 carried page by page to the conversation's start. The rows kept are known by their `data-scroll-anchor` (a message by
 its entry, a run's row by its last step), never by their element alone: a run's row is keyed after the row before it, so
 once an earlier page arrives above the run right below the edge, the run before it takes its key and its element. The
-first visible row's next two rows are kept as fallbacks, for a row that leaves (a gap filled).
+first visible row's next two rows are kept as fallbacks, for a row that leaves (a gap filled). A provider can reuse a
+call id in the next answer. The list names a call by both its issuing entry and its id there, matching results only
+within that answer's calls. A working line and a result seen before its call can still locate their committed run.
 
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own

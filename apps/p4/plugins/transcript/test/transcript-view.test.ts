@@ -994,6 +994,81 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await read(w, TO_END_SHOWN), true, "the reader's late wheel turn left the end");
 			});
 
+			for (const reported of [false, true]) {
+				it(`a shrink above the reader keeps the wheel offset when the clamp is ${reported ? "reported" : "pending"}`, async () => {
+					const session = await w.session("Folding row");
+					await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+					await w.show(session);
+					await settled(w);
+					await wheel(w.page.browser, -60);
+					await w.page.browser.wait(TO_END_SHOWN);
+					const before = await rested(w);
+					const gap = before.height - before.client - before.top;
+					const row = before.rows.findLast((row) => row.top + row.height <= 0)!;
+					// Grow and fold the same row. The browser takes part of the 240px correction when it
+					// clamps to the shorter end. Its scroll event can beat the size report.
+					const change = (height: number) =>
+						read(
+							w,
+							`new Promise(resolve => {
+							const s = document.querySelector("[data-transcript-scroller]");
+							const row = s.querySelector('[data-row-key="${row.key}"]');
+							new ResizeObserver((_, observer) => { observer.disconnect(); resolve(true); }).observe(row);
+							if (${height} > 0) row.appendChild(document.createElement("div")).style.height = "${height}px";
+							else row.lastElementChild.remove();
+							if (${reported && height === 0}) s.dispatchEvent(new Event("scroll"));
+						})`,
+						);
+					await change(240);
+					await w.page.browser.wait(
+						`document.querySelector("[data-transcript-scroller] [data-selectable]").style.marginBlockStart === ""`,
+					);
+					const grown = await rested(w);
+					assert.ok(Math.abs(grown.top - before.top - 240) <= 1, "the full growth moved the scroll position");
+					await change(0);
+					const folded = await rested(w);
+					assert.ok(Math.abs(folded.height - folded.top - folded.client - gap) <= 1, "kept the wheel offset");
+					await w.writer(session, (probe) => probe.say({ from: w.reader, text: "after folding" }, context));
+					await w.page.browser.wait(`document.body.textContent.includes("after folding")`);
+					assert.equal((await rested(w)).atEnd, false, "the clamp did not resume following");
+				});
+			}
+
+			it("a held correction leaves no blank past the last row during a drag", async () => {
+				const session = await w.session("Dragging");
+				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(session);
+				await settled(w);
+				await wheel(w.page.browser, -80);
+				await w.page.browser.wait(TO_END_SHOWN);
+				await rested(w);
+				const gap = await read<number>(
+					w,
+					`new Promise(resolve => {
+					const s = document.querySelector("[data-transcript-scroller]");
+					const box = s.getBoundingClientRect();
+					const row = [...s.querySelectorAll("[data-row-key]")].findLast(r => r.getBoundingClientRect().bottom <= box.top);
+					s.dispatchEvent(new Event("touchstart"));
+					new ResizeObserver((_, observer) => {
+						observer.disconnect();
+						s.scrollTop = s.scrollHeight;
+						s.dispatchEvent(new Event("scroll"));
+						const last = [...s.querySelectorAll("[data-row-key]")].at(-1);
+						resolve(box.bottom - last.getBoundingClientRect().bottom);
+						s.dispatchEvent(new Event("touchend"));
+					}).observe(row);
+					row.appendChild(document.createElement("div")).style.height = "210px";
+				})`,
+				);
+				assert.ok(Math.abs(gap) <= 1, `last row ${gap}px from the end during drag`);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.marginBlockStart === ""`,
+				);
+				await w.writer(session, (probe) => probe.say({ from: w.reader, text: "after dragging" }, context));
+				await w.page.browser.wait(`document.body.textContent.includes("after dragging")`);
+				assert.equal((await rested(w)).atEnd, true, "the drag reached the end and resumed following");
+			});
+
 			// Seen in the macOS app: the foot of the last answer cut off, the list following the end, no to-end button. A
 			// flick down at the end bounces (Safari's rubber band); the answer's foot arrived meanwhile and the list pinned
 			// the new end, then the bounce settled at the end it started from: a scroll neither the reader's (their move had
@@ -1592,7 +1667,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				// The wheel's correction is written once its scroll settles.
 				await w.page.browser.wait(
-					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.transform === ""`,
+					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.marginBlockStart === ""`,
 				);
 				const after = await rested(w);
 				const kept = after.rows.find((row) => row.key === first.key);
@@ -1640,7 +1715,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await releaseFrames(w.page);
 				await w.page.browser.wait(`${edge} !== "loading"`);
 				await w.page.browser.wait(
-					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.transform === ""`,
+					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.marginBlockStart === ""`,
 				);
 				const after = await rested(w);
 				const now = after.rows.find((row) => row.key === kept.key);
@@ -1778,7 +1853,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// Lifted without a scroll (no `scrollend` comes): the held correction is written once the gesture settles.
 				await read(w, `document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("touchend"))`);
 				await w.page.browser.wait(
-					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.transform === ""`,
+					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.marginBlockStart === ""`,
 				);
 				const lifted = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
 				assert.ok(
@@ -1788,7 +1863,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			// Astra, step 4 review (must 1): a swipe that takes the touched row out of the DOM takes the finger's events with
-			// it: the lift went to the detached row, never the list, and a correction held meanwhile stayed a transform.
+			// it: the lift went to the detached row, never the list, and a correction held meanwhile was never written.
 			it(
 				"a finger lifted after its row left the DOM writes the correction held meanwhile",
 				{ skip: !look.viewport.phone },
@@ -1814,9 +1889,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					);
 					await frames(w.page.browser, 3);
 					const rows = `document.querySelector("[data-transcript-scroller] [data-selectable]")`;
-					assert.notEqual(await read<string>(w, `${rows}.style.transform`), "", "held while the finger is down");
+					assert.notEqual(
+						await read<string>(w, `${rows}.style.marginBlockStart`),
+						"",
+						"held while the finger is down",
+					);
 					await w.page.browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-					await w.page.browser.wait(`${rows}.style.transform === ""`);
+					await w.page.browser.wait(`${rows}.style.marginBlockStart === ""`);
 				},
 			);
 

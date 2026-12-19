@@ -1,7 +1,7 @@
 // Whether the reader moves the list right now (p2's `scroll-gesture.ts`): a finger or the mouse is down on it, or the
 // scroll it started (a fling's momentum, a wheel's or a key's smooth scroll) still runs. Meanwhile the list writes no
 // scroll position: iOS ignores a write under a finger and stops a fling's momentum on one, Safari's next scroll step
-// undoes it, and a write cancels a wheel's smooth scroll. Corrections wait, held as a transform of the rows, until the
+// undoes it, and a write cancels a wheel's smooth scroll. Corrections wait, held as a shift of the column, until the
 // scroll settles.
 //
 // After the input ends a tail stays open while scroll events come: momentum sends scroll events but no touch events,

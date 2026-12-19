@@ -44,39 +44,35 @@ const BASE: Readonly<Record<string, number>> = {
 
 /** Estimates row heights for a column `width` pixels wide, learning per kind from measured rows. */
 export class RowEstimator {
-	#width = 600;
 	/** Per kind: measured and estimated heights summed, for the scale. */
 	readonly #learned = new Map<string, { measured: number; estimated: number }>();
 
-	/** The column's text is `width` pixels wide now. */
-	resize(width: number): void {
-		if (width > 0) this.#width = width;
-	}
-
-	/** `row`'s estimated height. */
-	estimate(row: Estimable): number {
+	/** The estimate uses this view's text width. Other views share the scale, not the width. */
+	estimate(row: Estimable, width: number): number {
 		const learned = this.#learned.get(row.kind);
 		const scale =
 			learned === undefined || learned.estimated === 0
 				? 1
 				: Math.min(SCALE_MAX, Math.max(SCALE_MIN, learned.measured / learned.estimated));
-		return Math.max(BASE[row.kind] ?? 40, Math.round(this.#raw(row) * scale));
+		return Math.max(BASE[row.kind] ?? 40, Math.round(this.#raw(row, width) * scale));
 	}
 
 	/** `row` measured `height`: its kind's later estimates follow. */
-	learn(row: Estimable, height: number): void {
+	learn(row: Estimable, height: number, width: number): void {
+		// An empty renderer has no bearing on the height of other entries.
+		if (height === 0) return;
 		const learned = this.#learned.get(row.kind) ?? { measured: 0, estimated: 0 };
 		learned.measured += height;
-		learned.estimated += this.#raw(row);
+		learned.estimated += this.#raw(row, width);
 		this.#learned.set(row.kind, learned);
 	}
 
-	#raw(row: Estimable): number {
-		const perLine = Math.max(Math.floor(this.#width / CHAR_WIDTH), 20);
+	#raw(row: Estimable, columnWidth: number): number {
+		const perLine = Math.max(Math.floor(columnWidth / CHAR_WIDTH), 20);
 		const lines = row.chars === 0 ? 0 : Math.ceil(row.chars / perLine);
 		const images = row.images.reduce((sum, { width, height }) => {
 			if (width === null || height === null || width === 0) return sum + IMAGE_FALLBACK;
-			return sum + Math.min((height * Math.min(width, this.#width)) / width, IMAGE_MAX_HEIGHT);
+			return sum + Math.min((height * Math.min(width, columnWidth)) / width, IMAGE_MAX_HEIGHT);
 		}, 0);
 		return (BASE[row.kind] ?? 40) + lines * LINE_HEIGHT + images;
 	}

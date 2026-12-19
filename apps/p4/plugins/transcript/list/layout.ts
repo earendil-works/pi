@@ -22,6 +22,8 @@ export class Layout {
 		measured: ReadonlyMap<string, number>,
 		estimate: (index: number) => number,
 		aliasAt?: (index: number) => string | undefined,
+		/** Older anchors that locate the row but do not predict its height. */
+		formerAt?: (index: number) => string | undefined,
 	) {
 		this.keys = keys;
 		this.#heights = new Float64Array(keys.length);
@@ -29,8 +31,8 @@ export class Layout {
 		this.#measured = new Uint8Array(keys.length);
 		for (let i = 0; i < keys.length; i++) {
 			this.#index.set(keys[i]!, i);
-			const alias = aliasAt?.(i);
-			if (alias !== undefined) this.#aliases.set(alias, this.#aliases.has(alias) ? undefined : i);
+			this.#alias(aliasAt?.(i), i);
+			this.#alias(formerAt?.(i), i);
 		}
 		for (let i = 0; i < keys.length; i++) {
 			const alias = aliasAt?.(i);
@@ -45,6 +47,10 @@ export class Layout {
 			this.#offsets[i + 1] = this.#offsets[i]! + this.#heights[i]!;
 		}
 		this.#stale = keys.length + 1;
+	}
+
+	#alias(key: string | undefined, index: number): void {
+		if (key !== undefined) this.#aliases.set(key, this.#aliases.has(key) ? undefined : index);
 	}
 
 	get length(): number {

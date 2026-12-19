@@ -14,6 +14,7 @@ import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { CODEMODE_TOOL, type Standalone } from "../cards.ts";
 import type { NestedCall } from "../contract.web.ts";
 import { Layout } from "../list/layout.ts";
+import { LiveStore } from "../live-store.ts";
 import { RowCache } from "../row-cache.ts";
 import {
 	afterKey,
@@ -24,6 +25,7 @@ import {
 	goingRow,
 	type ResultPlacement,
 	type Row,
+	resultAnchor,
 	scrollAnchor,
 	scrollAnchorAlias,
 	type TailRow,
@@ -83,6 +85,61 @@ const NO_RESULTS: ResultPlacement = { of: () => false, nested: () => [] };
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
 describe("committed rows", () => {
+	for (const detail of [1, 2, 3, 4] as const) {
+		it(`keeps results and row identities separate when two answers use the same call id at detail ${detail}`, () => {
+			const one = assistant([call("repeat")], "toolUse");
+			const before = result("repeat");
+			const two = assistant([call("repeat")], "toolUse");
+			const after = result("repeat");
+			assert.ok(before.kind === "entry" && after.kind === "entry");
+			const cache = new RowCache<Row>();
+			const calls = new CallCache();
+			const rows = (items: TranscriptItem[]) =>
+				committedRows(items, cache, calls, NONE, { ...NO_RESULTS, of: () => true }, detail);
+			const tail = [user("again"), two, after];
+			const last = rows(tail).slice(1);
+			const both = rows([user("first"), one, before, ...tail]);
+			const results = both.flatMap((row) => (row.kind === "results" ? [row.results[0]!.call.result] : []));
+			assert.deepEqual(results, [before.entry, after.entry], "each result belongs to its issuing answer");
+			assert.equal(new Set(both.map(scrollAnchor)).size, both.length, "each row has its own height and anchor");
+			assert.equal(new Set(both.map((row) => row.key)).size, both.length, "each row has its own render key");
+			assert.deepEqual(
+				both.slice(-last.length).map((row) => row.key),
+				last.map((row) => row.key),
+			);
+			assert.deepEqual(both.slice(-last.length).map(scrollAnchor), last.map(scrollAnchor));
+		});
+	}
+
+	it("the working line's anchor still reaches its committed run", () => {
+		const rows = committedRows(
+			[user("work"), assistant([call("id")], "toolUse")],
+			new RowCache(),
+			new CallCache(),
+			NONE,
+			NO_RESULTS,
+			2,
+		);
+		const activity = rows[2]!;
+		assert.equal(scrollAnchorAlias(activity), activity.key);
+	});
+
+	it("does not give a result at the loaded edge to a later call with the same id", () => {
+		const orphan = result("reuse");
+		const rows = committedRows(
+			[orphan, user("next"), assistant([call("reuse")], "toolUse")],
+			new RowCache(),
+			new CallCache(),
+			NONE,
+			NO_RESULTS,
+			2,
+		);
+		assert.deepEqual(kinds(rows), ["edge", "activity", "user", "activity"]);
+		const last = rows.at(-1)!;
+		assert.ok(last.kind === "activity" && last.steps[0]?.kind === "call");
+		assert.equal(last.steps[0].call.result, undefined);
+	});
+
 	it("keeps the same Question row as its issuing nested call pages into view at any detail", () => {
 		const script = assistant([call("script", CODEMODE_TOOL)], "toolUse");
 		const scriptResult = entry("pi.tool-result", {
@@ -250,6 +307,7 @@ describe("a result whose call isn't loaded", () => {
 		const paged = committedRows([earlier, ...items.slice(1)], cache, calls, NONE, NO_RESULTS, 2);
 		assert.deepEqual(kinds(paged), ["edge", "activity", "user"]);
 		assert.deepEqual(callOf(paged[1]).args, { command: "ls" });
+		assert.equal(resultAnchor(paged[1]!), scrollAnchor(rows[1]!));
 	});
 });
 
@@ -269,6 +327,33 @@ describe("standalone tools' calls", () => {
 			isError: false,
 		});
 	const listed = (n: number, name: string) => ({ id: n, name, args: "{}", status: "ok" });
+	const nested = (parentCallId: string, names: readonly string[]) => {
+		const store = new LiveStore((flush) => {
+			flush();
+			return () => {};
+		});
+		const nestedTools = names.map((name, i) => ({
+			parentCallId,
+			callId: `${parentCallId}/c${i + 1}`,
+			name,
+			arguments: {},
+			status: "running",
+		}));
+		store.set({ "pi.live": { nestedTools } });
+		return store.get("nested");
+	};
+
+	it("keeps standalone and nested calls distinct when provider ids repeat", () => {
+		const turn = () => [
+			user("run"),
+			assistant([call("s1", "codemode"), call("o1", OPEN)], "toolUse"),
+			script("s1", [listed(1, OPEN)]),
+			result("o1"),
+		];
+		const rows = committedRows([...turn(), ...turn()], new RowCache(), new CallCache(), SHOWN, NO_RESULTS, 2);
+		assert.equal(new Set(rows.map((row) => row.key)).size, rows.length);
+		assert.equal(new Set(rows.map(scrollAnchor)).size, rows.length);
+	});
 
 	it("puts a settled script's calls of one right after the script, ending its activity", () => {
 		id = 0;
@@ -283,7 +368,7 @@ describe("standalone tools' calls", () => {
 		const rows = committedRows(items, new RowCache(), new CallCache(), SHOWN, NO_RESULTS, 2);
 		assert.deepEqual(
 			rows.map((row) => row.key),
-			["edge", "e:1", "act:e:1", "n:s1/c2", "act:n:s1/c2"],
+			["edge", "e:1", "act:e:1", "n:2:s1/c2", "act:n:2:s1/c2"],
 		);
 		const nested = rows[3] as Extract<Row, { kind: "nested" }>;
 		assert.deepEqual([nested.call.toolCall, nested.toolCall], ["s1", "s1/c2"]);
@@ -306,8 +391,47 @@ describe("standalone tools' calls", () => {
 		];
 		assert.deepEqual(
 			committedRows(items, new RowCache(), new CallCache(), SHOWN, NO_RESULTS, 2).map((row) => row.key),
-			["edge", "e:1", "act:e:1", "c:o1", "act:c:o1"],
+			["edge", "e:1", "act:e:1", "c:2:o1", "act:c:2:o1"],
 		);
+	});
+
+	it("keeps a second script's live nested row through commit despite a reused call id", () => {
+		const previous = [
+			user("first"),
+			assistant([call("s", CODEMODE_TOOL)], "toolUse"),
+			script("s", [listed(1, OPEN)]),
+		];
+		const start = [...previous, user("again"), assistant([call("s", CODEMODE_TOOL)], "toolUse")];
+		const running = committedRows(start, new RowCache(), new CallCache(), SHOWN, NO_RESULTS, 2);
+		const line = running.at(-1)!;
+		assert.ok(line.kind === "activity" && line.steps[0]?.kind === "call");
+		const live = tailRows(
+			{
+				answer: undefined,
+				busy: true,
+				failure: undefined,
+				compactions: undefined,
+				queued: [],
+				nested: nested("s", [OPEN]),
+			},
+			new Set(running.map((row) => row.key)),
+			line,
+			SHOWN,
+			2,
+			[],
+			new Map([["s", line.steps[0].call]]),
+		);
+		assert.equal(live.length, 1, "an older row did not suppress the live one");
+		const done = committedRows(
+			[...start, script("s", [listed(1, OPEN)])],
+			new RowCache(),
+			new CallCache(),
+			SHOWN,
+			NO_RESULTS,
+			2,
+		);
+		assert.equal(live[0]?.key, done.at(-1)?.key);
+		assert.equal(scrollAnchor(live[0]!), scrollAnchor(done.at(-1)!));
 	});
 
 	it("shows a running script's calls of one in the live tail, keyed as their settled rows", () => {
@@ -317,15 +441,7 @@ describe("standalone tools' calls", () => {
 			failure: undefined,
 			compactions: undefined,
 			queued: [],
-			nested: new Map([
-				[
-					"s1",
-					[
-						{ callId: "s1/c1", name: "bash", parentCallId: "s1" },
-						{ callId: "s1/c2", name: OPEN, parentCallId: "s1" },
-					] as never,
-				],
-			]),
+			nested: nested("s1", ["bash", OPEN]),
 		};
 		assert.deepEqual(
 			tailRows(slices, new Set(), RAN, SHOWN, 2, []).map((row) => row.key),
@@ -606,8 +722,8 @@ describe("results for the reader", () => {
 		];
 		const rows = committedRows(items, new RowCache(), new CallCache(), NONE, placed, 2);
 		assert.deepEqual(kinds(rows), ["edge", "user", "activity", "results", "activity", "answer"]);
-		assert.equal(rows[3]!.key, "r:c3");
-		assert.equal(rows[4]!.key, afterKey("act", "r:c3"));
+		assert.equal(rows[3]!.key, "r:2:c3");
+		assert.equal(rows[4]!.key, afterKey("act", "r:2:c3"));
 	});
 
 	it("shows a running call's result in place at once, the line before it going on until the call is over", () => {
@@ -701,7 +817,7 @@ describe("detail levels", () => {
 		assert.equal((rows[5] as Extract<Row, { kind: "thought" }>).open, true);
 		assert.deepEqual(
 			rows.map((row) => row.key).filter((key) => key.startsWith("s:")),
-			["s:c1", "s:c3"],
+			["s:2:c1", "s:4:c3"],
 		);
 	});
 

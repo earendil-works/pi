@@ -42,6 +42,20 @@ describe("the layout", () => {
 		assert.equal(layout.setHeight(1, 10), false, "measured again at its height: no change");
 	});
 
+	it("an orphan's anchor locates the loaded call without predicting its height", () => {
+		const layout = new Layout(
+			["run"],
+			kept([["result", 200]]),
+			() => 40,
+			() => "working",
+			() => "result",
+		);
+		assert.equal(layout.indexOf("result"), 0);
+		assert.equal(layout.indexOf("working"), 0);
+		assert.equal(layout.total, 40);
+		assert.equal(layout.isMeasured(0), false);
+	});
+
 	it("keeps a streaming height measured across commit only through an unambiguous alias", () => {
 		const measured = kept([["a:700", 200]]);
 		const committed = new Layout(

@@ -63,6 +63,7 @@ import {
 	goingRow,
 	messageEntry,
 	type Row,
+	resultAnchor,
 	scrollAnchor,
 	scrollAnchorAlias,
 	streamingParts,
@@ -353,8 +354,9 @@ function Conversation(
 	}, [committed]);
 	// The edge row at least.
 	const last = committed.at(-1)!;
-	const tail = useTail(model.live, keys, last, standalone, detail);
-	useArrivals(model, session, committed, cards);
+	const calls = useMemo(() => callsOf(committed), [committed]);
+	const tail = useTail(model.live, keys, last, standalone, detail, calls);
+	useArrivals(model, session, calls, cards);
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
 	// Whether the streaming answer has words: a boolean, so a token renders nothing here.
 	const answering = useSyncExternalStore(useSliceSubscribe(model.live, "answer"), () => {
@@ -450,9 +452,12 @@ function Conversation(
 		},
 		[estimables, model],
 	);
-	const estimate = useCallback((row: AnyRow) => estimator.estimate(estimableOf(row)), [estimator, estimableOf]);
+	const estimate = useCallback(
+		(row: AnyRow, width: number) => estimator.estimate(estimableOf(row), width),
+		[estimator, estimableOf],
+	);
 	const measured = useCallback(
-		(row: AnyRow, height: number) => estimator.learn(estimableOf(row), height),
+		(row: AnyRow, height: number, width: number) => estimator.learn(estimableOf(row), height, width),
 		[estimator, estimableOf],
 	);
 	const renderRow = useCallback((row: AnyRow, visit: object | undefined) => <RowView row={row} expand={visit} />, []);
@@ -497,6 +502,7 @@ function Conversation(
 										renderRow={renderRow}
 										anchorOf={scrollAnchor}
 										anchorAliasOf={scrollAnchorAlias}
+										formerAnchorOf={resultAnchor}
 										restoreAnchor={restoreAnchor}
 										reveal={reveal}
 										deferEarlier={deferEarlier}
@@ -505,7 +511,6 @@ function Conversation(
 										scrollerRef={(element) => {
 											scroller.current = element;
 											shown.root(element);
-											if (element !== null) estimator.resize(columnText(element));
 										}}
 									/>
 								</section>
@@ -525,7 +530,7 @@ function Conversation(
 function useArrivals(
 	model: ConversationModel,
 	session: SessionId,
-	committed: readonly Row[],
+	calls: ReadonlyMap<string, CallRef>,
 	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
 ): void {
 	const side = useSessionSide();
@@ -545,7 +550,7 @@ function useArrivals(
 			),
 		[session],
 	);
-	useLayoutEffect(() => arrivals.refs(callsOf(committed)), [arrivals, committed]);
+	useLayoutEffect(() => arrivals.refs(calls), [arrivals, calls]);
 	useEffect(() => {
 		const { live } = model;
 		// What is there when the transcript comes was never seen running.
@@ -582,6 +587,7 @@ function useTail(
 	last: Row,
 	standalone: Standalone,
 	detail: Detail,
+	calls: ReadonlyMap<string, CallRef>,
 ): readonly TailRow[] {
 	const previous = useRef<readonly TailRow[]>([]);
 	const subscribe = useCallback(
@@ -612,6 +618,7 @@ function useTail(
 			standalone,
 			detail,
 			previous.current,
+			calls,
 		);
 		previous.current = rows;
 		return rows;
@@ -645,15 +652,4 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 		default:
 			return { kind: row.kind, chars: 0, images: [] };
 	}
-}
-
-/**
- * The width of the text in `scroller`'s column (the rows' content box, `column.module.css`: capped, with its keylines'
- * padding), what the estimator lays a row's text out in; the scroller's own while the column isn't there.
- */
-function columnText(scroller: HTMLElement): number {
-	const column = scroller.querySelector<HTMLElement>("[data-selectable]");
-	if (column === null) return scroller.clientWidth;
-	const style = getComputedStyle(column);
-	return column.clientWidth - Number.parseFloat(style.paddingInlineStart) - Number.parseFloat(style.paddingInlineEnd);
 }

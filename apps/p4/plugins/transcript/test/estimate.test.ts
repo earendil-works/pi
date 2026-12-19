@@ -6,18 +6,26 @@ import { describe, it } from "node:test";
 import { RowEstimator } from "../list/estimate.ts";
 
 describe("the estimate", () => {
+	it("a renderer drawing nothing does not shrink the estimate of other entries", () => {
+		const estimator = new RowEstimator();
+		const entry = { kind: "entry", chars: 0, images: [] };
+		estimator.learn(entry, 80, 600);
+		estimator.learn(entry, 0, 600);
+		assert.equal(estimator.estimate(entry, 600), 80);
+	});
+
 	it("grows with text over a narrower column, sizes images, learns per kind", () => {
 		const estimator = new RowEstimator();
-		estimator.resize(750);
 		const text = { kind: "user", chars: 1000, images: [] };
-		const wide = estimator.estimate(text);
-		estimator.resize(375);
-		assert.ok(estimator.estimate(text) > wide);
+		assert.ok(estimator.estimate(text, 375) > estimator.estimate(text, 750));
 		const image = { kind: "user", chars: 0, images: [{ width: 750, height: 375 }] };
-		assert.equal(estimator.estimate(image), Math.round(48 + 187.5));
-		assert.equal(estimator.estimate({ kind: "user", chars: 0, images: [{ width: 100, height: 4000 }] }), 48 + 480);
+		assert.equal(estimator.estimate(image, 375), Math.round(48 + 187.5));
+		assert.equal(
+			estimator.estimate({ kind: "user", chars: 0, images: [{ width: 100, height: 4000 }] }, 375),
+			48 + 480,
+		);
 		const answer = { kind: "answer", chars: 0, images: [] };
-		estimator.learn(answer, 112);
-		assert.equal(estimator.estimate(answer), 112);
+		estimator.learn(answer, 112, 375);
+		assert.equal(estimator.estimate(answer, 375), 112);
 	});
 });

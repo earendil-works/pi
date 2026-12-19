@@ -183,14 +183,32 @@ export function messageEntry(row: AnyRow): EntryId | undefined {
  * edge takes another key once an earlier page arrives, and the run before it takes its key: `afterKey`).
  */
 export function scrollAnchor(row: AnyRow): string {
-	if (row.kind === "activity") return `run:${stepId(row.steps.at(-1)!)}`;
+	if (row.kind === "activity") {
+		const last = row.steps.at(-1)!;
+		if (last.kind !== "call") return `run:${last.kind}:${last.entry.id}`;
+		const { call } = last;
+		return call.kind === "result" ? `run:result:${call.entry.id}` : `run:call:${call.entry.id}:${call.toolCall}`;
+	}
 	const entry = messageEntry(row);
 	return entry === undefined ? row.key : `entry:${entry}`;
 }
 
-/** An unambiguous streaming anchor still points to this answer after it commits. */
+/** A working line or an unambiguous streaming answer still names its committed row. */
 export function scrollAnchorAlias(row: AnyRow): string | undefined {
+	if (row.kind === "activity") return row.key;
 	return row.kind === "answer" && row.key === row.streamingKey ? row.streamingKey : undefined;
+}
+
+/** A result alone at the loaded edge acquires its call when the preceding page arrives. */
+export function resultAnchor(row: AnyRow): string | undefined {
+	if (row.kind === "activity") {
+		const last = row.steps.at(-1)!;
+		if (last.kind === "call" && last.call.kind === "call" && last.call.result !== undefined)
+			return `run:result:${last.call.result.id}`;
+	}
+	if ((row.kind === "call" || row.kind === "step") && row.call.kind === "call" && row.call.result !== undefined)
+		return `s:${row.call.result.id}:${row.call.toolCall}`;
+	return undefined;
 }
 
 /** The committed entry of a scroll anchor, checked because Chrome restores it from tab storage. */
@@ -218,8 +236,8 @@ const KNOWN = {
 } as const;
 
 /** A script's call's row key, the same live and settled. */
-export function nestedKey(toolCall: string): string {
-	return `n:${toolCall}`;
+function nestedKey(toolCall: string, script: CallRef | undefined): string {
+	return script === undefined ? `n:${toolCall}` : `n:${script.entry.id}:${toolCall}`;
 }
 
 /** The response an answer belongs to: its start time, the same while it streams and once committed. */
@@ -255,23 +273,34 @@ export function committedRows(
 	detail: Detail,
 	revealEntry?: EntryId,
 ): readonly Row[] {
-	const results = new Map<string, EntryRecord>();
-	const called = new Set<string>();
+	// A provider can reuse its call ids in the next answer. Pair only with the
+	// issuing answer's parts, never across an unloaded gap or with a later call.
+	const results = new Map<object, EntryRecord>();
+	const pending = new Map<string, object>();
+	const paired = new Set<EntryRecord>();
 	const answerTimes = new Set<number>();
 	const duplicateAnswerTimes = new Set<number>();
 	for (const item of items) {
-		if (item.kind !== "entry") continue;
+		if (item.kind !== "entry") {
+			pending.clear();
+			continue;
+		}
 		if (item.entry.kind === KNOWN.assistant) {
+			pending.clear();
 			const message = item.entry.model?.[0] as AssistantMessage | undefined;
 			if (message === undefined) continue;
 			if (answerTimes.has(message.timestamp)) duplicateAnswerTimes.add(message.timestamp);
 			else answerTimes.add(message.timestamp);
 			for (const part of message.content) {
-				if (part.type === "toolCall") called.add(part.id);
+				if (part.type === "toolCall") pending.set(part.id, part);
 			}
 		} else if (item.entry.kind === KNOWN.toolResult) {
 			const id = (item.entry.model?.[0] as { toolCallId?: string } | undefined)?.toolCallId;
-			if (id !== undefined) results.set(id, item.entry);
+			const part = id === undefined ? undefined : pending.get(id);
+			if (part !== undefined && !results.has(part)) {
+				results.set(part, item.entry);
+				paired.add(item.entry);
+			}
 		}
 	}
 	const rows: Row[] = [];
@@ -296,7 +325,7 @@ export function committedRows(
 		switch (entry.kind) {
 			case KNOWN.toolResult: {
 				const id = (entry.model?.[0] as { toolCallId?: string } | undefined)?.toolCallId;
-				if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));
+				if (id !== undefined && !paired.has(entry)) activity.call(calls.ofResult(entry, id));
 				break;
 			}
 			case KNOWN.system:
@@ -382,7 +411,7 @@ function placeRequestRows(rows: readonly Row[]): readonly Row[] {
  */
 function assistantRows(
 	entry: EntryRecord,
-	results: ReadonlyMap<string, EntryRecord>,
+	results: ReadonlyMap<object, EntryRecord>,
 	activity: Activity,
 	rows: Row[],
 	cache: RowCache<Row>,
@@ -412,7 +441,7 @@ function assistantRows(
 			cache.row(key, [entry, alone], () => ({ kind: "answer", key, streamingKey: stream, entry, final, alone })),
 		);
 	}
-	for (const part of called) activity.call(calls.of(part, entry, results.get(part.id)));
+	for (const part of called) activity.call(calls.of(part, entry, results.get(part)));
 	// A turn ends with its answer (no calls), a stop or a failure.
 	const ended = called.length === 0 || message.stopReason === "aborted" || message.stopReason === "error";
 	if (message.stopReason === "aborted") {
@@ -468,12 +497,12 @@ class Activity {
 			isStandalone(this.#standalone, call.name, () => ({ kind: "object", value: call.args }))
 		) {
 			this.flush();
-			const key = `c:${call.toolCall}`;
+			const key = `c:${call.entry.id}:${call.toolCall}`;
 			this.#rows.push(this.#cache.row(key, [call], () => ({ kind: "call", key, call })));
 			return;
 		}
 		if (this.#detail === 4) {
-			const key = `s:${call.toolCall}`;
+			const key = `s:${call.entry.id}:${call.toolCall}`;
 			this.#rows.push(this.#cache.row(key, [call], () => ({ kind: "step", key, call })));
 		} else {
 			this.#steps.push({ kind: "call", call });
@@ -481,13 +510,13 @@ class Activity {
 		}
 		if (call.kind === "call" && this.#placement.of(call)) {
 			this.flush();
-			this.#results(`r:${call.toolCall}`, [{ kind: "call", call }]);
+			this.#results(`r:${call.entry.id}:${call.toolCall}`, [{ kind: "call", call }]);
 		}
 		const nested = call.kind === "call" ? this.#placement.nested(call) : [];
 		if (nested.length > 0) {
 			this.flush();
 			this.#results(
-				`rn:${call.toolCall}`,
+				`rn:${call.entry.id}:${call.toolCall}`,
 				nested.map((each) => ({ kind: "nested", call, nested: each })),
 			);
 		}
@@ -495,7 +524,7 @@ class Activity {
 		if (shown.length === 0) return;
 		this.flush();
 		for (const toolCall of shown) {
-			const key = nestedKey(toolCall);
+			const key = nestedKey(toolCall, call);
 			this.#rows.push(this.#cache.row(key, [call], () => ({ kind: "nested", key, call, toolCall })));
 		}
 	}
@@ -666,12 +695,13 @@ export function tailRows(
 	standalone: Standalone,
 	detail: Detail,
 	previous: readonly TailRow[],
+	parents?: ReadonlyMap<string, CallRef>,
 ): readonly TailRow[] {
 	const rows: TailRow[] = [];
 	if (standalone.size > 0) {
 		for (const [parent, group] of slices.nested) {
 			for (const slot of group) {
-				const key = nestedKey(slot.callId);
+				const key = nestedKey(slot.callId, parents?.get(parent));
 				const args = () => ({ kind: "object", value: slot.arguments as JsonObject }) as const;
 				if (isStandalone(standalone, slot.name, args) && !committed.has(key))
 					rows.push({ kind: "live-nested", key, parent, toolCall: slot.callId });
