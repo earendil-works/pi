@@ -12,6 +12,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type Access,
 	ActionRow,
+	CheckRow,
 	ErrorLine,
 	LogoutIcon,
 	type MakeProps,
@@ -78,7 +79,7 @@ function MakeForm({ onState, start, prefill }: Props & { readonly start: McpFile
 	return (
 		<div data-mcp-files-make="">
 			<RowNote>{t("filesNote")}</RowNote>
-			<Switches onTurn={(name, on) => setShown({ ...shown, [name]: on })} values={shown} />
+			<Switches onTurn={(name, on) => setShown({ ...shown, [name]: on })} values={shown} row={CheckRow} />
 		</div>
 	);
 }
@@ -438,16 +439,18 @@ function Switches({
 	values,
 	onTurn,
 	disabled = false,
+	row: Row = SwitchRow,
 }: {
 	readonly values: McpFilesSwitches;
 	readonly onTurn: ((name: keyof McpFilesSwitches, on: boolean) => void) | undefined;
 	readonly disabled?: boolean;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<RowList>
 			{SWITCHES.map((name) => (
-				<SwitchRow
+				<Row
 					checked={values[name]}
 					data={{ "data-mcp-files-switch": name }}
 					disabled={disabled}
