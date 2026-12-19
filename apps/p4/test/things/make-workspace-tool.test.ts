@@ -93,7 +93,9 @@ describe("a workspace kind's make tool", () => {
 				),
 			],
 			[
-				{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
+				{
+					error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+				},
 				{
 					error:
 						`Error: you may not make pi__test_places__place in ${h.workspace}: ${h.workspace} is a session, which ` +

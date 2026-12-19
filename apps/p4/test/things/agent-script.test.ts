@@ -103,7 +103,10 @@ describe("a script with the agents' tools", () => {
 			return { made, read };
 		`);
 		const { made, read } = JSON.parse(text.slice(text.indexOf("{")));
-		assert.equal(made, `${elsewhere} is no place you have a role in (pi__things__workspace__workspaces lists them)`);
+		assert.equal(
+			made,
+			`${elsewhere} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+		);
 		assert.match(
 			read,
 			/^nothing is no pi__markdown_documents__document you can reach: it is gone, of another kind, or you have no role/,
