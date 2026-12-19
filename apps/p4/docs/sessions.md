@@ -12,9 +12,9 @@ server and worker side.
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`,
-`AgentConversation` and `SessionControl` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent` through `/v1/web/sessions`,
-`modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and `emptyQueue` through
-`/v1/worker/sessions`;
+`AgentConversation` and `SessionControl` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent`
+through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and
+`emptyQueue` through `/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
@@ -200,14 +200,15 @@ own message and Stop go through `AgentConversation`, as the person):
   default, at most 100; an entry is an input, an assistant message, a tool result or a system entry), oldest first,
   with whether it works, in one commit: never starting anything.
 - `stop({ conversation? })` stops a run under way as a person's Stop does (`stopRunning`: counted only when a run is
-  under way in the commit that counts it; people's queued messages kept for their composers), once the harness is
-  ready (Durable's abort resumes the whole harness); `{ stopped: false }` when none runs.
+  under way in the commit that counts it; people's queued messages kept for their composers); `{ stopped: false }`
+  when none runs. Every Stop waits for the harness's parts first (`stop.ts`): Durable's abort resumes the whole
+  harness, and another conversation's work would otherwise run before its tools are installed.
 
 The main conversation when `conversation` is left out; every call is refused once the session's work ended. For
 `send`, the author is the caller's decision: `{ kind: "plugin", plugin, name }` for the plugin's own news, a person
-only where the plugin took them from their own signed-in call. `entry` places the input as the plugin's own entry kind, drawn by
-its `entryRenderer` as that author's message (target §6, "Who sent an input"; recipes.md "I want to put an input in
-front of a session's agent from server code"). Reach it as the server through `ServerRuntime`'s host:
+only where the plugin took them from their own signed-in call. `entry` places the input as the plugin's own entry
+kind, drawn by its `entryRenderer` as that author's message (target §6, "Who sent an input"; recipes.md "I want to put
+an input in front of a session's agent from server code"). Reach it as the server through `ServerRuntime`'s host:
 
 ```ts
 // html-widgets/sends.ts: a widget's send, by the person whose signed-in frame sent it

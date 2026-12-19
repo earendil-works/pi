@@ -2074,11 +2074,11 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
 - **Inputs from server code** (`SessionControl { session }`, the sessions plugin's, `/v1/sessions`): served on the
   session's worker for the server alone, its `send(ServerInput)` (`{ conversation?, text, author, entry?, requestId,
   whenBusy? }`; the main conversation when left out, `followUp` by default) is `SessionHarness.submit`: it waits for
-  ready, is refused once the session's work ended, and writes the sender block from `author`. The same object gives
-  server code a conversation's newest final answers (`answer({ conversation?, entries? })`: among its newest
-  `entries` entries, 1 by default and at most 100, oldest first, with whether it works) and a Stop (`stop({
-  conversation? })`: a person's Stop, counted, people's queued messages kept for their composers; `{ stopped: false }`
-  and nothing counted when no run is under way). A webhook:
+  ready and writes the sender block from `author`. The same object gives server code a conversation's newest final
+  answers (`answer({ conversation?, entries? })`: among its newest `entries` entries, 1 by default and at most 100,
+  oldest first, with whether it works, read in one commit) and a Stop (`stop({ conversation? })`: a person's Stop of a
+  run under way, once the harness is ready, counted, people's queued messages kept for their composers; `{ stopped:
+  false }` and nothing counted when none runs). Every call is refused once the session's work ended. A webhook:
 
   ```ts
   await runtime.value.host.root(async (root) =>          // ServerRuntime's host: as the server

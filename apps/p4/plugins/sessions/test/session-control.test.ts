@@ -7,7 +7,7 @@
 // tools nor thinking alone an answer, the run and the entries read together (also at a run's last step), a key of no
 // conversation refused. `stop`: an idle conversation left as it is, nothing counted; a run is stopped as a person's
 // Stop stops it (counted); a run that ends first is neither counted nor answered stopped; on a worker whose parts are
-// not ready yet, no other conversation's work runs before its tools are there.
+// not ready yet, no other conversation's work runs before its tools are there (a person's Stop the same).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -50,7 +50,7 @@ import {
 import { eventually } from "../../../test/until.ts";
 import { type ControlAnswer, SessionControl } from "../contract.ts";
 import { serveSessionControl } from "../session-control.ts";
-import { StopsDoc } from "../stop.ts";
+import { StopsDoc, stopConversation } from "../stop.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: `SessionControl` alone. */
 const CONTROL = { name: "pi.sessions", facet: defineFacet((host) => serveSessionControl(host)) };
@@ -326,97 +326,115 @@ describe("stop", () => {
 		assert.equal(live?.runFailure?.reason, "aborted", "stopped, never a failure");
 	});
 
-	it("on a worker whose parts aren't ready, runs no other conversation's work before its tools are there", async (t: TestContext) => {
-		const Desk = plugin("test").thing("desk", { version: 1, ticks: {}, input: obj({}) });
-		const Decision = defineSignal({ name: "test.decision", version: 1, schema: bool() });
-		let ran = 0;
-		const desk = partFacet("test.desk", Desk, () => ({
-			tools: [
-				defineTool({
-					name: "desk",
-					direct: true,
-					description: "The desk.",
-					parameters: obj({}),
-					execute: async () => {
-						ran++;
-						return { output: [{ type: "text", text: "DESK OK" }] };
-					},
-				}),
-			],
-			hooks: [
-				hook(ToolTask, {
-					beforeTool: async (call, api, ctx) => {
-						if (call.name !== "desk") return undefined;
-						const decision = await api.readSignal(Decision, "rq", ctx);
-						return decision === undefined ? { sleep: { signals: [Decision.key("rq")] } } : undefined;
-					},
-				}),
-			],
+	it("on a worker whose parts aren't ready, runs no other conversation's work before its tools are there", (t) =>
+		coldWorkerStop(t, async (_opened, control, ctx) => {
+			assert.deepEqual(await control.stop({}, ctx), { stopped: true });
 		}));
-		const facets = [CONTROL, desk];
-		const holding = holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Desk.name]: [PROVIDER] });
-		await world.close(context);
-		world = await harnessWorld(context, { settings: SETTINGS, holding, facets });
-		const first = world;
-		const harness = await first.harness(context);
-		await harness.ready(context);
-		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
-		FAUX.setResponses([
-			fauxAssistantMessage([fauxToolCall("desk", {})], { stopReason: "toolUse" }),
-			fauxAssistantMessage([fauxToolCall("desk", {})], { stopReason: "toolUse" }),
-			fauxAssistantMessage("done"),
-		]);
-		// Both runs park in the desk's gate when the worker goes away.
-		for (const id of [ROOT_CONVERSATION_ID, other.id]) {
-			await harness.submit(conversationKey(id), { author: SENDER, text: "go", requestId: `r-${id}` }, context);
-			await eventually(
-				async () => (await harness.durable.snapshot(LiveDoc, id, context))?.tools?.[0],
-				(slot) => slot?.status === "sleeping",
-			);
-		}
-		const task = (await harness.durable.snapshot(LiveDoc, other.id, context))!.tools![0]!.taskId!;
-		await first.stop(context);
-		// The next worker opens on the store without its first holding: the desk's tool isn't installed yet.
-		world = await harnessWorld(context, {
-			settings: SETTINGS,
-			server: first.server,
-			session: first.session,
-			at: first.path,
-			facets,
-		});
-		try {
-			const opened = await world.harness(context);
-			const durable = opened.durable;
-			// The other conversation can run, but nothing is scheduled yet.
-			assert.equal(await durable.commit((tx) => tx.signal(task, Decision, "rq", true), context), "delivered");
-			assert.equal((await durable.inspect(context)).scheduling, "paused");
-			// Told when the Stop waits for the parts, without changing what the wait does.
-			const waiting = Promise.withResolvers<void>();
-			const ready = opened.ready.bind(opened);
-			t.mock.method(opened, "ready", (ctx: typeof context) => {
-				waiting.resolve();
-				return ready(ctx);
-			});
-			await controlling(async (control, ctx) => {
-				const stopping = control.stop({}, ctx);
-				await Promise.race([waiting.promise, stopping]);
-				// An abort before the parts were ready started the scheduler: the other task sees what is installed now.
-				if ((await durable.inspect(ctx)).scheduling === "running")
-					await eventually(
-						() => durable.getTask(task, ctx),
-						(record) => record?.state.status === "terminal",
-					);
-				world.hold(holding);
-				assert.deepEqual(await stopping, { stopped: true });
-				await durable.waitForIdle(ctx);
-				assert.equal(ran, 1, "the other conversation's tool ran once it was there");
-			});
-		} finally {
-			await world.close(context);
-			world = first;
-		}
-	});
+
+	it("waits for the parts for a person's Stop too (`stopConversation`)", (t) =>
+		coldWorkerStop(t, (opened, _control, ctx) => stopConversation(opened, SETTINGS.main, ctx)));
 });
+
+/**
+ * Two conversations parked in a tool's gate when their worker stops; the next worker opens on the store without its
+ * holding (the tool not installed yet), the other conversation's gate answered (runnable, nothing scheduled yet), and
+ * `stop` stops the main one. The other conversation's tool must run once, after the holding came: never before it.
+ */
+async function coldWorkerStop(
+	t: TestContext,
+	stop: (
+		opened: OpenHarness,
+		control: Awaited<ReturnType<typeof holdControl>>,
+		ctx: Ctx<P4Principal>,
+	) => Promise<unknown>,
+): Promise<void> {
+	const Desk = plugin("test").thing("desk", { version: 1, ticks: {}, input: obj({}) });
+	const Decision = defineSignal({ name: "test.decision", version: 1, schema: bool() });
+	let ran = 0;
+	const desk = partFacet("test.desk", Desk, () => ({
+		tools: [
+			defineTool({
+				name: "desk",
+				direct: true,
+				description: "The desk.",
+				parameters: obj({}),
+				execute: async () => {
+					ran++;
+					return { output: [{ type: "text", text: "DESK OK" }] };
+				},
+			}),
+		],
+		hooks: [
+			hook(ToolTask, {
+				beforeTool: async (call, api, ctx) => {
+					if (call.name !== "desk") return undefined;
+					const decision = await api.readSignal(Decision, "rq", ctx);
+					return decision === undefined ? { sleep: { signals: [Decision.key("rq")] } } : undefined;
+				},
+			}),
+		],
+	}));
+	const facets = [CONTROL, desk];
+	const holding = holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Desk.name]: [PROVIDER] });
+	await world.close(context);
+	world = await harnessWorld(context, { settings: SETTINGS, holding, facets });
+	const first = world;
+	const harness = await first.harness(context);
+	await harness.ready(context);
+	const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+	FAUX.setResponses([
+		fauxAssistantMessage([fauxToolCall("desk", {})], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxToolCall("desk", {})], { stopReason: "toolUse" }),
+		fauxAssistantMessage("done"),
+	]);
+	// Both runs park in the desk's gate when the worker goes away.
+	for (const id of [ROOT_CONVERSATION_ID, other.id]) {
+		await harness.submit(conversationKey(id), { author: SENDER, text: "go", requestId: `r-${id}` }, context);
+		await eventually(
+			async () => (await harness.durable.snapshot(LiveDoc, id, context))?.tools?.[0],
+			(slot) => slot?.status === "sleeping",
+		);
+	}
+	const task = (await harness.durable.snapshot(LiveDoc, other.id, context))!.tools![0]!.taskId!;
+	await first.stop(context);
+	world = await harnessWorld(context, {
+		settings: SETTINGS,
+		server: first.server,
+		session: first.session,
+		at: first.path,
+		facets,
+	});
+	try {
+		const opened = await world.harness(context);
+		const durable = opened.durable;
+		assert.equal(await durable.commit((tx) => tx.signal(task, Decision, "rq", true), context), "delivered");
+		assert.equal((await durable.inspect(context)).scheduling, "paused");
+		// Told when the Stop waits for the parts, without changing what the wait does.
+		const waiting = Promise.withResolvers<void>();
+		const ready = opened.ready.bind(opened);
+		t.mock.method(opened, "ready", (ctx: typeof context) => {
+			waiting.resolve();
+			return ready(ctx);
+		});
+		await controlling(async (control, ctx) => {
+			const stopping = stop(opened, control, ctx);
+			await Promise.race([waiting.promise, stopping]);
+			// An abort before the parts were ready started the scheduler: the other task sees what is installed now.
+			if ((await durable.inspect(ctx)).scheduling === "running")
+				await eventually(
+					() => durable.getTask(task, ctx),
+					(record) => record?.state.status === "terminal",
+				);
+			world.hold(holding);
+			await stopping;
+			await durable.waitForIdle(ctx);
+			assert.equal(ran, 1, "the other conversation's tool ran once it was there");
+		});
+	} finally {
+		await world.close(context);
+		world = first;
+	}
+}
 
 /**
  * A world whose generations call `at` as they return their answer (`when`: Durable's `afterResponse` or `onYield`),

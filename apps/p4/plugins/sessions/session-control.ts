@@ -40,12 +40,12 @@ export function serveSessionControl(host: FacetHost<P4Principal>): void {
 				refuseClosing(opened);
 				return opened;
 			};
-			/** Conversation `asked`, else the main one the settings name once they are known; refused where there is none. */
+			/** Conversation `asked`, else the main one the settings name once known; refused where there is none. */
 			const keyOf = async (asked: ConversationKey | undefined, ctx: Context): Promise<ConversationKey> => {
 				if (asked !== undefined) return asked;
 				const known = await until(settings, (value) => value !== undefined, ctx);
 				if (known === null || known === undefined) throw invalid("args", "sessions: no session's settings here");
-				if (!known.known || known.ended) throw ended();
+				if (!known.known || known.ended) throw workEnded();
 				return known.main;
 			};
 			return {
@@ -82,10 +82,7 @@ export function serveSessionControl(host: FacetHost<P4Principal>): void {
 					// Nothing runs: nothing to wait for (an idle worker's parts may still be loading).
 					if ((await opened.durable.snapshot(LiveDoc, found.id, ctx))?.run === undefined)
 						return { stopped: false };
-					// Durable's abort resumes the whole harness: every part ready first, or another conversation's work
-					// would run without its tools.
-					await opened.ready(ctx);
-					refuseClosing(opened);
+					// The parts ready first, as for every Stop (`stop.ts`).
 					return { stopped: await stopRunning(opened, key, ctx) };
 				},
 			};
@@ -103,11 +100,11 @@ async function conversationOf(open: OpenHarness, key: ConversationKey, ctx: Cont
 
 /** Refuses a call once `open`'s harness is closing: the session's work ended, its Durable takes nothing more. */
 function refuseClosing(open: OpenHarness): void {
-	if (open.closing) throw ended();
+	if (open.closing) throw workEnded();
 }
 
 /** The refusal of a call after the session's work ended. */
-function ended() {
+function workEnded() {
 	return forbidden("sessions: this session's work ended");
 }
 

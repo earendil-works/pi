@@ -1,7 +1,9 @@
 // A Stop of a conversation as p4 makes it (target §9, "Subagents"): counted, then Durable's abort. Durable records no
-// stop on the inputs a stop ends, so a person's Stop (`AgentConversation.abort`) and an archive's (the subagents'
-// follower) count each in the conversation's `StopsDoc` first: whoever reports what a stop ended (a subagent's
-// carriers) reports each stop once, however many inputs it ended.
+// stop on the inputs a stop ends, so a person's Stop (`AgentConversation.abort`), an archive's (the subagents'
+// follower) and server code's (`SessionControl.stop`, through `stopRunning`: only a run under way) count each in the
+// conversation's `StopsDoc` first: whoever reports what a stop ended (a subagent's carriers) reports each stop once,
+// however many inputs it ended. Durable's abort resumes the whole harness, so every Stop waits for the parts to be
+// ready first: else another conversation's pending work would run before its tools are installed.
 //
 // The abort withdraws the people's typed queued messages and keeps everyone else's (the harness submits those with
 // `onAbort: "keep"`: nobody could send them again; a widget's send is kept too). It answers what it withdrew once the
@@ -15,6 +17,7 @@ import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
+	forbidden,
 	type JsonValue,
 	type PersonId,
 	reportError,
@@ -110,10 +113,14 @@ export async function observeReturns(
  */
 export function stopConversation(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<void> {
 	const id = conversationId(conversation);
-	return toItsEnd(async (own) => {
-		await open.durable.commit(async (tx) => countStop(tx, id, await tx.doc(LiveDoc, id)), own);
-		await abortAndReturn(open, id, own);
-	}, context);
+	return toItsEnd(
+		open,
+		async (own) => {
+			await open.durable.commit(async (tx) => countStop(tx, id, await tx.doc(LiveDoc, id)), own);
+			await abortAndReturn(open, id, own);
+		},
+		context,
+	);
 }
 
 /**
@@ -122,23 +129,31 @@ export function stopConversation(open: OpenHarness, conversation: ConversationKe
  */
 export function stopRunning(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<boolean> {
 	const id = conversationId(conversation);
-	return toItsEnd(async (own) => {
-		const counted = await open.durable.commit(async (tx) => {
-			const live = await tx.doc(LiveDoc, id);
-			if (live.run === undefined) return false;
-			await countStop(tx, id, live);
-			return true;
-		}, own);
-		if (counted) await abortAndReturn(open, id, own);
-		return counted;
-	}, context);
+	return toItsEnd(
+		open,
+		async (own) => {
+			const counted = await open.durable.commit(async (tx) => {
+				const live = await tx.doc(LiveDoc, id);
+				if (live.run === undefined) return false;
+				await countStop(tx, id, live);
+				return true;
+			}, own);
+			if (counted) await abortAndReturn(open, id, own);
+			return counted;
+		},
+		context,
+	);
 }
 
 /**
- * Runs a stop's `work` under a context of its own, which neither `context`'s cancellation nor a deadline reaches (see
- * the file's head); `context` bounds only the wait. A failure nobody waits for any more is reported here.
+ * Runs a stop's `work` once `open`'s parts are ready (refused once its harness is closing), under a context of its own,
+ * which neither `context`'s cancellation nor a deadline reaches (see the file's head); `context` bounds the wait for
+ * the parts and the wait for the work. A failure nobody waits for any more is reported here.
  */
-function toItsEnd<T>(work: (own: Context) => Promise<T>, context: Context): Promise<T> {
+async function toItsEnd<T>(open: OpenHarness, work: (own: Context) => Promise<T>, context: Context): Promise<T> {
+	// Durable's abort resumes the whole harness (see the file's head). `ready` gives way at the session's end.
+	await open.ready(context);
+	if (open.closing) throw forbidden("sessions: this session's work ended");
 	const stopping = work(BACKGROUND_CONTEXT);
 	stopping.catch((error: unknown) => {
 		if (context.abortSignal?.aborted === true) reportError("sessions: a stop", error, BACKGROUND_CONTEXT);
