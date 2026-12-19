@@ -3725,12 +3725,14 @@ export class InteractiveMode {
 					const entries = this.sessionManager.buildContextEntries();
 					if (entries[0]?.id !== event.entry.id) break;
 					this.chatContainer.clear();
-					this.addCompactedHistoryNotice(event.entry.tokensBefore);
 					const branch = this.sessionManager.getBranch();
 					const compactionIndex = branch.findIndex((entry) => entry.id === event.entry.id);
 					const entriesAfterCompaction = new Set(branch.slice(compactionIndex + 1).map((entry) => entry.id));
 					const retainedEntries = entries.slice(1);
-					this.renderSessionEntries(retainedEntries.filter((entry) => !entriesAfterCompaction.has(entry.id)));
+					this.renderKeptEntriesBelowNotice(
+						retainedEntries.filter((entry) => !entriesAfterCompaction.has(entry.id)),
+						event.entry.tokensBefore,
+					);
 					this.addMessageToChat(
 						createCompactionSummaryMessage(event.entry.summary, event.entry.tokensBefore, event.entry.timestamp),
 					);
@@ -3975,9 +3977,8 @@ export class InteractiveMode {
 						throw new Error("Completed compaction is missing from the session context");
 					}
 					this.chatContainer.clear();
-					this.addCompactedHistoryNotice(event.result.tokensBefore);
 					// The latest compaction is prepended for model context; append it below at its chronological position.
-					this.renderSessionEntries(entries.slice(1));
+					this.renderKeptEntriesBelowNotice(entries.slice(1), event.result.tokensBefore);
 					this.addMessageToChat(
 						createCompactionSummaryMessage(
 							event.result.summary,
@@ -4439,13 +4440,22 @@ export class InteractiveMode {
 	}
 
 	/**
-	 * Mark the top of a chat redrawn after a live compaction. The redraw starts at the kept
-	 * messages and puts the summary below them, so nothing else there says history is gone.
-	 * A full render needs no notice: the summary itself comes first.
+	 * Render the entries a live compaction kept, under a notice that earlier messages are gone.
+	 * The caller draws the summary below them, so without the notice the top of the chat would
+	 * not say history is missing. A full render needs no notice: the summary itself comes first.
 	 */
-	private addCompactedHistoryNotice(tokensBefore: number): void {
-		this.chatContainer.addChild(new Spacer(1));
-		this.chatContainer.addChild(new CompactedHistoryNoticeComponent(tokensBefore, this.outputPad));
+	private renderKeptEntriesBelowNotice(entries: SessionEntry[], tokensBefore: number): void {
+		const spacer = new Spacer(1);
+		const notice = new CompactedHistoryNoticeComponent(tokensBefore, this.outputPad);
+		this.chatContainer.addChild(spacer);
+		this.chatContainer.addChild(notice);
+		this.renderSessionEntries(entries);
+		// Kept entries can render nothing (none kept, or only context edits): the summary then
+		// comes right after, and the notice would only repeat it.
+		if (this.chatContainer.children.at(-1) === notice) {
+			this.chatContainer.removeChild(spacer);
+			this.chatContainer.removeChild(notice);
+		}
 	}
 
 	/**
