@@ -96,5 +96,7 @@ export const catalog = {
 		makeAnew: "Neu anlegen",
 		notNow: "Jetzt nicht",
 		endTour: "Tour beenden",
+		nextStep: "Nächster Schritt",
+		previousStep: "Vorheriger Schritt",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
