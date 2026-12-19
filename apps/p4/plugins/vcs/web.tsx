@@ -2,7 +2,7 @@
 // person's sent review comments in the transcript, and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { CallSplitIcon } from "@earendil-works/p4/v1/web";
+import { CallSplitIcon, CheckRow } from "@earendil-works/p4/v1/web";
 import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { ChangesPane } from "./changes-pane.tsx";
@@ -26,6 +26,7 @@ export default defineFacet((_host, self) => {
 	entryRenderer(self, ReviewComments, ReviewCommentsBody);
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, ReviewToolsKind, {
+		makeRow: CheckRow,
 		title: messages.message("toolsTitle"),
 		icon: CallSplitIcon,
 		switches: REVIEW_SWITCHES,
