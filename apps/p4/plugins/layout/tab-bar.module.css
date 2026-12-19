@@ -63,13 +63,11 @@
 }
 
 /* The tabs scroll sideways when there are more than fit; the first starts at the group's edge, as an editor's do.
-   Where a tab is cut (`data-cut`, tab-bar.tsx: at the start, the end or both, in the reading direction) the scroller
+   Where a tab is cut (`data-cut`, tab-bar.tsx: on the left, right or both) the scroller
    fades out over a control's height at that edge: a mask, only its alpha counts. */
 .scroller {
-	--fade-start: 0px;
-	--fade-end: 0px;
-	--fade-left: var(--fade-start);
-	--fade-right: var(--fade-end);
+	--fade-left: 0px;
+	--fade-right: 0px;
 
 	display: flex;
 	flex: 0 1 auto;
@@ -82,17 +80,12 @@
 	display: none;
 }
 
-.scroller:dir(rtl) {
-	--fade-left: var(--fade-end);
-	--fade-right: var(--fade-start);
+.scroller[data-cut~="left"] {
+	--fade-left: var(--semantic-dimension-size-large);
 }
 
-.scroller[data-cut~="start"] {
-	--fade-start: var(--semantic-dimension-size-large);
-}
-
-.scroller[data-cut~="end"] {
-	--fade-end: var(--semantic-dimension-size-large);
+.scroller[data-cut~="right"] {
+	--fade-right: var(--semantic-dimension-size-large);
 }
 
 /* Don't fade the keyboard focus ring when the browser scrolls a tab to the very edge. */
@@ -106,9 +99,10 @@
 	);
 }
 
-/* Elanor's list without its underline or gap: the tabs stand side by side. */
+/* Keep Elanor's list as wide as its tabs so its edges tell the scroller where to fade. */
 .list {
 	border-block-end: 0;
+	flex: none;
 	flex-wrap: nowrap;
 	gap: 0;
 }

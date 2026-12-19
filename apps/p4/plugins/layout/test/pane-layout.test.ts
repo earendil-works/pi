@@ -244,6 +244,15 @@ describe("a group's band", { skip: BROWSER_SKIP }, () => {
 			assert.equal(p2![0], true, "p2's band: the focus's");
 			assert.notEqual(p1![1], p2![1], "the tab in use reads otherwise in the group without the focus");
 			assert.deepEqual([p1![2], p2![2]], ["none", "none"], "no group is framed or marked");
+			// WebKit at fractional zoom can report one extra pixel of scroll width for a tab that fits exactly.
+			const mask = await page.browser.evaluate(`(() => {
+				const scroller = document.querySelector("[data-items] [data-pane-solo='p1'] [role=tablist]").parentElement;
+				Object.defineProperty(scroller, "scrollWidth", { configurable: true, value: scroller.clientWidth + 1 });
+				scroller.dispatchEvent(new Event("scroll"));
+				delete scroller.scrollWidth;
+				return getComputedStyle(scroller).maskImage;
+			})()`);
+			assert.equal(mask, "none", "the unfocused pane's only tab keeps its end divider");
 			await page.browser.click("[data-items] [data-pane-tab='p1'] [role='tab']");
 			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p1"`);
 		});

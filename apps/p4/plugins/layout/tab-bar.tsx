@@ -325,26 +325,29 @@ function useHiddenTabs(
 const NONE_OUT: ReadonlySet<PaneId> = new Set();
 
 /**
- * Marks on `scroller` the edges where a tab is cut (`data-cut`: `start`, `end` or both, in the reading direction),
+ * Marks on `scroller` the edges where a tab is cut (`data-cut`: `left`, `right` or both),
  * following its scroll and the sizes of it and its tabs' list; no render, the attribute alone. Before the first paint.
  */
 function useCutEdges(scroller: { readonly current: HTMLElement | null }): void {
 	useLayoutEffect(() => {
 		const element = scroller.current;
 		if (element === null) return;
+		const list = element.firstElementChild;
+		if (list === null) return;
 		const mark = () => {
-			// Right to left, the scroll runs from 0 into negative values: its distance from the start either way.
-			const scrolled = Math.abs(element.scrollLeft);
-			const start = scrolled > 0.5;
-			const end = scrolled + element.clientWidth < element.scrollWidth - 0.5;
-			const cut = start ? (end ? "start end" : "start") : end ? "end" : null;
+			// At fractional zoom WebKit can round scrollWidth and clientWidth differently even when the edges coincide.
+			const viewport = element.getBoundingClientRect();
+			const tabs = list.getBoundingClientRect();
+			const left = tabs.left < viewport.left - 0.5;
+			const right = tabs.right > viewport.right + 0.5;
+			const cut = left ? (right ? "left right" : "left") : right ? "right" : null;
 			if (element.getAttribute("data-cut") === cut) return;
 			if (cut === null) element.removeAttribute("data-cut");
 			else element.setAttribute("data-cut", cut);
 		};
 		const resized = new ResizeObserver(mark);
 		resized.observe(element);
-		for (const child of element.children) resized.observe(child);
+		resized.observe(list);
 		element.addEventListener("scroll", mark, { passive: true });
 		mark();
 		return () => {
