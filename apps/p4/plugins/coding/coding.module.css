@@ -316,7 +316,7 @@
 	white-space: nowrap;
 }
 
-/* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
+/* The status mark's slot: the rail's icon column. Placed frames keep it even while idle. */
 .titleMark {
 	display: inline-flex;
 	flex: none;
@@ -325,6 +325,13 @@
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 	color: var(--semantic-color-icon-secondary);
+}
+
+/* In the standalone phone bar the empty slot and the idle bubble both take no room, so the name
+ * stays put as an idle session's status arrives. */
+.titleMark:empty,
+.titleMark[data-coding-title-mark="idle"] {
+	display: var(--title-bar-idle-mark, inline-flex);
 }
 
 .titleMark > svg {

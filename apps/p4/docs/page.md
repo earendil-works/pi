@@ -689,10 +689,12 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   that must stay in reach while the main area changes (the coding app's ☰ on a phone, where its rail has no room) goes
   in a `TitleBarItem { children }` of its own (`/v1/web/chrome`), at the bar's start. A screen that nothing else names
   where the reader can see it (the coding app's session while its rail is out of view: a phone, a collapsed sidebar)
-  names itself with `TitleBarTitle { title, subtitle?, icon? }` after the items. In a separate bar the title truncates
-  in the room the items leave, drops its icon below 8rem of that room and disappears below 4rem. In a shared row it
-  takes its content's width up to eight large control heights (20rem) and truncates without either cutoff. When the
-  shared row is shorter than one large control (2.5rem), only the title line fits, not the subtitle. The latest
+  names itself with `TitleBarTitle { title, subtitle?, icon? }` after the items. The title truncates in the room the
+  items leave. On a standalone phone the bar shows `subtitle / title` on one line. The subtitle takes at most a third
+  of that room. At 11rem or less it disappears with the slash. Below 4rem only the icon remains, so an active session
+  keeps its status mark. Other separate bars put the subtitle below the title, drop the icon below 8rem and hide the
+  whole title below 4rem. In a shared desktop row the title takes its content's width up to eight large control heights
+  (20rem) and truncates without either cutoff. Below one large control's height (2.5rem) it omits the subtitle. The latest
   mounted title shows; with none the bar has no title. Both items and titles render where you declare them, so they
   keep your context. The bar shows the items in tree order, your frame's before
   your screen's; what doesn't fit folds into ⋯ from the end, the deepest and last declared first, at both widths: no
@@ -850,6 +852,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   context.
 - **Phone touch targets** measure at least 24 × 24 CSS px. For icon-only buttons, the maximum is 32 × 32 CSS px
   at the default text size. The target includes any invisible area that responds to a tap.
+- The standalone phone bar's account link centres a 28 px initial (`PersonInitial` with `size="small"`) in a
+  44 px minimum target.
 - Elanor's `Dropdown` and `SearchableDropdown` keep their 32 px trigger and row heights.
 - The coding app's phone session strip matches the desktop tab height of 36 px by default.
   Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when

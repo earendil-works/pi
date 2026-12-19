@@ -14,8 +14,7 @@ import styles from "./coding.module.css";
 import { HeaderMark } from "./session-header.tsx";
 
 /**
- * Session `session`'s title in the title bar while the rail is out of view: its status mark and name; the place it is in
- * under it.
+ * Session `session`'s title in the title bar while the rail is out of view: its status mark, name and place.
  */
 export function SessionTitle({ session }: { readonly session: SessionId }) {
 	return useContext(RailHidden) ? <ShownSessionTitle session={session} /> : null;

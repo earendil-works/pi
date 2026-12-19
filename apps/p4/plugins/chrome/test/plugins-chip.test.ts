@@ -79,7 +79,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.documentElement.style.fontSize = "${size}"`);
 				const link = await browser.box("[data-plugins-link]");
 				const icon = await browser.box("[data-plugins-link] svg");
-				const account = await browser.box("[data-account] svg");
+				const account = await browser.box("[data-account] [data-person-initial]");
 				assert.equal(link.width, 32);
 				assert.equal(link.height, 32);
 				assert.equal(icon.y + icon.height / 2, account.y + account.height / 2);

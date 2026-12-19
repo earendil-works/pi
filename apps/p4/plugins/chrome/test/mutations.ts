@@ -412,15 +412,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the phone's bar buttons are touch targets",
 		file: `${C}/top-bar.module.css`,
-		find: ".touch {\n\tblock-size: var(--semantic-dimension-size-x-large);",
-		replace: ".touch {\n\tblock-size: auto;",
+		find: "block-size: var(--touch-size);",
+		replace: "block-size: auto;",
 		tests: [`${C}/test/phone-bar.test.ts`],
 	},
 	{
 		rule: "the phone's account links to the person's own modal route",
 		file: `${C}/account.tsx`,
-		find: "iconStart={<PersonIcon />}",
-		replace: 'iconStart={<PersonIcon />} href="#"',
+		find: "href={account.href}\n\t\t\ticonStart=",
+		replace: 'href="#"\n\t\t\ticonStart=',
 		tests: [`${C}/test/phone-bar.test.ts`],
 	},
 	{
@@ -1518,8 +1518,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1209 the bar: its content after the area's start",
 		file: `${C}/frame.module.css`,
-		find: "\tpadding-left: max(var(--semantic-dimension-space-padding-x-large), var(--titlebar-area-x, 0px));",
-		replace: "\tpadding-left: var(--semantic-dimension-space-padding-x-large);",
+		find: "\tpadding-left: max(var(--bar-padding), var(--titlebar-area-x, 0px));",
+		replace: "\tpadding-left: var(--bar-padding);",
 		tests: [`${C}/test/frame.test.ts`],
 	},
 	{

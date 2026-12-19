@@ -261,9 +261,10 @@ a control there that must stay in reach while its main area changes, a `TitleBar
 standalone phone), and name its screen with a `TitleBarTitle` where nothing else on screen does. The shared phone
 bar leaves out this title to make room for the host. The coding app gives a title only while its rail is
 out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`): the session (its status mark, its
-name or a subagent's breadcrumb) or the focus (its kind's icon and name), the place it is in under it (none at Global,
-where every path starts); beside the
-expanded rail, which selects what shows, the bar names nothing. Settings faces, the start screen and the Plugins page
+name or a subagent's breadcrumb) or the focus (its kind's icon and name). The place it is in goes under the name,
+except on a standalone phone where the two share a line, place first (`p4 / tabs`), without the idle session's chat
+bubble. No place at Global, where every path starts. Beside the expanded rail, which selects what shows, the bar
+names nothing. Settings faces, the start screen and the Plugins page
 name themselves in their content. The bar shows the items at its start in tree order (the app frame's first, then the
 screen's) and folds what doesn't fit into ⋯ from the end, the same rule at both widths.
 

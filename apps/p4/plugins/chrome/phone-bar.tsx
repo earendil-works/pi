@@ -25,7 +25,7 @@ import styles from "./top-bar.module.css";
 
 /** The phone's own end items: the two statuses, then the account or the shared bar's menu. */
 export function PhoneBarActions({ chip }: { readonly chip: PluginsStatus }) {
-	const { left, setSpan, navigation } = useTitleBar();
+	const { host, left, setSpan, navigation } = useTitleBar();
 	return (
 		<>
 			<div className={styles.statuses}>
@@ -33,7 +33,7 @@ export function PhoneBarActions({ chip }: { readonly chip: PluginsStatus }) {
 				<ConnectionStatus />
 			</div>
 			{left === null ? (
-				<PhoneBarAccount />
+				<PhoneBarAccount mark={host === "browser" ? "initial" : "icon"} />
 			) : (
 				<div className={styles.span} ref={setSpan}>
 					<PhoneMenu navigation={navigation} />

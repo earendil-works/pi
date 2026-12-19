@@ -1,8 +1,17 @@
 /* Title bar actions and the shared phone bar's navigation drawer. */
 
 .touch {
-	block-size: var(--semantic-dimension-size-x-large);
-	inline-size: var(--semantic-dimension-size-x-large);
+	--touch-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--touch-size);
+	inline-size: var(--touch-size);
+}
+
+/* Centre the initial in a neutral link, with a touch target of at least 44px. */
+[data-standalone-phone-bar] .touch[data-account] {
+	--touch-size: max(44px, var(--semantic-dimension-size-small));
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	padding: 0;
 }
 
 /* Keep a digit and its ellipsis beside the icon even when both statuses are showing. */

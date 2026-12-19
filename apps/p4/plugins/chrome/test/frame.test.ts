@@ -1,5 +1,5 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
-// place; a view, the chrome's own pages and an app whose view failed inset as the bar is, an app and a whole-page view
+// place; a view, the chrome's own pages and an app whose view failed inset, an app and a whole-page view
 // to the window's edges, at both widths (an unknown path the chrome's own, home without an app saying there is nothing
 // yet, the default app held once from the page's start, which pages are inset: `frame.stand-ins.test.tsx`,
 // ERNDL-1768; the page's holds across navigations: `corner-button.stand-ins.test.tsx`, `hold-boundary.test.ts`). The
@@ -102,28 +102,24 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`insets a view, the chrome's own page and an app whose view failed as the bar is, a whole-page view and an app not at all (${width})`, async () => {
+		it(`insets a view, the chrome's own page and an app whose view failed, a whole-page view and an app not at all (${width})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
 					const padding = `(() => {
 						const main = getComputedStyle(document.querySelector("[data-frame] > main"));
-						const bar = document.querySelector("[data-top-bar]");
 						return {
 							inline: main.paddingInlineStart,
 							end: main.paddingInlineEnd,
 							block: main.paddingBlockStart,
-							bar: bar === null ? null : getComputedStyle(bar).paddingInlineStart,
 						};
 					})()`;
-					/** Asserts the main area is inset as the bar is, on `what`. */
+					// The phone's tighter bar must not pull the page towards the window edges.
 					const inset = async (what: string) => {
-						const main = await page.browser.evaluate<{ inline: string; end: string; block: string; bar: string }>(
-							padding,
-						);
-						assert.equal(main.inline, main.bar, `${what}: ${JSON.stringify(main)}`);
-						assert.equal(main.end, main.bar, `${what}: ${JSON.stringify(main)}`);
-						assert.notEqual(main.inline, "0px", `${what}: ${JSON.stringify(main)}`);
+						const insetPx = await token(page.browser, "--semantic-dimension-space-padding-x-large");
+						const main = await page.browser.evaluate<{ inline: string; end: string; block: string }>(padding);
+						assert.equal(main.inline, `${insetPx}px`, what);
+						assert.equal(main.end, main.inline, what);
 						assert.notEqual(main.block, "0px", `${what}: ${JSON.stringify(main)}`);
 					};
 					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
@@ -225,11 +221,12 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, () => {
-	for (const [size, viewport] of [
-		["desktop", DESKTOP],
-		["phone", PHONE],
+	for (const [size, viewport, plugins] of [
+		["desktop", DESKTOP, []],
+		["phone", PHONE, []],
+		["phone-host", PHONE, ["test/plugins/framing-host"]],
 	] as const) {
-		it(`keeps its bar in the titlebar area, and in a browser full width at its own height (${size})`, async () => {
+		it(`keeps its bar in the titlebar area, otherwise full width at its own height (${size})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
@@ -249,13 +246,17 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 					};
 					// A touch target's height: 44 px, the phone bar's 48 px buttons (Elanor's x-large size) keep it at 48.
 					const least = viewport.phone ? await token(browser, "--semantic-dimension-size-x-large") : 44;
-					const padding = await token(browser, "--semantic-dimension-space-padding-x-large");
-					// A browser: no area. The top navigation's own height, full width, the bar's own padding at both edges.
-					const own = await browser.box("[data-top-bar]");
-					assert.deepEqual(
-						[own.y, own.width, own.height],
-						[0, width, await token(browser, "--semantic-dimension-size-top-navigation")],
+					// Only a standalone phone gets the tighter row and smaller edge padding.
+					const standalone = size === "phone";
+					const padding = await token(
+						browser,
+						standalone
+							? "--semantic-dimension-space-padding-x-small"
+							: "--semantic-dimension-space-padding-x-large",
 					);
+					const own = await browser.box("[data-top-bar]");
+					const height = standalone ? 52 : await token(browser, "--semantic-dimension-size-top-navigation");
+					assert.deepEqual([own.y, own.width, own.height], [0, width, height]);
 					assert.equal((await browser.box(FIRST)).x, padding);
 					assert.equal(await end("[data-top-bar] [data-account]"), width - padding);
 					assert.equal(
@@ -298,7 +299,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						assert.equal((await browser.box('[data-frame][data-area="page"] > main')).y, area.y);
 					}
 				},
-				{ viewport },
+				{ viewport, plugins },
 			);
 		});
 	}

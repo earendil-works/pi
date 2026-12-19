@@ -5,11 +5,21 @@
  * account's name (capped itself) truncating. In the shared desktop row the slots and title sit on the right in either
  * writing direction, leaving the rest of the row to the app.
  * The title: the icon, the title in a heading's type on the bar's text baseline, the subtitle under it in a smaller
- * type, at both widths. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
+ * type or before it on a standalone phone. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
 .bar {
 	flex-wrap: nowrap;
-	gap: var(--semantic-dimension-space-gap-medium);
+	--bar-gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--bar-gap);
+}
+
+.bar[data-standalone-phone-bar] {
+	--bar-gap: var(--semantic-dimension-space-gap-x-small);
+
+	/* A phone control fills the row. Draw its halo inside rather than across the tabs below. */
+	:is(.item > button, .item > a, .more):focus-visible {
+		outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+	}
 }
 
 /* Elanor extends compact links' hit areas beyond their boxes. Keep taps below either row on the page. */
@@ -71,8 +81,9 @@
 
 /* At double text size the two 3rem phone buttons alone take 192px. Keep the 48px touch targets but
  * leave room for both statuses, the gaps and the edge padding when the standalone bar is narrow. */
+.bar[data-standalone-phone-bar],
 .bar[data-top-bar="phone"]:not([data-shared-phone-bar]):has([data-plugins-link], [data-connection]) {
-	gap: min(16px, var(--semantic-dimension-space-gap-medium));
+	gap: min(16px, var(--bar-gap));
 
 	.slot {
 		--semantic-dimension-size-x-large: clamp(48px, 50vw - 3rem, 3rem);
@@ -87,6 +98,10 @@
 /* The chrome's end items at the row's end. */
 .slot[data-title-bar-slot="end"] {
 	margin-inline-start: auto;
+}
+
+.bar[data-standalone-phone-bar] .slot[data-title-bar-slot="end"] {
+	gap: var(--bar-gap);
 }
 
 /* In the row's form, the end items keep to the end, the items and the title packed beside them. */
@@ -283,8 +298,61 @@
 	white-space: nowrap;
 }
 
+/* A phone browser has one line. The subtitle takes at most a third; the heading gets the rest.
+ * Let the icon itself take the space, so omitting a decorative idle mark leaves no empty column. */
+.bar[data-standalone-phone-bar] {
+	.titleBlock {
+		display: flex;
+		align-items: center;
+		overflow: clip;
+		gap: var(--semantic-dimension-space-gap-x-small);
+	}
+
+	.icon {
+		--title-bar-idle-mark: none;
+		display: contents;
+	}
+
+	.icon > svg {
+		flex: none;
+		inline-size: var(--semantic-dimension-size-icon);
+		block-size: var(--semantic-dimension-size-icon);
+	}
+
+	.subtitle {
+		display: block;
+		flex: none;
+		align-self: center;
+		max-inline-size: 33%;
+		margin: 0;
+		font: var(--semantic-typography-ui-primary);
+		letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
+		text-overflow: ellipsis;
+	}
+
+	.titleLine {
+		order: 1;
+	}
+
+	.titleLine:not(:last-child)::before {
+		content: "/" / "";
+		inline-size: auto;
+		margin-inline-end: var(--semantic-dimension-space-gap-x-small);
+		color: var(--semantic-color-text-secondary);
+	}
+}
+
+/* A crowded standalone bar keeps one useful name rather than two fragments. Keep the status
+ * even when a name no longer fits. */
+@container title-bar-title (width <= 11rem) {
+	.bar[data-standalone-phone-bar] .subtitle,
+	.bar[data-standalone-phone-bar] .titleLine::before {
+		display: none;
+	}
+}
+
 /*
- * The title's steps as the room the items leave shrinks, by the title's own width (the bar's room, not the viewport's:
+ * The other bars' steps as the room the items leave shrinks, by the title's own width (the bar's room, not the viewport's:
  * the host's controls, the items and the account take a share that no viewport width tells): the icon and the title,
  * the title truncating; below 8rem the title alone, so its name keeps the icon's room; below 4rem none, as a name cut
  * to a letter or two says nothing. Container queries can't read `var()`, so the steps are rem: 4rem, about four letters
@@ -298,7 +366,8 @@
 }
 
 @container title-bar-title (width < 4rem) {
-	.titleBlock {
+	.titleBlock,
+	.bar[data-standalone-phone-bar] .titleLine {
 		display: none;
 	}
 }

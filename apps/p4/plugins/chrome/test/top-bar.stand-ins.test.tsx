@@ -12,7 +12,7 @@ import { type PageStandIns, standInValue } from "@earendil-works/p4/v1/testing/p
 import { CloudOffIcon, CloudSyncIcon, PageConnection } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { A, chromeStandIns, PI } from "./chrome-stand-ins.tsx";
+import { A, chromeStandIns, HOST_KEEPS, PI } from "./chrome-stand-ins.tsx";
 
 /** The text of what `selector` matches (none: `undefined`). */
 const text = (selector: string) => document.querySelector(selector)?.textContent ?? undefined;
@@ -33,6 +33,13 @@ afterEach(async () => {
 });
 
 describe("the top bar on stand-ins", () => {
+	it("keeps a native window without a link base out of the standalone phone layout", async () => {
+		page = await chromeStandIns({ address: "/", viewport: PHONE, facets: [HOST_KEEPS] }, context);
+		await waitFor(() => assert.equal(count('[data-top-bar="phone"] [data-account]'), 1));
+		assert.equal(count("[data-framed-bar], [data-standalone-phone-bar]"), 0);
+		assert.equal(count("[data-account] svg"), 1);
+	});
+
 	for (const viewport of [DESKTOP, PHONE])
 		for (const [what, address, drawn] of [
 			["an app", "/?app=p4-test-app.global", "[data-app='p4-test-app.global']"],
@@ -45,7 +52,8 @@ describe("the top bar on stand-ins", () => {
 				await waitFor(() =>
 					assert.equal(count('[data-title-bar-slot="end"] [data-account]'), 1, "the account at the end"),
 				);
-				if (!viewport.phone) assert.equal(text("[data-account]"), "Anna", "the account's name");
+				assert.equal(text("[data-account]"), viewport.phone ? "A" : "Anna");
+				assert.equal(count('[data-account] [data-person-initial][aria-hidden="true"]'), viewport.phone ? 1 : 0);
 				assert.equal(count("[data-title-bar] [data-command-menu-button]"), 0, "no command menu's button");
 				assert.equal(count("[data-app-switcher], [data-switcher], [data-switcher-pi]"), 0, "no app switcher, no π");
 				assert.equal(count("[data-connection]"), 0, "connected: no status");

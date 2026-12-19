@@ -4,8 +4,8 @@
  * same in a browser and in both apps, on a desktop and on a phone. The main area is a stacking context of its own:
  * whatever a view layers (a fixed toolbar, any z-index) stays inside it, under the bar and the corner button, which
  * come around it. It is the containing block of what a view positions absolutely, which scrolls with the view, and the
- * scroller a view's sticky element sticks in, at its padding's edge. Under the bar the main area is inset by the bar's
- * own padding (Elanor's x-large; an app's titlebar area moves only the bar's content) and from it (block padding, in a
+ * scroller a view's sticky element sticks in, at its padding's edge. Under the bar the main area is inset by Elanor's
+ * x-large padding (even on a phone with a tighter bar) and from it (block padding, in a
  * short window no more than a quarter of the height below the bar each; none at the foot of a view that keeps its own
  * room there, `data-main-foot`). A whole-page view's main area is the window's and no scroller, not even for a script
  * or a focus (a scrollbar there would run under the window controls and the corner button): the view scrolls its own
@@ -20,7 +20,7 @@
  * adds no padding inside it, only its own at the window's edges (`max()`). The window drags from the bar's empty parts
  * (`--app-region: drag`, the host bridge's stand-in for CSS `app-region`). A whole-page view's area starts at the
  * area's top too. In a browser the properties are absent: the bar is full width and, unless it shares the row,
- * the top navigation's own height.
+ * the top navigation's own height on a desktop or a single line around a phone's controls.
  *
  * The bar is the window's one title bar, over every app too. An app's main area has no padding: an app draws the whole
  * main area its own way and insets what it draws itself (the coding app's sidebar and screens, the home app's
@@ -70,6 +70,7 @@
 }
 
 .frame > header {
+	--bar-padding: var(--semantic-dimension-space-padding-x-large);
 	--app-region: drag;
 	/* Its controls past its end (a narrow window at a large text size) are cut, not left to widen the document, which
 	 * would scroll under the window controls. */
@@ -80,17 +81,20 @@
 	min-block-size: 44px;
 	margin-block-start: var(--titlebar-area-y, 0px);
 	/* Physical sides: the area is the window's, whatever the page's writing direction. */
-	padding-right: max(
-		var(--semantic-dimension-space-padding-x-large),
-		calc(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%))
-	);
-	padding-left: max(var(--semantic-dimension-space-padding-x-large), var(--titlebar-area-x, 0px));
+	padding-right: max(var(--bar-padding), calc(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%)));
+	padding-left: max(var(--bar-padding), var(--titlebar-area-x, 0px));
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
 }
 
 .frame > header[data-top-bar="phone"] {
 	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* One line, with a tighter inset around the controls but not around the page below. */
+.frame > header[data-standalone-phone-bar] {
+	--bar-padding: var(--semantic-dimension-space-padding-x-small);
+	block-size: var(--titlebar-area-height, max(52px, var(--semantic-dimension-size-x-large) + var(--bar-padding)));
 }
 
 /* The host's controls stay in a measured row even when Pi's text size grows. */

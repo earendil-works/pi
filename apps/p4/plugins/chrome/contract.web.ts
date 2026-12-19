@@ -113,11 +113,12 @@ export const TitleBarItem = chromeWeb.component<{ readonly children: ReactNode }
 
 /**
  * What the page shows, named in the title bar after its items: its `icon`, its `title` (a heading) on the bar's text
- * baseline and a `subtitle` under it in a smaller type and the secondary colour; any content (a link to another place,
- * a control). A shared desktop row lifts the title to fit the subtitle, omitting the subtitle below 2.5rem of
- * height. The shared phone bar omits the title. The title never makes an item fold. In a separate bar it drops its icon
- * below 8rem of that room and disappears below 4rem. In a shared row it takes its content's width up to eight
- * large control heights (20rem) and truncates without either cutoff. The latest mounted shows; with none mounted
+ * baseline and a `subtitle` in the secondary colour; any content (a link to another place, a control). The title never
+ * makes an item fold. A standalone phone shows `subtitle / title` on one line, omitting the subtitle and slash at
+ * 11rem or less of room and the heading below 4rem. Other separate bars put the subtitle below the title, drop the
+ * icon below 8rem and hide the whole title below 4rem. A shared desktop row lifts the title to fit the subtitle,
+ * omitting the subtitle below 2.5rem of height. It takes its content's width up to eight large control heights (20rem)
+ * and truncates without either width cutoff. The shared phone bar omits the title. The latest mounted shows; with none mounted
  * the bar has no title. Not inside a hosted view, as `TitleBarItem`.
  */
 export const TitleBarTitle = chromeWeb.component<{
@@ -134,13 +135,13 @@ export const TitleBarTitle = chromeWeb.component<{
 export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
 
 /**
- * A person drawn small: the first character of `name`, upper-cased, in a soft circle (who is in a session);
- * `size` `"large"` a bigger circle (home's welcome). Decorative: it carries no name for assistive technology, so
- * whoever places it names the people.
+ * The first character of `name`, upper-cased, in a soft circle. Small for the phone bar, medium by default
+ * (who is in a session), large for home's welcome. Decorative: whoever places it names the person.
  */
-export const PersonInitial = chromeWeb.component<{ readonly name: string; readonly size?: "medium" | "large" }>(
-	"person-initial",
-);
+export const PersonInitial = chromeWeb.component<{
+	readonly name: string;
+	readonly size?: "small" | "medium" | "large";
+}>("person-initial");
 
 /**
  * The owner's Plugins app (target §21, "Plugins"): the chrome's own, unlisted (no Switch app, tile or Opens with

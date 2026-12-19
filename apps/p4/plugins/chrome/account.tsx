@@ -7,7 +7,7 @@ import { PersonIcon, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import { useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import styles from "./account.module.css";
-import { MeModalRoute } from "./contract.web.ts";
+import { MeModalRoute, PersonInitial } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import touch from "./top-bar.module.css";
 
@@ -29,8 +29,8 @@ export function BarAccount() {
 	);
 }
 
-/** The account in a phone's bar: the person's icon, a touch target of 48 px. */
-export function PhoneBarAccount() {
+/** The phone account link names the person; the initial or icon is decorative. */
+export function PhoneBarAccount({ mark }: { readonly mark: "initial" | "icon" }) {
 	const account = useAccount();
 	if (account === undefined) return null;
 	return (
@@ -40,8 +40,10 @@ export function PhoneBarAccount() {
 			data-account=""
 			hierarchy="tertiary"
 			href={account.href}
-			iconStart={<PersonIcon />}
-		/>
+			iconStart={mark === "icon" ? <PersonIcon /> : undefined}
+		>
+			{mark === "initial" ? <PersonInitial name={account.name} size="small" /> : null}
+		</ButtonLink>
 	);
 }
 

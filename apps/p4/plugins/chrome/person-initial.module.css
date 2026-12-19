@@ -15,6 +15,13 @@
 	font: var(--person-initial-font, var(--semantic-typography-ui-label));
 }
 
+/* The small circle stays inside a compact control even at large text sizes. */
+.initial[data-size="small"] {
+	--person-initial-size: 28px;
+	font-size: clamp(12px, var(--semantic-typography-ui-secondary-font-size), 16px);
+	line-height: 1;
+}
+
 /* Large: home's welcome. */
 .initial[data-size="large"] {
 	inline-size: var(--semantic-dimension-size-x-large);

@@ -3133,11 +3133,12 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
   for one opening a popup of its own (`aria-haspopup`).
 - In a hosted view (a pane's view) an item renders nothing: only the page's top view fills the bar.
 - `TitleBarTitle { title, subtitle?, icon? }` names the screen in the bar after the items: a heading, the icon before
-  it, the title on the bar's text baseline, the subtitle under it in Elanor's smallest UI type and the secondary
-  colour; any content. Only a browser's shared row lifts the title if needed to fit the subtitle within the bar. It
-  takes only the room the items leave, never making one fold. In a separate desktop or phone bar it truncates,
-  drops its icon below 8rem and disappears below 4rem (the title's own width, not the viewport's). In a shared row
-  it takes its content's width up to eight large control heights (20rem) and truncates without either cutoff.
+  it, the title on the bar's text baseline, the subtitle in the secondary colour. Give any content. The title takes
+  only the room the items leave, never making one fold. On a standalone phone `subtitle / title` shares one line.
+  The subtitle and slash disappear at 11rem or less of room, the heading below 4rem. Other separate bars put the
+  subtitle under the title, drop the icon below 8rem and hide the whole title below 4rem. These widths are the
+  title's own, not the viewport's. A shared desktop row lifts the title to fit the subtitle, takes the content's
+  width up to eight large control heights (20rem) and truncates without either width cutoff.
   The latest mounted title shows; with none the bar has no title. Give one only where nothing else on screen names
   what shows: the coding app's rail selects the session or the focus, so it gives a title only while the rail is out
   of view (a phone, a collapsed sidebar: `plugins/coding/screen-title.tsx`).

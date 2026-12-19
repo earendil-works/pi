@@ -11,7 +11,7 @@ import { Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { LinkBase, useRegistry } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import { SharedPhoneBar } from "./chrome-choice.ts";
-import { HostPhoneRail, type PhoneNavigation } from "./contract.web.ts";
+import { HostKeepsSignIn, HostPhoneRail, type PhoneNavigation } from "./contract.web.ts";
 import type { SharedRow } from "./shared-row.ts";
 import styles from "./title-bar.module.css";
 import { type BarItem, useFold } from "./title-bar-fold.ts";
@@ -20,6 +20,7 @@ import { useTitleRowRegion } from "./title-row.ts";
 
 /** The title bar as its items and titles see it: where they go, the items mounted, and which title shows. */
 type TitleBarState = {
+	readonly host: "browser" | "framed" | "native";
 	/** The host's left slot on a phone, and the drawing app's controls, if any. */
 	readonly left: number | null;
 	readonly span: HTMLElement | null;
@@ -45,6 +46,7 @@ type TitleBarState = {
 
 /** Outside the chrome's frame: every item and title renders nothing. */
 const NO_BAR: TitleBarState = {
+	host: "browser",
 	left: null,
 	span: null,
 	setSpan: () => {},
@@ -64,6 +66,10 @@ const TitleBarContext = createContext<TitleBarState>(NO_BAR);
 /** The title bar's state around the frame: its row and title place, the items and the titles mounted. */
 export function TitleBarProvider({ children }: { readonly children: ReactNode }) {
 	const left = useRegistry(HostPhoneRail) ?? null;
+	const framed = useRegistry(LinkBase) != null;
+	// Native windows can be phone-width without a link base. Every host keeps the page's sign-in.
+	const hosted = useRegistry(HostKeepsSignIn);
+	const host = framed ? "framed" : hosted ? "native" : "browser";
 	const [span, setSpan] = useState<HTMLElement | null>(null);
 	const [navigation, setNavigation] = useState<PhoneNavigation>();
 	const [row, setRow] = useState<HTMLElement | null>(null);
@@ -81,6 +87,7 @@ export function TitleBarProvider({ children }: { readonly children: ReactNode })
 	const title = titles.at(-1);
 	const state = useMemo<TitleBarState>(
 		() => ({
+			host,
 			left,
 			span,
 			setSpan,
@@ -94,7 +101,7 @@ export function TitleBarProvider({ children }: { readonly children: ReactNode })
 			setRow,
 			setTitlePlace,
 		}),
-		[left, span, navigation, row, titlePlace, items, mountItem, title, mountTitle],
+		[host, left, span, navigation, row, titlePlace, items, mountItem, title, mountTitle],
 	);
 	// The app sees only the stable setter, and only while a bar can actually take its controls.
 	return (
@@ -128,9 +135,9 @@ export function TitleBar({
 	readonly end: ReactNode;
 	readonly row: SharedRow | null;
 }) {
-	const { left, span, navigation, items, row, setRow, titlePlace, setTitlePlace } = useTitleBar();
+	const { host, left, span, navigation, items, row, setRow, titlePlace, setTitlePlace } = useTitleBar();
 	const shared = form === "phone" && left !== null;
-	const framed = useRegistry(LinkBase) != null;
+	const standalone = form === "phone" && !shared && host === "browser";
 	const [header, setHeader] = useState<HTMLElement | null>(null);
 	const [holder, setHolder] = useState<HTMLElement | null>(null);
 	const [itemsSlot, setItemsSlot] = useState<HTMLElement | null>(null);
@@ -151,8 +158,9 @@ export function TitleBar({
 	return (
 		<Layout.Header
 			data-title-bar=""
-			data-framed-bar={framed ? "" : undefined}
+			data-framed-bar={host === "framed" ? "" : undefined}
 			data-shared-phone-bar={shared ? "" : undefined}
+			data-standalone-phone-bar={standalone ? "" : undefined}
 			data-top-bar={form}
 			ref={setHeader}
 			render={<TopNavigation.Root className={styles.bar} />}
