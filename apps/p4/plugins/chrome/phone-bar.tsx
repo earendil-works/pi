@@ -5,7 +5,6 @@ import { Drawer, IconButton } from "@earendil-works/elanor-react";
 import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
 	ChoiceRow,
-	CloseIcon,
 	HomeIcon,
 	homePath,
 	MenuIcon,
@@ -74,14 +73,8 @@ function PhoneMenu({ navigation }: { readonly navigation: PhoneNavigation | unde
 			<Drawer.Portal>
 				<Drawer.Backdrop className={styles.belowBar} />
 				<Drawer.Viewport className={styles.belowBar}>
-					<Drawer.Popup className={styles.drawer} data-phone-navigation="" ref={scope.ref}>
+					<Drawer.Popup aria-label={t("menu")} className={styles.drawer} data-phone-navigation="" ref={scope.ref}>
 						<CommandScopeProvider scope={scope}>
-							<div className={styles.head}>
-								<Drawer.Title>{t("menu")}</Drawer.Title>
-								<Drawer.Close render={<IconButton aria-label={t("close")} density="default" />}>
-									<CloseIcon />
-								</Drawer.Close>
-							</div>
 							<RowList>
 								<ChoiceRow
 									Icon={HomeIcon}

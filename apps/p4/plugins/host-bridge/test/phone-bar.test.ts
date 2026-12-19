@@ -188,9 +188,9 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 		await wait(element(`${DRAWER} [data-coding-inbox-badge="1"]`));
 		assert.ok(await inFrame(`${element(MENU)}.getAttribute("aria-label").includes("Inbox, 1 request waiting")`));
 		assert.equal(await inFrame(`${element(DRAWER)}.getBoundingClientRect().top`), PHONE.insets.top);
-		const close = await rect(`${DRAWER} button[aria-label="Close"]`);
-		assert.equal(close.width, 32);
-		assert.equal(close.height, 32);
+		assert.equal(await inFrame(`${element(DRAWER)}.getAttribute("aria-label")`), "Menu");
+		const home = await rect(`${DRAWER} [data-switcher-home]`);
+		assert.ok(home.top < PHONE.insets.top + 32, "Home starts without a header row");
 		for (const size of ["200%", ""]) {
 			await inFrame(`document.documentElement.style.fontSize = "${size}"`);
 			const dot = await rect(`${MENU} [data-notice]`);
@@ -224,7 +224,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(pi.browser.errors, []);
 	});
 
-	it("dismisses on widening, restores focus on Back and links Home", async () => {
+	it("dismisses on widening, restores focus on Back and Escape and links Home", async () => {
 		const { inFrame } = shell;
 		const { browser } = pi;
 		await open(start);
@@ -240,10 +240,12 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 		await browser.evaluate(`frame.style.width = "320px"`);
 		await wait(element(MENU));
 		assert.equal(await inFrame(`${element(DRAWER)} === null`), true, "widening dismissed the drawer");
-		await click(MENU);
-		await wait(element(DRAWER));
-		await back();
-		await wait(`!${element(DRAWER)} && document.activeElement === ${element(MENU)}`);
+		for (const dismiss of [back, () => browser.escape()]) {
+			await click(MENU);
+			await settled(DRAWER);
+			await dismiss();
+			await wait(`!${element(DRAWER)} && document.activeElement === ${element(MENU)}`);
+		}
 		await click(MENU);
 		await settled(DRAWER);
 		await click(`${DRAWER} [data-switcher-home]`);
