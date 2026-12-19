@@ -4,7 +4,7 @@
 // (`TourChat`, the card and Back and Next in it above its composer) and the map (a third wide, at its right) sit side by
 // side, the window's height and no more (the map above on a narrow screen); before the first ask on the make step (`ask`),
 // the session alone, its intro and composer in the middle of the screen, no map; on the anywhere step (`phone`) the
-// session shrunk into a phone in the middle of the screen, no map, the card in a sheet in it. The card: the step's sentence, its caption,
+// session shrunk into a phone in the middle of the screen, no map, the card filling it. The card: the step's sentence, its caption,
 // the hero's slot on a thing step (the thing big, its name under it, until it is placed, then the step's control in its
 // place; with none, the slot goes), the control. Back and Next (`nav`), Back left and Next right: on a screen wider
 // than a phone in the tour's bar, around its presses; on a phone at the top; in the session under the card. The lockup, the map and the card carry view transition

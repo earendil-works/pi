@@ -114,7 +114,7 @@
 
 /* From the make step to the anywhere step (onboarding-app.tsx), in beats: the phone's box fades in over the whole
  * window as the make step under it fades out (450 ms), then shrinks into the phone, rounding to its corners (800 ms);
- * then the empty phone comes in (250 ms) and its sheet pops up from the phone's bottom (350 ms). The box is
+ * then the empty phone comes in (250 ms) and the card on it rises into place (350 ms). The box is
  * the phone's look drawn on the transition's own group (its ground and edge, onboarding-app.module.css), so it is the
  * phone at every size; the phone's picture stays hidden while it shrinks, it would only stretch. Back is a plain
  * cross-fade. */
@@ -449,7 +449,7 @@
 	grid-template-columns: minmax(0, 760px);
 }
 
-/* The anywhere step: a phone (onboarding-app.module.css draws it), empty but for its sheet. */
+/* The anywhere step: a phone (onboarding-app.module.css draws it), the card filling it. */
 .tour[data-phone] .body {
 	grid-template-columns: auto;
 }
@@ -459,7 +459,7 @@
 	justify-content: center;
 }
 
-/* In the phone's sheet: the sentence at the session's text size, room under it before the rows. */
+/* On the phone: the sentence at the session's text size, room under it before the rows. */
 .tour[data-phone] .line {
 	font-size: 1rem;
 	line-height: 1.4;
