@@ -315,12 +315,10 @@ Four workflows (ERNDL-1089) run these scripts in jobs of their own, each job on 
   commit's Pi Roam and `p4-release` (`p4-release.yml`, Pi Roam's release test on the same commit, on its own runners)
   runs beside it; `build` makes the app of `p4-build`'s tar with the channel's feed and public Sparkle key (the
   nightly's `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and `p4-release`: it
-  signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`). `dmg` then packs the stapled app into a DMG
-  that is signed (`dmg.sh`), notarized and stapled in turn, while `deltas` makes the update's deltas from the
-  channel's newest builds to the stapled app (`deltas.sh`). `verify` waits for `dmg`: it checks both as Gatekeeper
-  sees them (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for `verify` and
-  `deltas` and puts the DMG on its channel with those deltas ("Publishing an update"); a failed `deltas` only makes
-  `publish` slower. For `nightly`, `publish-roam` publishes the same build's pieces to dl's
+  signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed
+  (`dmg.sh`), notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper sees them
+  (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for `verify` and puts the DMG
+  on its channel ("Publishing an update"). For `nightly`, `publish-roam` publishes the same build's pieces to dl's
   `pi-roam` (`apps/p4/docs/install.md`, "The build"): neither publish waits for the other. `p4-build` and `p4-release`
   run side by side, so the app's build does not wait for the release test, but nothing is signed or published unless
   `p4-release` passed. A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 272 MB for 30
@@ -364,24 +362,23 @@ from `gh run watch`.
 `channel=test` is no dry run: it signs, notarizes and publishes to the `test` channel; `channel=nightly` ships to the
 installed nightlies.
 
-Only `release`, `dmg` and `publish` hold keys, all in the environment `p2-mac-release`: `release` and `dmg` the
-certificate and the notary key, `publish` the channel's Sparkle key and GitHub's OIDC tokens for dl. `publish-roam` runs
-in that environment too, as dl requires the token's `environment` claim, but names none of its secrets, so it gets none.
-They run only Apple's and Sparkle's tools and the checkout's scripts, nothing of the app, and refuse a commit whose
-`scripts/` differ from the workflow's own revision. The team and the kind of certificate are the workflow's
-(`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing the environment alone cannot change what is signed. dl.earendil.com
-takes the channels of `pi-mac-dev` only from a run of `p4-mac-release.yml` on main in that environment (earendil-pkg's
-`src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is
-refused.
+Only `release` and `publish` hold keys, both in the environment `p2-mac-release`: `release` the certificate and the
+notary key, `publish` the channel's Sparkle key and GitHub's OIDC tokens for dl. `publish-roam` runs in that environment
+too, as dl requires the token's `environment` claim, but names none of its secrets, so it gets none. They run only Apple's and Sparkle's
+tools and the checkout's scripts, nothing of the app, and refuse a commit whose `scripts/` differ from the workflow's
+own revision. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing
+the environment alone cannot change what is signed. dl.earendil.com takes the channels of `pi-mac-dev` only from a run
+of `p4-mac-release.yml` on main in that environment (earendil-pkg's `src/dl/config.ts`): GitHub's token names the run's
+top-level workflow, so a publish reached from any other workflow is refused.
 
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
 `Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `p4-build.tar`, which `build` and
 `publish-roam` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
 signing keychain is `scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run),
-`Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi-Roam.zip` (the stapled app) and
-`Pi-Roam.dmg` (30 days), `Pi-Roam-deltas` (30 days), `Pi-contents` (90 days) and the `daemons` job's `pi-env-*` daemons
-(the repository's default retention), which `p4-build`, the release test and `release` take. The files have no space in
-their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`), and one name serves the build, CI and dl.
+`Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi-Roam.zip` (the stapled app)
+and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days) and the `daemons` job's `pi-env-*` daemons (the repository's
+default retention), which `p4-build`, the release test and `release` take. The files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`),
+and one name serves the build, CI and dl.
 
 ### The contents report
 
@@ -466,21 +463,15 @@ as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC toke
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older
   macOS's builds as a branch of its own and make their deltas again: raising the deployment target needs its own change
   there); then Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the
-  bundle), a delta from each of the 7 newest older builds and the signed feed, which keeps the 7 newest versions (owner,
-  2026-12-08). The deltas are the `deltas` job's where it made them (`scripts/deltas.sh`, below): `generate_appcast`
-  makes no delta it finds made, and `appcast.sh` hands it one only when the old build's DMG it checked, the DMG's app
-  (`scripts/delta.sh digest`) and the delta have the sha256s `deltas.sh` recorded; any other it refuses, and a missing
-  one `generate_appcast` makes there. It names a delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space
-  in a name, so `appcast.sh` renames each `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed
-  again. It checks what that made on its own: the signatures, the other items exactly as listed, each delta applied to
-  its old app gives the new app file for file, exactly one delta from each downloaded build. The sizes go to the job's
-  summary. A build is `Pi-Roam-<version>.dmg` on the channel; the builds from before the rename stay listed as
+  bundle), a delta from each of the 7 newest older builds and the signed feed, which keeps the 7 newest versions
+  (owner, 2026-12-08). `appcast.sh` makes the deltas first, 2 at a time (`scripts/delta.sh`), as `generate_appcast`
+  makes them one after another and takes any it finds made; one `appcast.sh` cannot make is left to it. It names a
+  delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so `appcast.sh` renames each
+  `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It checks what that made on its
+  own: the signatures, the other items exactly as listed, each delta applied to its old app gives the new app file for
+  file, exactly one delta from each downloaded build. The sizes go to the job's summary.
+  A build is `Pi-Roam-<version>.dmg` on the channel; the builds from before the rename stay listed as
   `Pi-<version>.dmg`, holding `Pi.app`, and get deltas to the renamed app as any older build;
-- `scripts/deltas.sh`, in the `deltas` job before (no key, no lock): reads the channel's feed as it is, downloads the 7
-  newest builds and makes a delta from each to the stapled app, two at a time (`scripts/delta.sh make`, as
-  `generate_appcast` makes them), each applied to its old app and compared with the new one. A delta took about 1.5
-  minutes on CI's runner and `generate_appcast` makes them one after another: made beside the DMG's notarization and
-  `verify`, they no longer hold up the publish (24 minutes before, 21 of them the deltas);
 - `scripts/publish.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
   `earendil.com` zone's 100 MB; earendil-pkg's README, "Large files, in parts"), then the feed, which moves the channel
   (each request with its own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves
@@ -494,10 +485,10 @@ and a re-run of this run after it published fails, for a person to look.
 
 A delta is small only if a build changes no file it need not change: Sparkle compares file by file, and a file with an
 extended attribute holding a code signature makes no delta at all (only Mach-O files and bundles are signed, by
-`sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh`, and `deltas.sh` whose deltas it publishes, against a
-stand-in of dl on the loopback (`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package;
-`scripts/test/publish.sh` runs `publish.sh` against it, and `scripts/test/publish-pieces.sh` runs `publish-pieces.sh`,
-which publishes Pi Roam's pieces (`publish-roam`), against it too.
+`sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh` against a stand-in of dl on the loopback
+(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` runs
+`publish.sh` against it, and `scripts/test/publish-pieces.sh` runs `publish-pieces.sh`, which publishes Pi Roam's pieces
+(`publish-roam`), against it too.
 
 ## Several Pis
 
