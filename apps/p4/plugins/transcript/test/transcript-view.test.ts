@@ -35,9 +35,11 @@ import {
 	beforeLoad,
 	COUNT_MEASURES,
 	COUNT_RENDERS,
+	EDGE_SHOWN,
 	frames,
 	leaveTheEnd,
 	loadAll,
+	RESERVE,
 	rest,
 	type Scrolled,
 	scrolled,
@@ -1608,14 +1610,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(
 					`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "loading"`,
 				);
+				// The wheel ends in the list's reserve above its first row: once it settled the view is at the first row.
+				await w.page.browser.wait(EDGE_SHOWN);
 				const before = await rested(w);
-				assert.ok(before.top < before.client, `at the top: ${before.top} px`);
 				const first = before.rows.find((row) => row.key !== "edge" && row.top >= 0)!;
 				await releaseFrames(w.page);
 				await w.page.browser.wait(
 					`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
 				);
-				// The wheel's correction is written once its scroll settles.
 				await w.page.browser.wait(
 					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.transform === ""`,
 				);
@@ -1625,7 +1627,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					kept !== undefined && Math.abs(kept.top - first.top) <= 1,
 					`the first visible row kept its place (${first.top} px, then ${kept?.top ?? "not drawn"})`,
 				);
-				assert.ok(after.top > after.client, `scrolled down by the page that arrived: ${after.top} px`);
+				assert.ok(
+					after.top - before.top > after.client,
+					`scrolled down by the page that arrived: ${before.top} px, then ${after.top} px`,
+				);
 			});
 
 			// Mario, on Android Chrome: scrolling up, the list jumped, and at times loaded page after page to the conversation's
@@ -1647,6 +1652,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await gateFrames(w.page, '"descending"');
 					await wheel(w.page.browser, -100_000);
 					await w.page.browser.wait(`${edge} === "loading"`);
+					// The wheel ends in the list's reserve above its first row: once it settled the view is at the first row.
+					await w.page.browser.wait(EDGE_SHOWN);
 					const atTop = await rested(w);
 					if (await read<boolean>(w, runFirst)) before = atTop;
 					else {
@@ -1656,7 +1663,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					}
 				}
 				assert.ok(before !== undefined, "the window starts inside a run");
-				assert.ok(before.top < before.client, `at the top: ${before.top} px`);
 				const kept = before.rows.find((row) => row.key !== "edge" && row.key !== "act:edge" && row.top >= 0)!;
 				const run = await read<string>(
 					w,
@@ -1673,7 +1679,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					now !== undefined && Math.abs(now.top - kept.top) <= 1,
 					`the row after the run's kept its place (${kept.top} px, then ${now?.top ?? "not drawn"})`,
 				);
-				assert.ok(after.top > after.client, `scrolled down by the page that arrived: ${after.top} px`);
+				assert.ok(
+					after.top - before.top > after.client,
+					`scrolled down by the page that arrived: ${before.top} px, then ${after.top} px`,
+				);
 				assert.notEqual(
 					await read<string>(w, `document.querySelector('[data-scroll-anchor="${run}"]').dataset.rowKey`),
 					"act:edge",
@@ -1692,13 +1701,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-composer]");
 				await rested(w);
 				await gateFrames(w.page, '"descending"');
-				// A reader's jump (a key, as Home or a scroll bar's), a viewport and a half below the loaded start.
+				// A reader's jump (a key, as Home or a scroll bar's), a viewport and a half below the loaded start (below the
+				// list's reserve).
 				await read(
 					w,
 					`(() => {
 						const s = document.querySelector("[data-transcript-scroller]");
 						s.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }));
-						s.scrollTop = Math.round(s.clientHeight * 1.5);
+						s.scrollTop = ${RESERVE} + Math.round(s.clientHeight * 1.5);
 						return true;
 					})()`,
 				);
@@ -1814,6 +1824,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 
 			// Astra, step 4 review (must 1): a swipe that takes the touched row out of the DOM takes the finger's events with
 			// it: the lift went to the detached row, never the list, and a correction held meanwhile stayed a transform.
+			// Here the list's reserve takes the correction under the finger; the lift's settle puts it back by one write.
 			it(
 				"a finger lifted after its row left the DOM writes the correction held meanwhile",
 				{ skip: !look.viewport.phone },
@@ -1827,21 +1838,37 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					const list = await w.page.browser.box("[data-transcript-scroller]");
 					const point = { x: list.x + list.width / 2, y: list.y + list.height / 2 };
 					await w.page.browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-					// The list far up under the finger (as a fling takes it): the touched row leaves the DOM, an earlier page
-					// is asked for, and arrives while the finger is still down.
-					await read(w, `(document.querySelector("[data-transcript-scroller]").scrollTop = 200, true)`);
+					// The list far up under the finger, near the loaded start below the list's reserve (as a fling takes it):
+					// the touched row leaves the DOM, an earlier page is asked for, and arrives while the finger is still down.
+					const up = RESERVE + 200;
+					await read(w, `(document.querySelector("[data-transcript-scroller]").scrollTop = ${up}, true)`);
 					await w.page.browser.wait(
 						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "loading"`,
 					);
+					await frames(w.page.browser, 3);
+					const before = (await scrolled(w.page.browser)).rows.find(
+						(row) => row.key !== "edge" && row.top + row.height > 0,
+					)!;
 					await releaseFrames(w.page);
 					await w.page.browser.wait(
 						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
 					);
 					await frames(w.page.browser, 3);
-					const rows = `document.querySelector("[data-transcript-scroller] [data-selectable]")`;
-					assert.notEqual(await read<string>(w, `${rows}.style.transform`), "", "held while the finger is down");
+					const held = await scrolled(w.page.browser);
+					assert.equal(held.top, up, "nothing written while the finger is down");
+					const kept = held.rows.find((row) => row.key === before.key);
+					assert.ok(
+						kept !== undefined && Math.abs(kept.top - before.top) <= 1,
+						`the first visible row kept its place with the finger down (${before.top} px, then ${kept?.top ?? "not drawn"})`,
+					);
 					await w.page.browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-					await w.page.browser.wait(`${rows}.style.transform === ""`);
+					// The lift, heard though its row left the DOM, settles the gesture: the reserve goes back to its size.
+					await w.page.browser.wait(`document.querySelector("[data-transcript-scroller]").scrollTop > ${up}`);
+					const lifted = (await rested(w)).rows.find((row) => row.key === before.key);
+					assert.ok(
+						lifted !== undefined && Math.abs(lifted.top - before.top) <= 1,
+						`the first visible row kept its place once the finger lifted (${before.top} px, then ${lifted?.top ?? "not drawn"})`,
+					);
 				},
 			);
 
