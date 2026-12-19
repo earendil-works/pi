@@ -61,7 +61,7 @@ export default defineFacet((_host, self) => {
 	composerPart(self, {
 		slot: "controls",
 		part: mentionProbePlugin.id("voice"),
-		button: ({ insert }) => (
+		component: ({ insert }) => (
 			<button data-probe-button="voice" onClick={() => insert("hello ")} type="button">
 				voice
 			</button>
@@ -71,7 +71,7 @@ export default defineFacet((_host, self) => {
 		composerPart(self, {
 			slot: "footer",
 			part: mentionProbePlugin.id(`footer-${name}`),
-			button: ({ insert }) => (
+			component: ({ insert }) => (
 				<button data-probe-button={`footer-${name}`} onClick={() => insert(`${name} `)} type="button">
 					{name}
 				</button>

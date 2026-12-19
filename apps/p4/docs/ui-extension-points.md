@@ -121,7 +121,7 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
 | `SubagentsBar`, `SubagentPane`, `ConversationCommands` | the subagents' summary above the composer; a subagent's view | token, side part |
 
 ```tsx
-composerPart(self, { slot: "controls", part: "acme.voice.dictate", button: Dictate });
+composerPart(self, { slot: "controls", part: "acme.voice.dictate", component: Dictate });
 self.contribute(SessionParts, [{ slot: "header", part: "acme.deploy.status", component: DeployStatus }]);
 ```
 

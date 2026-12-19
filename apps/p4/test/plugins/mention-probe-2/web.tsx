@@ -15,7 +15,7 @@ export default defineFacet((_host, self) => {
 	composerPart(self, {
 		slot: "footer",
 		part: secondProbePlugin.id("footer-z"),
-		button: ({ insert }) => (
+		component: ({ insert }) => (
 			<button data-probe-button="footer-z" onClick={() => insert("z ")} type="button">
 				z
 			</button>
@@ -24,7 +24,7 @@ export default defineFacet((_host, self) => {
 	composerPart(self, {
 		slot: "below",
 		part: secondProbePlugin.id("below-idea"),
-		button: ({ insert }) => (
+		component: ({ insert }) => (
 			<button data-probe-button="below-idea" onClick={() => insert("an idea ")} type="button">
 				An idea
 			</button>

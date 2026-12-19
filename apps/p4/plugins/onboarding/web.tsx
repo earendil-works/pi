@@ -26,7 +26,7 @@ export default defineFacet((_host, self) => {
 		// No title bar over the tour: its own bar (frame.tsx) has Close. Shown where the tour can't go (`Away`).
 		chrome: "app",
 	});
-	composerPart(self, { slot: "below", part: onboardingPlugin.id("show-around"), button: ShowAroundPart });
+	composerPart(self, { slot: "below", part: onboardingPlugin.id("show-around"), component: ShowAroundPart });
 	homePart(self, { slot: "tile", part: onboardingPlugin.id("show-around"), way: ShowAroundTile });
 	command(self, EndTour);
 	self.contribute(Components, [componentOf(ShowAround, ShowAroundChip)]);

@@ -32,7 +32,7 @@ export default defineFacet((_host, self) => {
 	// Its things in the composer's "Things here", with the kind's title and icon (the generic chip and source).
 	thingMention(self, TallyKind, { title: messages.message("kindTitle"), icon: BuildIcon });
 	// A button in the row below the field: it writes a request into the message, where the caret is.
-	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), button: CountIt });
+	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), component: CountIt });
 	// Its object names no tally: the arguments hold only its id, which no reader should read ("Counted 01K…"). Its
 	// summary says what happened; a result is for something made for the reader (a file, an artifact): none here.
 	toolCard(self, ADD_TOOL, {

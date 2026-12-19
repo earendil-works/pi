@@ -3505,7 +3505,7 @@ import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 
   // A button in the row below the field: it writes a request into the message, where the caret is.
-  composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), button: CountIt });
+  composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), component: CountIt });
 
 /** The composer button: inserts "Count it" and gives the focus back to the text. */
 function CountIt({ insert, focus }: ComposerButtonProps) {

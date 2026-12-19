@@ -1063,9 +1063,9 @@ export type TextItem = {
  * or `spaces` is reported and left out.
  */
 export type ComposerPart =
-	| { readonly slot: "controls"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
-	| { readonly slot: "footer"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
-	| { readonly slot: "below"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "controls"; readonly part: string; readonly component: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "footer"; readonly part: string; readonly component: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "below"; readonly part: string; readonly component: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "attach"; readonly part: string; readonly attacher: ComponentType<AttacherProps> }
 	| {
 			readonly slot: "suggestions";
@@ -1077,10 +1077,11 @@ export type ComposerPart =
 	  };
 
 /** Every plugin's composer parts, by part name in plugin order (the first wins a name; a second is reported). */
+// 2: the button slots' `component` (it was `button`).
 export const ComposerParts = transcriptPlugin.registry<
 	readonly ComposerPart[],
 	ReadonlyMap<string, TableItem<ComposerPart>>
->("composer-parts", { version: 1 });
+>("composer-parts", { version: 2 });
 
 /** Contributes `part` to every composer that takes its slot. */
 export function composerPart(self: FacetSelf, part: ComposerPart): void {
