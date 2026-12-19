@@ -2,9 +2,10 @@
 // with the commands plugin's and the sessions plugin's real page facets, run from the command menu with the focus in a
 // view showing a session (`SessionPlaceCommands` in a command scope of its own, as the session frame and the session
 // view mount it): Rename session shows a page whose query is the new name, a pick renaming the session through its
-// Rename; Archive session a page with one choice archiving it through its parent's Move; Move to project… opens the
-// move dialog once the menu closed (Move at the parent and Share in the session); a reader without Rename, without
-// Move at the parent or without Share in the session isn't offered them; Switch
+// Rename; Archive session a page with one choice archiving it through its parent's Move; Delete session… a page with
+// one choice, confirmed, removing it through its parent's Move; Move to project… opens the move dialog once the menu
+// closed (Move at the parent and Share in the session); a reader without Rename, without Move at the parent or without
+// Share in the session isn't offered them; Switch
 // session… lists the sessions beside it, newest activity first, the one shown checked, a pick opening one; Restore
 // session… (at the page level) lists the archived sessions below Global, each in its place, a pick restoring it through
 // its place's Move and opening it; a page answering Delete closes the menu, confirms on an entry of its own and removes
@@ -173,7 +174,7 @@ describe("the sessions' commands", () => {
 			);
 		});
 
-		it("isn't offered without Rename, nor Archive and Move without Move at the parent", async () => {
+		it("isn't offered without Rename, nor Archive, Delete and Move without Move at the parent", async () => {
 			page = await opened({ teamTicks: [], sessionTicks: [] });
 			// Until the session's own Switch session… lists Team's (the page level's lists Global's): its handlers are mounted.
 			await waitFor(async () => {
@@ -184,7 +185,7 @@ describe("the sessions' commands", () => {
 				assert.deepEqual(shown, ["New one", "Old one"]);
 			});
 			await openMenu(page, "Switch session…");
-			for (const title of ["Rename session", "Archive session", "Move to project…"])
+			for (const title of ["Rename session", "Archive session", "Delete session…", "Move to project…"])
 				assert.ok(!menuRows().includes(title), menuRows().join(", "));
 		});
 
@@ -207,6 +208,21 @@ describe("the sessions' commands", () => {
 				assert.deepEqual(calls(page!, "archiveWorkspace"), [
 					{ workspace: TEAM, args: { workspace: NEW, archived: true } },
 				]),
+			);
+		});
+	});
+
+	describe("Delete session…", () => {
+		it("confirms once the menu closed, and removes the session through its parent's Move", async () => {
+			page = await opened();
+			await openMenu(page, "Delete session…");
+			await pickRow(page, "Delete session…");
+			await pickRow(page, "Delete “New one”…");
+			await waitFor(() => assert.ok(document.querySelector("[data-things-confirm-go]") !== null, "the confirm"));
+			menuClosed();
+			await page.user.click(document.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+			await waitFor(() =>
+				assert.deepEqual(calls(page!, "removeWorkspace"), [{ workspace: TEAM, args: { workspace: NEW } }]),
 			);
 		});
 	});
