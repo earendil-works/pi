@@ -66,7 +66,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("does not slide a close button under the second tap when switching tabs", async () => {
+	it("gives × room only to the shown tab, and a second tap still lands on the tab just selected", async () => {
 		const { w, deployFix } = await areaWorld(PHONE);
 		try {
 			const { page } = w;
@@ -87,7 +87,11 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 				if (tap === 0) await at(page, address(deployFix, ["~thing", more]));
 			}
-			assert.deepEqual(await browser.box(tab), box, "the tab stayed put");
+			// The tab before it lost its ×, so More moved by that much and grew by its own: the first tap's point is
+			// still on it.
+			const after = await browser.box(tab);
+			assert.ok(after.width > box.width, "the shown tab has room for its ×");
+			assert.ok(point.x > after.x && point.x < after.x + after.width, "the second tap landed on the same tab");
 			assert.equal(await visible(page, `${tab} [data-coding-chip-close]`), true, "More is still selected");
 			noErrors(w);
 		} finally {
@@ -161,7 +165,9 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 					const label = document.createRange();
 					label.selectNodeContents(button);
 					const start = parseFloat(getComputedStyle(button).paddingInlineStart);
-					return { tab: chip.getBoundingClientRect().width, expected: start + label.getBoundingClientRect().width + close };
+					// Only the shown tab has ×; the others end at their title's padding.
+					const end = chip.querySelector("[data-coding-chip-close]") ? close : parseFloat(getComputedStyle(button).paddingInlineEnd);
+					return { tab: chip.getBoundingClientRect().width, expected: start + label.getBoundingClientRect().width + end };
 				});
 			})()`);
 			assert.equal(widths.length, 8);
