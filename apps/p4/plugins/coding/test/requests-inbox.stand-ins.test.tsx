@@ -13,6 +13,7 @@ import {
 	epochPlus,
 	forbidden,
 	lit,
+	type MessageData,
 	NAME_MAX,
 	obj,
 	oneOf,
@@ -1325,15 +1326,15 @@ function providerSignIn(flow: FlowName) {
 	const attempt = standInValue<Attempt | null>(null);
 	let starts = 0;
 	let current: Extract<Attempt, { status: "working" }> | undefined;
-	const label = plugin("test.inbox-fixture")
-		.messages({ en: { oauth: "Browser" } })
-		.message("oauth");
+	// Auth's own words for a browser way, as its server names one: its catalog is on the page (`builtIns`).
+	const label: MessageData = { namespace: "pi.auth", key: "withBrowser", params: [] };
 	const signIn: StandIn = {
 		serve: (host, calls) =>
 			host.serve(
 				CredentialSignIn,
 				(_params, _principal, _admitted, self) => ({
-					flows: constant([{ flow, methods: [{ method: "oauth", label }] }]),
+					// A browser way, as an OAuth sign-in is: a make step starts it on its row's press.
+					flows: constant([{ flow, methods: [{ method: "oauth", label, browser: true as const }] }]),
 					attempt: attempt.watch(self),
 					start: async ({ method }) => {
 						current = {
@@ -1388,6 +1389,8 @@ for (const provider of [builtInKindOf("anthropic")!, CompatibleKind]) {
 			serve: [signIn],
 		});
 		page = shown;
+		// The provider's tab is `provider-tab.ts`'s to test: none here.
+		window.open = () => null;
 		await shown.user.click(await present(ENTRY));
 		const baseUrl = "https://provider.example.test/v1";
 		const open = async (id: RequestId) => {
@@ -1400,8 +1403,10 @@ for (const provider of [builtInKindOf("anthropic")!, CompatibleKind]) {
 			assert.ok(make.disabled, "Make cannot silently use a previous sign-in");
 			return make;
 		};
+		// A make step's sign-in has no Sign in button: its way's row starts it.
+		const way = () => shown.screen.findByRole("button", { name: /Sign in with your browser/ });
 		const signInHere = async () => {
-			await shown.user.click(await shown.screen.findByRole("button", { name: "Sign in" }));
+			await shown.user.click(await way());
 			await shown.screen.findByRole("link", { name: /to sign in/ });
 			return finish();
 		};
@@ -1412,7 +1417,7 @@ for (const provider of [builtInKindOf("anthropic")!, CompatibleKind]) {
 		await waitFor(() => assert.ok(!first.disabled));
 		await back();
 		await open(FIRST);
-		await shown.screen.findByRole("button", { name: "Sign in" });
+		await way();
 		await back();
 		const second = await open(SECOND);
 		const fresh = await signInHere();
@@ -1456,8 +1461,11 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 		serve: [signIn],
 	});
 	page = shown;
+	// The provider's tab is `provider-tab.ts`'s to test: none here.
+	window.open = () => null;
 	await shown.screen.findByRole("link", { name: "Open conversation" });
-	await shown.user.click(await shown.screen.findByRole("button", { name: "Sign in" }));
+	// A make step's sign-in has no Sign in button: its way's row starts it.
+	await shown.user.click(await shown.screen.findByRole("button", { name: /Sign in with your browser/ }));
 	const providerLink = await shown.screen.findByRole("link", { name: /Open Anthropic to sign in/ });
 	const cancelled = () =>
 		shown.log.calls
