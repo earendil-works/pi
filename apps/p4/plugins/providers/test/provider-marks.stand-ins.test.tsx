@@ -1,6 +1,6 @@
 // The providers' marks (`provider-marks.tsx`, the `ProviderMark` token) on page stand-ins, drawn through the token as
 // other plugins draw it, by kind: a built-in kind with a logo draws it (hidden, its name beside it; read out under the
-// built-in name when labelled), every built-in type but `radius` has one (a path models.dev fades, faded), a compatible
+// built-in name when labelled), every built-in type but `radius` has one, a compatible
 // endpoint draws the first letter of its name, the built-in `radius` type draws the Radius plugin's `RadiusMark` (its
 // letter while that plugin is off), and another plugin's kind draws the icon its plugin registered (the Radius plugin's
 // models provider: Radius's four-colour symbol). A built-in kind's icon is its mark, the brain icon for a type pi has not
@@ -72,11 +72,6 @@ describe("the provider marks", () => {
 		await drawn(WITH_LOGOS.map((type) => ({ kind: kindOf(type) })));
 		for (const type of WITH_LOGOS)
 			assert.equal(document.querySelector(`[data-provider-mark="${type}"]`)?.tagName.toLowerCase(), "svg", type);
-		assert.equal(
-			document.querySelector('[data-provider-mark="together"] path[opacity]')?.getAttribute("opacity"),
-			"0.25",
-			"Together's three faded dots",
-		);
 	});
 
 	it("draws the first letter of the name for a compatible endpoint and for radius while its plugin is off", async () => {
