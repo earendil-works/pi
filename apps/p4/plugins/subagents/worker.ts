@@ -10,8 +10,8 @@
 // names (a spawn cut off between its Durable conversation and A's row) are ended when the harness opens.
 
 import { type Context, contribute, defineFacet, isChordError, until, withTicks } from "@earendil-works/p4/v1";
-import { MANAGE } from "@earendil-works/p4/v1/harness";
-import { defineExtension } from "@earendil-works/p4/v1/worker";
+import { type ConversationKey, conversationId, MANAGE } from "@earendil-works/p4/v1/harness";
+import { defineExtension, LiveDoc } from "@earendil-works/p4/v1/worker";
 import {
 	againAll,
 	againWhen,
@@ -73,6 +73,11 @@ export default defineFacet((host, self) => {
 				again,
 			};
 		});
+		/** Whether conversation `key` is archived in the settings now (read again after a wait). */
+		const archived = (key: ConversationKey): boolean => {
+			const now = settings.value;
+			return now?.known === true && now.conversations.get(key)?.archived === true;
+		};
 		/** The archived subagents whose work was stopped on this worker (a restore lets one run again). */
 		const stopped = new Set<string>();
 		const follow = async (open: OpenHarness | undefined, now: Settings | undefined | null, context: Context) => {
@@ -82,11 +87,15 @@ export default defineFacet((host, self) => {
 					if (own.archived !== true) stopped.delete(key);
 					else if (!stopped.has(key)) {
 						stopped.add(key);
-						// Only a run under way is work to stop (decided where the Stop is counted). What stays queued (another
-						// agent's message, which a Stop keeps) goes too: nobody places a put-away conversation's queue, and a
-						// carrier waiting on one settles.
-						await stopRunning(open, key, context);
-						await emptyQueue(open, key, context);
+						// No conversation (a spawn cut off before it): nothing to stop. Only a run under way is work to stop:
+						// an idle one costs no wait for the parts. The Stop waits for the parts, so whether the conversation
+						// is still archived is read again where it is counted (a restore meanwhile keeps its new run).
+						const live = await open.durable.snapshot(LiveDoc, conversationId(key), context);
+						if (live === undefined) continue;
+						if (live.run !== undefined) await stopRunning(open, key, context, { still: () => archived(key) });
+						// What stays queued (another agent's message, which a Stop keeps) goes too: nobody places a put-away
+						// conversation's queue, and a carrier waiting on one settles.
+						if (!open.closing && archived(key)) await emptyQueue(open, key, context);
 					}
 				}
 			} catch (error) {

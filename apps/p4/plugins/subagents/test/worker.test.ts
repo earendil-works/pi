@@ -4,8 +4,9 @@
 // it), its value the script's result, archived and never reported; a subagent may not spawn, nor anyone one named main;
 // an empty allowlist leaves it code mode with send, answer and list alone; the main agent's own stop reports nothing; a
 // fork starts from the main agent's context before its turn; an anchor no registry row names is ended when the harness
-// opens; the archive follower gives way to the session's end while its Stop waits for the parts (its own world: it
-// drives the settings and the parts' readiness).
+// opens; the archive follower gives way to the session's end while its Stop waits for the parts, never stops a run
+// sent after a restore that came during that wait, and skips a row with no conversation (its own world: it drives the
+// settings and the parts' readiness).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -1768,24 +1769,8 @@ describe("answer and list, read whole", () => {
 describe("the archive follower", () => {
 	// The archive's Stop waits for the parts; the session's work ending meanwhile is the end of its work, not a failure.
 	it("gives way to the session's end while its Stop waits for the parts, without a routine failure", async () => {
-		const Slow = plugin("test").thing("slow", { version: 1, ticks: {}, input: obj({}) });
-		const ready = Promise.withResolvers<void>();
-		const waiting = Promise.withResolvers<void>();
-		const model = Promise.withResolvers<void>();
-		const running = Promise.withResolvers<void>();
-		let slow = false;
-		const part = partFacet("test.slow", Slow, () => ({
-			ready: async () => {
-				if (!slow) return;
-				waiting.resolve();
-				await ready.promise;
-			},
-		}));
-		const world = await harnessWorld(context, {
-			settings: SETTINGS,
-			facets: [{ name: "pi.subagents", facet: subagentsFacet }, part],
-			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Slow.name]: [PROVIDER] }),
-		});
+		const { world, hold, waiting, release } = await archiveWorld();
+		const model = heldAnswer("done");
 		try {
 			const open = await world.harness(context);
 			await open.ready(context);
@@ -1793,37 +1778,221 @@ describe("the archive follower", () => {
 			// An ownerless conversation: the follower decides from the settings map alone, no spawn needed.
 			const other = await durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 			const key = conversationKey(other.id);
-			FAUX.setResponses([
-				async () => {
-					running.resolve();
-					await model.promise;
-					return fauxAssistantMessage("done");
-				},
-			]);
+			FAUX.setResponses([model.respond]);
 			await open.submit(key, { author: SENDER, text: "start", requestId: "r" }, context);
-			await running.promise;
+			await model.entered;
 			// Archived, with a model of its own: the harness's settings follower has a real change to apply too.
-			slow = true;
+			hold();
 			world.settle({
 				...SETTINGS,
 				conversations: new Map([
 					[key, { name: "test", archived: true as const, model: { ...SETTINGS.model!, model: ids.model("m2") } }],
 				]),
 			});
-			await waiting.promise;
+			await waiting;
 			assert.equal((await durable.snapshot(StopsDoc, other.id, context))?.count ?? 0, 0, "the Stop waits");
 			world.settle({ ...SETTINGS, ended: true });
 			await eventually(() => open.closing, Boolean);
-			model.resolve();
+			model.release();
 			await eventually(
 				() => world.closes(),
 				(count) => count === 1,
 			);
 			assert.deepEqual(world.errors, [], "no routine failure");
 		} finally {
-			ready.resolve();
-			model.resolve();
+			release();
+			model.release();
+			await world.close(context);
+		}
+	});
+
+	// The archive's Stop waits for the parts, which may outlast the archive: a restore and a send meanwhile start a run
+	// the old archive must leave alone. A second subagent, archived throughout, tells when the follower went on.
+	for (const active of [false, true]) {
+		it(`an archive of an ${active ? "active" : "idle"} subagent never stops a send after its restore`, async () => {
+			const { world, hold, waiting, release } = await archiveWorld();
+			const first = heldAnswer("first");
+			const witness = heldAnswer("witness");
+			const restored = heldAnswer("done");
+			try {
+				const open = await world.harness(context);
+				await open.ready(context);
+				const durable = open.durable;
+				const other = await durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+				const key = conversationKey(other.id);
+				const second = await durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+				const secondKey = conversationKey(second.id);
+				const count = async (id: ConversationId) => (await durable.snapshot(StopsDoc, id, context))?.count ?? 0;
+				// The carrier as this world's subagents facet installs it.
+				const settings = await world.host.registry(SessionSettings, context);
+				const harness = await world.host.registry(SessionHarness, context);
+				const Carrier = carrier({ settings, harness, given: undefined as never });
+				FAUX.setResponses([...(active ? [first.respond] : []), witness.respond, restored.respond]);
+				const input = { author: SENDER, text: "start", requestId: "r" };
+				if (active) {
+					await open.submit(key, input, context);
+					await first.entered;
+				}
+				await open.submit(secondKey, input, context);
+				await witness.entered;
+				const stillArchived = { name: "witness", archived: true as const };
+				hold();
+				world.settle({
+					...SETTINGS,
+					conversations: new Map([
+						[key, { name: "test", archived: true as const }],
+						[secondKey, stillArchived],
+					]),
+				});
+				await waiting;
+				assert.equal(await count(other.id), 0);
+				// Any old run finishes while the archive waits; then the restore, as the worker sees it.
+				first.release();
+				await other.waitForIdle(context);
+				world.settle({
+					...SETTINGS,
+					conversations: new Map<ConversationKey, { name: string; archived?: true }>([
+						[key, { name: "test" }],
+						[secondKey, stillArchived],
+					]),
+				});
+				await until(
+					settings,
+					(now) => now?.known === true && now.conversations.get(key)?.archived !== true,
+					context,
+				);
+				// The main agent's send after the restore: a carrier, which places its message without waiting for the parts.
+				const author = { kind: "conversation", conversation: SETTINGS.main, name: "main", main: true } as const;
+				const task = await durable.commit(
+					(tx) =>
+						tx.createTask(
+							Carrier,
+							{
+								to: other.id,
+								name: "test",
+								text: "work after restore",
+								first: false,
+								author,
+								waits: { reply: false, archive: false },
+							},
+							{ ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID, background: true },
+						),
+					context,
+				);
+				await restored.entered;
+				const started = (await durable.snapshot(LiveDoc, other.id, context))!.run!;
+				release();
+				await open.ready(context);
+				// The old archive either (wrongly) marks the restored run aborted, or goes on to the still archived one.
+				await eventually(
+					async () =>
+						(await durable.getTask(started.taskId, context))?.abortRequested === true ||
+						(await count(second.id)) > 0,
+					Boolean,
+				);
+				restored.release();
+				const result = (await durable.waitForTask(task, context)).state.outcome;
+				assert.equal(result.status, "completed");
+				await eventually(
+					() => count(second.id),
+					(n) => n === 1,
+				);
+				witness.release();
+				await durable.waitForIdle(context);
+				assert.deepEqual(
+					{
+						count: await count(other.id),
+						outcome: result.result?.state,
+						reason: (await durable.snapshot(LiveDoc, other.id, context))?.runFailure?.reason,
+					},
+					{ count: 0, outcome: "answered", reason: undefined },
+					"the old archive stops neither the restored run nor its carrier",
+				);
+				assert.deepEqual(world.errors, []);
+			} finally {
+				release();
+				first.release();
+				witness.release();
+				restored.release();
+				await world.close(context);
+			}
+		});
+	}
+
+	// A settings row whose conversation Durable doesn't have (a spawn cut off before it) is no reason to stop following.
+	it("skips an archived row with no conversation and stops the archived runs after it", async () => {
+		const { world } = await archiveWorld();
+		const model = heldAnswer("done");
+		try {
+			const open = await world.harness(context);
+			await open.ready(context);
+			const other = await open.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+			FAUX.setResponses([model.respond]);
+			await open.submit(conversationKey(other.id), { author: SENDER, text: "start", requestId: "r" }, context);
+			await model.entered;
+			const archived = { name: "gone", archived: true as const };
+			world.settle({
+				...SETTINGS,
+				conversations: new Map([
+					[ids.conversation("777"), archived],
+					[conversationKey(other.id), { ...archived, name: "running" }],
+				]),
+			});
+			await eventually(
+				async () => (await open.durable.snapshot(StopsDoc, other.id, context))?.count ?? 0,
+				(count) => count === 1,
+			);
+			model.release();
+			await open.durable.waitForIdle(context);
+			assert.deepEqual(world.errors, [], "no routine failure");
+			const live = await open.durable.snapshot(LiveDoc, other.id, context);
+			assert.equal(live?.runFailure?.reason, "aborted", "the running one stopped");
+		} finally {
+			model.release();
 			await world.close(context);
 		}
 	});
 });
+
+/** A world with the real subagents facet whose next wait for the parts the test holds (`hold`, then `release`). */
+async function archiveWorld() {
+	const Slow = plugin("test").thing("slow", { version: 1, ticks: {}, input: obj({}) });
+	const ready = Promise.withResolvers<void>();
+	const waiting = Promise.withResolvers<void>();
+	let slow = false;
+	const part = partFacet("test.slow", Slow, () => ({
+		ready: async () => {
+			if (!slow) return;
+			waiting.resolve();
+			await ready.promise;
+		},
+	}));
+	const world = await harnessWorld(context, {
+		settings: SETTINGS,
+		facets: [{ name: "pi.subagents", facet: subagentsFacet }, part],
+		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Slow.name]: [PROVIDER] }),
+	});
+	return {
+		world,
+		hold: () => {
+			slow = true;
+		},
+		waiting: waiting.promise,
+		release: () => ready.resolve(),
+	};
+}
+
+/** One model answer of `text`, told when its request arrives (`entered`) and held until `release`. */
+function heldAnswer(text: string) {
+	const entered = Promise.withResolvers<void>();
+	const gate = Promise.withResolvers<void>();
+	return {
+		entered: entered.promise,
+		release: () => gate.resolve(),
+		respond: async () => {
+			entered.resolve();
+			await gate.promise;
+			return fauxAssistantMessage(text);
+		},
+	};
+}

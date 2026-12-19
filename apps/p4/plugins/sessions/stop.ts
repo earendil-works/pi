@@ -125,16 +125,24 @@ export function stopConversation(open: OpenHarness, conversation: ConversationKe
 	);
 }
 
+/** What else a `stopRunning` checks in the commit that counts it, besides a run under way. */
+export type StopWhile = {
+	/** A compaction task that must still be listed as blocking the run (a Cancel of it that waited past its end). */
+	readonly blocking?: TaskId;
+	/** The caller's own condition, read again there (an archive: the conversation still archived, not restored since). */
+	readonly still?: () => boolean;
+};
+
 /**
  * `stopConversation` of a run under way only: decided in the commit that counts it, so a run that ended (or never
- * began) before it is neither counted nor aborted. With `blocking`, only while that compaction task is still listed
- * as blocking the run (a Cancel of it that waited past its end stops no later run). Answers whether it stopped one.
+ * began) before it is neither counted nor aborted; nor is one once `when`'s conditions no longer hold there (they are
+ * read after the wait for the parts, which may outlast what the caller saw). Answers whether it stopped one.
  */
 export function stopRunning(
 	open: OpenHarness,
 	conversation: ConversationKey,
 	context: Context,
-	blocking?: number,
+	when: StopWhile = {},
 ): Promise<boolean> {
 	const id = conversationId(conversation);
 	return toItsEnd(
@@ -142,7 +150,8 @@ export function stopRunning(
 		async (own) => {
 			const counted = await open.durable.commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, id);
-				if (live.run === undefined) return false;
+				if (live.run === undefined || when.still?.() === false) return false;
+				const { blocking } = when;
 				if (blocking !== undefined && !live.compactions?.some((one) => one.taskId === blocking && one.blocking))
 					return false;
 				await countStop(tx, id, live);

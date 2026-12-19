@@ -13,8 +13,8 @@ server and worker side.
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`,
 `AgentConversation` and `SessionControl` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent`
-through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and
-`emptyQueue` through `/v1/worker/sessions`;
+through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation`,
+`stopRunning` and `emptyQueue` through `/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
@@ -147,14 +147,18 @@ model choice and whether it is archived, by key), the one way a subagent is view
 and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`: a subagent's tab); the session's
 own view gives none, so it opens no subagent. `SessionLocation` takes the subagent's `conversation`.
 
-A Stop (`stop.ts`, `stopConversation`) is a commit counting it in the conversation's `pi.sessions.stops`
-(`StopsDoc`), then Durable's abort, then a commit keeping the people's typed messages it withdrew (the abort answers
-them once the run stopped) in `pi.sessions.returns` (`ReturnsDoc`) for their senders' composers, all three in a context
-of its own with no deadline (until done or the harness closes; the caller's context bounds only its wait), so a Stop
-call cancelled after the abort's commit emptied the queue still writes the record; an archive's empties what stays queued
-after it (`emptyQueue`). A person's Stop (`AgentConversation.abort`) and an archive's (the subagents'
-follower) go through it, so the subagents' carriers report a stop that ended several inputs once (target §9,
-"Subagents"); the main agent's own `stop` of a subagent aborts directly, quieted.
+A Stop (`stop.ts`, `stopConversation`) waits for the harness's parts (Durable's abort resumes the whole harness, and
+another conversation's pending work would run before its tools are installed; a caller cancelled during that wait
+starts nothing), then is a commit counting it in the conversation's `pi.sessions.stops` (`StopsDoc`), then Durable's
+abort, then a commit keeping the people's typed messages it withdrew (the abort answers them once the run stopped) in
+`pi.sessions.returns` (`ReturnsDoc`) for their senders' composers, all three in a context of its own with no deadline
+(until done or the harness closes; the caller's context bounds only its wait), so a Stop call cancelled after the
+abort's commit emptied the queue still writes the record. `stopRunning` is the same Stop of a run under way only,
+decided in the counting commit, with what else must still hold there (`StopWhile`: a compaction still blocking the run,
+the caller's own condition): a blocking compaction's Cancel, an archive (the conversation still archived) and
+`SessionControl.stop` go through it; an archive's empties what stays queued after it (`emptyQueue`). A person's Stop
+(`AgentConversation.abort`) and an archive's both count, so the subagents' carriers report a stop that ended several
+inputs once (target §9, "Subagents"); the main agent's own `stop` of a subagent aborts directly, quieted.
 
 ### Reaching the worker
 

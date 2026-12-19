@@ -27,7 +27,7 @@ export async function cancelCompaction(
 	const listed = live?.compactions?.find(({ taskId }) => taskId === task);
 	if (listed === undefined) return;
 	if (listed.blocking) {
-		await stopRunning(open, conversation, context, listed.taskId);
+		await stopRunning(open, conversation, context, { blocking: listed.taskId });
 		return;
 	}
 	await open.durable.abortTask(listed.taskId, context);
