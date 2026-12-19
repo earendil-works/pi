@@ -23,8 +23,8 @@ export type StepDone =
 	| { readonly kind: "none" };
 
 /**
- * What a step's fact can only be made after: the tour's session. No step waits for a model provider: the session is
- * made without one (as the reference), its composer then saying no model answers.
+ * What a step's fact can only be made after: the tour's session. No fact waits for a model provider (the session can
+ * be made without one); the walk does: the provider step's gate (`GATES`) holds Next until one and a model are chosen.
  */
 export type Prerequisite = "session";
 
@@ -85,6 +85,43 @@ export const STEPS: StepTable = {
 	make: { done: NONE, waits: "session", thing: false, talks: true },
 	anywhere: { done: NONE, waits: "session", thing: false, talks: true },
 };
+
+/**
+ * What each step's Next waits for: the facts that must hold before the walk goes on (none: Next goes at once). The walk
+ * is a wizard: a step is reached only through the ones before it, each gate holding (`blockedBefore`).
+ */
+export const GATES: { readonly [S in TourStep]: readonly FactKey[] } = {
+	things: [],
+	provider: ["provider", "defaultsModel"],
+	machine: [],
+	defaults: ["defaultsModel"],
+	tools: [],
+	agents: [],
+	skills: [],
+	places: [],
+	session: ["session"],
+	agent: ["agent"],
+	make: [],
+	anywhere: [],
+};
+
+/** Whether Next waits on `step`: a fact its gate needs doesn't hold yet, or is still read. */
+export function nextWaits(step: TourStep, facts: FactValues): boolean {
+	return GATES[step].some((fact) => facts[fact] !== true);
+}
+
+/**
+ * The first step before `step` whose gate doesn't hold (`undefined`: none, or a fact still read): where the walk goes
+ * back to, as Next could never have left it. A later step derives from the earlier ones' states.
+ */
+export function blockedBefore(step: TourStep, facts: FactValues): TourStep | undefined {
+	for (const before of TOUR_STEPS.slice(0, TOUR_STEPS.indexOf(step))) {
+		const values = GATES[before].map((fact) => facts[fact]);
+		if (values.includes(undefined)) return undefined;
+		if (values.includes(false)) return before;
+	}
+	return undefined;
+}
 
 /** The step after `step` (`undefined` after the last). */
 export function nextStep(step: TourStep): TourStep | undefined {

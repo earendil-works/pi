@@ -542,6 +542,22 @@ describe("the session steps", () => {
 			);
 		});
 
+		it("comes in once: shown again (Back, then Next) it stands in place, its copies lit", async () => {
+			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])]);
+			at.render(<InBox facts={factsOf(live())} step="session" />);
+			await waitFor(() => assert.equal(squares().length, 2));
+			assert.ok(!document.querySelector("[data-tour-session-frame]")?.hasAttribute("data-settled"), "rises in");
+			at.render(<InBox facts={factsOf(live())} step="places" />);
+			await waitFor(() => assert.equal(squares().length, 0));
+			at.render(<InBox facts={factsOf(live())} step="session" />);
+			await waitFor(() => assert.equal(squares().length, 2));
+			assert.ok(document.querySelector("[data-tour-session-frame]")?.hasAttribute("data-settled"), "in place");
+			assert.deepEqual(
+				[...document.querySelectorAll<HTMLElement>("[data-square]")].map((square) => square.dataset.light),
+				["lit", "lit"],
+			);
+		});
+
 		it("shows the agent on the agent step once placed, its square taking the hero's name", async () => {
 			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])]);
 			at.render(<InBox facts={factsOf(live())} placed={false} step="agent" />);

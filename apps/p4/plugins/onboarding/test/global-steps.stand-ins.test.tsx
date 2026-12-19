@@ -45,7 +45,7 @@ import {
 import { LocationPicker, type LocationPickerProps } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import type { ComponentType } from "react";
-import { GlobalStage, useGlobalStage } from "../global-stage.tsx";
+import { GlobalStage, isPlaced, useGlobalStage } from "../global-stage.tsx";
 import type { StepProps, TourMoves } from "../step-props.ts";
 import { DefaultsStep } from "../steps/defaults.tsx";
 import { ProviderStep } from "../steps/provider.tsx";
@@ -237,10 +237,10 @@ function Stepped({
 	readonly shown: Shown;
 	readonly moved: Moved;
 }) {
-	const { placedAt, place } = useGlobalStage();
+	const stage = useGlobalStage();
 	const { step, state } = shown;
 	const facts = factsOf(shown.provider === true);
-	const placed = placedAt === step;
+	const placed = isPlaced(stage, step);
 	return (
 		<>
 			<GlobalBox facts={facts} open={undefined} pi={pi} placed={placed} step={step} title={undefined}>
@@ -257,7 +257,7 @@ function Stepped({
 				state={state}
 				step={step}
 			/>
-			<button data-place="" data-placed={placed ? "" : undefined} onClick={() => place(step)} type="button">
+			<button data-place="" data-placed={placed ? "" : undefined} onClick={() => stage.arrive(step)} type="button">
 				Place
 			</button>
 		</>
@@ -348,6 +348,22 @@ describe("the Global steps", () => {
 			assert.ok(document.querySelector("[data-tour-box] [data-children]") !== null, "the session's frame inside");
 			await press("[data-place]");
 			await waitFor(() => assert.ok(squares().includes("Skills*"), "Skills placed, ringed"));
+		});
+
+		it("holds one provider square: the one Session defaults' model is of, in place with no arrival", async () => {
+			const ANTHROPIC = thing("anthropic", "pi.providers.anthropic", "Anthropic", {
+				implements: ModelProviderV5.name,
+			});
+			await opened([...SEEDED, ANTHROPIC, CONNECTED]);
+			page?.render(
+				<Staged
+					moved={fresh()}
+					shown={{ step: "machine", state: { kind: "set-up" }, provider: true }}
+					View={ThingsStep}
+				/>,
+			);
+			await waitFor(() => assert.deepEqual(squares(), ["OpenRouter"]));
+			assert.equal(document.querySelector<HTMLElement>('[data-square="OpenRouter"]')?.dataset.arrival, "none");
 		});
 
 		it("is empty on the first step", async () => {

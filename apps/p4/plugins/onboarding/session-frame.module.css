@@ -18,6 +18,11 @@
 	animation: frame-in 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
+/* Shown again this visit (Back, then Next): in place, no rise. */
+.session[data-settled] {
+	animation: none;
+}
+
 .label {
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
