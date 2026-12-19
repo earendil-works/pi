@@ -1716,7 +1716,7 @@ it("keeps an inline draft during refresh and only accepts it on the authorized Q
 	world.changed([ready, question(SECOND)]);
 	await waitFor(() => assert.ok(send.disabled));
 	assert.ok(document.activeElement === field);
-	assert.ok(card.queryByText(QUESTION) === null);
+	assert.ok(card.queryByText(QUESTION) !== null, "the card keeps the previous read while it rereads");
 	assert.ok(send.form !== null);
 	fireEvent.submit(send.form);
 	assert.deepEqual(answerCalls(shown), []);
@@ -1888,8 +1888,10 @@ for (const viewport of [DESKTOP, PHONE]) {
 					const fresh = replyLater(ready);
 					world.behavior.read = () => fresh.promise;
 					world.changed([ready, question(SECOND)]);
-					await waitFor(() => assert.ok(inline.queryByRole("radiogroup") === null));
-					assert.ok(inline.queryByRole("button", { name: "Decline" }) === null);
+					// The card keeps its choices while it rereads, with nothing to send until the fresh read.
+					await waitFor(() => assert.ok(send.disabled));
+					assert.ok(inline.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled);
+					assert.ok(inline.getByRole("radio", { name: "Friday", checked: true }));
 					world.behavior.read = read;
 					fresh.resolve(ready);
 					await inline.findByRole("radio", { name: "Friday", checked: true });

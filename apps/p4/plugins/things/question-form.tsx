@@ -52,8 +52,8 @@ export function QuestionForm({
 			</Stack>
 		);
 	}
-	// Keep the focused text field and its caret on a revision. The prompt, choices and authority require a fresh read.
-	if (!canAnswer && !(refreshing && input.choices === undefined)) return null;
+	// Keep the form as it was on a revision (the focused field and its caret too): sending needs a fresh read.
+	if (!canAnswer && !refreshing) return null;
 	const choices = input.choices === undefined ? undefined : [...new Set(input.choices)];
 	const labels = choices && choiceLabels(choices);
 	const text = draft?.text ?? resumed ?? "";

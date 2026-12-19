@@ -27,7 +27,7 @@ export type RequestFormProps<I, A> = {
 	readonly canAnswer: boolean;
 	readonly pending: boolean;
 	readonly failed: boolean;
-	/** During a refresh only the person's own draft may stay visible. */
+	/** During a refresh the previous read stays visible and nothing can be sent: show it as it was, actions off. */
 	readonly refreshing: boolean;
 	readonly draft: A | undefined;
 	setDraft(value: A): void;
@@ -52,7 +52,7 @@ type FormOptions<I> = {
 	readonly title?: MessageData;
 	/** Inline text for the Inbox row, card and sheet when the description needs page-local names. */
 	readonly description?: ComponentType<{ readonly input: I }>;
-	/** Keep a draft field mounted while refreshing. Hide all content from the previous read in this state. */
+	/** Keep a draft field mounted while refreshing. */
 	readonly keepDraft?: boolean;
 };
 

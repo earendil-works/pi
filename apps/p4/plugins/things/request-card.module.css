@@ -1,10 +1,17 @@
 /* The live request card, sheet and answer form. */
 
+/* Its height moves to what its body needs (`card-motion.ts`): the body is laid out at its own height meanwhile. */
 .card {
-	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-x-large);
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
 }
 
 .label {

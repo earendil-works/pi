@@ -15,7 +15,8 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { AskRole } from "@earendil-works/p4/v1/web/kit";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useRef } from "react";
+import { useHeightMotion } from "./card-motion.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./request-card.module.css";
 import { SheetTitleIcon } from "./sheet-frame.tsx";
@@ -63,39 +64,45 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	const { t } = useMessages(page);
 	const state = useRequest(request, { at });
 	const sheet = useSheet();
-	const { view, title, icon: Icon } = state;
+	const { title, icon: Icon } = state;
 	const text = useMessageText();
 	const label = title === undefined ? t("requestTitle") : typeof title === "string" ? title : text(title);
-	const shown = view?.available ? view : undefined;
+	// The previous read stays while the request is read again, so the card keeps its size.
+	const shown = state.shown?.available ? state.shown : undefined;
 	const status = shown?.outcome?.kind ?? "open";
+	const card = useRef<HTMLDivElement>(null);
+	const body = useRef<HTMLDivElement>(null);
+	useHeightMotion(card, body);
 	const icon = shown && Icon && (
 		<span aria-hidden="true" className={styles.icon}>
 			<Icon />
 		</span>
 	);
 	return (
-		<Card className={styles.card} data-reveal-border="" padded={false}>
-			<Stack align="center" direction="row" gap="auto" wrap="wrap">
-				<Stack align="center" direction="row" gap="small">
-					{icon}
-					<Text className={styles.label} render={<span />}>
-						{shown ? label : t("requestAsked")}
-						{shown && shown.workspace !== at.session && ` · ${shown.place.replace(/^Root › /, "")}`}
-					</Text>
+		<Card ref={card} className={styles.card} data-reveal-border="" padded={false}>
+			<div ref={body} className={styles.body}>
+				<Stack align="center" direction="row" gap="auto" wrap="wrap">
+					<Stack align="center" direction="row" gap="small">
+						{icon}
+						<Text className={styles.label} render={<span />}>
+							{shown ? label : t("requestAsked")}
+							{shown && shown.workspace !== at.session && ` · ${shown.place.replace(/^Root › /, "")}`}
+						</Text>
+					</Stack>
+					{shown && <StatusChip status={status} waiting={shown.waiting} />}
 				</Stack>
-				{shown && <StatusChip status={status} waiting={shown.waiting} />}
-			</Stack>
-			{shown && (
-				<>
-					<Heading className={styles.words} level={3} size={5}>
-						{state.renderDescription(shown)}
-					</Heading>
-					<RoleBeneficiary view={shown} />
-					{shown.why === "" ? null : <Text className={styles.reason}>{shown.why}</Text>}
-					<RoleDecision view={shown} />
-				</>
-			)}
-			{state.renderForm(() => sheet.open("request"))}
+				{shown && (
+					<>
+						<Heading className={styles.words} level={3} size={5}>
+							{state.renderDescription(shown)}
+						</Heading>
+						<RoleBeneficiary view={shown} />
+						{shown.why === "" ? null : <Text className={styles.reason}>{shown.why}</Text>}
+						<RoleDecision view={shown} />
+					</>
+				)}
+				{state.renderForm(() => sheet.open("request"))}
+			</div>
 			{sheet.isOpen("request") ? (
 				<SheetTitleIcon.Provider value={icon}>
 					<SheetFrame title={label} onClose={sheet.close}>
@@ -243,9 +250,10 @@ export function choiceLabels(labels: readonly string[], decline?: string): strin
 	);
 }
 
-export function ChoiceFormView({ choices, pending, canAnswer, answer, decline, failed }: ChoiceFormProps) {
+export function ChoiceFormView({ choices, pending, canAnswer, refreshing, answer, decline, failed }: ChoiceFormProps) {
 	const { t } = useMessages(page);
-	if (!canAnswer) return null;
+	// On a revision the buttons stay, off until the fresh read.
+	if (!canAnswer && !refreshing) return null;
 	const labels = choiceLabels(
 		choices.map(({ label }) =>
 			label === undefined
@@ -259,9 +267,9 @@ export function ChoiceFormView({ choices, pending, canAnswer, answer, decline, f
 	return (
 		<>
 			{failed && <ResponseError />}
-			<RequestActions pending={pending} decline={decline}>
+			<RequestActions pending={pending || !canAnswer} decline={decline}>
 				{choices.map(({ value }, index) => (
-					<Button key={JSON.stringify(value)} disabled={pending} onClick={() => void answer(value)}>
+					<Button key={JSON.stringify(value)} disabled={pending || !canAnswer} onClick={() => void answer(value)}>
 						{labels[index]}
 					</Button>
 				))}

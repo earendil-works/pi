@@ -32,7 +32,9 @@
 // start. Rows coming or going draw the rows around where the reader is meant to be (the end, or their place by its
 // row), so a page arriving above draws a viewport, not the page.
 //
-// The list holds no room at its end: a row that gets shorter brings the rows below it up. What a running turn keeps
+// The list holds no room at its end: a row that gets shorter brings the rows below it up. Only while a row animates its
+// own height (an answered request card shrinking) does the end hold that row where it was on screen, with room below
+// the rows for as long as they end above the viewport's bottom, then glide to the end (`holdForMotion`). What a running turn keeps
 // steady is its own line's (`rows/activity-row.tsx`). The estimator learns from a row's first measurement only: a
 // running line changes height at every step, and each change taken as a sample made the rows never drawn estimate too
 // tall. A range change that would drop exactly the rows the last one added keeps them (no oscillation at an edge). A
@@ -158,6 +160,9 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	const scroller = useRef<HTMLDivElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
 	const topSpacer = useRef<HTMLDivElement | null>(null);
+	const endRoom = useRef<HTMLDivElement | null>(null);
+	/** Ends a hold for a row's motion (`holdForMotion`): set once the callbacks it needs are made. */
+	const endHold = useRef<() => void>(() => {});
 	const toEnd = useRef<HTMLButtonElement | null>(null);
 	const [, redraw] = useState(0);
 	// `away`: the list is off its end; `staying`: the to-end button stays after its glide arrived.
@@ -198,6 +203,14 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		programmatic: undefined as number | undefined,
 		/** The rows that entered the DOM since the last layout effect: it measures them. */
 		entered: new Set<HTMLElement>(),
+		/** Room below the rows while the end is held for a row's height motion (`holdForMotion`). */
+		room: 0,
+		holding: false,
+		/** The row a hold keeps, and its top on screen (from the viewport's top) as it starts. */
+		held: undefined as { readonly row: Element; readonly screen: number } | undefined,
+		holdGeneration: 0,
+		/** The drawn rows' tops on screen as the list last pinned its end (`keepScreens`). */
+		screens: new WeakMap<Element, number>(),
 		/** The rows drawn while the list last showed, by key: hidden, it draws no other (they would measure 0). */
 		shownKeys: new Set<string>(),
 		visit: undefined as Visit | undefined,
@@ -319,17 +332,78 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (content.current !== null) content.current.style.transform = "";
 	}, []);
 
+	/** The room below the rows is `room` pixels, drawn so before the next paint. */
+	const setRoom = useCallback((room: number) => {
+		state.current.room = room;
+		if (endRoom.current !== null) endRoom.current.style.height = room === 0 ? "" : `${room}px`;
+	}, []);
+
+	/**
+	 * Following the end while a row animates its height (a card shrinking to its answered state): the row stays where it
+	 * was on screen, so the rows above don't move while it changes and rows arriving below come into view as it shrinks,
+	 * with room below the rows where they end above the viewport's bottom. Once no row's height moves, a short glide
+	 * takes the list to its end. Whether it holds.
+	 */
+	const holdForMotion = useCallback((): boolean => {
+		const element = scroller.current;
+		const rowsBox = content.current;
+		const s = state.current;
+		if (element === null || rowsBox === null) return false;
+		const moving = rowsBox.getAnimations({ subtree: true }).filter(resizes);
+		if (moving.length === 0 && !s.holding) return false;
+		const target = moving[0]?.effect instanceof KeyframeEffect ? moving[0].effect.target : null;
+		const row = target instanceof Element ? rowOf(rowsBox, target) : undefined;
+		if (!s.holding) {
+			if (row === undefined) return false;
+			s.holding = true;
+			s.held = { row, screen: s.screens.get(row) ?? screenTop(element, row) };
+		}
+		const held = s.held;
+		if (held?.row.isConnected) {
+			const top = element.scrollTop + screenTop(element, held.row) - held.screen;
+			// Room for the rows' shortfall below the held view, so the browser doesn't pull the position up.
+			setRoom(Math.max(0, top + element.clientHeight - (element.scrollHeight - s.room)));
+			if (Math.abs(element.scrollTop - top) >= 1) write(top);
+		}
+		if (moving.length > 0) {
+			const generation = ++s.holdGeneration;
+			void Promise.allSettled(moving.map((animation) => animation.finished)).then(() => {
+				if (s.holdGeneration === generation && s.holding) endHold.current();
+			});
+		}
+		return true;
+	}, [setRoom, write]);
+
+	/** The drawn rows on screen as the list followed its end: where a row that starts to move was (`holdForMotion`). */
+	const keepScreens = useCallback(() => {
+		const element = scroller.current;
+		const rowsBox = content.current;
+		const s = state.current;
+		s.screens = new WeakMap();
+		if (element === null || rowsBox === null) return;
+		const rows = rowsBox.children;
+		for (let index = rows.length - 2; index > 0; index--) {
+			const top = screenTop(element, rows[index]!);
+			s.screens.set(rows[index]!, top);
+			if (top < 0) break;
+		}
+	}, []);
+
 	/** Puts the list at its end, unless the reader moves it. */
 	const pin = useCallback(() => {
 		const element = scroller.current;
-		if (element === null || gestured()) return;
+		if (element === null) return;
+		if (gestured()) return;
 		// The end is a place of its own: a held correction would leave the rows off it.
 		dropHeld();
+		if (holdForMotion()) return;
 		const end = element.scrollHeight - element.clientHeight;
-		if (element.scrollTop === end) return;
-		state.current.pinnedFrom = element.scrollTop;
-		write(end);
-	}, [dropHeld, gestured, write]);
+		if (element.scrollTop !== end) {
+			state.current.pinnedFrom = element.scrollTop;
+			write(end);
+		}
+		keepScreens();
+	}, [dropHeld, gestured, holdForMotion, keepScreens, write]);
 
 	/**
 	 * The reader's first visible row and the rows after it as they are now (none while following the end, which keeps no
@@ -385,6 +459,37 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		},
 		[captureAnchor, dropHeld],
 	);
+
+	// A hold for a row's motion ends with a short glide to the end: down to rows still below the view, or, where the
+	// rows end above the view's bottom, the room taken away (the rows come down to the end).
+	useLayoutEffect(() => {
+		endHold.current = () => {
+			const element = scroller.current;
+			const s = state.current;
+			s.holding = false;
+			s.held = undefined;
+			if (element === null || s.owner.kind !== "end") return setRoom(0);
+			if (s.room === 0) {
+				const glide = glideToEnd(element, write, () => {
+					own(END);
+					pin();
+				});
+				own({ kind: "glide", glide });
+				return;
+			}
+			const from = s.room;
+			const duration = tokenMs(element, "--semantic-transition-movement-scroll-duration");
+			const start = performance.now();
+			const step = (now: number) => {
+				if (s.owner.kind !== "end" || s.holding) return;
+				const t = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
+				setRoom(Math.round(from * (1 - t) ** 3));
+				pin();
+				if (t < 1) requestAnimationFrame(step);
+			};
+			requestAnimationFrame(step);
+		};
+	}, [own, pin, setRoom, write]);
 
 	/**
 	 * Whether a held correction of `hold` must be written now, even while the reader scrolls: the rows it shows are past
@@ -905,6 +1010,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				s.gesture = undefined;
 				cancelAnimationFrame(s.revealFrame);
 				cancelAnimationFrame(s.steerFrame);
+				s.holdGeneration++;
 				dropHeld();
 				s.visit = undefined;
 				s.seeking?.abort.abort();
@@ -1026,6 +1132,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					})}
 					<div style={{ height: total - layout.offset(end) }} data-transcript-spacer="bottom" />
 				</div>
+				<div ref={endRoom} aria-hidden="true" data-transcript-spacer="end-room" />
 			</div>
 			<div className={styles.fade} aria-hidden="true" />
 			<div className={styles.actions}>
@@ -1046,6 +1153,24 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			</div>
 		</div>
 	);
+}
+
+/** The drawn row of `rowsBox` that holds `element`. */
+function rowOf(rowsBox: Element, element: Element): Element | undefined {
+	let row: Element | null = element;
+	while (row !== null && row.parentElement !== rowsBox) row = row.parentElement;
+	return row ?? undefined;
+}
+
+/** `row`'s top on screen, from the top of the scroller's viewport. */
+function screenTop(scroller: Element, row: Element): number {
+	return row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
+/** Whether `animation` moves an element's height (a row's own motion, which the end holds for). */
+function resizes(animation: Animation): boolean {
+	if (animation.playState !== "running" || !(animation.effect instanceof KeyframeEffect)) return false;
+	return animation.effect.getKeyframes().some((frame) => "blockSize" in frame || "height" in frame);
 }
 
 /** The range drawn and the one before it. */

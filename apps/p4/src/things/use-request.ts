@@ -21,7 +21,11 @@ function matches(view: RequestView, at: RequestLocation | undefined): boolean {
 	);
 }
 
-/** Read the selected request. A revision, reconnect or write invalidates the actions and, except after the person's own answer, the displayed data. */
+/**
+ * Read the selected request. A revision, reconnect or write invalidates both the displayed data (`view`) and the
+ * actions. A transcript card shows `shown` instead: while the same visit rereads, the previous read (no actions on
+ * it), so the card doesn't collapse and grow back at every revision.
+ */
 export function useRequest(request: RequestId | undefined, options?: { at?: RequestLocation; onRefresh?: () => void }) {
 	const [retaking, setRetaking] = useState(false);
 	const { at, onRefresh } = options ?? {};
@@ -137,14 +141,12 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 		[forms],
 	);
 	const [draft, setDraft] = useState<{ visit: typeof visit; type: string; value: JsonValue }>();
-	// The previous projection can keep an opted-in draft mounted, but never supply the visible request or its actions.
+	// The previous projection of this visit stays on screen while it rereads, but never supplies the actions.
 	const previous =
 		connected && !showing && result?.generation.visit === visit && result.read.kind === "ready"
 			? result.read.view
 			: undefined;
 	const source = view ?? previous;
-	// After this visit's own answer, the reread may show what the person just answered, so the card keeps its place.
-	const shown = view ?? (sent ? previous : undefined);
 	const form = source?.available ? forms?.get(source.type)?.value : undefined;
 	const supported =
 		form !== undefined &&
@@ -181,7 +183,7 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	);
 	const renderForm = useCallback(
 		(openSheet?: () => void) => {
-			if (!supported || !source || !form || (!view && !(waiting && form.keepDraft))) return null;
+			if (!supported || !source || !form || (!view && !waiting)) return null;
 			const mine = source.yourAnswer;
 			const props: RequestFormProps<JsonValue, JsonValue> & { key: string } = {
 				key: source.request,
@@ -224,9 +226,10 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	);
 	return useMemo(
 		() => ({
-			view: shown,
-			icon: shown && form?.icon,
-			title: shown && (form?.title ?? shown.title),
+			view,
+			shown: source,
+			icon: source && form?.icon,
+			title: source && (form?.title ?? source.title),
 			canAnswer,
 			supported,
 			renderDescription,
@@ -235,6 +238,6 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			unavailable,
 			retry: retryRead,
 		}),
-		[shown, form, canAnswer, supported, renderDescription, renderForm, failed, unavailable, retryRead],
+		[view, source, form, canAnswer, supported, renderDescription, renderForm, failed, unavailable, retryRead],
 	);
 }
