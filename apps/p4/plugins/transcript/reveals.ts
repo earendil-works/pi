@@ -7,6 +7,9 @@ import { TextReveal, type TextRevealFrom, type TextRevealHandle } from "@earendi
 import type { LiveSlices } from "./live-store.ts";
 import { answerKey, type Row, stepId, thoughtId } from "./rows.ts";
 
+/** How long after it came an entry row drawn for the first time still arrives (`entering`). */
+const ENTERING_MS = 1000;
+
 /** A text's reveal: its handle, and where it starts when no Root showed it yet. */
 export type Reveal = { readonly handle: TextRevealHandle; readonly from: TextRevealFrom };
 
@@ -22,6 +25,8 @@ export class Reveals {
 	readonly #listeners = new Set<() => void>();
 	/** The last committed row `arrived` saw. */
 	#last: string | undefined;
+	/** Entry rows added at the end while the transcript showed, by key: when they came. */
+	readonly #entered = new Map<string, number>();
 
 	/** The reveals of a conversation whose texts `there` were there as it opened. */
 	constructor(there: ReadonlySet<string>) {
@@ -58,7 +63,19 @@ export class Reveals {
 		let from = rows.length - 1;
 		while (from >= 0 && rows[from]!.key !== last) from--;
 		if (from < 0) return;
-		for (const row of rows.slice(from + 1)) if (row.kind === "answer") this.of(row.key);
+		for (const row of rows.slice(from + 1)) {
+			if (row.kind === "answer") this.of(row.key);
+			else if (row.kind === "entry") this.#entered.set(row.key, performance.now());
+		}
+	}
+
+	/** Whether entry row `key` came at the end just now, so it arrives in view rather than appears (`useEntryMotion`). */
+	entering(key: string): boolean {
+		const at = this.#entered.get(key);
+		if (at === undefined) return false;
+		// Drawn later (scrolled to, drawn again) it is just there.
+		if (performance.now() - at > ENTERING_MS) this.#entered.delete(key);
+		return performance.now() - at <= ENTERING_MS;
 	}
 
 	/** Text `key` on screen is being written, or no longer (`writing`). */

@@ -58,7 +58,7 @@ export const RowView = memo(function RowView({
 		case "live-nested":
 			return <LiveNestedRow parent={row.parent} toolCall={row.toolCall} />;
 		case "entry":
-			return <EntryRow entry={row.entry} expand={expand} />;
+			return <EntryRow entry={row.entry} expand={expand} rowKey={row.key} />;
 		case "marker":
 		case "compacting":
 			return <MarkerRow row={row} />;
