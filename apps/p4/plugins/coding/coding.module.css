@@ -567,6 +567,10 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.conversation[data-slow-switch] {
+	--transcript-loading-delay: 0ms;
+}
+
 /* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
  * where its pane's first tab's content does (its icon, else its title: the grid's `--pane-inset`); under a phone's
  * strip, the view's scroller is inset already. */

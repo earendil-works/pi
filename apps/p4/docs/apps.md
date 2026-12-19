@@ -354,12 +354,21 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
 
   Only screen readers get “Opening Loose ends…”. The built-in row gives the frame its name without holding the
   session. No such row (a folded level, a row the reader lost): just “Opening…”. A held answer needs no feedback
-  for the arrival address's replacement (`coding-app.tsx`, `usePendingWorkspace`; `rail-data.tsx`, `usePendingRow`).
-  After `Locate` admits the new session, its frame replaces the old one even if the new conversation is still
-  loading. Its dock reserves one line for Share and subagents above the resting composer; the new rows don't wait
-  for the composer (`sessions.md`, “While the conversation loads”). Once the dock shows, the workspace's live Share
-  grant gives the invitation even while presence and the people list load. Each adds its own names or count only
-  when known.
+  for the arrival address's replacement (`drawn-session.tsx`, `useDrawnSession`; `rail-data.tsx`, `usePendingRow`).
+
+  On a switch between two main session screens under one rail root, `Locate` can answer a frame before the
+  conversation. Keep the outgoing screen until the new main conversation's feed answers and, with Send, its agent
+  and model choice answer. `SessionReads` shares just those holds with the frame. It draws nothing and neither
+  joins the session nor marks it read. The page host decides the address as usual; the kept screen cannot write it.
+  A fully held switch needs no opening announcement. A switch to a side tab or an exact message, a first open and a
+  session placed by another app don't wait this way.
+
+  The limit is the skeleton's 200 ms delay from navigation, **including** the time spent locating. This can hold
+  back ready rows briefly for a writable field. Never wait beyond that for the agent's second round trip: once
+  admitted, show the new frame even if only its rows are ready. If its conversation still loads, the skeleton
+  starts without a second delay (`sessions.md`, “While the conversation loads”). Its dock reserves one line for Share
+  and subagents above the resting composer. Once the dock shows, the workspace's live Share grant gives the
+  invitation even while presence and the people list load. Each adds its own names or count only when known.
 
   A level opens when the address first reaches it, unless the person folded it. Opening a session shown in Pinned
   leaves the whole path alone because its row is already visible. Page slots per root and level (`coding/rail-folds.ts`)
@@ -476,7 +485,9 @@ starts with the requested workspace and role, even if you previously picked a br
   plugin order wins a kind). `prehold(row, preHold)` runs on a press of a row's link, before its click: what the
   screen it opens holds first, asked for while the page still locates the address (the rail holds the row's `Locate`
   itself, `preHoldLocate`); the session kind's holds the session's workspace with its row facts and its main
-  conversation, so a switch draws the transcript after one round trip. A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
+  conversation. The first rows can arrive in one round trip. On a quick switch they can wait for the writable
+  field within the 200 ms limit above. A kind giving `mark` (a status, as sessions' rows do) keeps a box for it
+  last at each row's end, after
   the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any

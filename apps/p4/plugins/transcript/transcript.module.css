@@ -28,6 +28,8 @@
 	container-type: size;
 	mask-image: linear-gradient(transparent, #000 35%);
 	animation: waitForConversation var(--semantic-transition-stale) backwards;
+	/* A host that already waited on the outgoing screen can start the fade at once. */
+	animation-delay: var(--transcript-loading-delay, var(--semantic-transition-stale-delay));
 }
 
 .loading > * {

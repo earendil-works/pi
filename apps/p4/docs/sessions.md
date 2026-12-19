@@ -307,7 +307,9 @@ above the dock through the hold, its first view and an initial message reveal. A
 [Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25) spec, the last answer stands at the
 bottom and the oldest placeholders fade out at the top. Only the skeleton's paint waits for Elanor's
 `semantic.transition.stale` delay (200 ms), bubble fills included. With reduced motion the same wait ends without a
-fade or pulse. Rows or a refusal replace the skeleton at once, even during the delay.
+fade or pulse. A switch between main session screens in Coding can spend this delay on the outgoing screen
+(`apps.md`, `useDrawnSession`): then the first skeleton starts at once, `--transcript-loading-delay: 0ms` on the
+main conversation alone. Rows or a refusal replace the skeleton at once, even during the delay.
 
 **The rows** (`rows.ts`): an answer's text is an `answer` row (Elanor's Markdown, `answer-markdown.tsx`, its foot once
 final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"; GitHub's

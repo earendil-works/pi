@@ -34,6 +34,10 @@ const title = "[data-title-bar-slot=title]";
 const drawer = "[data-coding-drawer]";
 const closed = `document.querySelector('[data-coding-drawer-kept]')?.hidden === true`;
 const opening = "[data-coding-app] main output[data-coding-opening]";
+const progress = "[data-transcript-loading][aria-busy=true][role=progressbar]";
+// Stop only the placeholder's clock; the drawer, the page and the server keep theirs.
+const pauseLoading = `document.head.appendChild(document.createElement('style')).textContent =
+	'[data-transcript-loading] { animation-play-state: paused !important }'`;
 const message = "[data-coding-session] [data-message]";
 const row = (session: string) => `[data-coding-row='${session}']`;
 
@@ -213,6 +217,116 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 		}
 	});
 
+	it("keeps the previous session after Locate until the immediate click has both answer and field", async () => {
+		// Keep the worker that wrote the answer running: this exercises reply order, not a cold worker start.
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/transcript-answer"], [], [], 5 * 60_000);
+		const { page, loose } = w;
+		const b = page.browser;
+		try {
+			const text = "Only in Loose ends.";
+			await page.server.host.root(
+				async (ctx) => (await ctx.get(TranscriptAnswer, { session: loose })).answer({ text }, ctx),
+				BACKGROUND_CONTEXT,
+			);
+			await afterLocate(w);
+			await checkRow(b);
+			assert.ok(await b.evaluate(`!!document.querySelector("${row(w.deployFix)}[data-active]")`));
+			// Let the conversation through but not the agent, looked up once its list answers.
+			await b.evaluate(`(() => {
+				window.first = new Promise(done => {
+					const watch = new MutationObserver(() => {
+						const next = document.querySelector("[data-coding-session='${loose}']");
+						if (!next) return;
+						watch.disconnect();
+						done({ answer: next.querySelector('[data-transcript]')?.innerText.includes('${text}') ?? false,
+							field: next.querySelector('[data-message]')?.isContentEditable ?? false });
+					});
+					watch.observe(document.body, { childList: true, subtree: true });
+				});
+				window.releaseGate();
+				window.gate.match = "pi.sessions.agent";
+			})()`);
+			await gatedFrames(page);
+			await checkWait(b, "Opening Loose ends…");
+			assert.ok(
+				!(await sentHolds(page)).some((f) => f.contract === "pi.sessions.presence" && f.params.includes(loose)),
+			);
+			await releaseFrames(page);
+			await b.wait(`document.querySelector("[data-coding-session='${loose}'] [data-message]")`);
+			assert.deepEqual(await b.evaluate("window.first"), { answer: true, field: true });
+			assert.equal(await b.text(opening), "");
+			assert.deepEqual(b.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await releaseFrames(page);
+			await w.close();
+		}
+	});
+
+	it("reselecting the drawn session after Locate never enters the superseded session", async () => {
+		const w = await codingWorld(DESKTOP);
+		const { page, loose } = w;
+		const b = page.browser;
+		try {
+			await afterLocate(w);
+			await b.click(row(w.deployFix));
+			await at(page, w.at([w.pi, w.p3, w.deployFix]));
+			await releaseFrames(page);
+			await b.call("Emulation.setVirtualTimePolicy", { policy: "advance", budget: 250 });
+			await b.wait(`!document.querySelector('${opening}').textContent`);
+			assert.ok(
+				await b.evaluate(
+					`window.field === document.querySelector('${message}') && !window.field.closest('[inert]')`,
+				),
+			);
+			assert.match(await b.text(message), /draft for Deploy fix/);
+			assert.ok(
+				!(await sentHolds(page)).some((f) => f.contract === "pi.sessions.presence" && f.params.includes(loose)),
+			);
+			assert.deepEqual(b.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await releaseFrames(page);
+			await w.close();
+		}
+	});
+
+	it("shows available rows at the deadline even when only the agent is outstanding", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/transcript-answer"]);
+		const { page, loose } = w;
+		const b = page.browser;
+		try {
+			const text = "Ready before the agent.";
+			await page.server.host.root(
+				async (ctx) => (await ctx.get(TranscriptAnswer, { session: loose })).answer({ text }, ctx),
+				BACKGROUND_CONTEXT,
+			);
+			await start(w, DESKTOP);
+			const { x, y, width, height } = await b.box(row(loose));
+			const click = { x: x + width / 2, y: y + height / 2, button: "left", clickCount: 1 };
+			await b.call("Input.dispatchMouseEvent", { ...click, type: "mousePressed", buttons: 1 });
+			await admitPress(w, "except-agent");
+			// Locate already answered on the press. The click must still wait on the field, but never indefinitely.
+			await b.call("Emulation.setVirtualTimePolicy", { policy: "pause" });
+			await b.call("Input.dispatchMouseEvent", { ...click, type: "mouseReleased" });
+			await at(page, w.at([w.pi, loose]));
+			await checkWait(b, "Opening Loose ends…");
+			await b.call("Emulation.setVirtualTimePolicy", { policy: "advance", budget: 201 });
+			await b.wait(`document.querySelector("[data-coding-session='${loose}'] [data-transcript]")`);
+			assert.match(await b.text("[data-transcript]"), /Ready before the agent/);
+			assert.equal(await b.text(opening), "");
+			assert.ok(await b.evaluate(`!!document.querySelector('[data-composer-placeholder][inert]')`));
+			assert.ok(await b.evaluate(`!document.querySelector('${progress}, [data-message]')`));
+			await releaseFrames(page);
+			await b.wait(`document.querySelector('[data-message]')`);
+			assert.deepEqual(b.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await releaseFrames(page);
+			await w.close();
+		}
+	});
+
 	it("shows the answer, writable field, warning, picker and Share from the first switch after reload", async () => {
 		const w = await codingWorld(DESKTOP, "dark", "owner", ["test/plugins/transcript-answer"]);
 		const { page, loose } = w;
@@ -239,6 +353,8 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 			await gateFrames(page, "");
 			await b.evaluate(`(() => {
 				window.missing = new Set();
+				window.statusWatch = new MutationObserver(() => window.missing.add('unexpected opening status'));
+				window.statusWatch.observe(document.querySelector('${opening}'), { childList: true, subtree: true, characterData: true });
 				const check = session => {
 					if (!session.querySelector('[data-transcript]')?.innerText.includes('${text}')) window.missing.add('answer');
 					const dock = session.querySelector('[data-main-foot]');
@@ -263,7 +379,7 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 			await b.evaluate("window.firstFrame");
 			await b.screenshot(join(SHOTS, "session-switch-pressed.png"));
 			assert.deepEqual(
-				await b.evaluate("(window.watch.disconnect(), [...window.missing])"),
+				await b.evaluate("(window.watch.disconnect(), window.statusWatch.disconnect(), [...window.missing])"),
 				[],
 				"nothing missing from the first mount",
 			);
@@ -299,6 +415,51 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 		{ ...PHONE, height: 568 },
 	]) {
 		const look = viewport.phone ? "short phone, reduced motion" : "tall desktop";
+		it(`waits before showing the skeleton on an initial open (${look})`, async () => {
+			const w = await codingWorld(viewport);
+			const { page } = w;
+			const b = page.browser;
+			try {
+				if (viewport.phone) {
+					await b.call("Emulation.setEmulatedMedia", {
+						features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+					});
+				}
+				await recordFrames(page);
+				await b.call("Page.addScriptToEvaluateOnNewDocument", {
+					source: `window.gate.match = "pi.sessions.agent-conversation";
+						document.addEventListener('DOMContentLoaded', () => { ${pauseLoading} });`,
+				});
+				await page.open(w.at([w.pi, w.loose]));
+				await gatedFrames(page);
+				// On first open the plugin's stylesheet can arrive after the progress bar itself.
+				await b.wait(`document.querySelector('${progress}')?.getAnimations().length`);
+				assert.deepEqual(
+					await b.evaluate(`(() => {
+					const bar = document.querySelector('${progress}');
+					const [clock] = bar.getAnimations();
+					const at = time => {
+						clock.currentTime = time;
+						return getComputedStyle(bar).opacity;
+					};
+					const initial = at(0);
+					const fast = at(199);
+					const mid = at(300);
+					const slow = at(400);
+					return { initial, fast, slow, fade: mid > 0 && mid < 1 };
+				})()`),
+					{ initial: "0", fast: "0", slow: "1", fade: !viewport.phone },
+				);
+				await releaseFrames(page);
+				await b.wait(`document.querySelector('[data-transcript]')`);
+				assert.deepEqual(b.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await releaseFrames(page);
+				await w.close();
+			}
+		});
+
 		it(`keeps the dock and shows the skeleton above it only for slow loads (${look})`, async () => {
 			await switching(viewport, async (w) => {
 				const { page } = w;
@@ -308,10 +469,7 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 						features: [{ name: "prefers-reduced-motion", value: "reduce" }],
 					});
 				}
-				// Stop only the placeholder's clock; the drawer, the page and the server keep theirs.
-				await b.evaluate(`document.head.appendChild(document.createElement('style')).textContent =
-					'[data-transcript-loading] { animation-play-state: paused !important }'`);
-				const progress = "[data-transcript-loading][aria-busy=true][role=progressbar]";
+				await b.evaluate(pauseLoading);
 				// Watch from the destination's first commit, including the interval before Share arrives.
 				await b.evaluate(`(() => {
 					let height;
@@ -342,14 +500,14 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 					const visible = await b.evaluate(`(async () => {
 						const bar = document.querySelector('${progress}');
 						const [clock] = bar.getAnimations();
-						clock.currentTime = 400;
+						if (clock) clock.currentTime = 200;
 						await ${PAINTED};
 						const box = bar.getBoundingClientRect();
 						const last = bar.lastElementChild.querySelector('[inert]:last-child :empty');
 						const line = last.getBoundingClientRect();
 						const shown = last.checkVisibility({opacityProperty: true}) && line.height > 0 &&
 							line.top >= box.top && line.bottom <= box.bottom;
-						clock.currentTime = 0;
+						if (clock) clock.currentTime = 0;
 						return shown;
 					})()`);
 					assert.ok(visible, "the last skeleton bar fits above the dock in landscape");
@@ -365,17 +523,18 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 						return getComputedStyle(bar).opacity;
 					};
 					const box = bar.getBoundingClientRect();
+					// The 200 ms delay is spent on the outgoing screen. Only the fade remains.
+					const delay = getComputedStyle(bar).animationDelay;
 					const initial = at(0);
-					const fast = at(199);
-					const mid = at(300);
-					const slow = at(400);
+					const mid = at(100);
+					const slow = at(200);
 					if (${viewport.phone}) at(0);
 					const field = dock.querySelector('[data-composer-placeholder]');
 					const prompts = Array.from(bar.querySelectorAll('[data-align=end]'), row =>
 						row.firstElementChild.getBoundingClientRect());
 					const end = bar.lastElementChild.getBoundingClientRect();
 					return {
-						initial, fast, slow, fade: mid > 0 && mid < 1, label: bar.getAttribute('aria-label'),
+						delay, initial, slow, fade: mid > 0 && mid < 1, label: bar.getAttribute('aria-label'),
 						still: !${viewport.phone} || bar.getAnimations({subtree: true}).every(a => a === clock),
 						stable: box.height > 0 && box.height === bar.getBoundingClientRect().height,
 						quiet: !!field?.matches('[inert][aria-hidden=true]:empty') && !dock.querySelector('[data-message]'),
@@ -387,8 +546,8 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 					};
 				})()`);
 				assert.deepEqual(sample, {
-					initial: "0",
-					fast: "0",
+					delay: "0s",
+					initial: viewport.phone ? "1" : "0",
 					slow: "1",
 					fade: !viewport.phone,
 					label: "Loading the conversation",
@@ -453,8 +612,21 @@ async function checkRow(b: Browser, name = "Loose ends") {
 	assert.deepEqual(rows, [{ text: name, visible: true, filled: true, selected: false }]);
 }
 
-/** Wait for the press's holds to bind, including the agent requested only once its list has answered. */
-async function admitPress({ page, loose }: CodingWorld) {
+/** Pause the page's clock, not the link. Admit only Locate and inspect the wait at the full address. */
+async function afterLocate(w: CodingWorld) {
+	const { page, loose } = w;
+	const b = page.browser;
+	await start(w, DESKTOP);
+	await b.call("Emulation.setVirtualTimePolicy", { policy: "pause" });
+	await b.click(row(loose));
+	await gatedFrames(page);
+	await releaseFrames(page, 1);
+	await at(page, w.at([w.pi, loose]));
+	await checkWait(b, "Opening Loose ends…");
+}
+
+/** Wait for the press's holds to bind, optionally leaving just the agent behind the gate. */
+async function admitPress({ page, loose }: CodingWorld, admit: "all" | "except-agent" = "all") {
 	const b = page.browser;
 	await gatedFrames(page);
 	await b.evaluate(`(() => {
@@ -464,9 +636,13 @@ async function admitPress({ page, loose }: CodingWorld) {
 		socket.addEventListener('message', receive);
 		window.stopRecording = () => socket.removeEventListener('message', receive);
 	})()`);
-	await releaseFrames(page);
+	if (admit === "all") await releaseFrames(page);
+	else await b.evaluate('window.releaseGate(); window.gate.match = "pi.sessions.agent"');
 	const holds = await eventually(
-		async () => (await sentHolds(page)).filter((f) => f.params.includes(loose)),
+		async () =>
+			[...(await sentHolds(page)), ...(await heldFrames(page)).filter((f) => f.kind === "hold")].filter((f) =>
+				f.params.includes(loose),
+			),
 		(frames) => frames.some((f) => f.contract === "pi.sessions.agent"),
 	);
 	assert.deepEqual(
@@ -482,7 +658,7 @@ async function admitPress({ page, loose }: CodingWorld) {
 		],
 		"only the pressed session's first reads, never presence",
 	);
-	const pending = new Set(holds.map((f) => f.id));
+	const pending = new Set(holds.filter((f) => admit === "all" || f.contract !== "pi.sessions.agent").map((f) => f.id));
 	while (pending.size > 0) {
 		await b.wait("window.replies.length");
 		const reply = binaryCodec.decode(new Uint8Array(await b.evaluate<number[]>("window.replies.shift()")));

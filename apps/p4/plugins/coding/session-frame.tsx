@@ -53,13 +53,14 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, use, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
 import { Areas, type StoredArea, TRANSCRIPT } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { SessionPinCommands } from "./commands.tsx";
 import type { SessionFrameProps } from "./contract.web.ts";
+import { SlowSwitch } from "./drawn-session.tsx";
 import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
@@ -215,6 +216,9 @@ const FrameBody = memo(function FrameBody({
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	// The dock's line waits for the conversation as the transcript and the composer do: no chips over a loading frame.
 	const loading = main === undefined || feed.kind === "loading";
+	// The first wait after a slow switch has spent its delay. A later reconnect waits as usual.
+	const [slow, setSlow] = useState(use(SlowSwitch) === session);
+	if (slow && !loading) setSlow(false);
 	const { act, side } = moves;
 	// A subagent's tab in this area (a chip of a transcript, a row of the summary's list, a command); the main
 	// conversation's transcript focused.
@@ -232,7 +236,7 @@ const FrameBody = memo(function FrameBody({
 	const conversation = useMemo(
 		() => (
 			<AttachDrop to={composer}>
-				<div className={styles.conversation}>
+				<div className={styles.conversation} data-slow-switch={slow ? "" : undefined}>
 					{/* A read mark the server refused (not for being lower: that one is done). */}
 					{markError === undefined ? null : (
 						<Notice.Root className={styles.notice} data-notice="warning" semantic="warning">
@@ -269,7 +273,7 @@ const FrameBody = memo(function FrameBody({
 				</div>
 			</AttachDrop>
 		),
-		[main, writes, loading, pickModel, quote, onShown, markError, revealEntry, session],
+		[main, writes, loading, slow, pickModel, quote, onShown, markError, revealEntry, session],
 	);
 	return (
 		<OpenConversationProvider value={open}>

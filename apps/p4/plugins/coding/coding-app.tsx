@@ -11,19 +11,19 @@ import {
 	Settings,
 	type SettingsTarget,
 	type Target,
-	useLocate,
 	useMe,
 	useNarrowViewport,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { useRoute, useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
+import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, INBOX, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
+import { SlowSwitch, useDrawnSession } from "./drawn-session.tsx";
 import { useInbox } from "./inbox-data.ts";
 import { InboxView } from "./inbox-view.tsx";
 import {
@@ -46,7 +46,9 @@ import { Start, StartOpener } from "./start.tsx";
 const INFO = ["info"] as const;
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
-export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute>) {
+export function CodingAppView(page: AppProps<CodingRoute>) {
+	const { drawn, navigation, pending, reads, slow } = useDrawnSession(page);
+	const { root, path, focus, route } = drawn;
 	// Pi's id, for an app named at home (no path): Pi is held by the page's chrome anyway, so no wave of its own; its
 	// info is read only there (it changes with Pi's activity).
 	const home = root === null && path.length === 0;
@@ -61,8 +63,17 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 	if (railRoot === undefined || main === null) return null;
 	// One rail per root: another root starts it afresh.
 	return (
-		<Frame closeGlobal={main.closeGlobal} focus={focus} key={railRoot} path={path} railRoot={railRoot} route={route}>
-			{main.content}
+		<Frame
+			closeGlobal={main.closeGlobal}
+			focus={focus}
+			key={railRoot}
+			path={path}
+			railRoot={railRoot}
+			route={navigation}
+			pending={pending}
+		>
+			<SlowSwitch value={slow}>{main.content}</SlowSwitch>
+			{reads}
 		</Frame>
 	);
 }
@@ -75,8 +86,10 @@ function Frame({
 	path,
 	focus,
 	route,
+	pending,
 }: {
 	readonly children: ReactNode;
+	readonly pending: { readonly workspace: WorkspaceId | undefined } | undefined;
 	readonly closeGlobal: (() => void) | undefined;
 	readonly railRoot: WorkspaceId;
 	readonly path: readonly PathRow[];
@@ -88,8 +101,14 @@ function Frame({
 	const [startPlace, setStartPlace] = useState<WorkspaceId>();
 	const [pins, setPins] = useState<ShownPins>();
 	const routedInbox = route.value.kind === "inbox";
-	const pending = usePendingWorkspace(path, focus);
-	const { model, frame, name } = useRailModel(railRoot, path, routedInbox ? null : focus, startPlace, pins, pending);
+	const { model, frame, name } = useRailModel(
+		railRoot,
+		path,
+		routedInbox ? null : focus,
+		startPlace,
+		pins,
+		pending?.workspace,
+	);
 	const view = useMemo(() => <RailView model={model} />, [model]);
 	const rail = (
 		<RailPinsProvider shown={pins} report={setPins}>
@@ -145,19 +164,6 @@ function Frame({
 			</StartOpener.Provider>
 		</RailRootProvider>
 	);
-}
-
-/**
- * While the host keeps this page, the address can already name another workspace. Read the host's very same Locate:
- * a held answer needs only its address corrected, not a flash of pending feedback. At an app root the focus is null.
- */
-function usePendingWorkspace(path: readonly PathRow[], focus: Target | null): WorkspaceId | undefined {
-	const address = useRoute();
-	const asked = address.kind === "at" || address.kind === "target" ? address.target : undefined;
-	const shown = focus === null ? path.at(-1)?.workspace : focus.kind === "workspace" ? focus.workspace : undefined;
-	const other = asked?.kind === "workspace" && asked.workspace !== shown ? asked : undefined;
-	const located = useLocate(other);
-	return located.kind === "loading" ? other?.workspace : undefined;
 }
 
 /** Every screen is inset from the frame's edges except a session, which insets itself. */
