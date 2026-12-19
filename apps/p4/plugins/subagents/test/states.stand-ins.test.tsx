@@ -91,11 +91,11 @@ describe("a subagent's states on the page, on stand-ins", () => {
 	it("the main agent's instructions stay as written once main moved (phone)", async () => {
 		const host = HOSTS[1]!;
 		w = await subagentsStandIns({ address: host.address(""), viewport: PHONE }, context);
-		const { page, agent, conversations, subagent } = w;
+		const { page, conversations, subagent, setMain } = w;
 		await present(`${host.root} [data-composer]`);
 		const reviewer = await subagent("reviewer");
 		const branch = await conversations.writes.branch({}, context);
-		agent.setMain(branch);
+		setMain(branch);
 		await present(`${host.root} [data-transcript="${branch}"]`);
 		await page.user.click(await present(`${host.root} [data-subagents-summary]`));
 		await page.user.click(await present(`[data-subagents-list] [data-subagents-row="reviewer"] button`));

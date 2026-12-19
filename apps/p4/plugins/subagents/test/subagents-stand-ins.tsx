@@ -5,7 +5,8 @@
 // host one of the two the browser cases run in, by address: the session's own view or the coding app's frame.
 // `subagent` makes a subagent as the browser's does: registered on A, then its conversation's instructions from the
 // main agent, its answer and its report to main written, one clock stamping them, and the worker's report of the two
-// on A.
+// on A. `setMain` switches main as the sessions plugin's `setMain` does: on A, and in the session's summary, which the
+// session's screens read their main conversation from.
 
 import { BACKGROUND_CONTEXT, type Context, sessionOf } from "@earendil-works/p4/v1";
 import type { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
@@ -65,6 +66,8 @@ export type SubagentsWorld = {
 	 * activity but main's: the report to main comes after it.
 	 */
 	subagent(name: string): Promise<ConversationKey>;
+	/** Makes `conversation` Deploy fix's main one, on A and in its summary (see the file's head). */
+	setMain(conversation: ConversationKey): void;
 	/** Closes the page, then the conversations. */
 	close(context: Context): Promise<void>;
 };
@@ -126,6 +129,12 @@ export async function subagentsStandIns(
 				);
 				agent.report([reportedRow(ROOT_CONVERSATION, "main", reported), reportedRow(conversation, name, answered)]);
 				return conversation;
+			},
+			setMain: (conversation) => {
+				agent.setMain(conversation);
+				page.behavior.setFacts(DEPLOY_FIX, {
+					summary: { run: "idle", busy: 0, answeredAt: tick(), main: conversation },
+				});
 			},
 			close: async (ctx) => {
 				try {
