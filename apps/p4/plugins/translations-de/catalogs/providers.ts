@@ -75,6 +75,7 @@ export const catalog = {
 		thinkingLevel: "Denkstufe",
 		changeModel: "Modell wechseln…",
 		thinkingLevelCommand: "Denkstufe…",
+		modelThinkingLevel: "Denkstufe des Modells ändern",
 		thinking: "Denken",
 		pickedModel: (name: string, provider: string) => `Modell: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Denkstufe: ${level}`,

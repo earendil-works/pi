@@ -3,15 +3,16 @@
 // model… lists the models grouped by provider, the provider in use first and the current model checked, ranks them with
 // their provider's name while the query has words, and hands a pick of another model to the holder with its thinking
 // level kept; Thinking level… shows only while the model reasons, the current level checked; of two holders on a page
-// the one around the focus (its command scope) gets the pick. The platform is Windows here, so `mod` is Ctrl.
+// the one around the focus (its command scope) gets the pick; "model" typed lists Change model… first of the commands
+// it matches as well, and Thinking level… by its search term. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { CommandScope } from "@earendil-works/p4/v1/web";
+import { type Command, CommandScope, command, useCommand } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { menuClosed, pickRow as pick, piKeysStandIn, menuRows as rows } from "../../../test/command-menu-rows.ts";
 import type { ModelId, ModelInfo, ProviderId, ProviderRows } from "../contract.ts";
@@ -55,10 +56,28 @@ function Holder({ name, value }: { readonly name: string; readonly value: ModelC
 	);
 }
 
+const acme = plugin("acme.models");
+const acmeMessages = acme.messages({ en: { add: "Add model…" } });
+
+/** A test plugin's command matching "model" as well as Change model… does. */
+const AddModel: Command = { id: acme.id("add"), title: acmeMessages.message("add") };
+
+const acmeFacet = defineFacet((_host, self) => {
+	command(self, AddModel);
+	self.contribute(Translations, acmeMessages.translations);
+});
+
+/** A holder whose scope handles the test plugin's Add model… too. */
+function AddingHolder() {
+	useCommand(AddModel, () => {});
+	return <Holder name="a" value={SONNET} />;
+}
+
 function opened(): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			builtIns: ["commands", "providers", "mentions", "transcript", "things", "preferences"],
+			facets: [{ name: "acme-models", facet: acmeFacet }],
 			serve: [piKeysStandIn()],
 		},
 		context,
@@ -169,6 +188,21 @@ describe("the model commands", () => {
 		await pick(page, "high");
 		await waitFor(menuClosed);
 		assert.deepEqual(picked, [{ holder: "a", choice: { ...SONNET, thinking: "high" } }]);
+	});
+
+	it('list Change model… first for "model", and Thinking level… by its search term', async () => {
+		page = await opened();
+		page.render(<AddingHolder />);
+		await openMenu(page, "a");
+		await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "model");
+		await waitFor(() => {
+			const shown = rows();
+			assert.deepEqual(
+				shown.filter((title) => ["Change model…", "Add model…", "Thinking level…"].includes(title)),
+				["Change model…", "Add model…", "Thinking level…"],
+				shown.join(", "),
+			);
+		});
 	});
 
 	it("hand a pick to the holder around the focus, of two", async () => {

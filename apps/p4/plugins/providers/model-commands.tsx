@@ -7,7 +7,9 @@
 // current one checked, a pick going to the holder's `onChange` (the composer's shows at once and says a refusal above
 // its field, as the picker's pick). A page draws inside the menu, outside the holder's tree, from the node its handler
 // answered: it reads the holder's choice through a store of the holder's own (`Live`), so it follows the models loading
-// and a pick made meanwhile. No default keys.
+// and a pick made meanwhile. Cmd+K lists Change model… among the first at an equal match (`priority` 1, as New session),
+// and finds Thinking level… by "Change model thinking" too, so "model" lists it beside the model's other commands. No
+// default keys.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
@@ -35,6 +37,7 @@ import { providersPlugin } from "./plugin.ts";
 export const ChangeModel: Command = {
 	id: providersPlugin.id("change-model"),
 	title: messages.message("changeModel"),
+	priority: 1,
 	icon: SmartToyIcon,
 };
 
@@ -42,6 +45,7 @@ export const ChangeModel: Command = {
 export const ThinkingLevel: Command = {
 	id: providersPlugin.id("thinking-level"),
 	title: messages.message("thinkingLevelCommand"),
+	searchTerms: [messages.message("modelThinkingLevel")],
 	icon: AutoAwesomeIcon,
 };
 
