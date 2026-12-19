@@ -6,6 +6,7 @@ import { serveHolding } from "./holding.ts";
 import { serveNaming } from "./naming.ts";
 import { serveReporter } from "./reporter.ts";
 import { serveRequestDeliveries } from "./request-delivery.ts";
+import { serveSessionControl } from "./session-control.ts";
 import { sessionMentionWorker } from "./session-expansion.ts";
 import { serveSettings } from "./settings.ts";
 import { serveStart } from "./start.ts";
@@ -17,6 +18,7 @@ export default defineFacet((host, self) => {
 	serveHolding(host);
 	serveReporter(host);
 	serveAgentConversation(host);
+	serveSessionControl(host);
 	serveNaming(host);
 	serveRequestDeliveries(host);
 	sessionTools(host);

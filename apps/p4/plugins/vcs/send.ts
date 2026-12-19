@@ -1,5 +1,5 @@
 // A person's review drafts, delivered to the session's main agent (`Vcs.send`): one input by that person, placed as the
-// server through the harness (`SessionInputs`) as the plugin's own entry kind (`ReviewComments`). The model reads the
+// server through the sessions plugin's `SessionControl` as the plugin's own entry kind (`ReviewComments`). The model reads the
 // person's sender block, then a `review-comments` element with a comment each: its file, side and lines, the lines'
 // text and what the person says. Who sent them is the call's principal; Send is held until the input is placed, so
 // a person who may no longer send to the session's agent stops it.
@@ -14,9 +14,8 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { SAID_MAX } from "@earendil-works/p4/v1/sessions";
+import { SAID_MAX, SessionControl } from "@earendil-works/p4/v1/sessions";
 import { type Comment, ReviewComments, type ReviewCommentsData, type SentComment } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -59,7 +58,7 @@ export async function sendDrafts(
 		void until(access.answer, (now) => !sends(now), withAbortSignal(watching.signal, ctx)).then(stop, stop);
 		await host.root(
 			async (root) =>
-				(await root.get(SessionInputs, { session })).submit(
+				(await root.get(SessionControl, { session })).send(
 					{
 						text,
 						author: { kind: "person", person: principal.person, name: principal.name },

@@ -3350,15 +3350,15 @@ Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another 
 ### I want to put an input in front of a session's agent from server code
 
 A webhook (CI finished), a reminder, a widget's send: server code places an input in the session's main conversation
-through the harness's `SessionInputs`, as the server. It starts a run like a person's message (or waits behind the
+through the sessions plugin's `SessionControl`, as the server. It starts a run like a person's message (or waits behind the
 running one: `whenBusy`), and the model reads the author's sender block before the text. Give it your own entry kind and
 the transcript draws it as the author's message with your renderer's body:
 
 ```ts
 // acme-ci/server.ts
 import { type Ctx, type P4Principal, type SessionId } from "@earendil-works/p4/v1";
-import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { type ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SessionControl } from "@earendil-works/p4/v1/sessions";
 import { CiRun } from "./contract.ts"; // ciPlugin.entry<{ status: string; url: string }>("run")
 import { ciPlugin } from "./plugin.ts";
 
@@ -3370,7 +3370,7 @@ export async function told(
   ctx: Ctx<P4Principal>,
 ): Promise<void> {
   await runtime.value.host.root(async (root) =>
-    (await root.get(SessionInputs, { session })).submit({
+    (await root.get(SessionControl, { session })).send({
       text: `CI ${run.status}: ${run.url}`,
       author: { kind: "plugin", plugin: ciPlugin.name, name: "CI" },  // a person only from their own signed-in call
       entry: { kind: CiRun.kind, data: { status: run.status, url: run.url } },
@@ -3389,7 +3389,7 @@ entryRenderer(self, CiRun, ({ entry }) => <a href={entry.data.url}>{`Run ${entry
 - `entry` takes no mentions and none of the kinds the transcript draws itself; without it the input is the harness's
   own `pi.harness.input`, drawn as a message.
 
-Test: `apps/p4/plugins/harness/test/inputs.test.ts`; the drawn message,
+Test: `apps/p4/plugins/sessions/test/session-control.test.ts`; the drawn message,
 `apps/p4/plugins/transcript/test/transcript-view.stand-ins.test.tsx`, "draws a drawn input". See: target
 [§6](target-api.md#who-sent-an-input), "Inputs from server code".
 

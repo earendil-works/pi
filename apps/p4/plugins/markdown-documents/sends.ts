@@ -2,7 +2,7 @@
 // the document lives in, by the person who sent them. Who sent them is the call's principal (the person's signed-in
 // link), never anything the request says; what they quote is read from the live text as it is at the send, each
 // comment's anchor found there (a comment whose every character was deleted says so). The harness places them
-// (`SessionInputs`, as the server) as an input of the plugin's own entry kind (`DocumentComments`); the model reads the
+// (`SessionControl`, as the server) as an input of the plugin's own entry kind (`DocumentComments`); the model reads the
 // person's sender block, then the comments in a `document-comments` element naming the document.
 //
 // As a widget's send (`html-widgets/sends.ts`): Send on the session's agent is held until the input is placed, so Send
@@ -24,9 +24,8 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { SAID_MAX, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SAID_MAX, SessionControl, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	DocumentComments,
 	type DocumentCommentsData,
@@ -39,7 +38,7 @@ import { messages } from "./messages.ts";
 
 /** Where a send goes and what it reads: the document as its caller sees it, and the objects the kind's factory got. */
 export type SendTarget = {
-	/** The server's host: the send is delivered as the server, which alone `SessionInputs` admits. */
+	/** The server's host: the send is delivered as the server, which alone `SessionControl` admits. */
 	readonly host: Pick<Host<P4Principal>, "root">;
 	readonly workspace: WorkspaceId;
 	readonly document: DocumentId;
@@ -114,7 +113,7 @@ export async function sent(
 		}
 		await host.root(
 			async (root) =>
-				(await root.get(SessionInputs, { session })).submit(
+				(await root.get(SessionControl, { session })).send(
 					{
 						text,
 						author: { kind: "person", person: principal.person, name: principal.name },

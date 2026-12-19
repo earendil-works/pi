@@ -9,7 +9,6 @@ import {
 	int,
 	type JsonValue,
 	lit,
-	method,
 	obj,
 	oneOf,
 	opt,
@@ -376,38 +375,6 @@ export function inputMentions(
 }
 
 const NO_MENTIONS: readonly SentMention[] = [];
-
-/**
- * An input from server code to a session (`SessionInputs.submit`): the conversation (the main one when left out), the
- * text after the sender block, its author (who server code says sent it: a person only where it took them from their
- * own signed-in call), its own entry kind and data (left out: the harness's input entry), an id the caller chose (a
- * retry with the same id is placed once) and how it reaches an agent that works (`followUp` when left out).
- */
-export const ServerInput = obj({
-	conversation: opt(ConversationKey),
-	text: str({ min: 1, max: 1_000_000 }), // the sessions plugin's SAID_MAX (sessions builds on the harness, not back)
-	author: InputAuthor,
-	entry: opt(obj({ kind: str({ min: 1, max: 200 }), data: unknown() })),
-	requestId: str({ min: 1, max: 200 }),
-	whenBusy: opt(oneOf("steer", "followUp")),
-});
-
-/** An input from server code to a session (see `ServerInput`). */
-export type ServerInput = Static<typeof ServerInput>;
-
-/**
- * A session's inputs from server code (target §6): served on the session's worker for the server alone, its `submit`
- * the harness's one way to start work (`OpenHarness.submit`: ready, the session's work not ended, the sender block from
- * `author`). How a plugin's server code puts a page's send, a webhook's news or a reminder in front of a session's agent;
- * a person's own message goes through the sessions plugin's `AgentConversation` instead, as the person.
- */
-export const SessionInputs = harnessPlugin.remote("inputs", {
-	version: 1,
-	params: { session: SessionId },
-	hostAddress: ({ session }) => Session({ session }),
-	admission: obj({}),
-	methods: { submit: method(ServerInput) },
-});
 
 /** A thing the agents showed (`pi__things__workspace__open`): its id. */
 export const ShownThing = obj({ thing: ThingId });

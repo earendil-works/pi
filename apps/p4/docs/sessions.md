@@ -575,8 +575,8 @@ await feed!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ct
 A request id is its sender's own, a new `uuidv7()` (`/v1`) per input: a retry with the same id sends once. The server and the session's own worker may
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own, and
-server code's (a widget's send, a webhook) through the harness's `SessionInputs` (harness.md, "Inputs from server
-code").
+server code's (a widget's send, a webhook, another session's agent's message) through `SessionControl` (harness.md,
+"Inputs from server code"), which also reads a conversation's newest answers and stops its run for server code.
 
 **Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `pi.harness.input`
 (`INPUT_ENTRY`) with `{ author, mentions? }` (`InputAuthor`: a person, another session's agent, a subagent's report, an

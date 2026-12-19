@@ -6,7 +6,6 @@ import { PLACES_NAMESPACE, placesTools, serveAgentTools, WORKSPACE_TOOLS } from 
 import { codemodePart, codemodeTools } from "./codemode-tools.ts";
 import { onlyContribution, pluginsByName, runSettings } from "./compose.ts";
 import { HarnessPlugins, HarnessSettings, HeldThings, SessionHarness, SessionSettings } from "./contract.worker.ts";
-import { serveInputs } from "./inputs.ts";
 import { PLACES_SWITCHES, PlacesToolsKind } from "./places-kind.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { harnessRuntime } from "./runtime.ts";
@@ -29,7 +28,6 @@ export default defineFacet((host, self) => {
 	contribute(host, harnessPlugin.id("places"), (self) =>
 		switchedTools(self, PlacesToolsKind, placesTools(self.registry(WorkerRuntime).value.session), PLACES_NAMESPACE),
 	);
-	serveInputs(host);
 	serveShownThings(host);
 	codemodePart(self);
 	codemodeTools(self);

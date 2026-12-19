@@ -1,7 +1,7 @@
 // What a person's view of a board shows, sent on the server (`BoardKind.send`): delivered to the main agent of the session the
 // board lives in, by the person who sent it. Who sent it is the call's principal (the person's signed-in link), never
 // anything the request says. An entry kept from before names items (`CanvasSendData`); one sent now a region. The harness
-// places it (`SessionInputs`, as the server) as an input of the plugin's own entry kind (`CanvasSend`); the model reads
+// places it (`SessionControl`, as the server) as an input of the plugin's own entry kind (`CanvasSend`); the model reads
 // the person's sender block, then the selection in a `canvas-send` element naming the board.
 //
 // As a Markdown document's comments (`markdown-documents/sends.ts`): Send on the session's agent is held until the
@@ -22,15 +22,14 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SessionControl, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { type BoardId, CanvasSend, type CanvasSendData, type SendArgsV4 } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Where a send goes and what it reads: the board as its caller sees it, and the objects the kind's factory got. */
 export type SendTarget = {
-	/** The server's host: the send is delivered as the server, which alone `SessionInputs` admits. */
+	/** The server's host: the send is delivered as the server, which alone `SessionControl` admits. */
 	readonly host: Pick<Host<P4Principal>, "root">;
 	readonly workspace: WorkspaceId;
 	readonly board: BoardId;
@@ -88,7 +87,7 @@ export async function sent(
 		};
 		await host.root(
 			async (root) =>
-				(await root.get(SessionInputs, { session })).submit(
+				(await root.get(SessionControl, { session })).send(
 					{
 						text: sendText(data),
 						author: { kind: "person", person: principal.person, name: principal.name },

@@ -2,7 +2,7 @@
 // main agent of the session the widget lives in, by the person whose frame sent it. Who sent it is the call's principal
 // (the person's signed-in link), never anything the widget says; their Send on the session's agent is held through the
 // delivery, so a Send withdrawn meanwhile stops it. The value is JSON of a bounded depth, kept as its compact text (one
-// text for the model and the transcript, whatever spacing or duplicate keys the widget sent). The harness places it (`SessionInputs`, as the server)
+// text for the model and the transcript, whatever spacing or duplicate keys the widget sent). The harness places it (`SessionControl`, as the server)
 // as an input of the widget's own entry kind (`WidgetSend`), which the plugin's renderer draws; the model reads the
 // person's sender block, then the send in a `widget-send` block naming the widget.
 
@@ -19,15 +19,14 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SessionControl, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { type WidgetId, WidgetSend, type WidgetSendData } from "./contract.ts";
 import { tag } from "./own.ts";
 
 /** Where a send goes and what it reads: the widget as its caller sees it, and the objects the kind's factory got. */
 export type SendTarget = {
-	/** The server's host: the send is delivered as the server, which alone `SessionInputs` admits. */
+	/** The server's host: the send is delivered as the server, which alone `SessionControl` admits. */
 	readonly host: Pick<Host<P4Principal>, "root">;
 	readonly workspace: WorkspaceId;
 	readonly widget: WidgetId;
@@ -76,7 +75,7 @@ export async function sent(
 		const data: WidgetSendData = { widget, name, version, json: value };
 		await host.root(
 			async (root) =>
-				(await root.get(SessionInputs, { session })).submit(
+				(await root.get(SessionControl, { session })).send(
 					{
 						text: tag("widget-send", { widget, name, version: String(version) }, value),
 						author: { kind: "person", person: principal.person, name: principal.name },
