@@ -1,21 +1,21 @@
 // The command menu (`menu-hold.tsx`, `menu.tsx`, `menu-parts.tsx`, `go-to.tsx`) on page stand-ins, with the commands
-// plugin's real page facet and a test plugin's commands handled in two panes and at the page level: mod+K opens it
-// with what the walk from the focus handles (the pane's own, then the page level's; the menu's own command and one
-// that needs args left out, one whose args may be left out kept), each with its keys; a pick closes the menu and, once
-// that close landed, gives the focus back and runs the handler (a sheet it opens and an address it writes stay); a
-// `{ page }` answer keeps the menu open on that page, titled in the field by the row picked, a page's choice going
-// deeper, Backspace in the empty field back up and from the bottom to the root page, a chip's press back to below it;
-// a control opens the menu on a titled page (`useOpenCommandMenu`), whose own chip Backspace takes away first and
-// whose continues set the query and keep the menu open; a page's own chips go in the order their callers are drawn,
-// a press on one taking it and those after it away, the last first; a handler's page from a key opens the menu on it, untitled;
-// mod+K pressed again, Escape and Back close it whole; a view that
-// draws its handlers after the menu opened fills its rows in; Go to lists what a mention type's source finds with
-// `purpose: "open"`, a side pane's left out, a late answer dropped, a failed search said in its place, and a row found
-// for an earlier query stays while its source still searches, disabled: Enter and a press on it open nothing; a command
-// that
-// failed (picked, from a key, or throwing at once) shows as a notice its × or time closes; the key log logs a press
-// once switched on from the menu, and nothing of a key pressed in a password or one-time-code field. Keys inside the
-// list (arrows, Enter) are the browser test's (`menu.test.ts`). jsdom names no platform: `mod` is Ctrl here.
+// plugin's real page facet and a test plugin's commands handled in two panes and at the page level: mod+K opens it with
+// what the walk from the focus handles (the pane's own, then the page level's; the menu's own command and one that
+// needs args left out, one whose args may be left out kept), each with its keys; a pick closes the menu and, once that
+// close landed, gives the focus back and runs the handler (a sheet it opens and an address it writes stay); a `{ page
+// }` answer keeps the menu open on that page, titled in the field by the row picked, a page's choice going deeper,
+// Backspace in the empty field back up and from the bottom to the root page, a chip's press back to below it; a control
+// opens the menu on a titled page (`useOpenCommandMenu`), whose own chip Backspace takes away first and whose continues
+// set the query and keep the menu open; a page's own chips go in the order their callers are drawn, a press on one
+// taking it and those after it away, the last first; a handler's page from a key opens the menu on it, untitled; mod+K
+// pressed again, Escape and Back close it whole; a view that draws its handlers after the menu opened fills its rows
+// in; a typed query ranks the commands by their best score of title and search terms, a title's match before a term's,
+// then by priority; Go to lists what a mention type's source finds with `purpose: "open"`, a side pane's left out, a
+// late answer dropped, a failed search said in its place, and a row found for an earlier query stays while its source
+// still searches, disabled: Enter and a press on it open nothing; a command that failed (picked, from a key, or
+// throwing at once) shows as a notice its × or time closes; the key log logs a press once switched on from the menu,
+// and nothing of a key pressed in a password or one-time-code field. Keys inside the list (arrows, Enter) are the
+// browser test's (`menu.test.ts`). jsdom names no platform: `mod` is Ctrl here.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -81,6 +81,12 @@ const acmeMessages = acme.messages({
 		fails: "Fails",
 		throws: "Throws",
 		late: "Late",
+		newWidget: "New widget",
+		renameWidget: "Rename widget",
+		swapWidget: "Swap widget…",
+		changeWidget: "Change widget",
+		changeColor: "Change color",
+		widgetSettings: "Widget settings",
 	},
 });
 
@@ -96,6 +102,26 @@ const MoveAway: Command = { id: acme.id("move-away"), title: acmeMessages.messag
 const Fails: Command = { id: acme.id("fails"), title: acmeMessages.message("fails"), keys: ["mod+u"] };
 const Throws: Command = { id: acme.id("throws"), title: acmeMessages.message("throws") };
 const Late: Command = { id: acme.id("late"), title: acmeMessages.message("late") };
+const NewWidget: Command = { id: acme.id("new-widget"), title: acmeMessages.message("newWidget"), priority: 2 };
+const RenameWidget: Command = { id: acme.id("rename-widget"), title: acmeMessages.message("renameWidget") };
+const SwapWidget: Command = {
+	id: acme.id("swap-widget"),
+	title: acmeMessages.message("swapWidget"),
+	searchTerms: [acmeMessages.message("changeWidget")],
+	priority: 1,
+};
+const ChangeColor: Command = { id: acme.id("change-color"), title: acmeMessages.message("changeColor") };
+const WidgetSettings: Command = { id: acme.id("widget-settings"), title: acmeMessages.message("widgetSettings") };
+
+/** Handles the widget commands, which only the ranking's case draws. */
+function WidgetHandlers() {
+	useCommand(NewWidget, () => void ran.push(NewWidget.id));
+	useCommand(RenameWidget, () => void ran.push(RenameWidget.id));
+	useCommand(SwapWidget, () => void ran.push(SwapWidget.id));
+	useCommand(ChangeColor, () => void ran.push(ChangeColor.id));
+	useCommand(WidgetSettings, () => void ran.push(WidgetSettings.id));
+	return null;
+}
 
 /** Handles Late once Global's workspace answered: a view that draws its handlers after the page did. */
 function LateView() {
@@ -249,6 +275,7 @@ const acmeWeb = defineFacet((host, self) => {
 	command(self, Throws);
 	command(self, NeedsArgs);
 	command(self, MayTakeArgs);
+	for (const each of [NewWidget, RenameWidget, SwapWidget, ChangeColor, WidgetSettings]) command(self, each);
 	host.serve(MentionTypes, {
 		compose: (table, { report }) => collectedByKey<MentionTypeEntry>(table, (entry) => entry.type.name, report),
 	});
@@ -620,6 +647,29 @@ describe("the command menu", () => {
 		at.back();
 		await waitFor(menuGone);
 		assert.equal(at.history.index, before);
+	});
+
+	it("ranks a typed query by its best score, a title's match before a search term's, then by priority", async () => {
+		const at = await started();
+		at.render(
+			<>
+				<Everything />
+				<WidgetHandlers />
+			</>,
+		);
+		await waitFor(() => assert.ok(document.querySelector('[data-pane="a"]') !== null, "the panes drawn"));
+		await openMenu(at, '[data-pane="a"]');
+		await at.user.type(field(), "widget");
+		// A prefix (80) above every priority; the three titles matching as a word (60) by priority: 2, then 1, then none.
+		await waitFor(() =>
+			assert.deepEqual(rows().slice(0, 4), ["Widget settings", "New widget", "Swap widget…", "Rename widget"]),
+		);
+		await at.user.clear(field());
+		await at.user.type(field(), "change");
+		// Both prefixes (80): Change color's title before Swap widget…'s search term, whatever their priorities.
+		await waitFor(() => assert.deepEqual(rows().slice(0, 2), ["Change color", "Swap widget…"]));
+		await at.user.click(await row("Swap widget…"));
+		await waitFor(() => assert.deepEqual(ran, [SwapWidget.id]));
 	});
 
 	it("goes to what a mention type's source finds for the query, a late answer dropped, a failure said", async () => {
