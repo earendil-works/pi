@@ -7,6 +7,10 @@
 - `startMcpSignIn()` and `completeMcpSignIn()` take a `fetch` option: discovery, client registration, the code exchange and a refresh before the browser step go through it, for applications whose requests must leave from another machine
 - `createMcpAuthProvider()` takes a `fetch` option for the refresh before an access token expires, which used `globalThis.fetch` even when the transport had another fetch
 
+### Fixed
+
+- Loading the package no longer loads undici: the OAuth callback server requires `node:http` instead of importing it, whose ES module facade reads the builtin's lazy `WebSocket` getters (about 20 ms in every process loading the package)
+
 ## [1.10.0] - 2026-12-11
 
 ## [1.9.1] - 2026-12-10

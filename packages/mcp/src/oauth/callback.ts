@@ -1,4 +1,11 @@
-import { createServer, type Server, type ServerResponse } from "node:http";
+import type * as Http from "node:http";
+import type { Server, ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+
+// Required, not imported: an ES import of `node:http` makes the builtin's module facade, which reads every export,
+// among them the getters that load undici (`WebSocket`, `CloseEvent`, `MessageEvent`): about 20 ms in every process
+// that loads this package (each p4 session worker), which mostly never opens this server.
+const { createServer } = createRequire(import.meta.url)("node:http") as typeof Http;
 
 export interface OAuthCallback {
 	code: string;
