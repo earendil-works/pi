@@ -1,52 +1,33 @@
 // The reader's gesture on the list (`list/gesture.ts`): a finger or the mouse down holds the list's writes; lifted after
-// a scroll its momentum runs in a tail that settles once no scroll came for `SETTLE_MS` and two frames after it, also
-// with the list still moving it stays open; a timer or a frame held back by a long task waits again; a tap (a lift with
-// no scroll since the press) settles at once; a wheel step opens a tail.
+// a scroll its momentum runs in a tail that settles once no scroll came for `SETTLE_MS`, also with the list still
+// moving it stays open; a tap (a lift with no scroll since the press) settles at once; a wheel step opens a tail.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ScrollGesture, SETTLE_MS } from "../list/gesture.ts";
 
-/**
- * A gesture, how often it settled, whether its list moves (`moving`), its frames (each held until `frame()` runs the
- * ones asked for so far) and its time (`time`, moved by the test: a long task is time passing while nothing runs).
- */
-type Probe = {
-	readonly gesture: ScrollGesture;
-	readonly settled: () => number;
-	readonly frame: () => void;
-	moving: boolean;
-	time: number;
-};
+/** A gesture, how often it settled, and whether its list moves (`moving`). */
+type Probe = { readonly gesture: ScrollGesture; readonly settled: () => number; moving: boolean };
 
-/** A gesture whose settlings are counted, whose list moves while `moving` says so, and whose frames the test runs. */
+/** A gesture whose settlings are counted, and whose list moves while `moving` says so. */
 function gesture(): Probe {
 	let settled = 0;
-	const frames = new Set<() => void>();
-	const probe: Probe = {
+	const state = { moving: false };
+	return {
 		gesture: new ScrollGesture(
 			() => {
 				settled += 1;
 			},
-			() => probe.moving,
-			{
-				frame: (callback) => {
-					frames.add(callback);
-					return () => frames.delete(callback);
-				},
-				now: () => probe.time,
-			},
+			() => state.moving,
 		),
 		settled: () => settled,
-		frame: () => {
-			const due = [...frames];
-			frames.clear();
-			for (const callback of due) callback();
+		get moving() {
+			return state.moving;
 		},
-		moving: false,
-		time: 0,
+		set moving(value: boolean) {
+			state.moving = value;
+		},
 	};
-	return probe;
 }
 
 /** Waits `ms` milliseconds. */
@@ -62,7 +43,7 @@ describe("the reader's gesture on the list", () => {
 		assert.equal(g.settled(), 1);
 	});
 
-	it("lifted after a scroll, settles once no scroll came for a while and two frames passed", async () => {
+	it("lifted after a scroll, settles once no scroll came for a while", async () => {
 		const g = gesture();
 		g.gesture.press();
 		g.gesture.scrolled();
@@ -73,9 +54,6 @@ describe("the reader's gesture on the list", () => {
 		await after(SETTLE_MS * 0.75);
 		assert.equal(g.settled(), 0, "a scroll in the tail keeps it open");
 		await after(SETTLE_MS);
-		assert.equal(g.gesture.active, true, "two frames confirm it");
-		g.frame();
-		g.frame();
 		assert.equal(g.gesture.active, false);
 		assert.equal(g.settled(), 1);
 		g.gesture.dispose();
@@ -89,58 +67,8 @@ describe("the reader's gesture on the list", () => {
 		assert.equal(g.gesture.active, true, "a slow fling's end, under a pixel per event");
 		g.moving = false;
 		await after(SETTLE_MS * 1.5);
-		g.frame();
-		g.frame();
 		assert.equal(g.gesture.active, false);
 		assert.equal(g.settled(), 1);
 		g.gesture.dispose();
-	});
-
-	it("keeps the tail open for a scroll heard in the frames after it, and settles once they pass without one", async () => {
-		const g = gesture();
-		g.gesture.wheel();
-		await after(SETTLE_MS * 1.5);
-		g.frame();
-		g.gesture.scrolled();
-		g.frame();
-		assert.equal(g.gesture.active, true, "the fling still runs");
-		await after(SETTLE_MS * 1.5);
-		g.frame();
-		g.frame();
-		assert.equal(g.gesture.active, false);
-		assert.equal(g.settled(), 1);
-		g.gesture.dispose();
-	});
-
-	// Safari, its main thread busy drawing an earlier page: the timer and both frames ran right after the long task,
-	// before the input held back meanwhile; the fling was taken for over, and the correction written under it undone
-	// by the scroll's next step (the rows jumped by it and back).
-	it("waits again after a timer or a frame a long task held back", async () => {
-		const g = gesture();
-		g.gesture.wheel();
-		g.time += SETTLE_MS * 3;
-		await after(SETTLE_MS * 1.5);
-		g.frame();
-		assert.equal(g.gesture.active, true, "a late timer waits again");
-		await after(SETTLE_MS * 1.5);
-		g.time += SETTLE_MS * 3;
-		g.frame();
-		g.frame();
-		assert.equal(g.gesture.active, true, "a late frame waits again");
-		await after(SETTLE_MS * 1.5);
-		g.frame();
-		g.frame();
-		assert.equal(g.gesture.active, false);
-		assert.equal(g.settled(), 1);
-		g.gesture.dispose();
-	});
-
-	it("leaves no frame asked for once disposed", async () => {
-		const g = gesture();
-		g.gesture.wheel();
-		await after(SETTLE_MS * 1.5);
-		g.gesture.dispose();
-		g.frame();
-		assert.equal(g.settled(), 0);
 	});
 });

@@ -319,7 +319,6 @@ function Conversation(
 	if (request !== undefined && !addressed) setAddressed(true);
 	const deferEarlier = addressed || request !== undefined;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
-	const more = useSyncExternalStore(model.subscribe, () => model.earlier() !== "start");
 	const sparse = useSyncExternalStore(model.subscribe, () => model.loadGapsManually());
 	const loadGapsManually = deferEarlier || sparse;
 	const cards = useRegistry(ToolCards);
@@ -502,7 +501,6 @@ function Conversation(
 										reveal={reveal}
 										deferEarlier={deferEarlier}
 										onEarlier={onEarlier}
-										more={more}
 										toEndLabel={t("toEnd")}
 										scrollerRef={(element) => {
 											scroller.current = element;
