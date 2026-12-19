@@ -48,7 +48,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					await browser.click(RAIL);
 					await browser.settled(DRAWER);
 					const entry = await browser.box(ENTRY);
-					assert.ok(entry.width >= 48 && entry.height >= 48, "Inbox is a phone-sized target");
+					assert.deepEqual([entry.width, entry.height], [32, 32], "Inbox target on a phone");
 					await moved("pushState");
 				};
 				if (phone) await openDrawer();
@@ -68,7 +68,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				const inbox = await browser.box(ENTRY);
 				const create = await browser.box("[data-coding-new]");
 				const more = await browser.box("[data-coding-new-more]");
-				assert.equal(inbox.x - (find.x + find.width), phone ? 0 : 8, "Search and Inbox spacing");
+				assert.equal(inbox.x - (find.x + find.width), 8, "Search and Inbox spacing");
 				assert.equal(find.y, inbox.y);
 				assert.equal(inbox.x + inbox.width / 2, more.x + more.width / 2, "Inbox is centered over ⋯");
 				const toolbar = await browser.box("[data-coding-rail-actions]");

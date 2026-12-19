@@ -85,13 +85,14 @@
 }
 
 @media (width < 48rem) {
+	/* Center the last button over the wider row menus. */
 	.actions {
-		gap: 0;
+		margin-inline-end: var(--semantic-dimension-space-gap-small);
 	}
 
 	.controls > [data-icon-button] {
-		min-block-size: var(--semantic-dimension-size-x-large);
-		min-inline-size: var(--semantic-dimension-size-x-large);
+		block-size: var(--semantic-dimension-size-medium);
+		inline-size: var(--semantic-dimension-size-medium);
 	}
 }
 

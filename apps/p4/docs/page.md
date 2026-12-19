@@ -847,10 +847,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   `ConfirmSheet { title, text, act, danger?, onConfirm, onClose }`, rendered while it asks (it opens as it mounts, its
   own history entry; `plugins/things/row-sheet.tsx`). Both: Cancel `[data-things-confirm-cancel]`, the act
   `[data-things-confirm-go]`, a refusal inside, only the act's outcome closing it while it is out, Back aborting its
-  context. Phone touch targets: at least `var(--semantic-dimension-size-x-large)` (3rem, 48 px); an icon button keeps
-  Elanor's size and gets its target from an unseen area around it below 48rem (`plugins/chrome/me-sign-ins.module.css`,
-  `.signOut::after`); Elanor's `Dropdown` and `SearchableDropdown` keep their own trigger and row sizes (32 px field
-  triggers and rows). The coding app's phone session strip matches the desktop tab height (36 px by default).
+  context.
+- **Phone touch targets** measure at least 24 × 24 CSS px. For icon-only buttons, the maximum is 32 × 32 CSS px
+  at the default text size. The target includes any invisible area that responds to a tap.
+- Elanor's `Dropdown` and `SearchableDropdown` keep their 32 px trigger and row heights.
+- The coding app's phone session strip matches the desktop tab height of 36 px by default.
   Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when
   inactive, so a second tap cannot land on a neighbouring tab. Its ×, + and Layers buttons and the controls in
   its two picker sheets keep Elanor's own sizes.

@@ -72,6 +72,7 @@ export { KeepOffIcon } from "@earendil-works/elanor-icons-react/keep-off";
 export { KeyIcon } from "@earendil-works/elanor-icons-react/key";
 export { KeyboardIcon } from "@earendil-works/elanor-icons-react/keyboard";
 export { KeyboardArrowDownIcon } from "@earendil-works/elanor-icons-react/keyboard-arrow-down";
+export { KeyboardCommandKeyIcon } from "@earendil-works/elanor-icons-react/keyboard-command-key";
 export { LanIcon } from "@earendil-works/elanor-icons-react/lan";
 export { LayersIcon } from "@earendil-works/elanor-icons-react/layers";
 export { LinkIcon } from "@earendil-works/elanor-icons-react/link";

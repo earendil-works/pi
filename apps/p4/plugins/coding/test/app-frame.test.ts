@@ -155,13 +155,13 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			const toggle = await browser.box("[data-coding-drawer] [data-coding-things-switch]");
 			assert.ok(mark.x + mark.width < box.x + box.width / 2, "the Pi mark at the drawer's start");
 			assert.ok(toggle.x > box.x + box.width / 2, "the controls at the drawer's end");
-			assert.ok(toggle.width >= 48 && toggle.height >= 48, "the switch keeps its touch target");
+			assert.deepEqual([toggle.width, toggle.height], [32, 32], "Things target on a phone");
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("keeps New, Search and More in the drawer at double text size (narrow phone)", async () => {
+	it("keeps New, Search, More and the footer controls in the drawer at double text size (narrow phone)", async () => {
 		const w = await codingWorld({ ...PHONE, width: 280 });
 		try {
 			const { browser } = w.page;
@@ -172,7 +172,14 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(shown("[data-coding-new-more]"));
 			const rail = await browser.box("[data-coding-rail-scroll]");
-			for (const control of ["[data-coding-new]", "[data-coding-search-toggle]", "[data-coding-new-more]"]) {
+			for (const control of [
+				"[data-coding-new]",
+				SEARCH,
+				NEW_MORE,
+				"[data-command-menu-button]",
+				"[data-coding-things-switch]",
+				"[data-coding-pi-settings]",
+			]) {
 				const box = await browser.box(control);
 				assert.ok(box.width >= 48 && box.height >= 48, `${control} keeps its touch target`);
 				assert.ok(box.x >= rail.x && box.x + box.width <= rail.x + rail.width, `${control} fits without scrolling`);
@@ -761,8 +768,13 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				const search = await browser.box(SEARCH);
 				const settings = await browser.box(`${foot} [data-coding-pi-settings]`);
 				const menu = await browser.box(commands);
-				assert.equal(search.y, (await browser.box("[data-coding-rail-scroll]")).y);
-				assert.ok(menu.x < search.x && menu.y === settings.y);
+				const things = await browser.box(`${foot} [data-coding-things-switch]`);
+				const actions = await browser.box("[data-coding-rail-actions]");
+				assert.equal(actions.y, (await browser.box("[data-coding-rail-scroll]")).y);
+				assert.equal(search.y + search.height / 2, actions.y + actions.height / 2);
+				assert.deepEqual([menu.width, menu.height, menu.y], [32, 32, settings.y]);
+				assert.equal(things.x - (menu.x + menu.width), 8);
+				assert.equal(settings.x - (things.x + things.width), 8);
 				await browser.screenshot(join(SHOTS, `rail-phone-${colorScheme}.png`));
 				assert.equal(
 					await browser.evaluate(none("[data-coding-drawer] :is([data-connection], [data-account])")),

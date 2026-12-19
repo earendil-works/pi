@@ -347,6 +347,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"keep",
 	"keep_off",
 	"keyboard_arrow_down",
+	"keyboard_command_key",
 	"keyboard",
 	"key",
 	"lan",

@@ -202,14 +202,14 @@
 	padding-inline-end: var(--foot-start);
 }
 
-/* Keep the command menu apart from session search and line Settings up with Inbox and the row menus. */
+/* Center Settings under Inbox and the row menus. */
 .drawer .railFoot {
-	gap: 0;
-	padding-inline-end: var(--rail-inset);
+	flex-wrap: wrap;
+	padding-inline-end: calc(var(--rail-inset) + var(--semantic-dimension-space-gap-small));
 }
 
-.drawer .thingsSwitch {
-	margin-inline-start: auto;
+.drawer .footMark {
+	margin-inline-end: auto;
 }
 
 .inboxBadge {

@@ -7485,8 +7485,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   If none is visible, the next row gets focus. Archive gives focus to the session it opens or to a neighbouring
   row. For the session it opens, focus goes to Pinned if the session appears there, otherwise to Places.
 
-  The rail's foot has a Pi mark beside the sidebar's collapse control on desktop or the command menu on a
-  phone. Next come the things switch,
+  The rail's foot has a Pi mark on the left, beside the collapse control on desktop. On a phone the command
+  menu (`KeyboardCommandKeyIcon`) starts the group on the right. Next come the things switch,
   an icon toggle (layers, `LayersIcon`) pressed while the tree shows things, named and tipped by what a press
   does ("Show things" / "Hide things"), per person on this device (the coding plugin's stored page slot
   `pi.coding.sidebar`; it becomes the person's
@@ -7494,8 +7494,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
   mark and never holds an agent thing or a transcript, so it never starts a worker.
 
-  Rows are 32 px high on a desktop and 40 px on a phone, with 48 px phone targets for Search and Inbox.
-  There are no gaps within a group. The gap between the last
+  Rows are 32 px high on a desktop and 40 px on a phone. At the default text size, the phone drawer's header
+  and footer buttons measure 32 × 32 CSS px with 8 px between them.
+  There are no gaps between rows in the same group. The gap between the last
   row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
   Elanor's type and colour and a row's height and padding. Each row is one grid at every depth: its lead
   (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as

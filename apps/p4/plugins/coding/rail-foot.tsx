@@ -74,7 +74,6 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 			{compact ? null : (
 				<RailIconButton
 					aria-pressed={showThings}
-					className={styles.thingsSwitch}
 					data-coding-things-switch={showThings ? "on" : "off"}
 					label={t(showThings ? "hideThings" : "showThings")}
 					onClick={() => setShowThings(!showThings)}
