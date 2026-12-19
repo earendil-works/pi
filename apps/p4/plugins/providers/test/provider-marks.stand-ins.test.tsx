@@ -1,10 +1,10 @@
 // The providers' marks (`provider-marks.tsx`, the `ProviderMark` token) on page stand-ins, drawn through the token as
 // other plugins draw it, by kind: a built-in kind with a logo draws it (hidden, its name beside it; read out under the
-// built-in name when labelled), every type of the approved set has one, a built-in kind with no logo and a compatible
-// endpoint draw the first letter of their name, the built-in `radius` type draws the Radius plugin's `RadiusMark` (its
+// built-in name when labelled), every built-in type but `radius` has one (a path models.dev fades, faded), a compatible
+// endpoint draws the first letter of its name, the built-in `radius` type draws the Radius plugin's `RadiusMark` (its
 // letter while that plugin is off), and another plugin's kind draws the icon its plugin registered (the Radius plugin's
-// models provider: Radius's four-colour symbol). A built-in kind's icon is its mark, the brain icon for a type with no
-// logo (and for `radius` while the Radius plugin is off).
+// models provider: Radius's four-colour symbol). A built-in kind's icon is its mark, the brain icon for a type pi has not
+// built in (and for `radius` while the Radius plugin is off).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -14,34 +14,12 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { componentOf, NeurologyIcon, useComponent } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { builtInKindOf, CompatibleKind } from "../contract.ts";
+import { BUILT_IN_PROVIDERS, builtInKindOf, CompatibleKind } from "../contract.ts";
 import { ProviderMark, type ProviderMarkProps } from "../contract.web.ts";
 import { ProviderMarkView, providerIcon } from "../provider-marks.tsx";
 
-/** The provider types the person approved logos for (the token's set, with the second round's five). */
-const WITH_LOGOS = [
-	"anthropic",
-	"openai",
-	"openai-codex",
-	"google",
-	"google-vertex",
-	"github-copilot",
-	"openrouter",
-	"xai",
-	"deepseek",
-	"mistral",
-	"moonshotai",
-	"moonshotai-cn",
-	"zai",
-	"zai-coding-cn",
-	"minimax",
-	"minimax-cn",
-	"azure",
-	"cloudflare-ai-gateway",
-	"cloudflare-workers-ai",
-	"meta",
-	"vercel-ai-gateway",
-];
+/** The built-in provider types with a logo: every one but `radius` (the Radius plugin's symbol). */
+const WITH_LOGOS = BUILT_IN_PROVIDERS.map(({ providerType }) => providerType).filter((type) => type !== "radius");
 
 /** Built-in provider type `providerType`'s kind. */
 function kindOf(providerType: string): KindName {
@@ -90,16 +68,20 @@ describe("the provider marks", () => {
 		assert.ok(shown.screen.getByRole("img", { name: "Mistral" }) !== null, "labelled: its built-in name");
 	});
 
-	it("has a logo for every type of the approved set", async () => {
+	it("has a logo for every built-in type but radius", async () => {
 		await drawn(WITH_LOGOS.map((type) => ({ kind: kindOf(type) })));
 		for (const type of WITH_LOGOS)
 			assert.equal(document.querySelector(`[data-provider-mark="${type}"]`)?.tagName.toLowerCase(), "svg", type);
+		assert.equal(
+			document.querySelector('[data-provider-mark="together"] path[opacity]')?.getAttribute("opacity"),
+			"0.25",
+			"Together's three faded dots",
+		);
 	});
 
-	it("draws the first letter of the name for a built-in kind with no logo and a compatible endpoint", async () => {
-		await drawn([{ kind: CompatibleKind.name, name: "acme" }, { kind: kindOf("groq") }, { kind: kindOf("radius") }]);
+	it("draws the first letter of the name for a compatible endpoint and for radius while its plugin is off", async () => {
+		await drawn([{ kind: CompatibleKind.name, name: "acme" }, { kind: kindOf("radius") }]);
 		assert.equal(document.querySelector(`[data-provider-mark="${CompatibleKind.name}"]`)?.textContent, "A");
-		assert.equal(document.querySelector('[data-provider-mark="groq"]')?.textContent, "G", "the built-in name's");
 		assert.equal(document.querySelector('[data-provider-mark="radius"]')?.textContent, "R", "Radius's plugin off");
 	});
 
@@ -121,8 +103,8 @@ describe("the provider marks", () => {
 		);
 	});
 
-	it("gives a built-in kind its mark as its icon, the brain icon for a type with no logo", async () => {
-		assert.equal(providerIcon("groq"), NeurologyIcon);
+	it("gives a built-in kind its mark as its icon, the brain icon for a type pi has not built in", async () => {
+		assert.equal(providerIcon("acme"), NeurologyIcon);
 		const Icon = providerIcon("openrouter");
 		assert.notEqual(Icon, NeurologyIcon);
 		page = await pageStandIns(
