@@ -1,7 +1,8 @@
 // The composer parts registry's compose (`composer-parts.ts`, where `ComposerParts` composes; ERNDL-1496
 // review round 1, Astra's must 10): two entries of one character whose triggers match the same text, Elanor's
 // defaults filled in (`word-start`, no spaces), merge; one that matches otherwise is reported where the registry
-// composes, naming both plugins, and left out, the first in plugin order keeping the character.
+// composes, naming both plugins, and left out, the first in plugin order keeping the character. A button entry
+// with no component (an earlier version's `button`) is reported and left out.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -49,5 +50,23 @@ describe("the composer parts' triggers", () => {
 		assert.equal(reported.length, 1);
 		assert.deepEqual(reported[0]!.plugins, ["a", "b"]);
 		assert.match(reported[0]!.message, /b\.slash triggers on "\/" as a\.slash does, otherwise/);
+	});
+
+	it("report a button entry with no component (an earlier version's `button`), and leave it out", () => {
+		const reported: RegistryConflict[] = [];
+		const stale = { slot: "footer", part: "b.ask", button: () => null } as unknown as ComposerPart;
+		const parts = composerParts(
+			[
+				{ plugin: "a", version: 1, value: [entry("a.at", { character: "@" })] },
+				{ plugin: "b", version: 1, value: [stale] },
+			],
+			(conflict) => reported.push(conflict),
+		);
+		assert.deepEqual([...parts.keys()], ["a.at"]);
+		assert.deepEqual(
+			reported.map((conflict) => conflict.plugins),
+			[["b"]],
+		);
+		assert.match(reported[0]!.message, /b\.ask has no component/);
 	});
 });
