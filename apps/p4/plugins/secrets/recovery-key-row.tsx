@@ -1,5 +1,4 @@
-// The owner's recovery key row (`RecoveryKeyRow`): "Recovery key" in Settings' This Pi (`PiSettings`) and beside the
-// backup's notice; tapping it opens a sheet that reads the key from the server (`VaultRecovery.recoveryKey`) as it
+// The owner's recovery key row (`RecoveryKeyRow`): "Recovery key" beside the backup's notice; tapping it opens a sheet that reads the key from the server (`VaultRecovery.recoveryKey`) as it
 // opens, shows it grouped for reading with Copy, and says why to keep it. The key is kept in the sheet only while it
 // shows, never in state the page holds.
 
