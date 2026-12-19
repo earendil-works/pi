@@ -729,10 +729,10 @@
 	-webkit-tap-highlight-color: transparent;
 }
 
-/* Reserve × even on inactive tabs, so switching tabs doesn't move the next one under a second tap. */
+/* Only the shown tab has ×: the others end at their title's padding, room for × taken only while it shows (Mario:
+ * the strip's room goes to titles; selecting a tab moves the ones after it by the ×'s width). */
 .stripViews .tabButton {
 	min-inline-size: 0;
-	padding-inline-end: var(--semantic-dimension-size-small);
 }
 
 .stripViews .tabButton:not(:last-child) {
