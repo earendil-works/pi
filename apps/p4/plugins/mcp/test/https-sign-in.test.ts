@@ -48,8 +48,9 @@ export default defineFacet((_host, self) => self.contribute(Http, {
 }));
 `;
 
-// MCP uses the machine registry; Secrets contributes to Backup. Only plugins change, never the base.
-const leaveOut = onlyBuiltIns("sessions", "mcp", "auth", "environments", "secrets", "backup");
+// MCP uses the machine registry; Secrets contributes to Backup; sessions to files (`PlaceFolders`). Only plugins change,
+// never the base.
+const leaveOut = onlyBuiltIns("sessions", "files", "mcp", "auth", "environments", "secrets", "backup");
 // Backup still holds RadiusAccess. Serve it signed out so that hold doesn't stay unbound on a slow run.
 const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access/", import.meta.url));
 let root: string;

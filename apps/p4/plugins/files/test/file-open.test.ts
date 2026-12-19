@@ -1,6 +1,6 @@
 // Where a file mention goes (`file-open.ts`, `file-mention.ts`'s subject, ERNDL-710): a checked subject opens the File
 // pane's pending tab at its own spot, the piece its machine then its path's names (a folder's chip, its label ending in a slash, the
-// Files pane there); a subject whose path has `.`, `..` or empty names, or whose machine isn't one plain segment of the
+// Files pane at that spot, the view's own conversation); a subject whose path has `.`, `..` or empty names, or whose machine isn't one plain segment of the
 // address, is refused (stored, it shows as its words and opens nothing), so no address normalization moves a click to
 // another machine's pane or another folder; a search's entry becomes a full path that checks; a query is a path when it
 // starts with `/`, `~/` or `../` or holds a `/`, its step the folder it names (from the root, home or the working
@@ -52,7 +52,7 @@ describe("a file mention's spot", () => {
 		const at = fileOpenAt({ machine: M1, path: "/home/anna/notes" }, "~/notes/");
 		const opened: unknown[][] = [];
 		if (at.kind === "side") at.show({ area: "area", open: (...args: unknown[]) => opened.push(args) } as SessionSide);
-		assert.deepEqual(opened, [[FilesPane, { machine: M1, path: "/home/anna/notes" }]]);
+		assert.deepEqual(opened, [[FilesPane, { spot: { machine: M1, path: "/home/anna/notes" } }]]);
 	});
 
 	it("is refused with dot or empty names, or a machine that isn't one plain segment: a click stays where it names", () => {

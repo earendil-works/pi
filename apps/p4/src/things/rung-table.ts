@@ -74,15 +74,20 @@ export function ticksAt(
 }
 
 /**
- * Refuses a `here` tick that gives a member of its kind, directly or through the ticks it gives (declaration policy,
- * `what`'s): it is read by the role at a place below the thing's own, which may be above the role where the thing lives,
- * so it may only let in and give other ticks, never a member that changes the thing for everyone (a method) or shows
- * what those let in where it lives don't see. A tick `byName` doesn't hold is a member (a recorded kind's ticks give
- * ticks only: nothing to refuse there).
+ * Refuses a `here` tick that names a plugin role, or gives a member of its kind, directly or through the ticks it gives
+ * (declaration policy, `what`'s). It is read by the rung of the role at a place below the thing's own, which carries no
+ * plugin role there (those are the thing's own side's), so a plugin role in its reach would be read nowhere below. And
+ * that rung may be above the role where the thing lives, so it may only let in and give other ticks, never a member
+ * that changes the thing for everyone (a method) or shows what those let in where it lives don't see. A tick `byName`
+ * doesn't hold is a member (a recorded kind's ticks give ticks only: nothing to refuse there).
  */
 function checkHere(ticks: readonly TableTick[], byName: ReadonlyMap<string, TableTick>, what: string): void {
-	for (const { name, here } of ticks) {
+	for (const { name, here, atLeast } of ticks) {
 		if (!here) continue;
+		const role = atLeast.people.roles[0] ?? atLeast.agents.roles[0];
+		if (role !== undefined) {
+			throw new Error(`${what}.ticks.${name}: a here tick names no plugin role (it names "${role}"): only rungs`);
+		}
 		const seen = new Set<string>();
 		const next = [name];
 		for (let tick = next.pop(); tick !== undefined; tick = next.pop()) {

@@ -9,8 +9,8 @@
 // change the terminal for everyone attached), its acknowledgements kept (they pace its own output).
 
 import { checkValue } from "@earendil-works/p4/v1";
-import type { MachineAccess } from "@earendil-works/p4/v1/environments";
 import type { WebSocketHandle } from "@earendil-works/p4/v1/server";
+import type { TerminalAccess } from "./own.ts";
 import type { RunningTerminal, ViewerSink } from "./running.ts";
 import {
 	CLOSE_ENDED,
@@ -25,14 +25,11 @@ import {
 /** Output a socket may hold unsent at most: a page that reads none of it is cut off (it reconnects to a snapshot). */
 const MAX_BACKLOG = 8 * 1024 * 1024;
 
-/** What a viewer may do with its terminal: Use, both ways; Read, watch it (see the file's head). */
-export type ViewerAccess = Exclude<MachineAccess, "none">;
-
 /** One page attached to a terminal. */
 export class Viewer implements ViewerSink {
 	readonly #socket: WebSocketHandle;
 	readonly #terminal: RunningTerminal;
-	readonly #access: ViewerAccess;
+	readonly #access: TerminalAccess;
 	#sent = 0;
 	#acked = 0;
 	/** `#sent` right after the latest snapshot. */
@@ -40,7 +37,7 @@ export class Viewer implements ViewerSink {
 	#behind = false;
 	#ping: ReturnType<typeof setInterval> | undefined;
 
-	constructor(socket: WebSocketHandle, terminal: RunningTerminal, access: ViewerAccess) {
+	constructor(socket: WebSocketHandle, terminal: RunningTerminal, access: TerminalAccess) {
 		this.#socket = socket;
 		this.#terminal = terminal;
 		this.#access = access;

@@ -84,14 +84,15 @@ the transcript about other folders those people can't open.
   its connection reaches, Pi's own data folder too. Read alone (a session's Participant or Viewer) reaches only the
   place's folders and its uploads folder: every path is checked after following its links, so a link inside leading
   out is refused, and a path outside is refused the same whether it exists or not ("Only people who may use this
-  machine can open files outside this place's folders."). Read uploads nothing but a message's attachments, which
-  land in the place's uploads folder. Neither: the panes show the refusal and `@` finds nothing there.
-- A change of what a person reaches takes effect at once: their role taken away ends the hold, Use taken back to Read
-  or the session moving to another folder ends a listing or a shown file outside the new folders and cuts a transfer
-  under way.
-- The place's folders come from its kind's plugin (`PlaceFolders`, read anew for each person's hold): a place kind
-  without a source has only its uploads folder. A source added or reloaded later reaches a hold at its next admission
-  (the generation in its admitted reach changes, so Chord admits it afresh).
+  machine can open files outside this place's folders."). Read uploads nothing but a message's attachments, each a new
+  file in the place's uploads folder, never over a file there. Neither: the panes show the refusal and `@` finds
+  nothing there.
+- A change of what a person reaches takes effect at once: their role taken away ends the hold; Use taken back to Read,
+  or the session moving to another folder, empties a listing outside the new folders (its read fails with those
+  words), fails a shown file outside them and cuts a transfer under way.
+- The place's folders come from its kind's plugin (`PlaceFolders`, followed for a place by `PlaceFoldersOf`, a sorted
+  set): a place kind without a source has only its uploads folder, and a source installed later reaches every hold at
+  once, a refused one too.
 - A file opens as text up to 1 MiB of UTF-8; past that, or not text, it is downloaded or shown by a viewer for its
   bytes. An upload is at most 2 GiB and lands whole, replacing a file of its name; a cut upload lands nothing.
 - A download address is signed for that file only, for one request within 60 s, or for every request within an hour

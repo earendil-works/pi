@@ -234,6 +234,25 @@ describe("a rung table", () => {
 			);
 		});
 
+		it("refuses a here tick naming a plugin role: the role at a place below is read by its rung alone", () => {
+			assert.throws(
+				() =>
+					rungTableOf(
+						[
+							{
+								name: "steer",
+								for: "all",
+								atLeast: { people: { rung: editor, roles: [MOD] }, agents: { rung: editor, roles: [MOD] } },
+								here: true,
+								gives: [],
+							},
+						],
+						"test.kind",
+					),
+				/test\.kind\.ticks\.steer: a here tick names no plugin role \(it names "acme\.forums\.moderator"\): only rungs/,
+			);
+		});
+
 		it("refuses a here tick giving a member through a tick it gives", () => {
 			assert.throws(
 				() =>

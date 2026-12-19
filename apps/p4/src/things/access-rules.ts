@@ -412,15 +412,13 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * The ticks `who` gets on `thing`, available in `workspace` as `given`, by rung table `table`: `roleOn`'s, with the
-	 * role at `workspace` read once for both the cap and the `here` ticks.
+	 * The ticks `who` gets on `thing`, available in `workspace` as `given`, by rung table `table`: `roleOn`'s, and
+	 * through a place below its own the `here` ticks of their role at `workspace` (memoized: read again for free).
 	 */
 	#ticksOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere, table: RungTable): string[] {
-		if (who.parties === undefined) return ticksOfRole(table, SERVER_ROLE, who.audience);
-		const side = this.#thingSide(who, who.parties, thing, given.at);
-		if (given.at === workspace) return ticksOfRole(table, thingRole(side, { kind: "home" }), who.audience);
-		const through = this.roleAt(who, workspace);
-		return ticksThrough(table, thingRole(side, { kind: "below", through }), through, who.audience);
+		const role = this.roleOn(who, workspace, thing, given);
+		if (given.at === workspace) return ticksOfRole(table, role, who.audience);
+		return ticksThrough(table, role, this.roleAt(who, workspace), who.audience);
 	}
 
 	/**

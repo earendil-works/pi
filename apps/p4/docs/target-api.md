@@ -506,7 +506,7 @@ export const NotesKind = notesPlugin.thing("notes", {                // "pi.note
 | `implements` | the interface it implements (one at most), merged into its contract under the merge rules (section 7) | none |
 | `version` | the kind's one version: its Chord contract's (members and ticks); every change of either bumps it (section 23) | required |
 | `state`, `methods`, `events` | the members a reference has. `name` is on every reference and may not be declared: read live, never admitted, so a rename changes it on the same binding and re-admits nobody | none |
-| `ticks` | each: `label` (a message), `for` (`"people"`, `"agents"`, `"all"`), `gives` (members and other ticks of the kind), `atLeast` (the lowest rung that has it: `viewer`, `participant`, `editor`, `admin`; or a list whose entries each mean "that role and above", a plugin role among them: `[admin, Moderator]`; or one each for people and a session's agents, `{ people: editor, agents: admin }`: a tick that changes what agents may do (configuring their tools, Defaults, instructions) puts agents at Admin, so a setup agent configures and a session's own agents, Editor of their session, don't; only on a tick `for: "all"`). Without `gives`, a tick that gives no member, granted by its own name. Without `atLeast`, Admin's. `here: true`: its rung is read by the role at the place a thing is opened through, uncapped (section 11, "A thing from above"); such a tick gives only other ticks, never a member, nor one through the ticks it gives | `for: "all"`, Admin's, `here: false` |
+| `ticks` | each: `label` (a message), `for` (`"people"`, `"agents"`, `"all"`), `gives` (members and other ticks of the kind), `atLeast` (the lowest rung that has it: `viewer`, `participant`, `editor`, `admin`; or a list whose entries each mean "that role and above", a plugin role among them: `[admin, Moderator]`; or one each for people and a session's agents, `{ people: editor, agents: admin }`: a tick that changes what agents may do (configuring their tools, Defaults, instructions) puts agents at Admin, so a setup agent configures and a session's own agents, Editor of their session, don't; only on a tick `for: "all"`). Without `gives`, a tick that gives no member, granted by its own name. Without `atLeast`, Admin's. `here: true`: its rung is read by the role at the place a thing is opened through, uncapped (section 11, "A thing from above"); such a tick names rungs only, no plugin role (the role at the place is read by its rung), and gives only other ticks, never a member, nor one through the ticks it gives | `for: "all"`, Admin's, `here: false` |
 | `make` | who may make one: `{ atLeast, for? }`, the lowest rung at the place (one, or one each: `{ people: editor, agents: admin }`) and whom it may go to (`"people"`: a person makes it, an agent asks with `pi__things__workspace__request`, planned with ERNDL-1280). Without it only its plugin's server code makes one | none |
 | `override` | a nearer one overrides those above: one per place, and at a place the nearest one shown applies (coding tools, AGENTS.md files, skills, templates, session defaults: a place that wants it different makes its own, Override here, section 20). A second make or a move into a place with one is refused ("This place already has one: edit it"; "+ New" offers none there, `makes` leaving the kind out). Hiding one from above at a place (`hideThing` `shown: false`, Disable here) hides every one of the kind from above there and below, as a quiet place does for that kind: none applies there (no fallback to one further up), the kind's own "nothing" holds (no coding tools, no AGENTS.md files, the first session defaults; its words: `thingPage`'s `hiddenLine`, section 5) until one is made there (Override here) or shown again; a quiet place (`showsThings: false`) hides it with everything from above; `shown: true` brings a chosen one back (the nearest shown applies). Left `false`, the kind adds up: any number per place, every one from Pi down applying (instructions: each place's, the nearest place last), each hideable one by one at a place below (Disable here keeps that one from the place and everything below it, as a session hides the rules of its project it doesn't want), all hidden by a quiet place | `false` |
 | `appliesOnlyBelow` | its things only shape workspaces made below the place they live in (session defaults: read when a session is made below), so none lives in a workspace that holds no workspaces (a leaf, a session; one whose kind no plugin registers now): `makes` leaves the kind out there (no Override here, no "+ New" row), and a make there (server code's too, at the commit), a workspace made with one there (a leaf's fixed or starter things) and a move there are refused (`appliesOnlyBelow`: "This only applies to workspaces made below it, and this place holds none."; section 8). One from above still shows in such a place, read only, and can be disabled there. `KindView` carries it, so an agent's refusal says why. Use it only for a kind whose things are read when something is made below them | `false` |
@@ -2695,16 +2695,16 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   or Read on the machine there) reaches them, and the folder and file pickers (section 18) browse through it: with Use
   any folder its connection reaches, Pi's own data folder too; with Read alone only the place's folders and its uploads
   folder (version 10: `access`, what the person reaches, `FilesReach`; the admission's value is the reach, and every
-  path is checked after its links are followed, refused outside with `outsideFolders`; `FolderListing` and `FileShown`
-  are denied for a path outside, and a listing of a folder that is no placed one fails; an upload needs Use, a message's
-  attachment lands all the same). A place's folders are its kind's plugin's to say: a local of `PLACE_FOLDERS_SOURCE`'s
-  shape contributed to `PlaceFolders` (`/v1/server/files`), asked for every place (it answers none for a workspace not
-  of its kind; the sessions plugin's: where a session's main conversation and each subagent not archived work). Every
-  plugin reading a machine for a person checks through the same helpers: `placeReach` in an admission (it reads the
-  registry once, and a Read reach carries a `generation` that changes with the registry's entries, so an allow
-  carrying it admits afresh and declares the new entries), `placeReachNow` in a call, `reachablePath` before a path is
-  used, `inFolders` for the plain test (Files, the review `Vcs`, the prompt lists; recipe "I want my plugin to work on
-  a machine for a person"). Its followed `home` (version 6) is the host's `home`, placed, and
+  path is checked after its links are followed, refused outside with `outsideFolders`; a listing or a shown path
+  outside answers that as its failure, a listing of a folder that is no placed one too; an upload needs Use, a
+  message's attachment lands all the same, never over a file there). A place's folders are its kind's plugin's to say:
+  a local of `PLACE_FOLDERS_SOURCE`'s shape contributed to `PlaceFolders` (`/v1/server/files`), asked for every place
+  (it answers none for a workspace not of its kind; the sessions plugin's: where a session's main conversation and each
+  subagent not archived work), all of them followed for a place by `PlaceFoldersOf { workspace, machine }` (live, a
+  sorted set; it follows the registry, so a source installed later reaches every holder). Every plugin reading a
+  machine for a person checks through the same helpers: `placeReach` in an admission (no machine reached: the uploads
+  folder is read at each check), `placeReachNow` in a call, `reachablePath` before a path is used, `inFolders` for the
+  plain test (Files, the review `Vcs`, the prompt lists; recipe "I want my plugin to work on a machine for a person"). Its followed `home` (version 6) is the host's `home`, placed, and
   `folder({ path })` (version 7) a folder placed (what the location page stores for a path typed or found), so `~` names one folder
   for Files, the pickers and a new session's start (This device's is the server option `home`). `search({ folder,
   query, only: "folders" })` (version 8) answers folders alone, ranked on their own paths (through the daemon: the
@@ -6678,7 +6678,8 @@ disabled there), "The AGENTS.md files on this machine can't be shown." (the mach
 wait on a session's worker): the page holds the prompt plugin's `AgentsFilesList { workspace, machine, folder }`
 (`pi.prompt.agents-files-list`, not in the prompt plugin's contract; `folder` `""` for the machine's home), admitted by what the person
 reaches on the machine at `workspace` (`placeReach`: Use, or Read with `folder` in the place's folders, never the home;
-agents not), with the machine's kind and the reach's `generation` as its admission (version 4). It answers
+agents not), with the machine's kind and where its look may go (`within`: `place` for Read, which looks only at a
+placed folder) as its admission. It answers
 (version 2) `status` (`reading`, `failed`: no rows, `found`) and `files`, a list of every file any switch could give,
 each with its place in prompt order, its full path, its switch and which candidates are one file (a folder reached
 twice: the machine's global folder again by the walk, or through a link); the page keeps those the shown thing's
@@ -6714,8 +6715,8 @@ asked. The list comes from the server (things-decisions 248): the worker holds t
 workspace, machine, folder }` (`pi.prompt.skills-list`, not in `/v1`; `folder` `""` for the machine's home) for each
 place a conversation works at now (`OpenHarness.locations`), as the session's agents, in the part's effect context. It
 is admitted by what the caller reaches on the machine at `workspace` (`placeReach`: a person's Use, or Read with
-`folder` in the place's folders, never the home; a session's agents' Work), with the machine's kind and the reach's
-`generation` as its admission (version 4); a folder that is no placed one (a link put there since) looks as `failed`: `status` (`reading`, `failed`: no rows, `found`), `skills` a list of
+`folder` in the place's folders, never the home; a session's agents' Work), with the machine's kind and `within` as its
+admission; for Read a folder that is no placed one (a link put there since) looks as `failed`: `status` (`reading`, `failed`: no rows, `found`), `skills` a list of
 each skill (its place in the order found, name, description, full path, source `user` or `project`,
 `disableModelInvocation`) and `skipped` a list of each `SKILL.md` left out for having no description (place, path,
 source); a skill's change sends that row. Behind it one server-local `SkillsAt { machine, kind, folder }`
@@ -6748,7 +6749,7 @@ non-empty line, cut to 60 characters with `...`, as pi) and `argument-hint`, rea
 (`frontmatter.ts`). Project ones come first; a name clash is settled after the switches, as for skills (the
 project's kept, the user's left out naming its file; with the project switch off the user's is offered). pi's `~/.pi/agent/prompts`, settings' paths and packages are not read. The list comes from the server
 as the skills' does: `TemplatesList { workspace, machine, folder }` (`pi.prompt.templates-list`, not in `/v1`), admitted
-as the skills' is (version 4): `status` as the skills' and `templates`
+as the skills' is, version 2: `status` as the skills' and `templates`
 a list of each template (its place, name, description, argument hint when given, full path, source), several of one
 name too; never a template's text, which is read from its file when a send fills it in. A name `/` can't type (a
 space in it, or none: `review all.md`) is never offered, nor one named `compact` (the composer's own `/compact`, which

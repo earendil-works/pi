@@ -15,11 +15,12 @@ import type { RemoteTerminal, WebSocketHandle } from "@earendil-works/p4/v1/serv
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { TerminalId } from "../contract.ts";
 import { Ghostty } from "../ghostty.ts";
+import type { TerminalAccess } from "../own.ts";
 import { RunningTerminal } from "../running.ts";
 import { CLOSE_ENDED, OUTPUT_WINDOW } from "../socket-protocol.ts";
 import type { StoredTerminal } from "../store.ts";
 import { terminalPalette } from "../terminal-palette.ts";
-import { Viewer, type ViewerAccess } from "../viewer.ts";
+import { Viewer } from "../viewer.ts";
 
 /** The plugin's wasm. */
 const ghostty = await Ghostty.load(await readFile(new URL("../vendor/ghostty/ghostty-vt.wasm", import.meta.url)));
@@ -94,7 +95,7 @@ const ROW: StoredTerminal = {
 };
 
 /** A running terminal attached to a stand-in machine, and a viewer with `access` on a stand-in socket. */
-function attached(access: ViewerAccess = "use") {
+function attached(access: TerminalAccess = "use") {
 	const running = new RunningTerminal(ROW, { cols: 80, rows: 24 }, ghostty, { screenChanged: () => {} });
 	const machine = remote();
 	running.attached(machine.terminal, { kind: "continued", from: 0, liveFrom: 0, cols: 80, rows: 24 });

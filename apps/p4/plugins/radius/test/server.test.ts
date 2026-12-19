@@ -165,7 +165,8 @@ function saying(key: string) {
 const RadiusLogin = builtInKindOf("radius")!;
 
 describe("the Pi's Radius sign-in's flow and Manage", () => {
-	before(() => start("sessions"));
+	// Sessions contributes to files (`PlaceFolders`): a real Pi always has files with sessions.
+	before(() => start("sessions", "files"));
 	after(close);
 	afterEach(() => {
 		assert.deepEqual(t.errors, [], "the case's own errors");

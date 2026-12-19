@@ -111,7 +111,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 									status: constant("found" as const),
 									templates: lists.at(folder).list(self, "templates").value,
 								}),
-								{ admit: () => constant(allow({ kind: ThisDevice.name, generation: 0 })) },
+								{ admit: () => constant(allow({ kind: ThisDevice.name, within: "machine" })) },
 							),
 					},
 				],

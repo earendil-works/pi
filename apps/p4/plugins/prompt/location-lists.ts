@@ -1,8 +1,9 @@
 // What the prompt plugin's server lists of a location share (`AgentsFilesList`, `SkillsList`, `TemplatesList`).
 // One server-local object per location finds what is there once for every holder, however many hold the list; each
 // list admits by what its caller reaches on the machine at the place (`placeReach`): Use, Work, or Read with the
-// location's folder in the place's folders. A location's folder is a placed one (its own path, no link on the way): a
-// look at one that is not (a link put there since) fails, so Read never lists what a link leads to. What a look reads
+// location's folder in the place's folders. For Read the folder must be a placed one (its own path, no link on the way:
+// `within` `place`): a look at one that is not (a link put there since) fails, so Read never lists what a link leads
+// to; a location's object is kept per such bound, so Use and the agents never pay for the check. What a look reads
 // is watched before the look, and looked at again after each report and each change of the keeper's machines. A
 // watcher stops for good when the keeper drops its connection: the next reach gives a new host, watched anew; on the
 // same host the list stays as last found until the keeper changes. A machine that can't be reached shows `failed`
@@ -35,7 +36,7 @@ import { messages as filesMessages } from "@earendil-works/p4/v1/files";
 import { callerOfPrincipal, type ExecutionEnv, givesTo } from "@earendil-works/p4/v1/server";
 import { type MachineHost, type MachineKeep, machineDenial } from "@earendil-works/p4/v1/server/environments";
 import { inFolders, type PlaceReach, placeReach } from "@earendil-works/p4/v1/server/files";
-import { HOME_FOLDER } from "./listed-location.ts";
+import { HOME_FOLDER, type LookWithin } from "./listed-location.ts";
 import type { LookStatus } from "./look-status.ts";
 import { promptPlugin } from "./plugin.ts";
 import type { WatchTarget } from "./project-context.ts";
@@ -77,6 +78,8 @@ export type Followed<F extends { readonly kind: "found" }> = {
 	readonly kind: KindName;
 	/** A full path (a stored location's, placed), or `HOME_FOLDER`: the host's home. */
 	readonly folder: string;
+	/** Where a look may go: `place`, only while `folder` is its own path (no link on the way). */
+	readonly within: LookWithin;
 	readonly keep: NativeWatchable<MachineKeep>;
 	readonly shown: Writable<Looked<F>>;
 };
@@ -116,7 +119,7 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 			let next: Looked<F>;
 			try {
 				const host = await at.keep.value.reach(at.machine, at.kind, ctx);
-				if (host === undefined || !(await placedOn(host, at.folder, ctx))) next = FAILED;
+				if (host === undefined) next = FAILED;
 				else {
 					const folder = at.folder === HOME_FOLDER ? host.home : at.folder;
 					if (watched?.host !== host) {
@@ -126,7 +129,10 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 						changed = true;
 					}
 					if (!changed && last.kind === "found") next = last;
-					else {
+					else if (at.within === "place" && !(await placedOn(host, at.folder, ctx))) {
+						changed = false;
+						next = FAILED;
+					} else {
 						changed = false;
 						ctx.telemetry.metrics?.counter(LOOKS).add(1);
 						const found = await look.look(host, folder, ctx);
@@ -227,10 +233,10 @@ export async function watchOn(
 }
 
 /**
- * A location list's admission: the machine's kind, from the server's answer, and the generation of what a caller with
- * Read reaches (`placeReach`'s; 0 for the others), so a change of the place kinds' sources admits them afresh.
+ * A location list's admission: the machine's kind, from the server's answer, and where its look may go (`within`:
+ * `place` for a person with Read alone).
  */
-export type MachineAdmission = { readonly kind: KindName; readonly generation: number };
+export type MachineAdmission = { readonly kind: KindName; readonly within: LookWithin };
 
 /**
  * A list's admission for `caller` (a person or a session's agents) at a location (`machine`, `folder`), live, with the
@@ -259,9 +265,9 @@ export function admitByMachineRule(
 		if (now.kind === "read" && (folder === HOME_FOLDER || !inFolders(now.folders, folder))) return OUTSIDE;
 		// Not none: the reach read an answer on the machine (`machine` is the caller's text: own keys only).
 		const kind = given[machine]!.kind;
-		const generation = now.kind === "read" ? now.generation : 0;
-		if (admitted?.kind !== "allow" || admitted.value.kind !== kind || admitted.value.generation !== generation)
-			admitted = allow({ kind, generation });
+		const within = now.kind === "read" ? "place" : "machine";
+		if (admitted?.kind !== "allow" || admitted.value.kind !== kind || admitted.value.within !== within)
+			admitted = allow({ kind, within });
 		return admitted;
 	});
 }

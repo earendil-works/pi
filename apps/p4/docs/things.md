@@ -12,8 +12,10 @@ caller, thing and workspace: its ticks with every tick they give, the kind and c
 the depth of its place above the workspace, the name (`Answer`, `contract.server.ts`). The ticks are the caller's role
 on the thing (`thing-rung.ts`, capped at Participant through a place below the thing's own) looked up in the kind's
 rung table, plus, through such a place, the kind's `here` ticks of the caller's role at the workspace asked
-(`ticksThrough` in `rules.ts`, called by `AccessRules.#ticksOn`, the one place an answer's ticks are made). Every
-reader of a thing's ticks takes them from an answer (`givesTo`, `Things.answerOf`, an admission), never from a role.
+(`ticksThrough` in `rules.ts`). Two places make ticks that way: `AccessRules.#ticksOn`, every answer's, and
+`newAgentsTicks`, a new session's own agents' (Participant on what comes down, Editor's here ticks). `placedOf`
+(`located.ts`) reads a role's ticks directly, but only at the thing's own place, where `here` changes nothing. Plugin
+code reads a thing's ticks from an answer (`givesTo`, `Things.answerOf`, an admission), never from a role.
 
 **One store, one writer.** `ThingsStore` (`store.ts`, server) owns every table (`tables.ts`; people in `people.ts`)
 and is their only writer; it is internal to the base (no entry point exports it). Plugins' server code uses `Things`

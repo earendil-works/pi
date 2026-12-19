@@ -50,6 +50,8 @@ let close: (() => Promise<void>) | undefined;
 before(async () => {
 	const leaveOut = onlyBuiltIns(
 		"terminals",
+		// Terminals and sessions require files (sessions contributes to its `PlaceFolders`).
+		"files",
 		"sessions",
 		// Its server seeds code mode and keeps the terminal tools' switches.
 		"harness",

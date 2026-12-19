@@ -1,24 +1,24 @@
 // `Files { workspace, machine }` on the server: admitted for a person with Use or Read on the machine at the place,
 // live, with their reach (`files-admission.ts`). Each call reaches the machine anew and takes every path through
-// `reachablePath`: anywhere for Use, only the reach's folders for Read, which uploads nothing but a message's
-// attachments. The machine's daemon search is kept per object, which lingers a minute so typing
-// pauses and a closed list keep it. A download's, a page's or an upload's address is signed in for its file only.
+// `reachablePath`: anywhere for Use, only the place's folders and its uploads folder for Read, which uploads nothing but
+// a message's attachments. The machine's daemon search is kept per object, which lingers a minute so typing pauses and
+// a closed list keep it. A download's, a page's or an upload's address is signed in for its file only.
 
 import {
 	type Context,
 	type Ctx,
-	constant,
 	type EpochMs,
 	type FacetHost,
 	forbidden,
 	invalid,
 	type P4Principal,
 	type Reference,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { placedFolder, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineHost, scratchRootOf } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { attachTarget } from "./attachments.ts";
+import { attachTarget, uploadsFolderOn } from "./attachments.ts";
 import { completeIn } from "./complete.ts";
 import { reachablePath } from "./contract.server.ts";
 import {
@@ -34,7 +34,7 @@ import {
 } from "./contract.ts";
 import { FileIndex } from "./file-index.ts";
 import { isPage } from "./file-type.ts";
-import { admitFiles, admitPath } from "./files-admission.ts";
+import { admitFiles } from "./files-admission.ts";
 import { serveFolderListing } from "./folder-listing.ts";
 import { messages } from "./messages.ts";
 import { downloadPath, pagePath, uploadPath } from "./own.ts";
@@ -54,7 +54,8 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 			const signIns = self.get(SignIns, {});
 			const reach = (ctx: Context) => reached(things, keep.value, workspace, machine, ctx);
 			/** Full path `path` on `at`, links resolved, refused for Read outside its folders. */
-			const placed = (at: MachineHost, path: string, ctx: Context) => reachablePath(at, reaches, path, ctx);
+			const placed = (at: MachineHost, path: string, ctx: Context) =>
+				reachablePath(at, reaches, workspace, path, ctx);
 			const index = self.open(
 				async () => new FileIndex(),
 				(opened) => opened.close(),
@@ -66,7 +67,10 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 					value: await homeOf(reach, ctx),
 					detach: () => {},
 				})),
-				access: constant(accessOf(reaches)),
+				access: self.follow(async (_observer, ctx) => ({
+					value: await accessOf(reaches, () => reach(ctx), workspace, ctx),
+					detach: () => {},
+				})),
 				refresh: async () => {
 					asked.set(asked.value + 1);
 					return null;
@@ -137,12 +141,26 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitFiles, linger: LINGER_MS },
 	);
-	serveFolderListing(host, admitPath);
+	serveFolderListing(host, admitFiles);
 }
 
-/** What `reach` shows on the page (`Files.access`): Use, or Read with its folders. */
-function accessOf(reach: FilesAdmitted["reach"]): FilesReach {
-	return reach.kind === "use" ? USE : { kind: "read", folders: reach.folders };
+/**
+ * What `reach` shows on the page (`Files.access`): Use, or Read with its folders and then the place's uploads folder,
+ * read on the machine (`at`); the folders alone when it can't be reached.
+ */
+async function accessOf(
+	reach: FilesAdmitted["reach"],
+	at: () => Promise<MachineHost>,
+	workspace: WorkspaceId,
+	context: Context,
+): Promise<FilesReach> {
+	if (reach.kind === "use") return USE;
+	try {
+		return { kind: "read", folders: [...reach.folders, await uploadsFolderOn(await at(), workspace, context)] };
+	} catch {
+		context.abortSignal?.throwIfAborted();
+		return reach;
+	}
 }
 
 /** Use, as `Files.access` shows it: one value. */
@@ -235,7 +253,7 @@ function notFile(path: string) {
 }
 
 /** The refusal of an upload by a person with Read alone (an attachment lands all the same: `attach`). */
-export function viewOnly() {
+function viewOnly() {
 	return forbidden("files: uploading needs Use on the machine", { message: messages.message("viewOnly") });
 }
 

@@ -18,6 +18,8 @@ export type PointerSink = {
 	readonly arrow: (code: "ArrowUp" | "ArrowDown") => void;
 	/** Whether output is selected now (a touch leaves it to the browser's Copy). */
 	readonly selected: () => boolean;
+	/** Whether the browser scrolls the screen itself (a watcher's, larger than its box): the wheel is then its. */
+	readonly pans: () => boolean;
 	/** The viewport moved in the scrollback, or the person scrolled: draw (and stop holding a selection). */
 	readonly scrolled: () => void;
 };
@@ -72,6 +74,7 @@ export class PointerInput {
 		this.#on("contextmenu", (event) => this.#contextMenu(event as PointerEvent));
 		this.#on("wheel", (event) => {
 			const wheel = event as WheelEvent;
+			if (this.#sink.pans()) return;
 			// Fingers and the wheel scroll the terminal itself, never the page.
 			wheel.preventDefault();
 			this.scroll(

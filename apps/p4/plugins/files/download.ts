@@ -97,12 +97,16 @@ async function download(
 ): Promise<HttpResponse> {
 	const started = await startTransfer(request.params, things, keep, ctx);
 	if (started.kind === "refused") return started.response;
-	const { at, access, path, lost, working, release } = started.transfer;
+	const { at, workspace, access, path, lost, working, release } = started.transfer;
 	// What the request opened, closed once at its end, or at once when it fails before it answers.
 	let close: (() => void) | undefined;
 	try {
 		const reader = must(
-			await at.env.openBinaryReader(await reachablePath(at, access, path, working), { noFollow: true }, working),
+			await at.env.openBinaryReader(
+				await reachablePath(at, access, workspace, path, working),
+				{ noFollow: true },
+				working,
+			),
 		);
 		// The close runs past the request's scope.
 		close = () => void reader.close(BACKGROUND_CONTEXT);

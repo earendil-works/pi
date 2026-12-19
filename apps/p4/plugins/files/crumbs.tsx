@@ -81,20 +81,18 @@ export function PaneCrumbs({
 					<Parents folder={folder} parents={parents} onGo={onGo} />
 				</li>
 				{parent !== undefined && (
-					<>
-						<li className={styles.parent}>
-							<Button
-								className={styles.up}
-								data-files-crumb={parent.path}
-								hierarchy="tertiary"
-								onClick={() => onGo(parent.path)}
-								title={parent.path}
-							>
-								<span className={styles.name}>{parent.name}</span>
-							</Button>
-							<ChevronRightIcon aria-hidden className={styles.crumbGap} />
-						</li>
-					</>
+					<li className={styles.parent}>
+						<Button
+							className={styles.up}
+							data-files-crumb={parent.path}
+							hierarchy="tertiary"
+							onClick={() => onGo(parent.path)}
+							title={parent.path}
+						>
+							<span className={styles.name}>{parent.name}</span>
+						</Button>
+						<ChevronRightIcon aria-hidden className={styles.crumbGap} />
+					</li>
 				)}
 				<li aria-current="location" className={styles.name} title={folder}>
 					{steps.at(-1)!.name}

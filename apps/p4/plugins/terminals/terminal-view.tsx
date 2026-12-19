@@ -1,7 +1,8 @@
 // One terminal of the pane, drawn live (`terminal-session.ts`).
-// Keyed by its terminal: another terminal is another session; another access starts its session anew. A memo
-// component: the pane's renders (a screen update elsewhere, a refusal) leave it alone. A person who may only watch gets
-// no key row, no Paste and no focus in the field (a phone's keyboard would come up for nothing).
+// Keyed by its terminal and the person's access to its machine: another terminal or another access is another session,
+// its failure gone with it. A memo component: the pane's renders (a screen update elsewhere, a refusal) leave it alone.
+// A person who may only watch gets no key row, no Paste and no focus in the field (a phone's keyboard would come up for
+// nothing), and pans over the program's screen where it is larger than the pane (`terminal-session.ts`).
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
@@ -20,9 +21,9 @@ import { PasteInTerminal } from "./commands.ts";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
-import type { TerminalRun, Terminals } from "./own.ts";
+import type { TerminalAccess, TerminalRun, Terminals } from "./own.ts";
 import styles from "./terminal.module.css";
-import { type TerminalAccess, TerminalSession } from "./terminal-session.ts";
+import { TerminalSession } from "./terminal-session.ts";
 import type { StickyModifiers } from "./typed-change.ts";
 import type { ViewState } from "./view-connection.ts";
 
@@ -131,7 +132,7 @@ export const TerminalView = memo(function TerminalView({
 				data-terminal={terminal}
 				data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
 			>
-				<div className={styles.screen} ref={area}>
+				<div className={styles.screen} data-watching={typing ? undefined : ""} ref={area}>
 					<div className={styles.content} data-terminal-screen="" ref={content} />
 					<textarea
 						aria-label={t("input")}

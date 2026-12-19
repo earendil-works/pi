@@ -975,18 +975,19 @@ See: target [§7](target-api.md#7-interfaces-one-contract-many-kinds).
 ### I want my plugin to work on a machine for a person
 
 A person reaches a machine at a place by their ticks on it there (`machineAccess`): Use reaches all of it, Read alone
-only the place's folders and the place's uploads folder (`<machine uploads>/<workspace>`). Which folders a place has
-is its kind's plugin's to say: it serves a folders source and contributes it to `pi.files`' `PlaceFolders` (a
-session's: where its main conversation and each subagent not archived work). Files, the Changes pane and the prompt
-lists check through the helpers of `@earendil-works/p4/v1/server/files`; a plugin of your own that reads a machine for
-a person uses the same ones and reaches the machine only after them.
+only the place's folders and the place's uploads folder (`<machine uploads>/<workspace>`); a session's agents with Work
+reach all of it, as Use. Which folders a place has is its kind's plugin's to say: it serves a folders source and
+contributes it to `pi.files`' `PlaceFolders` (a session's: where its main conversation and each subagent not archived
+work); `PlaceFoldersOf { workspace, machine }` follows every source for a place, live, a sorted set. Files, the Changes
+pane and the prompt lists check through the helpers of `@earendil-works/p4/v1/server/files`; a plugin of your own that
+reads a machine for a person uses the same ones and reaches the machine only after them.
 
 ```ts
 // a sketch: an object held for `{ workspace, machine, path }`, its admission carrying the reach
-import { allow, deny, resolvedPath } from "@earendil-works/p4/v1";
+import { allow, deny } from "@earendil-works/p4/v1";
 import { callerOfPrincipal, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
-import { inFolders, placeReach, reachablePath } from "@earendil-works/p4/v1/server/files";
+import { placeReach, reachablePath } from "@earendil-works/p4/v1/server/files";
 
 host.serve(
 	Notes,
@@ -997,36 +998,34 @@ host.serve(
 			read: async (_args, ctx) => {
 				const at = await reachMachine(things, keep.value, workspace, machine, ctx);
 				if (at === undefined) throw gone();
-				// Links followed, then checked: refused outside the folders for Read (`outsideFolders`), anywhere for Use.
-				const real = await reachablePath(at, reach, path, ctx);
+				// Links followed, then checked: for Read only in the place's folders or its uploads folder
+				// (`outsideFolders` else), for Use anywhere.
+				const real = await reachablePath(at, reach, workspace, path, ctx);
 				return { text: must(await at.env.readTextFile(real, ctx)) };
 			},
 		};
 	},
 	{
+		// The reach (`use`, or `read` with the place's folders) is the allowed value: a change of it admits afresh.
 		admit: (params, principal, self) =>
-			self.derive([placeReach(params, callerOfPrincipal(principal), self)], ([now]) => {
-				if (now.kind === "none") return deny(now.denial.text, now.denial.message);
-				// The path as typed (the admission is synchronous): a link inside leading out is the read's to refuse.
-				if (now.kind === "read" && !inFolders(now.folders, resolvedPath(params.path, "") ?? params.path)) return OUTSIDE;
-				return allow({ reach: now });
-			}),
+			self.derive([placeReach(params, callerOfPrincipal(principal), self)], ([reach]) =>
+				reach.kind === "none" ? deny(reach.denial.text, reach.denial.message) : allow({ reach }),
+			),
 	},
 );
 ```
 
-- `placeReach(at, caller, self)` is for an admission (live: a role changed, the session moved, a subagent archived
-  each admit again). It reads `PlaceFolders` once, when the admission is declared, since an admission's references
-  are fixed for its attempt; a Read reach carries a `generation` that rises when the registry's entries change, so an
-  allow that carries the reach changes then and Chord admits afresh, declaring the new entries. Put the reach (with its
-  generation) in the allowed value; a Use reach has none and needs none.
-- `placeReachNow(things, entries, at, caller, ctx)` is the same for a call that names its machine (`Vcs`: a location
-  per call), `entries` the registry's value read at the call; `reachablePath(at, reach, path, ctx)` is the check before
-  each use of a path, and `inFolders(folders, path)` the plain test (a placed path, or one as typed in an admission).
+- `placeReach(at, caller, self)` is for an admission, live: a role changed, the session moved, a subagent archived or a
+  place kind's source installed later each change the reach, so Chord admits afresh, a denied caller too. It reaches
+  no machine (the place's folders come from `PlaceFoldersOf`); the uploads folder is read at each check.
+- `placeReachNow(things, at, caller, ctx)` is the same for a call that names its machine (`Vcs`: a location per call);
+  `reachablePath(at, reach, workspace, path, ctx)` is the check before each use of a path, and `inFolders(folders,
+  path)` the plain test of a path (a placed one, or one as typed where the machine can't be asked).
 - A path outside is refused the same whether it exists or not (never tell a person with Read what exists there), and
   only after its links are followed: check the resolved path, never the one typed alone.
-- A place kind of your own gives its folders by a source: a local of `PLACE_FOLDERS_SOURCE`'s shape, contributed by
-  kind. Every source is asked for every place, so it answers `[]` for a workspace not of its kind:
+- A place kind of your own gives its folders by a source: a local of `PLACE_FOLDERS_SOURCE`'s shape (`folders`
+  followed), contributed by kind. Every source is asked for every place, so it answers `[]` for a workspace not of its
+  kind; read what decides the folders whole (no capped read: a lost row may put another folder in its place):
 
 ```ts
 // a place kind's plugin, server facet

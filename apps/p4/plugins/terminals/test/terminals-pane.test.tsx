@@ -330,9 +330,9 @@ describe("the Terminals pane of a person who may only watch", () => {
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-terminals-watching]")?.textContent, "Watching only"),
 		);
-		assert.equal(document.querySelector("[data-terminals-new]"), null, "no New");
-		assert.equal(document.querySelector("[data-terminals-new-on]"), null, "no New on another machine");
-		assert.equal(document.querySelector("[data-terminals-kill]"), null, "no Kill");
+		assert.ok(document.querySelector("[data-terminals-new]") === null, "no New");
+		assert.ok(document.querySelector("[data-terminals-new-on]") === null, "no New on another machine");
+		assert.ok(document.querySelector("[data-terminals-kill]") === null, "no Kill");
 		assert.equal(document.querySelector<HTMLTextAreaElement>("[data-terminal-input]")?.readOnly, true);
 	});
 
@@ -341,7 +341,7 @@ describe("the Terminals pane of a person who may only watch", () => {
 		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
 		await waitFor(() => assert.ok(shown() !== null, "the shown terminal is drawn"));
 		await waitFor(() => assert.ok(document.querySelector("[data-terminals-watching]") !== null));
-		assert.equal(document.querySelector("[data-terminal-keys]"), null, "no key row");
+		assert.ok(document.querySelector("[data-terminal-keys]") === null, "no key row");
 		await page.user.click(document.querySelector<HTMLElement>('[data-terminals-switcher="t1"]')!);
 		const menu = await waitFor(() => {
 			const found = document.querySelector("[data-terminals-menu]");
@@ -349,15 +349,15 @@ describe("the Terminals pane of a person who may only watch", () => {
 			return found;
 		});
 		assert.ok(menu.querySelector('[data-terminals-item="t2"]') !== null, "the terminals listed");
-		assert.equal(menu.querySelector("[data-terminals-kill]"), null, "no Kill");
-		assert.equal(menu.querySelector("[data-terminals-new-at]"), null, "no New");
+		assert.ok(menu.querySelector("[data-terminals-kill]") === null, "no Kill");
+		assert.ok(menu.querySelector("[data-terminals-new-at]") === null, "no New");
 	});
 
 	it("gives a person with Use the key row, and Kill in the switcher's menu (phone)", async () => {
 		page = await openedPane(screens, "use", PHONE);
 		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-terminal-keys]") !== null, "the key row"));
-		assert.equal(document.querySelector("[data-terminals-watching]"), null);
+		assert.ok(document.querySelector("[data-terminals-watching]") === null);
 		await page.user.click(document.querySelector<HTMLElement>('[data-terminals-switcher="t1"]')!);
 		await waitFor(() => assert.ok(document.querySelector("[data-terminals-menu] [data-terminals-kill]") !== null));
 	});

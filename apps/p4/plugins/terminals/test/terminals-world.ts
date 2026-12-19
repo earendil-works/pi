@@ -1,5 +1,6 @@
 // The Terminals pane's page tests' world (test code): a page on a session whose location is a folder of the case's own
-// on This device (its terminals plain `/bin/sh`), read by the owner, with the server restarted under it (the page
+// on This device (its terminals plain `/bin/sh`), read by the owner (or a guest of the session, `as: "guest"`, whose
+// access to This device a case sets, with terminals the owner opens and the agents type into), with the server restarted under it (the page
 // signed in again on the next server's origin: a restart listens on a new port) or a copy of the plugin to edit and
 // apply; and the helpers the pane's cases share (the pane's piece, typing into the shown terminal, what its screen
 // shows, the attach sockets opened).
@@ -11,6 +12,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	type FolderPath,
 	type SessionId,
 	SIGN_IN_STORAGE,
 	sessionOf,
@@ -18,7 +20,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
-import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { type MachineAccess, type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -27,6 +29,7 @@ import {
 	owner as machineOwner,
 	type OpenedPage,
 	openPage,
+	person,
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	type TestServer,
@@ -37,6 +40,8 @@ import {
 import { recordHistory } from "../../../test/page-tools.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
+import type { TerminalId } from "../contract.ts";
+import { type TerminalSize, Terminals, TerminalTools } from "../own.ts";
 import { closeTerminalTest } from "./kept-terminals.ts";
 
 /**
@@ -61,11 +66,23 @@ export type TerminalsWorld = {
 	restart(): Promise<void>;
 	/** Edits the plugin's copy (`copy: true` only): `file` through `edit`, then applies it once the edit is seen. */
 	apply(file: string, edit: (text: string) => string): Promise<void>;
+	/**
+	 * Gives the page's person access `level` to This device in the session: Use as its Editor, Read as its Participant,
+	 * none as its Participant taken out of This device (a None row on it).
+	 */
+	access(level: MachineAccess): Promise<void>;
+	/** Opens a terminal in the session's folder as the owner, at `size`: its id. */
+	openAsOwner(size: TerminalSize): Promise<TerminalId>;
+	/** Types `line` into `terminal` as the session's agents, then Enter. */
+	typeAsAgents(terminal: TerminalId, line: string): Promise<void>;
 	close(): Promise<void>;
 };
 
-/** How the world's server takes the plugin: the built-in one, or a copy the case edits (`copy`). */
-export type WorldOptions = { readonly copy?: boolean };
+/**
+ * How the world's server takes the plugin (the built-in one, or a copy the case edits: `copy`), and who reads the page:
+ * the owner, or Ben, a guest of the session (`guest`: Participant there, Read on This device until `access` changes it).
+ */
+export type WorldOptions = { readonly copy?: boolean; readonly as?: "owner" | "guest" };
 
 /** The terminals plugin's folder. */
 const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
@@ -86,13 +103,14 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 		});
 	// Not made yet: the ids before the rows are made.
 	const made = { path: [] as WorkspaceId[], session: ids.session(""), device: "" as MachineId };
+	let owner = ids.person("");
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER],
 			...(copy === undefined ? {} : { shipped: [copy], leaveOut: ["terminals"] }),
 			viewport,
-			as: (server, ctx) =>
-				server.host.root(async (rctx) => {
+			as: async (server, ctx) => {
+				const anna = await server.host.root(async (rctx) => {
 					const store = await thingsStore(server.host, rctx);
 					const pi = store.pi;
 					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
@@ -112,9 +130,12 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 					);
 					made.path = [pi, project, made.session];
 					made.device = device;
-					const owner = (await machineOwner(server, ctx)).person;
+					owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
-				}, ctx),
+				}, ctx);
+				if (options.as !== "guest") return anna;
+				return person(server, { name: "Ben", in: [made.session], role: "participant" }, ctx);
+			},
 		},
 		context,
 	);
@@ -153,6 +174,38 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 			const applied = await server.apply(context);
 			const failed = applied.steps.flatMap((step) => step.hosts.filter((host) => host.kind === "failed"));
 			assert.deepEqual([applied.stopped, failed], [undefined, []], "the apply rolled out everywhere");
+		},
+		access: (level) =>
+			server.host.root(async (ctx) => {
+				const store = await thingsStore(server.host, ctx);
+				const party = { kind: "person", person: page.as.person } as const;
+				const role = level === "use" ? "editor" : "participant";
+				await store.setRole({ workspace: made.session, party, role, source: BY, by: BY }, ctx);
+				const out = { workspace: made.path[0]!, thing: made.device, party };
+				if (level === "none") await store.setRole({ ...out, role: "none", source: BY, by: BY }, ctx);
+				else await store.unsetRole(out, ctx);
+			}, context),
+		openAsOwner: async (size) => {
+			const opened = await server.host.root(
+				async (ctx) => {
+					const terminals = await ctx.get(Terminals, { session: made.session });
+					return terminals.open({ at: { machine: made.device, folder: dir as FolderPath }, size }, ctx);
+				},
+				context,
+				{ principal: { kind: "person", person: owner, name: "Anna" } },
+			);
+			return opened.terminal;
+		},
+		typeAsAgents: async (terminal, line) => {
+			await server.host.root(
+				async (ctx) =>
+					(await ctx.get(TerminalTools, { session: made.session })).send(
+						{ key: `type-${line}`, target: { kind: "terminal", terminal }, keys: [line, "Enter"] },
+						ctx,
+					),
+				context,
+				{ principal: { kind: "worker", session: made.session } },
+			);
 		},
 		close: async () => {
 			try {

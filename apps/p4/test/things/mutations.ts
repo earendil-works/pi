@@ -2309,8 +2309,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "an answer through a place below the thing's own carries the here ticks",
 		file: "src/things/access-rules.ts",
-		find: 'return ticksThrough(table, thingRole(side, { kind: "below", through }), through, who.audience);',
-		replace: 'return ticksOfRole(table, thingRole(side, { kind: "below", through }), who.audience);',
+		find: "return ticksThrough(table, role, this.roleAt(who, workspace), who.audience);",
+		replace: "return ticksOfRole(table, role, who.audience);",
 		tests: ["test/things/here-ticks.test.ts"],
 		fails: "Anna operates through P",
 	},
@@ -2327,6 +2327,13 @@ const REVIEW_1503: readonly Mutation[] = [
 		file: "src/things/rung-table.ts",
 		find: "\t\tif (!here) continue;\n",
 		replace: "\t\tcontinue;\n",
+		tests: ["test/things/rung-table.test.ts"],
+	},
+	{
+		rule: "a here tick names no plugin role",
+		file: "src/things/rung-table.ts",
+		find: "\t\tif (role !== undefined) {\n",
+		replace: "\t\tif (false) {\n",
 		tests: ["test/things/rung-table.test.ts"],
 	},
 	{

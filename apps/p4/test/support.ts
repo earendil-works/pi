@@ -191,11 +191,12 @@ export function signInBuiltIns(...tested: string[]): string[] {
 
 /**
  * `testServer`'s `leaveOut` for `testHarness` with `TEST_MODEL_PROVIDER` and the built-ins under test.
- * Providers serves the faux provider's interface; sessions makes the harness's workspace; the harness's server seeds
- * code mode and the places and things tools and keeps every tool switches kind's switches.
+ * Providers serves the faux provider's interface; sessions makes the harness's workspace, and contributes to files
+ * (`PlaceFolders`); the harness's server seeds code mode and the places and things tools and keeps every tool switches
+ * kind's switches.
  */
 export function harnessBuiltIns(...tested: string[]): string[] {
-	return signInBuiltIns("sessions", "harness", ...tested);
+	return signInBuiltIns("sessions", "files", "harness", ...tested);
 }
 
 /** A person the tests sign in as. */

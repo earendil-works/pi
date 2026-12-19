@@ -41,6 +41,18 @@
 	touch-action: none;
 }
 
+/* A watcher's screen scrolls where the program's is larger than its box: the field is never focused, so the clip's
+   reason above doesn't hold. Fingers pan it only then (terminal-session.ts sets data-pans), else they scroll the
+   terminal as above. */
+.screen[data-watching] {
+	overflow: auto;
+}
+
+.terminal .screen[data-pans],
+.terminal .screen[data-pans] * {
+	touch-action: pan-x pan-y;
+}
+
 .content {
 	position: relative;
 	block-size: 100%;
@@ -50,6 +62,12 @@
 	white-space: pre;
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+/* A watcher's content is the program's screen at its own size (its cells, terminal-session.ts), never the box's. */
+.screen[data-watching] .content {
+	inline-size: calc(var(--term-cols) * var(--cell-width));
+	block-size: calc(var(--term-rows) * var(--cell-height));
 }
 
 .rows {

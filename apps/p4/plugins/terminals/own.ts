@@ -24,10 +24,16 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { MachineId } from "@earendil-works/p4/v1/environments";
+import { type MachineAccess, MachineId } from "@earendil-works/p4/v1/environments";
 import { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { terminalsPlugin } from "./plugin.ts";
+
+/**
+ * What a person may do with a terminal they see: Use, both ways (keys, sizes, colours); Read, watch it. The server's
+ * viewer and the page's view each carry one.
+ */
+export type TerminalAccess = Exclude<MachineAccess, "none">;
 
 /** A terminal's size in cells: its fields, which the attach socket's `resize` checks too. */
 export const TERMINAL_SIZE = { cols: int({ min: 1, max: 1000 }), rows: int({ min: 1, max: 1000 }) };

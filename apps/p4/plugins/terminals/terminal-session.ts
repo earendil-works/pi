@@ -1,17 +1,18 @@
 // One terminal shown on the page: its attach socket feeding a libghostty-vt terminal drawn into DOM rows.
 // Each socket starts with a snapshot, which makes the terminal anew. Its size in cells and the page's colours are told
 // to the server. The page's terminal never answers the program: the server's own terminal does. A person who may only
-// watch (Read on its machine) sends nothing: no keys, no size (the page's terminal keeps the program's), no colours;
-// the server would drop them anyway.
+// watch (Read on its machine) sends nothing: no keys, no size, no colours (the server would drop them anyway). Their
+// terminal keeps the program's size, drawn whole: where that is larger than the box, the screen pans (`data-pans`: the
+// browser scrolls it, the wheel and fingers its own, not the scrollback).
 
 import type { ConnectionState, Context } from "@earendil-works/p4/v1";
-import type { MachineAccess } from "@earendil-works/p4/v1/environments";
 import type { Action } from "@earendil-works/p4/v1/web";
 import { AttachSocket } from "./attach-socket.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./ghostty.ts";
 import { ghosttyOf } from "./ghostty-module.ts";
 import { KeyboardInput } from "./keyboard-input.ts";
 import { type Applied, OutputPump } from "./output-pump.ts";
+import type { TerminalAccess } from "./own.ts";
 import { PointerInput } from "./pointer-input.ts";
 import { Screen } from "./screen.ts";
 import { SelectionHold } from "./selection-hold.ts";
@@ -19,9 +20,6 @@ import type { ServerMessage } from "./socket-protocol.ts";
 import { type PageColors, type TerminalPalette, terminalPalette } from "./terminal-palette.ts";
 import { pageColorsOf, watchTheme } from "./terminal-theme.ts";
 import type { StickyModifiers } from "./typed-change.ts";
-
-/** What the person may do with a shown terminal: Use, type into it; Read, watch it (see the file's head). */
-export type TerminalAccess = Exclude<MachineAccess, "none">;
 
 /** What a terminal view hands its session: the terminal's attach, its elements, the key row and the state shown. */
 export type TerminalSessionOptions = {
@@ -126,6 +124,7 @@ export class TerminalSession {
 			send,
 			arrow: (code) => this.#keyboard.key({ code, key: code }),
 			selected: () => this.#hold.selection() !== undefined,
+			pans: () => options.area.hasAttribute("data-pans"),
 			scrolled: () => {
 				this.#hold.release();
 				this.#schedule(false);
@@ -139,6 +138,8 @@ export class TerminalSession {
 		const { content, area } = this.#options;
 		this.#screen.measure();
 		this.#resize.observe(content);
+		// A watcher's content keeps the program's size: the box around it is what changes.
+		if (this.#options.access === "read") this.#resize.observe(area);
 		this.#paint();
 		this.#stops.push(
 			watchTheme(() => {
@@ -260,6 +261,7 @@ export class TerminalSession {
 				const { cell } = this.#screen;
 				vt.resize(applied.cols, applied.rows, cell.width, cell.height);
 				this.#full = true;
+				if (this.#options.access === "read") this.#fitWatched(vt);
 				return;
 			}
 			case "bytes":
@@ -314,11 +316,15 @@ export class TerminalSession {
 
 	/**
 	 * Sizes the terminal to its box; the server resizes the program's terminal, the last resize winning. A watcher's
-	 * terminal keeps the program's size.
+	 * terminal keeps the program's size (`#fitWatched`).
 	 */
 	#fit(): void {
 		const vt = this.#vt;
-		if (vt === undefined || this.#stopped || this.#options.access === "read") return;
+		if (vt === undefined || this.#stopped) return;
+		if (this.#options.access === "read") {
+			this.#fitWatched(vt);
+			return;
+		}
 		// A view not shown (the phone's other view, a pane's tab behind another) has no box: the program keeps its size.
 		const { content } = this.#options;
 		if (content.clientWidth === 0 || content.clientHeight === 0) return;
@@ -329,6 +335,18 @@ export class TerminalSession {
 		vt.resize(cols, rows, cell.width, cell.height);
 		this.#socket.message({ type: "resize", cols, rows });
 		this.#schedule(true);
+	}
+
+	/** A watcher's content at the program's size (`vt`'s), and whether its box pans over it (`data-pans`). */
+	#fitWatched(vt: VtTerminal): void {
+		const { content, area } = this.#options;
+		// The cell as the font draws it now (a web font may have come in since the start): drawn anew if it changed.
+		const before = this.#screen.cell;
+		this.#screen.measure();
+		if (this.#screen.cell.width !== before.width || this.#screen.cell.height !== before.height) this.#schedule(true);
+		content.style.setProperty("--term-cols", String(vt.cols));
+		content.style.setProperty("--term-rows", String(vt.rows));
+		area.toggleAttribute("data-pans", area.scrollWidth > area.clientWidth || area.scrollHeight > area.clientHeight);
 	}
 
 	#schedule(all: boolean): void {

@@ -4,5 +4,5 @@
 	"title": "Version control",
 	"description": "A session's changes as a review: the stack from the base branch to the working copy, diffs, and comments between people and the agent. Backends (git) come from other plugins.",
 	"icon": "call_split",
-	"requires": ["pi.environments", "pi.files", "pi.harness", "pi.sign-in"]
+	"requires": ["pi.environments", "pi.harness", "pi.sign-in"]
 }

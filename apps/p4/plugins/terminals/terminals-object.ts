@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
-import { checkMachine, machineAccess, machineAnswer } from "@earendil-works/p4/v1/server/environments";
+import { checkMachine, machineAccess, machineAnswer, machineDenial } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import type { TerminalId } from "./contract.ts";
 import { liveHost, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
@@ -129,11 +129,14 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 					return { terminal: opened.row.terminal };
 				},
 				attach: async ({ terminal }, ctx) => {
-					// Read is enough: the socket then only shows the terminal (`Viewer`'s access). No access at all is refused
-					// with the machine rule's words: `checkMachine` refuses whoever may not use the machine.
+					// Read is enough: the socket then only shows the terminal (`Viewer`'s access).
 					const { machine } = find(terminal).row.location;
 					const answer = await machineAnswer(things, session, machine, caller, ctx);
-					if (machineAccess(caller, answer) === "none") checkMachine(machine, caller, answer);
+					if (machineAccess(caller, answer) === "none") {
+						// No access is no Use either, so the machine rule has words for it (not here, no Use).
+						const denial = machineDenial(machine, caller, answer)!;
+						throw forbidden(denial.text, { message: denial.message });
+					}
 					// The calling sign-in, not the object's principal: one object serves every sign-in of the person.
 					const signedIn = ctx.principal;
 					if (signedIn?.kind !== "person" || signedIn.signIn === undefined) throw noSignIn();

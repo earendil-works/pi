@@ -1,6 +1,6 @@
 // A location as the prompt plugin's server lists take it in params, and its key for the worker's per-location maps.
 
-import { PLACED_PATH_PATTERN, str } from "@earendil-works/p4/v1";
+import { oneOf, PLACED_PATH_PATTERN, type Static, str } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 
@@ -13,6 +13,15 @@ export const ListedMachine = MachineId;
  * a new session starts there).
  */
 export const ListedFolder = str({ max: 4096, pattern: `^$|${PLACED_PATH_PATTERN}` });
+
+/**
+ * Where a location's list may look, by who holds it: anywhere its folder leads (Use, Work), or only at a placed folder
+ * (`place`: a person with Read alone, its path its own, no link on the way).
+ */
+export const LookWithin = oneOf("machine", "place");
+
+/** Where a location's list may look (see `LookWithin`). */
+export type LookWithin = Static<typeof LookWithin>;
 
 /** The machine's home as a `ListedFolder`. */
 export const HOME_FOLDER = "";

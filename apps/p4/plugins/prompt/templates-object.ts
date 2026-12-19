@@ -4,7 +4,7 @@
 
 import { type Admission, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/p4/v1";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
-import { ListedFolder, ListedMachine } from "./listed-location.ts";
+import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
 import {
 	admitPartiesByMachineRule,
 	followLocation,
@@ -23,9 +23,9 @@ import { TemplateOrder, TemplatesList } from "./templates-list.ts";
 
 /** The prompt templates at one location, found once for every holder (see the file's head). Server only. */
 export const TemplatesAt = promptPlugin.local("templates-at", {
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
-	version: 3,
-	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder },
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 4: `within`.
+	version: 4,
+	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, within: LookWithin },
 	members: { status: LookStatus, templates: TemplateOrder },
 });
 
@@ -33,10 +33,10 @@ export const TemplatesAt = promptPlugin.local("templates-at", {
 export function serveTemplatesList(host: FacetHost<P4Principal>): void {
 	host.serve(
 		TemplatesAt,
-		({ machine, kind, folder }, self) => {
+		({ machine, kind, folder, within }, self) => {
 			const shown = self.writable<Looked<FoundTemplatesAt>>(READING);
 			const keep = self.registry(MachineConnections);
-			self.onLive((ctx) => followLocation({ machine, kind, folder, keep, shown }, TEMPLATES_LOOK, ctx));
+			self.onLive((ctx) => followLocation({ machine, kind, folder, within, keep, shown }, TEMPLATES_LOOK, ctx));
 			return {
 				status: self.derive([shown], ([looked]) => statusOf(looked)),
 				templates: self.ordered(orderedRows(shown, TemplateOrder, (found) => found.templates)),
@@ -46,8 +46,8 @@ export function serveTemplatesList(host: FacetHost<P4Principal>): void {
 	);
 	host.serve(
 		TemplatesList,
-		({ machine, folder }, _principal, { kind }, self) => {
-			const at = self.get(TemplatesAt, { machine, kind, folder });
+		({ machine, folder }, _principal, { kind, within }, self) => {
+			const at = self.get(TemplatesAt, { machine, kind, folder, within });
 			// Read whole: Settings shows every template and `/` searches them all.
 			return { status: at.status, templates: self.list("templates", at.templates).value };
 		},

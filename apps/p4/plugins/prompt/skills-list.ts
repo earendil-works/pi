@@ -17,7 +17,7 @@ import {
 	str,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ListedFolder, ListedMachine } from "./listed-location.ts";
+import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
 import { LookStatus } from "./look-status.ts";
 import { promptPlugin } from "./plugin.ts";
 
@@ -85,11 +85,10 @@ export const SkippedOrder = ordered(SkippedRow, { key: ["source", "path"], order
 export const SkillsList = promptPlugin.remote("skills-list", {
 	// `skills` and `skipped` are lists, how the look stands `status`; a folder or path in either system's spelling
 	// (`FolderPath`: a Windows one too). Version 1's holders are refused.
-	// 4: the admission's `generation` (what Read reaches).
-	version: 4,
+	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it.
-	admission: obj({ kind: KindName, generation: int({ min: 0 }) }),
+	admission: obj({ kind: KindName, within: LookWithin }),
 	state: { status: LookStatus, skills: listOf(SkillRow), skipped: listOf(SkippedRow) },
 });

@@ -35,14 +35,7 @@ import {
 	type MachineKeep,
 	reachMachine,
 } from "@earendil-works/p4/v1/server/environments";
-import {
-	inFolders,
-	outsideFolders,
-	PlaceFolders,
-	type PlaceFoldersEntry,
-	placeReachNow,
-	reachablePath,
-} from "@earendil-works/p4/v1/server/files";
+import { inFolders, outsideFolders, placeReachNow, reachablePath } from "@earendil-works/p4/v1/server/files";
 import { type VcsBackend, VcsBackends } from "./contract.server.ts";
 import {
 	type Anchor,
@@ -71,17 +64,10 @@ export function serveVcs(host: FacetHost<P4Principal>): void {
 			const things = self.get(Things, {});
 			const keep = self.registry(MachineConnections);
 			const backends = self.registry(VcsBackends);
-			const places = self.registry(PlaceFolders);
 			const runtime = self.registry(ServerRuntime);
 			/** The repository holding `at`'s folder, the machine rule checked first; none outside any. */
 			const find = async (at: LocationInput, ctx: Ctx): Promise<Found | undefined> =>
-				foundAt(
-					{ things, keep: keep.value, backends: backends.value, places: places.value },
-					session,
-					at,
-					caller,
-					ctx,
-				);
+				foundAt({ things, keep: keep.value, backends: backends.value }, session, at, caller, ctx);
 			/** As `find`, refused outside any repository. */
 			const must = async (at: LocationInput, ctx: Ctx): Promise<Found> => {
 				const found = await find(at, ctx);
@@ -173,7 +159,6 @@ type Finding = {
 	readonly things: Reference<typeof Things>;
 	readonly keep: MachineKeep;
 	readonly backends: ReadonlyMap<string, TableItem<VcsBackend>>;
-	readonly places: ReadonlyMap<string, TableItem<PlaceFoldersEntry>>;
 };
 
 /**
@@ -182,23 +167,18 @@ type Finding = {
  * folders), then the backends asked, highest priority first (for Read, a root outside them is refused).
  */
 async function foundAt(
-	{ things, keep, backends, places }: Finding,
+	{ things, keep, backends }: Finding,
 	session: SessionId,
 	at: LocationInput,
 	caller: Caller,
 	ctx: Ctx,
 ): Promise<Found | undefined> {
 	const machine: MachineId = at.machine;
-	let host: MachineHost | undefined;
-	const hostNow = async () => {
-		host ??= await reached(things, keep, session, machine, ctx);
-		return host;
-	};
-	const reach = await placeReachNow(things, places, { workspace: session, machine, host: hostNow }, caller, ctx);
+	const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
 	if (reach.kind === "none") throw forbidden(reach.denial.text, { message: reach.denial.message });
-	const on = await hostNow();
+	const on = await reached(things, keep, session, machine, ctx);
 	// For Read the folder as it resolves, refused outside; for Use as given (a missing one is in no repository).
-	const folder = reach.kind === "read" ? await reachablePath(on, reach, at.folder, ctx) : at.folder;
+	const folder = reach.kind === "read" ? await reachablePath(on, reach, session, at.folder, ctx) : at.folder;
 	const placed = await placedFolder(on.env, folder, ctx);
 	if (!placed.ok) throw noRepository(at.folder);
 	const ordered = [...backends.values()].map((item) => item.value).sort((a, b) => b.priority - a.priority);

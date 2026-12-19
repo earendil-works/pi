@@ -14,7 +14,7 @@ import {
 	str,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ListedFolder, ListedMachine } from "./listed-location.ts";
+import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
 import { LookStatus } from "./look-status.ts";
 import { promptPlugin } from "./plugin.ts";
 
@@ -50,12 +50,11 @@ export const FileOrder = ordered(FileRow, { key: ["source", "path"], order: ["po
 export const AgentsFilesList = promptPlugin.remote("agents-files-list", {
 	// 2: `files` is a list of every candidate, how the look stands `status` (version 1's holders are refused).
 	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
-	// 4: the admission's `generation` (what Read reaches).
-	version: 4,
+	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it, and whether it is the server's own.
-	admission: obj({ kind: KindName, generation: int({ min: 0 }) }),
+	admission: obj({ kind: KindName, within: LookWithin }),
 	state: { status: LookStatus, files: listOf(FileRow) },
 });
 

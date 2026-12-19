@@ -119,8 +119,10 @@ const Pane = memo(function Pane({
 		machines,
 	});
 	const connection = useViewConnection();
-	// The shown terminal's view waits for the person's access to its machine while it loads: a watcher's sends nothing.
-	const access = shown === undefined ? undefined : accessTo(controls, shown.location.machine);
+	// The shown terminal's view waits for the person's access to its machine while it loads (a watcher's sends nothing),
+	// and is made anew at each change of it: a view refused for want of access starts over once access returns, and one
+	// that watched starts typing. No access (or no list) draws it too: its attach is refused with the rule's words.
+	const access = (shown === undefined ? undefined : accessTo(controls, shown.location.machine)) ?? "none";
 	const waiting = machinesHold.kind === "loading";
 	// The terminal a Kill found busy, as the list has it now: the question goes with it.
 	const asked = busy === undefined ? undefined : rows.find((row) => row.terminal === busy.terminal);
@@ -139,9 +141,8 @@ const Pane = memo(function Pane({
 							<EmptyPane controls={controls} />
 						) : waiting ? null : (
 							<TerminalView
-								// No access (or no list) draws it too: its attach is refused with the machine rule's words.
 								access={access === "use" ? "use" : "read"}
-								key={shown.terminal}
+								key={`${shown.terminal}:${access}`}
 								onState={connection.tell}
 								run={shown.run}
 								terminal={shown.terminal}

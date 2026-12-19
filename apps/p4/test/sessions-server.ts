@@ -244,11 +244,13 @@ export async function sessionsServer(
 			});
 		}),
 	};
+	// Sessions contributes to files (`PlaceFolders`): a real Pi always has files with sessions.
+	const files = await pluginFacet(builtInPlugin("files"), "server", context);
 	const n = await kindServerOn(
 		{ name: facet.name, root: ROOT, server: facet.facet },
 		AgentKind,
 		context,
-		[base, ...beside],
+		[base, files, ...beside],
 		telemetry,
 	);
 	real = n.host;

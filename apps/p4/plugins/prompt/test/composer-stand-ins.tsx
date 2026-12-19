@@ -92,7 +92,7 @@ export async function promptComposer(
 		templates: { user: standInValue(true), project: standInValue(true) },
 		skills: { user: standInValue(true), project: standInValue(true) },
 	};
-	const admit = { admit: () => constant(allow({ kind: ThisDevice.name, generation: 0 })) };
+	const admit = { admit: () => constant(allow({ kind: ThisDevice.name, within: "machine" })) };
 	const templatesAt = world.templates ?? NOTHING_TEMPLATES;
 	const skillsAt = world.skills ?? NOTHING_SKILLS;
 	// The lists served at the two locations asked: `WORK` and This device's home.

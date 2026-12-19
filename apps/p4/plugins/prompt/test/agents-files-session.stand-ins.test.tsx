@@ -99,7 +99,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 									status: constant("found" as const),
 									files: lists.at(folder).list(self, "files").value,
 								}),
-								{ admit: () => constant(allow({ kind: ThisDevice.name, generation: 0 })) },
+								{ admit: () => constant(allow({ kind: ThisDevice.name, within: "machine" })) },
 							),
 					},
 				],

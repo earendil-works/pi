@@ -369,13 +369,13 @@ describe("the Files pane on stand-ins", () => {
 			page.render(<Frame start={{ part: "pane", view: undefined }} />);
 			await showing(DIR);
 			await lists("src");
-			assert.equal(document.querySelector('[data-files-crumb="/"]'), null, "no step above the folder");
-			assert.equal(document.querySelector("[data-files-crumb]"), null, "no parent folder's shortcut");
-			assert.equal(document.querySelector("[data-files-upload-input]"), null, "no file picker");
-			assert.equal(document.querySelector(`[data-files-folder-menu="${DIR}/src"]`), null, "no row's menu");
+			assert.ok(document.querySelector('[data-files-crumb="/"]') === null, "no step above the folder");
+			assert.ok(document.querySelector("[data-files-crumb]") === null, "no parent folder's shortcut");
+			assert.ok(document.querySelector("[data-files-upload-input]") === null, "no file picker");
+			assert.ok(document.querySelector(`[data-files-folder-menu="${DIR}/src"]`) === null, "no row's menu");
 			await page.user.click(document.querySelector<HTMLElement>(`[data-files-folder-menu="${DIR}"]`)!);
 			await menuItem("[data-files-working-folder]");
-			assert.equal(document.querySelector("[data-files-upload-here]"), null, "no Upload here…");
+			assert.ok(document.querySelector("[data-files-upload-here]") === null, "no Upload here…");
 			assert.deepEqual(page.errors, []);
 		});
 

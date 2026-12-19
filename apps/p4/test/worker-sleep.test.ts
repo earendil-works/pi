@@ -56,6 +56,8 @@ before(async () => {
 			leaveOut: onlyBuiltIns(
 				"runner",
 				"sessions",
+				// Sessions contributes to files (`PlaceFolders`): a real Pi always has files with sessions.
+				"files",
 				"harness",
 				"mentions",
 				"providers",

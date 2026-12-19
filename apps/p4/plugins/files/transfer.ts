@@ -18,6 +18,7 @@ import {
 import { MachineId } from "@earendil-works/p4/v1/environments";
 import { abortWhenLost, type HttpResponse, type Things } from "@earendil-works/p4/v1/server";
 import type { MachineHost, MachineKeep } from "@earendil-works/p4/v1/server/environments";
+import { sameFolders } from "./contract.server.ts";
 import { FilePath, Files, type FilesReach } from "./contract.ts";
 import { reached } from "./places.ts";
 
@@ -106,10 +107,10 @@ export async function startTransfer(
 	}
 }
 
-/** Whether `a` and `b` reach the same, field by field. */
+/** Whether `a` and `b` reach the same: both all of the machine, or the same folders. */
 function sameReach(a: FilesReach, b: FilesReach): boolean {
 	if (a.kind === "use" || b.kind === "use") return a.kind === b.kind;
-	return a.folders.length === b.folders.length && a.folders.every((folder, at) => folder === b.folders[at]);
+	return sameFolders(a.folders, b.folders);
 }
 
 /** Whether `value` is there and passes `schema`. */

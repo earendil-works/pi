@@ -152,7 +152,7 @@ describe("the conversation picker", () => {
 			</>,
 		);
 		await waitFor(() => assert.equal(said(), "main 1"));
-		assert.equal(document.querySelector("[data-pane-conversation]"), null);
+		assert.ok(document.querySelector("[data-pane-conversation]") === null);
 		assert.deepEqual(page.errors, []);
 	});
 

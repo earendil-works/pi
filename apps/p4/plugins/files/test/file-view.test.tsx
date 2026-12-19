@@ -195,7 +195,7 @@ describe("the file card", () => {
 		);
 		await page.user.click(await page.screen.findByLabelText("More for a.txt"));
 		await page.user.click(await page.screen.findByText("Show in Files"));
-		assert.deepEqual(opened, [{ entry: FilesPane, value: { machine: MACHINE, path: "/w/a.txt" } }]);
+		assert.deepEqual(opened, [{ entry: FilesPane, value: { spot: { machine: MACHINE, path: "/w/a.txt" } } }]);
 		assert.deepEqual(page.errors, []);
 	});
 

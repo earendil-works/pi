@@ -878,7 +878,18 @@ const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access
 /** Both Pis run the session worker's plugins, the folder target's machine, the vault and browser sign-ins. */
 const restoreServer = {
 	plugins: [PROBE, RADIUS_ACCESS],
-	leaveOut: onlyBuiltIns("backup", "environments", "sessions", "runner", "harness", "mentions", "secrets", "sign-in"),
+	// Sessions contributes to files (`PlaceFolders`): a real Pi always has files with sessions.
+	leaveOut: onlyBuiltIns(
+		"backup",
+		"environments",
+		"sessions",
+		"files",
+		"runner",
+		"harness",
+		"mentions",
+		"secrets",
+		"sign-in",
+	),
 	bases: "installed",
 } as const;
 

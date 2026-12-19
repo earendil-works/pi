@@ -69,7 +69,8 @@ const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as con
 /** The folder target uses This device. Only the cases with sessions need the runner and the probe's worker. */
 const folderServer = { leaveOut: onlyBuiltIns("backup", "environments"), bases: "installed" } as const;
 const sessionServer = {
-	leaveOut: onlyBuiltIns("backup", "environments", "sessions", "runner", "harness", "mentions"),
+	// Sessions contributes to files (`PlaceFolders`): a real Pi always has files with sessions.
+	leaveOut: onlyBuiltIns("backup", "environments", "sessions", "files", "runner", "harness", "mentions"),
 	bases: "installed",
 	plugins: [PROBE, RADIUS_ACCESS],
 } as const;

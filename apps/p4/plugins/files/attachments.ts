@@ -1,5 +1,6 @@
 // Where a file attached to a message lands (`Files.attach`): the workspace's folder in the machine's uploads folder
-// (`MachineHost.uploads`, Pi's uploads folder where the machine's system puts it), outside any project.
+// (`MachineHost.uploads`, Pi's uploads folder where the machine's system puts it), outside any project. A person with
+// Read alone on the machine reaches that folder too (`uploadsFolderOn`, read at each check: `reachablePath`).
 // Each file gets a random prefix before the person's name (`3fa9c21b-image.png`): two pastes of `image.png` at once
 // never meet, with no check that could race (the upload route's rename replaces what is there).
 
@@ -44,4 +45,14 @@ export function attachedName(name: string, prefix: string): string {
 		used += size;
 	}
 	return `${prefix}-${stem}${extension}`;
+}
+
+/**
+ * Place `workspace`'s uploads folder on `at`: links resolved where it exists, else as the machine joins it (no file is
+ * there yet; the first attachment makes it there).
+ */
+export async function uploadsFolderOn(at: MachineHost, workspace: WorkspaceId, context: Context): Promise<string> {
+	const folder = joined(at.uploads, workspace);
+	const real = await at.env.canonicalPath(folder, context);
+	return real.ok ? real.value : folder;
 }

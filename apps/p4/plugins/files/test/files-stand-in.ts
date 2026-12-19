@@ -124,7 +124,7 @@ export class FakeFiles implements StandIn {
 	}
 
 	readonly serve: StandIn["serve"] = (host, calls) => {
-		const reach = this.#reach.kind === "use" ? this.#reach : { ...this.#reach, generation: 0 };
+		const reach = this.#reach;
 		const admit = () =>
 			constant(this.#denied ? deny("files: no Read on the machine here", undefined) : allow({ reach }));
 		servedFolders(async (path) => this.#children(this.#resolved(path)), this.asked, failureOf).serve(host, calls);
