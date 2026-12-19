@@ -569,7 +569,8 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 - **Lazy:** the page base builds at the first page request or apply, base records at the first apply (or once the
   owner holds `ControlPlugins`). A server that served no page and applied nothing has paid for neither.
 - **A worker start** is a fork, a lock, a store and plugin evaluation; the compile cache is flushed, so the next
-  starts warm. The runner's stand-in process (`plugins/runner/test/stand-in.ts`) takes the worker's real IPC envelope
+  starts warm. Facets compile from their code kept in the cache directory's `v8/` (Chord's `CodeCache`, the server's
+  and every worker's: the start message names it), written after a facet's first run. The runner's stand-in process (`plugins/runner/test/stand-in.ts`) takes the worker's real IPC envelope
   from `src/api/v1/shared/control.ts` through `test/worker-control.ts`, without loading all of `/v1/server` per fork.
 - **The composed runner** is recomposed only when the runner or a wrap changes.
 

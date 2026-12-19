@@ -188,7 +188,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   the runtime's last settled load or reload (a failed plugin keeps its loaded one, one never loaded has none, a reload
   aborted past its commit gives what it applied; while a reload is pending, also after its commit published, the earlier
   settled set), a new map per call; a host the runtime did not load throws (ERNDL-1296). Turns V8's compilation cache
-  off (once per process).
+  off (once per process). With `{ codeCache }` (a `CodeCache` over the app's directory) a facet compiles from its kept
+  compiled code, and its code is kept after its first run (decision "A facet's compiled code kept on disk").
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
   host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
   roots in order, each a path or `{ path, required?, installed?, only?, stack? }`: a root marked `installed` (the app

@@ -11,6 +11,7 @@ import type { Principal } from "../../data/index.ts";
 import type { Facet } from "../../host/index.ts";
 import { interop } from "../../surfaces/registered.ts";
 import type { BuiltFacet } from "./build.ts";
+import type { CodeCache } from "./code-cache.ts";
 import { type Plugin, within } from "./discover.ts";
 import { registerScript } from "./stack.ts";
 
@@ -20,8 +21,15 @@ import { registerScript } from "./stack.ts";
  */
 export type HostPackages = Readonly<Record<string, unknown>>;
 
-/** What `evaluateFacet` takes besides the script: the host packages and the plugin it was built from. */
-export type EvaluateOptions = { readonly hostPackages: HostPackages; readonly plugin: Plugin };
+/**
+ * What `evaluateFacet` takes besides the script: the host packages, the plugin it was built from, and the app's code
+ * cache (`CodeCache`), if it keeps one.
+ */
+export type EvaluateOptions = {
+	readonly hostPackages: HostPackages;
+	readonly plugin: Plugin;
+	readonly codeCache?: CodeCache;
+};
 
 /** A built script, as evaluation takes it. */
 export type BuiltScript = Extract<BuiltFacet, { readonly kind: "script" }>;
@@ -31,12 +39,15 @@ export type BuiltScript = Extract<BuiltFacet, { readonly kind: "script" }>;
  * an import its `require` does not answer, or a declaration error when its default export is not a facet.
  */
 export function evaluateFacet<P extends Principal = Principal>(built: BuiltScript, options: EvaluateOptions): Facet<P> {
-	const { plugin, hostPackages } = options;
+	const { plugin, hostPackages, codeCache } = options;
 	const where = `plugin "${plugin.name}" (${built.facet})`;
 	const file = plugin.facets[built.facet] ?? `${built.facet}.js`;
 	const filename = `/chord-plugins/${plugin.name}/${basename(file)}?${built.digest}`;
+	const compiled =
+		codeCache?.compile(built.source, filename, plugin.name, built.facet, built.digest) ??
+		({ script: new Script(built.source, { filename }), cached: false } as const);
 	// The script is one function expression: its value when run.
-	const wrapper = new Script(built.source, { filename }).runInThisContext() as (
+	const wrapper = compiled.script.runInThisContext() as (
 		require: (specifier: string) => unknown,
 		module: { exports: unknown },
 		exports: unknown,
@@ -56,6 +67,8 @@ export function evaluateFacet<P extends Principal = Principal>(built: BuiltScrip
 		throw error;
 	}
 	registerScript(filename, built.source, plugin.dir, facet);
+	// After its run: the code it compiled while it declared is kept too.
+	codeCache?.keep(compiled, plugin.name, built.facet, built.digest);
 	return facet as Facet<P>;
 }
 

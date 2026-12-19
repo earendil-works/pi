@@ -43,6 +43,7 @@ import {
 import type { JsonValue } from "@earendil-works/chord/json";
 import {
 	type AppApi,
+	CodeCache,
 	createPlugins,
 	discoverPlugins,
 	type FacetCache,
@@ -545,6 +546,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					publicPath: `${WEB_PREFIX}assets/`,
 					...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
 					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS),
+					// The facets' compiled code, the workers' too (their start names this folder).
+					codeCache: new CodeCache(join(dirs.cache, "v8")),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,

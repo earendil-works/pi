@@ -246,7 +246,17 @@ export class LocalRunner implements WorkerRunner {
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();
 		const excluded = runtime.excluded();
-		const start = { kind: "start", session, dir, lock, idleMs: runtime.workerIdleMs, scripts, excluded } as const;
+		const start = {
+			kind: "start",
+			session,
+			dir,
+			lock,
+			idleMs: runtime.workerIdleMs,
+			// Beside Node's compile cache (`node`), as the server keeps its own facets' code.
+			codeCache: join(runtime.cacheDir, "v8"),
+			scripts,
+			excluded,
+		} as const;
 		const worker = new WorkerProcess(runtime, start, START_MS, context);
 		queue.worker = worker;
 		void worker.gone.then((exit) => {

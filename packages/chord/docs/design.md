@@ -4114,7 +4114,9 @@ Order: the server, then every running worker by the same rules, then the clients
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
   `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the GC
   once nothing holds a closure of theirs (a page's: "UI on client hosts", §21); V8's compilation cache turned off when
-  the component is created. `pluginFile(path)` resolves a file of the calling facet's own plugin, so a facet is bound to
+  the component is created; with the app's code cache (`codeCache`, a `CodeCache` over a directory), a facet compiles
+  from its compiled code kept there by the plugin, the kind and the digest (decision "A facet's compiled code kept on
+  disk"). `pluginFile(path)` resolves a file of the calling facet's own plugin, so a facet is bound to
   its plugin's directory: the runtime that loads shipped scripts on a host (`createPluginRuntime`, a worker's) keeps a
   loaded facet at a reload only when the plugin's script has the same digest and comes from the same directory
   (`plugin.dir`; decision "A facet is bound to its plugin's directory"): the same script shipped from another root (the

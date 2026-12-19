@@ -6141,3 +6141,23 @@ and "A watch waits through a first failure" (natives).
   20 ms of the thread over the 41 builds. Every server, worker and web facet of p4 built both ways gave the same
   script, digest, inputs, copies, install tops and links.
 - (Tests: `build-checks.test.ts`.)
+
+## A facet's compiled code kept on disk (2026-12-19; the owner: "cachedData approved if we have leak tests")
+
+- **Problem:** every start compiles every facet script from its source again: about 50 ms for a server's 41 facets and
+  35-50 ms for a p4 worker's 30, on every worker start. V8's own compilation cache stays off (decision of slice 7c: it
+  keeps every distinct evaluated script, so replaced facets would never be collected).
+- **Rule:** an app may give the plugins component and a plugin runtime a code cache (`CodeCache` over a directory of
+  its own). A facet compiles from the compiled code kept for its plugin, its kind and its digest when there is one
+  (`vm.Script`'s `cachedData`); V8 checks it against its version, its flags and the source and compiles from the
+  source when it doesn't fit. After its first run (so the functions its evaluation compiled are in it) a facet that
+  did not come from the cache has its code written in the background (a temporary file renamed), and the facet's
+  other digests' files are removed. The cache's own file system failures are misses. The kept code is bytes handed to
+  one script: nothing of it stays in the process, and V8's compilation cache stays off.
+- **Measured** (p4's sources on a copy of a live Pi's data, a loaded machine, 3 runs each): compiling the server's 41
+  facets 50-54 ms, from kept code 13-18 ms; a worker's 30 facets 34-51 ms, from kept code 9-19 ms; their evaluation
+  as a whole (compile and top level) about 210 ms against 160 ms on the server. 300 evaluations of one script under
+  their own names: all collected with and without kept code, the heap flat; with V8's compilation cache on, 30 MB
+  stays.
+- (Tests: `code-cache.test.ts`, its GC cases: a facet evaluated from kept code, its script, and a facet a runtime's
+  reload replaced are collected.)

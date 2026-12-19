@@ -13,8 +13,12 @@ import { thrownMessage } from "../../data/internal.ts";
 import type { Host, LoadReport, PluginFacet, PluginFailure, ReloadReport } from "../../host/index.ts";
 import { LoadedFacets, type LoadedScript, type Prepared, type SetEntry } from "../../surfaces/loaded.ts";
 import type { BuiltFacet } from "./build.ts";
+import type { CodeCache } from "./code-cache.ts";
 import type { DiscoveryProblem, Plugin } from "./discover.ts";
 import { evaluateFacet, type HostPackages } from "./evaluate.ts";
+
+// A worker that only evaluates takes its code cache from here (this entry loads no esbuild).
+export { type CachedScript, CodeCache } from "./code-cache.ts";
 
 /** One plugin's facet of a kind as shipped to a host (plain data): its build and its plugin record. */
 export type PluginScript = { readonly plugin: Plugin; readonly built: BuiltFacet };
@@ -90,16 +94,19 @@ export interface PluginRuntime {
 	runs<P extends Principal>(host: Host<P>): ReadonlyMap<string, LoadedScript>;
 }
 
+/** What `createPluginRuntime` takes: the app's code cache (`CodeCache`), if it keeps one. */
+export type RuntimeOptions = { readonly codeCache?: CodeCache };
+
 /**
  * Creates a plugin runtime: turns V8's compilation cache off (once per process: each distinct evaluated script would
- * stay cached).
+ * stay cached); with a code cache, facets compile from their kept code.
  */
-export function createPluginRuntime(): PluginRuntime {
+export function createPluginRuntime(options: RuntimeOptions = {}): PluginRuntime {
 	if (!cacheOff) {
 		setFlagsFromString("--no-compilation-cache");
 		cacheOff = true;
 	}
-	return new Runtime();
+	return new Runtime(options.codeCache);
 }
 
 /** Whether this process turned V8's compilation cache off already. */
@@ -108,10 +115,15 @@ let cacheOff = false;
 class Runtime implements PluginRuntime {
 	/** Each loaded host's plugins and modules, held as long as the host is. */
 	readonly #hosts = new WeakMap<object, { readonly loaded: LoadedFacets; readonly modules: HostPackages }>();
+	readonly #codeCache: CodeCache | undefined;
+
+	constructor(codeCache: CodeCache | undefined) {
+		this.#codeCache = codeCache;
+	}
 
 	async load<P extends Principal>(host: Host<P>, options: RuntimeLoad<P>, context: Context): Promise<LoadReport> {
 		const { modules, scripts } = options;
-		const entries = scripts.map((script) => entryOf(script, modules));
+		const entries = scripts.map((script) => entryOf(script, modules, this.#codeCache));
 		const { loaded, report } = await LoadedFacets.load(host, options.core, entries, context);
 		this.#hosts.set(host, { loaded, modules });
 		const required = new Set(scripts.filter(({ plugin }) => plugin.required).map(({ plugin }) => plugin.name));
@@ -126,7 +138,7 @@ class Runtime implements PluginRuntime {
 		context: Context,
 	): Promise<ReloadReport> {
 		const state = this.#stateOf(host, "reload");
-		const entries = scripts.map((script) => entryOf(script, state.modules));
+		const entries = scripts.map((script) => entryOf(script, state.modules, this.#codeCache));
 		return state.loaded.reload(host, entries, context);
 	}
 
@@ -146,23 +158,30 @@ class Runtime implements PluginRuntime {
  * `script` as one plugin of a complete set: its digest and directory, and its evaluation with `modules` when either is
  * new.
  */
-function entryOf({ plugin, built }: PluginScript, modules: HostPackages): SetEntry {
+function entryOf({ plugin, built }: PluginScript, modules: HostPackages, codeCache: CodeCache | undefined): SetEntry {
 	return {
 		name: plugin.name,
 		digest: built.kind === "script" ? built.digest : undefined,
 		dir: plugin.dir,
-		prepare: () => prepare(plugin, built, modules),
+		prepare: () => prepare(plugin, built, modules, codeCache),
 	};
 }
 
-/** `built` evaluated for `plugin` with `modules`, or why not: its build failed, or its evaluation threw. */
-function prepare(plugin: Plugin, built: BuiltFacet, modules: HostPackages): Prepared {
+/**
+ * `built` evaluated for `plugin` with `modules` (compiled through `codeCache`, if any), or why not: its build failed,
+ * or its evaluation threw.
+ */
+function prepare(plugin: Plugin, built: BuiltFacet, modules: HostPackages, codeCache: CodeCache | undefined): Prepared {
 	if (built.kind === "failed") {
 		const message = `plugin "${plugin.name}": its ${built.facet} facet failed to build:\n${built.errors.join("\n")}`;
 		return { kind: "failed", error: new Error(message) };
 	}
 	try {
-		const facet = evaluateFacet(built, { hostPackages: modules, plugin });
+		const facet = evaluateFacet(built, {
+			hostPackages: modules,
+			plugin,
+			...(codeCache === undefined ? {} : { codeCache }),
+		});
 		return { kind: "facet", facet, digest: built.digest };
 	} catch (error) {
 		return { kind: "failed", error };

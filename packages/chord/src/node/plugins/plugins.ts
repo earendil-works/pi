@@ -18,6 +18,7 @@ import { Batch, type BatchError } from "../../state/internal.ts";
 import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { type AppApi, type BuiltFacet, buildFacet } from "./build.ts";
+import type { CodeCache } from "./code-cache.ts";
 import {
 	chooseAmong,
 	type Discovery,
@@ -83,6 +84,8 @@ export type PluginsOptions = {
 	 * it fits. Production passes none.
 	 */
 	readonly cache?: FacetCache;
+	/** The app's code cache of facet scripts (`CodeCache`): the facets this component loads compile from it. */
+	readonly codeCache?: CodeCache;
 	/**
 	 * The host packages' names as the app's hosts load them (`HostExports`): every build's ES imports of a host package
 	 * are checked against them, so a name the package lacks fails the build. One may serve several components (a test
@@ -339,7 +342,7 @@ class PluginsComponent implements Plugins {
 	constructor(options: PluginsOptions, context: Context) {
 		this.#options = options;
 		this.#own = withCancel(withoutAbortSignal(context));
-		this.#runtime = createPluginRuntime();
+		this.#runtime = createPluginRuntime(options.codeCache === undefined ? {} : { codeCache: options.codeCache });
 		const batch = new Batch((error) => options.onError(error), undefined);
 		this.#watcher = new PluginWatcher(
 			{
