@@ -286,6 +286,8 @@ describe("the model picker on the picker page", () => {
 			),
 			["b", "a"],
 		);
+		// Each grouped row names its provider too: the list opens scrolled to the chosen row, its group's label out of sight.
+		assert.match(text(`${MODELS} [data-providers-model="gpt"]`), /GPT\s*OpenAI/);
 		await p.user.type(at(SEARCH), "zzz");
 		await waitFor(() => assert.equal(document.querySelectorAll(`${MODELS} [data-providers-model]`).length, 0));
 		assert.match(text(MODELS), /No models found\./, "nothing matches: No models found.");

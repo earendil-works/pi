@@ -573,7 +573,10 @@ function nameOf(item: ListedModel): string {
 	return item.info.name;
 }
 
-/** The search, and the models: grouped before anything is typed, ranked with their provider's name while searching. */
+/**
+ * The search, and the models: grouped by provider before anything is typed, ranked while searching; each row names its
+ * provider either way, since the list opens scrolled to the chosen row, its group's label out of sight.
+ */
 function ModelList({
 	groups,
 	found,
@@ -613,7 +616,7 @@ function ModelList({
 			<SearchableDropdown.Empty>{t("noneFound")}</SearchableDropdown.Empty>
 			<SearchableDropdown.List>
 				{searching
-					? found.map((each) => <ModelRow key={each.key} model={each} provider={each.providerLabel} />)
+					? found.map((each) => <ModelRow key={each.key} model={each} />)
 					: groups.map((group) => (
 							<SearchableDropdown.Group data-providers-group={group.provider} key={group.provider}>
 								<SearchableDropdown.GroupLabel>{group.providerLabel}</SearchableDropdown.GroupLabel>
@@ -628,20 +631,14 @@ function ModelList({
 }
 
 /**
- * A model's row: its name, its provider's name after it where given (a search's results), the check. Memoized: its
- * model is the same object for as long as the rows are, so a keystroke renders only the rows that came or went.
+ * A model's row: its name, its provider's name after it, the check. Memoized: its model is the same object for as long
+ * as the rows are, so a keystroke renders only the rows that came or went.
  */
-const ModelRow = memo(function ModelRow({
-	model,
-	provider,
-}: {
-	readonly model: ListedModel;
-	readonly provider?: string;
-}) {
+const ModelRow = memo(function ModelRow({ model }: { readonly model: ListedModel }) {
 	return (
 		<SearchableDropdown.Item data-providers-model={model.info.model} value={model}>
 			{model.info.name}
-			{provider === undefined ? null : <span className={styles.provider}>{provider}</span>}
+			<span className={styles.provider}>{model.providerLabel}</span>
 			<SearchableDropdown.ItemIndicator data-providers-check="" />
 		</SearchableDropdown.Item>
 	);

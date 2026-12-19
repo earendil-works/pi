@@ -84,7 +84,7 @@
 	}
 }
 
-/* A found model's provider, after its name. */
+/* A listed model's provider, after its name. */
 .provider {
 	color: var(--semantic-color-text-secondary);
 }
