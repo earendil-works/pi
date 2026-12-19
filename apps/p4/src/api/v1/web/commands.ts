@@ -1,5 +1,5 @@
 // Commands as plugins declare them on the page, and the base's registries about them (target §21, "Commands and keys"):
-// a command is a named action with a title, the keywords and prominence Cmd+K ranks it by, an icon, its default keys
+// a command is a named action with a title, the aliases and priority Cmd+K ranks it by, an icon, its default keys
 // and the args a key may hand it; Cmd+K and the keys editor list every declared one, a key, the menu or a button runs
 // it where a handler for it is mounted (`useCommand`, `command-scope.ts`). A plugin writes a command as a constant (its
 // contract's, so other plugins name it too) and registers it from its web facet with `command(self, Command)`: the
@@ -34,10 +34,14 @@ export type Command<A = undefined> = {
 	readonly id: string;
 	/** Its title, a message of its plugin's. */
 	readonly title: MessageData;
-	/** Other words Cmd+K finds it by, messages of its plugin's: Switch session… by "Change session". */
-	readonly keywords?: readonly MessageData[];
-	/** Cmd+K lists it above the commands a query matches as well: New session among the session commands. */
-	readonly prominent?: true;
+	/** Other names Cmd+K finds it by, a word or a phrase, messages of its plugin's: Switch session… by "Change session". */
+	readonly aliases?: readonly MessageData[];
+	/**
+	 * Added to its match score in Cmd+K (`rankLabel`'s scale, its steps 10 or more apart): a small integer, 1 to 9 (a
+	 * negative one lowers it), orders it among the commands a query matches as well without passing a better match, but
+	 * for letters merely in order (1 to 20). None: 0. New session and Switch session… have 1.
+	 */
+	readonly priority?: number;
 	readonly icon?: ComponentType;
 	/** Its default keys; none: it has no keys until a person adds some. */
 	readonly keys?: readonly KeyBinding[];

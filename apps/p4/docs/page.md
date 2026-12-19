@@ -1179,10 +1179,11 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   element too, stop only the plain keys it takes, never a chord (`plugins/files/files-tree.tsx`, the folder menu's
   trigger). The one exception: a field recording a key (`plugins/commands/key-recorder.tsx`) stops every press it
   records, chords included, in its capture phase: the press is the new key's text, never a command's.
-- **How Cmd+K finds it:** by its title, and by its `keywords`, messages of other words people type for it (Switch
-  session… by "Change session"); a match on the title ranks above one as good on a keyword. `prominent: true` lists it
-  above the commands a query matches as well ("session": New session and Switch session… before Rename session): for
-  the few commands people reach for most, never to win over another plugin's.
+- **How Cmd+K finds it:** by its title, and by its `aliases`, messages of other names people type for it, a word or a
+  phrase (Switch session… by "Change session"). `priority`, a small integer added to its match score, orders it among
+  the commands a query matches as well ("session": New session and Switch session…, priority 1, before Rename session);
+  keep it within 1 to 9, below `rankLabel`'s steps, so a better match still comes first. For the few commands people
+  reach for most, never to win over another plugin's.
 - **A command's keys on a button:** `useCommandKeys(Command)` ("⇧⌘T"), `null` for none.
 - **Menus and popovers** are `/v1/web`'s `Menu`, `ContextMenu` and `Popover`, never Elanor's own: their root takes
   `usePopup` (closed on Back) and their popup is a modal scope, so a key pressed inside goes to the page-level commands

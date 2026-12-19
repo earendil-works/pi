@@ -9,12 +9,12 @@
 // set the query and keep the menu open; a page's own chips go in the order their callers are drawn, a press on one
 // taking it and those after it away, the last first; a handler's page from a key opens the menu on it, untitled; mod+K
 // pressed again, Escape and Back close it whole; a view that draws its handlers after the menu opened fills its rows
-// in; a typed query ranks the commands by title and keyword, the prominent first at an equal match; Go to lists what a
-// mention type's source finds with `purpose: "open"`, a side pane's left out, a late answer dropped, a failed search
-// said in its place, and a row found for an earlier query stays while its source still searches, disabled: Enter and a
-// press on it open nothing; a command that failed (picked, from a key, or throwing at once) shows as a notice its × or
-// time closes; the key log logs a press once switched on from the menu, and nothing of a key pressed in a password or
-// one-time-code field. Keys inside the list (arrows, Enter) are the browser test's (`menu.test.ts`). jsdom names no
+// in; a typed query ranks the commands by the best match of their title and aliases plus their priority; Go to lists
+// what a mention type's source finds with `purpose: "open"`, a side pane's left out, a late answer dropped, a failed
+// search said in its place, and a row found for an earlier query stays while its source still searches, disabled: Enter
+// and a press on it open nothing; a command that failed (picked, from a key, or throwing at once) shows as a notice its
+// × or time closes; the key log logs a press once switched on from the menu, and nothing of a key pressed in a password
+// or one-time-code field. Keys inside the list (arrows, Enter) are the browser test's (`menu.test.ts`). jsdom names no
 // platform: `mod` is Ctrl here.
 
 import assert from "node:assert/strict";
@@ -86,6 +86,7 @@ const acmeMessages = acme.messages({
 		swapWidget: "Swap widget…",
 		changeWidget: "Change widget",
 		changeColor: "Change color",
+		widgetSettings: "Widget settings",
 	},
 });
 
@@ -101,15 +102,16 @@ const MoveAway: Command = { id: acme.id("move-away"), title: acmeMessages.messag
 const Fails: Command = { id: acme.id("fails"), title: acmeMessages.message("fails"), keys: ["mod+u"] };
 const Throws: Command = { id: acme.id("throws"), title: acmeMessages.message("throws") };
 const Late: Command = { id: acme.id("late"), title: acmeMessages.message("late") };
-const NewWidget: Command = { id: acme.id("new-widget"), title: acmeMessages.message("newWidget"), prominent: true };
+const NewWidget: Command = { id: acme.id("new-widget"), title: acmeMessages.message("newWidget"), priority: 2 };
 const RenameWidget: Command = { id: acme.id("rename-widget"), title: acmeMessages.message("renameWidget") };
 const SwapWidget: Command = {
 	id: acme.id("swap-widget"),
 	title: acmeMessages.message("swapWidget"),
-	keywords: [acmeMessages.message("changeWidget")],
-	prominent: true,
+	aliases: [acmeMessages.message("changeWidget")],
+	priority: 1,
 };
 const ChangeColor: Command = { id: acme.id("change-color"), title: acmeMessages.message("changeColor") };
+const WidgetSettings: Command = { id: acme.id("widget-settings"), title: acmeMessages.message("widgetSettings") };
 
 /** Handles the widget commands, which only the ranking's case draws. */
 function WidgetHandlers() {
@@ -117,6 +119,7 @@ function WidgetHandlers() {
 	useCommand(RenameWidget, () => void ran.push(RenameWidget.id));
 	useCommand(SwapWidget, () => void ran.push(SwapWidget.id));
 	useCommand(ChangeColor, () => void ran.push(ChangeColor.id));
+	useCommand(WidgetSettings, () => void ran.push(WidgetSettings.id));
 	return null;
 }
 
@@ -272,7 +275,7 @@ const acmeWeb = defineFacet((host, self) => {
 	command(self, Throws);
 	command(self, NeedsArgs);
 	command(self, MayTakeArgs);
-	for (const each of [NewWidget, RenameWidget, SwapWidget, ChangeColor]) command(self, each);
+	for (const each of [NewWidget, RenameWidget, SwapWidget, ChangeColor, WidgetSettings]) command(self, each);
 	host.serve(MentionTypes, {
 		compose: (table, { report }) => collectedByKey<MentionTypeEntry>(table, (entry) => entry.type.name, report),
 	});
@@ -646,7 +649,7 @@ describe("the command menu", () => {
 		assert.equal(at.history.index, before);
 	});
 
-	it("ranks a typed query by titles and keywords, the prominent first at an equal match", async () => {
+	it("ranks a typed query by its best match of title and aliases plus the priority", async () => {
 		const at = await started();
 		at.render(
 			<>
@@ -657,12 +660,14 @@ describe("the command menu", () => {
 		await waitFor(() => assert.ok(document.querySelector('[data-pane="a"]') !== null, "the panes drawn"));
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.type(field(), "widget");
-		// Each matches "widget" as a word: the prominent two first.
-		await waitFor(() => assert.deepEqual(rows().slice(0, 3), ["New widget", "Swap widget…", "Rename widget"]));
+		// A prefix (80) passes every priority; the three matching as a word (60) by priority: 2, then 1, then none.
+		await waitFor(() =>
+			assert.deepEqual(rows().slice(0, 4), ["Widget settings", "New widget", "Swap widget…", "Rename widget"]),
+		);
 		await at.user.clear(field());
 		await at.user.type(field(), "change");
-		// Swap widget… by its keyword, after the title that matches as well.
-		await waitFor(() => assert.deepEqual(rows().slice(0, 2), ["Change color", "Swap widget…"]));
+		// Swap widget… by its alias, a prefix as Change color's title (80): its priority puts it first.
+		await waitFor(() => assert.deepEqual(rows().slice(0, 2), ["Swap widget…", "Change color"]));
 		await at.user.click(await row("Swap widget…"));
 		await waitFor(() => assert.deepEqual(ran, [SwapWidget.id]));
 	});

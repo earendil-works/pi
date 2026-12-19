@@ -4,8 +4,8 @@
 // screen with its Where preset to the place shown (the rail's focus; in a session, the place it is in; with nothing
 // focused, the rail's root), as the app's own "new session" opens it (the piece `~new/<place>`); a place that makes
 // none for the reader says so under Where. Outside the app the page hold (`NewSessionHold`) handles it at the page
-// level: the app's start at home, whose Where is Global. Cmd+K lists it among the first at an equal match (`prominent`,
-// beside Switch session…). Settings: the shown place's or thing's Settings face in the app (`~settings`), as the rail's
+// level: the app's start at home, whose Where is Global. Cmd+K lists it among the first at an equal match (`priority`
+// 1, as Switch session…). Settings: the shown place's or thing's Settings face in the app (`~settings`), as the rail's
 // ⚙ opens it. Restore project…: the archived projects below Global (the sessions plugin's page over a place,
 // `PlacePage`). A project's screen handles Rename project…, Archive project and Delete project… for its project
 // (`ProjectCommands`, in its view's scope), each the sessions plugin's page over a place, only where the reader may
@@ -51,7 +51,7 @@ import { isPinned } from "./rail-model.ts";
 export const NewSession: Command = {
 	id: codingPlugin.id("new-session"),
 	title: messages.message("newSession"),
-	prominent: true,
+	priority: 1,
 	icon: AddIcon,
 };
 
