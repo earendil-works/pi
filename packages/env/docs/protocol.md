@@ -229,7 +229,7 @@ own: its program, its api (below) and the arguments it adds (a WSL distribution'
 the ids of the profiles commands run in and terminals open by default: the machine's shell for commands (what `exec`
 runs a string in without a profile), and the shell `pty` starts without one; neither changes when the second phase adds
 profiles. A profile id `exec` or `pty` names that is not listed yet waits for the second phase, then for one more
-lookup, before it fails with `shell_unavailable`.
+lookup (requests that miss at once share it), before it fails with `shell_unavailable`.
 
 The apis (the daemon's own, not on the wire):
 

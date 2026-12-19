@@ -98,15 +98,17 @@ struct Found {
     answer: Value,
 }
 
-/// What this process knows: the last list published, whether its lookup is complete, which lookup published it, and the
-/// last lookup started (a refresh starts a new one; an older one's late result is dropped).
+/// What this process knows: the last list published and the last lookup started (a refresh starts a new one; an older
+/// one's late result is dropped).
 #[derive(Default)]
 struct State {
-    published: Option<Published>,
+    published: Option<Snapshot>,
     started: u64,
 }
 
-struct Published {
+/// A list as one moment knows it: the list, whether its lookup is complete, and which lookup it is.
+#[derive(Clone)]
+struct Snapshot {
     found: Arc<Found>,
     complete: bool,
     lookup: u64,
@@ -132,41 +134,58 @@ pub fn warm() {
 /// and its result is kept; `refresh` starts it again (a shell installed since). Without `complete`, it answers what is
 /// known now, `complete: false` while the slow probes run; with it, once they ended (at most `COMPLETE_WAIT`).
 pub fn list(refresh: bool, complete: bool) -> Value {
-    let (found, done) = if complete {
-        found(refresh);
-        wait_complete()
-    } else {
-        found(refresh)
-    };
-    let mut answer = found.answer.clone();
-    answer["complete"] = json!(done);
+    let now = found(refresh);
+    let known = if complete { wait_complete() } else { now };
+    let mut answer = known.found.answer.clone();
+    answer["complete"] = json!(known.complete);
     answer
 }
 
 /// The program commands run in when a request names no profile: the profile the quick phase chose (`execution`).
 pub fn execution() -> Program {
-    let (found, _) = found(false);
-    found.discovered.profiles[found.discovered.execution]
-        .program
-        .clone()
+    let discovered = &found(false).found.discovered;
+    discovered.profiles[discovered.execution].program.clone()
 }
 
 /// What this process knows now and whether its lookup is complete, read together: looked up when nothing was yet or
-/// `refresh` asks; a caller while the first lookup's quick phase runs waits for it. The quick phase runs in the caller
-/// (file checks, milliseconds), never under the lock; the slow probes on a thread of their own.
-fn found(refresh: bool) -> (Arc<Found>, bool) {
+/// `refresh` asks; a caller while the first lookup's quick phase runs waits for it.
+fn found(refresh: bool) -> Snapshot {
     let lookup = {
         let mut state = STATE.lock().unwrap();
         if !refresh && state.started > 0 {
             let state = CHANGED
                 .wait_while(state, |state| state.published.is_none())
                 .unwrap();
-            let kept = state.published.as_ref().unwrap();
-            return (kept.found.clone(), kept.complete);
+            return state.published.clone().unwrap();
         }
         state.started += 1;
         state.started
     };
+    look_up(lookup)
+}
+
+/// Looks the profiles up again for a request whose id lookup `searched` lacked, unless a lookup started after that one
+/// already (another request's miss, a client's refresh): requests missing at once share one lookup.
+fn look_again(searched: u64) {
+    // Two statements: the lock is released before the lookup, whose publish takes it.
+    let lookup = next_lookup(&mut STATE.lock().unwrap(), searched);
+    if let Some(lookup) = lookup {
+        look_up(lookup);
+    }
+}
+
+/// The number of a new lookup after lookup `searched`, counted in `state`: none when one started after it already.
+fn next_lookup(state: &mut State, searched: u64) -> Option<u64> {
+    if state.started > searched {
+        return None;
+    }
+    state.started += 1;
+    Some(state.started)
+}
+
+/// Runs lookup `lookup`: its quick phase in the caller (file checks, milliseconds, never under the lock), on Windows its
+/// slow probes on a thread of their own; what is known once the quick phase published.
+fn look_up(lookup: u64) -> Snapshot {
     let discovered = discover_quick();
     // Only Windows has probes that start programs; elsewhere the quick phase is the whole lookup.
     #[cfg(unix)]
@@ -183,28 +202,27 @@ fn found(refresh: bool) -> (Arc<Found>, bool) {
     }
 }
 
-/// Publishes `discovered` as lookup `lookup`'s result, unless a later lookup published already; the list now known and
-/// whether it is complete.
-fn publish(lookup: u64, mut discovered: Discovered, complete: bool) -> (Arc<Found>, bool) {
+/// Publishes `discovered` as lookup `lookup`'s result, unless a later lookup published already; the list now known.
+fn publish(lookup: u64, mut discovered: Discovered, complete: bool) -> Snapshot {
     unique_names(&mut discovered.profiles);
     let answer = answer(&discovered);
-    let fresh = Arc::new(Found { discovered, answer });
-    let mut state = STATE.lock().unwrap();
-    if let Some(kept) = state.published.as_ref().filter(|kept| kept.lookup > lookup) {
-        return (kept.found.clone(), kept.complete);
-    }
-    state.published = Some(Published {
-        found: fresh.clone(),
+    let fresh = Snapshot {
+        found: Arc::new(Found { discovered, answer }),
         complete,
         lookup,
-    });
+    };
+    let mut state = STATE.lock().unwrap();
+    if let Some(kept) = state.published.as_ref().filter(|kept| kept.lookup > lookup) {
+        return kept.clone();
+    }
+    state.published = Some(fresh.clone());
     CHANGED.notify_all();
-    (fresh, complete)
+    fresh
 }
 
 /// The list once the current lookup is complete (the last one started published its slow probes), or as it is after
-/// `COMPLETE_WAIT`; whether it is complete.
-fn wait_complete() -> (Arc<Found>, bool) {
+/// `COMPLETE_WAIT` (then not complete).
+fn wait_complete() -> Snapshot {
     let state = STATE.lock().unwrap();
     let (state, _) = CHANGED
         .wait_timeout_while(state, COMPLETE_WAIT, |state| {
@@ -214,11 +232,11 @@ fn wait_complete() -> (Arc<Found>, bool) {
                 .is_some_and(|kept| kept.complete && kept.lookup == state.started)
         })
         .unwrap();
-    let kept = state.published.as_ref().unwrap();
-    (
-        kept.found.clone(),
-        kept.complete && kept.lookup == state.started,
-    )
+    let kept = state.published.clone().unwrap();
+    Snapshot {
+        complete: kept.complete && kept.lookup == state.started,
+        ..kept
+    }
 }
 
 /// Adds the profiles of `extra` whose program and arguments no profile of `profiles` has.
@@ -287,7 +305,7 @@ impl Profile {
 
 /// The program of the request's `profile`, a profile id (wire input): `None` when absent. An id not listed yet, or whose
 /// program is gone since the lookup, waits for the slow probes, then for one more lookup (a shell installed or removed
-/// since the daemon started), then is refused with `shell_unavailable`.
+/// since the daemon started; requests missing at once share it), then is refused with `shell_unavailable`.
 pub fn from_json(json: &Value) -> Result<Option<Program>, Failure> {
     let id = match &json["profile"] {
         Value::Null => return Ok(None),
@@ -302,13 +320,14 @@ pub fn from_json(json: &Value) -> Result<Option<Program>, Failure> {
             .find(|profile| profile.id == *id && crate::sys::path_exists(&profile.program.path))
             .map(|profile| profile.program.clone())
     };
-    let (known, complete) = found(false);
-    let program = find(&known)
-        .or_else(|| (!complete).then(|| find(&wait_complete().0)).flatten())
-        .or_else(|| {
-            found(true);
-            find(&wait_complete().0)
-        });
+    let now = found(false);
+    let program = find(&now.found).or_else(|| {
+        let searched = if now.complete { now } else { wait_complete() };
+        find(&searched.found).or_else(|| {
+            look_again(searched.lookup);
+            find(&wait_complete().found)
+        })
+    });
     program.map(Some).ok_or_else(|| {
         Failure::new(
             "shell_unavailable",
@@ -566,6 +585,19 @@ mod tests {
             .map(|profile| profile.name.as_str())
             .collect();
         assert_eq!(names, ["bash (/bin)", "bash (/opt/homebrew/bin)", "zsh"]);
+    }
+
+    #[test]
+    fn requests_missing_an_id_at_once_share_one_lookup() {
+        let mut state = State {
+            started: 3,
+            ..State::default()
+        };
+        // The first miss of lookup 3 starts lookup 4; another miss of lookup 3 finds it started and waits for it.
+        assert_eq!(next_lookup(&mut state, 3), Some(4));
+        assert_eq!(next_lookup(&mut state, 3), None);
+        // A miss of lookup 4 itself (a shell installed since) looks again.
+        assert_eq!(next_lookup(&mut state, 4), Some(5));
     }
 
     #[test]
