@@ -222,16 +222,32 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 			const short = `document.querySelector('${DETAIL} h2')?.textContent === "What is our target launch date?"`;
 			await browser.wait(short);
 			await browser.settled(frame);
-			assert.deepEqual(await arrows(), start, "A shorter request keeps the arrows in place");
+			const shortHeight = (await browser.box(frame)).height;
+			if (phone) {
+				assert.ok(shortHeight < PHONE.height * 0.6, "A short request fits in a compact drawer");
+			} else {
+				assert.deepEqual(await arrows(), start, "The desktop arrows stay in place when the request changes");
+			}
 			await browser.screenshot(join(SHOTS, `coding-inbox-middle-${size}.png`));
 			await browser.click(NEXT);
 			await browser.wait(visible(`${DETAIL} [role=radio]`));
 			await browser.settled(frame);
-			assert.deepEqual(await arrows(), start, "A long form keeps the arrows in place");
+			const longArrows = await arrows();
+			if (phone) {
+				const longHeight = (await browser.box(frame)).height;
+				assert.ok(longHeight > shortHeight, "The drawer grows for a long request");
+				assert.ok(
+					Math.round(longHeight) <= Math.round(PHONE.height * 0.85),
+					"The drawer respects the viewport cap",
+				);
+				await browser.screenshot(join(SHOTS, "coding-inbox-long-phone.png"));
+			} else {
+				assert.deepEqual(longArrows, start, "A long request keeps the desktop arrows in place");
+			}
 			const before = await browser.box(ANSWER);
 			await browser.evaluate(`document.querySelector('${ANSWER}').scrollIntoView({ block: "end" })`);
 			assert.ok((await browser.box(ANSWER)).y < before.y, "The end of the form scrolls into view");
-			assert.deepEqual(await arrows(), start, "Only the request scrolls");
+			assert.deepEqual(await arrows(), longArrows, "Only the request scrolls");
 			await browser.click(PREVIOUS);
 			await browser.wait(short);
 			await browser.click(PREVIOUS);
@@ -504,7 +520,6 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 						"The row menu's bottom drawer",
 					);
 					assert.equal(opened.y + opened.height, viewport.height);
-					assert.ok(opened.height >= viewport.height * 0.6, "Short requests keep room for navigation");
 				}
 				const text = phone ? "Proceed from the phone." : "Yes";
 				const field = phone ? `${DETAIL} textarea` : `${DETAIL} [role=radio][data-coding-answer=Yes]`;
@@ -569,7 +584,13 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				await browser.click(ANSWER);
 				await browser.wait(visible(`${frame} ${EMPTY}`));
 				await browser.settled(frame);
-				assert.deepEqual(await browser.box(frame), opened, "The empty state keeps the same frame");
+				const cleared = await browser.box(frame);
+				if (phone) {
+					assert.ok(cleared.height < opened.height, "The drawer shrinks to fit the empty state");
+					assert.equal(cleared.y + cleared.height, viewport.height);
+				} else {
+					assert.deepEqual(cleared, opened, "The empty state keeps the same desktop pane");
+				}
 				await browser.screenshot(join(SHOTS, `coding-inbox-cleared-${phone ? "phone" : "desktop"}.png`));
 				assert.equal(await browser.evaluate(absent(ANSWER)), true);
 				if (phone) await browser.back();

@@ -42,14 +42,6 @@
 	overflow-wrap: anywhere;
 }
 
-/* Reserve the same space for every request in the phone drawer. The desktop pane already fills its column. */
-@media (width < 48rem) {
-	.requestBody {
-		min-block-size: min(60dvh, 36rem);
-		contain: size;
-	}
-}
-
 .navigation {
 	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-small));
 }

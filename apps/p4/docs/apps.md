@@ -194,10 +194,11 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   Coding screen. On a phone the list takes the sidebar drawer's history entry. Selecting a request on
   desktop uses the same split layout as Global Settings. The list and detail scroll independently. When
   the rail leaves too little room for both, only the detail is visible. On a phone the request opens in
-  the same bottom drawer as ⋯. Closing the detail returns focus to the row or, if it disappeared, the
-  Inbox region. Direct links to `~inbox/<request>` still open the request as a page.
+  the same bottom drawer as ⋯. The drawer fits the request up to its viewport limit, then the form scrolls.
+  Closing the detail returns focus to the row or, if it disappeared, the Inbox region.
+  Direct links to `~inbox/<request>` still open the request as a page.
   **Previous request** and **Next request** follow the waiting list's order, loading older rows as needed.
-  The arrows stay in place as the request changes or scrolls. Selecting another row or using the arrows
+  The arrows stay in the header while the form scrolls. Selecting another row or using the arrows
   reuses the same history entry at `~inbox`. Back closes the detail.
   `RequestBrowser` from `/v1/web/things` remembers each Question's draft until the detail closes.
   When the selected request leaves the list, the next waiting request opens, falling back to

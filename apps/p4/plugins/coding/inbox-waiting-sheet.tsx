@@ -62,14 +62,12 @@ export function WaitingSheet({
 	);
 	return (
 		<RequestBrowser title={t("inboxWaiting")} navigation={navigation} onClose={onClose}>
-			<div className={styles.requestBody}>
-				{retry && <InboxError onRetry={retry}>{t("inboxLoadFailed")}</InboxError>}
-				{request !== undefined ? (
-					<InboxDetail key={request} request={request} state={state} />
-				) : !retry ? (
-					<NoRequests />
-				) : null}
-			</div>
+			{retry && <InboxError onRetry={retry}>{t("inboxLoadFailed")}</InboxError>}
+			{request !== undefined ? (
+				<InboxDetail key={request} request={request} state={state} />
+			) : !retry ? (
+				<NoRequests />
+			) : null}
 		</RequestBrowser>
 	);
 }
