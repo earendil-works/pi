@@ -393,12 +393,24 @@ export class ModelRuntime implements Models {
 	}
 
 	/**
-	 * A configured credential may only allow part of a provider's catalog. Scoped refreshes
-	 * and credential changes must not call updateModelSnapshot(): it provisionally lists
-	 * every configured model, but only this provider's filters will be reapplied. Keep
-	 * the last filtered snapshot visible until this check succeeds, then merge just this
-	 * provider's results. A failed or cancelled check publishes nothing.
+	 * Both models.json and a provider refresh can change the catalog before an availability
+	 * check runs. Cancellation does not roll those changes back.
+	 * Keep eligibility by provider and ID, not by model object: a removed ID disappears,
+	 * a retained ID uses its current definition, and a new ID waits for approval.
+	 * Unlike updateModelSnapshot(), this never infers eligibility from configured auth.
 	 */
+	private filteredCatalog(approved: readonly Model<Api>[]) {
+		const ids = new Map<string, Set<string>>();
+		for (const model of approved) {
+			const providerIds = ids.get(model.provider);
+			if (providerIds) providerIds.add(model.id);
+			else ids.set(model.provider, new Set([model.id]));
+		}
+		const all = this.models.getModels();
+		return { all, available: all.filter((model) => ids.get(model.provider)?.has(model.id)) };
+	}
+
+	/** A scoped check can change eligibility only for its own provider. */
 	private async refreshProviderAvailability(providerId: string, signal: AbortSignal): Promise<void> {
 		// Invalidate any full availability pass that started before this credential change.
 		++this.availabilityRefreshSeq;
@@ -425,16 +437,9 @@ export class ModelRuntime implements Models {
 			}
 			if (credential) storedProviders.add(providerId);
 			else storedProviders.delete(providerId);
-			const all = [...this.models.getModels()];
-			const availableById = new Map(
-				[...this.snapshot.available.filter((model) => model.provider !== providerId), ...available].map((model) => [
-					`${model.provider}\0${model.id}`,
-					model,
-				]),
-			);
+			const others = this.snapshot.available.filter((model) => model.provider !== providerId);
 			this.snapshot = {
-				all,
-				available: all.flatMap((model) => availableById.get(`${model.provider}\0${model.id}`) ?? []),
+				...this.filteredCatalog([...others, ...available]),
 				configuredProviders,
 				storedProviders,
 				auth: authByProvider,
@@ -940,6 +945,7 @@ export class ModelRuntime implements Models {
 		};
 		const errors = new Map(result.errors);
 		if (options.providers) {
+			this.snapshot = { ...this.snapshot, ...this.filteredCatalog(this.snapshot.available) };
 			await Promise.all(
 				[...new Set(options.providers)].map(async (providerId) => {
 					try {

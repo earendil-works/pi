@@ -225,7 +225,22 @@ describe("ModelRuntime credential synchronization", () => {
 		const started = new Promise<void>((resolve) => {
 			markStarted = resolve;
 		});
-		const registered = provider("cancelled-availability");
+		const id = "cancelled-availability";
+		let catalog = [model(id), { ...model(id), id: "removed" }];
+		const registered = provider(id, {
+			refreshModels: async ({ publish }) => {
+				if (!blockAvailability) return;
+				await publish({
+					update: () => {
+						catalog = [
+							{ ...model(id), contextWindow: 2000 },
+							{ ...model(id), id: "added" },
+						];
+					},
+				});
+			},
+		});
+		registered.getModels = () => catalog;
 		if (registered.auth.apiKey) {
 			registered.auth.apiKey.check = async ({ credential }) => {
 				if (blockAvailability) {
@@ -237,6 +252,8 @@ describe("ModelRuntime credential synchronization", () => {
 		}
 		const runtime = await runtimeWithProvider(registered);
 		await runtime.setRuntimeApiKey(registered.id, "key");
+		const visible = () => runtime.getAvailableSnapshot().filter((entry) => entry.provider === id);
+		expect(visible().map((entry) => entry.id)).toEqual(["dynamic", "removed"]);
 		blockAvailability = true;
 		const controller = new AbortController();
 		const refresh = runtime.refresh({
@@ -245,9 +262,11 @@ describe("ModelRuntime credential synchronization", () => {
 			signal: controller.signal,
 		});
 		await started;
+		expect(visible()).toMatchObject([{ id: "dynamic", contextWindow: 2000 }]);
 		controller.abort();
 
 		await expect(refresh).resolves.toMatchObject({ aborted: true });
+		expect(visible()).toMatchObject([{ id: "dynamic", contextWindow: 2000 }]);
 	});
 
 	it("does not run network refresh inside the credential operation chain", async () => {

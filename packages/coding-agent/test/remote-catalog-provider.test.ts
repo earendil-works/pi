@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VERSION } from "../src/config.ts";
+import { ModelRuntime } from "../src/core/model-runtime.ts";
 import {
 	type PersonalizeCatalog,
 	REMOTE_CATALOG_MODEL_TYPES,
@@ -241,6 +242,37 @@ describe("remote catalog provider", () => {
 		await refreshProvider(provider, store, { force: true });
 		expect(fetchSpy.mock.calls[4]?.[1]?.headers).toMatchObject({ "if-none-match": '"catalog-1"' });
 		expect(provider.getModels().map((entry) => entry.id)).toEqual(["static", "dynamic"]);
+	});
+
+	it("keeps a discovered model available when the next scoped catalog request times out", async () => {
+		const runtime = await ModelRuntime.create({
+			credentials: new InMemoryCredentialStore(),
+			modelsStore: new InMemoryModelsStore(),
+			modelsPath: null,
+		});
+		await runtime.setRuntimeApiKey("openai", "test-key");
+		const discovered = { ...model("remote-only"), provider: "openai" };
+		const options = { providers: [discovered.provider], allowNetwork: true, force: true };
+		const controller = new AbortController();
+		vi.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(
+				new Response(JSON.stringify([discovered]), {
+					headers: { "last-modified": new Date("2100-01-01").toUTCString() },
+				}),
+			)
+			.mockImplementation(async () => {
+				controller.abort(new DOMException("Catalog timeout", "TimeoutError"));
+				throw controller.signal.reason;
+			});
+
+		expect(runtime.getModel(discovered.provider, discovered.id)).toBeUndefined();
+		expect((await runtime.refresh(options)).errors.size).toBe(0);
+		expect(runtime.getAvailableSnapshot()).toContainEqual(discovered);
+
+		const result = await runtime.refresh({ ...options, signal: controller.signal });
+		expect(result.aborted).toBe(true);
+		expect(runtime.getModel(discovered.provider, discovered.id)).toEqual(discovered);
+		expect(runtime.getAvailableSnapshot()).toContainEqual(discovered);
 	});
 
 	it("lets a newer catalog request bypass a stalled older request without stale publication", async () => {
