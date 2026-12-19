@@ -50,8 +50,10 @@ const Collapsed = codingWeb.pageSlot("sidebar-collapsed", {
 	stored: { version: 1, schema: bool() },
 });
 
-/** Where the rail is visible. The drawer has a sheet entry that a same-address navigation first closes. */
-export const RailDisplay = createContext<"sidebar" | "drawer" | "hidden">("sidebar");
+/** A drawer action returning to the previous screen closes the drawer's sheet first. */
+const hidden = { kind: "hidden" } as const;
+const expandedSidebar = { kind: "sidebar", collapsed: false } as const;
+export const RailDisplay = createContext<RailFootProps["frame"] | typeof hidden>(expandedSidebar);
 
 /** The visible rail's scroller, so the search disclosure can return to the browse position. */
 export const RailScroll = createContext<RefObject<HTMLDivElement | null> | null>(null);
@@ -79,6 +81,7 @@ export function AppFrame({
 	const drawerScroll = useRef<HTMLDivElement>(null);
 	const { t } = useMessages(messages);
 	const drawerOpen = sheet.isOpen("rail");
+	const drawer = useMemo(() => ({ kind: "drawer" as const, close: sheet.close }), [sheet.close]);
 	// Widened past the phone's form (a rotation, a resize) with the drawer open: it closes through its sheet, so no
 	// invisible sheet keeps a history entry for Back to spend.
 	useEffect(() => {
@@ -153,11 +156,11 @@ export function AppFrame({
 								<CommandScopeMark>
 									<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
 									<div className={styles.railScroll} data-coding-rail-scroll="" ref={drawerScroll}>
-										<RailDisplay.Provider value={drawerOpen ? "drawer" : "hidden"}>
+										<RailDisplay.Provider value={drawerOpen ? drawer : hidden}>
 											<RailScroll.Provider value={drawerScroll}>{rail}</RailScroll.Provider>
 										</RailDisplay.Provider>
 									</div>
-									{foot({ kind: "drawer", close: sheet.close })}
+									{foot(drawer)}
 								</CommandScopeMark>
 							</Drawer.Popup>
 						</Drawer.Viewport>
@@ -219,7 +222,7 @@ function DesktopSidebar({
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
 					<Sidebar.Content data-coding-rail-scroll="" ref={scroll}>
-						<RailDisplay.Provider value={collapsed ? "hidden" : "sidebar"}>
+						<RailDisplay.Provider value={collapsed ? hidden : expandedSidebar}>
 							<RailScroll.Provider value={scroll}>{rail}</RailScroll.Provider>
 						</RailDisplay.Provider>
 					</Sidebar.Content>

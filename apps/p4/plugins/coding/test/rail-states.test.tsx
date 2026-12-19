@@ -90,7 +90,7 @@ describe("the rail's levels", () => {
 		];
 		const fixture = railFixtures.freshPi();
 		const view = (source: LevelSource) => (
-			<RailInboxProvider value={{ open: () => {}, count: 0, narrow: false, current: false }}>
+			<RailInboxProvider value={{ open: () => {}, count: 0, narrow: false, close: undefined }}>
 				<RailViewImpl model={modelOf(fixture, { sections, source })} />
 			</RailInboxProvider>
 		);

@@ -43,6 +43,7 @@ import { type ConversationTick, conversationStandIn } from "../../../test/conver
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind, ShapeV1, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
+import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { Review } from "../../../test/plugins/request-raise-probe/contract.ts";
 import reviewWeb from "../../../test/plugins/request-raise-probe/web.tsx";
 import { codingRoute } from "../app-route.ts";
@@ -766,8 +767,7 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 	assert.ok(!title.hasAttribute("tabindex"));
 	assert.ok(document.activeElement === entry, "Opening Inbox keeps keyboard focus in the sidebar");
 	assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: LIST }]);
-	await page.user.click(entry);
-	assert.equal(page.log.moves.length, before + 1, "the current page takes no extra history step");
+	assert.equal(entry.getAttribute("aria-pressed"), "true");
 	await page.user.click(row);
 	await present('[data-sheet-frame="modal"] [data-coding-inbox-detail]');
 	assert.deepEqual(page.log.moves.slice(before + 1), [{ kind: "push", to: LIST }]);
@@ -781,11 +781,24 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 	});
 	assert.equal(page.history.url, LIST);
 	assert.equal(shown.log.calls.filter(({ method }) => method === "actionablePage").length, 2);
-	page.back();
+	await page.user.click(entry);
 	await present("[data-coding-session]");
 	assert.equal(page.history.url, START);
+	assert.equal(entry.getAttribute("aria-pressed"), "false");
 	assert.ok(entry.getAttribute("aria-current") === null);
 	assert.deepEqual(shown.errors, []);
+});
+
+it("returns to the session's focused side tab when Inbox is pressed again", async () => {
+	const notes = pathTo([PI, P3, DEPLOY_FIX], "/-/~side/p4-test-coding-side.notes?app=pi.coding.app");
+	page = await fixture().open(DESKTOP, notes, { facets: [{ name: "coding-side", facet: codingSide }] });
+	await present("[data-side-entry='notes']");
+	await page.user.click(await present(`${TOOLBAR_INBOX}[aria-pressed="false"]`));
+	await present("[data-coding-inbox]");
+	await page.user.click(await present(`${TOOLBAR_INBOX}[aria-pressed="true"]`));
+	await present("[data-side-entry='notes']");
+	assert.equal(page.history.url, notes);
+	assert.deepEqual(page.errors, []);
 });
 
 it("takes the drawer's entry and returns to the previous Coding screen from the phone route", async () => {

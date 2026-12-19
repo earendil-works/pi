@@ -76,6 +76,7 @@ return workspace;
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
 - **Inbox** opens in the main area and brings together requests from your workspaces.
+  Its toolbar icon stays highlighted while open. Press it again to return to the tab you were using.
   **Waiting for me** lists requests from all workspaces together, newest first. Each row shows the
   workspace and the session name when available. **Waiting for me** shows the count
   only when at least one request is waiting. **History** appears when you have closed requests

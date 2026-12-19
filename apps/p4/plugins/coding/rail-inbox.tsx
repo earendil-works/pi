@@ -13,7 +13,7 @@ import { RailIconButton } from "./rail-icon-button.tsx";
 type RailInboxEntry = {
 	readonly count: number | undefined;
 	readonly open: () => void;
-	readonly current: boolean;
+	readonly close: (() => void) | undefined;
 	readonly narrow: boolean;
 };
 
@@ -50,14 +50,19 @@ export function InboxSection() {
 	const display = useContext(RailDisplay);
 	const inbox = useRailInbox();
 	const shared = useSharedPhoneBar();
-	if (inbox === undefined || (inbox.narrow ? shared : display === "hidden")) return null;
+	if (inbox === undefined || (inbox.narrow ? shared : display.kind === "hidden")) return null;
 	return (
 		<RailIconButton
-			aria-current={inbox.current ? "page" : undefined}
+			aria-current={inbox.close ? "page" : undefined}
 			aria-label={inbox.label}
+			aria-pressed={inbox.close !== undefined}
 			data-coding-inbox-entry=""
 			label={inbox.name}
-			onClick={inbox.open}
+			onClick={() => {
+				if (inbox.close === undefined) return inbox.open();
+				if (display.kind === "drawer") display.close();
+				inbox.close();
+			}}
 			side="bottom"
 		>
 			<InboxIcon />
@@ -72,7 +77,7 @@ export function InboxSection() {
 function inboxRow(inbox: NonNullable<ReturnType<typeof useRailInbox>>) {
 	return (
 		<button
-			aria-current={inbox.current ? "page" : undefined}
+			aria-current={inbox.close ? "page" : undefined}
 			aria-label={inbox.label}
 			className={styles.inboxRow}
 			data-coding-inbox-entry=""

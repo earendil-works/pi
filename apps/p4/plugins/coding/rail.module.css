@@ -64,6 +64,26 @@
 	block-size: var(--semantic-dimension-size-small);
 }
 
+/* Keep the selected state on the same square as the hover fill, including on larger touch targets.
+ * The edge signals selection when forced colours suppress backgrounds. */
+.controls > [data-icon-button][aria-pressed="true"]::before {
+	border: var(--semantic-dimension-border-width-default) solid var(--toggle-edge, transparent);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+@media (prefers-contrast: more) {
+	.controls > [data-icon-button][aria-pressed="true"] {
+		--toggle-edge: var(--semantic-color-border-primary);
+	}
+}
+
+/* Forced colours edge every button: the one left on takes the selection's colour, as a band's tab in use does. */
+@media (forced-colors: active) {
+	.controls > [data-icon-button][aria-pressed="true"] {
+		--toggle-edge: Highlight;
+	}
+}
+
 @media (width < 48rem) {
 	.actions {
 		gap: 0;

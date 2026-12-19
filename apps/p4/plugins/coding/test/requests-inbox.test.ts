@@ -122,21 +122,21 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				if (phone) await openDrawer();
 				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 				await browser.wait(visible(`${ENTRY}[aria-current="page"]`));
-				assert.deepEqual(await entryFill(), idle, "Inbox returns to its idle fill on its own page");
-				if (phone) {
-					await browser.back();
-					await browser.wait(absent(DRAWER));
-					await moved();
-				} else {
+				assert.notDeepEqual(await entryFill(), idle, "Inbox stays highlighted when the pointer leaves");
+				if (!phone) {
 					await browser.click(COLLAPSE);
 					await browser.wait(absent(ENTRY));
 					assert.equal(await browser.evaluate(absent(BADGE)), true, "no dot on Expand with an empty Inbox");
 					await browser.click(COLLAPSE);
 				}
-				await browser.back();
-				await browser.wait(`${at(start)} && ${absent(EMPTY)}`);
-				await moved();
+				await browser.click(`${ENTRY}[aria-pressed="true"]`);
+				await browser.wait(`${at(start)} && ${absent(EMPTY)} && ${absent(DRAWER)}`);
+				// Closing from a drawer leaves its entry first. The return link resolves to the previous screen.
+				await moved(...(phone ? ["traverseTo"] : []), "replaceState", "traverseTo");
 				if (phone) await openDrawer();
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+				await browser.wait(visible(`${ENTRY}[aria-pressed="false"]`));
+				assert.deepEqual(await entryFill(), idle, "closing Inbox clears its highlight");
 
 				const { request } = await server.host.root(async (ctx) => {
 					const things = await ctx.get(Things, {});

@@ -43,7 +43,6 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 		info?.present === true ? (
 			<RailIconButton
 				aria-pressed={closeGlobal !== undefined}
-				className={styles.gear}
 				data-coding-pi-settings={closeGlobal === undefined ? "off" : "on"}
 				label={t("settings")}
 				onClick={() => {
@@ -75,7 +74,7 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 			{compact ? null : (
 				<RailIconButton
 					aria-pressed={showThings}
-					className={`${styles.gear} ${styles.thingsSwitch}`}
+					className={styles.thingsSwitch}
 					data-coding-things-switch={showThings ? "on" : "off"}
 					label={t(showThings ? "hideThings" : "showThings")}
 					onClick={() => setShowThings(!showThings)}

@@ -1,6 +1,5 @@
-// The coding app's Settings route: Settings replaces the main area.
-// It keeps the last ordinary screen, a session's focused tab or subagent included, across moves within Settings: Close
-// returns there; Back still undoes one move at a time.
+// Settings and Inbox replace the main area. Both keep the last ordinary screen, including a session's
+// focused tab or subagent, across moves within either page. Back still undoes one move at a time.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -31,10 +30,9 @@ const PLACE_MANAGE: readonly SettingsManage[] = ["opensWith", "inheritThings"];
 const THING_MANAGE: readonly SettingsManage[] = ["opensWith", "move", "delete"];
 
 /**
- * Remember only screens with a view: a thing whose only view is Settings must never be its own exit. Answers one
- * function while the route stays (and whether the focus shows only Settings): the rail's foot takes it.
+ * Remember only screens with a view. A thing whose only view is Settings must never be its own exit.
  */
-export function useSettingsExit(
+export function useRailExit(
 	focus: Target | null,
 	root: WorkspaceId | undefined,
 	route: ViewRoute<CodingRoute>,
@@ -43,7 +41,8 @@ export function useSettingsExit(
 	const links = useLinks();
 	const previous = useRef<(() => void) | undefined>(undefined);
 	useLayoutEffect(() => {
-		if (route.value.kind === "settings" || hosted?.kind === "loading" || hosted?.kind === "settings") return;
+		if (route.value.kind === "settings" || route.value.kind === "inbox") return;
+		if (hosted?.kind === "loading" || hosted?.kind === "settings") return;
 		const piece = [...codingRoute.format(route.value), ...route.inner];
 		const target = focus ?? (root === undefined ? undefined : { kind: "workspace" as const, workspace: root });
 		previous.current = () => {

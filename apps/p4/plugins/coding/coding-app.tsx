@@ -37,7 +37,7 @@ import { RailFoot, type RailFootProps } from "./rail-foot.tsx";
 import { RailInboxProvider } from "./rail-inbox.tsx";
 import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
-import { codingManage, useSettingsExit } from "./settings-route.tsx";
+import { codingManage, useRailExit } from "./settings-route.tsx";
 import { Start, StartOpener } from "./start.tsx";
 
 /** What the app reads of Pi at home: its id. */
@@ -69,7 +69,15 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 	if (railRoot === undefined || main === null) return null;
 	// One rail per root: another root starts it afresh.
 	return (
-		<Frame closeGlobal={main.closeGlobal} focus={focus} key={railRoot} path={path} railRoot={railRoot} route={route}>
+		<Frame
+			closeGlobal={main.closeGlobal}
+			closeInbox={main.closeInbox}
+			focus={focus}
+			key={railRoot}
+			path={path}
+			railRoot={railRoot}
+			route={route}
+		>
 			{main.content}
 		</Frame>
 	);
@@ -79,6 +87,7 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 function Frame({
 	children,
 	closeGlobal,
+	closeInbox,
 	railRoot,
 	path,
 	focus,
@@ -86,6 +95,7 @@ function Frame({
 }: {
 	readonly children: ReactNode;
 	readonly closeGlobal: (() => void) | undefined;
+	readonly closeInbox: (() => void) | undefined;
 	readonly railRoot: WorkspaceId;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
@@ -109,13 +119,8 @@ function Frame({
 	const narrow = useNarrowViewport();
 	const railInbox = useMemo(() => {
 		if (person === undefined) return undefined;
-		const open = () => {
-			// On a phone the move also dismisses the drawer, even at the same address.
-			if (narrow || route.value.kind !== "inbox") route.go(INBOX);
-			else if (route.value.request !== undefined) route.replace(INBOX);
-		};
-		return { open, count: inbox.count, current: routedInbox, narrow };
-	}, [inbox.count, narrow, person, route, routedInbox]);
+		return { open: () => route.go(INBOX), close: closeInbox, count: inbox.count, narrow };
+	}, [closeInbox, inbox.count, narrow, person, route]);
 	// The rail's things switch, toggled in the foot.
 	const { showThings, setShowThings } = model;
 	const foot = useCallback(
@@ -180,9 +185,9 @@ function useMainArea(
 	}, [straySide, route]);
 	const hosted = focus !== null && kind !== "start" && kind !== "inbox" && session === undefined;
 	const pick = useViewOrder(hosted ? focus : undefined, { where: "tab" });
-	const close = useSettingsExit(focus, path.at(-1)?.workspace, route, hosted ? pick : undefined);
+	const close = useRailExit(focus, path.at(-1)?.workspace, route, hosted ? pick : undefined);
 	if (root === undefined) return null;
-	if (kind === "inbox") return { closeGlobal: undefined, content: null };
+	if (kind === "inbox") return { closeInbox: close, content: null };
 	if (
 		(kind === "settings" || pick.kind === "settings") &&
 		(focus === null || focus.kind === "workspace" || focus.kind === "thing")

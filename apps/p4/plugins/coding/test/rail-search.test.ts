@@ -254,9 +254,8 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			const more = "[data-coding-more-sessions]";
 			const count = 'document.querySelectorAll("[data-coding-session-match]").length';
 			await browser.wait(`document.querySelector("${more}") !== null && ${count} === 12`);
-			assert.deepEqual(await browser.box(NEW), create);
-			assert.deepEqual(await browser.box(MENU), menu);
-			assert.ok((await browser.box("[data-coding-session-match]")).y >= create.y + create.height);
+			assert.equal(await browser.evaluate(`document.querySelector("${NEW}, ${MENU}") === null`), true);
+			assert.ok((await browser.box("[data-coding-session-match]")).y < create.y + create.height);
 			assert.ok(
 				await browser.evaluate(`(() => {
 					const label = (element) => {
@@ -346,6 +345,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			// Type in the field that already has focus, so the helper doesn't scroll it into view with a second click.
 			await browser.call("Input.insertText", { text: keyword });
 			await browser.wait(`document.querySelector("${HIT}") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector("${NEW}, ${MENU}") === null`), true);
 			await browser.escape();
 			await browser.wait(
 				`document.querySelector("${INPUT}") === null && document.activeElement?.matches("${TOGGLE}")`,
@@ -355,6 +355,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				16,
 				"Escape restores the session list's scroll position",
 			);
+			await browser.wait(`document.querySelector("${NEW}") && document.querySelector("${MENU}")`);
 			assert.ok(
 				await browser.evaluate(`document.querySelector("${drawer}") !== null`),
 				"Escape closes search inside the drawer",

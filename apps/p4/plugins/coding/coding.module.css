@@ -298,26 +298,6 @@
 	overflow: auto;
 }
 
-/* Keep the selected state on the same square as the hover fill, including on larger touch targets.
- * The edge signals selection when forced colours suppress backgrounds. */
-.gear[aria-pressed="true"]::before {
-	border: var(--semantic-dimension-border-width-default) solid var(--gear-edge, transparent);
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-}
-
-@media (prefers-contrast: more) {
-	.gear[aria-pressed="true"] {
-		--gear-edge: var(--semantic-color-border-primary);
-	}
-}
-
-/* Forced colours edge every button: the one left on takes the selection's colour, as a band's tab in use does. */
-@media (forced-colors: active) {
-	.gear[aria-pressed="true"] {
-		--gear-edge: Highlight;
-	}
-}
-
 /* On a phone ☰ in the bar, also folded into ⋯, is a touch target, as the chrome's own (48 px, Elanor's x-large
  * size). */
 @media (width < 48rem) {

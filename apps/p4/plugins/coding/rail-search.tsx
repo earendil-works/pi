@@ -57,7 +57,7 @@ export function SearchSection() {
 	);
 }
 
-/** Search replaces the header. The root's actions stay above both the ordinary list and search results. */
+/** The field replaces the header. A nonblank query replaces the root's actions and list together. */
 export function RailSearch({
 	header,
 	actions,
@@ -67,7 +67,7 @@ export function RailSearch({
 	readonly actions: ReactNode;
 	readonly children: ReactNode;
 }) {
-	const display = useContext(RailDisplay);
+	const { kind: display } = useContext(RailDisplay);
 	const visible = display !== "hidden";
 	const me = useMe();
 	const person = me?.kind === "person" ? me.person : "";
@@ -169,7 +169,7 @@ export function RailSearch({
 							</RailIconButton>
 						</Stack>
 					) : null}
-					{actions}
+					{hasQuery ? null : actions}
 				</Stack>
 				{open ? <SearchResults query={query} /> : null}
 			</Stack>

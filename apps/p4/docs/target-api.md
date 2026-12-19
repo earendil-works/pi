@@ -7380,7 +7380,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   nothing takes no room.
 
   **Inbox** remains available even when the reader has no New action. The toolbar icon opens `~inbox` in the main
-  area. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
+  area and stays pressed while it is open. A second press returns to the last ordinary screen, including its
+  focused tab. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
   the Inbox row instead and its button shows the dot. On desktop, a request opens in a sheet
   over the list. On a phone the Inbox route takes the drawer's history entry, so Back returns to the previous screen.
 

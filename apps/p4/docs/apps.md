@@ -186,7 +186,9 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   A 6 px blue dot overlaps the icon's top right corner while requests are waiting. The button and dot disappear
   together when the sidebar collapses. The frame's `useInbox(person)` keeps the count up to date. Screen readers
   announce the exact count on Inbox, and **Waiting for me** shows it when at least one request is waiting.
-  Inbox opens in the main area at `~inbox`. It uses `TitledPage` from `/v1/web/things` for the Settings column
+  Inbox opens in the main area at `~inbox`. The toolbar button stays pressed while Inbox is open.
+  A second press returns to the last ordinary screen, including the focused session tab, as Settings does.
+  Inbox uses `TitledPage` from `/v1/web/things` for the Settings column
   and header. The page announces its name without moving focus to the title. Back returns to the previous
   Coding screen. On desktop, selecting a request opens a sheet over the list. Closing it returns focus to
   the row or, if it disappeared, the Inbox region. On a phone the list takes the drawer's history entry and
@@ -446,8 +448,9 @@ says why below it.
 ### Searching sessions and messages from the rail
 
 Choose the magnifying glass at the top of the Coding sidebar or phone drawer. The focused search field
-and its close button replace the header icons. **+ New** and its ⋯ menu stay in place. Entering a query replaces
-the list below them with results. Clearing the query restores the list, including its scroll position and folds.
+and its close button replace the header icons. **+ New** and its ⋯ menu stay in place while the field is blank.
+A nonblank query replaces **+ New** and the list with results. Clearing the field restores both, including the
+list's scroll position and folds.
 The × or Escape brings back the icons.
 Clicking outside a blank field also closes search. A query stays open when you click elsewhere.
 
@@ -499,7 +502,7 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
 - **A header control** uses `{ id, slot: "header", order, section }`. Render an Elanor `IconButton` with
   its default compact density and a localized `aria-label`. Search (`pi.coding.search`) has order 2 and Inbox
   (`pi.coding.inbox`) has order 4. Order 3 places your button between them. The rail supplies alignment and
-  click and touch targets. Opening Search hides the controls in place and leaves **+ New** available. The Search
+  click and touch targets. Opening Search leaves **+ New** available until the reader enters a query. The Search
   trigger only draws in the default rail, which owns the field and the results.
 - **A group** uses `{ id, title?, order, section }`. The default slot is `"body"`, below **+ New**. Pinned
   (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
@@ -622,8 +625,8 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   (`AddThing`'s `added`: a late make opens nothing).
 - Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Things by kind, only the
   effective `override`), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
-  `coding/settings-route.tsx` (where the gear's
-  Close returns from `~settings`; `codingManage`, the Manage rows by target).
+  `coding/settings-route.tsx` (`useRailExit` returns from Settings and Inbox, and `codingManage` selects the Manage
+  rows by target).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
 
 ## Where to read next

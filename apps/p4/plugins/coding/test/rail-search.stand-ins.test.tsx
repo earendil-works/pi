@@ -62,17 +62,21 @@ async function openSearch(page: Awaited<ReturnType<typeof standIn>>) {
 	return page.screen.findByRole("searchbox", { name: "Search sessions" });
 }
 
-it("keeps New and its menu usable above search results", async () => {
+it("keeps New available until a query replaces the list, and restores it on clear", async () => {
 	const page = await standIn(async () => []);
 	try {
 		const field = await openSearch(page);
 		await page.user.type(field, "deploy");
 		await page.screen.findByRole("link", { name: "Deploy fix" });
+		assert.ok(page.screen.queryByRole("button", { name: "New" }) === null);
+		assert.ok(page.screen.queryByRole("button", { name: "More to make" }) === null);
+		await page.user.clear(field);
 		await page.user.click(page.screen.getByRole("button", { name: "More to make" }));
 		await page.screen.findByRole("menuitem", { name: "New Thing…" });
 		await page.user.keyboard("{Escape}");
 		await waitFor(() => assert.ok(document.querySelector("[data-coding-new-menu]") === null));
-		assert.ok(page.screen.getByRole("searchbox") === field);
+		assert.ok(page.screen.queryByRole("searchbox") === null, "using the menu dismisses a blank search");
+		await openSearch(page);
 		await page.user.click(page.screen.getByRole("button", { name: "New" }));
 		await waitFor(() => assert.ok(page.history.url.includes(`/-/~new/${PI}?`)));
 		assert.deepEqual(page.errors, []);
@@ -198,6 +202,7 @@ it("announces unavailable and empty separately, retries, and clears an in-flight
 		assert.ok(page.screen.getByRole("button", { name: "New" }));
 		await page.user.type(blank, "  ");
 		assert.ok(!browse.hidden, "whitespace keeps the list visible");
+		assert.ok(page.screen.getByRole("button", { name: "New" }));
 		assert.equal(calls, 0);
 		await page.user.click(document.querySelector<HTMLElement>("[data-coding-app] > main")!);
 		assert.ok(page.screen.queryByRole("searchbox") === null, "a click outside closes blank search");
@@ -206,6 +211,7 @@ it("announces unavailable and empty separately, retries, and clears an in-flight
 		await page.user.type(field, "empty");
 		await page.screen.findByText("Message search is unavailable.");
 		assert.ok(browse.hidden, "a query replaces the list");
+		assert.ok(page.screen.queryByRole("button", { name: "New" }) === null);
 		await page.user.click(page.screen.getByRole("button", { name: "Retry" }));
 		const empty = await page.screen.findByText("No results found");
 		assert.ok(within(empty.parentElement!).queryByText("Messages") === null);
