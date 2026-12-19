@@ -172,8 +172,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row). In the shared phone
   bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
   The button goes before the host's switcher.
-- **The rail's foot** (`coding/rail-foot.tsx`) keeps a decorative monochrome Pi mark at the bottom left. Collapse
-  sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass
+- **The rail's foot** (`coding/rail-foot.tsx`) keeps a monochrome Pi mark at the bottom left, a link to Home (`/`,
+  tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass
   beside the mark opens the command menu. Things and Settings sit at the right on an expanded desktop and in the
   phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account
   sits at the end of the bar.
@@ -488,7 +488,7 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   (`/v1/web/coding`), over a plain `RailFootModel` the frame gathers (`coding/rail-foot.tsx`): `frame` (the sidebar,
   `collapsed`; or the drawer and its `close`), `settings` (Pi's Settings: `pressed` while Global settings show,
   `toggle`; `undefined` for a reader not present at Pi) and `things` (the rail's things switch, `on` and `set`). The
-  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark, Collapse (Elanor's `Sidebar.Trigger`) on a desktop or the
+  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark (a link to Home), Collapse (Elanor's `Sidebar.Trigger`) on a desktop or the
   command menu's button (`CommandMenuButton`, `/v1/web/commands`, pressed with the drawer's `close`) on a phone, the
   things switch and ⚙, and in the collapsed sidebar ⚙ over Expand. A replacement draws what it wants of the model, those
   two controls with it where it wants them:

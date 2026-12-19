@@ -7491,7 +7491,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   (by time, pinned ones included; for the last session the one above), else to a neighbouring row. For that
   session, focus goes to Pinned if it appears there, otherwise to Places.
 
-  The rail's foot has a Pi mark on the left, beside the collapse control on desktop. On a phone the command
+  The rail's foot has a Pi mark on the left, a link to Home (`/`), beside the collapse control on desktop. On a phone the command
   menu (`KeyboardCommandKeyIcon`) starts the group on the right. Next come the things switch,
   an icon toggle (layers, `LayersIcon`) pressed while the tree shows things, named and tipped by what a press
   does ("Show things" / "Hide things"), per person on this device (the coding plugin's stored page slot

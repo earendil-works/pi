@@ -193,11 +193,6 @@
 	padding-inline-start: var(--foot-start);
 }
 
-/* Only the decorative mark changes order, so the controls stay in tab order. */
-.sidebar[data-collapsed] .footMark {
-	order: 1;
-}
-
 .sidebar[data-collapsed] .railFoot {
 	padding-inline-end: var(--foot-start);
 }

@@ -1,10 +1,18 @@
-// The coding app's default `RailFootView` (target §20, "The rail"): the Pi mark, Collapse on desktop or the command
+// The coding app's default `RailFootView` (target §20, "The rail"): the Pi mark (a link home), Collapse on desktop or the command
 // menu on a phone, the things switch and Settings, over the model the frame gathers (`rail-foot.tsx`). In the compact
 // rail, Settings sits above Expand. A plugin wanting another foot replaces this view (`componentOf(RailFootView,
 // MyFoot, { replaces: true })`).
 
-import { Sidebar, Stack } from "@earendil-works/elanor-react";
-import { DockToRightIcon, LayersIcon, PiMark, SettingsIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { Sidebar, Stack, Tooltip } from "@earendil-works/elanor-react";
+import {
+	DockToRightIcon,
+	homePath,
+	LayersIcon,
+	PiMark,
+	SettingsIcon,
+	useLinkHref,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -15,6 +23,7 @@ import { RailIconButton } from "./rail-icon-button.tsx";
 /** The foot over `model` (see the file's head). */
 export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 	const { t } = useMessages(messages);
+	const href = useLinkHref();
 	const { frame, settings, things } = model;
 	const compact = frame.kind === "sidebar" && frame.collapsed;
 	const gear =
@@ -29,6 +38,24 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 				<SettingsIcon />
 			</RailIconButton>
 		);
+	// A link home; in the compact rail it goes last, at the bottom, so the tab order follows what people see.
+	const mark = (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					// biome-ignore lint/a11y/useAnchorContent: the trigger renders the mark inside it; the label names it.
+					<a aria-label={t("home")} className={styles.footMark} data-coding-pi-mark="" href={href(homePath([]))} />
+				}
+			>
+				<PiMark size={20} />
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner side={compact ? "inline-end" : "top"}>
+					<Tooltip.Popup data-coding-tip="">{t("home")}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	);
 	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
 	return (
 		<Stack
@@ -38,11 +65,10 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 			direction={compact ? "column" : "row"}
 			gap="small"
 		>
-			<span className={styles.footMark} data-coding-pi-mark="">
-				<PiMark size={20} />
-			</span>
+			{compact ? null : mark}
 			{compact ? gear : null}
 			{frame.kind === "sidebar" ? <Collapse collapsed={compact} /> : <CommandMenuButton onPress={frame.close} />}
+			{compact ? mark : null}
 			{compact ? null : (
 				<RailIconButton
 					aria-pressed={things.on}

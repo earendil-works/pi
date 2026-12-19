@@ -1,6 +1,6 @@
 // The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
 // address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
-// decorative Pi mark, then Collapse, the things switch and ⚙ (the collapsed sidebar's: ⚙
+// Pi mark, a link to Home, then Collapse, the things switch and ⚙ (the collapsed sidebar's: ⚙
 // over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
 // the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
 // closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
@@ -133,11 +133,14 @@ describe("the rail's foot", () => {
 		switched = [];
 	});
 
-	it("shows a decorative Pi mark before Collapse, Things and Settings, no account (desktop)", async () => {
+	it("shows the Pi mark, a link to Home, before Collapse, Things and Settings, no account (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
 		const mark = document.querySelector("[data-coding-rail-foot] > [data-coding-pi-mark]");
+		assert.equal(mark?.tagName, "A");
+		assert.equal(mark?.getAttribute("href"), "/");
+		assert.equal(mark?.getAttribute("aria-label"), "Home");
 		assert.equal(mark?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
 		assert.ok(mark?.nextElementSibling?.hasAttribute("data-coding-rail-collapse"), "the mark precedes Collapse");
 		assert.deepEqual(controls(), ["collapse", "things", "⚙"]);

@@ -57,7 +57,7 @@ return workspace;
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
-- **The rail's foot** has the Pi mark on the left, with Collapse beside it on desktop. On a phone, the
+- **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop. On a phone, the
   command menu (⌘) comes first in the group on the right, before Things and Settings.
   Things shows each level's things and Settings opens or closes Global settings.
   The collapsed sidebar stacks Settings and Expand above the mark.
