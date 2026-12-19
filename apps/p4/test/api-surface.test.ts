@@ -6,8 +6,9 @@
 // `/v1/testing/page` reach excepted: tests never reload); `package.json` maps the four contract patterns and no
 // plugin's folder takes a facet's name; contract files are `.ts`, a facet's holding only that facet's part. The API's
 // files beside its eight entry files sit in folders by the host that loads them (`shared/`, `server/`, `worker/`,
-// `web/`, `testing/`): a host's folder is reached from no other host's start nor `/v1`, and it and `shared/` import no
-// other host's folder or entry point. An import counts by a relative path and by the base's own package name (resolved
+// `web/`, `testing/`): a host's folder is reached from no other host's start nor `/v1` (an import made only to read an
+// entry point's names not followed: the server's of `/v1/worker`), and it and `shared/` import no other host's folder
+// or entry point. An import counts by a relative path and by the base's own package name (resolved
 // through its exports), types included. A plugin's test imports its own plugin's files, `/v1*` (`/v1/testing` included)
 // and the shared helpers under `test/`; a test under `test/` (the base's, and those helpers) imports no plugin's file.
 // A test plugin (`test/plugins/<name>/`, bundled as a plugin is) reaches nothing the base's entry points reach by path,
@@ -222,14 +223,18 @@ function targets(file: string): string[] {
 	return [...relativeTargets(file), ...specifiersOf(file).flatMap((spec) => ownPackageTarget(spec) ?? [])];
 }
 
-/** Every TypeScript file `roots` reach through `targets`, the roots included. */
-function reachable(roots: readonly string[]): Set<string> {
+/**
+ * Every TypeScript file `roots` reach through `targets`, the roots included; `skip` names imports (`from -> to`) not
+ * followed.
+ */
+function reachable(roots: readonly string[], skip: ReadonlySet<string> = new Set()): Set<string> {
 	const reached = new Set<string>();
 	const queue = [...roots];
 	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
 		if (reached.has(file)) continue;
 		reached.add(file);
-		for (const target of targets(file)) if (/\.tsx?$/.test(target) && !reached.has(target)) queue.push(target);
+		for (const target of targets(file))
+			if (/\.tsx?$/.test(target) && !reached.has(target) && !skip.has(`${file} -> ${target}`)) queue.push(target);
 	}
 	return reached;
 }
@@ -273,6 +278,14 @@ const HOSTS: Readonly<Record<string, readonly string[]>> = {
 	worker: ["src/api/v1/worker.ts", "src/worker.ts", "src/codemode-worker.ts"],
 	web: ["src/api/v1/web.ts", "src/api/v1/web-kit.ts", "src/web/page.tsx"],
 };
+
+/**
+ * The imports of another host's entry point a host's start makes only to read the names it exports, never running its
+ * code (`from -> to`): the server's plugin builds check a worker facet's imports against `/v1/worker`'s names, read
+ * from the module's namespace (`HostExports`' loaded) instead of bundling it at the first worker start. The host
+ * folders rule follows no such import; each must still be made.
+ */
+const NAMES_ONLY_IMPORTS: ReadonlySet<string> = new Set(["src/server.ts -> src/api/v1/worker.ts"]);
 
 /** The files of the API's folder `name` (`src/api/v1/<name>/`), none while it is absent. */
 function apiFolder(name: string): string[] {
@@ -348,7 +361,9 @@ describe("p4's public API", () => {
 			const others = Object.entries(HOSTS).flatMap(([name, starts]) => (name === host ? [] : starts));
 			// `/v1` (`index.ts`) is every host's: it reaches no host's folder either.
 			return ["src/api/v1/index.ts", ...others].flatMap((start) =>
-				[...reachable([start])].filter((file) => own.has(file)).map((file) => `${start} reaches ${file}`),
+				[...reachable([start], NAMES_ONLY_IMPORTS)]
+					.filter((file) => own.has(file))
+					.map((file) => `${start} reaches ${file}`),
 			);
 		});
 		const imports = ["shared", ...Object.keys(HOSTS)].flatMap((folder) =>
@@ -365,6 +380,11 @@ describe("p4's public API", () => {
 			),
 		);
 		assert.deepEqual([...crossings, ...imports], []);
+		const unused = [...NAMES_ONLY_IMPORTS].filter((edge) => {
+			const [from, to] = edge.split(" -> ") as [string, string];
+			return !targets(from).includes(to);
+		});
+		assert.deepEqual(unused, []);
 	});
 
 	it("a plugin's production code reaches another plugin and the base only through /v1*", () => {
