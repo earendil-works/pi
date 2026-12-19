@@ -62,6 +62,7 @@ export const M = {
 	wire: 800,
 	iconStep: 80,
 	grow: 600,
+	growQuick: 250,
 	homeOut: 250,
 	appIn: 450,
 	phraseGap: 400,

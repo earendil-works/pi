@@ -66,10 +66,12 @@
 	outline-offset: 0;
 }
 
+/* Pointed at: quick as hover is (the square's own 400 ms is for its light changing). */
 .square:not([data-light="dim"]):is(:hover, :focus-visible),
 .cell:is(:hover, :focus-visible) > .square:not([data-light="dim"]) {
 	background: var(--semantic-color-background-fill-secondary-hover);
 	color: var(--semantic-color-text-primary);
+	transition-duration: 150ms;
 }
 
 .square[data-active] {
@@ -271,14 +273,14 @@
 }
 
 .provider[data-arrival="flight"] {
-	animation: lock 700ms ease-out;
+	animation: lock 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Appearing in place (scale, a 6 px blur that clears), then the flash. */
 .provider[data-arrival="appear"] {
 	animation:
 		appear 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards,
-		lock 700ms ease-out 600ms;
+		lock 700ms cubic-bezier(0.22, 1, 0.36, 1) 600ms;
 }
 
 @keyframes appear {
@@ -295,13 +297,12 @@
 	}
 }
 
+/* With reduced motion it fades in where it lands; the flash stays (a colour, no motion: it says the provider is in). */
 @media (prefers-reduced-motion: reduce) {
-	.provider[data-arrival="flight"] {
-		animation: none;
-	}
-
 	.provider[data-arrival="appear"] {
-		animation: appear-faded 160ms linear backwards;
+		animation:
+			appear-faded 160ms linear backwards,
+			lock 700ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
 	}
 
 	@keyframes appear-faded {

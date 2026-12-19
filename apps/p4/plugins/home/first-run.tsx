@@ -5,7 +5,8 @@
 // provider choice (on a phone a sheet, risen once the map came in). While the intro plays, the hero
 // waits centred in the view (`useCentredHero`), so the intro builds the lockup there, as large as it stays; once it
 // handed over the tagline rises, then the finished lockup moves up into its place and the parts come in one after
-// another (`useEntrance`, `moments.enter`); without the intro they are there at once. A sign-in finished lands the
+// another (`useEntrance`, `moments.enter`); without the intro they are there at once. Cutting the intro short, or
+// a key or a press while the parts come in, brings them in together at once (`brisk`). A sign-in finished lands the
 // provider: its mark flies from its card into the slot (on a phone it appears there), Global's things light ring by
 // ring (those not in effect muted), the live wire runs to Coding and its icon lights; the act becomes Global's Session
 // defaults, with Continue into Coding. Pressing a lit app (or Continue) opens it, growing out of its tile. On phones
@@ -48,7 +49,7 @@ import { Hero } from "./hero.tsx";
 import { useHomeTile } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { ModelsRows } from "./models-act.tsx";
-import { EASE_IN_OUT, M, reducedMotion, rise, sink } from "./motion.ts";
+import { EASE_IN_OUT, EASE_OUT, M, reducedMotion, rise, sink } from "./motion.ts";
 import { ProviderChoice, type SignedIn } from "./provider-choice.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
 import { type Steps, stopped, useScript } from "./script.ts";
@@ -56,9 +57,10 @@ import { type Link, LinkWire, MapWires } from "./wires.tsx";
 
 /**
  * Whether the parts come in one after another: `deciding` while it is not known whether the intro plays, `playing`
- * while it plays over the first run, `now` once it handed over, `none` when it doesn't play.
+ * while it plays over the first run, `now` once it handed over, `brisk` once the person cut it short (the parts come
+ * in together, quickly), `none` when it doesn't play.
  */
-export type Entrance = "deciding" | "playing" | "now" | "none";
+export type Entrance = "deciding" | "playing" | "now" | "brisk" | "none";
 
 /** What the first run takes (see `FirstRun`). */
 export type FirstRunProps = {
@@ -330,7 +332,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				// The tile beside Coding needs no provider: no wire runs to it.
 				if (app === "coding") await connect(step, app);
 				step.check();
-				const grown = await growFrom(from, boxOf(scrollerOf(home)), home, controller.signal);
+				const opening = view.phase === "returning" ? "quick" : "calm";
+				const grown = await growFrom(from, boxOf(scrollerOf(home)), home, opening, controller.signal);
 				step.check();
 				// Navigate from the open drawer so the app replaces its entry. Its end must now leave the fade alone.
 				departure.current = undefined;
@@ -342,6 +345,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 
 	/** The things the caption names light up, with its second line. */
 	async function nameOthers(step: Steps<View>): Promise<void> {
+		// Named already (the entrance hurried after it named them): they stay as they are.
+		if (view.others) return;
 		await step.commit({ floor: "named", others: true });
 		void rise(parts.others(), { y: 4, duration: M.named });
 	}
@@ -367,6 +372,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 
 	useLandOnProvider(view.phase, providers, moments.land);
 	useOnEntrance(entrance, moments.enter);
+	useHurry(entrance, parts, () => moments.enter("none"));
 
 	const press = (app: FirstApp) => {
 		// The tile beside Coding opens at once, whatever the phase (Show me around begins by adding a provider itself).
@@ -583,15 +589,15 @@ function head(icon: ReactNode, kind: "slot" | "info", title: string, meta: strin
 	return { mini: <Mini kind={kind}>{icon}</Mini>, title, meta };
 }
 
-/** A pick saved in Session defaults: its square flashes (nothing with reduced motion). */
+/** A pick saved in Session defaults: its square flashes (a colour, no motion: with reduced motion too). */
 function flashSaved(thing: ThingId | undefined): void {
-	if (thing === undefined || reducedMotion()) return;
+	if (thing === undefined) return;
 	const square = document.querySelector(`[data-thing-id="${thing}"]`);
 	if (square === null) return;
 	const rest = getComputedStyle(square).backgroundColor;
 	square.animate([{ backgroundColor: "#fff5b4" }, { backgroundColor: rest }], {
 		duration: 700,
-		easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+		easing: EASE_OUT,
 	});
 }
 
@@ -682,7 +688,48 @@ function useOnEntrance(entrance: Entrance, enter: (how: "now" | "none") => void)
 	enterRef.current = enter;
 	useEffect(() => {
 		if (entrance === "now" || entrance === "none") enterRef.current(entrance);
+		else if (entrance === "brisk") enterRef.current("none");
 	}, [entrance]);
+}
+
+/**
+ * While the parts come in one after another, a key or a press brings them in at once: every arrival finished (so
+ * nothing invisible takes the press or the focus) and the choice's steps run on without their beats (`hurry`).
+ */
+function useHurry(entrance: Entrance, parts: Parts, hurry: () => void): void {
+	const hurryRef = useRef(hurry);
+	hurryRef.current = hurry;
+	useEffect(() => {
+		const home = parts.home.current;
+		if (home === null || entrance !== "now" || reducedMotion()) return;
+		const stop = () => {
+			clearTimeout(timer);
+			removeEventListener("keydown", key, true);
+			removeEventListener("pointerdown", now, true);
+		};
+		const now = () => {
+			stop();
+			finishArrivals(home);
+			hurryRef.current();
+		};
+		const key = (event: KeyboardEvent) => {
+			if (!event.metaKey && !event.ctrlKey && !event.altKey) now();
+		};
+		// Captured, so the arrivals are finished before the press or the key lands on what they bring in.
+		addEventListener("keydown", key, true);
+		addEventListener("pointerdown", now, true);
+		const timer = setTimeout(stop, ENTRANCE_ENDS);
+		return stop;
+	}, [entrance, parts]);
+}
+
+/** When the entrance's last part that takes a press is in (the act's arrival). */
+const ENTRANCE_ENDS = ACT_AT + M.actIn;
+
+/** Finishes the arrivals running in `home` (a looping one, a spinner, is no arrival: it has no end to finish at). */
+function finishArrivals(home: Element): void {
+	for (const animation of home.getAnimations({ subtree: true }))
+		if (Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))) animation.finish();
 }
 
 /** Where in the view the lockup waits while the intro plays: its middle this far down the view. */
@@ -720,9 +767,7 @@ function useSettledStart(returning: boolean, parts: Parts): void {
 	useLayoutEffect(() => {
 		const home = parts.home.current;
 		if (!returning || home === null) return;
-		// A looping one (a spinner) is no arrival: it has no end to finish at.
-		for (const animation of home.getAnimations({ subtree: true }))
-			if (Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))) animation.finish();
+		finishArrivals(home);
 	}, [returning, parts]);
 }
 
@@ -730,34 +775,80 @@ function useSettledStart(returning: boolean, parts: Parts): void {
  * Right after the intro, what was waiting hidden under it (`home.module.css`) comes in at its beat: the tagline's
  * phrases in reading order under the centred lockup, the lockup up into its place, then the apps one after another,
  * the floor, the caption's first line and (a desktop's) the act from the side; `moments.enter`
- * draws the ask's line and names the floor's things at theirs. With reduced motion all of it fades in at once where it
+ * draws the ask's line and names the floor's things at theirs. Brisk (the intro cut short), the same parts come in
+ * together within half a second, the lockup moving up at once. With reduced motion all of it fades in at once where it
  * lives. Without the intro, the hero is where it lives at once.
  */
 function useEntrance(entrance: Entrance, parts: Parts): void {
 	useLayoutEffect(() => {
 		const hero = parts.hero.current;
-		if (hero === null || (entrance !== "now" && entrance !== "none")) return;
+		if (hero === null || (entrance !== "now" && entrance !== "brisk" && entrance !== "none")) return;
 		const centred = hero.style.transform;
 		hero.style.transform = "";
 		if (entrance === "none") return;
+		const beats = entrance === "now" ? BEATS : BRISK;
 		const phrases = hero.querySelectorAll("[data-phrase]");
-		phrases.forEach((phrase, index) => void rise(phrase, { delay: index * M.phraseGap, y: 6 }));
+		phrases.forEach(
+			(phrase, index) => void rise(phrase, { delay: index * beats.phraseGap, y: 6, duration: beats.rise }),
+		);
 		// The lockup holds where the intro built it until its beat (filling backwards), then moves up into its place.
 		if (centred !== "" && !reducedMotion())
 			hero.animate([{ transform: centred }, { transform: "none" }], {
-				duration: M.lockupMove,
-				delay: MOVE_AT,
-				easing: EASE_IN_OUT,
+				duration: beats.lockupMove,
+				delay: beats.move,
+				easing: beats.lockupEasing,
 				fill: "backwards",
 			});
 		for (const [index, app] of APPS.entries())
-			void rise(parts.tile(app), { delay: TILES_AT + index * M.riseStagger });
-		void rise(parts.floor(), { delay: FLOOR_AT, y: 8 });
-		void rise(parts.caption(), { delay: CAPTION_AT, y: 6 });
+			void rise(parts.tile(app), { delay: beats.tiles + index * beats.stagger, duration: beats.rise });
+		void rise(parts.floor(), { delay: beats.floor, y: 8, duration: beats.rise });
+		void rise(parts.caption(), { delay: beats.caption, y: 6, duration: beats.rise });
 		const act = parts.act();
 		if (act === null) return;
 		// It came in from the side as it mounted, unseen under the intro: again, at its beat.
 		for (const animation of act.getAnimations()) animation.cancel();
-		enterFromSide(act, ACT_AT);
+		enterFromSide(act, beats.act);
 	}, [entrance, parts]);
 }
+
+/** An entrance's beats, in ms from the intro's end: each part's delay, the rises' length, the lockup's move. */
+type Beats = {
+	readonly phraseGap: number;
+	readonly rise: number;
+	readonly move: number;
+	readonly lockupMove: number;
+	readonly lockupEasing: string;
+	readonly tiles: number;
+	readonly stagger: number;
+	readonly floor: number;
+	readonly caption: number;
+	readonly act: number;
+};
+
+/** The entrance after the intro played to its end: one thing starts moving at a time. */
+const BEATS: Beats = {
+	phraseGap: M.phraseGap,
+	rise: M.rise,
+	move: MOVE_AT,
+	lockupMove: M.lockupMove,
+	lockupEasing: EASE_IN_OUT,
+	tiles: TILES_AT,
+	stagger: M.riseStagger,
+	floor: FLOOR_AT,
+	caption: CAPTION_AT,
+	act: ACT_AT,
+};
+
+/** The entrance after the intro was cut short: everything at once, the order kept in a short stagger. */
+const BRISK: Beats = {
+	phraseGap: 60,
+	rise: 350,
+	move: 0,
+	lockupMove: 450,
+	lockupEasing: EASE_OUT,
+	tiles: 100,
+	stagger: 60,
+	floor: 160,
+	caption: 200,
+	act: 150,
+};
