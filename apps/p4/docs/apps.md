@@ -172,9 +172,10 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
   The button goes before the host's switcher.
 - **The rail's foot** (`coding/rail-foot.tsx`) keeps a decorative monochrome Pi mark at the bottom left. Collapse
-  sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass beside the mark
-  opens the command menu. Things and Settings sit at the right on an expanded desktop and in the phone drawer. In the shared phone bar, open the account through Profile
-  in the right menu. Elsewhere the account sits at the end of the bar.
+  sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass
+  beside the mark opens the command menu. Things and Settings sit at the right on an expanded desktop and in the
+  phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account
+  sits at the end of the bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
@@ -184,14 +185,18 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   button shows a dot for waiting requests, and the row shows the count up to 99, then 99+.
   A 6 px blue dot overlaps the icon's top right corner while requests are waiting. The button and dot disappear
   together when the sidebar collapses. The frame's `useInbox(person)` keeps the count up to date. Screen readers
-  announce the exact count on Inbox, and **Waiting for me** shows it.
-  Inbox opens in the main area at `~inbox`. Back returns to the previous Coding screen. On desktop, selecting
-  a request opens a sheet over the list. Closing it returns focus to the row or, if it disappeared, the Inbox
-  heading. On a phone the list takes the drawer's history entry and a request opens at `~inbox/<request>`.
-  **Waiting for me** groups loaded requests by workspace. The workspace with the newest request comes first.
-  A shared heading replaces the inline path when a workspace has multiple requests. Rows lead with the plugin's summary
-  and show the reason, requester and age. Group decisions also show how many recipients have responded.
-  The list checks for one closed request and hides **History** when there are none. Opening History continues
+  announce the exact count on Inbox, and **Waiting for me** shows it when at least one request is waiting.
+  Inbox opens in the main area at `~inbox`. It uses `TitledPage` from `/v1/web/things` for the Settings column
+  and header. The page announces its name without moving focus to the title. Back returns to the previous
+  Coding screen. On desktop, selecting a request opens a sheet over the list. Closing it returns focus to
+  the row or, if it disappeared, the Inbox region. On a phone the list takes the drawer's history entry and
+  a request opens at `~inbox/<request>`.
+  **Waiting for me** lists requests from all workspaces together, newest first. Loading more appends older requests.
+  Rows lead with the plugin's summary and show the reason, requester, workspace path and age. If the asking session
+  is visible and the path doesn't already name it, the row also shows its name. Group decisions show how many
+  recipients have responded.
+  The list checks for one closed request. **Waiting for me** is a plain heading until **History** is available,
+  when the two become tabs. Opening History continues
   from that first row, newest requests first. Rows show the outcome, who responded when visible, and the time
   since closure. Only waiting requests contribute to the badge.
   Each tab keeps its loaded pages across tab switches and phone details until the Inbox changes.

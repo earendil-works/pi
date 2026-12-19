@@ -121,5 +121,5 @@ export function useInboxPage(load: InboxData["load"], tab: InboxTab, activeTab: 
 			active = false;
 		};
 	}, [activeTab, tab, current, read]);
-	return { tab, current, read };
+	return { current, read };
 }

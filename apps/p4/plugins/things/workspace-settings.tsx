@@ -4,7 +4,7 @@
 // face's own state, never stored or in the address. A reader inert here (only on the path to where they are present)
 // sees nothing.
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import {
 	compareNames,
 	type KindName,
@@ -74,6 +74,7 @@ import { ShareRows } from "./share-rows.tsx";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
+import { PageHeader } from "./titled-page.tsx";
 import { INFO } from "./workspace-info.ts";
 
 /** Workspace `workspace`'s Settings face, its Manage rows those `manage` names (see the file's head). */
@@ -246,17 +247,11 @@ function Head({ workspace, parent }: { readonly workspace: WorkspaceId; readonly
 	if (info === undefined) return null;
 	const kind = title === undefined ? "" : text(title);
 	return (
-		<div className={styles.head} data-things-head="">
-			<span className={styles.kindIcon}>
-				<Icon />
-			</span>
-			<div className={styles.headText}>
-				<PlaceName workspace={workspace} />
-				<Text className={styles.line}>
-					{info.parent === null || parent === undefined ? kind : t("kindIn", kind, parent)}
-				</Text>
-			</div>
-		</div>
+		<PageHeader
+			Icon={Icon}
+			title={<PlaceName workspace={workspace} />}
+			subtitle={info.parent === null || parent === undefined ? kind : t("kindIn", kind, parent)}
+		/>
 	);
 }
 

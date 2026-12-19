@@ -255,7 +255,7 @@ export function Inset({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * Keeps the window's title row clear without adding a screen inset. Start, Inbox and loading or error states keep
+ * Keeps the window's title row clear without adding a screen inset. Start and loading or error states keep
  * their own spacing; `Inset` adds the app's padding for other screens.
  */
 export function BelowTitleRow({ children }: { readonly children: ReactNode }) {

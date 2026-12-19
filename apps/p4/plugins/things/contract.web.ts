@@ -1,10 +1,16 @@
-// The command menu's commands on a shown target (`TargetCommands`: Copy link, Share…, Copy invite link…) for a host
-// drawing a target's view itself rather than through `HostedView` (the coding app's session frame); and the offer of a
-// public address the invite sheet shows under a link that works only on this device (`PublicAddressSetup`); and a QR
-// code a phone scans (`QrCode`).
+// The things plugin's shared page layout, target commands, public address setup and QR code.
 
 import { plugin, type Target } from "@earendil-works/p4/v1/web";
+import type { ComponentType, ReactNode } from "react";
 import { thingsPlugin } from "./plugin.ts";
+
+/** A page of rows with the same column and header as Settings, with a read-only title. */
+export const TitledPage = plugin(thingsPlugin.name).component<{
+	readonly Icon: ComponentType;
+	readonly title: string;
+	readonly subtitle: string;
+	readonly children: ReactNode;
+}>("titled-page");
 
 /**
  * The commands on `target` (`target-commands.tsx`: Copy link, Share…, Copy invite link…), handled in the command scope

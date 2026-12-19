@@ -23,6 +23,7 @@ and the forms people answer an agent's requests with.
 - **Request forms** for Question, Give role and Make, and the shared cards and sheets for plugin requests.
   The transcript card shows the waiting label. A sheet opened from that card repeats the request icon and title
   and shows the outcome when it arrives. The Inbox shows the waiting label in the detail view.
+- **TitledPage** (`/v1/web/things`) gives pages such as Inbox the Settings column, icon, read-only title and subtitle.
 - The page's shared parts other plugins draw with: rows, sheets, pickers, confirm popovers, "Not available", the
   title row, what an app shows for a place it can't show.
 

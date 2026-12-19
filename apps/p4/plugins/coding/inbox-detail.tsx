@@ -1,6 +1,6 @@
 // Coding supplies the Inbox requester and navigation. The request's plugin supplies the form.
 
-import { Button, Link, Text } from "@earendil-works/elanor-react";
+import { Button, Link, Stack, Text } from "@earendil-works/elanor-react";
 import { checkValue, type RequestId, type RequestView } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
@@ -15,7 +15,7 @@ import type { EntryId } from "@earendil-works/pi-durable";
 import { type ReactNode, useEffect, useRef } from "react";
 import { codingRoute } from "./app-route.ts";
 import styles from "./inbox.module.css";
-import { InboxAsker, InboxEmpty, InboxError, inboxPlaceLabel, RequestAge } from "./inbox-parts.tsx";
+import { InboxEmpty, InboxError, RequestAge, useInboxAsker, useInboxPlace } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 
@@ -33,7 +33,7 @@ export function InboxDetail({
 	const back = useRef<HTMLButtonElement>(null);
 	useEffect(() => back.current?.focus(), []);
 	const detail = (content: ReactNode) => (
-		<div className={styles.detail} data-coding-inbox-detail={request}>
+		<Stack align="stretch" gap="medium" className={styles.detail} data-coding-inbox-detail={request}>
 			<Button
 				className={styles.back}
 				hierarchy="tertiary"
@@ -44,7 +44,7 @@ export function InboxDetail({
 				{t("inboxBack")}
 			</Button>
 			{content}
-		</div>
+		</Stack>
 	);
 	if (unavailable)
 		return detail(<InboxEmpty icon={<InfoIcon aria-hidden="true" />}>{t("requestUnavailable")}</InboxEmpty>);
@@ -52,31 +52,31 @@ export function InboxDetail({
 	return detail(
 		<RequestSheet
 			state={state}
-			requester={
-				view && (
-					<div className={styles.requester}>
-						<InboxAsker request={view}>
-							{(name) => (
-								<>
-									<strong>{name}</strong>
-									<Text className={styles.requestContext} render={<span />}>
-										{inboxPlaceLabel(view.place)} <span aria-hidden="true">{"·\u00a0"}</span>
-										{view.outcome === null ? (
-											<RequestAge at={view.raisedAt} />
-										) : (
-											<time dateTime={new Date(view.outcome.at).toISOString()}>
-												{t("inboxClosedAt", view.outcome.at)}
-											</time>
-										)}
-									</Text>
-								</>
-							)}
-						</InboxAsker>
-					</div>
-				)
-			}
+			requester={view && <Requester view={view} />}
 			navigation={view?.available && view.conversation && <OpenConversation origin={view.conversation} />}
 		/>,
+	);
+}
+
+function Requester({ view }: { readonly view: RequestView }) {
+	const { t } = useMessages(messages);
+	const place = useInboxPlace();
+	const { Icon, name } = useInboxAsker(view);
+	return (
+		<Stack align="center" direction="row" gap="small">
+			<Icon />
+			<Stack gap="xxSmall">
+				<strong>{name}</strong>
+				<Text className={styles.requestContext}>
+					{place(view)} <span aria-hidden="true">{"·\u00a0"}</span>
+					{view.outcome === null ? (
+						<RequestAge at={view.raisedAt} />
+					) : (
+						<time dateTime={new Date(view.outcome.at).toISOString()}>{t("inboxClosedAt", view.outcome.at)}</time>
+					)}
+				</Text>
+			</Stack>
+		</Stack>
 	);
 }
 

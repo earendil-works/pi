@@ -6,7 +6,7 @@
 // The face shows at once, whole: hidden while its parts load (each drawn by its own plugin once its hold answers), at
 // most `DRAW_WAIT_MS`, so it never arrives in stages.
 
-import { Button, Switch, Text } from "@earendil-works/elanor-react";
+import { Button, Switch } from "@earendil-works/elanor-react";
 import {
 	type Context,
 	type KeptFrom,
@@ -53,6 +53,7 @@ import { blockedLine, keptLine, type RowBlock, useFixedLine } from "./thing-row-
 import styles from "./thing-settings.module.css";
 import { Name } from "./thing-title.tsx";
 import { ThingTitleScope, useRenameStart, useThingTitleScope } from "./title-scope.ts";
+import { PageHeader } from "./titled-page.tsx";
 
 /** Thing `thing` as seen from `workspace`, its Manage rows those `manage` names (see the file's head). */
 export function ThingSettings({
@@ -220,16 +221,9 @@ function Head({
 				? t("kindFrom", kind, place)
 				: t("fromPlace", place);
 	return (
-		<div className={styles.head} data-things-head="">
-			<span className={styles.kindIcon}>
-				<Icon />
-			</span>
-			<div className={styles.headText}>
-				<Name row={row} workspace={workspace} />
-				<Text className={styles.line}>{line}</Text>
-				{row.letIn ? <Status awaits={awaits} row={row} workspace={workspace} /> : null}
-			</div>
-		</div>
+		<PageHeader Icon={Icon} title={<Name row={row} workspace={workspace} />} subtitle={line}>
+			{row.letIn ? <Status awaits={awaits} row={row} workspace={workspace} /> : null}
+		</PageHeader>
 	);
 }
 

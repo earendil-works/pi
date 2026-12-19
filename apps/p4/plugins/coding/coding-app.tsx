@@ -132,7 +132,7 @@ function Frame({
 						<AppFrame foot={foot} rail={rail}>
 							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
 							{routedInbox ? (
-								<BelowTitleRow>
+								<Inset>
 									{person === undefined ? (
 										<NotAvailable />
 									) : (
@@ -144,7 +144,7 @@ function Frame({
 											select={(request) => route.go({ kind: "inbox", request })}
 										/>
 									)}
-								</BelowTitleRow>
+								</Inset>
 							) : (
 								<CanPinProvider value={pins !== undefined}>{children}</CanPinProvider>
 							)}

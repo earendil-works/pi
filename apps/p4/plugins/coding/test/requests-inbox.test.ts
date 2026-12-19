@@ -1,10 +1,11 @@
 // The Coding Inbox in Chromium, using a fresh Things store and questions raised by the test server.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, Question, Request, RequestInbox, withTicks } from "@earendil-works/p4/v1";
 import { raiseAsServer, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
 
 const ENTRY = "[data-coding-inbox-entry]";
@@ -84,12 +85,29 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				const idle = await entryFill();
 				await browser.click(ENTRY);
 				await browser.wait(visible(EMPTY));
-				await browser.wait(`document.querySelector('${COUNT}[data-semantic=neutral]')?.textContent === "0"`);
+				assert.equal(await browser.evaluate(absent(COUNT)), true, "An empty Inbox has no count badge");
 				const icon = await browser.box(`${EMPTY} svg`);
 				const message = await browser.box(`${EMPTY} h3`);
 				assert.ok(icon.y + icon.height < message.y, "The empty message sits below the icon");
 				assert.ok(Math.abs(icon.x + (icon.width - message.width) / 2 - message.x) < 1, "The message is centered");
-				const title = "[data-coding-inbox] h1";
+				const header = "[data-coding-inbox] [data-things-head]";
+				const title = `${header} h2[data-things-name]`;
+				if (phone) await browser.wait('document.querySelector("[data-coding-drawer-kept]")?.hidden === true');
+				const tile = await browser.box(`${header} > span`);
+				const heading = await browser.box(title);
+				assert.equal(await browser.evaluate(absent(`${title}[tabindex]`)), true, "The page title is static");
+				assert.equal(await browser.evaluate(absent(`${header} button`)), true, "Inbox cannot be renamed");
+				const subtitle = await browser.box(`${header} p`);
+				assert.equal(await browser.evaluate(visible(`${header} svg`)), true);
+				assert.equal(await browser.evaluate(visible(`${header} p`)), true);
+				assert.ok(tile.x > (await browser.box(header)).x, "The Inbox icon is inset");
+				assert.ok(tile.x + tile.width < heading.x, "The icon precedes the title");
+				assert.equal(subtitle.x, heading.x);
+				assert.ok(subtitle.y >= heading.y + heading.height, "The subtitle sits below the title");
+				const waiting = "[data-coding-inbox] h3";
+				assert.equal((await browser.box(`${waiting} > span`)).x, tile.x, "Waiting aligns with the Inbox icon");
+				assert.equal(await browser.evaluate(absent(`${waiting} [role="tab"]`)), true, "No tabs without History");
+				await browser.screenshot(join(SHOTS, `coding-inbox-${phone ? "phone" : "desktop"}.png`));
 				assert.equal(await browser.evaluate(absent("[data-sheet-frame]")), true);
 				assert.equal(
 					await browser.evaluate(
@@ -169,10 +187,17 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				await browser.click(ENTRY);
 				const row = `[data-coding-inbox-row="${request}"]`;
 				await browser.wait(visible(row));
-				await browser.wait(`document.querySelector('${COUNT}')?.textContent === "1"`);
-				const tab = await browser.box("[data-coding-inbox] [role=tab]");
+				await browser.wait(`document.querySelector('${row}')?.textContent.includes("Global")`);
+				if (phone) await browser.wait('document.querySelector("[data-coding-drawer-kept]")?.hidden === true');
+				if (phone) assert.ok((await browser.box(row)).height >= 48, "Requests are phone-sized targets");
+				await browser.wait(`document.querySelector('${waiting} ${COUNT}')?.textContent === "1"`);
+				const headingBox = await browser.box(waiting);
 				const count = await browser.box(COUNT);
-				assert.ok(count.x >= tab.x && count.x + count.width <= tab.x + tab.width, "Count stays in the tab");
+				assert.ok(
+					count.x >= headingBox.x && count.x + count.width <= headingBox.x + headingBox.width,
+					"Count stays in the heading",
+				);
+				await browser.screenshot(join(SHOTS, `coding-inbox-waiting-${phone ? "phone" : "desktop"}.png`));
 				await moved(phone ? "replaceState" : "pushState");
 				// The question lasts one server hour. The phone's clock is two hours ahead.
 				if (phone) await browser.evaluate("void (Date.now = ((now) => () => now() + 7_200_000)(Date.now))");
@@ -245,7 +270,17 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(absent(row)), true);
 				await moved(...(phone ? [] : ["traverseTo"]));
 				await browser.wait(at(list));
+				const history = `${waiting} [role="tab"]:nth-child(2)`;
+				if (phone) assert.ok((await browser.box(history)).height >= 48, "History is a phone-sized target");
+				await browser.click(history);
+				await browser.wait(visible(row));
+				await browser.settled(`${waiting} [role="tablist"]`);
+				await browser.screenshot(join(SHOTS, `coding-inbox-history-${phone ? "phone" : "desktop"}.png`));
+				await browser.click(`${waiting} [role="tab"]:first-child`);
+				await browser.wait(visible(EMPTY));
+				await moved();
 				if (!phone) await browser.wait(`${absent(BADGE)} && ${label(ENTRY, "Inbox, 0 requests waiting")}`);
+				assert.equal(await browser.evaluate(absent(COUNT)), true, "The badge disappears after the last answer");
 				await server.host.root(
 					async (ctx) => {
 						const view = withTicks(await ctx.get(Request, { request }), "view");

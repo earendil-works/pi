@@ -297,7 +297,7 @@ it("reads only the selected request, hides removed permissions and retries a tra
 it("shows the agent icon and short name in the list and detail beside a person's name and initial", async () => {
 	const sessionName = "Investigate the deployment timeout regressions";
 	const world = fixture([
-		question(FIRST, { asker: `${sessionName}'s agent` }),
+		question(FIRST, { asker: `${sessionName}'s agent`, place: "Root › Studio" }),
 		question(SECOND, { asker: "Alex Morgan" }),
 	]);
 	page = await world.open();
@@ -308,7 +308,9 @@ it("shows the agent icon and short name in the list and detail beside a person's
 	assert.ok(agent.querySelector("[data-coding-inbox-agent]") !== null);
 	assert.ok(within(person).getByText("Alex Morgan"));
 	assert.ok(person.querySelector("[data-person-initial]") !== null);
-	assert.ok(page.screen.queryByText(sessionName, { exact: false }) === null);
+	assert.ok(within(agent).getByText("Studio"));
+	assert.ok(within(agent).getByText(sessionName));
+	assert.ok(within(person).queryByText(sessionName) === null);
 	await page.user.click(agent);
 	const detail = await present("[data-coding-inbox-detail]");
 	await within(detail).findByText("Agent");
@@ -473,22 +475,23 @@ it("pages closed requests on demand, keeps the phone's place and discards stale 
 	await shown.screen.findByText("Resolved");
 	assert.ok(shown.screen.queryByText("Answered by Anna") === null);
 	assert.ok(shown.screen.queryByText("You declined") === null);
-	assert.equal(document.querySelector("[data-coding-inbox-count]")?.textContent, "0");
+	assert.ok(document.querySelector("[data-coding-inbox-count]") === null);
 	world.behavior.history = () => ({ rows: [] });
 	world.changed([]);
 	await shown.screen.findByText("No requests are waiting for you.");
 	assert.ok(shown.screen.queryByRole("tab", { name: "History" }) === null);
-	assert.ok(shown.screen.getByRole("tab", { name: /Waiting for me/, selected: true }) === document.activeElement);
+	assert.ok(shown.screen.getByRole("heading", { name: "Waiting for me" }));
+	assert.ok(shown.screen.getByRole("region", { name: "Inbox" }) === document.activeElement);
 	assert.deepEqual(shown.errors, []);
 });
 
 it("updates the visible list and badge on raise, paging, settlement, expiry and type loss", async () => {
-	const place = "Root › Studio › Personal";
-	const first = question(FIRST, { place });
-	const second = question(SECOND, { place });
+	const session = { workspace: DEPLOY_FIX, place: "Root › p3 › Deploy fix", asker: "Deploy fix's agent" };
+	const first = question(FIRST, session);
+	const second = question(SECOND, session);
 	const other = question(requestId("other-place"), {
-		place,
-		workspace: PI,
+		place: "Root › Loose ends",
+		workspace: LOOSE,
 		rule: { kind: "everyone" },
 		eligible: 4,
 		answered: 1,
@@ -507,21 +510,23 @@ it("updates the visible list and badge on raise, paging, settlement, expiry and 
 	await present(rowSelector(SECOND));
 	assert.deepEqual(
 		[...document.querySelectorAll<HTMLElement>("[data-coding-inbox-row]")].map((row) => row.dataset.codingInboxRow),
-		[FIRST, SECOND, other.request],
+		[FIRST, other.request, SECOND],
+		"loading an older request from the first session preserves newest-first order",
 	);
-	assert.equal(
-		page.screen.getAllByRole("heading", { name: /^Studio › Personal$/ }).length,
-		1,
-		"loading more joins requests by workspace even across intervening rows",
-	);
+	assert.ok(document.querySelector("[data-coding-inbox-list] h3") === null);
+	for (const request of [FIRST, SECOND]) {
+		const row = within(await present(rowSelector(request)));
+		assert.ok(row.getByText("p3 › Deploy fix"));
+		assert.ok(row.queryByText("Deploy fix") === null, "the path already names the session");
+	}
 	const separate = within(await present(rowSelector(other.request)));
-	assert.ok(separate.getByText("Studio › Personal"));
+	assert.ok(separate.getByText("Loose ends"));
 	assert.ok(separate.getByText(/2 of 4 responded/));
 	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 3 requests waiting"));
 
 	await page.user.click(await present(rowSelector(FIRST)));
 	await page.screen.findByRole("button", { name: "Submit" });
-	assert.ok(within(await present("[data-coding-inbox-detail]")).getByText("Studio › Personal"));
+	assert.ok(within(await present("[data-coding-inbox-detail]")).getByText("p3 › Deploy fix"));
 	world.views.set(FIRST, { ...first, canAnswer: false, outcome: { request: FIRST, at: epochNow(), kind: "expired" } });
 	world.behavior.page = () => ({ rows: [second] });
 	world.changed([second]);
@@ -724,7 +729,8 @@ it("opens Inbox with Space and shows requests received while collapsed only on I
 	assert.ok(collapse.querySelector(dot) === null);
 	world.behavior.count = () => 100;
 	world.changed([]);
-	await waitFor(() => assert.equal(reads(), before + 1, "one count read for the revision, none for collapsing"));
+	await waitFor(() => assert.equal(document.querySelector("[data-coding-inbox-count]")?.textContent, "100"));
+	assert.equal(reads(), before + 1, "one count read for the revision, none for collapsing");
 	assert.equal(collapse.getAttribute("aria-label"), "Expand sidebar");
 	assert.equal(collapse.getAttribute("aria-description"), null);
 	assert.ok(document.querySelector(dot) === null);
@@ -756,20 +762,25 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 	assert.equal(entry.getAttribute("aria-current"), "page");
 	assert.ok(document.querySelector("[data-coding-row][data-active]") === null);
 	assert.ok(document.querySelector("[data-coding-session], [data-sheet-frame]") === null);
-	assert.ok(document.activeElement === document.querySelector("[data-coding-inbox] h1"));
+	const title = page.screen.getByRole("heading", { name: "Inbox", level: 2 });
+	assert.ok(!title.hasAttribute("tabindex"));
+	assert.ok(document.activeElement === entry, "Opening Inbox keeps keyboard focus in the sidebar");
 	assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: LIST }]);
 	await page.user.click(entry);
 	assert.equal(page.log.moves.length, before + 1, "the current page takes no extra history step");
 	await page.user.click(row);
 	await present('[data-sheet-frame="modal"] [data-coding-inbox-detail]');
 	assert.deepEqual(page.log.moves.slice(before + 1), [{ kind: "push", to: LIST }]);
+	world.changed([question(FIRST), question(SECOND)]);
+	await present(rowSelector(SECOND));
+	const refreshed = await present(rowSelector(FIRST));
 	page.back();
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-sheet-frame]") === null);
-		assert.ok(document.activeElement === row);
+		assert.ok(document.activeElement === refreshed);
 	});
 	assert.equal(page.history.url, LIST);
-	assert.equal(shown.log.calls.filter(({ method }) => method === "actionablePage").length, 1);
+	assert.equal(shown.log.calls.filter(({ method }) => method === "actionablePage").length, 2);
 	page.back();
 	await present("[data-coding-session]");
 	assert.equal(page.history.url, START);

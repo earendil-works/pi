@@ -1,99 +1,73 @@
-// Waiting groups requests by workspace. History keeps the Inbox’s original order.
+// Both tabs keep the Inbox's newest-first order across pages.
 
-import { Button, Chip, Heading } from "@earendil-works/elanor-react";
+import { Chip } from "@earendil-works/elanor-react";
 import type { RequestId, RequestView } from "@earendil-works/p4/v1";
-import { InboxIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { ActionRow, ChoiceRow, InboxIcon, RowList, useMessages } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import styles from "./inbox.module.css";
 import type { useInboxPage } from "./inbox-data.ts";
-import { InboxAsker, InboxEmpty, InboxError, inboxPlaceLabel, RequestAge } from "./inbox-parts.tsx";
+import { InboxEmpty, InboxError, RequestAge, useInboxAsker, useInboxPlace } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 
+type RequestRows = {
+	readonly renderDescription: (row: RequestView) => ReactNode;
+	readonly select: (request: RequestId) => void;
+};
+
+/** A tab's loaded requests, with a single action for the next page or its retry. */
 export function InboxList({
-	list: { tab, current, read },
+	list: { current, read },
 	renderDescription,
 	select,
-}: {
-	readonly list: ReturnType<typeof useInboxPage>;
-	readonly renderDescription: (row: RequestView) => ReactNode;
-	readonly select: (request: RequestId, button: HTMLButtonElement) => void;
-}) {
+}: RequestRows & { readonly list: ReturnType<typeof useInboxPage> }) {
 	const { t } = useMessages(messages);
-	const item = (row: RequestView, group?: RequestView[]) => (
-		<li key={row.request}>
-			{group?.[0] === row && (
-				<Heading className={styles.place} level={3} size={6}>
-					{inboxPlaceLabel(row.place)}
-				</Heading>
-			)}
-			<button
-				aria-description={group && inboxPlaceLabel(row.place)}
-				className={styles.row}
-				data-coding-inbox-row={row.request}
-				onClick={(event) => select(row.request, event.currentTarget)}
-				type="button"
-			>
-				<InboxAsker request={row}>
-					{(name) => (
-						<>
-							<strong className={styles.summary}>{renderDescription(row)}</strong>
-							{row.outcome === null && row.why !== "" ? <span className={styles.preview}>{row.why}</span> : null}
-							<RowContext name={name} row={row} grouped={group !== undefined} />
-						</>
-					)}
-				</InboxAsker>
-				<RequestAge at={row.outcome?.at ?? row.raisedAt} className={styles.age} />
-			</button>
-		</li>
-	);
+	const place = useInboxPlace();
+	if (!current || current.kind === "loading") return <output>{t("loading")}</output>;
+	if (current.kind === "failed") return <InboxError onRetry={() => read()}>{t("inboxLoadFailed")}</InboxError>;
+	const { page, more } = current;
+	if (page.rows.length === 0)
+		return (
+			<div data-coding-inbox-empty="">
+				<InboxEmpty icon={<InboxIcon />}>{t("inboxEmpty")}</InboxEmpty>
+			</div>
+		);
 	return (
 		<div className={styles.list} data-coding-inbox-list="">
-			{current === undefined || current.kind === "loading" ? (
-				<output>{t("loading")}</output>
-			) : current.kind === "failed" ? (
-				<InboxError onRetry={() => read()}>{t("inboxLoadFailed")}</InboxError>
-			) : current.page.rows.length === 0 ? (
-				<div className={styles.feedback} data-coding-inbox-empty="">
-					<InboxEmpty icon={<InboxIcon />} level={3}>
-						{t("inboxEmpty")}
-					</InboxEmpty>
-				</div>
-			) : (
-				<>
-					<ul className={styles.rows}>
-						{tab === "history"
-							? current.page.rows.map((row) => item(row))
-							: Array.from(Map.groupBy(current.page.rows, (row) => row.workspace).values(), (group) =>
-									group.map((row) => item(row, group.length > 1 ? group : undefined)),
-								)}
-					</ul>
-					{current.more === "failed" ? <InboxError>{t("inboxLoadFailed")}</InboxError> : null}
-					{current.page.next === undefined || current.more === "preview" ? null : (
-						<Button
-							disabled={current.more === "loading"}
-							hierarchy="secondary"
-							onClick={() => read(current.page)}
-						>
-							{t(
-								current.more === "loading" ? "loading" : current.more === "failed" ? "inboxRetry" : "inboxMore",
-							)}
-						</Button>
-					)}
-				</>
+			<RowList>
+				{page.rows.map((row) => (
+					<RequestRow
+						key={row.request}
+						row={row}
+						place={place(row)}
+						renderDescription={renderDescription}
+						select={select}
+					/>
+				))}
+			</RowList>
+			{more === "failed" && <InboxError>{t("inboxLoadFailed")}</InboxError>}
+			{page.next !== undefined && more !== "preview" && (
+				<RowList>
+					<ActionRow
+						disabled={more === "loading"}
+						label={t(more === "loading" ? "loading" : more === "failed" ? "inboxRetry" : "inboxMore")}
+						onChoose={() => read(page)}
+						plain
+					/>
+				</RowList>
 			)}
 		</div>
 	);
 }
 
-function RowContext({
-	name,
+function RequestRow({
 	row,
-	grouped,
-}: {
-	readonly name: string;
-	readonly row: RequestView;
-	readonly grouped: boolean;
-}) {
+	place,
+	renderDescription,
+	select,
+}: RequestRows & { readonly row: RequestView; readonly place: string }) {
+	const { Icon, name, sessionName } = useInboxAsker(row);
+	// A request for access can target a different workspace than the session that asked.
+	const showSession = sessionName && place !== sessionName && !place.endsWith(` › ${sessionName}`);
 	const { t } = useMessages(messages);
 	const responses = row.answered + (row.declined ?? 0);
 	const progress =
@@ -101,24 +75,37 @@ function RowContext({
 			? t("inboxResponses", responses, row.eligible)
 			: undefined;
 	return (
-		<span className={styles.contextLine}>
-			{row.outcome && (
-				<Chip.Root
-					density="compact"
-					variant="soft"
-					semantic={row.outcome.kind === "resolved" ? "positive" : "neutral"}
-				>
-					<Chip.Label>
-						<Decision row={row} />
-					</Chip.Label>
-				</Chip.Root>
-			)}
-			<span className={styles.requestContext}>
-				<span>{name}</span>
-				{!grouped && <span>{inboxPlaceLabel(row.place)}</span>}
-				{progress && <span>{progress}</span>}
-			</span>
-		</span>
+		<ChoiceRow
+			data={{ "data-coding-inbox-row": row.request }}
+			Icon={Icon}
+			name={renderDescription(row)}
+			description={
+				<>
+					{row.outcome === null && row.why !== "" && <span className={styles.preview}>{row.why}</span>}
+					<span className={styles.contextLine}>
+						{row.outcome && (
+							<Chip.Root
+								density="compact"
+								variant="soft"
+								semantic={row.outcome.kind === "resolved" ? "positive" : "neutral"}
+							>
+								<Chip.Label>
+									<Decision row={row} />
+								</Chip.Label>
+							</Chip.Root>
+						)}
+						<span className={styles.requestContext}>
+							<span>{name}</span>
+							<span>{place}</span>
+							{showSession && <span>{sessionName}</span>}
+							{progress && <span>{progress}</span>}
+						</span>
+					</span>
+				</>
+			}
+			end={<RequestAge at={row.outcome?.at ?? row.raisedAt} />}
+			onChoose={() => select(row.request)}
+		/>
 	);
 }
 

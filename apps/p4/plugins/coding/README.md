@@ -75,8 +75,11 @@ return workspace;
   A lock marks a Private session. Open Share to see the full list, with the people here now first.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
-- **Inbox** opens in the main area. **Waiting for me** groups requests by workspace. **History** appears when
-  you have closed requests and shows who responded when available. Select a request to open it in a sheet on
+- **Inbox** opens in the main area and brings together requests from your workspaces.
+  **Waiting for me** lists requests from all workspaces together, newest first. Each row shows the
+  workspace and the session name when available. **Waiting for me** shows the count
+  only when at least one request is waiting. **History** appears when you have closed requests
+  and shows who responded when available. Select a request to open it in a sheet on
   desktop or on its own page on a phone. Open conversation takes you to the card in the conversation that asked.
 
 ## Rules
