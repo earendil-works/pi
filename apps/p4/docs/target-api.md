@@ -7474,16 +7474,16 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   parent's Move, the level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert
   row nothing.
 
-  When the main area shows a session or a thing in it, Archive or Delete… on that session first opens the next
-  present session at the same level. The order is by time and includes pinned sessions wherever they appear.
-  For the last session, the one above takes its place. The move adds no history step and never shows the parent
-  in between. If there is no other session or the level hasn't been read yet, the page goes up as for any target
-  gone (section 21).
+  When the main area shows a session or a thing in it, Archive or Delete… on that session first opens its parent
+  place, which shows the start composer there (Mario, 2026-12-18: opening the next session loaded a session nobody
+  asked for). The move adds no history step, so Back never returns to the session; on a phone the drawer closes
+  first, so the move takes the session's own entry, not the drawer's.
 
   When Pin or Unpin moves a row, focus follows its link in Pinned or Places, never a copy in another section.
   If Unpin returns the row behind a fold, focus goes to the nearest visible place on the path without opening it.
-  If none is visible, the next row gets focus. Archive gives focus to the session it opens or to a neighbouring
-  row. For the session it opens, focus goes to Pinned if the session appears there, otherwise to Places.
+  If none is visible, the next row gets focus. Archive gives focus to the next present session at the same level
+  (by time, pinned ones included; for the last session the one above), else to a neighbouring row. For that
+  session, focus goes to Pinned if it appears there, otherwise to Places.
 
   The rail's foot has a Pi mark on the left, beside the collapse control on desktop. On a phone the command
   menu (`KeyboardCommandKeyIcon`) starts the group on the right. Next come the things switch,

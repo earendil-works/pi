@@ -170,10 +170,11 @@ export type RailActs = {
 	 */
 	readonly copyLink: ((href: string) => Promise<void>) | undefined;
 	/**
-	 * Leaving `session` before it is archived or deleted: where the main area shows it (or a thing in it), opens session
-	 * `next` in its place (no history step, so Back never returns to it); elsewhere nothing.
+	 * Leaving `session` before it is archived or deleted: where the main area shows it (or a thing in it), opens `place`,
+	 * its parent (the start composer there), in its place (no history step, so Back never returns to it), the phone's
+	 * drawer closed first; elsewhere nothing.
 	 */
-	readonly leave: (session: WorkspaceId, next: WorkspaceId) => void;
+	readonly leave: (session: WorkspaceId, place: WorkspaceId) => void;
 };
 
 /** What the model is computed from: the composed registries, the page's lookups, the frame's state and calls. */
@@ -755,7 +756,7 @@ function appOf(app: ViewId, inputs: Pick<RailInputs, "apps">): OpensInApp | unde
  * `row`'s menu (target §20's table), loading until the levels it reads are in; unavailable or failed as its own level
  * is, and failed as a parent that failed (a parent refused gives no Move).
  */
-function menuOf(row: RailRow, { own, parent, sessions, pin }: BuiltInMenuLevels, inputs: MenuInputs): RowMenu {
+function menuOf(row: RailRow, { own, parent, pin }: BuiltInMenuLevels, inputs: MenuInputs): RowMenu {
 	// An inert row is a way through to the reader's places: named, nothing to do on it.
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
 	// The parent counts for a workspace row below the root (its Move); a thing row reads its level alone.
@@ -769,7 +770,6 @@ function menuOf(row: RailRow, { own, parent, sessions, pin }: BuiltInMenuLevels,
 			? workspaceItems(
 					row,
 					{ own: own.value, parent: withParent && parent.kind === "ready" ? parent.value : undefined },
-					nextOf(row, sessions),
 					pin,
 					inputs,
 				)
@@ -782,11 +782,8 @@ const UNAVAILABLE = { kind: "unavailable" } as const;
 
 const LOADING_MENU = { kind: "loading" } as const;
 
-/** Archive and focus read the same neighbour from the open menu's level. Keep only its last lookup. */
-const neighbours = new WeakMap<readonly ChildRow[], { session: WorkspaceId; next: WorkspaceId | undefined }>();
-
 /**
- * The session opened in `row`'s place when it leaves (archived or deleted): the present session below it in its
+ * The session the rail's focus goes to when `row` leaves (archived or deleted): the present session below it in its
  * level, else the one above; none while the level loads, or with no other. Its level's sessions by time, pinned or not
  * (shown in Pinned or in the level alike): the next one is of the same place, wherever it shows, and a pinned row's
  * menu, which only knows its parent, reads the same list. Read from the level's children, not its rows: a row a
@@ -798,16 +795,11 @@ export function nextOf(
 	sessions: LevelAnswer<HeldLevel>,
 ): WorkspaceId | undefined {
 	if (sessions.kind !== "ready" || !sessions.value.children) return undefined;
-	const { children } = sessions.value;
-	const kept = neighbours.get(children);
-	if (kept?.session === row.workspace) return kept.next;
 	const ids: WorkspaceId[] = [];
-	for (const each of newestFirst(children))
+	for (const each of newestFirst(sessions.value.children))
 		if (each.workspace === row.workspace || each.presence.kind === "present") ids.push(each.workspace);
 	const at = ids.indexOf(row.workspace);
-	const next = at === -1 ? undefined : (ids[at + 1] ?? ids[at - 1]);
-	neighbours.set(children, { session: row.workspace, next });
-	return next;
+	return at === -1 ? undefined : (ids[at + 1] ?? ids[at - 1]);
 }
 
 /** A menu item at its slot among the others (`RailAction.order`'s scale, `SLOT`). */
@@ -832,14 +824,10 @@ const SLOT = {
 	settings: 90,
 } as const;
 
-/**
- * A workspace row's base items over its own level's facts and its parent's (`undefined`: none, or refused: no Move);
- * `next` the session its Archive and Delete open in its place where the main area shows it.
- */
+/** A workspace row's base items over its own level's facts and its parent's (`undefined`: none, or refused: no Move). */
 function workspaceItems(
 	row: RailRow & { readonly kind: "workspace" },
 	{ own, parent }: { readonly own: LevelFacts; readonly parent: LevelFacts | undefined },
-	next: WorkspaceId | undefined,
 	pin: PinCall | undefined,
 	inputs: MenuInputs,
 ): BaseItems {
@@ -910,10 +898,10 @@ function workspaceItems(
 		});
 	const move = isRoot ? undefined : parent?.may.move;
 	if (move === undefined) return { items, end: NO_END };
-	// Leaving before the call: the page is on `next` before the session's hold says it went, so it never shows the
-	// place above in between (a refusal says so in the menu, on `next`).
+	// Leaving before the call: the page is at the place above (its start composer) before the session's hold says it
+	// went, so it never shows another session or "Not available" in between (a refusal says so in the menu).
 	const leave = () => {
-		if (next !== undefined) act.leave(row.workspace, next);
+		if (row.workspaceKind === SessionWorkspace.name) act.leave(row.workspace, row.path.at(-2)!);
 	};
 	// A move changes who gets the workspace: offered to who may share it (`moveWorkspace`'s check); Archive and Remove
 	// need only Move above.

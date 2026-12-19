@@ -194,7 +194,8 @@ export function useRailPins(): ShownPins {
 
 /**
  * The rail's model for the app rooted at `root` (the address's `path` and `focus`; `start`, the start composer's Where
- * while it shows, selected in place of the focus): one object while what it is made of stays (see the file's head).
+ * while it shows, selected in place of the focus; `closeDrawer`, the phone drawer's close, stable): one object while
+ * what it is made of stays (see the file's head).
  */
 export function useRailModel(
 	root: WorkspaceId,
@@ -202,6 +203,7 @@ export function useRailModel(
 	focus: Target | null,
 	start: WorkspaceId | undefined,
 	pins: ShownPins,
+	closeDrawer: () => void,
 ): RailModel {
 	const [switches, setSwitches] = useRailSwitches();
 	const selected = useSelection(start === undefined ? focus : { kind: "workspace", workspace: start });
@@ -242,11 +244,15 @@ export function useRailModel(
 			setSwitches,
 			toggle,
 			copyLink: publicHref === undefined ? undefined : (href) => navigator.clipboard.writeText(publicHref(href)),
-			leave: (session, next) => {
-				if (frame.selected()?.workspace === session) links.replace({ kind: "workspace", workspace: next });
+			leave: (session, place) => {
+				if (frame.selected()?.workspace !== session) return;
+				// The drawer's sheet is an entry over the session's: closed first, the replace waits for its way back and
+				// takes the session's own entry, so neither Back nor the drawer's close comes back to the session.
+				closeDrawer();
+				links.replace({ kind: "workspace", workspace: place });
 			},
 		}),
-		[setSwitches, toggle, frame, links, publicHref],
+		[setSwitches, toggle, frame, links, publicHref, closeDrawer],
 	);
 	const rootPath = useSameIds(
 		useMemo(() => {

@@ -13,6 +13,7 @@ import {
 	type Target,
 	useMe,
 	useNarrowViewport,
+	useSheet,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
@@ -102,11 +103,13 @@ function Frame({
 	readonly route: ViewRoute<CodingRoute>;
 }) {
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
+	// The phone drawer's sheet: the frame draws it, the rail's Archive and Delete… of the shown session close it.
+	const drawer = useSheet();
 	// Where the start composer makes its session while it shows: the rail selects it.
 	const [startPlace, setStartPlace] = useState<WorkspaceId>();
 	const [pins, setPins] = useState<ShownPins>();
 	const routedInbox = route.value.kind === "inbox";
-	const model = useRailModel(railRoot, path, routedInbox ? null : focus, startPlace, pins);
+	const model = useRailModel(railRoot, path, routedInbox ? null : focus, startPlace, pins, drawer.close);
 	const view = useMemo(() => <RailView model={model} />, [model]);
 	const rail = (
 		<RailPinsProvider shown={pins} report={setPins}>
@@ -134,7 +137,7 @@ function Frame({
 			<StartOpener.Provider value={openStart}>
 				<StartPlaceProvider value={setStartPlace}>
 					<RailInboxProvider value={railInbox}>
-						<AppFrame foot={foot} rail={rail}>
+						<AppFrame drawer={drawer} foot={foot} rail={rail}>
 							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
 							{routedInbox ? (
 								<Inset>

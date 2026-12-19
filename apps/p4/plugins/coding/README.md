@@ -65,7 +65,7 @@ return workspace;
   new session once it is made. Without a model yet, Send keeps the message and asks you to sign in to a provider.
 - **A project**: made from New Project (its folder, model and Private); opening it shows the start composer there.
   Rename, Archive and Delete are its row's ⋯ or Cmd+K's project commands; Archive and Delete of the session shown open
-  the next session at that level.
+  the start composer of its project (or wherever it was).
 - **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
   you drag, split and resize, kept per session; on a phone one view under a strip of tabs. "+" after a pane's tabs
   opens a view; the layers button brings back a thing not shown. In a session frame with a header, **Things · N**

@@ -1052,12 +1052,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Unpin skips the plugin's copy",
 	},
 	{
-		rule: "Archive and focus share one neighbour lookup",
+		rule: "Archive and Delete of the shown session open its parent's start composer",
 		file: `${C}/rail-model.ts`,
-		find: "if (kept?.session === row.workspace) return kept.next;",
+		find: "if (row.workspaceKind === SessionWorkspace.name) act.leave(row.workspace, row.path.at(-2)!);",
 		replace: "",
 		tests: MODEL,
-		fails: "focus does not scan the siblings again",
+		fails: "Archive and Delete leave for the session's parent (its start composer), before the call",
 	},
 	{
 		rule: "Unpin only on a pinned row",

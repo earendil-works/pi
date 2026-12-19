@@ -14,10 +14,10 @@ import { bool } from "@earendil-works/p4/v1";
 import {
 	DockToRightIcon,
 	MenuIcon,
+	type Sheet,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
-	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { TitleBarItem, useSharedPhoneBar, useTitleRow } from "@earendil-works/p4/v1/web/chrome";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
@@ -66,10 +66,13 @@ export const RailHidden = createContext(false);
 
 /** The frame: the rail and the main area by the viewport. */
 export function AppFrame({
+	drawer: sheet,
 	rail,
 	foot,
 	children,
 }: {
+	/** The phone drawer's sheet (`rail`), the app's frame's: the rail's Archive of the shown session closes it too. */
+	readonly drawer: Sheet;
 	readonly rail: ReactNode;
 	/** The rail's foot gets the drawer's close action or the sidebar's collapsed state. */
 	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
@@ -77,7 +80,6 @@ export function AppFrame({
 }) {
 	const narrow = useNarrowViewport();
 	const [collapsed, setCollapsed] = usePageSlot(Collapsed);
-	const sheet = useSheet();
 	const drawerScroll = useRef<HTMLDivElement>(null);
 	const { t } = useMessages(messages);
 	const drawerOpen = sheet.isOpen("rail");

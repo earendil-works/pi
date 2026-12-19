@@ -798,52 +798,64 @@ describe("a level's sessions", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("archiving the shown one opens the one below it in its place; another's archive moves nothing (desktop)", async () => {
-		const inPi = NEWER.map((session, i) => ({
-			...sessionPlace(session, `S${i + 1}`),
-			facts: { touchedAt: ids.epochMs(100 - i) },
-		}));
-		page = await codingStandIns(
-			{
-				address: at([PI, NEWER[1]!]),
-				viewport: DESKTOP,
-				inPi,
-				answers: (call) => (call.method === "archiveWorkspace" ? { archived: true } : undefined),
-			},
-			context,
-		);
-		const archive = async (session: string) => {
-			await page!.user.click(await present(`[data-coding-item='${session}'] [data-coding-more]`));
-			await page!.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.archive']"));
-			await waitFor(() => assert.ok(document.querySelector("[data-coding-menu]") === null, "the menu closed"));
-		};
-		const before = page.log.moves.length;
-		await archive(NEWER[4]!);
-		page.behavior.removeChild(NEWER[4]!);
-		await waitFor(() =>
-			assert.equal(
-				document.activeElement?.getAttribute("data-coding-row"),
-				NEWER[5],
-				"Archive focuses the neighbour",
-			),
-		);
-		assert.equal(page.log.moves.length, before, "not the shown one: no move");
-		await archive(NEWER[1]!);
-		await waitFor(() => assert.equal(page!.history.url, at([PI, NEWER[2]!])));
-		page.behavior.removeChild(NEWER[1]!);
-		await waitFor(() =>
-			assert.equal(
-				document.activeElement?.getAttribute("data-coding-row"),
-				NEWER[2],
-				"Archive focuses the session it opens",
-			),
-		);
-		assert.ok(
-			page.log.moves.slice(before).every((move) => move.kind === "replace"),
-			"in place: Back never returns to it",
-		);
-		assert.deepEqual(page.errors, []);
-	});
+	// Mario, 2026-12-18: on a phone the neighbour opened under the drawer, then its close went back to the archived one.
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`archiving the shown one opens its place's start composer in its place; another's archive moves nothing (${form})`, async () => {
+			const inPi = NEWER.map((session, i) => ({
+				...sessionPlace(session, `S${i + 1}`),
+				facts: { touchedAt: ids.epochMs(100 - i) },
+			}));
+			page = await codingStandIns(
+				{
+					address: at([PI, NEWER[1]!]),
+					viewport,
+					inPi,
+					answers: (call) => (call.method === "archiveWorkspace" ? { archived: true } : undefined),
+				},
+				context,
+			);
+			const menu = viewport.phone ? "[data-coding-menu-sheet]" : "[data-coding-menu]";
+			const archive = async (session: string) => {
+				await page!.user.click(await present(`[data-coding-item='${session}'] [data-coding-more]`));
+				await page!.user.click(await present(`${menu} [data-coding-action='pi.coding.archive']`));
+				await waitFor(() => assert.ok(document.querySelector(menu) === null, "the menu closed"));
+			};
+			await present(`[data-coding-session='${NEWER[1]}']`);
+			await openRail(page, viewport);
+			const before = page.log.moves.length;
+			await archive(NEWER[4]!);
+			page.behavior.removeChild(NEWER[4]!);
+			await waitFor(() =>
+				assert.equal(
+					document.activeElement?.getAttribute("data-coding-row"),
+					NEWER[5],
+					"Archive focuses the neighbour",
+				),
+			);
+			assert.equal(page.log.moves.length, before, "not the shown one: no move");
+			await archive(NEWER[1]!);
+			await waitFor(() => assert.equal(page!.history.url, at([PI])));
+			page.behavior.removeChild(NEWER[1]!);
+			await present("[data-coding-start-composer]");
+			assert.ok(document.querySelector("[data-coding-session]") === null, "no session shows");
+			if (viewport.phone)
+				await waitFor(() =>
+					assert.ok(document.querySelector("[data-coding-drawer]") === null, "the drawer closed"),
+				);
+			const behind = page.history.urls().slice(0, page.history.index + 1);
+			assert.ok(!behind.includes(at([PI, NEWER[1]!])), "Back never returns to it");
+			assert.ok(
+				page.log.moves.slice(before).every((move) => move.kind !== "push"),
+				"no history step",
+			);
+			assert.ok(
+				page.log.moves.slice(before).every((move) => move.to !== at([PI, NEWER[2]!])),
+				"never the neighbour",
+			);
+			assert.deepEqual(page.errors, []);
+		});
+	}
 });
 
 // A place opening with another app links by its id at once (the page resolves the app on arrival); its mark waits for

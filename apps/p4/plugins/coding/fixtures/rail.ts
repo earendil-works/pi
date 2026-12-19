@@ -603,8 +603,8 @@ function fixture(state: State): RailFixture {
 		setSwitches: record("setSwitches"),
 		toggle: record("toggle"),
 		copyLink: record("copyLink"),
-		leave: (session, next) => {
-			calls.push({ act: "leave", arg: { session, next } });
+		leave: (session, place) => {
+			calls.push({ act: "leave", arg: { session, place } });
 		},
 	};
 	// The state's levels as the views would hold them: answered at once (one answer per level), nothing held.
