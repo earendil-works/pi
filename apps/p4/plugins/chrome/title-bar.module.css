@@ -225,6 +225,12 @@
 	}
 }
 
+/* A narrow window's bar under a shell is too short for a second line: it shows the title alone. The phone browser's
+ * bar keeps its subtitle inline (below). */
+.bar[data-top-bar="phone"]:not([data-standalone-phone-bar]) .titleBlock .subtitle {
+	display: none;
+}
+
 /*
  * The title's line: one line of the bar's own text (`ui-primary`, the type of the chrome's items and the account).
  * A zero-width strut in that type gives the line its baseline and height, so a larger heading never moves it.
