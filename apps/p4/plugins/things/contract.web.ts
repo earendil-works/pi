@@ -1,7 +1,7 @@
 // The things plugin's shared page layout, target commands, public address setup and QR code.
 
-import { plugin, type Target } from "@earendil-works/p4/v1/web";
-import type { ComponentType, ReactNode } from "react";
+import { plugin, type SheetFrame, type Target } from "@earendil-works/p4/v1/web";
+import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { thingsPlugin } from "./plugin.ts";
 
 /** A page of rows with the same column and header as Settings, with a read-only title. */
@@ -11,6 +11,11 @@ export const TitledPage = plugin(thingsPlugin.name).component<{
 	readonly subtitle: string;
 	readonly children: ReactNode;
 }>("titled-page");
+
+/** Browse requests in a desktop pane or phone drawer. The title names it when navigation replaces it. */
+export const RequestBrowser = plugin(thingsPlugin.name).component<
+	ComponentProps<typeof SheetFrame> & { readonly navigation?: ReactNode }
+>("request-browser");
 
 /**
  * The commands on `target` (`target-commands.tsx`: Copy link, Share…, Copy invite link…), handled in the command scope

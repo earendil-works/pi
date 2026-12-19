@@ -18,6 +18,7 @@ import {
 	useOverlayCommandScope,
 } from "@earendil-works/p4/v1/web/kit";
 import {
+	type ComponentProps,
 	type ComponentType,
 	type KeyboardEvent,
 	type ReactNode,
@@ -90,19 +91,9 @@ function OpenSheet({
 	};
 	if (narrow)
 		return (
-			<Drawer.Root onOpenChange={dismissed} open>
-				<Drawer.VirtualKeyboardProvider>
-					<Drawer.Portal>
-						<Drawer.Backdrop />
-						<Drawer.Viewport className={styles.viewport}>
-							<Drawer.Popup className={styles.sheet} initialFocus={focus} ref={scope.ref} {...data}>
-								<span aria-hidden className={styles.handle} />
-								<CommandScopeProvider scope={scope}>{children(close, Drawer.Title, true)}</CommandScopeProvider>
-							</Drawer.Popup>
-						</Drawer.Viewport>
-					</Drawer.Portal>
-				</Drawer.VirtualKeyboardProvider>
-			</Drawer.Root>
+			<BottomDrawer onOpenChange={dismissed} initialFocus={focus} ref={scope.ref} {...data}>
+				<CommandScopeProvider scope={scope}>{children(close, Drawer.Title, true)}</CommandScopeProvider>
+			</BottomDrawer>
 		);
 	return (
 		<Modal.Root onOpenChange={dismissed} open>
@@ -120,6 +111,33 @@ function OpenSheet({
 				</Modal.Viewport>
 			</Modal.Portal>
 		</Modal.Root>
+	);
+}
+
+/** A row menu or request supplies its own header and owns its sheet's history entry. */
+export function BottomDrawer({
+	onOpenChange,
+	children,
+	...popup
+}: Pick<ComponentProps<typeof Drawer.Popup>, "ref" | "initialFocus"> &
+	Data & {
+		readonly onOpenChange: (open: boolean) => void;
+		readonly children: ReactNode;
+	}) {
+	return (
+		<Drawer.Root onOpenChange={onOpenChange} open>
+			<Drawer.VirtualKeyboardProvider>
+				<Drawer.Portal>
+					<Drawer.Backdrop />
+					<Drawer.Viewport className={styles.viewport}>
+						<Drawer.Popup className={styles.sheet} {...popup}>
+							<span aria-hidden className={styles.handle} data-things-drawer-handle="" />
+							{children}
+						</Drawer.Popup>
+					</Drawer.Viewport>
+				</Drawer.Portal>
+			</Drawer.VirtualKeyboardProvider>
+		</Drawer.Root>
 	);
 }
 

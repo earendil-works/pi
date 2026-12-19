@@ -501,12 +501,12 @@
 	overflow: auto;
 }
 
-/* Global Settings keeps both faces scrollable on a desktop. The rail can leave the app too narrow for both. */
-.inset:has(> [data-coding-settings-split]) {
-	container: coding-settings / inline-size;
+/* Settings and Inbox keep both panes scrollable on a desktop. The rail can leave the app too narrow for both. */
+.inset:has(> [data-coding-split]) {
+	container: coding-split / inline-size;
 }
 
-.screen[data-coding-settings-split] {
+.screen[data-coding-split] {
 	display: grid;
 	flex: 1;
 	gap: var(--semantic-dimension-space-gap-large);
@@ -515,21 +515,21 @@
 	overflow: hidden;
 }
 
-.screen > [data-coding-settings-detail] {
+.screen[data-coding-split] > :last-child {
 	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	padding-inline-start: var(--semantic-dimension-space-padding-large);
 }
 
-@container coding-settings (width < 38rem) {
-	.screen[data-coding-settings-split] {
+@container coding-split (width < 38rem) {
+	.screen[data-coding-split] {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.screen[data-coding-settings-split] > :first-child {
+	.screen[data-coding-split] > :first-child {
 		display: none;
 	}
 
-	.screen > [data-coding-settings-detail] {
+	.screen[data-coding-split] > :last-child {
 		border-inline-start: 0;
 		padding-inline-start: 0;
 	}

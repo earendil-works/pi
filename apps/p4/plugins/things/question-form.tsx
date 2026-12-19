@@ -11,16 +11,20 @@ import {
 	Text,
 	TextArea,
 } from "@earendil-works/elanor-react";
-import { checkValue, Question, type Static } from "@earendil-works/p4/v1";
+import { checkValue, Question, type RequestId, type Static } from "@earendil-works/p4/v1";
 import { type RequestFormProps, useMessages } from "@earendil-works/p4/v1/web";
-import { useId, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { page } from "./page-messages.ts";
 import styles from "./request-card.module.css";
 import { choiceLabels, RequestActions, ResponseError } from "./request-card.tsx";
 
 type Props = RequestFormProps<Static<typeof Question.input>, Static<typeof Question.answer>>;
 
+/** A visit keeps its own draft in useRequest. Browsing away and back starts a new visit. */
+export const QuestionDrafts = createContext<Map<RequestId, string> | undefined>(undefined);
+
 export function QuestionForm({
+	request,
 	input,
 	compact,
 	status,
@@ -35,6 +39,8 @@ export function QuestionForm({
 	failed,
 }: Props) {
 	const { t } = useMessages(page);
+	const drafts = useContext(QuestionDrafts);
+	const [resumed] = useState(() => drafts?.get(request));
 	const [invalid, setInvalid] = useState(false);
 	const errorId = useId();
 	if (!compact && !refreshing && status === "resolved" && mine) {
@@ -50,9 +56,10 @@ export function QuestionForm({
 	if (!canAnswer && !(refreshing && input.choices === undefined)) return null;
 	const choices = input.choices === undefined ? undefined : [...new Set(input.choices)];
 	const labels = choices && choiceLabels(choices);
-	const text = draft?.text ?? "";
+	const text = draft?.text ?? resumed ?? "";
 	const change = (text: string) => {
 		setInvalid(false);
+		drafts?.set(request, text);
 		setDraft({ text });
 	};
 	const tooLong = choices === undefined && text.length > 0 && checkValue(Question.answer, { text }) !== undefined;

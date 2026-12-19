@@ -5147,7 +5147,7 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
 
 **Forms on the page.** A web facet registers the request declaration once with `requestForm` from `/v1/web`.
 The same component receives `compact: true` in the transcript's `RequestCard` and `compact: false` in
-`RequestSheet`. The Inbox opens the sheet directly. An inline form can call `openSheet()` to show the full form.
+`RequestSheet`. The Inbox shows the full form in its detail view. An inline form can call `openSheet()` to show the full form.
 When the description needs a name known only to the page, pass `{ description: Description }` as the fourth
 argument to `requestForm`. The component receives the checked `input` and returns inline text for the Inbox row,
 card and sheet. By default all three use the server's description, which the type can supply with `describe(input)`.
@@ -5179,7 +5179,9 @@ Decline. The sheet stays read-only for a missing page registration or an unsuppo
 **History** uses `page({ closed: true, … })` on the same hold. It lists closed requests in order of creation,
 newest first. Rows show the viewer's projected outcome and time since closure, omitting answer text. The full
 Question form can show the reader's own validated answer from `mine` on a fresh read of a resolved request.
-The list opens in Coding's main area. A request opens in a sheet on desktop and on its own page on a phone.
+The list opens in Coding's main area. Selecting a row opens the request in the right pane on desktop
+or in a bottom drawer on a phone. The desktop layout follows Global Settings and shows only the detail
+when the two panes no longer fit.
 **Open conversation** needs transcript Read and
 a committed entry in the current projection. Transcript draws one card for `pi.things.request`.
 The built-in asking tools show call summaries separate from their stored cards. For an inline response,
@@ -7401,8 +7403,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   **Inbox** remains available even when the reader has no New action. The toolbar icon opens `~inbox` in the main
   area and stays pressed while it is open. A second press returns to the last ordinary screen, including its
   focused tab. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
-  the Inbox row instead and its button shows the dot. On desktop, a request opens in a sheet
-  over the list. On a phone the Inbox route takes the drawer's history entry, so Back returns to the previous screen.
+  the Inbox row instead and its button shows the dot. Requests open beside the list on desktop and in a
+  bottom drawer on a phone. Back closes the detail.
+  On a phone the list takes the sidebar drawer's history entry, so Back from the list returns to the previous screen.
 
   **Pinned** lists the sessions the reader pinned anywhere below the root (`PinnedSessions`, "Sessions in lists"
   below), newest activity first. More loads one page at a time. `RailRowView` draws each session at the root's depth

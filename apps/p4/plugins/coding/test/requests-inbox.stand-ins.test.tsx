@@ -39,7 +39,7 @@ import { requestForm } from "@earendil-works/p4/v1/web";
 import { AskRole, ThingRequestForm } from "@earendil-works/p4/v1/web/kit";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { agentsStandIn } from "../../../test/agent-stand-in.ts";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationTick, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind, ShapeV1, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
@@ -193,7 +193,13 @@ function fixture(initial: RequestView[] = []) {
 		views,
 		open: (viewport: Viewport = DESKTOP, address = START, options?: PageOptions) =>
 			codingStandIns(
-				{ address, viewport, requestInbox, ...options, serve: [requests, ...(options?.serve ?? [])] },
+				{
+					address,
+					viewport,
+					requestInbox,
+					...options,
+					serve: [requests, sessionModels(), ...(options?.serve ?? [])],
+				},
 				context,
 			),
 	};
@@ -208,6 +214,12 @@ async function present(selector: string) {
 }
 
 const rowSelector = (request: RequestId) => `[data-coding-inbox-row="${request}"]`;
+const itemSelector = (request: RequestId) => `[data-coding-inbox-item="${request}"]`;
+async function expectEmptyDetail() {
+	const empty = await present(":is([data-request-pane], [data-sheet-frame]) [data-coding-inbox-empty]");
+	assert.ok(within(empty).getByText("No requests are waiting for you."));
+	assert.ok(document.querySelector("[data-coding-inbox-detail]") === null);
+}
 const answerCalls = (page: PageStandIns) =>
 	page.log.calls.filter(({ contract, method }) => contract === Request.name && method === "answer");
 
@@ -265,7 +277,7 @@ it("reads only the selected request, hides removed permissions and retries a tra
 	page = await world.open();
 	const shown = page;
 	await page.user.click(await present(ENTRY));
-	assert.ok(within(await present(rowSelector(FIRST))).getByText("Atlas"));
+	assert.ok(within(await present(itemSelector(FIRST))).getByText("Atlas"));
 	assert.deepEqual(
 		page.frames.holds().filter(({ contract }) => contract === Request.name),
 		[],
@@ -296,6 +308,76 @@ it("reads only the selected request, hides removed permissions and retries a tra
 	assert.deepEqual(shown.errors, []);
 });
 
+it("offers the committed session in the menu and detail and removes stale links", async () => {
+	const origin = { session: DEPLOY_FIX, key: "2", entry: "80" };
+	const first = question(FIRST, {
+		asker: "Deploy fix's agent",
+		place: "Root › Studio › Deploy fix",
+		conversation: origin,
+	});
+	const world = fixture([first]);
+	page = await world.open();
+	await page.user.click(await present(ENTRY));
+	const item = await present(itemSelector(FIRST));
+	assert.ok(within(item).queryByRole("link") === null);
+	assert.equal(within(item).getAllByText("Deploy fix").length, 1);
+	await page.user.click(within(item).getByRole("button", { name: /Actions for/ }));
+	const link = await page.screen.findByRole("menuitem", { name: "Open in session" });
+	assert.match(link.getAttribute("href") ?? "", /\/~c\/2\/~entry\/80\?app=pi.coding.app$/);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-inbox-menu]") === null));
+	await page.user.click(await present(rowSelector(FIRST)));
+	const detail = await present("[data-coding-inbox-detail]");
+	assert.equal((await within(detail).findByRole("link")).getAttribute("href"), link.getAttribute("href"));
+	await page.user.click(await present("[data-sheet-close]"));
+	for (const entry of ["080", "0", ""]) {
+		const previous = await present(itemSelector(FIRST));
+		world.changed([{ ...first, conversation: { ...origin, entry } }]);
+		await waitFor(() => assert.ok(!previous.isConnected));
+		await page.user.click(await present("[data-coding-inbox-more]"));
+		const menu = await present("[data-coding-inbox-menu]");
+		assert.ok(menu.querySelector("a") === null);
+		assert.ok(within(menu).getByRole("menuitem", { name: "Decline" }));
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(!menu.isConnected));
+	}
+	world.changed([question(FIRST)]);
+	await waitFor(() => assert.equal(document.body.textContent?.includes("Studio"), false));
+	assert.ok((await present(itemSelector(FIRST))).querySelector("a") === null);
+});
+
+it("undoes without a write, and checks for lost permission and other answers before declining", async () => {
+	const first = question(FIRST);
+	const second = question(SECOND, { rule: { kind: "everyone" }, eligible: 2 });
+	const world = fixture([first, second]);
+	const shown = await world.open();
+	page = shown;
+	await shown.user.click(await present(ENTRY));
+	const decline = async (id: RequestId) => {
+		await shown.user.click(within(await present(itemSelector(id))).getByRole("button", { name: /Actions for/ }));
+		await shown.user.click(await shown.screen.findByRole("menuitem", { name: "Decline" }));
+	};
+	await decline(FIRST);
+	const undo = await shown.screen.findByRole("button", { name: "Undo" });
+	assert.ok(document.activeElement === undo);
+	await shown.user.click(undo);
+	assert.ok(document.activeElement === (await present(rowSelector(FIRST))));
+	assert.equal(
+		shown.log.calls.some(({ contract }) => contract === Request.name),
+		false,
+	);
+	await decline(FIRST);
+	await decline(SECOND);
+	assert.ok(document.querySelector("[data-coding-inbox-count]") === null);
+	assert.ok(document.querySelector("[data-coding-inbox-badge]") === null);
+	world.views.set(FIRST, { ...first, canAnswer: false });
+	world.views.set(SECOND, { ...second, youAnswered: true });
+	await shown.screen.findByText("Couldn’t decline the request.", {}, { timeout: 10_000 });
+	await present(rowSelector(SECOND));
+	assert.ok(shown.log.calls.every(({ method }) => method !== "decline" && method !== "answer"));
+	assert.equal((await present("[data-coding-inbox-count]")).textContent, "2");
+});
+
 it("shows the agent icon and short name in the list and detail beside a person's name and initial", async () => {
 	const sessionName = "Investigate the deployment timeout regressions";
 	const world = fixture([
@@ -304,8 +386,8 @@ it("shows the agent icon and short name in the list and detail beside a person's
 	]);
 	page = await world.open();
 	await page.user.click(await present(ENTRY));
-	const agent = await present(rowSelector(FIRST));
-	const person = await present(rowSelector(SECOND));
+	const agent = await present(itemSelector(FIRST));
+	const person = await present(itemSelector(SECOND));
 	assert.ok(within(agent).getByText("Agent"));
 	assert.ok(agent.querySelector("[data-coding-inbox-agent]") !== null);
 	assert.ok(within(person).getByText("Alex Morgan"));
@@ -313,7 +395,7 @@ it("shows the agent icon and short name in the list and detail beside a person's
 	assert.ok(within(agent).getByText("Studio"));
 	assert.ok(within(agent).getByText(sessionName));
 	assert.ok(within(person).queryByText(sessionName) === null);
-	await page.user.click(agent);
+	await page.user.click(await present(rowSelector(FIRST)));
 	const detail = await present("[data-coding-inbox-detail]");
 	await within(detail).findByText("Agent");
 	assert.ok(detail.querySelector("[data-coding-inbox-agent]") !== null);
@@ -360,8 +442,8 @@ for (const choices of [false, true]) {
 		});
 		world.changed([]);
 		write.resolve(outcome);
-		await page.screen.findByText("You already answered");
-		await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
+		await expectEmptyDetail();
+		await page.user.click(await present("[data-sheet-close]"));
 		await page.screen.findByText("No requests are waiting for you.");
 		await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
 		if (choices) {
@@ -372,6 +454,7 @@ for (const choices of [false, true]) {
 			await page.user.click(row);
 			const detail = within(await present("[data-coding-inbox-detail]"));
 			assert.equal((await detail.findByText(text.trim())).textContent, text);
+			assert.ok(document.querySelector("[data-coding-inbox-next]") === null);
 			assert.ok(detail.queryByRole("button", { name: "Submit" }) === null);
 		} else assert.ok(page.screen.queryByRole("tab", { name: "History" }) === null);
 		assert.deepEqual(shown.errors, []);
@@ -415,6 +498,110 @@ it("drops old count and cursor replies after a revision and keeps unsupported ty
 	assert.deepEqual(shown.errors, []);
 });
 
+it("keeps one desktop pane while stepping through open requests, new arrivals and declining the last request", async () => {
+	const third = question(requestId("third"), { input: { question: "Third question?" } });
+	const first = question(FIRST);
+	const second = question(SECOND, { input: { question: "Second question?" } });
+	const world = fixture([first, second, third]);
+	const shown = await world.open(DESKTOP, LIST);
+	page = shown;
+	await shown.user.click(await present(rowSelector(FIRST)));
+	const frame = await present("[data-request-pane]");
+	assert.ok(document.querySelector("[data-sheet-frame]") === null);
+	const sheet = within(frame);
+	const previous = sheet.getByRole("button", { name: "Previous request" });
+	const next = sheet.getByRole("button", { name: "Next request" });
+	const moves = shown.log.moves.length;
+	assert.equal(previous.getAttribute("aria-disabled"), "true");
+	const answer = () => sheet.getByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
+	await sheet.findByRole("heading", { name: QUESTION });
+	await shown.user.type(answer(), "Unsent reply");
+	await shown.user.click(await present(`${itemSelector(SECOND)} [data-coding-inbox-more]`));
+	await present("[data-coding-inbox-menu]");
+	await shown.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-inbox-menu]") === null));
+	assert.ok(frame.isConnected, "Escape closes the menu first");
+	assert.equal(answer().value, "Unsent reply");
+	await shown.user.click(await present(rowSelector(SECOND)));
+	await sheet.findByRole("heading", { name: "Second question?" });
+	assert.equal((await present(rowSelector(SECOND))).getAttribute("aria-current"), "true");
+	await shown.user.click(await present(rowSelector(FIRST)));
+	await sheet.findByRole("heading", { name: QUESTION });
+	assert.equal(answer().value, "Unsent reply");
+	await shown.user.click(next);
+	await sheet.findByRole("heading", { name: "Second question?" });
+	assert.equal(answer().value, "");
+	await shown.user.click(previous);
+	await sheet.findByRole("heading", { name: QUESTION });
+	assert.equal(answer().value, "Unsent reply");
+	assert.deepEqual(answerCalls(shown), []);
+	await shown.user.click(next);
+	await sheet.findByRole("heading", { name: "Second question?" });
+	const arrival = question(requestId("new"), { input: { question: "New question?" } });
+	world.changed([arrival, first, second, third]);
+	await present(rowSelector(arrival.request));
+	await sheet.findByRole("heading", { name: "Second question?" });
+	await shown.user.click(sheet.getByRole("button", { name: "Decline" }));
+	await sheet.findByRole("heading", { name: "Third question?" });
+	assert.equal(next.getAttribute("aria-disabled"), "true");
+	await shown.user.click(sheet.getByRole("button", { name: "Decline" }));
+	await sheet.findByRole("heading", { name: QUESTION });
+	assert.equal(answer().value, "Unsent reply");
+	world.changed([arrival]);
+	await sheet.findByRole("heading", { name: "New question?" });
+	await shown.user.click(sheet.getByRole("button", { name: "Decline" }));
+	await expectEmptyDetail();
+	assert.equal(previous.getAttribute("aria-disabled"), "true");
+	assert.equal(next.getAttribute("aria-disabled"), "true");
+	assert.equal(shown.log.moves.length, moves);
+	assert.ok(frame.isConnected);
+	assert.equal(document.querySelectorAll("[data-coding-inbox-empty]").length, 1);
+	shown.back();
+	await waitFor(() => assert.ok(!frame.isConnected));
+	await shown.screen.findByText("No requests are waiting for you.");
+	assert.equal(shown.history.url, LIST);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("retries the next page from the sheet and keeps a later request selected through a refresh", async () => {
+	const first = question(FIRST);
+	const second = question(SECOND, { input: { question: "Older request?" } });
+	const world = fixture([first, second]);
+	let fail = true;
+	world.behavior.page = (after) => {
+		if (!after) return { rows: [first], next: FIRST };
+		assert.equal(after, FIRST);
+		if (fail) throw new Error("Page not available yet");
+		return { rows: [second] };
+	};
+	const shown = await world.open(PHONE, LIST);
+	page = shown;
+	await shown.user.click(await present(rowSelector(FIRST)));
+	const sheet = within(await present("[data-sheet-frame]"));
+	await sheet.findByText("Couldn't load the Inbox.");
+	fail = false;
+	await shown.user.click(sheet.getByRole("button", { name: "Retry" }));
+	await present(rowSelector(SECOND));
+	await shown.user.click(sheet.getByRole("button", { name: "Next request" }));
+	const draft = await sheet.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
+	await shown.user.type(draft, "Still writing");
+	const refresh = replyLater<InboxPage>({ rows: [second] });
+	world.behavior.page = (after) => (after ? refresh.promise : { rows: [first], next: FIRST });
+	world.changed([first, second]);
+	await waitFor(() => assert.ok(document.querySelector(rowSelector(SECOND)) === null));
+	await sheet.findByRole("heading", { name: "Older request?" });
+	refresh.resolve({ rows: [second] });
+	await present(rowSelector(SECOND));
+	assert.ok(draft.isConnected);
+	assert.equal(draft.value, "Still writing");
+	await shown.user.click(await present("[data-sheet-close]"));
+	await waitFor(() => assert.ok(!draft.isConnected));
+	await shown.user.click(await present(rowSelector(SECOND)));
+	const reopened = await shown.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
+	assert.equal(reopened.value, "", "Closing the sheet discards unsent drafts");
+	assert.deepEqual(shown.errors, []);
+});
+
 it("pages closed requests on demand, keeps the phone's place and discards stale attribution on a revision", async () => {
 	const at = epochPlus(epochNow(), -120_000);
 	const first = question(FIRST, {
@@ -453,20 +640,24 @@ it("pages closed requests on demand, keeps the phone's place and discards stale 
 			.map(({ args }) => args);
 	await shown.screen.findByText("No requests are waiting for you.");
 	const history = await shown.screen.findByRole("tab", { name: "History" });
+	assert.ok(shown.screen.getByRole("tab", { name: "Waiting for me", selected: true }));
 	assert.deepEqual(reads(), [{ closed: true, limit: 1 }]);
 	await shown.user.click(history);
 	const row = await present(rowSelector(FIRST));
 	assert.ok(within(row).getByText("Answered by Anna"));
-	assert.equal(row.querySelector("time")?.dateTime, new Date(at).toISOString());
+	assert.equal((await present(itemSelector(FIRST))).querySelector("time")?.dateTime, new Date(at).toISOString());
+	assert.ok(document.querySelector("[data-coding-inbox-more]") === null);
 	assert.ok(!row.textContent?.includes("Private"));
 	await shown.screen.findByText("You declined");
 	await shown.user.click(shown.screen.getByRole("button", { name: "Load more" }));
 	await shown.screen.findByText("Expired");
 	await shown.user.click(await shown.screen.findByText("You declined"));
-	await shown.screen.findByText("Declined");
+	const sheet = within(await present('[data-sheet-frame="drawer"] [data-coding-inbox-detail]'));
+	await sheet.findByText("Declined");
 	assert.ok(shown.screen.queryByRole("button", { name: "Submit" }) === null);
 	shown.back();
-	await shown.screen.findByText("You declined");
+	await waitFor(() => assert.ok(document.activeElement === document.querySelector(rowSelector(SECOND))));
+	assert.ok(shown.screen.getByRole("tab", { name: "History", selected: true }));
 	assert.deepEqual(reads(), [
 		{ closed: true, limit: 1 },
 		{ closed: true, after: FIRST, limit: 24 },
@@ -517,11 +708,11 @@ it("updates the visible list and badge on raise, paging, settlement, expiry and 
 	);
 	assert.ok(document.querySelector("[data-coding-inbox-list] h3") === null);
 	for (const request of [FIRST, SECOND]) {
-		const row = within(await present(rowSelector(request)));
-		assert.ok(row.getByText("p3 › Deploy fix"));
-		assert.ok(row.queryByText("Deploy fix") === null, "the path already names the session");
+		const row = within(await present(itemSelector(request)));
+		assert.ok(row.getByText("p3"));
+		assert.equal(row.getAllByText("Deploy fix").length, 1, "the path names the session once");
 	}
-	const separate = within(await present(rowSelector(other.request)));
+	const separate = within(await present(itemSelector(other.request)));
 	assert.ok(separate.getByText("Loose ends"));
 	assert.ok(separate.getByText(/2 of 4 responded/));
 	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 3 requests waiting"));
@@ -532,18 +723,15 @@ it("updates the visible list and badge on raise, paging, settlement, expiry and 
 	world.views.set(FIRST, { ...first, canAnswer: false, outcome: { request: FIRST, at: epochNow(), kind: "expired" } });
 	world.behavior.page = () => ({ rows: [second] });
 	world.changed([second]);
-	await page.screen.findByText("Expired");
-	assert.ok(page.screen.queryByRole("button", { name: "Submit" }) === null);
+	await present(`[data-coding-inbox-detail="${SECOND}"]`);
 	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 1 request waiting"));
-	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
-	await page.user.click(await present(rowSelector(SECOND)));
 	await page.screen.findByRole("button", { name: "Submit" });
 	world.views.set(SECOND, { ...second, available: false, canAnswer: false });
 	world.behavior.page = () => ({ rows: [] });
 	world.changed([]);
-	await page.screen.findByText("Unavailable to answer");
+	await expectEmptyDetail();
 	assert.ok(page.screen.queryByRole("button", { name: "Submit" }) === null);
-	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
+	await page.user.click(await present("[data-sheet-close]"));
 	await page.screen.findByText("No requests are waiting for you.");
 	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
 	assert.deepEqual(shown.errors, []);
@@ -579,7 +767,7 @@ it("keeps a correctable draft through a reread and drops late detail replies aft
 		),
 	);
 	assert.equal(page.screen.getByRole<HTMLButtonElement>("button", { name: "Submit" }).disabled, true);
-	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
+	await page.user.click(await present("[data-sheet-close]"));
 	await page.user.click(await present(rowSelector(SECOND)));
 	const detail = within(await present("[data-coding-inbox-detail]"));
 	await detail.findByText("Second question");
@@ -619,7 +807,7 @@ it("a fast device checks the deadline once and can still send when the server sa
 	await page.user.type(page.screen.getByRole("textbox", { name: "Your answer" }), "The server says it is open");
 	assert.equal(reads, 2, "the same deadline is not checked repeatedly");
 	await page.user.click(send);
-	await page.screen.findByText("You already answered");
+	await expectEmptyDetail();
 	assert.deepEqual(
 		answerCalls(shown).map(({ args }) => args),
 		[{ answer: { text: "The server says it is open" } }],
@@ -666,7 +854,7 @@ it("keeps focus and the caret while another request arrives and waits for fresh 
 	assert.deepEqual(shown.errors, []);
 });
 
-it("rereads after a write races settlement and drops a successful write after dismissal", async () => {
+it("advances after a write races settlement and drops a successful write after dismissal", async () => {
 	const first = question(FIRST);
 	const second = question(SECOND);
 	const world = fixture([first, second]);
@@ -687,11 +875,9 @@ it("rereads after a write races settlement and drops a successful write after di
 	await page.user.click(await present(rowSelector(FIRST)));
 	await page.user.type(await page.screen.findByRole("textbox", { name: "Your answer" }), "First reply");
 	await page.user.click(page.screen.getByRole("button", { name: "Submit" }));
-	await page.screen.findByText("Settled");
-	assert.ok(page.screen.queryByRole("button", { name: "Submit" }) === null);
-	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
-	await page.user.click(await present(rowSelector(SECOND)));
+	await present(`[data-coding-inbox-detail="${SECOND}"]`);
 	const next = await page.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
+	assert.equal(next.value, "");
 	await page.user.type(next, "Second reply");
 	assert.equal(next.value, "Second reply");
 	await page.user.click(page.screen.getByRole("button", { name: "Submit" }));
@@ -770,14 +956,16 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 	assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: LIST }]);
 	assert.equal(entry.getAttribute("aria-pressed"), "true");
 	await page.user.click(row);
-	await present('[data-sheet-frame="modal"] [data-coding-inbox-detail]');
+	await present("[data-request-pane] [data-coding-inbox-detail]");
+	assert.ok(document.querySelector("[data-sheet-frame]") === null);
+	assert.equal(row.getAttribute("aria-current"), "true");
 	assert.deepEqual(page.log.moves.slice(before + 1), [{ kind: "push", to: LIST }]);
 	world.changed([question(FIRST), question(SECOND)]);
 	await present(rowSelector(SECOND));
 	const refreshed = await present(rowSelector(FIRST));
 	page.back();
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-sheet-frame]") === null);
+		assert.ok(document.querySelector("[data-request-pane]") === null);
 		assert.ok(document.activeElement === refreshed);
 	});
 	assert.equal(page.history.url, LIST);
@@ -802,23 +990,29 @@ it("returns to the session's focused side tab when Inbox is pressed again", asyn
 	assert.deepEqual(page.errors, []);
 });
 
-it("takes the drawer's entry and returns to the previous Coding screen from the phone route", async () => {
+it("takes the sidebar drawer's entry and opens a sheet over the phone Inbox", async () => {
 	const world = fixture([question(FIRST)]);
 	page = await world.open(PHONE);
 	const shown = page;
 	const before = page.log.moves.length;
 	await page.user.click(await present("[data-coding-rail-open]"));
 	await page.user.click(await present(`[data-coding-drawer] ${TOOLBAR_INBOX}`));
-	await page.user.click(await present(rowSelector(FIRST)));
-	const detail = pathTo([PI, P3, DEPLOY_FIX], `/-/~inbox/${FIRST}?app=pi.coding.app`);
+	const row = await present(rowSelector(FIRST));
+	await page.user.click(row);
+	await present('[data-sheet-frame="drawer"] [data-coding-inbox-detail]');
+	assert.ok(shown.screen.queryByRole("button", { name: "Back to Inbox" }) === null);
 	assert.deepEqual(page.log.moves.slice(before), [
 		{ kind: "push", to: START },
 		{ kind: "replace", to: LIST },
-		{ kind: "push", to: detail },
+		{ kind: "push", to: LIST },
 	]);
 	await page.screen.findByRole("button", { name: "Submit" });
-	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
-	await waitFor(() => assert.equal(shown.history.url, LIST));
+	await page.user.click(await present("[data-sheet-close]"));
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-sheet-frame]") === null);
+		assert.ok(document.activeElement === row);
+	});
+	assert.equal(shown.history.url, LIST);
 	page.back();
 	await waitFor(() => assert.equal(shown.history.url, START));
 	await present("[data-coding-session]");
@@ -986,7 +1180,7 @@ it("uses one plugin form for the stored entry and the Inbox, and rejects stale o
 		),
 	);
 	await shown.user.keyboard("{Escape}");
-	await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null));
+	await waitFor(() => assert.ok(document.querySelector("[data-request-pane]") === null));
 	shown.back();
 	const reopened = within(await present('[data-transcript-entry="pi.things.request"]'));
 	world.changed([{ ...ready, input: { file: 4 }, description: "Changed input" }]);
@@ -1065,9 +1259,9 @@ for (const surface of ["Inbox", "transcript"]) {
 		};
 		await shown.user.click(no);
 		if (surface === "Inbox") {
-			await form.findByText("You already answered");
+			await expectEmptyDetail();
 			assert.ok(form.queryByRole("button", { name: "No" }) === null);
-			await shown.user.click(form.getByRole("button", { name: "Back to Inbox" }));
+			await shown.user.click(await present("[data-sheet-close]"));
 			await shown.screen.findByText("No requests are waiting for you.");
 			shown.back();
 		}
@@ -1410,7 +1604,7 @@ for (const provider of [builtInKindOf("anthropic")!, CompatibleKind]) {
 			await shown.screen.findByRole("link", { name: /to sign in/ });
 			return finish();
 		};
-		const back = async () => shown.user.click(shown.screen.getByRole("button", { name: "Back to Inbox" }));
+		const back = async () => shown.user.click(await present("[data-sheet-close]"));
 
 		const first = await open(FIRST);
 		const unused = await signInHere();
@@ -1582,7 +1776,7 @@ it("declines the inline Question without choosing or sending an answer", async (
 
 for (const viewport of [DESKTOP, PHONE]) {
 	it(
-		`opens the exact non-main Question and preserves ${viewport === DESKTOP ? "sheet" : "route"} history`,
+		`opens the exact non-main Question and preserves sheet history on ${viewport === DESKTOP ? "desktop" : "phone"}`,
 		{ timeout: 10_000 },
 		async (test) => {
 			const ticks: ConversationTick[] = ["read"];
@@ -1622,7 +1816,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 				if (viewport === PHONE) await shown.user.click(await present("[data-coding-rail-open]"));
 				await shown.user.click(await present(viewport === PHONE ? `[data-coding-drawer] ${ENTRY}` : ENTRY));
 				await shown.user.click(await present(rowSelector(FIRST)));
-				const detail = shown.history.url;
+				assert.equal(shown.history.url, LIST);
 				const link = await shown.screen.findByRole("link", { name: "Open conversation" });
 				const piece = `/-/~c/${key}/~entry/${anchor}?app=pi.coding.app`;
 				const destination = pathTo([PI, LOOSE], piece);
@@ -1637,27 +1831,14 @@ for (const viewport of [DESKTOP, PHONE]) {
 				await within(card).findByText(prompt);
 				assert.ok(card.querySelector("em") === null);
 				assert.equal(shown.history.url, destination);
-				assert.deepEqual(shown.log.moves.at(before), { kind: viewport === DESKTOP ? "replace" : "push", to: href });
+				assert.deepEqual(shown.log.moves.at(before), { kind: "replace", to: href });
 				shown.back();
-				if (viewport === PHONE) await shown.screen.findByRole("link", { name: "Open conversation" });
-				else {
-					await present(rowSelector(FIRST));
-					assert.ok(document.querySelector("[data-coding-inbox-detail]") === null);
-				}
-				assert.equal(shown.history.url, detail);
+				await present(rowSelector(FIRST));
+				assert.ok(document.querySelector("[data-coding-inbox-detail]") === null);
+				assert.equal(shown.history.url, LIST);
 				shown.forward();
 				await present(revealed);
 				assert.equal(shown.history.url, destination);
-				if (viewport === PHONE) {
-					shown.back();
-					await shown.screen.findByRole("link", { name: "Open conversation" });
-					shown.back();
-					await present(rowSelector(FIRST));
-					assert.equal(shown.history.url, LIST);
-					shown.forward();
-					await shown.screen.findByRole("link", { name: "Open conversation" });
-					shown.forward();
-				}
 				assert.deepEqual(shown.errors, []);
 
 				world.behavior.answer = async (_request, args) => {
@@ -1700,7 +1881,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 					await shown.user.click(await present(rowSelector(FIRST)));
 					await shown.user.type(await shown.screen.findByRole("textbox", { name: "Your answer" }), "Tuesday");
 					await shown.user.click(shown.screen.getByRole("button", { name: "Submit" }));
-					await shown.screen.findByText("You already answered");
+					await expectEmptyDetail();
 					await shown.user.keyboard("{Escape}");
 					await shown.screen.findByRole("button", { name: "Inbox, 0 requests waiting" });
 					shown.back();

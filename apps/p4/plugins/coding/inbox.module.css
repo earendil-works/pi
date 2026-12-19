@@ -1,4 +1,4 @@
-/* Inbox adds the Waiting and History tabs and request metadata to the shared page and row styles. */
+/* Inbox adds tabs and request metadata to the shared page and row styles. */
 
 .waiting {
 	display: inline-flex;
@@ -42,6 +42,22 @@
 	overflow-wrap: anywhere;
 }
 
+/* Reserve the same space for every request in the phone drawer. The desktop pane already fills its column. */
+@media (width < 48rem) {
+	.requestBody {
+		min-block-size: min(60dvh, 36rem);
+		contain: size;
+	}
+}
+
+.navigation {
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-small));
+}
+
+.navigation:dir(rtl) svg {
+	transform: scaleX(-1);
+}
+
 /* Tabs already draw the rule above the request list. */
 [role="tabpanel"] .list > ul:first-child {
 	border-block-start: 0;
@@ -65,26 +81,156 @@
 	transform: scaleX(-1);
 }
 
-.contextLine {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-x-small);
+.item {
+	position: relative;
+	isolation: isolate;
+	padding: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-.preview,
-.requestContext {
-	display: block;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.mark {
+	flex: none;
+	box-sizing: border-box;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	padding: var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-fill-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--semantic-color-text-primary);
 }
 
-.detail .requestContext {
+.source {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.name,
+.summary {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
+}
+
+.secondary,
+.requestContext,
+.path,
+.actions {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
 }
 
-.requestContext > span + span::before {
-	content: " · ";
+.name,
+.path,
+.workspace,
+.session {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.path:has(.session) {
+	display: flex;
+	align-items: baseline;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	overflow: visible;
+}
+
+.workspace {
+	flex: none;
+	max-inline-size: 45%;
+}
+
+.session {
+	min-inline-size: 0;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+	.open,
+	.undo {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+/* Stretch the detail button across the item, leaving the menu trigger above it. */
+.open {
+	position: static;
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	justify-content: start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	block-size: auto;
+	min-inline-size: 0;
+	padding: 0;
+	white-space: normal;
+	text-align: start;
+	background: none;
+}
+
+.open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.open:focus-visible {
+	outline: none;
+}
+
+.open:focus-visible::after {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+@media (hover: hover) {
+	.item:has(.open):hover,
+	.item:has(.more[data-popup-open]) {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.item:has(.open[aria-current="true"]),
+.item:has(.open:active) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.actions {
+	display: grid;
+	grid-auto-flow: column;
+	align-items: center;
+	justify-items: center;
+	white-space: nowrap;
+	flex: none;
+	column-gap: var(--semantic-dimension-space-gap-small);
+}
+
+.more {
+	position: relative;
+	z-index: 1;
+	color: var(--semantic-color-icon-secondary);
+	margin-inline-end: calc(-1 * var(--semantic-dimension-space-padding-small));
+}
+
+/* Touch keeps the time and ⋯ side by side. Keep ⋯ visible while the desktop menu has focus. */
+@media (width >= 48rem) and (hover: hover) and (pointer: fine) {
+	.actions > * {
+		grid-area: 1 / 1;
+	}
+
+	.more {
+		margin-inline-end: 0;
+	}
+
+	.item:not(:hover, :focus-within) .more:not([data-popup-open]),
+	.actions:has(.more[data-popup-open]) time,
+	.item:is(:hover, :focus-within) .actions:has(.more) time {
+		opacity: 0;
+		pointer-events: none;
+	}
 }

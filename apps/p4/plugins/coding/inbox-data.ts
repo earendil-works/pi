@@ -9,7 +9,32 @@ export type InboxTab = "waiting" | "history";
 
 const PAGE_SIZE = 25;
 
+export type Decline = {
+	readonly request: RequestId;
+	readonly phase: "undo" | "sending" | "failed";
+};
+
+// Keep the undo window across navigation and Inbox refreshes, scoped to the signed-in person.
+function useDeclines(person: PersonId | undefined) {
+	const [queue, setQueue] = useState<{ person: typeof person; items: readonly Decline[] }>({ person, items: [] });
+	if (queue.person !== person) setQueue({ person, items: [] });
+	const update = useCallback(
+		(request: RequestId, previous: Decline | undefined, phase?: Decline["phase"]) => {
+			setQueue((current) => {
+				if (current.person !== person || current.items.find((item) => item.request === request) !== previous)
+					return current;
+				const items = current.items.filter((item) => item.request !== request);
+				if (phase) items.push({ request, phase });
+				return { person, items };
+			});
+		},
+		[person],
+	);
+	return { items: queue.items, update };
+}
+
 export function useInbox(person: PersonId | undefined) {
+	const declines = useDeclines(person);
 	const [retaking, setRetaking] = useState(false);
 	const hold = useHeld(RequestInbox, retaking || person === undefined ? undefined : {}, ["revision"]);
 	useEffect(() => {
@@ -68,7 +93,11 @@ export function useInbox(person: PersonId | undefined) {
 		hold,
 		serverRevision,
 		connected,
-		count: current?.count,
+		declines,
+		count:
+			current?.count === undefined
+				? undefined
+				: Math.max(0, current.count - declines.items.filter((item) => item.phase !== "failed").length),
 		countFailed: current !== undefined && current.count === undefined,
 		refresh,
 		retryCount,
@@ -84,7 +113,7 @@ type PageRead =
 	| { kind: "failed" }
 	| { kind: "ready"; page: InboxPage; more: "preview" | "idle" | "loading" | "failed" };
 
-/** Keep loaded pages across tab switches and phone details. Check for History with just one row. */
+/** Keep loaded pages across tab switches and direct request links. Check for History with just one row. */
 export function useInboxPage(load: InboxData["load"], tab: InboxTab, activeTab: InboxTab | undefined) {
 	const [shown, setShown] = useState<{ load: typeof load; value: PageRead }>();
 	const current = shown?.load === load ? shown.value : undefined;

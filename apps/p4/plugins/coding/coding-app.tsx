@@ -25,6 +25,7 @@ import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
 import { useInbox } from "./inbox-data.ts";
+import { InboxDeclines } from "./inbox-declines.tsx";
 import { InboxView } from "./inbox-view.tsx";
 import {
 	CanPinProvider,
@@ -39,6 +40,7 @@ import { RailInboxProvider } from "./rail-inbox.tsx";
 import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
 import { codingManage, useRailExit } from "./settings-route.tsx";
+import { SplitScreen } from "./split-screen.tsx";
 import { Start, StartOpener } from "./start.tsx";
 
 /** What the app reads of Pi at home: its id. */
@@ -137,6 +139,7 @@ function Frame({
 			<StartOpener.Provider value={openStart}>
 				<StartPlaceProvider value={setStartPlace}>
 					<RailInboxProvider value={railInbox}>
+						<InboxDeclines inbox={inbox} />
 						<AppFrame drawer={drawer} foot={foot} rail={rail}>
 							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
 							{routedInbox ? (
@@ -149,7 +152,6 @@ function Frame({
 											inbox={inbox}
 											key={person}
 											request={route.value.request}
-											select={(request) => route.go({ kind: "inbox", request })}
 										/>
 									)}
 								</Inset>
@@ -221,28 +223,27 @@ function SettingsScreen({
 }) {
 	return (
 		<Inset>
-			<div
-				className={styles.screen}
+			<SplitScreen
 				data-coding-hosted=""
 				data-coding-place-settings={overview.kind === "workspace" ? overview.workspace : undefined}
-				data-coding-settings-split={detail === undefined ? undefined : ""}
 				key={overview.kind === "workspace" ? overview.workspace : overview.thing}
+				detail={
+					detail && (
+						<div
+							className={styles.hosted}
+							data-coding-hosted-settings=""
+							data-coding-settings-detail={detail.thing}
+							key={detail.thing}
+						>
+							<Settings manage={codingManage(detail)} target={detail} />
+						</div>
+					)
+				}
 			>
-				{/* Keep each face's existing heading and navigation. */}
 				<div className={styles.hosted} data-coding-hosted-settings={detail === undefined ? "" : undefined}>
 					<Settings manage={codingManage(overview)} target={overview} />
 				</div>
-				{detail === undefined ? null : (
-					<div
-						className={styles.hosted}
-						data-coding-hosted-settings=""
-						data-coding-settings-detail={detail.thing}
-						key={detail.thing}
-					>
-						<Settings manage={codingManage(detail)} target={detail} />
-					</div>
-				)}
-			</div>
+			</SplitScreen>
 		</Inset>
 	);
 }

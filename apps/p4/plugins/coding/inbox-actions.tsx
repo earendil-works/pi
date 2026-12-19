@@ -1,0 +1,119 @@
+// Like the sidebar, show a menu on desktop and a history-backed row sheet on phones.
+
+import { IconButton } from "@earendil-works/elanor-react";
+import type { RequestView } from "@earendil-works/p4/v1";
+import {
+	ActionRow,
+	ChatBubbleIcon,
+	CloseIcon,
+	InboxIcon,
+	Menu,
+	MoreHorizIcon,
+	RowList,
+	RowSheet,
+	useMessages,
+	useNarrowViewport,
+} from "@earendil-works/p4/v1/web";
+import { useRef, useState } from "react";
+import styles from "./inbox.module.css";
+import { useConversationHref } from "./inbox-parts.tsx";
+import { messages } from "./messages.ts";
+import rail from "./rail.module.css";
+
+export function InboxActions({
+	row,
+	line,
+	onDecline,
+}: {
+	readonly row: RequestView;
+	readonly line: string;
+	readonly onDecline: (() => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const href = useConversationHref(row.available ? row.conversation : undefined);
+	const narrow = useNarrowViewport();
+	const [open, setOpen] = useState(false);
+	const declining = useRef(false);
+	if (!href && !onDecline) return null;
+	const trigger = {
+		"aria-label": t("actions", row.description),
+		"data-coding-inbox-more": row.request,
+		className: styles.more,
+	};
+	if (narrow || open) {
+		// Let the drawer finish closing before replacing the row and moving focus to Undo.
+		const ended = () => {
+			setOpen(false);
+			if (declining.current) onDecline?.();
+			declining.current = false;
+		};
+		return (
+			<>
+				<IconButton
+					{...trigger}
+					density="default"
+					hierarchy="tertiary"
+					aria-haspopup="dialog"
+					onClick={() => setOpen(true)}
+				>
+					<MoreHorizIcon />
+				</IconButton>
+				{open && (
+					<RowSheet
+						data={{ "data-coding-inbox-drawer": row.request }}
+						Icon={InboxIcon}
+						title={row.description}
+						line={line}
+						onClose={ended}
+					>
+						{({ close }) => (
+							<RowList>
+								{href && <ActionRow Icon={ChatBubbleIcon} label={t("inboxOpenSession")} href={href} plain />}
+								{onDecline && (
+									<ActionRow
+										Icon={CloseIcon}
+										label={t("inboxDecline")}
+										danger
+										data={{ "data-coding-inbox-decline": row.request }}
+										onChoose={() => {
+											declining.current = true;
+											close();
+										}}
+									/>
+								)}
+							</RowList>
+						)}
+					</RowSheet>
+				)}
+			</>
+		);
+	}
+	return (
+		<Menu.Root>
+			<Menu.Trigger render={<IconButton {...trigger} density="default" hierarchy="tertiary" />}>
+				<MoreHorizIcon />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup data-coding-inbox-menu={row.request}>
+						{href && (
+							<Menu.LinkItem href={href} icon={<ChatBubbleIcon />} closeOnClick>
+								{t("inboxOpenSession")}
+							</Menu.LinkItem>
+						)}
+						{onDecline && (
+							<Menu.Item
+								className={rail.danger}
+								icon={<CloseIcon />}
+								data-coding-inbox-decline={row.request}
+								onClick={onDecline}
+							>
+								{t("inboxDecline")}
+							</Menu.Item>
+						)}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}

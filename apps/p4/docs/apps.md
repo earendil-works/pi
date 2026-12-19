@@ -191,19 +191,32 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   A second press returns to the last ordinary screen, including the focused session tab, as Settings does.
   Inbox uses `TitledPage` from `/v1/web/things` for the Settings column
   and header. The page announces its name without moving focus to the title. Back returns to the previous
-  Coding screen. On desktop, selecting a request opens a sheet over the list. Closing it returns focus to
-  the row or, if it disappeared, the Inbox region. On a phone the list takes the drawer's history entry and
-  a request opens at `~inbox/<request>`.
+  Coding screen. On a phone the list takes the sidebar drawer's history entry. Selecting a request on
+  desktop uses the same split layout as Global Settings. The list and detail scroll independently. When
+  the rail leaves too little room for both, only the detail is visible. On a phone the request opens in
+  the same bottom drawer as ⋯. Closing the detail returns focus to the row or, if it disappeared, the
+  Inbox region. Direct links to `~inbox/<request>` still open the request as a page.
+  **Previous request** and **Next request** follow the waiting list's order, loading older rows as needed.
+  The arrows stay in place as the request changes or scrolls. Selecting another row or using the arrows
+  reuses the same history entry at `~inbox`. Back closes the detail.
+  `RequestBrowser` from `/v1/web/things` remembers each Question's draft until the detail closes.
+  When the selected request leaves the list, the next waiting request opens, falling back to
+  the preceding one. Clearing the last request shows the empty state in the pane or drawer.
   **Waiting for me** lists requests from all workspaces together, newest first. Loading more appends older requests.
-  Rows lead with the plugin's summary and show the reason, requester, workspace path and age. If the asking session
-  is visible and the path doesn't already name it, the row also shows its name. Group decisions show how many
-  recipients have responded.
+  Rows lead with the requester, workspace path, visible session and age. The session name is plain text.
+  The summary and reason wrap below the requester.
+  Group decisions show how many recipients have responded.
+  On desktop, hovering over or focusing a row swaps the time for ⋯, which opens a menu. On phones ⋯ stays
+  beside the time and opens a bottom drawer. **Open in session** goes to the same committed conversation entry
+  as the detail when the reader has access. **Decline** appears for requests the person can still answer.
+  Rows without actions omit ⋯. Declining from ⋯ updates the count and toolbar immediately. The Coding frame
+  allows five seconds to undo, then checks the request again and submits the decline. Other recipients may still have a decision to make.
   The list checks for one closed request. **Waiting for me** is a plain heading until **History** is available,
   when the two become tabs. Opening History continues
   from that first row, newest requests first. Rows show the outcome, who responded when visible, and the time
   since closure. Only waiting requests contribute to the badge.
-  Each tab keeps its loaded pages across tab switches and phone details until the Inbox changes.
-  The list and detail show agent requesters as Agent with a robot icon.
+  Each tab keeps its loaded pages across tab switches and request details until the Inbox changes.
+  The list and detail show the person's name and initial, Agent with a robot icon, or Plugin with a plug icon.
   Both views show workspace paths from the first named place below Global, such as Studio › Personal. The detail
   shows the request's status and context above its answer form. Reopening a resolved Question shows your own
   saved answer when it is available.
@@ -557,9 +570,9 @@ The transcript opens with ordinary Read admission and says when a message cannot
 ### Opening the conversation from the Inbox
 
 A request with a committed card and transcript Read offers **Open conversation**. It follows the exact
-entry in the conversation that asked and highlights the card. For a subagent, this opens its tab. From a desktop
-detail sheet, Back returns to the Inbox list. From the phone's Inbox route, Back returns to the selected
-request, then to the list. On a Question card, an eligible recipient can type a reply or select a choice and
+entry in the conversation that asked and highlights the card. For a subagent, this opens its tab. The conversation
+takes the request detail's history entry, so Back returns to the Inbox list on desktop and phone.
+On a Question card, an eligible recipient can type a reply or select a choice and
 press **Submit**. **Decline** closes the question for everyone without
 sending an answer. A recipient without transcript Read can still answer in the Inbox.
 

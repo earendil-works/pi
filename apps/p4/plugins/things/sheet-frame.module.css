@@ -1,4 +1,4 @@
-/* The sheet frame's two forms (sheet-frame.tsx): a modal from 48rem of the viewport, a full-screen drawer below. In an
+/* The sheet frame (sheet-frame.tsx) uses a modal from 48rem of the viewport and a drawer below. In an
  * app (the host bridge's `--safe-area-inset-top` and `--titlebar-area-*`) the drawer keeps out of the top inset and
  * the titlebar area, so the window's own buttons never cover its title or its close button (ERNDL-1209). */
 
@@ -14,6 +14,21 @@
 	max-block-size: 85dvh;
 }
 
+.pane {
+	--sheet-gutter: 0px;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.accessibleTitle {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .viewport {
 	inset-block-start: max(
 		var(--safe-area-inset-top, 0px),
@@ -22,7 +37,6 @@
 }
 
 .drawer {
-	--sheet-gutter: var(--semantic-dimension-space-padding-x-large);
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -48,6 +62,11 @@
 	overscroll-behavior: contain;
 	margin-inline: calc(-1 * var(--sheet-gutter));
 	padding-inline: var(--sheet-gutter);
+}
+
+/* Both phone drawers use Elanor's default inline padding. */
+[data-sheet-frame="drawer"] > .body {
+	--sheet-gutter: var(--semantic-dimension-space-padding-x-large);
 }
 
 /* Keep the icon centred on the last 2rem of content, with a larger touch target around it. */

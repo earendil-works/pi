@@ -98,8 +98,13 @@ it(
 		assert.equal(await browser.text(`${SHEET} ${LABEL}`), JUNIPER, "the inline approval names the role recipient");
 
 		await recordFrames(page);
-		await page.open(pathTo([store.pi, workspace], APP));
-		await browser.click("[data-coding-inbox-entry]");
+		// The Inbox entry moves while the sidebar loads the session above it. Open the list at its own address.
+		await page.open(pathTo([store.pi, workspace], `/-/~inbox${APP}`));
+		const item = `[data-coding-inbox-item="${request}"]`;
+		const sessionName = `${item} [data-coding-inbox-session]`;
+		await browser.wait(drawn(sessionName));
+		assert.equal(await browser.text(sessionName), "Juniper");
+		assert.equal(await browser.evaluate(`document.querySelector('${item} a') === null`), true);
 		await browser.click(`[data-coding-inbox-row="${request}"]`);
 		await browser.wait(drawn(`${DETAIL} a`));
 		assert.equal(await browser.text(`${DETAIL} ${LABEL}`), JUNIPER, "the Inbox names the role recipient");
@@ -122,6 +127,8 @@ it(
 		const assertRedacted = async () => {
 			const detail = await browser.evaluate<string>(`document.querySelector(${JSON.stringify(DETAIL)}).outerHTML`);
 			assert.ok(!detail.includes("Juniper") && !detail.includes(session), "no stale beneficiary name or identifier");
+			const row = await browser.evaluate<string>(`document.querySelector('${item}')?.outerHTML ?? ""`);
+			assert.ok(!row.includes("Juniper") && !row.includes(session), "no stale session in the list");
 			assert.equal(
 				await browser.evaluate(`document.querySelector(${JSON.stringify(`${DETAIL} a`)}) === null`),
 				true,
@@ -135,6 +142,7 @@ it(
 		await assertRedacted();
 		await releaseFrames(page);
 		await browser.wait(drawn(`${DETAIL} header h2`));
+		await browser.wait(`document.querySelector('${item}') !== null`);
 		await assertRedacted();
 		assert.equal(
 			await browser.text(`${DETAIL} ${LABEL}`),
