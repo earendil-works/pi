@@ -4,9 +4,9 @@
 
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
-import { SwitchRow } from "./rows.tsx";
+import { CheckRow } from "./rows.tsx";
 
-/** The Private switch row, `checked`, reporting each change to `onChange`. */
+/** The Private checkbox row, `checked`, reporting each change to `onChange`. */
 export function PrivateChoice({
 	checked,
 	onChange,
@@ -16,7 +16,7 @@ export function PrivateChoice({
 }) {
 	const { t } = useMessages(page);
 	return (
-		<SwitchRow
+		<CheckRow
 			checked={checked}
 			data={{ "data-things-private-choice": "" }}
 			description={t("privateChoiceHint")}

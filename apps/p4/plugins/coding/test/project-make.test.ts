@@ -131,6 +131,9 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 					await browser.click("[data-coding-new-more]");
 					await browser.click("[data-coding-new-entry='pi.coding.project']");
 					await browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "Choose"`);
+					await w.page.browser.wait(
+						`document.querySelector('[data-things-private-choice][role="checkbox"]') !== null`,
+					);
 					await pick();
 					await browser.wait(
 						`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === ${JSON.stringify(shown)}`,
