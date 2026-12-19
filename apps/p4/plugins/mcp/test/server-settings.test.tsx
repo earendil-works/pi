@@ -94,7 +94,9 @@ describe("an MCP server's tools on the page", () => {
 		await waitFor(() => assert.notEqual(page!.rendered("McpServerSettings").length, 0));
 		assert.deepEqual(page.rendered("ToolList"), [], "the list not drawn again while only the connection changed");
 		listed.set(tools("Reads a file"));
-		await page.screen.findByText("Reads a file");
+		await waitFor(() =>
+			assert.equal(document.querySelector('[data-mcp-tool="tool0"]')?.textContent, "tool0\nReads a file"),
+		);
 		assert.deepEqual(page.rendered("ToolRow"), ["tool0"], "only the changed tool's row");
 		assert.deepEqual(page.errors, []);
 	});
@@ -235,7 +237,7 @@ describe("an MCP server's Settings with Edit", () => {
 		await page.user.type(alias, "  local  ");
 		await page.user.clear(url);
 		await page.user.type(url, AT_B.url);
-		assert.deepEqual(page.screen.getAllByRole("button", { name: /^Save/ }), [save]);
+		assert.ok(page.screen.getByRole("button", { name: /^Save/ }) === save);
 		await page.user.click(save);
 		await waitFor(() =>
 			assert.deepEqual(writes(page!), [

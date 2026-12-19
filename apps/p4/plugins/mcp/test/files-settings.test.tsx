@@ -275,7 +275,9 @@ describe("the MCP files' servers on the page", () => {
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-mcp-tool]").length, 3));
 		page.rendered("ToolRow");
 		reported.set(status("connecting", "Reads a file, whole"));
-		await page.screen.findByText("Reads a file, whole");
+		await waitFor(() =>
+			assert.equal(document.querySelector('[data-mcp-tool="read"]')?.textContent, "read\nReads a file, whole"),
+		);
 		assert.deepEqual(page.rendered("ToolRow"), ["read"], "only the changed tool's row");
 		assert.deepEqual(page.errors, []);
 	});

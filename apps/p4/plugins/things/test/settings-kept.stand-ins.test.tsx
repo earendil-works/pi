@@ -1,7 +1,7 @@
 // A kept thing's Settings (target §8 "Kept things") on page stand-ins (`things-stand-ins.tsx`: the things probe; the
 // fixed probe's badge kind as a kind with a page), at both widths: its face in Pi with Rename and no Move or Delete,
 // though the reader holds Move there, and the lock line saying where it is set, worded by its layer (this Pi's file, the
-// machine's administrator); its row's sheet on Pi's face saying the same, with Rename and no Move or Delete; a bare row
+// machine's administrator); its row offering Rename and no Move or Delete, the phone sheet repeating the line; a bare row
 // (the reader not let in on it, a manager) offers no ⋯ at all. A kind's Settings part (the kept probe's gauge) gets `kept`,
 // and follows a change of its layer in place.
 
@@ -95,7 +95,7 @@ async function probe(
 
 /** The kept line: its layer and words. */
 const line = () => {
-	const found = document.querySelector("[data-things-kept-line]");
+	const found = document.querySelector('[data-things-manage-note="kept"][data-things-kept-line]');
 	return found === null ? undefined : { layer: found.getAttribute("data-things-kept-line"), text: found.textContent };
 };
 
@@ -124,20 +124,20 @@ describe("a kept thing's Settings on stand-ins", () => {
 				assert.ok(document.querySelector(absent) === null, `no ${absent}`);
 		});
 
-		it(`offers Rename and no Move or Delete in its row's sheet, and no ⋯ on a bare row (${form})`, async () => {
-			// Its row's sheet (its ⋯'s) on Pi's face, its kind's group unfolded: the same line saying why.
+		it(`offers Rename and no Move or Delete on its row, and no ⋯ on a bare row (${form})`, async () => {
 			await probe("settings", {}, "pi", viewport);
 			await page!.user.click(await present(`${FACE} [data-things-kind-group="${BadgeKind.name}"]`));
-			const sheet = `[data-things-thing-sheet="${linear}"]`;
+			const actions = viewport.phone
+				? `[data-things-thing-sheet="${linear}"]`
+				: `[data-things-row-menu="${linear}"]`;
 			await page!.user.click(await present(`${FACE} [data-things-row-more="${linear}"]`));
-			await present(`${sheet} [data-things-row-rename="${linear}"]`);
+			await present(`${actions} [data-things-row-rename="${linear}"]`);
 			for (const absent of ["[data-things-row-move]", "[data-things-row-delete]"])
-				assert.ok(document.querySelector(`${sheet} ${absent}`) === null, `the sheet holds no ${absent}`);
-			assert.match(
-				document.querySelector(sheet)?.textContent ?? "",
-				/Set in this Pi's mcp\.json\. Edit the file to change or remove it\./,
-				"the sheet's line",
-			);
+				assert.ok(document.querySelector(`${actions} ${absent}`) === null, `no ${absent}`);
+			const text = document.querySelector(actions)?.textContent ?? "";
+			const note = /Set in this Pi's mcp\.json\. Edit the file to change or remove it\./;
+			if (viewport.phone) assert.match(text, note, "the sheet repeats the note");
+			else assert.doesNotMatch(text, note, "the quick menu shows only actions");
 			// The bare row: a manager's Move is no action on a kept thing, so it has no ⋯.
 			await present(`${FACE} [data-things-kind-item="${bare}"]`);
 			assert.ok(document.querySelector(`${FACE} [data-things-row-more="${bare}"]`) === null, "no ⋯ on the bare row");

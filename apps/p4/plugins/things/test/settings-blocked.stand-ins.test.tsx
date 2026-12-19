@@ -1,7 +1,7 @@
 // A thing device policy holds back (target §4, "Device policy") on page stand-ins (`things-stand-ins.tsx`: the things
 // probe; the fixed probe's badge kind as a kind with a page), at both widths: a manager isn't let in on it, so its
 // Settings face is the bare one, its line saying why (not allowed by device policy, being checked, not applied here),
-// and its row's sheet on Pi's face says the same beside Delete, the one thing a manager may do with it.
+// and its row on Pi's face offers Delete. The phone sheet repeats the reason beside the action.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -91,17 +91,21 @@ describe("a blocked thing on stand-ins", () => {
 			);
 		});
 
-		it(`offers Delete in its row's sheet, the line saying why (${form})`, async () => {
-			await probe("settings", {}, { reason: "notAllowed", by: "organization" }, viewport);
+		it(`offers Delete on the row and explains the organization's policy (${form})`, async () => {
+			const block = { reason: "notAllowed", by: "organization" } as const;
+			await probe("settings", {}, block, viewport);
 			// Its kind's one thing: its row stands alone on Pi's face, no group to unfold.
-			const sheet = `[data-things-thing-sheet="${blocked}"]`;
+			const actions = viewport.phone
+				? `[data-things-thing-sheet="${blocked}"]`
+				: `[data-things-row-menu="${blocked}"]`;
 			await page!.user.click(await present(`${FACE} [data-things-row-more="${blocked}"]`));
-			await present(`${sheet} [data-things-row-delete]`);
-			assert.match(
-				document.querySelector(sheet)?.textContent ?? "",
-				/Not allowed by your organization's policy/,
-				"the sheet's line",
-			);
+			await present(`${actions} [data-things-row-delete="${blocked}"]`);
+			if (!viewport.phone) {
+				assert.equal(document.querySelector(actions)?.textContent, "Delete", "only the action in the menu");
+				await probe("settings-thing", { t: blocked }, block, viewport);
+			}
+			const note = await present(viewport.phone ? actions : '[data-things-manage-note="blocked"]');
+			assert.match(note.textContent ?? "", /Not allowed by your organization's policy/);
 		});
 	}
 });
