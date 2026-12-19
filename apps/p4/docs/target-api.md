@@ -1283,7 +1283,10 @@ function NotesScreen({ held }: ThingViewProps<typeof NotesKind, readonly ["list"
 ```
 
 Every page registration names its parts one way: ids are `id`, components `component`, icons `icon`, and a part's
-`read` sits beside its component. Tokens keep their JSX names (`<Settings target />`).
+`read` sits beside its component; an entry a place registry draws at a place in another plugin's layout
+(`CodingRailSections`, `SessionParts`, `ComposerParts`, `HomeParts`) is `{ slot, part, order?, component }` plus its
+slot's own fields, `order` only where the owner's entries sit among the plugins' (page.md, "Extending the page: three
+mechanisms"). Tokens keep their JSX names (`<Settings target />`).
 
 | Field | Meaning |
 |---|---|

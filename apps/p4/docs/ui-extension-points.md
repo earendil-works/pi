@@ -4,13 +4,23 @@ Every place a plugin changes Pi Roam's pages from the outside: the component tok
 to, and the hooks that hand it a part's model. One index across the base and the built-in plugins, each entry with its
 import path and where its rules live; the recipes at the end put several together.
 
-## The two mechanisms
+## The three mechanisms
+
+[page.md](page.md), "Extending the page: three mechanisms", has the rule and when to use which. In short:
+
+| Mechanism | Who decides when it shows | What it sees |
+| --- | --- | --- |
+| Replace a token | the page, wherever it draws the token | the token's props: a model, or the finished pieces and `BuiltIn` |
+| Add at a place | the place's owner, drawing every entry of the slot | the props its slot gives |
+| Declare in place | your component, while it is mounted | your own context |
 
 **Replace a token.** A component token (`plugin(...).component<Props>(short)`) is drawn wherever the page uses it,
 by the implementation the `Components` registry resolves. A plugin's implementation with `replaces: true` wins over the
 built-in one, whatever its place in plugin order (the first declared replacement in plugin order wins among several);
 without `replaces`, a second implementation is reported and the first kept. The replacement gets the token's props,
-nothing else: a model to draw, and where the token says so, the built-in view to fall back on (`BuiltIn`).
+nothing else: a model to draw (`RailFootView`, `PaneTab`, `SessionStripView`), or the finished pieces and the
+built-in view to hand them to (`BuiltIn`: `TitleBarView`, `CodingScreenTitle`, `ComposerFooterView`), or both
+(`AnswerFoot`).
 
 ```tsx
 import { defineFacet } from "@earendil-works/p4/v1";
@@ -22,10 +32,17 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-**Add to a registry.** A registry (or the helper that contributes to it: `toolCard`, `composerPart`, `fileViewer`, …)
-takes each facet's entries, composed in plugin order: `self.contribute(Registry, [entry])`. Rules on both:
-[page.md](page.md) (tokens, `Components`), [apps.md](apps.md) (the coding app's), target-api §18 (every component),
-§19 (registries).
+**Add at a place.** A place registry (`CodingRailSections`, `SessionParts`, `ComposerParts`, `HomeParts`, or the
+helper that contributes to it: `composerPart`, `sidePart`, `homePart`) takes each facet's entries, composed in plugin
+order: `self.contribute(Registry, [entry])`, each entry `{ slot, part, order?, component }` plus its slot's own fields.
+Registries that describe a kind or an action (`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`,
+`entryRenderer`, `fileViewer`, `mentionType`, …) keep a shape keyed by what they describe.
+
+**Declare in place.** `TitleBarItem` and `TitleBarTitle`, rendered inside your own tree, show in the title bar for as
+long as they are mounted, with your context; `useChrome` and `usePhoneNavigation` work the same way.
+
+Rules on all three: [page.md](page.md) (tokens, `Components`, the place registries' entry), [apps.md](apps.md) (the
+coding app's), target-api §18 (every component), §19 (registries).
 
 ## The window and the chrome (`/v1/web/chrome`)
 

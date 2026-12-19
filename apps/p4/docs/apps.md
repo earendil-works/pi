@@ -580,7 +580,7 @@ starts with the requested workspace and role, even if you previously picked a br
 ### The rail's extension points
 
 `CodingRailSections` accepts header controls and groups, each an entry of a place registry
-([page.md](page.md), "Extending the page"): `{ slot, part, order, component }`, its `component` getting `{ root, model }`
+([page.md](page.md), "Extending the page: three mechanisms"): `{ slot, part, order, component }`, its `component` getting `{ root, model }`
 and holding what it draws. The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
 full ordered list in `model.sections`. The rail stays mounted even when the phone drawer closes.
 

@@ -122,7 +122,9 @@ export function Overview({ workspace, held }: WorkspaceViewProps<typeof CHILDREN
 
 Every registration names its parts one way: ids are `id`, components `component`, icons `icon`, and a part's `read`
 sits beside its component (`settings: { component, read? }`, `status: { component, read? }`, `make: { component }`;
-`appView`'s piece showing Settings is `settingsPiece`). Tokens keep their JSX names (`<Settings target />`).
+`appView`'s piece showing Settings is `settingsPiece`); an entry added at a place in another plugin's layout is
+`{ slot, part, order?, component }` ("Extending the page: three mechanisms"). Tokens keep their JSX names
+(`<Settings target />`).
 
 `views` is the kind's one list of views, the first its default: the kind declares no view ids. A kind with no view of
 its own still gives `title` and `icon` (`views: []`, `plugins/tools/web.tsx`), so Settings and the add dialog name it;
@@ -1183,6 +1185,69 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   it holds (Escape during a drag) stays the element's.
 - An app keeping the reader in (`chrome: "app"` without `useChrome(true)`) gets no page-level commands: the chrome's frame
   calls `usePageCommands(false)` for it.
+
+## Extending the page: three mechanisms
+
+A plugin changes what another plugin's page (or the base's) draws in one of three ways. Two questions pick the one:
+who decides when the thing shows, and what it sees.
+
+| Mechanism | Who decides when it shows | What it sees | For |
+| --- | --- | --- | --- |
+| Replace a token | the page: wherever and whenever it draws the token | the token's props: a model, or the finished pieces and `BuiltIn` | another look of a part the page has (a rail's foot, a tab, the title bar) |
+| Add at a place | the place's owner: it draws every entry of the slot, in order | the props its slot gives | something new where another plugin lays things out (a rail group, a composer button, a session's header item) |
+| Declare in place | your component: it shows exactly while it is mounted | your own context: your holds, state and the providers around you | what belongs to one screen's state but shows in a shared place (a screen's title in the bar) |
+
+**1. Replace a token.** `self.contribute(Components, [componentOf(Token, Mine, { replaces: true })])`: `Mine` draws
+wherever the page draws the token, the first declared replacement in plugin order winning (without `replaces`, a
+second implementation is reported and the first kept). It gets the token's props and nothing else, of one of two
+kinds, by what a replacement does with them:
+- **A model** (the data and the actions, nothing drawn) where a replacement draws something else anyway, so drawn
+  pieces would be no use to it: `RailFootView { model }`, `PaneTab { tab, index, tabs, actions }`, `SessionStripView
+  { tabs }`.
+- **The finished pieces plus `BuiltIn`** where a replacement would only rearrange: it drops, moves or wraps pieces and
+  hands the rest to `BuiltIn`, so it never draws again what it keeps: `TitleBarView` (the items' nodes by `id`, the
+  title's place, the end pieces), `CodingScreenTitle { shows, BuiltIn }`, `ComposerFooterView { pickers, location,
+  figures, BuiltIn }`. A token may give both, so a replacement draws from the data or rearranges the pieces:
+  `AnswerFoot` (the answer's data and `quote`, the pieces `copy`, `quoteButton`, `timeNode`, and `BuiltIn`).
+
+**2. Add at a place.** Every registry whose entries draw at a place in another plugin's layout takes one entry shape,
+plus the fields its slot adds:
+
+```ts
+type PlaceEntry = {
+	slot: "<where>"; // required: the place, a tagged union of the owner's slots, each with its own fields
+	part: string; // its name, `<plugin>.<name>`: the first in plugin order wins a name, a second is reported
+	order?: number; // only where the owner's own entries share a slot with plugins'; else plugin order
+	component: ComponentType<SlotProps>; // what draws there, always named `component`, its props the slot's
+};
+```
+
+`order` is on a registry only where its owner's entries sit among the plugins' (the coding rail's Search 2, Inbox 4,
+Pinned 10, Places 50: each owner documents its numbers with the registry, so a plugin places itself between them);
+everywhere else entries come in plugin order. The place registries: `CodingRailSections` (`/v1/web/coding`: the rail's
+`header` and `body`), `SessionParts` (`/v1/web/transcript`: a session frame's `header`, a view of its area, `side`),
+`ComposerParts` (`/v1/web/transcript`: buttons at `controls`, `footer` and `below`; completions at `suggestions` and
+file uploads at `attach` with fields of their own) and `HomeParts` (`/v1/web/home`: the `tile` beside Coding).
+
+```tsx
+self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);
+self.contribute(SessionParts, [{ slot: "header", part: "acme.deploy.status", component: DeployStatus }]);
+composerPart(self, { slot: "controls", part: "acme.voice.dictate", component: Dictate });
+```
+
+A registry that describes a kind or an action rather than a place in a layout is no place registry and keeps a shape
+keyed by what it describes, drawn wherever that shows: `CodingRailRows` (how a kind's rows look), `CodingRailActions`
+(an item of a row's menu), `PreferenceViews` (a preference's control), `ToolCards` (a tool call's card),
+`EntryRenderers` (an entry kind's look), `FileViewers` (how a file type shows), `MentionTypes` (what `@` names).
+
+**3. Declare in place.** A component rendered inside your own tree that shows in a shared place for exactly as long as
+it is mounted: `TitleBarItem` (a control in the title bar), `TitleBarTitle` (what the page shows, named in the bar). It
+renders where you declare it, so it keeps your context (a session's area around it, your holds and state), and it goes
+when your screen goes: nothing to register or take back. The hooks `useChrome(visible)` and `usePhoneNavigation(…)`
+work the same way, in force while the component calling them is mounted. A control on every page is such an item
+rendered by a page hold ("Phone and desktop").
+
+Every token, registry and hook by area: [ui-extension-points.md](ui-extension-points.md).
 
 ## Browser tests
 
