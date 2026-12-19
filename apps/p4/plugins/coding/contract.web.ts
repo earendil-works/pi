@@ -14,7 +14,7 @@ import type {
 	ThingId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type Links, type PreHold, plugin } from "@earendil-works/p4/v1/web";
+import { type Links, type PreHold, plugin, type Target } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailFootModel } from "./rail-foot.tsx";
@@ -226,6 +226,24 @@ export type SessionFrameProps = { readonly session: SessionId };
  * address; several on one page keep theirs apart.
  */
 export const SessionFrame = codingWeb.component<SessionFrameProps>("session-frame");
+
+/** What the coding app's main area shows, for its title: a session, or the focus (a place, a thing, a person, a group). */
+export type CodingScreenShows =
+	| { readonly kind: "session"; readonly session: SessionId }
+	| { readonly kind: "focus"; readonly target: Target };
+
+/** What `CodingScreenTitle` takes: what shows, and the built-in title (`BuiltIn`), for a replacement to fall back on. */
+export type CodingScreenTitleProps = {
+	readonly shows: CodingScreenShows;
+	readonly BuiltIn: ComponentType<{ readonly shows: CodingScreenShows }>;
+};
+
+/**
+ * The coding app's title in the window's title bar while its rail is out of view (a phone, a collapsed sidebar): the
+ * built-in renders a `TitleBarTitle` of the session (its status mark, its name, the place it is in) or of the focus
+ * (its kind's icon, its name, its place). A replacement renders a `TitleBarTitle` of its own, none, or `BuiltIn`.
+ */
+export const CodingScreenTitle = codingWeb.component<CodingScreenTitleProps>("screen-title");
 
 /**
  * A session's tabs on a phone, above the view shown (the built-in: the transcript pinned, the other views scrolling, a

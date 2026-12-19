@@ -4,23 +4,48 @@
 // focus by its name, the subtitle the place it is in, none for
 // Global: every path starts there, so it says nothing (names.md, "The root on the page"). Nothing is
 // held while the rail shows. Settings faces, the start screen and the Plugins page name themselves in their content.
+// What the title shows is the `CodingScreenTitle` token's (the built-in here, or a plugin's replacement).
 
 import { Pi, type SessionId } from "@earendil-works/p4/v1";
 import { GroupIcon, PersonIcon, type Target, useKindIcon, useLocate, useNames } from "@earendil-works/p4/v1/web";
 import { TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
-import { type ComponentType, useContext } from "react";
+import { type ComponentType, useContext, useMemo } from "react";
 import { RailHidden } from "./app-frame.tsx";
 import styles from "./coding.module.css";
+import { type CodingScreenShows, CodingScreenTitle, type CodingScreenTitleProps } from "./contract.web.ts";
 import { HeaderMark } from "./session-header.tsx";
 
 /**
- * Session `session`'s title in the title bar while the rail is out of view: its status mark, name and place.
+ * Session `session`'s title in the title bar while the rail is out of view (`CodingScreenTitle`; the built-in: its
+ * status mark, name and place).
  */
 export function SessionTitle({ session }: { readonly session: SessionId }) {
-	return useContext(RailHidden) ? <ShownSessionTitle session={session} /> : null;
+	const shows = useMemo(() => ({ kind: "session", session }) as const, [session]);
+	return useContext(RailHidden) ? <CodingScreenTitle BuiltIn={BuiltInTitle} shows={shows} /> : null;
 }
 
-/** The session's title (see `SessionTitle`), its name and place from its `Locate`, which the page holds anyway. */
+/** The focus `target`'s title in the title bar while the rail is out of view (`CodingScreenTitle`). */
+export function FocusTitle({ target }: { readonly target: Target }) {
+	const shows = useMemo(() => ({ kind: "focus", target }) as const, [target]);
+	return useContext(RailHidden) ? <CodingScreenTitle BuiltIn={BuiltInTitle} shows={shows} /> : null;
+}
+
+/** The built-in `CodingScreenTitle`. */
+export function CodingScreenTitleImpl({ shows }: CodingScreenTitleProps) {
+	return <BuiltInTitle shows={shows} />;
+}
+
+/** The built-in title of what shows, by its kind. */
+function BuiltInTitle({ shows }: { readonly shows: CodingScreenShows }) {
+	switch (shows.kind) {
+		case "session":
+			return <ShownSessionTitle session={shows.session} />;
+		case "focus":
+			return <ShownFocusTitle target={shows.target} />;
+	}
+}
+
+/** The session's title: its status mark and name, the place it is in, from its `Locate`, which the page holds anyway. */
 function ShownSessionTitle({ session }: { readonly session: SessionId }) {
 	const shown = useShown({ kind: "workspace", workspace: session });
 	return (
@@ -36,12 +61,7 @@ function ShownSessionTitle({ session }: { readonly session: SessionId }) {
 	);
 }
 
-/** The focus `target`'s title in the title bar while the rail is out of view: its kind's icon, its name, its place. */
-export function FocusTitle({ target }: { readonly target: Target }) {
-	return useContext(RailHidden) ? <ShownFocusTitle target={target} /> : null;
-}
-
-/** The focus's title (see `FocusTitle`). */
+/** The focus's title: its kind's icon, its name, the place it is in. */
 function ShownFocusTitle({ target }: { readonly target: Target }) {
 	const { name, place, Icon } = useShown(target);
 	return (

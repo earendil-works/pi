@@ -24,6 +24,7 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
   `RailFootView` (the rail's foot over its model), `SessionStripView` (a session's tabs on a phone, over
   `useSessionTabs()`, the area's tabs every part of it reads; `useDrawerSwipe` for a drawer of its own),
+  `CodingScreenTitle` (the title bar's title while the rail is out of view), `RailOpenItem` (☰'s title bar item id),
   `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
 
 ## For agents

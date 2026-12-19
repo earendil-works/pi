@@ -260,7 +260,8 @@ connection, not the host's machine status. The bar names no app and no screen. A
 a control there that must stay in reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a
 standalone phone), and name its screen with a `TitleBarTitle` where nothing else on screen does. The shared phone
 bar leaves out this title to make room for the host. The coding app gives a title only while its rail is
-out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`): the session (its status mark, its
+out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`, the `CodingScreenTitle` token,
+below): the session (its status mark, its
 name or a subagent's breadcrumb) or the focus (its kind's icon and name). The place it is in goes under the name,
 except on a standalone phone where the two share a line, place first (`p4 / tabs`), without the idle session's chat
 bubble. No place at Global, where every path starts. Beside the expanded rail, which selects what shows, the bar
@@ -286,6 +287,44 @@ function MyBar(model: TitleBarViewProps) {
 Without ☰ (`RailOpenItem`) a phone still opens the coding rail by a swipe toward the inline end across the main area
 (not within 48 px of the screen's start edge, the system's back gesture; `coding/drawer-swipe.ts`). In a phone bar shared
 with the host (the Radius shell) the rail's button is no item: the built-in view draws it in the host's left slot.
+
+What the coding app's title says is a token too, `CodingScreenTitle { shows, BuiltIn }` (`/v1/web/coding`): `shows` is
+the session (`{ kind: "session", session }`) or the focus (`{ kind: "focus", target }`), drawn while the rail is out of
+view; a replacement renders a `TitleBarTitle` of its own, none, or `BuiltIn`. A session's machine and folder come from
+`useConversationLocation(session, undefined)` (`/v1/web/sessions`: `chosen`, its machine's id and its folder) and the
+machine's name from `useMachines(session)` (`/v1/web/environments`); `SessionLocation { session }` draws them in the
+folder picker's words instead (the picker itself for a holder of Configure). A phone bar with only the Plugins chip
+and the session's name over where it works (`test/plugins/coding-phone-bar`):
+
+```tsx
+self.contribute(Components, [
+	componentOf(TitleBarView, PhoneBar, { replaces: true }),
+	componentOf(CodingScreenTitle, ScreenTitle, { replaces: true }),
+]);
+function PhoneBar(model: TitleBarViewProps) {
+	const { BuiltIn } = model;
+	const items = model.items.filter((item) => item.id !== RailOpenItem);
+	return <BuiltIn {...model} account={null} connection={null} items={items} />;
+}
+function ScreenTitle({ shows, BuiltIn }: CodingScreenTitleProps) {
+	return shows.kind === "session" ? <SessionTitle session={shows.session} /> : <BuiltIn shows={shows} />;
+}
+function SessionTitle({ session }: { readonly session: SessionId }) {
+	const hold = useWorkspace(session, ["info"]);
+	const where = useConversationLocation(session, undefined);
+	const machines = useMachines(session);
+	const chosen = where.kind === "ready" ? where.chosen : null;
+	const machine = chosen === null || machines.kind !== "ready"
+		? undefined
+		: machines.rows.find((row) => row.machine === chosen.machine)?.name;
+	return (
+		<TitleBarTitle
+			subtitle={chosen === null || machine === undefined ? undefined : `${machine} · ${chosen.folder}`}
+			title={hold.kind === "ready" ? hold.held.data.info.name : ""}
+		/>
+	);
+}
+```
 
 An app draws the main area to its edges below the bar: no padding, so the app insets what it draws itself (the coding
 app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.

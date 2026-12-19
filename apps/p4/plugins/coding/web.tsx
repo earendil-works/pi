@@ -25,6 +25,7 @@ import {
 	CodingRailActions,
 	CodingRailRows,
 	CodingRailSections,
+	CodingScreenTitle,
 	RailFootView,
 	RailRowView,
 	RailView,
@@ -48,6 +49,7 @@ import { SearchSection } from "./rail-search.tsx";
 import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
+import { CodingScreenTitleImpl } from "./screen-title.tsx";
 import { PlacedSessionFrame } from "./session-frame.tsx";
 import { SessionHere as SessionHereImpl } from "./session-here.tsx";
 import { preholdSession, SessionRowMark, SessionTime } from "./session-rows.tsx";
@@ -92,6 +94,7 @@ export default defineFacet((host, self) => {
 		componentOf(SessionFrame, PlacedSessionFrame),
 		componentOf(SessionHere, SessionHereImpl),
 		componentOf(SessionStripView, SessionStripViewImpl),
+		componentOf(CodingScreenTitle, CodingScreenTitleImpl),
 	]);
 	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
 	// first (instructions join when the prompt plugin recommends them); a session, whose configuration kinds are folded,

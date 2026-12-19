@@ -1,5 +1,8 @@
 // The coding app's title in a phone browser: the place before the heading on one line unless crowded;
-// the idle session icon omitted, not a status or a focus's icon. A framing host keeps its two lines.
+// the idle session icon omitted, not a status or a focus's icon. A framing host keeps its two lines. A plugin replacing
+// the bar's view and the title (`test/plugins/coding-phone-bar`, apps.md's example): on a phone at a session, no ☰
+// (`RailOpenItem` left out) and no account, the session's name over the machine and folder it works in; the rail still
+// opens by its swipe.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -8,6 +11,7 @@ import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { noErrors } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { gatedFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { changeBase } from "../../../test/plugins/framing-host/link-base.ts";
@@ -119,6 +123,31 @@ describe("the screen title on a phone", { skip: BROWSER_SKIP }, () => {
 			assert.ok(icon.width > 0 && icon.x + icon.width <= place.x);
 			assert.ok(place.x + place.width < (await browser.box(NAME)).x);
 			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("a plugin's title bar and screen title on a phone", { skip: BROWSER_SKIP }, () => {
+	it("shows the session's name over its machine and folder, no ☰ and no account; the rail opens by its swipe", async () => {
+		const w = await codingWorld(PHONE, "light", "owner", ["test/plugins/coding-phone-bar"]);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait(
+				`document.querySelector("[data-title-bar-title] [data-test-session-title]")?.textContent === "Deploy fix"`,
+			);
+			await browser.wait(
+				`/^This device · .*p3$/.test(document.querySelector("[data-title-bar-title]")?.textContent?.replace("Deploy fix", "") ?? "")`,
+			);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-rail-open]") === null`), true);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-account]") === null`), true);
+			const area = await browser.box("[data-coding-area]");
+			const y = area.y + area.height / 3;
+			await browser.swipe(area.x + 80, y, area.x + area.width - 40, y);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			noErrors(w);
 		} finally {
 			await w.close();
 		}
