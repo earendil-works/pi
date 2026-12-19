@@ -20,7 +20,8 @@ The agents search their own conversation's earlier messages through the context 
 
 ## For people
 
-In the coding app, the rail's Search sessions finds sessions by title and, under Messages, messages by their text.
+Open Search in the coding app or press Cmd+K. Type to find sessions by title.
+Choose **Search messages for “…”** to search indexed text across the sessions you can read.
 A message result names its session and the session's place, and opens the transcript at that message.
 
 ## Rules

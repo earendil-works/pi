@@ -145,7 +145,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				true,
 			);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-new]") === null`), true);
-			await browser.wait(seen("[data-coding-search-toggle] + [data-coding-inbox-entry]"));
+			await browser.wait(seen("[data-command-menu-button] + [data-coding-inbox-entry]"));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

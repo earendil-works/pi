@@ -1,7 +1,6 @@
-// The coding app's default `RailFootView` (target §20, "The rail"): the Pi mark (a link home), Collapse on desktop or the command
-// menu on a phone, the things switch and Settings, over the model the frame gathers (`rail-foot.tsx`). In the compact
-// rail, Settings sits above Expand. A plugin wanting another foot replaces this view (`componentOf(RailFootView,
-// MyFoot, { replaces: true })`).
+// The coding app's default `RailFootView` (target §20, "The rail"): the Pi mark (a link home), Collapse on
+// desktop, the things switch and Settings, over the model the frame gathers (`rail-foot.tsx`). In the compact rail,
+// Settings sits above Expand. A plugin can replace this view (`componentOf(RailFootView, MyFoot, { replaces: true })`).
 
 import { Sidebar, Stack, Tooltip } from "@earendil-works/elanor-react";
 import {
@@ -13,7 +12,6 @@ import {
 	useLinkHref,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import rail from "./rail.module.css";
@@ -67,7 +65,7 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 		>
 			{compact ? null : mark}
 			{compact ? gear : null}
-			{frame.kind === "sidebar" ? <Collapse collapsed={compact} /> : <CommandMenuButton onPress={frame.close} />}
+			{frame.kind === "sidebar" ? <Collapse collapsed={compact} /> : null}
 			{compact ? mark : null}
 			{compact ? null : (
 				<RailIconButton

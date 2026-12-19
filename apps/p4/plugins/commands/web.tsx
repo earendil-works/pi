@@ -15,6 +15,7 @@ import {
 	CommandItem,
 	CommandMenuButton,
 	CommandMenuOpener,
+	CommandResultContent,
 	LogKeys,
 	type OpenCommandMenu,
 	OpenMenu,
@@ -25,14 +26,14 @@ import { KEYS_SECTION, KeysSection } from "./keys-section.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import { menuChannel } from "./menu-channel.ts";
 import { MenuHold } from "./menu-hold.tsx";
-import { CommandGroupPart, CommandItemPart } from "./menu-parts.tsx";
+import { CommandGroupPart, CommandItemPart, CommandResultContentPart } from "./menu-parts.tsx";
 import { messages } from "./messages.ts";
 
 export default defineFacet((host, self) => {
 	command(self, OpenMenu);
 	command(self, LogKeys);
 	contributeKeyRules(host);
-	// The menu's hold, its phone button and the base's `CommandMenu` meet through one channel, the facet's.
+	// The menu's hold, its button and the base's `CommandMenu` meet through one channel, the facet's.
 	const channel = menuChannel();
 	self.contribute(CommandMenu, {
 		open: (page) => channel.ask({ kind: "page", page, title: undefined }),
@@ -47,6 +48,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Components, [
 		componentOf(CommandGroup, CommandGroupPart),
 		componentOf(CommandItem, CommandItemPart),
+		componentOf(CommandResultContent, CommandResultContentPart),
 		componentOf(CommandMenuButton, function CommandMenuButtonPart(props: { readonly onPress?: () => void }) {
 			return <MenuButton channel={channel} onPress={props.onPress} />;
 		}),

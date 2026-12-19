@@ -120,6 +120,20 @@ describe("search index", () => {
 		assert.deepEqual(db.matches({ ...PAGE, query: "zircon\0unseen" }), []);
 	});
 
+	it("keeps the whole snippet when the first match is late but the text fits", () => {
+		const start = db.bookmark(SESSION, MAIN)!;
+		const text = "When preparing for the next expedition, remember to pack the zircon compass and spare batteries.";
+		db.index({
+			session: SESSION,
+			conversation: MAIN,
+			generation: start.generation,
+			after: start.through,
+			through: MESSAGE.entry,
+			messages: [{ ...MESSAGE, text }],
+		});
+		assert.equal(db.matches(PAGE)[0]?.snippet, text);
+	});
+
 	it("keeps a match after a long token in the bounded session snippet", () => {
 		const start = db.bookmark(SESSION, MAIN)!;
 		db.index({

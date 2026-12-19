@@ -2135,11 +2135,12 @@ places the expansions after the said text; pages draw chips from the data, never
   there and a person can give them one. A mention moves nothing: the agent's own edit does, when asked.
 - **Sessions** (the sessions plugin's `session` type, `pi.sessions.session`, `SessionMention`; its subject
   `{ session }`): another session, so a message names one ("as in @Fix login"). Its source lists the sessions right
-  below the place it looks in (`useSessionsHere`, Switch session's list: a session's siblings, a place's own, so a
-  workspace chip's scope lists that place's), named ones the person is present in, the composer's own session left out,
-  each labelled by its name; a bare `@` lists them newest first, a typed query only those it matches by a word, a prefix
-  or a substring, the newest first among equal matches; never for cmd+K (Switch session lists them). Every session of
-  the Pi needs a server search (ERNDL-1634). Its chip is the generic one, a click opens the session, dragged out it is
+  below the place it looks in (`useSessionsHere`), the session's siblings or the workspace chip's own sessions.
+  The composer lists named sessions the person is present in, leaving out the current one. A bare `@` lists them
+  newest first. Cmd+K searches named sessions across projects through `RolePlaces` after a brief pause in typing.
+  Cmd+K shows the name of the session's immediate parent beside the title unless the parent is Global or unnamed.
+  Both match a word, a prefix or a substring and show the newest first among equal matches.
+  Its chip is the generic one, a click opens the session, dragged out it is
   the session's address. On the worker it is readable while the session's agents have a role there (its `Locate` as
   them is ready and names a session): `<mention n type="pi__sessions__session" session name path label>`, its content
   the session's name and id, the place it is in and where its things are listed; else unavailable, its block its id
@@ -7389,8 +7390,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```
 
   Coding contributes Search (2) and Inbox (4) to the header, Pinned (10) and Places (50) to the body and
-  the look of session rows. Header components draw labelled Elanor icon buttons. The default rail keeps them
-  mounted while the search field replaces them. Its Search trigger needs the default rail's search context.
+  the look of session rows. Header components draw labelled Elanor icon buttons. Search opens Cmd+K.
+  The header stays mounted while the menu is open.
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
   The `line` shows the session's last activity. A place's settings are no registry: they are its Settings face
   ("A place's Settings", below).
@@ -7561,7 +7562,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   level the person opened or folded (the stored page slot `pi.coding.rail-level`), and the root's Archive, a level's
   "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a level only the address's path
   opened is not kept, so a page load opens the path it starts at and what the person opened, never every place visited
-  before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, the command menu's button at its foot; ☰, the app's one
+  before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, Search in its header; ☰, the app's one
   `TitleBarItem`, starts the title bar's row) opened through `useSheet` or a swipe from the left edge, so Back closes it
   first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own
@@ -9652,8 +9653,7 @@ with `useCommand(Command, handler)`; **which keys run which command** is the plu
 policy's `keybindings.json`, then by the Pi's, then by the person (ERNDL-993, ERNDL-1024). The base's part (`/v1/web`, `src/api/v1/web/commands.ts`
 and its siblings) is built, and so is the commands plugin (`pi.commands`: the preference `pi.commands.keys`, the Pi's
 file, the menu `pi.commands.open`, the key log `pi.commands.log-keys`, the keys editor in the person's settings;
-below). "Go to" finds what the mention types' sources answer for `purpose: "open"`; sessions and the other types come
-with their own work.
+below). The menu ranks commands and destinations from mention sources (`purpose: "open"`) together.
 
 ```ts
 // a contract's constant (other plugins name it too: every copy of a contract is its own object, so a command is its id)
@@ -9667,7 +9667,7 @@ useCommand(NewTerminal, () => create.run((ctx) => terminals.create({ at: workspa
 
 | Name (`/v1/web`) | What |
 |---|---|
-| `Command<A>` | `{ id, title, searchTerms?, priority?, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `searchTerms` search terms Cmd+K also finds it by, a word or a phrase, messages too (Switch session… by "Change session"); `priority` an integer (none 0, negative lowers it) ordering it among the commands a query matches as well, never above a better match (New session, Switch session… and Change model… have 1); `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, platform? }`, `platform` `"mac"` or `"other"` for a key of one kind of device only, `"other"` every device but a Mac); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
+| `Command<A>` | `{ id, title, searchTerms?, priority?, forQuery?, icon?, keys?, args?, repeats? }`. The plugin creates `id` with `id(short)`. The title and optional search terms are localized messages. Higher integer `priority` wins among equally matched commands (default 0, New session, Switch session… and Change model… have 1). A command with `forQuery` supplies a title for the query and a placeholder for its page. `keys` gives the default bindings. Each `KeyBinding` is a key string or `{ key, args?, platform? }`, optionally limited to `"mac"` or `"other"` (every device except a Mac). A handler with arguments requires an `args` schema to check them at the press. Omit it for handlers without arguments. With `repeats`, a held key runs the command again. `Command<unknown>` takes any command. |
 | `command(self, command)` | declares a command (a contract's constant) from a web facet into the base's `Commands`, a default key that doesn't parse reported |
 | `useCommand(command, handler)` | runs `handler(args)` for the command while the component is mounted, in its nearest scope; `undefined`: no handler now (the reader can't, nothing to act on). One insert at mount, one delete at unmount (a handler something still holds then, the menu's list, runs nothing); the handler is kept in a ref, so a re-render registers nothing. It answers `CommandResult`: nothing, any promise (watched, not awaited: a rejection or a page action's failed `Result` shows as the command menu's notice, `CommandMenu.failed`; any other value is dropped), or `{ page }`, which the command menu opens on (a command that asks first) |
 | `useKeyMatch(command)` | for a widget listening for a command's keys itself (the composer's Send, Queue and Stop: their meaning depends on its state): whether a press is one of the command's one-step keys now. The widget calls `preventDefault()` on it; the dispatcher then leaves it |
@@ -9819,16 +9819,16 @@ scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again when
 where the focus was as it opened (a press on its button counts the element focused before the press), the nearest
 handler of each, the page level's last, less the menu's own command and those whose args the schema doesn't let be left
 out (the menu has none to give), each with its first key and a ⋯ with "Change keys…" (the editor on that command, once
-the menu closed). Typing ranks them by the best `rankLabel` of the title and the search terms (each score its own
-category, which nothing after it crosses), at the same score a title's match before a search term's, then by priority,
-then by title ("session" lists New session and Switch session… first of the session commands, all matching it as a
-word). Then "Go to" lists what the mention types' sources (`purpose: "open"`) find at the address's workspace (Global
-without one), ranked and grouped as the composer's `@` list (both on the mentions plugin's `useReportedList`,
-`/v1/web/mentions`), a late answer dropped, a stale item (found for an earlier query, its source still searching) a
-disabled row that opens nothing, a failed search said in its group's place, an item opening a session's side pane left
-out (the menu has none). A pick closes the menu's sheet and, once that close landed, gives the focus back to where it
-was and runs the handler (`runCommand`), so a sheet the handler opens or an address it writes stays the page's; an
-answer with `page` opens the menu again on that page above the one picked from. The field starts with a chip per page of
+the menu closed). Typing ranks commands and destinations together. Each command takes its best `rankLabel` score
+across its title and search terms. Commands win ties with destinations. Ties between commands favor a title
+match, then higher priority, then title order.
+Mention sources with `purpose: "open"` receive the current workspace (Global without one). They can search more
+widely, as session titles do. The menu uses `useReportedList` from `/v1/web/mentions` to drop late answers, disable
+stale results and report failures. Only targets the menu can open appear. Arrow navigation keeps the current rows
+in place when more results arrive. A command with `forQuery` follows matches and carries the text into its page.
+An exact command name or search term opens that page with an empty field. Picking a command closes the menu and
+restores focus before running its handler (`runCommand`), so any sheet or address the handler opens stays on the page.
+An answer with `page` reopens the menu on that page above the one picked from. The field starts with a chip per page of
 the stack (the title of the row picked to open it, without its "…"), then the top page's own, in the order their callers
 are drawn (`useCommandMenuChip`: the place whose session defaults Set default model… and Change default location…
 change, then the machine a location page searches); Backspace in the empty field takes the last chip away (the page's
@@ -9843,9 +9843,9 @@ runs it, and so does a pick of a choice without `onPick`), reads the query with 
 on that page, untitled (the base hands no title). A control opens the menu on a titled page of its own with
 `useOpenCommandMenu()` (the commands plugin's `CommandMenuOpener`; `undefined` while the plugin is off): the location
 pill opens it on its location page. **Its button** is the token `CommandMenuButton`, placed by an app where its
-navigation is; the title bar holds none (the key opens the menu). Its tooltip names the menu and its key. The coding app
-places it at its phone drawer's foot (its `onPress` closes the drawer first, as the menu's sheet would stack above it
-and close with it). **The key log** (`LogKeys`, `pi.commands.log-keys`, Cmd+K: "Log key presses") switches a line per
+navigation is. The coding app places a single Search button in the rail header on desktop and phone. Its desktop
+tooltip names the menu and its key. On a phone, `onPress` closes the drawer before opening the menu.
+**The key log** (`LogKeys`, `pi.commands.log-keys`, Cmd+K: "Log key presses") switches a line per
 press in the console on and off for the page (an attribute on the document's root holds the switch; the plugin
 contributes to `KeyLog` only while it is on, so the dispatcher builds no press's details otherwise; a press in a
 sensitive field, a password's or a one-time code's or one marked `data-sensitive`, logs only that it was one): the key,

@@ -85,6 +85,9 @@ await tools.pi__sessions__session__configure({ thinking: "high" });
 - A place's Settings has its Session defaults: model and thinking level, Folder, and "Shared with people here". Each
   row writes only its own field. Override here makes a place's own. Its sharing checkbox applies when the defaults
   are submitted. Disable here makes new sessions there start from the built-in defaults.
+- Type a session title in the command menu to open a session across projects. Commands appear immediately.
+  Session matches appear after a brief pause in typing. **Switch session…** still lists nearby sessions by most
+  recent activity, and you can find it by typing “change session”.
 - The command menu: Rename session, Archive session, Delete session…, Restore session…, Switch session… (the sessions
   beside this one), Move to project…, Change location…, Set current model as default, Set default model…, Set default
   thinking level…, Change default location…. Each shows only where you may do it; none has a default key.

@@ -4,20 +4,34 @@
 // Case and accents are folded first; a query holding a `/` (a path) matches only labels holding one. Lengths are UTF-16
 // code units on both sides. Pure, on every host: a server's search ranks with it.
 
-import type { JsonValue } from "@earendil-works/p4/v1";
-import { matchesWords } from "@earendil-works/p4/v1";
+import { foldName, type JsonValue, wordsOf } from "@earendil-works/p4/v1";
 import type { SourceItem } from "./contract.web.ts";
+
+/** A label or query prepared once for repeated comparisons. */
+export type PreparedLabel = { readonly folded: string; readonly words: readonly string[] };
+
+/** Prepare a label as written, or a query with its surrounding whitespace trimmed. */
+export function prepareLabel(text: string): PreparedLabel {
+	return { folded: foldName(text), words: wordsOf(text) };
+}
 
 /** How well `label` matches `query`, from 0 (no match: leave it out) to 100 (the same); an empty query: 1. */
 export function rankLabel(query: string, label: string): number {
-	const wanted = fold(query.trim());
-	if (wanted === "") return 1;
-	const own = fold(label);
+	const wanted = foldName(query.trim());
+	return wanted === "" ? 1 : rank(wanted, foldName(label));
+}
+
+/** The same scores as rankLabel, reusing the prepared query and label across a list. */
+export function rankPreparedLabel(query: PreparedLabel, label: PreparedLabel): number {
+	return query.folded === "" ? 1 : rank(query.folded, label.folded, query.words, label.words);
+}
+
+function rank(wanted: string, own: string, queryWords?: readonly string[], labelWords?: readonly string[]): number {
 	// A query naming a path (it holds a `/`) matches only labels that are paths: a person or a thing is no step of one.
 	if (wanted.includes("/") && !own.includes("/")) return 0;
 	if (own === wanted) return 100;
 	if (own.startsWith(wanted)) return 80;
-	if (WORDY.test(wanted) && matchesWords(label, query)) return 60;
+	if (WORDY.test(wanted) && startsWords(queryWords ?? wordsOf(wanted), labelWords ?? wordsOf(own))) return 60;
 	if (own.includes(wanted)) return 50;
 	return inOrder(wanted, own);
 }
@@ -25,9 +39,8 @@ export function rankLabel(query: string, label: string): number {
 /** A letter or a digit: a query with one has words. */
 const WORDY = /[\p{L}\p{N}]/u;
 
-/** `text` folded: decomposed, its marks dropped, lower case (the lists' folding). */
-function fold(text: string): string {
-	return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+function startsWords(query: readonly string[], label: readonly string[]): boolean {
+	return query.every((word) => label.some((each) => each.startsWith(word)));
 }
 
 /** 1 to 20 when `wanted`'s characters are in `own` in order (20: side by side), else 0. */

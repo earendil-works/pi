@@ -4,7 +4,7 @@
 // a click does (Go to: two documents at Global, each opened at its address); a row's ⋯ "Change keys…" opens the
 // person's settings at Keyboard shortcuts on its command; Back closes it whole, leaving no entry, and so does mod+K
 // pressed again. The title bar holds no button of the menu's, on a page the chrome draws (Pi's Settings face) and in
-// the coding app, at both widths. On a phone the coding app has the button at its drawer's foot. A press closes the
+// the coding app, at both widths. On a phone the coding app has the button at its drawer's header. A press closes the
 // drawer, then opens the menu, and a pick goes to the document. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
@@ -125,7 +125,19 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 					);
 				await browser.type("[data-command-menu] input", "deploy");
 				await browser.wait(GO_TO_SHOWN);
+				await browser.wait(`document.querySelector('[data-command-row="Deploy fix"]') !== null`);
+				assert.equal(await browser.evaluate('document.querySelector("[data-command-group]")'), null);
 				await browser.settled("[data-command-menu]");
+				assert.ok(
+					await browser.evaluate(`[...document.querySelectorAll("[data-command-row]")].every((row) => {
+						const icon = row.querySelector("svg").getBoundingClientRect();
+						const label = row.querySelector("[data-command-label]");
+						const box = label.getBoundingClientRect();
+						const line = parseFloat(getComputedStyle(label).lineHeight);
+						return icon.right < box.left && Math.abs(icon.top + icon.height / 2 - box.top - line / 2) < 1;
+					})`),
+					"each result icon is aligned with the first line of its label",
+				);
 				await browser.screenshot(`${SHOTS}commands-go-to-${name}-${colorScheme}.png`);
 				await browser.escape();
 				await browser.wait(CLOSED);
@@ -227,7 +239,7 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(browser.errors, []);
 		});
 
-	it("opens the command menu from the foot of the phone drawer after closing it", async () => {
+	it("opens the command menu from the phone drawer after closing it", async () => {
 		const { page: opening, session, checklist } = await opened(PHONE);
 		const { browser } = opening;
 		await opening.open(`/at/w/${session}?app=pi.coding.app`);
@@ -236,13 +248,14 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		await browser.click("[data-coding-rail-open]");
 		// The drawer slides in: its button is clicked once the drawer stands still.
 		await browser.settled("[data-coding-drawer]");
-		const button = "[data-coding-drawer] [data-coding-rail-foot] [data-command-menu-button]";
+		const button = "[data-coding-drawer] [data-coding-rail-actions] [data-command-menu-button]";
 		await browser.settled(button);
 		await browser.screenshot(`${SHOTS}commands-coding-drawer-phone.png`);
 		await browser.click(button);
 		await browser.wait(OPEN);
 		await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
 		assert.equal((await browser.history()).index, before + 1, "the drawer's entry left, the menu's taken");
+		await browser.wait(`document.querySelector('[data-command-row="Show sidebar"]') !== null`);
 		await browser.type("[data-command-menu] input", "deploy checklist");
 		await browser.wait(`document.querySelector('[data-command-row="Deploy checklist"]') !== null`);
 		await browser.settled("[data-command-menu]");

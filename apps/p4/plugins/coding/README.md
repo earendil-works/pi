@@ -16,9 +16,10 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
 - **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
   sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
-- **Commands** in Cmd+K: New session, New project…, New Thing…, Open settings, Open inbox, Pin session, Unpin session,
-  Rename project…, Archive project, Delete project…, Restore project…, Show sidebar, Hide sidebar, Show things, Hide
-  things, Close side panel; and Open row menu (Shift+F10 or the ContextMenu key on a focused rail row).
+- **Commands** in Cmd+K include New session, New project…, New Thing…, Search messages…, Open settings, Open inbox,
+  Pin session, Unpin session, Rename project…, Archive project, Delete project…, Restore project…, Show sidebar,
+  Hide sidebar, Show things, Hide things, Close side panel and Open row menu (Shift+F10 or the ContextMenu key on
+  a focused rail row).
 - **Extension points** for other plugins' pages (`/v1/web/coding`; all of Pi Roam's: `pi:ui-extension-points`): rail
   sections (use `slot: "header"` for an icon button, omit it for a group below New), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
@@ -47,8 +48,10 @@ return workspace;
 
 ## For people
 - **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) has **Search** and **Inbox** at
-  the top right. Search finds sessions by title and messages by text. **More sessions** shows the next twelve
-  matching titles. A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
+  the top right. Search opens the same menu as Cmd+K. Type to find commands, sessions across projects and local
+  destinations. Choose **Search messages for “…”** to search message text across all sessions you can read.
+  Session results show the containing workspace name when available. Message results show when the message was sent.
+  A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
   Below, **+ New** starts a session at the rail's root. Its ⋯ offers New Project, other recommended kinds and
   **New Thing…**. **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
@@ -57,8 +60,7 @@ return workspace;
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
-- **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop. On a phone, the
-  command menu (⌘) comes first in the group on the right, before Things and Settings.
+- **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
   Things shows each level's things and Settings opens or closes Global settings.
   The collapsed sidebar stacks Settings and Expand above the mark.
   The sidebar's width and collapse are kept per person on the device.

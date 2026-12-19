@@ -8,8 +8,9 @@ other plugins add their own types.
 ## What it adds
 
 - **The `@` list** in a session's composer (and on the start screen before a session exists): suggestions grouped by
-  type, people and agents first, then "Things here", then each other type. The command menu's Go to (`mod+k`) uses the
-  same sources to open what it finds.
+  type, people and agents first, then "Things here", then each other type. The command menu (`mod+k`) ranks matches from
+  openable sources alongside commands. Its session source searches titles across projects and supplies the
+  containing workspace name as the result's `hint` for sessions outside Global.
 - **People and agents** (mention type `pi.mentions.party`): a person by id, or the session's own agent (`@pi`).
   Always readable; the agent is told whether it is the one meant.
 - **Workspaces** (mention type `pi.mentions.workspace`): a place (never a session), so a message names where to work

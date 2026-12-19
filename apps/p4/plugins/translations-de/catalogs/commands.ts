@@ -1,7 +1,13 @@
 // German catalog for pi.commands.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
+
+const RESULT_FORMATS = {
+	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+	date: { month: "short", day: "numeric" },
+	year: { month: "short", day: "numeric", year: "numeric" },
+} as const;
 
 export const catalog = {
 	namespace: "pi.commands",
@@ -10,10 +16,14 @@ export const catalog = {
 		open: "Befehlsmenü",
 		logKeys: "Tastendrücke protokollieren",
 		search: "Befehle und Orte suchen",
+		searchPi: "Pi durchsuchen",
+		searchShort: "Pi durchsuchen…",
+		searchRoot: "Befehle, Sitzungen und Dokumente suchen…",
 		placeholder: "Befehl oder Namen eingeben…",
 		close: "Schließen",
 		commands: "Befehle",
 		results: "Ergebnisse",
+		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "Nichts gefunden",
 		searching: "Suche läuft…",
 		more: (title: string) => `Mehr zu ${title}`,

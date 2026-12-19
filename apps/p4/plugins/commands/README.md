@@ -7,21 +7,24 @@ with their editor, and the Pi's and the device policy's `keybindings.json`, whic
 ## What it adds
 
 - **The command menu** (command `pi.commands.open`, keys `mod+k`, and `mod+shift+k` off a Mac): the commands the place
-  where the focus is can run, then "Go to", the people, places and things its search finds. On a phone it fills the
+  where the focus is can run and the destinations found by mention sources. On a phone it fills the
   screen. Apps place its button (`CommandMenuButton`) where their navigation is.
 - **Keyboard shortcuts** (preference `pi.commands.keys`): a person's own changes to the keys, per command `{ add,
   remove }`, edited in their settings.
 - **`keybindings.json`**: the Pi's keys, and the device policy's, read live from the config folders, never written.
 - **Log key presses** (command `pi.commands.log-keys`, in the menu): a line per press in the browser console.
 - Failure notices: a command that failed says so at the bottom of the window ("Stop run didn't work: …").
-- For other plugins' menu pages: `CommandGroup`, `CommandItem`, `useCommandMenuQuery`, `useOpenCommandMenu`
-  (`/v1/web/commands`).
+- For other plugins' menu pages: `CommandGroup`, `CommandItem`, `CommandResultContent`, `useCommandMenuQuery`
+  and `useOpenCommandMenu` (`/v1/web/commands`).
 
 ## For people
 
-- **The menu.** Cmd+K (Ctrl+K elsewhere; also Ctrl+Shift+K, for a terminal): "Type a command or a name…". It lists
-  the commands where the focus was, each with its key and a ⋯ with "Change keys…"; typing ranks them, then Go to lists
-  what is found by name. A command ending in "…" opens a page of its own (Switch session…, Set default model…); its
+- **The menu.** Press Cmd+K (Ctrl+K elsewhere, or Ctrl+Shift+K in a terminal). The menu opens with the commands
+  available where the focus was. Commands keep their shortcuts and **⋯ → Change keys…** as you type.
+  The best match across commands and destinations comes first. A command wins a tie with a destination.
+  Once you move with the arrow keys, new results appear below the existing rows until you edit the query.
+  **Search messages for “…”** follows the matches and searches only when picked.
+  A command ending in "…" opens a page of its own (Switch session…, Set default model…). Its
   title becomes a chip in the field, and Backspace in the empty field goes back. Escape or Back closes the menu.
 - **Keyboard shortcuts** (your settings, "Your preferences"): every command by plugin, with its keys as key caps and
   where each comes from (From device policy, From this Pi, Yours), "Also on: …" when a key runs other commands too.

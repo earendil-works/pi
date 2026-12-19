@@ -497,7 +497,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				};
 				if (phone) await openDrawer();
 				const rail = phone ? DRAWER : "[data-coding-sidebar]";
-				const search = `${rail} [data-coding-search-toggle]`;
+				const search = `${rail} [data-command-menu-button]`;
 				await browser.wait(visible(`${search} + ${ENTRY}`));
 				await browser.wait(visible(`${rail} [data-coding-archive-name]`));
 				assert.equal(

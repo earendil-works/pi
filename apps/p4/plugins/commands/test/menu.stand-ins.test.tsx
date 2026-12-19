@@ -58,6 +58,7 @@ import { piKeysStandIn } from "../../../test/pi-keys-stand-in.ts";
 import {
 	CommandGroup,
 	CommandItem,
+	CommandMenuButton,
 	useCommandMenuChip,
 	useCommandMenuInput,
 	useCommandMenuQuery,
@@ -336,6 +337,7 @@ function Everything() {
 			<Pane extra={false} name="a" />
 			<Pane extra name="b" />
 			<Opener />
+			<CommandMenuButton />
 			<input aria-label="password" data-secret="" type="password" />
 			<input aria-label="code" autoComplete="one-time-code" data-code="" />
 		</>
@@ -453,6 +455,62 @@ describe("the command menu", () => {
 		await waitFor(menuGone);
 		await openMenu(at, '[data-pane="a"]');
 		assert.ok(!rows().includes("Only in pane B"), "pane B's own isn't on pane A's walk");
+	});
+
+	it("keeps the shortcut, Change keys and focused handler when filtering commands", async () => {
+		const at = await opened();
+		await openMenu(at, '[data-pane="b"]');
+		await at.user.type(field(), "act");
+		await waitFor(() => assert.equal(rows()[0], "ActCtrl+J"));
+		assert.ok(document.querySelector(`[data-command-more="${Act.id}"]`));
+		await at.user.keyboard("{Enter}");
+		await waitFor(() => assert.deepEqual(ran, ["act b"]));
+	});
+
+	it("opens from a pointer press with the same commands as the focused pane's shortcut", async () => {
+		const at = await opened();
+		await openMenu(at, '[data-pane="b"]');
+		const commands = rows();
+		await at.user.keyboard("{Escape}");
+		await waitFor(menuGone);
+		document.querySelector<HTMLElement>('[data-pane="b"]')?.focus();
+		await at.user.click(document.querySelector<HTMLElement>("[data-command-menu-button]")!);
+		await row("Only in pane B");
+		assert.deepEqual(rows(), commands);
+		await at.user.click(await row("Act"));
+		await waitFor(menuGone);
+		assert.deepEqual(ran, ["act b"]);
+	});
+
+	it("ranks destinations with commands and keeps the keyboard selection when another hit arrives", async () => {
+		const at = await opened();
+		await openMenu(at, '[data-pane="a"]');
+		await at.user.type(field(), "a");
+		await row("Docs");
+		assert.ok(rows().indexOf("Docs") < rows().indexOf("May take args"));
+		assert.ok(rows().includes("May take args"));
+		assert.equal((await row("Docs")).textContent, "DocsDocument");
+		assert.ok(document.querySelector("[data-command-group]") === null, "typed matches appear in one flat list");
+		await at.user.keyboard("{ArrowDown}");
+		const selected = document.querySelector("[data-command-row][data-highlighted]");
+		assert.ok(selected);
+		const before = rows();
+		reporters.at(-1)?.({
+			query: "a",
+			items: [
+				{ key: "docs", subject: { name: "docs" }, label: "Docs", score: 80 },
+				{ key: "new", subject: { name: "docs" }, label: "A", score: 100 },
+			],
+			done: true,
+		});
+		await row("A");
+		assert.deepEqual(rows(), [...before, "A"]);
+		assert.ok(
+			document.querySelector("[data-command-row][data-highlighted]") === selected,
+			"late matches leave the selected row highlighted",
+		);
+		await at.user.type(field(), "c");
+		await waitFor(() => assert.equal(rows()[0], "ActCtrl+J"));
 	});
 
 	it("closes on a pick, gives the focus back, then runs the handler", async () => {
@@ -660,9 +718,15 @@ describe("the command menu", () => {
 		await waitFor(() => assert.ok(document.querySelector('[data-pane="a"]') !== null, "the panes drawn"));
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.type(field(), "widget");
-		// A prefix (80) above every priority; the three titles matching as a word (60) by priority: 2, then 1, then none.
+		// The prefix and Docs both score 80, command first. The word matches (60) follow in priority order.
 		await waitFor(() =>
-			assert.deepEqual(rows().slice(0, 4), ["Widget settings", "New widget", "Swap widget…", "Rename widget"]),
+			assert.deepEqual(rows().slice(0, 5), [
+				"Widget settings",
+				"Docs",
+				"New widget",
+				"Swap widget…",
+				"Rename widget",
+			]),
 		);
 		await at.user.clear(field());
 		await at.user.type(field(), "change");

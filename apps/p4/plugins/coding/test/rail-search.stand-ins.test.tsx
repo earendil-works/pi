@@ -1,13 +1,21 @@
-// The rail query's lifetime and result addresses against the normal page host.
+// The unified query's lifetime and result addresses against the normal page host.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { type SearchHit, type SearchQuery, SessionSearch } from "@earendil-works/p4/v1/search";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { waitFor, within } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
+import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { componentOf } from "@earendil-works/p4/v1/web";
+import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
+import { waitFor } from "@testing-library/dom";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
+import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { Project } from "../contract.ts";
+import { SearchSection } from "../rail-search.tsx";
+
+onPlatform("Win32");
 
 const PLACE = {
 	title: "Synthetic title",
@@ -31,8 +39,11 @@ function hit(entry: number, snippet: string): SearchHit {
 function standIn(search: (query: SearchQuery) => Promise<SearchHit[]>) {
 	return codingStandIns(
 		{
-			address: at([PI]),
+			address: at([PI, LOOSE]),
+			builtIns: ["commands", "sessions"],
 			serve: [
+				piKeysStandIn(),
+				sessionModels(),
 				{
 					serve: (host) => {
 						host.serve(SessionSearch, () => ({ search }), {
@@ -55,65 +66,95 @@ async function afterReply(reply: Promise<unknown>) {
 	await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 }
 
-async function openSearch(page: Awaited<ReturnType<typeof standIn>>) {
-	// Wait until the root's actions have loaded.
-	await page.screen.findByRole("button", { name: "New" });
-	await page.user.click(await page.screen.findByRole("button", { name: "Search sessions" }));
-	return page.screen.findByRole("searchbox", { name: "Search sessions" });
+async function field() {
+	return waitFor(() => {
+		const input = document.querySelector<HTMLInputElement>("[data-command-menu] input");
+		assert.ok(input && input === document.activeElement);
+		return input;
+	});
 }
 
-it("keeps New available until a query replaces the list, and restores it on clear", async () => {
-	const page = await standIn(async () => []);
+type Page = Awaited<ReturnType<typeof standIn>>;
+
+async function openSearch(page: Page) {
+	await page.user.click(await page.screen.findByRole("button", { name: "Search Pi" }));
+	await pickRow(page, "Search messages…");
+	await page.screen.findByText("Search messages in all sessions");
+	return field();
+}
+
+it("places the menu button even when no plugin serves the menu opener", async () => {
+	const page = await pageStandIns(
+		{ components: [componentOf(CommandMenuButton, () => <span>Custom search</span>)] },
+		context,
+	);
 	try {
-		const field = await openSearch(page);
-		await page.user.type(field, "deploy");
-		await page.screen.findByRole("link", { name: "Deploy fix" });
-		assert.ok(page.screen.queryByRole("button", { name: "New" }) === null);
-		assert.ok(page.screen.queryByRole("button", { name: "More to make" }) === null);
-		await page.user.clear(field);
-		await page.user.click(page.screen.getByRole("button", { name: "More to make" }));
-		await page.screen.findByRole("menuitem", { name: "New Thing…" });
-		await page.user.keyboard("{Escape}");
-		await waitFor(() => assert.ok(document.querySelector("[data-coding-new-menu]") === null));
-		assert.ok(page.screen.queryByRole("searchbox") === null, "using the menu dismisses a blank search");
-		await openSearch(page);
-		await page.user.click(page.screen.getByRole("button", { name: "New" }));
-		await waitFor(() => assert.ok(page.history.url.includes(`/-/~new/${PI}?`)));
+		page.render(<SearchSection />);
+		await page.screen.findByText("Custom search");
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);
 	}
 });
 
-it("puts title matches before message matches and opens a title at the session", async () => {
-	const page = await standIn(async ({ query }) => (query === "deploy" ? [hit(80, "Deploy the fix")] : []));
+it("offers the same commands from the rail and keyboard and opens a session in another project without searching messages", async () => {
+	const calls: SearchQuery[] = [];
+	const page = await standIn(async (request) => {
+		calls.push(request);
+		return [];
+	});
 	try {
-		const field = await openSearch(page);
-		await page.user.type(field, "deploy");
-		await page.screen.findByRole("link", { name: "Deploy fix" });
-		await page.screen.findByRole("link", { name: /Synthetic title/ });
-		await page.screen.findByRole("list", { name: "Sessions" });
-		const results = within(page.screen.getByText("1 result").parentElement!);
-		assert.ok(results.getByText("Messages"));
-		await page.user.click(document.querySelector<HTMLElement>("[data-coding-app] > main")!);
-		assert.ok(page.screen.getByRole("searchbox") === field);
-		assert.ok(field instanceof HTMLInputElement && field.value === "deploy");
-		assert.ok(results.getByText("1 result"));
-		assert.ok(page.screen.queryByText("Sessions") === null);
-		assert.deepEqual(
-			[...document.querySelectorAll("[data-coding-session-match], [data-coding-search-hit]")].map((link) =>
-				link.hasAttribute("data-coding-session-match"),
-			),
-			[true, false],
-		);
-		await page.user.clear(field);
-		await page.user.type(field, "fix");
-		const session = await page.screen.findByRole("link", { name: "Deploy fix" });
-		await waitFor(() => assert.ok(results.queryByText("Messages") === null));
-		assert.ok(results.queryByText("No results found") === null);
-		assert.ok(page.screen.queryByRole("link", { name: /Synthetic title/ }) === null);
-		await page.user.click(session);
+		await page.screen.findByRole("button", { name: "Search Pi" });
+		await openMenu(page, "Search messages…");
+		const commands = menuRows();
+		await page.user.keyboard("{Escape}");
+		await waitFor(menuClosed);
+		await page.user.click(page.screen.getByRole("button", { name: "Search Pi" }));
+		const input = await field();
+		assert.deepEqual(menuRows(), commands);
+		assert.ok(document.querySelector("[data-coding-search]") === null);
+		await page.user.type(input, "deploy");
+		await waitFor(() => assert.ok(menuRows().includes("Deploy fix")));
+		assert.equal(menuRows().at(-1), "Search messages for “deploy”");
+		assert.ok(document.querySelector("[data-command-group], [data-command-more]") === null);
+		const session = document.querySelector('[data-command-row="Deploy fix"]');
+		assert.ok(session?.textContent?.includes("p3"));
+		assert.ok(session?.querySelector("time") === null, "session titles omit timestamps");
+		await pickRow(page, "Deploy fix");
 		await waitFor(() => assert.equal(page.history.url.split("?")[0], at([PI, P3, DEPLOY_FIX]).split("?")[0]));
+		assert.deepEqual(calls, []);
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("carries a typed query into message search only on pick, with a removable command chip", async () => {
+	const calls: string[] = [];
+	const page = await standIn(async ({ query }) => {
+		calls.push(query);
+		return [hit(80, "Deploy the fix")];
+	});
+	try {
+		await openMenu(page, "Search messages…");
+		await page.user.type(await field(), "deploy");
+		await waitFor(() => assert.equal(menuRows()[0], "Deploy fix"));
+		assert.deepEqual(calls, []);
+		await pickRow(page, "Search messages for “deploy”");
+		await page.screen.findByText("Deploy", { selector: "strong" });
+		const input = await field();
+		assert.equal(input.value, "deploy");
+		assert.equal(document.querySelector("[data-command-chip]")?.textContent, "Search messages");
+		assert.deepEqual(calls, ["deploy"]);
+		await page.user.clear(input);
+		await page.user.keyboard("{Backspace}");
+		await waitFor(() => assert.ok(menuRows().includes("Search messages…")));
+		await page.user.type(await field(), "search messages");
+		assert.equal(menuRows()[0], "Search messages…");
+		assert.ok(!menuRows().some((title) => title.startsWith("Search messages for")));
+		await pickRow(page, "Search messages…");
+		await page.screen.findByText("Search messages in all sessions");
+		assert.equal((await field()).value, "");
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);
@@ -121,7 +162,8 @@ it("puts title matches before message matches and opens a title at the session",
 });
 
 it("bolds whole query words and phrases while rendering the snippet as text", async () => {
-	const snippet = "Foo then bar. Foo-bar, CAFÉ, and Cafe\u0301, with no cafeteria. <b>literal</b>.";
+	const snippet =
+		"Keep the full opening sentence. Foo then bar. Foo-bar, CAFÉ, and Cafe\u0301, with no cafeteria. <b>literal</b>.";
 	const page = await standIn(async ({ query }) => (query === "foo/bar cafe" ? [hit(80, snippet)] : []));
 	try {
 		await page.user.type(await openSearch(page), "foo/bar cafe");
@@ -154,11 +196,11 @@ for (const outcome of ["success", "failure"] as const) {
 			const field = await openSearch(page);
 			assert.deepEqual(calls, [], "blank input never asks");
 			await page.user.type(field, "  older  ");
-			const status = await page.screen.findByText("Searching…");
+			await page.screen.findByText("Searching…");
 			await waitFor(() => assert.deepEqual(calls, [{ query: "older", limit: 36 }]));
 			await page.user.clear(field);
 			await page.user.type(field, "newer");
-			assert.ok((await page.screen.findByText("2 results shown")) === status, "the live region stays mounted");
+			await page.screen.findByText("2 results shown");
 			assert.deepEqual(calls.at(-1), { query: "newer", limit: 36 });
 			if (outcome === "success") delayed.resolve([hit(1, "Expired result")]);
 			else delayed.reject(new Error("Expired error"));
@@ -167,7 +209,7 @@ for (const outcome of ["success", "failure"] as const) {
 			assert.ok(page.screen.queryByText("Expired result") === null);
 			assert.ok(page.screen.queryByText("Message search is unavailable.") === null);
 			if (outcome === "success") {
-				const results = page.screen.getAllByRole("link", { name: /Synthetic title/ });
+				const results = Array.from(document.querySelectorAll<HTMLElement>("[data-coding-search-hit]"));
 				assert.deepEqual(
 					results.map((link) => link.getAttribute("href")),
 					[
@@ -175,7 +217,16 @@ for (const outcome of ["success", "failure"] as const) {
 						`/at/w/${LOOSE}/-/~c/37/~entry/20?app=pi.coding.app`,
 					],
 				);
-				assert.equal(page.screen.getAllByText("Synthetic project").length, 2);
+				for (const result of results) {
+					assert.equal(
+						result.querySelector("[data-coding-search-title]")?.textContent,
+						"Synthetic title · Synthetic project",
+					);
+				}
+				assert.ok(
+					results.every((link) => !link.querySelector("time")),
+					"no time for an undated message",
+				);
 				await page.user.click(results[1]!);
 				await waitFor(() => assert.ok(page.history.url.endsWith("/-/~c/37/~entry/20?app=pi.coding.app")));
 			}
@@ -196,48 +247,27 @@ it("announces unavailable and empty separately, retries, and clears an in-flight
 		return [];
 	});
 	try {
-		const blank = await openSearch(page);
-		const browse = document.querySelector<HTMLElement>("[data-coding-browse]");
-		assert.ok(browse && !browse.hidden, "opening a blank search keeps the list visible");
-		assert.ok(page.screen.getByRole("button", { name: "New" }));
-		await page.user.type(blank, "  ");
-		assert.ok(!browse.hidden, "whitespace keeps the list visible");
-		assert.ok(page.screen.getByRole("button", { name: "New" }));
+		const input = await openSearch(page);
+		await page.user.type(input, "  ");
 		assert.equal(calls, 0);
-		await page.user.click(document.querySelector<HTMLElement>("[data-coding-app] > main")!);
-		assert.ok(page.screen.queryByRole("searchbox") === null, "a click outside closes blank search");
-		assert.ok(page.screen.getByRole("button", { name: "New" }));
-		const field = await openSearch(page);
-		await page.user.type(field, "empty");
+		await page.user.type(input, "empty");
 		await page.screen.findByText("Message search is unavailable.");
-		assert.ok(browse.hidden, "a query replaces the list");
-		assert.ok(page.screen.queryByRole("button", { name: "New" }) === null);
 		await page.user.click(page.screen.getByRole("button", { name: "Retry" }));
-		const empty = await page.screen.findByText("No results found");
-		assert.ok(within(empty.parentElement!).queryByText("Messages") === null);
-		await page.user.clear(field);
-		await page.user.type(field, "pending");
+		await page.screen.findByText("No matching messages.");
+		await page.user.clear(input);
+		await page.user.type(input, "pending");
 		await waitFor(() => assert.equal(calls, 3));
-		await page.user.clear(field);
-		assert.ok(document.activeElement === field);
+		await page.user.clear(input);
+		assert.ok(document.activeElement === input);
 		pending.resolve([hit(4, "Late result")]);
 		await afterReply(pending.promise);
 		assert.ok(page.screen.queryByText("Late result") === null);
-		assert.ok(!browse.hidden, "clearing the field restores the list in place");
-		await page.user.type(field, "close with Escape");
 		await page.user.keyboard("{Escape}");
-		assert.ok(page.screen.queryByRole("searchbox") === null);
-		assert.ok(document.activeElement === page.screen.getByRole("button", { name: "Search sessions" }));
+		await waitFor(menuClosed);
 		const reopened = await openSearch(page);
-		assert.ok(reopened instanceof HTMLInputElement);
 		assert.equal(reopened.value, "");
-		assert.ok(document.activeElement === reopened);
-		await page.user.type(reopened, "close with the button");
-		await page.user.click(page.screen.getByRole("button", { name: "Close search" }));
-		assert.ok(page.screen.queryByRole("searchbox") === null);
-		assert.ok(!browse.hidden);
-		assert.ok(page.screen.getByRole("button", { name: "New" }));
-		assert.ok(document.activeElement === page.screen.getByRole("button", { name: "Search sessions" }));
+		await page.user.click(page.screen.getByRole("button", { name: "Close" }));
+		await waitFor(menuClosed);
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);

@@ -1,7 +1,0 @@
-/* The command menu's desktop tooltip: the words, then the key. Elanor's tokens only. */
-
-.tip {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}

@@ -305,8 +305,8 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 				await click(RAIL);
 				await wait(element("[data-coding-drawer] [data-coding-new-more]"));
 				await settled(LEFT);
-				for (const name of ["new", "search-toggle", "new-more"]) {
-					const button = element(`${LEFT} [data-coding-${name}]`);
+				for (const selector of ["[data-coding-new]", "[data-command-menu-button]", "[data-coding-new-more]"]) {
+					const button = element(`${LEFT} ${selector}`);
 					const hittable = await inFrame<boolean>(`(() => {
 						const button = ${button}, icon = button.querySelector("svg");
 						const r = icon.getBoundingClientRect();
@@ -314,7 +314,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 						return r.width > 0 && r.height > 0 && r.left >= Math.max(${area.insets.left}, clip.left) && r.right <= clip.right &&
 							r.top >= clip.top && r.bottom <= clip.bottom && button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
 					})()`);
-					assert.ok(hittable, `${dir} ${width}px: ${name} glyph visible and hittable`);
+					assert.ok(hittable, `${dir} ${width}px: ${selector} glyph visible and hittable`);
 				}
 				await back();
 				await wait(`!${element("[data-coding-drawer]")}`);

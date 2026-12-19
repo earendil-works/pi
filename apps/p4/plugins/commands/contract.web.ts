@@ -5,7 +5,7 @@
 // (`useCommandMenuChip`), how a control elsewhere opens the menu on a page (`useOpenCommandMenu`, through
 // `CommandMenuOpener`), and the menu's button for whoever places it (`CommandMenuButton`).
 
-import type { MessageData } from "@earendil-works/p4/v1";
+import type { EpochMs, MessageData } from "@earendil-works/p4/v1";
 import { type Command, type CommandResult, SearchIcon, StepsIcon, useRegistry } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { messages } from "./messages.ts";
@@ -44,6 +44,16 @@ export const CommandGroup = commandsWeb.component<{ readonly title: MessageData;
  */
 export const CommandItem = commandsWeb.component<CommandItemProps>("command-item");
 
+/** The result's primary text, with an optional time on the right. */
+export type CommandResultContentProps = {
+	readonly icon: ReactNode;
+	readonly children: ReactNode;
+	readonly timestamp?: EpochMs;
+};
+
+/** Inside a SearchDialog.Result, align the icon with the first line of the result's text. */
+export const CommandResultContent = commandsWeb.component<CommandResultContentProps>("command-result-content");
+
 /** What a choice on a menu page does (see `CommandItem`): a pick, a continue, or both. */
 export type CommandItemProps = {
 	readonly title: string;
@@ -55,9 +65,8 @@ export type CommandItemProps = {
 );
 
 /**
- * The command menu's button, for an app to place where its navigation is (the coding app at its phone drawer's foot,
- * the title bar holds none: on a desktop the menu's key opens it). `onPress` runs before the menu opens: a sheet
- * holding the button (a drawer) closes itself there, or the menu's sheet would stack above it and close with it.
+ * The command menu's button, for an app to place in its navigation (the coding app's rail header). A drawer
+ * closes itself in `onPress` before the menu opens, so the menu's sheet stays open when the drawer closes.
  */
 export const CommandMenuButton = commandsWeb.component<{ readonly onPress?: (() => void) | undefined }>("menu-button");
 

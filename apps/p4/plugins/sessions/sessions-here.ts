@@ -1,8 +1,6 @@
-// The sessions right below a place as the command menu's Switch session… shows them: the place's `Workspace` children,
-// whole and live, one level (the list the coding rail holds for that level, the same reference), the sessions the
-// person is present in and that have a name, with when each was last touched. A place that is a session itself looks at
-// its parent, so inside a session its siblings are found. Every session of the Pi needs a server search (ERNDL-1634
-// Session search, planned).
+// Switch session… and the composer's @ list share the named sessions directly below a place where the reader is
+// present. A session uses its parent's children, the same live list the coding rail holds. Direct title search
+// across projects uses RolePlaces instead (session-mention-web.ts).
 
 import type { EpochMs, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import { useErrorText, useWorkspace } from "@earendil-works/p4/v1/web";

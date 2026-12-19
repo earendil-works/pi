@@ -42,6 +42,11 @@ export type Command<A = undefined> = {
 	 * Switch session… have 1.
 	 */
 	readonly priority?: number;
+	/** Also offer this command for a typed query. A page it opens starts with that query in its field. */
+	readonly forQuery?: {
+		readonly title: (query: string) => MessageData;
+		readonly placeholder: MessageData;
+	};
 	readonly icon?: ComponentType;
 	/** Its default keys; none: it has no keys until a person adds some. */
 	readonly keys?: readonly KeyBinding[];

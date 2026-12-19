@@ -25,7 +25,6 @@ import {
 	type CSSProperties,
 	createContext,
 	type ReactNode,
-	type RefObject,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -56,9 +55,6 @@ const hidden = { kind: "hidden" } as const;
 const expandedSidebar = { kind: "sidebar", collapsed: false } as const;
 export const RailDisplay = createContext<RailFootProps["frame"] | typeof hidden>(expandedSidebar);
 
-/** The visible rail's scroller, so the search disclosure can return to the browse position. */
-export const RailScroll = createContext<RefObject<HTMLDivElement | null> | null>(null);
-
 /**
  * Whether the main area shows without the rail beside it (a phone, its drawer open or not; a collapsed sidebar): its
  * screens then name what they show in the title bar.
@@ -81,7 +77,6 @@ export function AppFrame({
 }) {
 	const narrow = useNarrowViewport();
 	const [collapsed, setCollapsed] = usePageSlot(Collapsed);
-	const drawerScroll = useRef<HTMLDivElement>(null);
 	const { t } = useMessages(messages);
 	const drawerOpen = sheet.isOpen("rail");
 	const drawer = useMemo(() => ({ kind: "drawer" as const, close: sheet.close }), [sheet.close]);
@@ -163,10 +158,8 @@ export function AppFrame({
 								{/* Marked with the frame's command scope: the rail it shows is the app's (target §21). */}
 								<CommandScopeMark>
 									<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
-									<div className={styles.railScroll} data-coding-rail-scroll="" ref={drawerScroll}>
-										<RailDisplay.Provider value={drawerOpen ? drawer : hidden}>
-											<RailScroll.Provider value={drawerScroll}>{rail}</RailScroll.Provider>
-										</RailDisplay.Provider>
+									<div className={styles.railScroll} data-coding-rail-scroll="">
+										<RailDisplay.Provider value={drawerOpen ? drawer : hidden}>{rail}</RailDisplay.Provider>
 									</div>
 									{foot(drawer)}
 								</CommandScopeMark>
@@ -193,7 +186,6 @@ function DesktopSidebar({
 }) {
 	const { t } = useMessages(messages);
 	const sidebar = useRef<HTMLElement>(null);
-	const scroll = useRef<HTMLDivElement>(null);
 	const width = useRailWidth(sidebar);
 	const row = useTitleRow();
 	// The chrome's slots sit on the right even in RTL, and a plugin's items can reach the rail on the left too.
@@ -229,10 +221,8 @@ function DesktopSidebar({
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
-					<Sidebar.Content data-coding-rail-scroll="" ref={scroll}>
-						<RailDisplay.Provider value={collapsed ? hidden : expandedSidebar}>
-							<RailScroll.Provider value={scroll}>{rail}</RailScroll.Provider>
-						</RailDisplay.Provider>
+					<Sidebar.Content data-coding-rail-scroll="">
+						<RailDisplay.Provider value={collapsed ? hidden : expandedSidebar}>{rail}</RailDisplay.Provider>
 					</Sidebar.Content>
 				</div>
 				<Sidebar.Footer>{foot({ kind: "sidebar", collapsed })}</Sidebar.Footer>

@@ -1166,6 +1166,18 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   (`useCommandMenuInput().setQuery` sets the query, `useCommandMenuChip` adds a chip of the page's own to the field, a
   parent's before its parts').
   A control opens the menu on a titled page with `useOpenCommandMenu()`.
+- **Query actions** use the same command declaration and handler. Add
+  `forQuery: { title: (query) => messages.message("searchFor", query), placeholder: messages.message("enterText") }`
+  to a command that opens a page. The menu offers the query-specific title after the ranked results. Picking it
+  seeds the page's field with the query, available through `useCommandMenuQuery()`. The chip uses the command's
+  ordinary title. Picking that title directly opens the page with an empty field. The handler still takes no arguments.
+  For a destination that opens directly, contribute a mention type with a `source` and an `open` that returns a target.
+  The menu asks with `purpose: "open"` and ranks those matches alongside commands. An optional `hint` appears
+  beside the title, such as the session's workspace name or the kind of document.
+  The menu aligns icons with the first line of each result. Custom pages can use the same layout inside
+  `SearchDialog.Result` with `CommandResultContent` from `/v1/web/commands`. Pass the icon as `icon` and the content
+  as children. For a two-line excerpt use `<Text><SearchDialog.ResultExcerpt>{snippet}</SearchDialog.ResultExcerpt></Text>`.
+  The optional `timestamp` appears at the top right.
 - **A narrower part** (a list whose Backspace deletes the selected row) wraps itself in `<CommandScope>`; the base and
   the built-ins draw every other scope (the page, the main area, each hosted view and pane, the sheets and popups, and
   what a title bar item or a drawer portals out of its scope). A command taking args declares their schema (`args`,
@@ -1179,11 +1191,11 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   element too, stop only the plain keys it takes, never a chord (`plugins/files/files-tree.tsx`, the folder menu's
   trigger). The one exception: a field recording a key (`plugins/commands/key-recorder.tsx`) stops every press it
   records, chords included, in its capture phase: the press is the new key's text, never a command's.
-- **How Cmd+K finds it:** by its title, and by its `searchTerms`, messages of other words people type for it, a word
-  or a phrase (Switch session… by "Change session"). A better match comes first; at the same score a match on the title
-  before one on a search term; then `priority`, an integer (higher first, none 0), orders the commands still level
-  ("session": New session and Switch session…, priority 1, before Rename session). For the few commands people reach
-  for most, never to win over another plugin's.
+- **How Cmd+K finds it** depends on the best match against the title and any localized words or phrases in
+  `searchTerms`. For equal scores, a title match comes first. Then `priority` breaks ties between commands
+  (higher first, default 0). Typing “session” puts New session and Switch session… (priority 1) above Rename session.
+  “Change session” also finds Switch session… through its localized search term. A destination beats a command only
+  with a higher score. An exact title or search term opens a query action with an empty field.
 - **A command's keys on a button:** `useCommandKeys(Command)` ("⇧⌘T"), `null` for none.
 - **Menus and popovers** are `/v1/web`'s `Menu`, `ContextMenu` and `Popover`, never Elanor's own: their root takes
   `usePopup` (closed on Back) and their popup is a modal scope, so a key pressed inside goes to the page-level commands

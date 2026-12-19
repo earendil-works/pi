@@ -1,9 +1,10 @@
-// Coding's rail search against the real index, with committed Durable targets and ordinary transcript admission.
+// Coding's command menu search against the real index, with committed Durable targets and ordinary transcript admission.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { type SearchHit, SessionSearch } from "@earendil-works/p4/v1/search";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -15,6 +16,7 @@ import {
 	owner,
 	PHONE,
 	ROOT_CONVERSATION,
+	SHOTS,
 } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
@@ -25,13 +27,15 @@ import { backToTheEnd, wheel } from "../../../test/transcript-page.ts";
 import { eventually } from "../../../test/until.ts";
 
 const ANSWER = "test/plugins/transcript-answer";
-const INPUT = "[data-coding-search]";
-const TOGGLE = "[data-coding-search-toggle]";
+const INPUT = "[data-command-menu] input";
+const TOGGLE = "[data-command-menu-button]";
 const NEW = "[data-coding-new]";
 const MENU = "[data-coding-new-more]";
 const HIT = "[data-coding-search-hit]";
 const HERE = "location.pathname + location.search";
-const NEEDLE = "quartzcompass";
+const NEEDLE = "rollout";
+const LONG_TITLE =
+	"Marigold release planning and follow-up on the remaining issues from last week’s design review of the notifications and integrations pages";
 const SCROLLER = "document.querySelector('[data-transcript-scroller]')";
 const END_DISTANCE = `(${SCROLLER}.scrollHeight - ${SCROLLER}.clientHeight - ${SCROLLER}.scrollTop)`;
 
@@ -76,8 +80,25 @@ async function openSearch(browser: Browser) {
 	await browser.wait(`document.activeElement?.matches("${INPUT}")`);
 }
 
+async function searchMessages(browser: Browser, query: string) {
+	await openSearch(browser);
+	await browser.type(INPUT, query);
+	await chooseMessages(browser, query);
+}
+
+async function chooseMessages(browser: Browser, query: string) {
+	const row = `[data-command-row="Search messages for “${query}”"]`;
+	await browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
+	await browser.settled(row);
+	await browser.click(row);
+	await browser.wait(`document.querySelector("[data-command-chip]")?.textContent === "Search messages"
+		&& document.querySelector("${INPUT}")?.value === ${JSON.stringify(query)}`);
+}
+
 async function pick(browser: Browser, hit: SearchHit, expected: string) {
+	await browser.wait(`document.querySelector(${JSON.stringify(hitLink(hit))}) !== null`);
 	await browser.click(hitLink(hit));
+	await browser.wait(`document.querySelector("${INPUT}") === null`);
 	await revealed(browser, hit, expected);
 }
 
@@ -99,24 +120,38 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {
 			const { browser, server } = w.page;
+			const now = new Date();
+			const year = now.getFullYear();
+			const first = new Date(year - 1, 11, 16, 9, 15).getTime();
+			// A different month within the same local year, even when the test runs in January.
+			const january = now.getMonth() === 0;
+			const other = new Date(year, january ? 1 : 0, 8, 13, 25).getTime();
+			const second = new Date(year, now.getMonth(), now.getDate(), 10, 42).getTime();
+			const message = `The deployment checklist still needs an owner for the ${NEEDLE}. Please confirm the staging build passed before scheduling the release.`;
 			const branch = await server.host.root(async (ctx) => {
 				const prior = await ctx.get(TranscriptAnswer, { session: w.loose });
+				await prior.answer(
+					{ text: `Can we pause the ${NEEDLE} until we’ve reviewed the crash reports?`, at: other },
+					ctx,
+				);
 				for (let i = 1; i <= 36; i++) {
-					await prior.answer({ text: `Prior screen line ${i}.`, at: 1_000_000 + i }, ctx);
+					await prior.answer({ text: `Prior screen line ${i}.`, at: other + i }, ctx);
 				}
 				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
-				await writer.answer({ text: NEEDLE, at: 1_000_000 }, ctx);
+				await writer.answer({ text: message, at: first }, ctx);
 				for (let i = 1; i <= 160; i++) {
-					await writer.answer({ text: `Ordinary conversation line ${i}.`, at: 1_000_000 + i }, ctx);
+					await writer.answer({ text: `Ordinary conversation line ${i}.`, at: first + i }, ctx);
 				}
-				await writer.answer({ text: NEEDLE, at: 2_000_000 }, ctx);
-				await writer.answer({ text: "A distinct answer shares the old timestamp.", at: 1_000_000 }, ctx);
+				await writer.answer({ text: message, at: second }, ctx);
+				await writer.answer({ text: "A distinct answer shares the old timestamp.", at: first }, ctx);
 				const conversation = await writer.branch({}, ctx);
 				await writer.answer({ text: "separatebranch", conversation }, ctx);
 				return conversation;
 			}, context);
-			const [newest, oldest] = await indexed(w, NEEDLE, 2);
-			assert.ok(oldest && newest && oldest.entry < newest.entry);
+			const hits = await indexed(w, NEEDLE, 3);
+			const [newest, oldest] = hits.filter((hit) => hit.session === w.deployFix);
+			const otherSession = hits.find((hit) => hit.session === w.loose);
+			assert.ok(otherSession && oldest && newest && oldest.entry < newest.entry);
 			const [branchHit] = await indexed(w, "separatebranch", 1);
 			assert.ok(branchHit);
 			const runner = await (await server.host.registry(ServerRuntime, context)).value.runner(context);
@@ -127,17 +162,49 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.body.textContent.includes("Prior screen line 36.") && ${END_DISTANCE} < 4`);
 			await wheel(browser, -560);
 			await browser.wait(`${END_DISTANCE} > 500`);
-			await openSearch(browser);
-			await browser.type(INPUT, NEEDLE);
-			await browser.wait(`document.querySelectorAll('${HIT}').length === 2`);
+			const startIndex = (await browser.history()).index;
+			await searchMessages(browser, NEEDLE);
+			await browser.wait(`document.querySelectorAll('${HIT}').length === 3`);
+			assert.equal(await browser.text(`${hitLink(newest)} [data-coding-search-excerpt]`), message);
+			assert.equal(await browser.text(`${hitLink(newest)} [data-coding-search-title]`), "Deploy fix · p3");
+			assert.equal(await browser.text(`${hitLink(otherSession)} [data-coding-search-title]`), "Loose ends");
+			for (const [hit, at, label] of [
+				[newest, second, "10:42"],
+				[otherSession, other, january ? "Feb 8" : "Jan 8"],
+				[oldest, first, `Dec 16, ${year - 1}`],
+			] as const) {
+				const time = `${hitLink(hit)} time`;
+				assert.equal(
+					await browser.evaluate(`document.querySelector(${JSON.stringify(time)})?.dateTime`),
+					new Date(at).toISOString(),
+				);
+				assert.equal((await browser.text(time)).replaceAll("\u00a0", " "), label);
+			}
+			assert.ok(
+				await browser.evaluate(`(() => {
+				const hit = document.querySelector(${JSON.stringify(hitLink(newest))});
+				const excerpt = hit.querySelector("[data-coding-search-excerpt]");
+				const match = excerpt.querySelector("strong");
+				const heading = hit.querySelector("[data-coding-search-title]");
+				return heading.getBoundingClientRect().bottom <= excerpt.getBoundingClientRect().top &&
+					getComputedStyle(heading).color === getComputedStyle(hit).color &&
+					getComputedStyle(match).color === getComputedStyle(hit).color &&
+					getComputedStyle(match).color !== getComputedStyle(excerpt).color &&
+					getComputedStyle(excerpt).color === getComputedStyle(hit.querySelector("[data-coding-search-path]")).color &&
+					excerpt.scrollHeight <= excerpt.clientHeight + 1;
+			})()`),
+				"the whole short snippet fits, with a primary match in secondary text",
+			);
 			assert.equal(runner.state()[w.deployFix], undefined, "search leaves a cold worker stopped");
 			const prior = await browser.evaluate<ScrollAnchor | null>(TOP_ANCHOR);
 			assert.ok(prior);
-			const startIndex = (await browser.history()).index;
+			await browser.settled("[data-command-menu]");
+			await browser.screenshot(`${SHOTS}search-messages-desktop.png`);
 			await pick(browser, oldest, NEEDLE);
 			assert.equal((await browser.history()).index, startIndex + 1);
 			await backToTheEnd(browser);
 			const beforeRepeat = await browser.evaluate(HERE);
+			await searchMessages(browser, NEEDLE);
 			await pick(browser, oldest, NEEDLE);
 			assert.equal(await browser.evaluate(HERE), beforeRepeat);
 			assert.equal((await browser.history()).index, startIndex + 1, "reopening a hit renews its visit in place");
@@ -149,6 +216,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector('[data-coding-session="${w.deployFix}"] [data-transcript-scroller]') &&
 				${END_DISTANCE} < 4`);
 			// A second result in the same conversation changes the destination without replacing the session frame.
+			await searchMessages(browser, NEEDLE);
 			await pick(browser, newest, NEEDLE);
 			await browser.back();
 			await browser.wait(
@@ -156,7 +224,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			);
 			await server.host.root(async (ctx) => {
 				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
-				await writer.answer({ text: "An answer after restoring the end.", at: 3_000_000 }, ctx);
+				await writer.answer({ text: "An answer after restoring the end.", at: second + 60_000 }, ctx);
 			}, context);
 			await browser.wait(
 				`document.querySelector('[data-transcript]').textContent.includes("An answer after restoring the end.") &&
@@ -168,6 +236,16 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate("document.querySelector('[data-transcript]').dataset.transcript"),
 				ROOT_CONVERSATION,
 			);
+			await searchMessages(browser, NEEDLE);
+			// At phone width the long date leaves too little room to show the match after the full opening.
+			const excerpt = `document.querySelector(${JSON.stringify(`${hitLink(oldest)} [data-coding-search-excerpt]`)})`;
+			await browser.wait(`${excerpt}?.textContent === ${JSON.stringify(message)}`);
+			await browser.size({ ...PHONE, width: 375 });
+			await browser.wait(`${excerpt}?.textContent.startsWith("…")`);
+			await browser.settled("[data-command-menu]");
+			await browser.screenshot(`${SHOTS}search-messages-narrow.png`);
+			await browser.size(DESKTOP);
+			await browser.wait(`${excerpt}?.textContent === ${JSON.stringify(message)}`);
 			await pick(browser, oldest, NEEDLE);
 			// With the rail collapsed the title bar names the session.
 			const collapse = "[data-coding-rail-collapse]";
@@ -186,9 +264,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await revealed(browser, oldest, NEEDLE);
 			assert.equal(await browser.evaluate(HERE), beforeRepeat);
 			await browser.click(collapse);
-			await browser.click("[data-coding-search-close]");
-			await openSearch(browser);
-			await browser.type(INPUT, "separatebranch");
+			await searchMessages(browser, "separatebranch");
 			await pick(browser, branchHit, "separatebranch");
 			assert.deepEqual(browser.errors, []);
 		} finally {
@@ -200,9 +276,18 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {
 			const { browser, server } = w.page;
+			await w.store(async (store, ctx) => {
+				await store.renameWorkspace({ workspace: w.deployFix, name: LONG_TITLE }, ctx);
+			});
 			await server.host.root(async (ctx) => {
 				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
-				await writer.answer({ text: NEEDLE, at: 1_000_000 }, ctx);
+				await writer.answer(
+					{
+						text: `Let’s schedule the ${NEEDLE} after we’ve reviewed the new notification settings.`,
+						at: Date.now(),
+					},
+					ctx,
+				);
 			}, context);
 			const [hit] = await indexed(w, NEEDLE, 1);
 			assert.ok(hit);
@@ -214,9 +299,20 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				await store.setOpensWith({ workspace: w.deployFix, opensWith: { kind: "app", app: CodingApp } }, ctx);
 			});
 			await w.page.open(w.at([w.pi, w.loose]));
-			await openSearch(browser);
-			await browser.type(INPUT, NEEDLE);
+			await searchMessages(browser, NEEDLE);
 			await browser.wait(`document.querySelectorAll('${HIT}').length === 1`);
+			await browser.settled("[data-command-menu]");
+			assert.ok(
+				await browser.evaluate(`(() => {
+					const heading = document.querySelector("${HIT} [data-coding-search-title]");
+					const time = document.querySelector("${HIT} time");
+					return heading.title === ${JSON.stringify(`${LONG_TITLE} · p3`)} &&
+						heading.scrollWidth > heading.clientWidth &&
+						heading.getBoundingClientRect().right < time.getBoundingClientRect().left;
+				})()`),
+				"a long session name keeps its full title and project on hover and leaves room for the timestamp",
+			);
+			await browser.screenshot(`${SHOTS}search-messages-long-title.png`);
 			await pick(browser, hit, NEEDLE);
 			const address = await browser.evaluate<string>(HERE);
 			assert.ok(address.startsWith(`/w/${w.pi}/${w.p3}/${w.deployFix}/-/`));
@@ -232,14 +328,75 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("aligns More sessions with the search titles and reveals the remaining matches", async () => {
+	it("Enter opens a better session match even when commands are available first", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner");
+		try {
+			const { browser } = w.page;
+			await w.store(async (store, ctx) => {
+				await store.renameWorkspace({ workspace: w.deployFix, name: "Session" }, ctx);
+				await store.renameWorkspace({ workspace: w.p3, name: "Atlas" }, ctx);
+				await store.make(
+					{ kind: DocumentKind.name, workspace: w.loose, name: "Session notes", input: {}, by: BY },
+					ctx,
+				);
+			});
+			await w.page.open(w.at([w.pi, w.loose]));
+			await browser.wait(`document.querySelector('[data-coding-session="${w.loose}"] [data-composer]') !== null`);
+			await openSearch(browser);
+			await browser.type(INPUT, "session");
+			await browser.wait(`document.querySelector('[data-command-row="Session"]') !== null`);
+			await browser.wait(
+				`document.querySelector('[data-command-row="Session notes"] [data-command-hint]') !== null`,
+			);
+			await browser.settled("[data-command-menu]");
+			assert.equal(await browser.text('[data-command-row="Session"] [data-command-hint]'), "Atlas");
+			assert.ok(
+				await browser.evaluate(`(() => {
+					const color = (name, part) => getComputedStyle(document.querySelector(
+						'[data-command-row="' + name + '"] [data-command-' + part + ']'
+					)).color;
+					return color("Session", "hint") === color("Session notes", "hint") &&
+						color("Session", "hint") !== color("Session", "label");
+				})()`),
+				"the workspace name has the same secondary text color as the document type",
+			);
+			const titles = await browser.evaluate<string[]>(
+				`Array.from(document.querySelectorAll("[data-command-row]"), row => row.dataset.commandRow)`,
+			);
+			assert.equal(titles[0], "Session");
+			assert.deepEqual(
+				titles.filter((title) => ["New session", "Switch session…", "Archive session"].includes(title)),
+				["New session", "Switch session…", "Archive session"],
+			);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-command-row][data-highlighted]")?.dataset.commandRow`,
+				),
+				"Session",
+			);
+			await browser.screenshot(`${SHOTS}search-session-commands.png`);
+			await browser.enter();
+			await browser.wait(`document.querySelector('[data-coding-session="${w.deployFix}"]') !== null`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("ranks session titles from outside the current session and keeps the message action last", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner");
 		try {
 			const { browser } = w.page;
 			await w.store(async (store, ctx) => {
 				for (let i = 1; i <= 13; i++)
 					await store.makeWorkspace(
-						{ kind: SessionWorkspace.name, workspace: w.pi, name: `Marigold ${i}`, input: {}, by: BY },
+						{
+							kind: SessionWorkspace.name,
+							workspace: i % 2 === 0 ? w.pi : w.p3,
+							name: i === 13 ? LONG_TITLE : `Marigold ${i}`,
+							input: {},
+							by: BY,
+						},
 						ctx,
 					);
 			});
@@ -251,28 +408,56 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await browser.box(NEW), create);
 			assert.deepEqual(await browser.box(MENU), menu);
 			await browser.type(INPUT, "marigold");
-			const more = "[data-coding-more-sessions]";
-			const count = 'document.querySelectorAll("[data-coding-session-match]").length';
-			await browser.wait(`document.querySelector("${more}") !== null && ${count} === 12`);
-			assert.equal(await browser.evaluate(`document.querySelector("${NEW}, ${MENU}") === null`), true);
-			assert.ok((await browser.box("[data-coding-session-match]")).y < create.y + create.height);
+			const titles = "document.querySelectorAll('[data-command-row^=\"Marigold \"]')";
+			await browser.wait(`${titles}.length === 13`);
+			assert.ok(await browser.evaluate(`[...${titles}].every((row) => row.querySelector("time") === null)`));
+			const nested = '[data-command-row="Marigold 11"]';
+			assert.equal(await browser.text(`${nested} [data-command-hint]`), "p3");
+			const title = await browser.box(`${nested} [data-command-label]`);
+			const hint = await browser.box(`${nested} [data-command-hint]`);
+			assert.ok(hint.x > title.x + title.width && Math.abs(hint.y - title.y) < 1, "the workspace name is inline");
+			assert.equal(
+				await browser.evaluate(`document.querySelector('[data-command-row="Marigold 12"] [data-command-hint]')`),
+				null,
+			);
+			assert.equal(
+				await browser.evaluate("document.querySelector('[data-command-row^=\"Search messages\"] time')"),
+				null,
+			);
+			assert.equal(
+				await browser.evaluate('document.querySelector("[data-command-group], [data-command-more]")'),
+				null,
+			);
+			assert.equal(
+				await browser.evaluate(
+					'Array.from(document.querySelectorAll("[data-command-row]")).at(-1).dataset.commandRow',
+				),
+				"Search messages for “marigold”",
+			);
+			await browser.wait(
+				`document.querySelector('[data-command-row][data-highlighted]')?.dataset.commandRow.startsWith("Marigold ")`,
+			);
+			await browser.settled("[data-command-menu]");
+			await browser.screenshot(`${SHOTS}search-sessions-desktop.png`);
 			assert.ok(
 				await browser.evaluate(`(() => {
-					const label = (element) => {
-						const range = document.createRange();
-						range.selectNodeContents(document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode());
-						return range.getBoundingClientRect();
-					};
-					const title = label(document.querySelector("[data-coding-session-match]"));
-					const button = document.querySelector("${more}");
-					const text = label(button);
-					return button.textContent === "More sessions" && Math.abs(text.left - title.left) < 1 &&
-						button.querySelector("svg")?.getBoundingClientRect().left >= text.right;
-				})()`),
-				"the label starts under the titles, with the chevron after it",
+				const row = document.querySelector('[data-command-row^="Marigold release"]');
+				const icon = row.querySelector("svg").getBoundingClientRect();
+				const label = row.querySelector("[data-command-label]");
+				const box = label.getBoundingClientRect();
+				const line = parseFloat(getComputedStyle(label).lineHeight);
+				return box.height <= line && label.scrollWidth > label.clientWidth &&
+					getComputedStyle(label).textOverflow === "ellipsis" &&
+					box.right <= row.getBoundingClientRect().right && label.closest("[title]")?.title === row.dataset.commandRow + " · p3" &&
+					Math.abs(icon.top + icon.height / 2 - box.top - line / 2) < 1;
+			})()`),
+				"a long session title truncates on one line beside its icon",
 			);
-			await browser.click(more);
-			await browser.wait(`${count} === 13 && document.querySelector("${more}") === null`);
+			await browser.enter();
+			await browser.wait(`document.querySelector("${INPUT}") === null`);
+			await browser.wait(
+				`document.querySelector('[data-coding-session]:not([data-coding-session="${w.loose}"])') !== null`,
+			);
 		} finally {
 			await w.close();
 		}
@@ -322,85 +507,36 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(start);
 			const before = (await browser.history()).index;
 			await openDrawer();
-			const outsideSearch = `${drawer} [data-coding-rail-foot]`;
-			const create = await browser.box(NEW);
-			const menu = await browser.box(MENU);
-			await openSearch(browser);
-			assert.deepEqual(await browser.box(NEW), create);
-			assert.deepEqual(await browser.box(MENU), menu);
-			await browser.click(outsideSearch);
-			await browser.wait(
-				`document.querySelector("${INPUT}") === null && document.querySelector("${drawer}") !== null`,
-			);
-			const scroll = `document.querySelector("${drawer} [data-coding-rail-scroll]")`;
-			await browser.wait(`${scroll}.scrollHeight - ${scroll}.clientHeight > 16`);
-			// Activate a partially visible control, without the browser test helper scrolling it into view first.
-			await browser.evaluate(`void (${scroll}.scrollTop = 16), document.querySelector("${TOGGLE}").click()`);
-			await browser.wait(`document.activeElement?.matches("${INPUT}")`);
-			assert.equal(
-				await browser.evaluate(`${scroll}.scrollTop`),
-				16,
-				"opening blank search keeps the list in place",
-			);
-			// Type in the field that already has focus, so the helper doesn't scroll it into view with a second click.
-			await browser.call("Input.insertText", { text: keyword });
-			await browser.wait(`document.querySelector("${HIT}") !== null`);
-			assert.equal(await browser.evaluate(`document.querySelector("${NEW}, ${MENU}") === null`), true);
-			await browser.escape();
-			await browser.wait(
-				`document.querySelector("${INPUT}") === null && document.activeElement?.matches("${TOGGLE}")`,
-			);
-			assert.equal(
-				await browser.evaluate(`${scroll}.scrollTop`),
-				16,
-				"Escape restores the session list's scroll position",
-			);
-			await browser.wait(`document.querySelector("${NEW}") && document.querySelector("${MENU}")`);
-			assert.ok(
-				await browser.evaluate(`document.querySelector("${drawer}") !== null`),
-				"Escape closes search inside the drawer",
-			);
-			await openSearch(browser);
-			await browser.type(INPUT, keyword);
-
+			await searchMessages(browser, keyword);
+			await browser.wait(drawerClosed);
 			const link = hitLink(hit);
 			await browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
-			await browser.click(outsideSearch);
-			assert.equal(await browser.evaluate(`document.querySelector("${INPUT}")?.value`), keyword);
-			const geometry = await browser.evaluate<{
-				hitRight: number;
-				timeRight: number;
-				ellipsized: boolean;
-				excerptVisible: boolean;
-				matchVisible: boolean;
-				inlineCount: boolean;
-			}>(`(() => {
+			await browser.settled("[data-command-menu]");
+			await browser.screenshot(`${SHOTS}search-messages-phone.png`);
+			assert.equal(await browser.text(`${link} [data-coding-search-excerpt] strong`), keyword);
+			assert.ok(
+				await browser.evaluate(`(() => {
 				const hit = document.querySelector(${JSON.stringify(link)});
-				const title = hit.querySelector("[data-coding-search-title]");
-				const time = hit.querySelector("[data-coding-search-time]");
+				const field = document.querySelector("${INPUT}");
+				const icon = hit.querySelector("svg").getBoundingClientRect();
 				const excerpt = hit.querySelector("[data-coding-search-excerpt]");
-				const match = excerpt.querySelector("strong");
-				const count = document.querySelector("${drawer} [data-coding-rail] [role='status']");
-				const label = count.previousElementSibling;
-				const labelBox = label.getBoundingClientRect();
-				const countBox = count.getBoundingClientRect();
-				const { left, top, height } = excerpt.getBoundingClientRect();
-				const matchRects = match ? [...match.getClientRects()] : [];
-				return { hitRight: hit.getBoundingClientRect().right, timeRight: time.getBoundingClientRect().right,
-					ellipsized: title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis',
-					excerptVisible: excerpt.contains(document.elementFromPoint(left + 1, top + height / 2)),
-					matchVisible: match?.textContent === ${JSON.stringify(keyword)} && matchRects.length > 1 &&
-						matchRects.every(box => box.top >= top && box.bottom <= top + height + 1 &&
-							match.contains(document.elementFromPoint(box.left + 1, (box.top + box.bottom) / 2))),
-					inlineCount: label.textContent === "Messages" && count.textContent === "1 result" &&
-						countBox.left > labelBox.right && countBox.top < labelBox.bottom };
-			})()`);
-			assert.ok(geometry.timeRight <= geometry.hitRight, "the timestamp fits inside the result");
-			assert.ok(geometry.ellipsized, "the long title ellipsizes");
-			assert.ok(geometry.excerptVisible, "the rail link leaves room for the excerpt");
-			assert.ok(geometry.matchVisible, "the bold keyword stays inside the clipped excerpt");
-			assert.ok(geometry.inlineCount, "the result count fits beside Messages in the phone drawer");
-
+				const match = excerpt.querySelector("strong").getClientRects()[0];
+				const heading = hit.querySelector("[data-coding-search-title]");
+				const box = heading.getBoundingClientRect();
+				const time = hit.querySelector("time").getBoundingClientRect();
+				const text = excerpt.getBoundingClientRect();
+				return heading.title === ${JSON.stringify(`${title} · p3`)} && heading.scrollWidth > heading.clientWidth &&
+					getComputedStyle(heading).textOverflow === "ellipsis" && box.height <= parseFloat(getComputedStyle(heading).lineHeight) &&
+					box.bottom <= text.top && time.width > 0 && time.left > box.right && Math.abs(time.top - box.top) < 1 && time.height <= box.height &&
+					Math.abs(time.right - hit.getBoundingClientRect().right + parseFloat(getComputedStyle(hit).paddingRight)) < 1 &&
+					hit.getBoundingClientRect().right <= innerWidth && field.getBoundingClientRect().width > 40 &&
+					icon.width >= 16 && icon.right < box.left &&
+					Math.abs(icon.top + icon.height / 2 - box.top - box.height / 2) < 1 &&
+					text.height <= 2 * parseFloat(getComputedStyle(excerpt).lineHeight) && excerpt.scrollHeight > excerpt.clientHeight &&
+					match && match.top >= text.top && match.bottom <= text.bottom;
+			})()`),
+				"a long name truncates on one line beside the icon and timestamp, with the first match visible below",
+			);
 			const answer = `${keyword} from the Reviewer`;
 			await pick(browser, hit, answer);
 			await browser.wait(drawerClosed);
@@ -417,6 +553,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			// the tab's list mounts anew, and the chrome's say-so to put it at its end doesn't take the visit's place).
 			await backToTheEnd(browser);
 			await openDrawer();
+			await searchMessages(browser, keyword);
 			await pick(browser, hit, answer);
 			await browser.wait(drawerClosed);
 			assert.equal(await browser.evaluate(HERE), copied);
@@ -465,39 +602,22 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			const hits = await indexed(w, "tourmaline", 2);
 			const readable = hits.find((hit) => hit.session === w.deployFix);
 			assert.ok(readable);
-			const setLastActive = (minutes: number) =>
-				w.store((store, ctx) =>
-					store.setFacts(
-						{
-							row: w.deployFix,
-							kind: SessionWorkspace.name,
-							touchedAt: ids.epochMs(Date.now() - minutes * 60_000),
-						},
-						ctx,
-					),
-				);
-			await setLastActive(130);
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await openSearch(browser);
 			await browser.type(INPUT, "tourmaline");
-			await browser.wait(
-				`document.querySelector('[data-coding-session-match]')?.textContent.includes("Tourmaline planning")`,
+			await browser.wait(`document.querySelector('[data-command-row="Tourmaline planning"]') !== null`);
+			assert.equal(
+				await browser.evaluate(`document.querySelector('[data-command-row="Tourmaline private"]') === null`),
+				true,
 			);
-			assert.deepEqual(
-				await browser.evaluate(
-					'[...document.querySelectorAll("[data-coding-session-match]")].map((link) => link.textContent.includes("Tourmaline planning"))',
-				),
-				[true],
-			);
-			const sessionTime = 'document.querySelector("[data-coding-session-match-time]")?.textContent';
-			await browser.wait(`${sessionTime} === "2h"`);
-			await setLastActive(70);
-			await browser.wait(`${sessionTime} === "1h"`);
+			await chooseMessages(browser, "tourmaline");
+			await browser.wait(`document.querySelectorAll('${HIT}').length === 1`);
 			await pick(browser, readable, "tourmaline permissions fixture");
-			assert.equal(await browser.evaluate(`document.querySelectorAll('${HIT}').length`), 1);
 			assert.equal(await browser.evaluate('document.querySelector("[data-composer]") === null'), true);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.p3, w.deployFix]))}`);
+			await searchMessages(browser, "tourmaline");
+			await browser.wait(`document.querySelectorAll('${HIT}').length === 1`);
 			const thing = await agentThingOf(server.host, w.deployFix, context);
 			await w.store((store, ctx) =>
 				store.setRole(
@@ -539,8 +659,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			const [hit] = await indexed(w, "gapchartreuse", 1);
 			assert.ok(hit);
 			await w.page.open(w.at([w.pi, w.loose]));
-			await openSearch(browser);
-			await browser.type(INPUT, "gapchartreuse");
+			await searchMessages(browser, "gapchartreuse");
 			await pick(browser, hit, "gapchartreuse");
 			const seek = (predicate: string) =>
 				browser.evaluate<boolean>(`(async () => {
@@ -588,7 +707,22 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.wait('document.querySelector("[data-transcript-user] [data-truncated]:not([data-expanded])")');
 			await openSearch(browser);
 			await browser.type(INPUT, "clampedchartreuse");
-			await browser.click(hitLink(hit));
+			await browser.wait(
+				`document.querySelector('[data-command-row][data-highlighted]')?.dataset.commandRow === "Search messages for “clampedchartreuse”"`,
+			);
+			await browser.enter();
+			await browser.wait(`document.querySelectorAll('${HIT}').length === 1`);
+			assert.equal(await browser.evaluate(`document.activeElement.matches("${INPUT}")`), true);
+			if (!(await browser.evaluate(`!!document.querySelector('${HIT}[data-highlighted]')`))) {
+				for (const type of ["keyDown", "keyUp"])
+					await browser.call("Input.dispatchKeyEvent", {
+						type,
+						key: "ArrowDown",
+						code: "ArrowDown",
+						windowsVirtualKeyCode: 40,
+					});
+			}
+			await browser.enter();
 			const expanded = `[data-reveal-entry="${hit.entry}"] [data-truncated][data-expanded]`;
 			await browser.wait(`document.querySelector(${JSON.stringify(expanded)})`);
 			const phraseInView = `(() => {
@@ -617,6 +751,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(phraseInView);
 			await browser.click(`[data-reveal-entry="${hit.entry}"] button[aria-expanded="true"]`);
 			await browser.wait(`!document.querySelector(${JSON.stringify(expanded)})`);
+			await searchMessages(browser, "clampedchartreuse");
 			await browser.click(hitLink(hit));
 			await browser.wait(`document.querySelector(${JSON.stringify(expanded)})`);
 			assert.deepEqual(browser.errors, []);

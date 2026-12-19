@@ -19,21 +19,7 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.browse:not([hidden]),
-.searchResults {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.searchField {
-	flex: 1;
-	padding-inline: calc(var(--rail-row-start) - var(--semantic-dimension-border-width-default))
-		calc(var(--rail-row-end) - var(--semantic-dimension-border-width-default));
-}
-
 /* Center the controls on the adjacent tab band (layout/tab-bar.module.css). */
-.searchBar,
 .actions {
 	min-block-size: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
 }
@@ -42,7 +28,6 @@
 	justify-content: flex-end;
 }
 
-.actions[hidden],
 .actions:empty {
 	display: none;
 }
@@ -107,107 +92,11 @@
 	}
 }
 
-.searchHint {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.searchResults > .searchHint,
-.searchResults :is(.searchSummary, .match) {
-	padding-inline: var(--rail-row-start) var(--rail-row-end);
-}
-
-.searchSummary .searchLabel {
-	padding-inline: 0;
-}
-
-.searchSummary[hidden] {
-	display: none;
-}
-
-.searchAction,
-.moreSessions {
-	align-self: flex-start;
-	margin-inline-start: calc(var(--rail-row-start) - var(--semantic-dimension-space-control-padding-inline-x-small));
-}
-
-.moreSessions {
-	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
-	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
-	min-block-size: var(--semantic-dimension-size-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-@media (hover: hover) {
-	.moreSessions:hover {
-		color: var(--semantic-color-text-primary);
-	}
-}
-
-@media (width < 48rem) {
-	.moreSessions {
-		min-block-size: var(--semantic-dimension-size-large);
-	}
-}
-
-.searchResults[data-idle] {
-	position: absolute;
-}
-
-.searchFailure {
-	display: grid;
-	justify-items: start;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-/* Rail names and search results limit their own lines. Elanor's two-line label clamp hides the ellipsis in
+/* Rail names limit their own lines. Elanor's two-line label clamp hides the ellipsis in
  * WebKit. Match the label by its content, regardless of wrappers around the name or icons beside the label. */
-.link > :has(.name),
-.match > :has(.matchBody) {
+.link > :has(.name) {
 	-webkit-line-clamp: unset;
 	line-clamp: none;
-}
-
-.matchBody {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.matchTitle {
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
-}
-
-.matchTitle,
-.matchPath {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.matchHeading {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.matchTime {
-	flex: none;
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.matchSnippet {
-	overflow-wrap: anywhere;
-}
-
-/* Elanor can clamp the surrounding text while a long first match wraps inside its own box. */
-.matchLead {
-	display: inline-block;
-	max-inline-size: 100%;
-	vertical-align: top;
 }
 
 /* Rows stand one under the other, no gap between them: a level's sessions and places, its Archive and its things
@@ -281,8 +170,7 @@
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
-.line,
-.sessionMatch {
+.line {
 	min-block-size: var(--semantic-dimension-size-medium);
 }
 
@@ -292,8 +180,7 @@
 
 @media (width < 48rem) {
 	.line,
-	.newAction,
-	.sessionMatch {
+	.newAction {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
 }

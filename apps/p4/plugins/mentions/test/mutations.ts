@@ -335,8 +335,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Go to opens no row found for an earlier query or stale",
 		file: "plugins/commands/menu.tsx",
-		find: "stale={!answers || at >= group.found}",
-		replace: "stale={false}",
+		find: "const stale = shown?.asked.query !== query || at >= group.found;",
+		replace: "const stale = false;",
 		tests: MENU,
 		fails: "the earlier query's row stays, disabled",
 	},

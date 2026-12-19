@@ -29,6 +29,7 @@ import { droppedMentions } from "@earendil-works/p4/v1/web/mentions";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { agentOf } from "../../../test/agent-stand-in.ts";
 import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
+import { menuClosed, piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import { dragData } from "../../../test/drag-data.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingDeepPins from "../../../test/plugins/coding-deep-pins/web.tsx";
@@ -175,6 +176,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 				{
 					address: at([PI, LOOSE]),
 					viewport,
+					builtIns: ["commands"],
+					serve: [piKeysStandIn()],
 					thingsInPi: [{ thing: tools, kind: CodingToolsKind.name, name: "Tools", ticks: ["read"] }],
 				},
 				context,
@@ -186,8 +189,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 				: "[data-coding-sidebar] [data-coding-rail]";
 			await present(`${rail} [data-coding-row='${P3}']`);
 			const toolbar = `${rail} [data-coding-rail-actions]`;
-			const search = await present(`${toolbar} [data-coding-search-toggle]`);
-			const inbox = await present(`${toolbar} [data-coding-search-toggle] + [data-coding-inbox-entry]`);
+			const search = await present(`${toolbar} [data-command-menu-button]`);
+			const inbox = await present(`${toolbar} [data-command-menu-button] + [data-coding-inbox-entry]`);
 			assert.equal(search.textContent, "");
 			assert.equal(inbox.textContent, "");
 			const create = await present(`${rail} [data-coding-new]`);
@@ -943,23 +946,30 @@ for (const viewport of [DESKTOP, PHONE]) {
 	describe(`a plugin's section in the rail (${form})`, () => {
 		it("places a contributed action by order in the header and keeps it mounted while searching", async () => {
 			page = await codingStandIns(
-				{ address: at([PI]), viewport, facets: [{ name: "coding-pins", facet: codingPins }] },
+				{
+					address: at([PI]),
+					viewport,
+					builtIns: ["commands"],
+					serve: [piKeysStandIn()],
+					facets: [{ name: "coding-pins", facet: codingPins }],
+				},
 				context,
 			);
 			await openRail(page, viewport);
 			const header = "[data-coding-rail-actions]";
-			const search = await present(`${header} [data-coding-search-toggle]`);
+			const search = await present(`${header} [data-command-menu-button]`);
 			const extra = `[data-test-root-action='${PI}']`;
-			const action = await present(`${header} [data-coding-search-toggle] + ${extra}`);
+			const action = await present(`${header} [data-command-menu-button] + ${extra}`);
 			await present(`${header} ${extra} + [data-coding-inbox-entry]`);
 			assert.equal(document.querySelectorAll(extra).length, 1, "no second copy among the groups");
 			await page.user.click(action);
 			await present("[data-coding-things-switch='on']");
 			await page.user.click(search);
-			await present("[data-coding-search]");
-			assert.ok(action.closest("[hidden]"), "the field replaces the header");
+			await present("[data-command-menu] input");
+			assert.ok(document.querySelector(extra) === action, "search keeps header actions mounted");
 			await page.user.keyboard("{Escape}");
-			await waitFor(() => assert.ok(document.activeElement === search));
+			await waitFor(menuClosed);
+			if (viewport.phone) await openRail(page, viewport);
 			assert.ok(document.querySelector(extra) === action && !action.closest("[hidden]"));
 			assert.deepEqual(page.errors, []);
 		});

@@ -3,7 +3,7 @@
 // takes the focus from the composer behind (a phone's caret handle would float over the drawer); the desktop's sidebar
 // resizes by its border, its width kept in the browser. The window's title bar holds the chrome's end items (the
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
-// only ☰ on a phone, a touch target opening the drawer with Search and Inbox above New and commands at the foot. A desktop's bar
+// only ☰ on a phone, a touch target opening the drawer with Search and Inbox above New. A desktop's bar
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
 // the phone's drawer starts its content below them. A desktop browser or Radius shell shares the window's top row
 // (`extendIntoTitleBar`): the bar lies over the app, and a browser's sidebar uses the row when free. The grid's
@@ -51,12 +51,14 @@ const MARK_SHOWN = shown(`${MARK} svg`);
 const RAIL = `${SIDEBAR} [data-coding-rail]`;
 const SCROLL = `${SIDEBAR} [data-coding-rail-scroll]`;
 const MAIN = "[data-coding-app] > main";
-const SEARCH = "[data-coding-search-toggle]";
+const SEARCH = "[data-command-menu-button]";
 const INBOX = "[data-coding-inbox-entry]";
 const NEW_MORE = "[data-coding-new-more]";
 
 /** Search and Inbox share the footer's two icon columns on desktop and phone. */
 async function checkRailIcons(browser: Browser) {
+	assert.equal(await browser.evaluate(`document.querySelectorAll("${SEARCH}").length`), 1, "one search button");
+	assert.equal(await browser.evaluate(shown(`[data-coding-rail-actions] ${SEARCH}`)), true, "in the rail header");
 	const color = (selector: string) =>
 		browser.evaluate<string>(`getComputedStyle(document.querySelector("${selector} svg")).color`);
 	for (const [action, foot] of [
@@ -176,7 +178,6 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 				"[data-coding-new]",
 				SEARCH,
 				NEW_MORE,
-				"[data-command-menu-button]",
 				"[data-coding-things-switch]",
 				"[data-coding-pi-settings]",
 			]) {
@@ -753,7 +754,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	}
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`opens the drawer from ☰ with Search and Inbox at the top and commands at the foot (phone, ${colorScheme})`, async () => {
+		it(`opens the drawer from ☰ with Search and Inbox at the top (phone, ${colorScheme})`, async () => {
 			const w = await codingWorld(PHONE, colorScheme);
 			try {
 				const { browser } = w.page;
@@ -782,19 +783,14 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				// The drawer slides in: a tap aimed while it moves lands elsewhere.
 				await browser.settled("[data-coding-drawer]");
 				const foot = "[data-coding-drawer] [data-coding-rail-foot]";
-				const commands = `${foot} [data-command-menu-button]`;
-				await browser.wait(shown(commands));
 				await checkRailIcons(browser);
 				await browser.wait(shown(NEW_MORE));
 				const search = await browser.box(SEARCH);
 				const settings = await browser.box(`${foot} [data-coding-pi-settings]`);
-				const menu = await browser.box(commands);
 				const things = await browser.box(`${foot} [data-coding-things-switch]`);
 				const actions = await browser.box("[data-coding-rail-actions]");
 				assert.equal(actions.y, (await browser.box("[data-coding-rail-scroll]")).y);
 				assert.equal(search.y + search.height / 2, actions.y + actions.height / 2);
-				assert.deepEqual([menu.width, menu.height, menu.y], [32, 32, settings.y]);
-				assert.equal(things.x - (menu.x + menu.width), 8);
 				assert.equal(settings.x - (things.x + things.width), 8);
 				await browser.screenshot(join(SHOTS, `rail-phone-${colorScheme}.png`));
 				assert.equal(

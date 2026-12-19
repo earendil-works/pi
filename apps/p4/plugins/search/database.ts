@@ -160,18 +160,21 @@ const MATCH_SNIPPET = `substr(snippet(message_search, 0, '', '', '…', 24), 1, 
 const MATCH_FIELDS = "m.session, m.conversation, m.entry, m.role, m.messageAt";
 const MATCH_ORDER = `ORDER BY rank, m.messageAt DESC, m.session, m.entry DESC`;
 
-/** Get the ranked page first, then bound each excerpt from near SQLite's first match. */
+/** Keep SQLite's whole excerpt when it fits. For oversized excerpts keep the first match in view. */
 function candidateQuery(filter: string, page: string): string {
 	// A fresh marker distinguishes SQLite's match starts from ordinary transcript text.
 	return `WITH ranked AS MATERIALIZED (
 		SELECT ${MATCH_FIELDS}, rank, snippet(message_search, 0, $marker, '', '…', 24) AS marked
 		${MATCH_FILTER} ${filter} ${MATCH_ORDER} ${page}
 	), excerpt AS (
-		SELECT *, max(1, instr(marked, $marker) - 48) AS start FROM ranked
+		SELECT *, replace(marked, $marker, '') AS text, instr(marked, $marker) AS firstMatch FROM ranked
 	)
 	SELECT ${MATCH_FIELDS},
-		(CASE WHEN start > 1 THEN '…' ELSE '' END) ||
-		substr(replace(marked, $marker, ''), start, 300 - (start > 1)) AS snippet
+		CASE
+			WHEN length(text) <= 300 THEN text
+			WHEN firstMatch <= 49 THEN substr(text, 1, 300)
+			ELSE '…' || substr(text, firstMatch - 48, 299)
+		END AS snippet
 	FROM excerpt m ${MATCH_ORDER}`;
 }
 

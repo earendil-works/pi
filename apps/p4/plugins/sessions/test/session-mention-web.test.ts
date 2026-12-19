@@ -53,6 +53,18 @@ describe("matching sessions", () => {
 		);
 	});
 
+	it("hints only the containing workspace for a nested session, omitting Global and unnamed parents", () => {
+		const root = { workspace: ids.workspace("pi"), name: "Pi" };
+		const team = { workspace: ids.workspace("team"), name: "Team" };
+		const project = { workspace: ids.workspace("project"), name: "Atlas" };
+		const session = here("planning", "Planning", 1);
+		const end = { workspace: session.session, name: session.name };
+		const hint = (path: (typeof root)[]) => matchingSessions([{ ...session, path }], "plan", undefined)[0]?.hint;
+		assert.equal(hint([root, team, project, end]), "Atlas");
+		assert.equal(hint([root, team, { ...project, name: "" }, end]), undefined);
+		assert.equal(hint([root, end]), undefined);
+	});
+
 	it("reports at most 20", () => {
 		const many = Array.from({ length: 30 }, (_, n) => here(`s${n}`, `Session ${n}`, n));
 		assert.equal(matchingSessions(many, "", undefined).length, 20);

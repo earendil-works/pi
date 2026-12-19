@@ -18,7 +18,7 @@ import { FAILURES_SHOWN, type Failure, FailureNotices } from "./failure-notices.
 import { toggleKeyLog } from "./key-log.ts";
 import { CommandMenuView, type MenuEntry } from "./menu.tsx";
 import type { MenuAsk, MenuChannel } from "./menu-channel.ts";
-import type { Menu } from "./menu-parts.tsx";
+import type { Menu, PickRow } from "./menu-parts.tsx";
 
 /** The open menu: where the focus was as it opened (`null`: nothing focused), its pages, the topmost last. */
 type Opened = { readonly focused: Element | null; readonly stack: readonly MenuEntry[] };
@@ -29,8 +29,7 @@ type Opened = { readonly focused: Element | null; readonly stack: readonly MenuE
  */
 type Picked = {
 	readonly opened: Opened;
-	readonly name: string;
-	readonly title: string;
+	readonly row: PickRow;
 	readonly onPick: () => CommandResult;
 };
 
@@ -78,9 +77,9 @@ export function MenuHold({ channel }: { readonly channel: MenuChannel }) {
 	// opens or an address it writes is the page's, never the menu's entry's, which the close would take with it.
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
 	const pick = useCallback<Menu["pick"]>(
-		({ name, title }, onPick) => {
+		(row, onPick) => {
 			if (menu === undefined) return;
-			setPicked({ opened: menu, name, title, onPick });
+			setPicked({ opened: menu, row, onPick });
 			sheet.close();
 		},
 		[menu, sheet],
@@ -90,9 +89,21 @@ export function MenuHold({ channel }: { readonly channel: MenuChannel }) {
 		setPicked(undefined);
 		const { opened } = picked;
 		if (opened.focused instanceof HTMLElement && opened.focused.isConnected) opened.focused.focus();
-		runCommand(picked.name, picked.onPick, {
+		runCommand(picked.row.name, picked.onPick, {
 			open: (page) =>
-				show(() => ({ ...opened, stack: [...opened.stack, { kind: "page", page, title: picked.title }] })),
+				show(() => ({
+					...opened,
+					stack: [
+						...opened.stack,
+						{
+							kind: "page",
+							page,
+							title: picked.row.title,
+							query: picked.row.query,
+							placeholder: picked.row.placeholder,
+						},
+					],
+				})),
 			failed: fail,
 		});
 	}, [picked, menu, show, fail]);

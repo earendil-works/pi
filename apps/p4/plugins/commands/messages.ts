@@ -1,6 +1,13 @@
 // The commands plugin's texts people see: its own commands' titles, the command menu's and the keys editor's texts.
 
+import { formatTime } from "@earendil-works/p4/v1";
 import { commandsPlugin } from "./plugin.ts";
+
+const RESULT_FORMATS = {
+	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+	date: { month: "short", day: "numeric" },
+	year: { month: "short", day: "numeric", year: "numeric" },
+} as const;
 
 /** The commands plugin's texts, by key. */
 export const messages = commandsPlugin.messages({
@@ -9,10 +16,14 @@ export const messages = commandsPlugin.messages({
 		open: "Command menu",
 		logKeys: "Log key presses",
 		search: "Search commands and places",
+		searchPi: "Search Pi",
+		searchShort: "Search Pi…",
+		searchRoot: "Search commands, sessions, and documents…",
 		placeholder: "Type a command or a name…",
 		close: "Close",
 		commands: "Commands",
 		results: "Results",
+		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "Nothing found",
 		searching: "Searching…",
 		more: (title: string) => `More for ${title}`,

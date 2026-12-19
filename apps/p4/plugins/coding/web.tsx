@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
-import { codingCommands, NewSessionHold } from "./commands.tsx";
+import { CodingCommandsHold, codingCommands } from "./commands.tsx";
 import { CodingApp, Project, ProjectView } from "./contract.ts";
 import {
 	CodingRailActions,
@@ -114,6 +114,6 @@ export default defineFacet((host, self) => {
 	paneCommands(self);
 	inboxCommand(self);
 	railKeys(self);
-	pageHold(self, NewSessionHold);
+	pageHold(self, CodingCommandsHold);
 	self.contribute(Translations, messages.translations);
 });

@@ -7,10 +7,10 @@
 // place's), newest activity first or ranked by the query while one is typed, the session shown checked, a pick opening
 // one, Cmd+K finding it by "Change session" too and listing it among the first at an equal match (`searchTerms`,
 // `priority` 1, as New session); and the commands on the session defaults above it (`DefaultsCommandsView`: Set default
-// model…, Change default location…). The page hold (`SessionCommandsHold`) handles at the page level what needs no
-// session: Restore session…, the archived sessions below Global (a page over a place), and Switch session… and the
-// defaults' commands at Global, where no session view has the focus. One level only: sessions in other places are found
-// from there, every session of the Pi a server search (ERNDL-1634, planned). No default keys.
+// model…, Set default thinking level…, Change default location…). The page hold (`SessionCommandsHold`) offers
+// Restore session… for archived sessions below Global. When no session view has focus, it also offers Switch session…
+// and the defaults commands at Global. Switch session… lists one level. Direct title search in the root menu reaches
+// other projects through the session mention source (session-mention-web.ts). No default keys.
 
 import { type FacetSelf, PI_WORKSPACE, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";

@@ -18,6 +18,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/p
 import { componentOf, navigate, type WholeHold } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import { type CodingRailSection, type RailAction, RailRowView } from "../contract.web.ts";
 import { fixtureHref, RAIL, type RailFixture, railFixtures } from "../fixtures/rail.ts";
 import { messages } from "../messages.ts";
@@ -47,7 +48,13 @@ afterEach(async () => {
 /** The fixtures name apps through the coding catalog, even when the frame itself isn't mounted. */
 function railPage(viewport: Viewport): Promise<PageStandIns> {
 	return pageStandIns(
-		{ builtIns: ["things"], components: ROW_VIEW, facets: [{ name: "coding-texts", facet: TEXTS }], viewport },
+		{
+			builtIns: ["things", "preferences", "commands"],
+			serve: [piKeysStandIn()],
+			components: ROW_VIEW,
+			facets: [{ name: "coding-texts", facet: TEXTS }],
+			viewport,
+		},
 		context,
 	);
 }
@@ -102,7 +109,7 @@ describe("the rail's levels", () => {
 		assert.ok(document.querySelector("[data-coding-inbox-entry]") === inbox, "the same Inbox button");
 		assert.ok(document.activeElement === inbox, "Inbox keeps focus");
 		await page.user.keyboard("{Shift>}{Tab}{/Shift}");
-		assert.ok(document.activeElement?.matches("[data-coding-search-toggle]"), "Search precedes Inbox");
+		assert.ok(document.activeElement?.matches("[data-command-menu-button]"), "Search precedes Inbox");
 		inbox.focus();
 		page.render(view({ ...fixture.inputs.source, useLevel: () => ({ kind: "failed", error: "Root failed" }) }));
 		await page.screen.findByText("Root failed");
