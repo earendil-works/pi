@@ -11,6 +11,7 @@ import {
 	allow,
 	type Context,
 	constant,
+	defineFacet,
 	deny,
 	type KindName,
 	type OpensWith,
@@ -41,6 +42,7 @@ import {
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import { componentOf, useRegistry } from "@earendil-works/p4/v1/web";
+import { CommandMenuOpener } from "@earendil-works/p4/v1/web/commands";
 import { type ComponentEntry, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcript";
@@ -168,6 +170,12 @@ function quiet(status: StandInValue<PluginsStatus>): readonly StandIn[] {
 	];
 }
 
+// Without the commands plugin, useOpenCommandMenu should read undefined without waiting on an unserved registry.
+const NO_COMMAND_MENU = {
+	name: "test.no-command-menu",
+	facet: defineFacet((host) => host.serve(CommandMenuOpener, { compose: () => undefined })),
+};
+
 const EMPTY_INBOX: StandIn = {
 	serve: (host) =>
 		host.serve(
@@ -273,7 +281,7 @@ export async function codingStandIns(
 				"mentions",
 				...(options.builtIns ?? []),
 			],
-			facets: options.facets ?? [],
+			facets: [...(options.builtIns?.includes("commands") ? [] : [NO_COMMAND_MENU]), ...(options.facets ?? [])],
 			address: options.address,
 			// Sessions and projects as the server views them (their make sheets offer them).
 			workspaceKinds: [SessionWorkspace, Project],
