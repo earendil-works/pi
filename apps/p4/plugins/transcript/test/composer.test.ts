@@ -397,14 +397,24 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				"a refused send comes back with its reason above the field and its text in it",
 				{ skip: look.viewport.phone === true },
 				async () => {
+					const b = w.world.page.browser;
 					await w.show();
 					await w.world.shows("[data-composer] [data-message]");
-					await w.world.page.browser.click("[data-message]");
-					// Longer than a message may be (1,000,000 characters): the feed's schema refuses it.
-					await w.world.page.browser.call("Input.insertText", { text: "x".repeat(1_000_001) });
-					await w.world.page.browser.click("[data-composer-send]");
+					await b.click("[data-message]");
+					// Longer than a message may be (1,000,000 characters): the feed's schema refuses it. Pasted, as a person
+					// gives that much, it goes in as a chip (eleven lines); typed in as one input, the editor held the page's
+					// thread for about 30 s, as long as the link's heartbeat waits, which then closed it.
+					await b.evaluate(`(() => {
+						const data = new DataTransfer();
+						data.setData("text/plain", Array.from({ length: 11 }, () => "x".repeat(91_000)).join("\\n"));
+						document.querySelector("[data-message]").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+					})()`);
+					const chip = '[data-message] [data-chip-kind="paste"]';
+					await w.world.shows(chip);
+					await b.click("[data-composer-send]");
 					await w.world.shows('[data-composer] [data-notice="negative"]');
-					assert.ok((await field(w.world)).length >= 1_000_001, "the text came back");
+					await w.world.shows(chip);
+					assert.match(await b.text(chip), /11 lines/, "the text came back, its chip in the field");
 				},
 			);
 
