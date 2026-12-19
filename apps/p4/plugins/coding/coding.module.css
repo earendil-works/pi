@@ -265,6 +265,12 @@
 	block-size: var(--title-row-block-size, 0px);
 }
 
+/* Inset screens share the title row without a tab strip. A separate bar already draws its own bottom edge. */
+.titleRow:has(+ .inset) {
+	border-block-end: min(var(--title-row-block-size, 0px), var(--semantic-dimension-border-width-default)) solid
+		var(--semantic-color-border-secondary);
+}
+
 /* The compact rail scrolls (above) below its room, never through it: the room stays at the rail's top on the rail's
  * background, over what scrolls under it, so no control of the rail moves under the host's. */
 .sidebar[data-collapsed] > .titleRow {
@@ -499,6 +505,16 @@
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
+}
+
+/* Keep the inset inside each scrolling pane so content scrolls all the way to the bar and the window's foot. */
+.inset:has(> .screen > .hosted) {
+	padding-block: 0;
+}
+
+.inset > .screen > .hosted,
+.screen[data-coding-split] > :last-child {
+	padding-block: var(--semantic-dimension-space-padding-x-large);
 }
 
 /* Settings and Inbox keep both panes scrollable on a desktop. The rail can leave the app too narrow for both. */
