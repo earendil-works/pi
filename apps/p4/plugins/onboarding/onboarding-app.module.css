@@ -1,5 +1,5 @@
 /* The onboarding app's own part (onboarding-app.tsx): the screen where it can't go, centred in the app's area; the
- * anywhere step's phone, the session in it and a sheet rising in it from below. Elanor's tokens. */
+ * anywhere step's phone, the card filling it, coming in once it shrank into place. Elanor's tokens. */
 
 .away {
 	box-sizing: border-box;
@@ -24,7 +24,7 @@
 }
 
 /* A phone: upright, 70% of the window's height in a phone's proportions (60% and slimmer in a window over 1400px high),
- * squircle corners, empty but for its sheet, inside its edge (`.chrome`). */
+ * squircle corners, the card on its whole screen (`.sheet`), inside its edge (`.chrome`). */
 .phone {
 	position: relative;
 	display: flex;
@@ -58,28 +58,18 @@
 	}
 }
 
-/* The sheet: a bottom sheet over the session's lower part, its press in the middle. It sits flush on the phone's sides
- * and bottom, its bottom corners the phone's own, so no second box shows inside the phone's edge; the edge draws over its
- * sides. It comes in with the phone, once the composer grew into it (frame.module.css). */
+/* The sheet: the phone's whole screen, the card in its middle (scrolling should it outgrow the phone). No edge or ground
+ * of its own: the phone is the surface, its edge (`.chrome`) drawn over it. It comes in with the phone, once the window
+ * shrank into it (frame.module.css). */
 .sheet {
 	position: absolute;
-	inset-inline: 0;
-	inset-block-end: 0;
+	inset: 0;
 	display: flex;
 	flex-direction: column;
+	justify-content: safe center;
 	gap: var(--semantic-dimension-space-gap-medium);
-	max-block-size: 80%;
-	padding: var(--semantic-dimension-space-padding-x-large);
+	padding: var(--semantic-dimension-space-padding-xx-large) var(--semantic-dimension-space-padding-x-large);
 	overflow: auto;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-block-end: none;
-	border-radius: var(--semantic-dimension-radius-large) var(--semantic-dimension-radius-large) 3rem 3rem;
-	/* biome-ignore lint/correctness/noUnknownProperty: corner-shape is new (Chrome 139); Biome does not know it yet. */
-	corner-shape: squircle;
-	background: var(--semantic-color-background-canvas);
-	/* Upwards only: pulled in by its blur on the sides, so none spills past the phone while it animates (the phone's
-	 * edge clips it only at rest). Light in light mode, stronger in dark. */
-	box-shadow: 0 -1.5rem 2rem -2rem light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.5));
 }
 
 @media (prefers-reduced-motion: reduce) {

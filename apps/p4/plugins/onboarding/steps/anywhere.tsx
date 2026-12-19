@@ -1,4 +1,4 @@
-// The anywhere step's control, the tour's end: the sheet in the phone the session shrank into, under its sentence ("Any
+// The anywhere step's control, the tour's end: on the phone the session shrank into, under its sentence ("Any
 // session in Pi Roam can be accessed on any device with an internet browser."). The Pi opens on a phone through
 // Radius's remote access. Signed in to Radius: Remote sessions, a switch (an owner's `setRemote`, as Settings → Radius);
 // on and online, its address at Radius in a field to copy and take to a phone, and Show QR code to scan it; connecting,

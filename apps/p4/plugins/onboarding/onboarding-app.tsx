@@ -270,7 +270,7 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, rewind, bar
 	// alone, its intro over the composer in the middle of the screen, on every visit (once the person asked anything, the
 	// talk so far in a short box under it), until the agent opens what it made beside it; and the tip on the
 	// composer's Share, which goes on to the anywhere step. There a phone's box covers the window and shrinks into the
-	// phone, empty, the card in a sheet at its bottom, and the tour's bar's End the tour opens the session in Coding,
+	// phone, the card filling it, and the tour's bar's End the tour opens the session in Coding,
 	// the track finished.
 	// Out of a talk Back and Next sit in the tour's bar on a screen wider than a phone, by its presses, and at the
 	// page's top on a phone (the frame draws them there).

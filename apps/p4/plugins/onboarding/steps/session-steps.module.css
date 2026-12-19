@@ -15,7 +15,7 @@
 	padding-block-end: var(--semantic-dimension-space-gap-large);
 }
 
-/* The anywhere step's, in the phone's sheet: Radius's rows, then Open it in Coding. */
+/* The anywhere step's, on the phone: Radius's rows, then the Pi's address. */
 .anywhere {
 	display: flex;
 	flex-direction: column;
@@ -24,7 +24,7 @@
 	min-inline-size: 0;
 }
 
-/* The Pi's address: the link's field, then Copy and Show QR code, room above and below it in the sheet. */
+/* The Pi's address: the link's field, then Copy and Show QR code, room above and below it on the phone. */
 .address {
 	display: flex;
 	flex-direction: column;
@@ -33,10 +33,11 @@
 	margin-block: var(--semantic-dimension-space-gap-x-large);
 }
 
-/* Copy and Show QR code, side by side at the start, wrapping on a narrow sheet. */
+/* Copy and Show QR code, side by side in the middle under the field, wrapping on a narrow phone. */
 .reach {
 	display: flex;
 	flex-wrap: wrap;
+	justify-content: center;
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
