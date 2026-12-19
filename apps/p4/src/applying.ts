@@ -48,6 +48,7 @@ import type { Bases } from "./base-code.ts";
 import { type Delivery, deliveryOf } from "./delivery.ts";
 import { failedPlugins, failureLines } from "./failure-lines.ts";
 import type { ObservedPlugins } from "./observed-plugins.ts";
+import type { PageErrorsStore } from "./page-errors-store.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
 import { TARGETED_APPLY } from "./selection-hook.ts";
 
@@ -62,6 +63,8 @@ export type ApplyingOptions = {
 	steps(): { readonly server: RolloutStep; readonly workers: RolloutStep; readonly web: RolloutStep };
 	readonly records: ApplyRecords;
 	readonly failures: PluginFailures;
+	/** The errors pages hit: a plugin the page's step publishes anew loses its own (`PageErrorsStore.published`). */
+	readonly pageErrors: Pick<PageErrorsStore, "published">;
 	/**
 	 * What runs before each apply builds: the config files read again (`ConfigReader.reconcile`: what watching can't
 	 * see, a `chmod`, shows here) and the owner's plugin roots judged again; a rejection stops the apply with its reason.
@@ -268,13 +271,15 @@ export class Applying {
 
 	/**
 	 * Runs the page's step and takes each publication's report as the page's build failures, the plugins it published
-	 * anew dropping their load failures (`PluginFailures.webReported`).
+	 * anew dropping their load failures (`PluginFailures.webReported`) and the errors pages hit in them
+	 * (`PageErrorsStore.published`).
 	 */
 	async #webStep(step: RolloutStep, built: Built, context: Context) {
 		const reloaded = await step.reload(built, context);
 		for (const each of reloaded.hosts) {
 			if (each.kind !== "reloaded") continue;
 			this.#options.failures.webReported(failedPlugins(each.report.failed), each.report.plugins);
+			this.#options.pageErrors.published(each.report.plugins);
 		}
 		return reloaded;
 	}

@@ -4,8 +4,9 @@
 // after a rollout that stopped before it), the records in rollout order though an earlier apply still compares when a
 // later one ends; the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
 // never edited here; the same lists again publish nothing), the page's step's record listing the load failures the
-// owner's pages reported but those of the plugins it published anew; a requester aborted before the rollout's first
-// step builds nothing and records nothing; the rollout of one aborted during it runs to its end under the server's
+// owner's pages reported but those of the plugins it published anew, and the plugins it published anew told to the
+// errors pages hit; a requester aborted before the rollout's first step builds nothing and records nothing; the
+// rollout of one aborted during it runs to its end under the server's
 // own context, is recorded and answered (`PluginChanges` ends only the requester's wait); the server's close ends
 // it; an apply in flight says what it waits on (a rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the
 // scan's deadline with that base not compared, and the next apply compares it; on Chord's real apply and web surface,
@@ -38,6 +39,7 @@ import {
 	epochNow,
 	type HostFailures,
 	type P4Principal,
+	type ReloadReport,
 	Server,
 	until,
 	WebScripts,
@@ -142,6 +144,8 @@ function chordApply(
 let dataDir: string;
 let records: ApplyRecords;
 let failures: PluginFailures;
+/** The errors pages hit, as the apply path tells them: each page step's plugins published anew. */
+let pageErrors: { readonly steps: ReloadReport["plugins"][]; published(plugins: ReloadReport["plugins"]): void };
 let own: ReturnType<typeof withCancel>;
 
 beforeEach(async () => {
@@ -149,6 +153,7 @@ beforeEach(async () => {
 	await mkdir(join(dataDir, "server"));
 	records = await ApplyRecords.open(dataDir, (error) => assert.fail(String(error)));
 	failures = new PluginFailures();
+	pageErrors = { steps: [], published: (plugins) => pageErrors.steps.push(plugins) };
 	own = withCancel(context);
 	told = [];
 });
@@ -175,6 +180,7 @@ function applying(
 			}),
 			records,
 			failures,
+			pageErrors,
 			prepare: async () => {},
 			delivered: () => {},
 			onWaiting: (waiting) => told.push(waiting.on),
@@ -373,6 +379,7 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				pageErrors,
 				prepare: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
@@ -399,6 +406,7 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				pageErrors,
 				prepare: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
@@ -430,6 +438,7 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				pageErrors,
 				prepare: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
@@ -457,6 +466,32 @@ describe("the one apply path", () => {
 				{ host: { kind: "web" }, plugins: ["c", "d"] },
 			],
 		);
+	});
+
+	it("tells the errors pages hit the plugins the page's step published anew, and only the page's step", async () => {
+		await applying(chordApply(Promise.resolve())).apply(context);
+		// The server's step reloaded `a`, the page's published `c`'s failed build only: nothing published anew.
+		assert.deepEqual(pageErrors.steps, [{ added: [], changed: [], removed: [] }]);
+		const path = new Applying(
+			{
+				plugins: chordApply(Promise.resolve()),
+				bases: INSTALLED_BASES,
+				steps: () => ({
+					server: step("server", "server", report(["a"])),
+					workers: step("workers", "s1", report(["a"])),
+					web: step("web", "web", report(["e"])),
+				}),
+				records,
+				failures,
+				pageErrors,
+				prepare: async () => {},
+				delivered: () => {},
+				onWaiting: () => {},
+			},
+			own.context,
+		);
+		await path.apply(context);
+		assert.deepEqual(pageErrors.steps.at(-1), { added: [], changed: ["e"], removed: [] });
 	});
 
 	it("records the comparison it made, not Chord's list: once in the page step, once after a rollout that stopped before it", async () => {
@@ -550,6 +585,7 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				pageErrors,
 				prepare: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
@@ -675,6 +711,7 @@ describe("the one apply path", () => {
 					steps: () => ({ server: idle("server"), workers: idle("workers"), web: web.step("web") }),
 					records,
 					failures,
+					pageErrors,
 					prepare: async () => {},
 					delivered: () => {},
 					onWaiting: () => {},
@@ -747,6 +784,7 @@ describe("the one apply path", () => {
 					steps: () => ({ server: idle("server"), workers: idle("workers"), web: web.step("web") }),
 					records,
 					failures,
+					pageErrors,
 					prepare: async () => {},
 					delivered: () => {},
 					onWaiting: () => {},

@@ -702,7 +702,8 @@ direction and the phone's real drawer), at the one width its browser-only step n
   `openPage({ …, allowWarnings: "<why>" })` or `browser.allowWarnings(why)`); `browser.leave()` takes the page to
   `about:blank`, so what its mounted components read and never used is reported before the last look (`paging` and
   the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it
-  still waits (every minute it goes on, as under load) is no failure and goes to `waiting`. `onPages(component, runs,
+  still waits (every minute it goes on, as under load) is no failure and goes to `waiting`, and the log's line of an
+  error a page hit (the page's own, in its browser's errors) to `pageErrors`. `onPages(component, runs,
   check)` (`test/page-tools.ts`) runs a component on the things probe without the chrome, one case per run of `runs`
   (`EVERY_ROLE`: the owner, an Editor and a guest at `DESKTOP_LIGHT`; or the one run its case needs), each leaving the
   page before its checks; an app opens its page with `openPage` at the look it needs (`LOOKS`).

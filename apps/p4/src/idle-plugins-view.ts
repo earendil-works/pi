@@ -1,12 +1,13 @@
 // The plugins view of a server that applies nothing and discovered nothing (`testPlugin` and the test topology): it
-// owes nothing, projects no switch, lists no plugin source, and refuses a change of what runs. The failures a runner reports still show,
-// as on a real server.
+// owes nothing, projects no switch, lists no plugin source, keeps no page's errors, and refuses a change of what runs.
+// The failures a runner reports still show, as on a real server.
 
 import { homedir } from "node:os";
 import type { ApplyRecord, PluginMarks, PluginsPolicy } from "@earendil-works/p4/v1";
 import type {
 	DiscoveryRows,
 	OwedState,
+	PageErrorsView,
 	ServerRuntime,
 	SourcesListing,
 	SwitchProjection,
@@ -30,6 +31,7 @@ export function idlePluginsView(failures: PluginFailures): ServerRuntime["plugin
 		rows: () => rows,
 		applied: new FollowedValue<AppliedIdentity>(applied).attach,
 		failures: failures.followed.attach,
+		pageErrors: new FollowedValue<PageErrorsView>({ errors: [], dropped: 0 }).attach,
 		lastApply: new FollowedValue<ApplyRecord | null>(null).attach,
 		owed: new FollowedValue<OwedState>({ plugins: {}, repositories: [] }).attach,
 		projection: new FollowedValue<SwitchProjection>([]).attach,

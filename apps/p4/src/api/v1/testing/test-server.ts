@@ -439,11 +439,14 @@ export type TestServer = {
 	readonly plugins: Watchable<PluginsState>;
 	/**
 	 * The failures the server reported in the background: a case ends with none. An apply's note that it still waits
-	 * (every minute it goes on, as under load) is no failure: it is in `waiting`.
+	 * (every minute it goes on, as under load) is no failure: it is in `waiting`; nor is the log's line of an error a
+	 * page hit (the page's own, which its browser's errors hold): it is in `pageErrors`.
 	 */
-	readonly errors: readonly Exclude<ServerError, { readonly kind: "apply_waiting" }>[];
+	readonly errors: readonly Exclude<ServerError, { readonly kind: "apply_waiting" | "page_error" }>[];
 	/** The notes of an apply still in flight after another minute, each what it waits on and since when. */
 	readonly waiting: readonly string[];
+	/** The log's lines of the errors people's pages hit (`pi.page-errors`), each new one once. */
+	readonly pageErrors: readonly string[];
 	/** How long its workers idle before they stop themselves. */
 	readonly idleMs: number;
 	/**
@@ -543,7 +546,8 @@ async function startTestServer(
 	const builtIn = options.builtIn ?? PLUGINS;
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
-	const errors: Exclude<ServerError, { readonly kind: "apply_waiting" }>[] = [];
+	const errors: Exclude<ServerError, { readonly kind: "apply_waiting" | "page_error" }>[] = [];
+	const pageErrors: string[] = [];
 	const waiting: string[] = [];
 	const signIns = testSignIns();
 	const recorder = options.recording === "recorded" ? new InMemoryTelemetryContext() : undefined;
@@ -615,6 +619,7 @@ async function startTestServer(
 				modelCatalogOrigin: options.modelCatalogOrigin ?? null,
 				onError: (error) => {
 					if (error.kind === "apply_waiting") waiting.push(error.error);
+					else if (error.kind === "page_error") pageErrors.push(error.error);
 					else errors.push(error);
 				},
 			},
@@ -655,6 +660,7 @@ async function startTestServer(
 			plugins: server.plugins,
 			errors,
 			waiting,
+			pageErrors,
 			idleMs,
 			client: async (principal, ctx, { host } = {}) => {
 				const headers = {

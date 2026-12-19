@@ -15,21 +15,24 @@
 //
 // Every report of Chord's page goes to the console, but what concerns a plugin turned off (`quiet-reports.ts`); a
 // plugin's web facet that failed to load also goes to the server (`page-plugins.ts`), so the owner and the agents see
-// it beside the build failures.
+// it beside the build failures. Every error the page hits while it runs (a render error, an uncaught error or
+// rejection, a `reportError`) goes to the server too (`page-errors.ts`), mapped there to the plugin that threw it.
 //
 // Each plugin apply's end mounts the page anew (`RemountAtApplies`): nothing made before it keeps a replaced
 // generation's code; what the page shows comes back from page state, slots, the address and the held references.
 
 import "./page.css";
+import { reloadState } from "@earendil-works/chord";
 import { HostProvider, useHost } from "@earendil-works/chord/react";
 import { startPage } from "@earendil-works/chord/web";
 import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
-import type { ConnectionState, P4Principal } from "@earendil-works/p4/v1";
+import type { ConnectionState, Host, P4Principal } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
+import { setReportSink } from "../api/v1/shared/report-sink.ts";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
 import { PageCommandScope } from "../api/v1/web/command-scope.ts";
 import { RemountAtApplies } from "../api/v1/web/remount.ts";
@@ -46,6 +49,7 @@ import {
 import { thingsPageFacet } from "../things/page-registries.ts";
 import { pageEngines } from "./engines.ts";
 import { NoRoot } from "./no-root.tsx";
+import { PageErrorCollector, sendOnHost } from "./page-errors.ts";
 import { type ConnectionFeed, pageFacet } from "./page-facet.ts";
 import { pagePluginReports } from "./page-plugins.ts";
 import { QuietReports } from "./quiet-reports.ts";
@@ -65,8 +69,30 @@ const CONNECTION: ConnectionFeed = {
 	},
 };
 
-/** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
-const root = ReactDomClient.createRoot(document.getElementById("root")!);
+/** What the page hits while it runs, sent to the server once the page has its host (`page-errors.ts`). */
+const ERRORS = new PageErrorCollector();
+setReportSink((what, error) => ERRORS.reported(what, error));
+window.addEventListener("error", (event) => ERRORS.uncaught(event));
+window.addEventListener("unhandledrejection", (event) => ERRORS.rejection(event.reason));
+
+/**
+ * The page's one React root (the entry's page template has the element): the page, or the signed-out view. Its
+ * handlers give every render error to the collector, with its component stack, and log it as React does without them.
+ */
+const root = ReactDomClient.createRoot(document.getElementById("root")!, {
+	onCaughtError: (error, info) => {
+		ERRORS.render(error, info.componentStack);
+		console.error(error);
+	},
+	onUncaughtError: (error, info) => {
+		ERRORS.render(error, info.componentStack);
+		ERRORS.forward(error);
+	},
+	onRecoverableError: (error, info) => {
+		ERRORS.render(error, info.componentStack);
+		ERRORS.forward(error);
+	},
+});
 
 // One provider shares the engine instances and their loaded libraries across plugins.
 const ENGINES = pageEngines();
@@ -152,6 +178,8 @@ if (!("navigation" in window)) {
 /** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
 	const reports = pagePluginReports();
+	const host = Promise.withResolvers<Host<P4Principal>>();
+	ERRORS.connect(sendOnHost(host.promise));
 	// Every report goes to the console but what concerns a plugin turned off (`quiet-reports.ts`).
 	const quiet = new QuietReports((error) => {
 		console.error("chord page:", error);
@@ -174,11 +202,17 @@ function start(token: string): void {
 			quiet.connection(state);
 		},
 		onError: (error) => quiet.error(error),
-		render: (host) => {
-			reports.started(host);
-			quiet.started(host);
+		render: (started) => {
+			reports.started(started);
+			quiet.started(started);
+			host.resolve(started);
+			// An apply's end on this page (its revision settled after applying): its errors' keys start over.
+			const reloads = reloadState(started);
+			reloads.subscribe(() => {
+				if (!reloads.read().applying) ERRORS.scriptsChanged();
+			});
 			show(
-				<HostProvider host={host}>
+				<HostProvider host={started}>
 					<RemountAtApplies>
 						<PageCommandScope>
 							<Root />

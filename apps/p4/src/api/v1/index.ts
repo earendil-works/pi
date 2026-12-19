@@ -25,6 +25,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { NativeWatchable } from "@earendil-works/chord/watch";
 import type { P4Principal } from "../../app.ts";
 import { SessionId } from "./shared/ids.ts";
+import { reportSink } from "./shared/report-sink.ts";
 
 export {
 	type AcceptsTable,
@@ -798,6 +799,8 @@ export {
 export { isLoopback } from "./shared/loopback.ts";
 // What `pi-roam plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
 export { dashedNameWarning, MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
+// Errors Pi's own page hit while it ran, attributed to the plugins that threw them (target §21).
+export { PAGE_ERROR_PAGES, PageError, PageErrorKind } from "./shared/page-errors.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
 export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugin.ts";
 // A plugin's manifest (`plugin.json`), its bounds, where a plugin comes from, a plugin's text file as read (target §21).
@@ -916,11 +919,13 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
  * that crashed, a start the sessions plugin could not make), in `context`'s work; page code, which has no context of
  * its own outside an action's call, leaves it out. For now one line on stderr, which reaches `logs/server.log` for a
  * background server (a worker's stderr is the server's); with the telemetry package (ERNDL-715) it records the failure
- * on `context`'s telemetry instead, and call sites stay as they are. It never throws: any value is a valid `error`, a
- * cyclic object or a BigInt included.
+ * on `context`'s telemetry instead, and call sites stay as they are. On Pi's page it also goes to the server, which
+ * shows it to the owner and the agents under the plugin whose code threw it (`pi.page-errors`). It never throws: any
+ * value is a valid `error`, a cyclic object or a BigInt included.
  */
 export function reportError(what: string, error: unknown, _context?: Context): void {
 	console.error(`${new Date().toISOString()} ${what}: ${errorLine(error)}`);
+	reportSink()?.(what, error);
 }
 
 /**

@@ -126,6 +126,8 @@ import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./in
 import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
+import { pageErrorsFacet } from "./page-errors-server.ts";
+import { PageErrorsStore } from "./page-errors-store.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { type FileTurn, PluginChanges } from "./plugin-changes.ts";
 import { type BaseHost, PluginFailures } from "./plugin-failures.ts";
@@ -264,6 +266,8 @@ export type ServerError =
 	  }
 	/** A plugin's web facet failed to load in an owner's page (its script threw there): once per new failure. */
 	| { readonly kind: "web_plugin_failed"; readonly error: FailedPlugin }
+	/** A person's page hit an error new there (`page-errors-store.ts`): its line, once per new error. */
+	| { readonly kind: "page_error"; readonly error: string }
 	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
 	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown }
 	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
@@ -580,6 +584,12 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		);
 		// Before the plugins' close (closers run last first): a build under way stops, its child killed.
 		closers.push(() => web.close());
+		// The errors people's pages hit, each mapped through the published scripts to its plugin's files.
+		const pageErrors = new PageErrorsStore({
+			position: (url, line, column, fn) => web.pagePosition(url, line, column, fn),
+			nameOf: (path) => nameOf(path),
+			log: (line) => options.onError({ kind: "page_error", error: line }),
+		});
 		const bases: Bases =
 			options.bases.kind === "installed"
 				? INSTALLED_BASES
@@ -642,6 +652,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				steps: () => ({ server: plugins.step("server", host), workers, web: web.step("web") }),
 				records,
 				failures,
+				pageErrors,
 				prepare: async (ctx) => {
 					await reader.reconcile(ctx);
 					await checkPluginRoots(ownRoots);
@@ -705,6 +716,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				rows: () => plugins.rows(),
 				applied: plugins.applied.followed.attach,
 				failures: failures.followed.attach,
+				pageErrors: pageErrors.followed.attach,
 				lastApply: records.followed.attach,
 				owed: changes.owed.attach,
 				projection: changes.projection.attach,
@@ -752,6 +764,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				name: "pi.page-plugins",
 				facet: pagePluginsFacet(failures, (error) => options.onError({ kind: "web_plugin_failed", error })),
 			},
+			{ name: "pi.page-errors", facet: pageErrorsFacet(pageErrors) },
 			{ name: "pi.things", facet: thingsServerFacet },
 			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
