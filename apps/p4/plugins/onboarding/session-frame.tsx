@@ -7,7 +7,8 @@
 //
 // Motion, the reference's in Home's values: the frame rises in; on the session step the copies come in one after
 // another (350 ms, then 120 ms apart), as Global's things flow into the new session; a thing that comes later (a
-// widget) lights up as it arrives. With reduced motion only the tones fade.
+// widget) lights up as it arrives. Only on the frame's first arrival this visit: shown again (Back, then Next), it stands
+// in place, its copies lit. With reduced motion only the tones fade.
 
 import { idOf, type ThingId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
@@ -15,6 +16,7 @@ import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ErrorLine, useKindIcon, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { type GlobalThing, type SquareLight, type SquareTone, ThingSquare } from "@earendil-works/p4/v1/web/home";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
+import { useGlobalStage } from "./global-stage.tsx";
 import { messages } from "./messages.ts";
 import styles from "./session-frame.module.css";
 import type { TextKey } from "./step-copy.ts";
@@ -49,7 +51,11 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 			rows === undefined ? undefined : sessionSquares(box, rows, { agent: agentHere, widget: widgetHere }, iconOf),
 		[box, rows, agentHere, widgetHere, iconOf],
 	);
-	const lightOf = useArrivals(squares, step === "session");
+	const { arrived, arrive } = useGlobalStage();
+	// Read once: the frame's first showing this visit rises in, a later one stands in place.
+	const [settled] = useState(() => arrived.has(`session:${session}`));
+	useEffect(() => arrive(`session:${session}`), [arrive, session]);
+	const lightOf = useArrivals(squares, step === "session" && !settled);
 	const square = (each: SessionSquare) => (
 		<ThingSquare
 			active={activeIn(step, each)}
@@ -70,7 +76,12 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 		/>
 	);
 	return (
-		<section aria-labelledby={labelId} className={styles.session} data-tour-session-frame={session}>
+		<section
+			aria-labelledby={labelId}
+			className={styles.session}
+			data-settled={settled ? "" : undefined}
+			data-tour-session-frame={session}
+		>
 			<h3 className={styles.label} id={labelId}>
 				{t("sessionLabel")}
 			</h3>

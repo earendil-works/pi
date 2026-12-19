@@ -1,11 +1,22 @@
 // The tour's step table and its states (`steps.ts`): the tour walks all 12 steps; the next and previous step, Back
 // from the step after the first, the thing steps (their thing shown big, then placed in the box); each state by the
 // first rule that applies (a fact still read, Done, Set up for a seeded thing, Not yet for a waiting fact, Now for the
-// current step, open otherwise).
+// current step, open otherwise); the walk a wizard: Next waiting for the step's gate, a step past a gate that doesn't
+// hold going back to it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type FactValues, hasBack, nextStep, previousStep, STEPS, stateOf, TOUR_STEPS } from "../steps.ts";
+import {
+	blockedBefore,
+	type FactValues,
+	hasBack,
+	nextStep,
+	nextWaits,
+	previousStep,
+	STEPS,
+	stateOf,
+	TOUR_STEPS,
+} from "../steps.ts";
 
 /** Every fact holding. */
 const ALL: FactValues = {
@@ -86,5 +97,29 @@ describe("a step's state", () => {
 	it("is Now as the current step, open as any other", () => {
 		assert.equal(stateOf("make", facts(), "make").kind, "now");
 		assert.equal(stateOf("make", facts(), CODING).kind, "open");
+	});
+});
+
+describe("the wizard", () => {
+	it("keeps Next waiting on a gated step until its facts hold, or while they are read", () => {
+		assert.equal(nextWaits("provider", facts(["provider"])), true);
+		assert.equal(nextWaits("provider", facts(["defaultsModel"])), true, "a provider and no model");
+		assert.equal(nextWaits("provider", facts([], ["provider"])), true, "still read");
+		assert.equal(nextWaits("provider", facts()), false);
+		assert.equal(nextWaits("session", facts(["session"])), true);
+		assert.equal(nextWaits("agent", facts(["agent"])), true);
+		assert.equal(nextWaits("tools", facts(["provider", "defaultsModel", "session", "agent"])), false, "no gate");
+	});
+
+	it("sends a step past a gate that doesn't hold back to the first such step", () => {
+		assert.equal(blockedBefore("tools", facts(["defaultsModel"])), "provider");
+		assert.equal(blockedBefore("make", facts(["session", "agent"])), "session");
+		assert.equal(blockedBefore("make", facts(["agent"])), "agent");
+		assert.equal(blockedBefore("provider", facts(["provider"])), undefined, "the gated step itself stays");
+		assert.equal(blockedBefore("anywhere", facts()), undefined);
+	});
+
+	it("waits while an earlier gate's facts are read", () => {
+		assert.equal(blockedBefore("make", facts(["session"], ["provider"])), undefined);
 	});
 });

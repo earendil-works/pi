@@ -2,7 +2,7 @@
 // reference's Claude / ChatGPT / Copilot / Other…), each signing in in place and making the provider in Global as the
 // reference's choices did. Once one is signed in, its card's mark flies into the box's slot as on Home (`GlobalStage`;
 // a phone, reduced motion or a sign-in with no card make it appear in place), the choice staying until it landed; then
-// this step places it (`stage.place`), at once when one was there on arrival. Placed: Home's Models card (each provider
+// this step places it (`stage.arrive`), at once when one was there on arrival. Placed: Home's Models card (each provider
 // with its models' count and Disconnect, Add another provider) with Session defaults' model rows: Next waits for a model
 // picked. The last provider disconnected, the step starts over at the choice.
 
@@ -71,7 +71,7 @@ function Provider({ pi, state, placed, providers, radius }: ProviderProps) {
 	const [arrivedWith, setArrivedWith] = useState(providers.length > 0);
 	useLanding(stage, providers[0]);
 	usePlacing(stage, providers[0], placed, arrivedWith);
-	const { setLanding, place } = stage;
+	const { setLanding, unarrive } = stage;
 	// Leaving the step ends what it had under way: the box shows the providers as they are.
 	useEffect(() => () => setLanding(NO_LANDING), [setLanding]);
 	// The last provider disconnected (here or anywhere else): the step starts over at the choice.
@@ -80,8 +80,8 @@ function Provider({ pi, state, placed, providers, radius }: ProviderProps) {
 		if (!gone) return;
 		setArrivedWith(false);
 		setLanding(NO_LANDING);
-		place(undefined);
-	}, [gone, setLanding, place]);
+		unarrive("provider");
+	}, [gone, setLanding, unarrive]);
 	if (state.kind === "loading") return null;
 	if (providers.length > 0 && (placed || arrivedWith))
 		return <Connected models={models} pi={pi} providers={providers} />;
@@ -135,21 +135,21 @@ function useLanding(stage: Stage, first: GlobalThing | undefined): void {
 const APPEARING: Landing = { kind: "flying", receiving: false, flight: null };
 
 /**
- * Places the provider step's thing (`stage.place`): at once when a provider was there on arrival, else once the one
+ * Places the provider step's thing (`stage.arrive`): at once when a provider was there on arrival, else once the one
  * connected here landed. One listed without a sign-in of the choice's (All model providers' sheet, another page) gets a
  * moment's grace for the choice's own sign-in to hand its card's mark first (Home's), then appears in place.
  */
 function usePlacing(stage: Stage, first: GlobalThing | undefined, placed: boolean, arrivedWith: boolean): void {
-	const { landing, setLanding, place } = stage;
+	const { landing, setLanding, arrive } = stage;
 	useEffect(() => {
 		if (placed || first === undefined || landing.kind === "signed" || landing.kind === "flying") return;
 		if (arrivedWith || landing.kind === "landed") {
-			place("provider");
+			arrive("provider");
 			return;
 		}
 		const timer = setTimeout(() => setLanding({ kind: "landed", thing: first.thing, arrival: "appear" }), GRACE);
 		return () => clearTimeout(timer);
-	}, [placed, first, landing, arrivedWith, place, setLanding]);
+	}, [placed, first, landing, arrivedWith, arrive, setLanding]);
 }
 
 /** How long a provider listed without the choice's sign-in waits for one (Home's first run's grace). */

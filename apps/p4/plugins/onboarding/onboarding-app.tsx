@@ -4,8 +4,9 @@
 // reference's layout (`frame.tsx`): the head, Global's map (`GlobalBox` holding the session's frame, `SessionMap`, the
 // step's caption under it) and the step's card (its sentence, `step-copy.ts`; its control, `STEP_VIEWS`; the session on
 // a talking step; Next and Back). Each step change is a morph (`morph.ts`). On a thing step the thing shows big in the card until its
-// sentence could be read, then moves into its square in the box (the provider once its mark landed there). Next goes
-// on at once, but on the provider step: there it waits for a provider and a model, a Pi working with neither. The address with no track is the coding track's (Home is the way in); a track
+// sentence could be read, then moves into its square in the box (the provider once its mark landed there), on its
+// first arrival only: going back and on again shows it in place. The walk is a wizard: Next waits for the step's gate
+// (`GATES`: a provider and a model, the session, its agent) and a step past a gate that doesn't hold goes back to it. The address with no track is the coding track's (Home is the way in); a track
 // with no step goes where its owner left it (its first step when new or finished), in place. Next and Back are history
 // steps; each step reached is recorded on the server.
 
@@ -33,7 +34,7 @@ import { useChrome } from "@earendil-works/p4/v1/web/chrome";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Onboarding, type TrackProgress } from "./contract.ts";
 import { TourBar, type TourBarProps, TourCard, TourFrame, TourNav } from "./frame.tsx";
-import { GlobalStage, useGlobalStage } from "./global-stage.tsx";
+import { GlobalStage, isPlaced, useGlobalStage } from "./global-stage.tsx";
 import { messages } from "./messages.ts";
 import { morph, useMorphed } from "./morph.ts";
 import styles from "./onboarding-app.module.css";
@@ -44,9 +45,11 @@ import { GlobalBox, SessionMap, STEP_VIEWS } from "./step-views.ts";
 import { SessionWidget } from "./steps/make.tsx";
 import { TourShare } from "./steps/share.tsx";
 import {
+	blockedBefore,
 	FIRST_STEP,
 	hasBack,
 	nextStep,
+	nextWaits,
 	previousStep,
 	STEPS,
 	stepStates,
@@ -176,6 +179,7 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 				bar={{ end }}
 				moves={moves}
 				open={(step) => route.go({ kind: "walk", track: walking, step })}
+				rewind={(step) => route.replace({ kind: "walk", track: walking, step })}
 				opening={opening}
 				pi={pi}
 				progress={stored}
@@ -196,6 +200,8 @@ type TourPageProps = {
 	readonly back: (() => void) | undefined;
 	/** To a step done, a history step, from its square in the box. */
 	readonly open: (step: TourStep) => void;
+	/** To an earlier step in place: one whose gate doesn't hold, the step shown reached past it. */
+	readonly rewind: (step: TourStep) => void;
 	/** The tour's bar, but Back and Next, which the page puts in it or not. */
 	readonly bar: Omit<TourBarProps, "nav">;
 };
@@ -205,7 +211,7 @@ type TourPageProps = {
  * (`GlobalBox` holding `SessionMap`), the card (sentence, caption, hero's slot, control, session) and
  * Back and Next.
  */
-function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: TourPageProps) {
+function TourPage({ pi, shown, progress, opening, moves, back, open, rewind, bar }: TourPageProps) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const { step } = shown;
@@ -213,6 +219,12 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 	// The thing a card in the session opened last, kept with its session (another session shows its own).
 	const [opened, setOpened] = useState<{ readonly session: WorkspaceId; readonly thing: ThingId }>();
 	const states = useMemo(() => stepStates(facts, step), [facts, step]);
+	// A wizard: a step past one whose gate doesn't hold (reached by an address, a walk resumed, a provider removed
+	// elsewhere) goes back to it in place, before the page paints.
+	const blocked = blockedBefore(step, facts);
+	useLayoutEffect(() => {
+		if (blocked !== undefined) rewind(blocked);
+	}, [blocked, rewind]);
 	const state = states[step];
 	const placed = usePlacing(step, facts);
 	const View = STEP_VIEWS[step];
@@ -252,11 +264,7 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 		/>
 	);
 	const nav = (
-		<TourNav
-			back={back}
-			next={step === "anywhere" ? undefined : moves.next}
-			waits={step === "provider" && !(facts.provider === true && facts.defaultsModel === true)}
-		/>
+		<TourNav back={back} next={step === "anywhere" ? undefined : moves.next} waits={nextWaits(step, facts)} />
 	);
 	// Talking, the card and Back and Next stand in the session, above its composer. The make step has none: the session
 	// alone, its intro over the composer in the middle of the screen, on every visit (once the person asked anything, the
@@ -266,6 +274,7 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 	// the track finished.
 	// Out of a talk Back and Next sit in the tour's bar on a screen wider than a phone, by its presses, and at the
 	// page's top on a phone (the frame draws them there).
+	if (blocked !== undefined) return null;
 	if (!talking || live === undefined)
 		return (
 			<>
@@ -325,22 +334,21 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, bar }: Tour
 }
 
 /**
- * Whether `step`'s thing is placed in the box (`true` on a step with no thing), and its placing: on every arrival, a
- * step gone back to as well, once the card has risen in (`PLACE_MS`), the agent's only once the agent is there, the hero
- * moves into its square (`morph`). The provider is placed by its own step, once its mark landed in the box, and stays
- * placed on a step done.
+ * Whether `step`'s thing is placed in the box (`true` on a step with no thing), and its placing: on its first arrival
+ * only, once the card has risen in (`PLACE_MS`), the agent's only once the agent is there, the hero moves into its
+ * square (`morph`). A thing placed once, or of a step before the furthest reached, stays placed: going back and on
+ * again shows it in the box, no hero (`isPlaced`). The provider is placed by its own step, once its mark landed.
  */
 function usePlacing(step: TourStep, facts: TourFacts): boolean {
-	const { furthest, placedAt, place } = useGlobalStage();
-	const thing = STEPS[step].thing;
-	const placed =
-		!thing || placedAt === step || (step === "provider" && TOUR_STEPS.indexOf(step) < TOUR_STEPS.indexOf(furthest));
+	const stage = useGlobalStage();
+	const { arrive } = stage;
+	const placed = !STEPS[step].thing || isPlaced(stage, step);
 	const ready = step !== "agent" || facts.agent === true;
 	useEffect(() => {
 		if (placed || step === "provider" || !ready) return;
-		const timer = setTimeout(() => morph(() => place(step)), PLACE_MS);
+		const timer = setTimeout(() => morph(() => arrive(step)), PLACE_MS);
 		return () => clearTimeout(timer);
-	}, [placed, step, ready, place]);
+	}, [placed, step, ready, arrive]);
 	return placed;
 }
 
