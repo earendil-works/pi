@@ -41,6 +41,12 @@
 			2
 		);
 	}
+
+	/* The toolbar already has room above and below its icons (its min-block-size above); the phone drawer's rule
+	 * under it needs the stack's medium gap, the desktop rail does not. */
+	.head {
+		gap: var(--semantic-dimension-space-gap-x-small);
+	}
 }
 
 /* Match the Things toggle's selected square and the sidebar trigger. Only the hit target grows on a phone. */
