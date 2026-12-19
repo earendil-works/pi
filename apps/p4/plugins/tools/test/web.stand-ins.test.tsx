@@ -275,8 +275,13 @@ describe("the coding tools' page side on stand-ins", () => {
 		const p = await open(DESKTOP, ["bash"], ["read"]);
 		p.render(<Sheet override />);
 		await switchesShown(true, ["bash"]);
+		assert.equal(
+			document.querySelectorAll('[data-tools-switches] [role="checkbox"]').length,
+			CODING_TOOLS.length + 1,
+		);
 		await flip(p, "write");
 		await switchesBecome(true, ["bash", "write"]);
+		assert.deepEqual(calls(p, "switchTool"), []);
 		assert.deepEqual(
 			await make(p),
 			{ disabled: ["bash", "write"], ...LIMITS },

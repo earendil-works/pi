@@ -7,6 +7,7 @@ import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
@@ -112,6 +113,7 @@ function MakeForm({
 			<ToolSwitches
 				off={fields.disabled}
 				onSwitch={(tool, on) => setFields({ ...fields, disabled: switched(fields.disabled, tool, on) })}
+				row={CheckRow}
 			/>
 			<ToolLimits onChange={(change) => setFields({ ...fields, ...change })} values={fields} />
 		</div>
@@ -160,19 +162,21 @@ function switched(off: readonly CodingSwitch[], tool: CodingSwitch, on: boolean)
 	return on ? off.filter((name) => name !== tool) : [...off, tool];
 }
 
-/** One switch row per tool the kind knows, then `manage`'s, each on unless in `off`; read-only without `onSwitch`. */
+/** One row per tool, then `manage`'s. A make form stages checkboxes and Settings switches tools immediately. */
 function ToolSwitches({
 	off,
 	onSwitch,
+	row: Row = SwitchRow,
 }: {
 	readonly off: readonly CodingSwitch[];
 	readonly onSwitch: ((tool: CodingSwitch, on: boolean) => void) | undefined;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<RowList data={{ "data-tools-switches": "" }}>
 			{CODING_TOOLS.map((tool) => (
-				<SwitchRow
+				<Row
 					checked={!off.includes(tool)}
 					data={{ "data-tools-switch": tool }}
 					description={tool === "bash" ? t("toolBashLine") : undefined}
@@ -181,7 +185,7 @@ function ToolSwitches({
 					onChange={onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
 				/>
 			))}
-			<ManageRow off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
+			<ManageRow off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} row={Row} />
 		</RowList>
 	);
 }

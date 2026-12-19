@@ -89,8 +89,10 @@ export const SwitchRow = thingsWeb.component<SwitchRowProps>("switch-row");
 /** What a `CheckRow` takes. */
 export type CheckRowProps = {
 	readonly label: ReactNode;
+	readonly description?: ReactNode;
 	readonly checked: boolean;
-	readonly onChange: (checked: boolean) => void;
+	readonly onChange?: (checked: boolean) => void;
+	readonly disabled?: boolean;
 	readonly data?: RowData;
 };
 

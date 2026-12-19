@@ -207,10 +207,12 @@ export function SwitchRow({ label, description, checked, onChange, disabled, mor
 function Label({
 	label,
 	description,
+	descriptionId,
 	id,
 }: {
 	readonly label: ReactNode;
 	readonly description: ReactNode | undefined;
+	readonly descriptionId?: string;
 	readonly id?: string;
 }) {
 	if (description === undefined)
@@ -224,19 +226,31 @@ function Label({
 			<span className={styles.label} id={id}>
 				{label}
 			</span>
-			<span className={styles.description}>{description}</span>
+			<span className={styles.description} id={descriptionId}>
+				{description}
+			</span>
 		</span>
 	);
 }
 
 /** A label and a checkbox at the end; the whole row its label. */
-export function CheckRow({ label, checked, onChange, data }: CheckRowProps) {
+export function CheckRow({ label, description, checked, onChange, disabled, data }: CheckRowProps) {
 	const id = useId();
+	const labelId = `${id}-label`;
+	const descriptionId = description === undefined ? undefined : `${id}-description`;
 	return (
-		<Item as="div" Icon={undefined}>
+		<Item as="div" disabled={onChange === undefined} Icon={undefined}>
 			<label className={styles.switchLabel} htmlFor={id}>
-				<span className={styles.label}>{label}</span>
-				<Checkbox.Root checked={checked} id={id} onCheckedChange={(on: boolean) => onChange(on)} {...data}>
+				<Label description={description} descriptionId={descriptionId} id={labelId} label={label} />
+				<Checkbox.Root
+					aria-describedby={descriptionId}
+					aria-labelledby={labelId}
+					checked={checked}
+					disabled={onChange === undefined || disabled === true}
+					id={id}
+					onCheckedChange={(on: boolean) => onChange?.(on)}
+					{...data}
+				>
 					<Checkbox.Indicator />
 				</Checkbox.Root>
 			</label>
