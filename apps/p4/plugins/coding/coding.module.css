@@ -279,7 +279,7 @@
 	background: inherit;
 }
 
-/* The rail's swipe (rail-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one
+/* The rail's swipe (drawer-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one
  * that interrupts a fling), so the browser must not pan it; horizontal scrollers inside keep their own panning. */
 .main[data-narrow] {
 	touch-action: pan-y pinch-zoom;

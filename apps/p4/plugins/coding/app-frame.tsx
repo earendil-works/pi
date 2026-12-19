@@ -34,11 +34,11 @@ import {
 } from "react";
 import styles from "./coding.module.css";
 import { RailOpenItem } from "./contract.web.ts";
+import { useDrawerSwipe } from "./drawer-swipe.ts";
 import { messages } from "./messages.ts";
 import { SidebarCommands } from "./pane-commands.tsx";
 import type { RailFootProps } from "./rail-foot.tsx";
 import { SharedNavigation } from "./rail-inbox.tsx";
-import { useRailSwipe } from "./rail-swipe.ts";
 import { useRailWidth } from "./rail-width.ts";
 import { codingWeb } from "./web-plugin.ts";
 
@@ -94,15 +94,16 @@ export function AppFrame({
 	const openDrawer = useCallback(() => open("rail"), [open]);
 	const shared = useSharedPhoneBar();
 	const belowBar = shared ? styles.belowBar : undefined;
-	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: openDrawer });
+	const main = useRef<HTMLElement>(null);
+	const swipe = useDrawerSwipe({ side: "start", within: main, enabled: narrow, open: drawerOpen, onOpen: openDrawer });
 	// Opening the drawer (☰ or a swipe) takes the focus from the main area: a field there keeping it (the
 	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
 	const opening = drawerOpen || swipe.swiping;
 	useEffect(() => {
 		const focused = document.activeElement;
 		// The page's focused element: the browser's, typed only as an `Element`.
-		if (opening && focused instanceof HTMLElement && swipe.main.current?.contains(focused)) focused.blur();
-	}, [opening, swipe.main]);
+		if (opening && focused instanceof HTMLElement && main.current?.contains(focused)) focused.blur();
+	}, [opening]);
 	// DockToRight is the same glyph as on the desktop sidebar: its narrow panel is on the physical left.
 	const button = useMemo(
 		() =>
@@ -137,7 +138,7 @@ export function AppFrame({
 			) : narrow ? (
 				<TitleBarItem id={RailOpenItem}>{button}</TitleBarItem>
 			) : null}
-			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
+			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={main}>
 				<RailHidden.Provider value={narrow || collapsed}>{children}</RailHidden.Provider>
 			</main>
 			{narrow ? (

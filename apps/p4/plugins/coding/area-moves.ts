@@ -43,11 +43,10 @@ import {
 	withPiece,
 } from "./area-grid.ts";
 import type { SidePart } from "./session-parts.ts";
+import type { SessionTabPick } from "./session-tabs.ts";
 
 /** A pick from a "+" menu: a side entry by its part, or a thing living in the session. */
-export type AddPick =
-	| { readonly kind: "part"; readonly part: string }
-	| { readonly kind: "thing"; readonly thing: ThingId };
+export type AddPick = SessionTabPick;
 
 /** What the frame draws the area from, and how it moves. */
 export type AreaMoves = {

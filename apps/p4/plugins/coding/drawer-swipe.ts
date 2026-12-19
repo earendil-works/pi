@@ -1,24 +1,35 @@
-// The phone's swipe that opens the rail drawer (the drawer closes by its own swipe).
-// Settled open, it opens through the frame's sheet as ☰ does, so Back closes it as after ☰. A drag ending in
-// `touchcancel` (the system took the touch, the page hidden or navigating) puts it back at once, no frame drawn.
+// The phone's swipe that opens a drawer at the screen's inline start or end (`side`: the coding rail's at the start,
+// a plugin's at the end; the drawer closes by its own swipe): a drag away from the drawer's edge, across the element
+// the swipe starts in (`within`: the coding app's main area for the rail, the session's area for a drawer of its views). Settled open, it opens through the caller's sheet (`onOpen`) as its button does, so Back
+// closes it as after the button. A drag ending in `touchcancel` (the system took the touch, the page hidden or
+// navigating) puts it back at once, no frame drawn.
 //
 // The phone's form ending (a rotation, a resize past the phone's width) ends a swipe at whatever stage; the drawer then
 // holds nothing open, its inline styles gone.
 //
-// Left to the page: a touch starting within `EDGE` of the screen's inline start (the phone's own back gesture starts
-// there), text fields, elements with `touch-action: none`, horizontal scrollers that can still scroll the way the
+// Left to the page: a touch starting within `EDGE` of the drawer's edge of the screen (the phone's own back gesture
+// starts at the edges), a drag toward that edge (the other drawer's swipe, if any), text fields, elements with `touch-action: none`, horizontal scrollers that can still scroll the way the
 // finger pushes, and a drag while text is selected. A drag the browser scrolls anyway (one that interrupts a fling has
 // no cancelable move) gives the touch up.
 
-import { type RefCallback, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	type RefCallback,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { FLING, SETTLE_EASING, settleDuration, trackDrags } from "./drag-gesture.ts";
 
 /** Fields where a horizontal drag moves a caret, selects text or moves a slider. */
 const OWN_DRAG = "input, textarea, select, [contenteditable=''], [contenteditable='true']";
 
 /**
- * The width (px) at the screen's inline start where the system's back gesture starts (Android's: about 24-40 dp,
- * wider with its sensitivity turned up): no swipe starts there.
+ * The width (px) at the screen's edges where the system's back gesture starts (Android's: about 24-40 dp, wider with
+ * its sensitivity turned up; iOS's at the left edge): no swipe starts there.
  */
 const EDGE = 48;
 
@@ -32,7 +43,7 @@ const SHEET_WAIT = 1000;
 type Swipe = {
 	readonly target: Element;
 	readonly root: Element;
-	/** 1 in LTR, -1 in RTL: the sign of a drag toward the inline end. */
+	/** The sign of a drag that opens the drawer, along the screen's x: 1 from a drawer at the left edge, -1 at the right. */
 	readonly sign: 1 | -1;
 	/** Captured without a cancelable move: a scroll of the page under it ends the drag. */
 	uncancelable: boolean;
@@ -42,7 +53,10 @@ type Swipe = {
 	dragged: number;
 };
 
-/** Whether a horizontal scroller between `target` and `root` can still scroll the way the finger pushes it. */
+/**
+ * Whether a horizontal scroller between `target` and `root` can still scroll the way the finger pushes it (`towardEnd`:
+ * toward the inline end).
+ */
 function scrollerTakes(target: Element, root: Element, towardEnd: boolean): boolean {
 	for (let element: Element | null = target; element !== null && element !== root; element = element.parentElement) {
 		const room = element.scrollWidth - element.clientWidth;
@@ -63,25 +77,33 @@ function ownsDrags(target: Element): boolean {
 	return false;
 }
 
+/** What a drawer's swipe gives its drawer: refs for the drawer's parts, and its state. */
+export type DrawerSwipe = {
+	/** Whether a swipe drags the drawer now: the drawer is open (drawn) meanwhile, the sheet not yet. */
+	readonly swiping: boolean;
+	/** On the drawer's popup and its backdrop, which the swipe paints where the finger is. */
+	readonly popup: RefCallback<HTMLDivElement>;
+	readonly backdrop: RefCallback<HTMLDivElement>;
+};
+
 /**
- * The swipe (see the file's head) while `enabled` (a phone), never while the drawer's sheet is `open`. `main` goes on
- * the main area, `popup` and `backdrop` (ref callbacks) on the drawer's; `swiping`: open the drawer.
+ * The swipe (see the file's head) opening a drawer at the screen's `side` from a drag starting `within` that element,
+ * while `enabled` (a phone), never while its sheet is `open`; settled open, it calls `onOpen` (which opens the sheet).
+ * One object while `swiping` stays.
  */
-export function useRailSwipe({
+export function useDrawerSwipe({
+	side,
+	within: main,
 	enabled,
 	open,
 	onOpen,
 }: {
+	readonly side: "start" | "end";
+	readonly within: RefObject<HTMLElement | null>;
 	readonly enabled: boolean;
 	readonly open: boolean;
 	readonly onOpen: () => void;
-}): {
-	readonly swiping: boolean;
-	readonly main: RefObject<HTMLElement | null>;
-	readonly popup: RefCallback<HTMLDivElement>;
-	readonly backdrop: RefCallback<HTMLDivElement>;
-} {
-	const main = useRef<HTMLElement>(null);
+}): DrawerSwipe {
 	const popup = useRef<HTMLDivElement>(null);
 	const backdrop = useRef<HTMLDivElement>(null);
 	const [swiping, setSwiping] = useState(false);
@@ -190,15 +212,16 @@ export function useRailSwipe({
 				const root = main.current;
 				if (root === null || active.current !== undefined || latest.current.open) return undefined;
 				if (!root.contains(target) || target.closest(OWN_DRAG) !== null || ownsDrags(target)) return undefined;
-				const sign = getComputedStyle(root).direction === "rtl" ? -1 : 1;
-				const fromStart = sign === 1 ? touch.clientX : window.innerWidth - touch.clientX;
-				if (fromStart < EDGE) return undefined;
+				const rtl = getComputedStyle(root).direction === "rtl";
+				const sign = rtl === (side === "start") ? -1 : 1;
+				const fromEdge = sign === 1 ? touch.clientX : window.innerWidth - touch.clientX;
+				if (fromEdge < EDGE) return undefined;
 				return { target, root, sign, uncancelable: false, shown: false, dragged: 0 };
 			},
 			take: (swipe, along, cancelable) => {
 				if (along * swipe.sign <= 0) return false;
 				if (document.getSelection()?.isCollapsed === false) return false;
-				if (scrollerTakes(swipe.target, swipe.root, true)) return false;
+				if (scrollerTakes(swipe.target, swipe.root, side === "start")) return false;
 				// Drop the keyboard (and its viewport resize) while the drawer covers the composer.
 				if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 				swipe.uncancelable = !cancelable;
@@ -248,9 +271,9 @@ export function useRailSwipe({
 			unstyled(popup.current, backdrop.current);
 			setSwiping(false);
 		};
-	}, [enabled]);
+	}, [enabled, side, main]);
 
-	return { swiping, main, popup: popupRef, backdrop: backdropRef };
+	return useMemo(() => ({ swiping, popup: popupRef, backdrop: backdropRef }), [swiping, popupRef, backdropRef]);
 }
 
 /** The drawer's popup and backdrop as their CSS draws them: a swipe's inline styles gone. */

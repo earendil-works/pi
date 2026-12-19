@@ -19,9 +19,10 @@ import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailFootModel } from "./rail-foot.tsx";
 import type { RailModel } from "./rail-model.ts";
+import type { SessionTabs } from "./session-tabs.ts";
 
+export { type DrawerSwipe, useDrawerSwipe } from "./drawer-swipe.ts";
 export type { RailFootFrame, RailFootModel } from "./rail-foot.tsx";
-
 export type {
 	HeldLevel,
 	LevelAnswer,
@@ -35,6 +36,14 @@ export type {
 	RailSelection,
 	RowMenu,
 } from "./rail-model.ts";
+export {
+	type SessionTab,
+	type SessionTabEntry,
+	type SessionTabPick,
+	type SessionTabs,
+	type SessionTabThings,
+	useSessionTabs,
+} from "./session-tabs.ts";
 
 /** How the reader stands at a place a rail row shows: a children list's, its own access apart (`RailRow.access`). */
 export type RowPresence =
@@ -217,6 +226,15 @@ export type SessionFrameProps = { readonly session: SessionId };
  * address; several on one page keep theirs apart.
  */
 export const SessionFrame = codingWeb.component<SessionFrameProps>("session-frame");
+
+/**
+ * A session's tabs on a phone, above the view shown (the built-in: the transcript pinned, the other views scrolling, a
+ * "+" adding a view and the layers button bringing back a thing), over the area's tabs (`SessionTabs`, the same model
+ * `useSessionTabs` gives anywhere in the area). A replacement may draw nothing here and the tabs elsewhere: Back from
+ * any view returns to the transcript. The built-in tab is an Elanor `Tabs.Tab`: the area holds the strip in
+ * `Tabs.Root`, its value the shown pane.
+ */
+export const SessionStripView = codingWeb.component<{ readonly tabs: SessionTabs }>("session-strip-view");
 
 /**
  * Who is in a session, the chip above its composer (`session-here.tsx`): the others here, how many have access, or,

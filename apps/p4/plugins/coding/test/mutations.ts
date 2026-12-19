@@ -432,7 +432,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the shown tab scrolls into view when it changes",
-		file: `${C}/session-strip.tsx`,
+		file: `${C}/session-strip-view.tsx`,
 		find: 'tab?.scrollIntoView({ block: "nearest", inline: "nearest" });',
 		replace: "",
 		tests: STRIP,

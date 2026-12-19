@@ -7,6 +7,7 @@ import type { PaneGroupId } from "@earendil-works/p4/v1/web/layout";
 import type { AddPick } from "./area-moves.ts";
 import { messages } from "./messages.ts";
 import type { SidePart } from "./session-parts.ts";
+import type { SessionTabEntry } from "./session-tabs.ts";
 import styles from "./strip-picker.module.css";
 import { StripPicker } from "./strip-picker.tsx";
 
@@ -58,11 +59,10 @@ export function AddViewPicker({
 	entries,
 	onAdd,
 }: {
-	readonly entries: readonly SidePart[];
+	readonly entries: readonly SessionTabEntry[];
 	readonly onAdd: (pick: AddPick) => void;
 }) {
 	const { t } = useMessages(messages);
-	const text = useMessageText();
 	return (
 		<StripPicker
 			title={t("addView")}
@@ -84,7 +84,7 @@ export function AddViewPicker({
 							key={part}
 							onClick={() => choose({ kind: "part", part })}
 						>
-							{text(title)}
+							{title}
 						</Button>
 					))}
 				</div>

@@ -203,7 +203,7 @@ const FrameBody = memo(function FrameBody({
 	const things = useSessionThings(session);
 	const thingsButton = useMemo(
 		() =>
-			things.kind === "ready" && things.rows.length === 0 ? undefined : (
+			things.kind === "loading" || (things.kind === "ready" && things.rows.length === 0) ? undefined : (
 				<SessionThings session={session} things={things} />
 			),
 		[things, session],

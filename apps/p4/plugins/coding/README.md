@@ -22,8 +22,9 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Extension points** for other plugins' pages (`/v1/web/coding`): rail sections (use `slot: "header"` for
   an icon button, omit it for a group below New), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
-  `RailFootView` (the rail's foot over its model), `StartComposer` (another app starts sessions with it) and
-  `SessionFrame` (another app shows a whole session).
+  `RailFootView` (the rail's foot over its model), `SessionStripView` (a session's tabs on a phone, over
+  `useSessionTabs()`, the area's tabs every part of it reads; `useDrawerSwipe` for a drawer of its own),
+  `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
 
 ## For agents
 `pi__coding__project`:

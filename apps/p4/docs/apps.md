@@ -284,7 +284,7 @@ function MyBar(model: TitleBarViewProps) {
 ```
 
 Without ☰ (`RailOpenItem`) a phone still opens the coding rail by a swipe toward the inline end across the main area
-(not within 48 px of the screen's start edge, the system's back gesture; `coding/rail-swipe.ts`). In a phone bar shared
+(not within 48 px of the screen's start edge, the system's back gesture; `coding/drawer-swipe.ts`). In a phone bar shared
 with the host (the Radius shell) the rail's button is no item: the built-in view draws it in the host's left slot.
 
 An app draws the main area to its edges below the bar: no padding, so the app insets what it draws itself (the coding
@@ -594,6 +594,34 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   own state, never the address (no history step: Back is the placing app's); its layout is the session's stored area,
   as in the coding app; its header has no settings button (a session's Settings are the coding rail row's ⋯); several
   frames on one page keep theirs apart (`test/plugins/coding-frame-probe`).
+
+- **A session's tabs** are a model the area gives everything it draws, `useSessionTabs()` (`/v1/web/coding`): the
+  open views (show, close, keep a pending one), the side entries "+" offers and the session's things not open (open
+  either), the area's element. On a phone the strip above the view is a token over it, `SessionStripView { tabs }`: a
+  replacement draws another strip, or none and the tabs elsewhere, a `TitleBarItem` (it renders inside the area, so
+  the title bar shows it, by its id where a `TitleBarView` replacement puts it) or a drawer at the screen's end opened
+  by a swipe (`useDrawerSwipe({ side: "end", within: tabs.area, … })`, the rail's own swipe mirrored, its drawer's
+  sheet closed by Back). Back from any view returns to Chat on a phone, so a strip-less area still gets back to the
+  conversation (target §20, "The session frame"; `test/plugins/coding-tabs-replaced`):
+
+  ```tsx
+  self.contribute(Components, [componentOf(SessionStripView, MyTabs, { replaces: true })]);
+  function MyTabs({ tabs }: { readonly tabs: SessionTabs }) {
+  	const sheet = useSheet();
+  	return (
+  		<TitleBarItem id="acme.tabs">
+  			<button onClick={() => sheet.open("tabs")} type="button">{tabs.views.length}</button>
+  			{sheet.isOpen("tabs") ? (
+  				<SheetFrame onClose={sheet.close} title="Views">
+  					{tabs.views.map((view) => (
+  						<button key={view.pane} onClick={() => tabs.show(view.pane)} type="button">{view.title}</button>
+  					))}
+  				</SheetFrame>
+  			) : null}
+  		</TitleBarItem>
+  	);
+  }
+  ```
 
 ## Latency and cost
 

@@ -11,22 +11,23 @@ import { ErrorLine, LayersIcon, Menu, useKindIcon, useMessages } from "@earendil
 import type { PaneGroupId } from "@earendil-works/p4/v1/web/layout";
 import type { AddPick } from "./area-moves.ts";
 import { messages } from "./messages.ts";
+import type { SessionTabThings } from "./session-tabs.ts";
 import type { SessionThingRows } from "./session-things.tsx";
 import styles from "./strip-picker.module.css";
 import { StripPicker } from "./strip-picker.tsx";
 
-/** Of the session's `things`, those to offer now: each not in `open` (a failed listing as it is). */
+/** Of the session's `things`, those to offer now: each not in `open` (a listing loading or failed as it is). */
 export function recallable(things: SessionThingRows, open: ReadonlySet<ThingId>): SessionThingRows {
-	if (things.kind === "failed") return things;
+	if (things.kind !== "ready") return things;
 	return { kind: "ready", rows: things.rows.filter((row) => !open.has(row.thing)) };
 }
 
-/** The phone's Layers button: things not already open, or why they couldn't be listed. */
+/** The phone's Layers button: things not already open, or why they couldn't be listed (none while loading). */
 export function RecallThingsPicker({
 	things,
 	onAdd,
 }: {
-	readonly things: SessionThingRows;
+	readonly things: SessionTabThings;
 	readonly onAdd: (pick: AddPick) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -44,7 +45,7 @@ export function RecallThingsPicker({
 		>
 			{(choose) => (
 				<div data-coding-recall-menu="">
-					{things.kind === "failed" ? (
+					{things.kind === "loading" ? null : things.kind === "failed" ? (
 						<div data-coding-recall-failed="">
 							<ErrorLine text={`${t("thingsFailed")} ${things.error}`} />
 						</div>
@@ -83,7 +84,7 @@ export function RecallThingsButton({
 }) {
 	const { t } = useMessages(messages);
 	const iconOf = useKindIcon();
-	if (things.kind === "ready" && things.rows.length === 0) return null;
+	if (things.kind === "loading" || (things.kind === "ready" && things.rows.length === 0)) return null;
 	const label = things.kind === "ready" ? t("thingsNotShown", things.rows.length) : t("sessionThingsTitle");
 	return (
 		<Menu.Root>

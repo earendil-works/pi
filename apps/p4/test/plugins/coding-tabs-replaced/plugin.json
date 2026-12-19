@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "p4-test-coding-tabs-replaced",
+	"version": "0.0.0",
+	"title": "Session tabs replaced",
+	"description": "A test plugin of p4's suite: a session's phone strip replaced by a title bar button and a drawer."
+}

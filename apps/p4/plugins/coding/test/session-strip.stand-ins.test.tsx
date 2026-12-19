@@ -6,8 +6,11 @@
 // to Chat; between views is a replace, so Back from any view lands on Chat, the transcript still mounted. An entry's
 // `go` replaces on a phone. An agent's open adds a tab with a dot and switches nothing; a tap shows it and clears
 // the dot; × on the shown tab alone closes it in place and makes the thing available for recall. A thing's view
-// with `keepMounted` stays mounted, hidden, while Chat shows. The scrolling row and the transcript's visibility in
-// a browser: `session-strip.test.ts` (ERNDL-1768).
+// with `keepMounted` stays mounted, hidden, while Chat shows. A plugin's `SessionStripView` with `replaces` drawing no
+// strip, but a title bar item and a drawer over the area's tabs (`test/plugins/coding-tabs-replaced`): the drawer lists
+// the views, the things not open and the entries; a pick of an entry or a thing shows it, taking the drawer's entry,
+// and Back returns to Chat; a view closes from it. The scrolling row, the transcript's visibility and the drawer's swipe
+// in a browser: `session-strip.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -24,6 +27,7 @@ import { CardKind, label } from "../../../test/plugins/chrome-kinds/contract.ts"
 import { chromeKindsPlugin } from "../../../test/plugins/chrome-kinds/plugin.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
+import codingTabsReplaced from "../../../test/plugins/coding-tabs-replaced/web.tsx";
 import { CodingApp } from "../contract.ts";
 
 const NOTES = "p4-test-coding-side.notes";
@@ -321,6 +325,65 @@ describe("a view kept mounted on a phone, on stand-ins", () => {
 		assert.ok(document.querySelector("[data-kept-card]") === field, "the same mount, shown");
 		assert.equal(field.value, "kept", "its state kept");
 		assert.equal(chatHidden(), true, "the transcript hidden");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a redesigned strip on a phone", () => {
+	/** Deploy fix on a phone with Plan in it, the strip replaced; its drawer opened from the title bar's item. */
+	async function drawer(): Promise<PageStandIns> {
+		page = await codingStandIns(
+			{
+				address: address(),
+				viewport: PHONE,
+				facets: [
+					{ name: "coding-side", facet: codingSide },
+					{ name: "chrome-kinds", facet: chromeKinds },
+					{ name: "coding-tabs-replaced", facet: codingTabsReplaced },
+				],
+				serve: [standIn(CardKind, () => ({ size: constant("big") })), sessionModels()],
+				thingsInDeployFix: [{ thing: plan, kind: CardKind.name, name: "Plan", ticks: ["use"] }],
+			},
+			context,
+		);
+		await page.user.click(await present("[data-title-bar-slot] [data-test-tabs='1']"));
+		await present("[data-test-tabs-drawer='open']");
+		return page;
+	}
+
+	it("lists the views, the things not open and the entries; a pick shows it, Back returns to Chat", async () => {
+		page = await drawer();
+		assert.ok(document.querySelector("[data-coding-strip]") === null, "no strip");
+		assert.deepEqual(
+			[...document.querySelectorAll<HTMLElement>("[data-test-view]")].map((view) => view.dataset.testView),
+			[CHAT],
+		);
+		await present(`[data-test-thing='${plan}']`);
+		await present(`[data-test-entry='${NOTES}']`);
+		const before = page.history.index;
+		await page.user.click(await present(`[data-test-entry='${NOTES}']`));
+		await landed(address(["~side", NOTES]));
+		await present("[data-side-entry='notes']");
+		assert.equal(page.history.index, before, "the drawer's entry taken");
+		await present("[data-test-tabs-drawer='closed']");
+		page.back();
+		await landed(address());
+		await gone("[data-side-entry]");
+		await page.user.click(await present("[data-title-bar-slot] [data-test-tabs='2']"));
+		await page.user.click(await present(`[data-test-thing='${plan}']`));
+		await landed(address(["~thing", plan]));
+		assert.ok(document.querySelector(`[data-test-thing='${plan}']`) === null, "Plan open: no longer offered");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("closes a view from the drawer", async () => {
+		page = await drawer();
+		await page.user.click(await present(`[data-test-entry='${NOTES}']`));
+		await landed(address(["~side", NOTES]));
+		await page.user.click(await present("[data-title-bar-slot] [data-test-tabs='2']"));
+		await page.user.click(await present(`[data-test-close='side:${NOTES}']`));
+		await landed(address());
+		await gone(`[data-test-view='side:${NOTES}']`);
 		assert.deepEqual(page.errors, []);
 	});
 });

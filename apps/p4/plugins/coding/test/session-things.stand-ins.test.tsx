@@ -60,7 +60,7 @@ function present(selector: string): Promise<HTMLElement> {
 /** Things · N as the frame draws it: none while there is nothing to list. */
 function Things() {
 	const things = useSessionThings(session);
-	return things.kind === "ready" && things.rows.length === 0 ? null : (
+	return things.kind === "loading" || (things.kind === "ready" && things.rows.length === 0) ? null : (
 		<SessionThings session={session} things={things} />
 	);
 }
