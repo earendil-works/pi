@@ -1,7 +1,7 @@
 #!/bin/bash
 # The Mach-O files in a folder, found by content whatever their mode or name: their paths in it, one per line, in byte
 # order. Read by scripts/payload-code.sh and scripts/sparkle-signatures.sh. A file's first 8 bytes decide, by the rules
-# of macOS's `file` (/usr/share/file/magic/mach and cafebabe):
+# of macOS's `file` (/usr/share/file/magic/mach and cafebabe), as scripts/contents.ts finds them too:
 #
 #   - thin (one architecture): the first word, either byte order, is 0xfeedface or 0xfeedfacf;
 #   - universal (several): the first word, big-endian, is 0xcafebabe or 0xcafebabf and the next, the number of
