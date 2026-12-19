@@ -41,13 +41,11 @@ import styles from "./frame.module.css";
 import { HoldBoundary } from "./hold-boundary.tsx";
 import { messages } from "./messages.ts";
 import { ModalRouteHost } from "./modal-route-host.tsx";
-import { PhoneBarActions } from "./phone-bar.tsx";
 import { PLUGINS_PAGE, useOwner, usePluginsChip } from "./plugins-chip.tsx";
 import { useSharedRow } from "./shared-row.ts";
 import { ShownPage } from "./shown-page.ts";
 import { type BarForm, TitleBar, TitleBarProvider } from "./title-bar.tsx";
 import { TitleRowContext } from "./title-row.ts";
-import { TopBarActions } from "./top-bar.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
 /** The frame: the page's holds, the chrome and the view. */
@@ -134,13 +132,7 @@ function Chrome() {
 					data-frame={page.kind}
 					data-inset={inset ? "" : undefined}
 				>
-					{whole ? null : (
-						<TitleBar
-							end={bar === "phone" ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />}
-							form={bar}
-							row={row}
-						/>
-					)}
+					{whole ? null : <TitleBar chip={chip} form={bar} row={row} />}
 					<Layout.Main className={styles.main} ref={mainRef}>
 						<CommandScopeProvider scope={mainScope}>
 							<ChromeChoice.Provider value={setSaid}>

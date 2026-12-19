@@ -406,7 +406,11 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/connection.tsx`,
 		find: 'const disconnected = state === "connected" ? undefined : state;',
 		replace: 'const disconnected = state === "connected" ? "connecting" : state;',
-		tests: [`${C}/test/top-bar.stand-ins.test.tsx`, `${C}/test/connection.test.ts`, `${C}/test/phone-bar.test.ts`],
+		tests: [
+			`${C}/test/title-bar-view.stand-ins.test.tsx`,
+			`${C}/test/connection.test.ts`,
+			`${C}/test/phone-bar.test.ts`,
+		],
 		fails: "connected: no status",
 	},
 	{
@@ -486,14 +490,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/chrome/account.module.css",
 		find: "max-inline-size: var(--semantic-dimension-size-sidebar);",
 		replace: "",
-		tests: ["plugins/chrome/test/top-bar.test.ts"],
+		tests: ["plugins/chrome/test/title-bar-view.test.ts"],
 	},
 	{
 		rule: "the bar's actions take at most half the bar",
 		file: "plugins/chrome/title-bar.module.css",
 		find: ".bounded {\n\tmax-inline-size: 50%;",
 		replace: ".bounded {",
-		tests: ["plugins/chrome/test/top-bar.test.ts"],
+		tests: ["plugins/chrome/test/title-bar-view.test.ts"],
 	},
 	{
 		rule: "the bearer path marks its principals",
@@ -565,7 +569,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/connection.tsx`,
 		find: "const text = shown && t(shown.word);",
 		replace: "if (!shown) return null; const text = t(shown.word);",
-		tests: [`${C}/test/top-bar.stand-ins.test.tsx`],
+		tests: [`${C}/test/title-bar-view.stand-ins.test.tsx`],
 		fails: "an empty live region before disconnect",
 	},
 	{
@@ -573,7 +577,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/connection.tsx`,
 		find: "aria-label={text}",
 		replace: "aria-label={undefined}",
-		tests: [`${C}/test/top-bar.stand-ins.test.tsx`, `${C}/test/connection.test.ts`],
+		tests: [`${C}/test/title-bar-view.stand-ins.test.tsx`, `${C}/test/connection.test.ts`],
 	},
 	{
 		rule: "the view's boundary reports a view that throws",
@@ -1533,8 +1537,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the title bar: an item in a hosted view renders nothing",
 		file: `${C}/title-bar-items.tsx`,
-		find: "const drawn = !hosted && row !== null;",
-		replace: "const drawn = row !== null;",
+		find: "const drawn = !hosted && shown;",
+		replace: "const drawn = shown;",
 		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "no item of a hosted view in the bar",
 	},

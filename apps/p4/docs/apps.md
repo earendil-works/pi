@@ -268,6 +268,25 @@ names nothing. Settings faces, the start screen and the Plugins page
 name themselves in their content. The bar shows the items at its start in tree order (the app frame's first, then the
 screen's) and folds what doesn't fit into ⋯ from the end, the same rule at both widths.
 
+The bar's look is a token, `TitleBarView` (`/v1/web/chrome`, target §21 "The chrome"), over a model of the items
+(`{ id, node }` each: `TitleBarItem`'s `id`, and a node that shows the item where it is rendered), the title's place
+and the chrome's end pieces (`plugins`, `connection`, `account`), with the built-in view as `BuiltIn`. A replacement
+moves or drops what it wants by id, any item from anywhere in the page (a session's frame among them):
+
+```tsx
+self.contribute(Components, [componentOf(TitleBarView, MyBar, { replaces: true })]);
+function MyBar(model: TitleBarViewProps) {
+	const { BuiltIn } = model;
+	const tabs = model.items.find((item) => item.id === "me.tabs");
+	const items = model.items.filter((item) => item.id !== RailOpenItem && item !== tabs);
+	return <BuiltIn {...model} account={tabs?.node ?? null} items={items} />;
+}
+```
+
+Without ☰ (`RailOpenItem`) a phone still opens the coding rail by a swipe toward the inline end across the main area
+(not within 48 px of the screen's start edge, the system's back gesture; `coding/rail-swipe.ts`). In a phone bar shared
+with the host (the Radius shell) the rail's button is no item: the built-in view draws it in the host's left slot.
+
 An app draws the main area to its edges below the bar: no padding, so the app insets what it draws itself (the coding
 app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.
 `appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,

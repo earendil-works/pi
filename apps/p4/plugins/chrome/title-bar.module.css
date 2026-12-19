@@ -371,3 +371,8 @@
 		display: none;
 	}
 }
+
+/* An item a replaced bar view places itself (title-bar-items.tsx, `ItemPlace`): the item's container as if in place. */
+.place {
+	display: contents;
+}

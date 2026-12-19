@@ -167,6 +167,14 @@ export const CodingRailActions = codingPlugin.registry<readonly RailAction[], re
 /** The coding app's web maker: its component tokens. */
 const codingWeb = plugin("pi.coding");
 
+/**
+ * The id of the coding app's title bar item opening the rail on a phone (☰, `TitleBarItem`'s `id`), for a
+ * `TitleBarView` replacement that leaves it out or places it elsewhere. Without it the rail still opens by a swipe from
+ * the screen's start edge; in a phone bar shared with the host the rail's button is the host's left slot instead
+ * (`usePhoneNavigation`), no item.
+ */
+export const RailOpenItem = "pi.coding.rail-open";
+
 /** The rail: the sections its model gives, the switches, "+ New" at its root; desktop sidebar or phone drawer. */
 export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");
 

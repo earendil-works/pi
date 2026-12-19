@@ -15,9 +15,13 @@
 // would leave the observer a loop). A bar not laid out (no width) folds nothing.
 
 import { useLayoutEffect, useRef, useState } from "react";
+import type { TitleBarEntry } from "./contract.web.ts";
 
-/** One item: its marker where it is declared, and the container its content renders into. */
-export type BarItem = { readonly marker: Element; readonly container: HTMLElement };
+/**
+ * One item: the entry a bar's view gets (its id, its `node` placing it), its marker where it is declared, and the
+ * container its content renders into.
+ */
+export type BarItem = TitleBarEntry & { readonly marker: Element; readonly container: HTMLElement };
 
 /** The bar's elements the fold reads and fills; `null` while not drawn. */
 export type FoldElements = {

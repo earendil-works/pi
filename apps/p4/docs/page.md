@@ -704,7 +704,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   the window's title bar"). **A control on every page** (a font switcher, a status of your plugin's) is a `TitleBarItem`
   your page hold renders (`pageHold`, "The first wave"): the frame renders the page's holds inside the bar's state after
   the app and its screen, so the item shows in the bar wherever the page is, after the app's and the screen's items, and
-  folds into ⋯ first. Never portal into the bar's markup yourself: its elements are the chrome's and change.
+  folds into ⋯ first. Never portal into the bar's markup yourself: its elements are the chrome's and change. The bar's
+  look is a token over its model (`TitleBarView`, `/v1/web/chrome`; [apps.md](apps.md) "The chrome around an app"): a
+  replacement places the items by their `id` (`<TitleBarItem id="acme.fonts">`), drops the account or the title.
 
   ```tsx
   import { defineFacet } from "@earendil-works/p4/v1";

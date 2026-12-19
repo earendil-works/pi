@@ -1,8 +1,8 @@
-// The desktop's bar (`top-bar.tsx`) in a browser: a long account name, capped by the sidebar's width, leaves the
+// The desktop's bar (`title-bar-view.tsx`) in a browser: a long account name, capped by the sidebar's width, leaves the
 // screen's items their share, each visible and clickable, the page never scrolling sideways, at 768 and 1280 px; the
 // end items (the account) end at the bar's own end, on a page no app draws (a place's Settings face) and in an app.
 // What the bar holds (the account, no switcher, no command menu's button, no connection icon while connected) is
-// `top-bar.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `title-bar-view.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

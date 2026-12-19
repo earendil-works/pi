@@ -1,9 +1,10 @@
 // The title bar's items and title (`TitleBarItem`, `TitleBarTitle`, the chrome's contract's tokens, `/v1/web/chrome`).
 // An item renders where it is declared, so it keeps its context: an inert marker there tells the bar its place in tree
 // order, and its content renders into a container of its own, which the bar shows in its row or in ⋯
-// (`title-bar-fold.ts`). A title renders into the bar's title place, the latest mounted alone. Only the page's top
-// view fills the bar: inside a hosted view an item or a title renders nothing, so a pane never puts anything into the
-// bar.
+// (`title-bar-fold.ts`), or wherever a replaced bar view renders the item's `node` (`ItemPlace`). A title renders into
+// the bar's title place (`TitlePlace`, where the bar's view puts it), the latest mounted alone. Only the page's top
+// view fills the bar, and only while a bar is drawn: inside a hosted view an item or a title renders nothing, so a pane
+// never puts anything into the bar.
 
 import { Heading } from "@earendil-works/elanor-react";
 import { createPortal } from "@earendil-works/p4/v1/web";
@@ -11,20 +12,23 @@ import { useCommandScopeMark, useHostedView } from "@earendil-works/p4/v1/web/ki
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import styles from "./title-bar.module.css";
 import { useTitleBar } from "./title-bar.tsx";
+import { useTitleRowRegion } from "./title-row.ts";
 
 /** `children` in the title bar (see the file's head). */
-export function TitleBarItemPart({ children }: { readonly children: ReactNode }) {
-	const { row, mountItem } = useTitleBar();
+export function TitleBarItemPart({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
+	const { shown, mountItem } = useTitleBar();
 	const hosted = useHostedView();
 	const mark = useCommandScopeMark();
-	const drawn = !hosted && row !== null;
-	// One container for the item's life: the bar moves it between its row and ⋯, its content staying mounted.
+	const drawn = !hosted && shown;
+	// One container for the item's life: the bar moves it between its row and ⋯, its content staying mounted; a view
+	// placing the item elsewhere renders its `node`, which takes the container there.
 	const [container] = useState(itemContainer);
+	const [node] = useState(() => <ItemPlace container={container} />);
 	const marker = useRef<HTMLTemplateElement>(null);
 	useLayoutEffect(() => {
 		const at = marker.current;
 		if (!drawn || at === null) return;
-		const unmount = mountItem({ marker: at, container });
+		const unmount = mountItem({ id, node, marker: at, container });
 		// The container is drawn in the bar, apart from its screen: a key pressed in it walks from the screen's scope.
 		const unmark = mark(container);
 		return () => {
@@ -32,7 +36,7 @@ export function TitleBarItemPart({ children }: { readonly children: ReactNode })
 			unmount();
 			container.remove();
 		};
-	}, [drawn, mountItem, container, mark]);
+	}, [drawn, mountItem, id, node, container, mark]);
 	if (!drawn) return null;
 	return (
 		<>
@@ -40,6 +44,26 @@ export function TitleBarItemPart({ children }: { readonly children: ReactNode })
 			{createPortal(children, container)}
 		</>
 	);
+}
+
+/** Where a view places an item outside the built-in row: the item's container, moved in while this is mounted. */
+function ItemPlace({ container }: { readonly container: HTMLElement }) {
+	const [place, setPlace] = useState<HTMLElement | null>(null);
+	useLayoutEffect(() => {
+		if (place === null) return;
+		place.append(container);
+		return () => {
+			if (container.parentElement === place) container.remove();
+		};
+	}, [place, container]);
+	return <span className={styles.place} data-title-bar-place="" ref={setPlace} />;
+}
+
+/** The place the page's title shows in (`TitleBarViewProps.title`), the chrome's region in a shared row. */
+export function TitlePlace() {
+	const { titlePlace, setTitlePlace } = useTitleBar();
+	useTitleRowRegion(titlePlace);
+	return <div className={styles.title} data-title-bar-slot="title" ref={setTitlePlace} />;
 }
 
 /** A new item's container. */

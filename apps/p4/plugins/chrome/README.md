@@ -14,6 +14,9 @@ also gives the page its theme, language and text size.
   Radius, the title gives way to the machine switcher. The menu on the right opens Home, Profile and, in Coding,
   Inbox. The Plugins link stays in the bar. If even the folded page controls won't fit beside the menu, the
   controls and statuses move to a second row.
+- **The title bar's look as a token** (`TitleBarView`, `/v1/web/chrome`): a plugin replaces it over the bar's model
+  (the page's items by id, the title's place, the Plugins chip, the connection and the account), moving or leaving
+  out any of them; `TitleBarItem` takes an `id` for that.
 - **The corner button**: over a view that takes the whole page, a button no view covers, with Home, the apps and your
   settings (on a phone, the apps sheet).
 - **Your settings** (the modal route `pi.chrome.me`, `?modal=pi.chrome.me/<section>`): drawn over whatever page shows,

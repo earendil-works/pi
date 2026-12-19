@@ -33,6 +33,7 @@ import {
 	useRef,
 } from "react";
 import styles from "./coding.module.css";
+import { RailOpenItem } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { SidebarCommands } from "./pane-commands.tsx";
 import type { RailFootProps } from "./rail-foot.tsx";
@@ -131,7 +132,11 @@ export function AppFrame({
 				setCollapsed={setCollapsed}
 			/>
 			{narrow ? null : <DesktopSidebar collapsed={collapsed} setCollapsed={setCollapsed} rail={rail} foot={foot} />}
-			{shared ? <SharedNavigation rail={button} /> : narrow ? <TitleBarItem>{button}</TitleBarItem> : null}
+			{shared ? (
+				<SharedNavigation rail={button} />
+			) : narrow ? (
+				<TitleBarItem id={RailOpenItem}>{button}</TitleBarItem>
+			) : null}
 			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
 				<RailHidden.Provider value={narrow || collapsed}>{children}</RailHidden.Provider>
 			</main>

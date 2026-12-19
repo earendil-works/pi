@@ -1,9 +1,10 @@
-// The top bar (`top-bar.tsx`, `phone-bar.tsx`) and the account (`account.tsx`) on page stand-ins
-// (`chrome-stand-ins.tsx`; the browser's `top-bar.test.ts`, `phone-bar.test.ts` and `account.test.ts`, ERNDL-1768): the
-// bar the same for an app and a page no app draws, on a desktop and a phone: the account at its end, no app switcher,
-// no command menu's button, no connection status while connected; the account is a link named by the person and what it
-// opens, their own modal route over the page shown.
-
+// The title bar (`title-bar-view.tsx`, `phone-bar.tsx`) and the account (`account.tsx`) on page stand-ins
+// (`chrome-stand-ins.tsx`; the browser's `title-bar-view.test.ts`, `phone-bar.test.ts` and `account.test.ts`,
+// ERNDL-1768): the bar the same for an app and a page no app draws, on a desktop and a phone: the account at its end, no
+// app switcher, no command menu's button, no connection status while connected; the account is a link named by the
+// person and what it opens, their own modal route over the page shown. A plugin's `TitleBarView` with `replaces`,
+// rendering the built-in one over a model of its own: an item left out by its id, another at the bar's end in the
+// account's place, on a desktop and a phone.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { type ConnectionState, BACKGROUND_CONTEXT as context, contribute, defineFacet } from "@earendil-works/p4/v1";
@@ -12,6 +13,7 @@ import { type PageStandIns, standInValue } from "@earendil-works/p4/v1/testing/p
 import { CloudOffIcon, CloudSyncIcon, PageConnection } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { renderToStaticMarkup } from "react-dom/server";
+import titleBarReplaced from "../../../test/plugins/chrome-title-bar-replaced/web.tsx";
 import { A, chromeStandIns, HOST_KEEPS, PI } from "./chrome-stand-ins.tsx";
 
 /** The text of what `selector` matches (none: `undefined`). */
@@ -118,4 +120,36 @@ describe("the account on stand-ins", () => {
 		);
 		await waitFor(() => assert.ok(document.querySelector("[data-me]") !== null, "drawn"));
 	});
+});
+
+describe("a redesigned title bar", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`places the items by their ids: one left out, one at the end in the account's place (${form})`, async () => {
+			page = await chromeStandIns(
+				{
+					address: `/w/${PI}/${A}`,
+					viewport,
+					facets: [{ name: "chrome-title-bar-replaced", facet: titleBarReplaced }],
+				},
+				context,
+			);
+			await waitFor(() =>
+				assert.ok(document.querySelector('[data-title-bar-slot="end"] [data-test-end]') !== null, "at the end"),
+			);
+			await waitFor(() =>
+				assert.ok(
+					document.querySelector('[data-title-bar-slot="items"] [data-test-kept]') !== null,
+					"kept in the row",
+				),
+			);
+			assert.ok(document.querySelector("[data-test-dropped]") === null, "left out");
+			assert.ok(document.querySelector("[data-account]") === null, "no account");
+			assert.ok(document.querySelector('[data-title-bar-slot="title"]') === null, "no title's place");
+			assert.deepEqual(page.errors, []);
+		});
+	}
 });

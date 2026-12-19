@@ -1,8 +1,8 @@
-// The phone bar's end: the same statuses as on desktop, then the account. In a bar shared with the host, a menu
-// replaces the account. Its drawer is a sheet: Back dismisses it, a destination takes its entry.
+// The menu that takes the account's place in a phone bar shared with the host (`TitleBarViewProps.account` there): Home,
+// the person's profile and the drawing app's own row. Its drawer is a sheet: Back dismisses it, a destination takes its
+// entry.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
 	ChoiceRow,
 	HomeIcon,
@@ -15,36 +15,12 @@ import {
 	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { CommandScopeProvider, useModalRouteHref, useOverlayCommandScope } from "@earendil-works/p4/v1/web/kit";
-import { PhoneBarAccount } from "./account.tsx";
-import { ConnectionStatus } from "./connection.tsx";
 import { MeModalRoute, meRoute, type PhoneNavigation } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { PluginsChip } from "./plugins-chip.tsx";
-import { useTitleBar } from "./title-bar.tsx";
 import styles from "./top-bar.module.css";
 
-/** The phone's own end items: the two statuses, then the account or the shared bar's menu. */
-export function PhoneBarActions({ chip }: { readonly chip: PluginsStatus }) {
-	const { host, left, setSpan, navigation } = useTitleBar();
-	return (
-		<>
-			<div className={styles.statuses}>
-				{chip.kind === "none" ? null : <PluginsChip compact state={chip} />}
-				<ConnectionStatus />
-			</div>
-			{left === null ? (
-				<PhoneBarAccount mark={host === "browser" ? "initial" : "icon"} />
-			) : (
-				<div className={styles.span} ref={setSpan}>
-					<PhoneMenu navigation={navigation} />
-				</div>
-			)}
-		</>
-	);
-}
-
 /** Home, the person's profile, and the drawing app's own row, on the right at every writing direction. */
-function PhoneMenu({ navigation }: { readonly navigation: PhoneNavigation | undefined }) {
+export function PhoneMenu({ navigation }: { readonly navigation: PhoneNavigation | undefined }) {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
 	const modal = useModalRouteHref();

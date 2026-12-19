@@ -5,7 +5,7 @@
 // implementations come with the chrome's web facet (`Components`), as the modal route's does (`modalRouteView`).
 
 import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useContext, useLayoutEffect } from "react";
+import { type ComponentType, type ReactNode, useContext, useLayoutEffect } from "react";
 import { ChromeChoice, SharedPhoneBar } from "./chrome-choice.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -106,10 +106,47 @@ export const meRoute: RouteShape<MeRoute> = {
  * start, before the title and the chrome's statuses and account. The bar shows its items in tree order; when they
  * don't fit, it folds them into ⋯ from the end, the deepest and last declared first, its content shown in ⋯'s popover
  * (a sheet on a phone). One control per item: the item is what folds; several controls share one only when they must
- * stay together, and fold as one. Only the page's top view fills the bar: inside a hosted view (a pane's view) it
- * renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
+ * stay together, and fold as one. `id` names it for a `TitleBarView` replacement, which may place it elsewhere or leave
+ * it out (`<plugin>.<name>`: the coding app's ☰ is `pi.coding.rail-open`). Only the page's top view fills the bar:
+ * inside a hosted view (a pane's view) it renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
  */
-export const TitleBarItem = chromeWeb.component<{ readonly children: ReactNode }>("title-bar-item");
+export const TitleBarItem = chromeWeb.component<{ readonly id?: string; readonly children: ReactNode }>(
+	"title-bar-item",
+);
+
+/**
+ * One `TitleBarItem` as the bar's view gets it: its `id` (`undefined`: none given) and `node`, which shows the item's
+ * content where it is rendered (the item keeps its own context, rendered where it is declared). Each entry shows in
+ * one place: in the built-in row (`TitleBarViewProps.items`) or wherever a replacement renders its `node`.
+ */
+export type TitleBarEntry = { readonly id: string | undefined; readonly node: ReactNode };
+
+/**
+ * What the window's title bar shows, its view's model: its `form` (a phone's; a desktop's own row; `"row"`, a desktop's
+ * bar over the top row an app shares), the page's `items` in the order they mounted (the built-in row shows them in
+ * tree order, folding into ⋯ what doesn't fit), `title` (the place the page's `TitleBarTitle` shows in: placed, or left
+ * out for no title), and the chrome's own end pieces: `plugins` (the owner's Plugins chip, `null` for no status or no
+ * owner), `connection` (the page's connection, empty while connected) and `account` (the person's account; in a phone
+ * bar shared with the host, the menu of Home, Profile and the app's row). `BuiltIn` is the built-in view: a
+ * replacement may render it with a model of its own (items left out or placed elsewhere, a piece dropped).
+ */
+export type TitleBarViewProps = {
+	readonly form: "desktop" | "phone" | "row";
+	readonly items: readonly TitleBarEntry[];
+	readonly title: ReactNode;
+	readonly plugins: ReactNode;
+	readonly connection: ReactNode;
+	readonly account: ReactNode;
+	readonly BuiltIn: ComponentType<TitleBarViewProps>;
+};
+
+/**
+ * The window's title bar over its model, desktop and phone: the built-in draws the items with ⋯ at its start, the title
+ * after them and the end pieces at its end (in the row form it places itself over the app's top and marks its slots as
+ * the chrome's region, `useTitleRowRegion`). A replacement draws what it wants of the model, or renders `BuiltIn` with
+ * a changed model.
+ */
+export const TitleBarView = chromeWeb.component<TitleBarViewProps>("title-bar-view");
 
 /**
  * What the page shows, named in the title bar after its items: its `icon`, its `title` (a heading) on the bar's text
