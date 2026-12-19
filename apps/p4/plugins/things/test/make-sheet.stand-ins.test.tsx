@@ -16,6 +16,7 @@ import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testin
 import type { PageStandIns, StandInAnswers, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
+import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 /** What Team offers to make: places, documents and session defaults. */
@@ -72,6 +73,8 @@ async function opened(probe: string, params: Readonly<Record<string, string>>, v
 		// (the sessions plugin's, with the registries it contributes to).
 		facets: [PLACES_PAGE],
 		builtIns: ["sessions", "transcript", "mentions", "preferences"],
+		// The documents' plugin as everyone sees it: a sheet narrowed to its kind is headed by its title.
+		serve: [pluginInfoStandIn([infoOf("pi.markdown-documents", "Documents")])],
 		answers: MAKING,
 		viewport,
 	});
