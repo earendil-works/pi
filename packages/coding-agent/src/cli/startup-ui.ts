@@ -76,6 +76,7 @@ function loadThemes(resources: ResolvedResource[]): Theme[] {
 async function loadStartupThemes(settingsManager: SettingsManager): Promise<Theme[]> {
 	const globalSettingsManager = SettingsManager.inMemory(settingsManager.getGlobalSettings(), {
 		projectTrusted: false,
+		managedSettings: settingsManager.getManagedSettings(),
 	});
 	const packageManager = new DefaultPackageManager({
 		cwd: process.cwd(),
