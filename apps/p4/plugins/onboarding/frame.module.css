@@ -112,6 +112,25 @@
 	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
+/* A step change (morph.ts `step`: Next, Back) is a person's, so quick: fast out, 300 ms. The card's new content rises
+ * by itself (`card-rise`, below), so its picture is not faded in over it too; its old one goes quicker; a hero new to
+ * the card rises with it. The phone's beats (below) keep their own. */
+:root[data-tour-morph="step"]::view-transition-group(*),
+:root[data-tour-morph="step"]::view-transition-old(*),
+:root[data-tour-morph="step"]::view-transition-new(*) {
+	animation-duration: 300ms;
+	animation-timing-function: var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+:root[data-tour-morph="step"]::view-transition-old(tour-card) {
+	animation-duration: 150ms;
+}
+
+:root[data-tour-morph="step"]:not(:has([data-tour-phone]))::view-transition-new(tour-card),
+:root[data-tour-morph="step"]::view-transition-new(*.tour-hero):only-child {
+	animation: none;
+}
+
 /* From the make step to the anywhere step (onboarding-app.tsx), in beats: the phone's box fades in over the whole
  * window as the make step under it fades out (450 ms), then shrinks into the phone, rounding to its corners (800 ms);
  * then the empty phone comes in (250 ms) and its sheet pops up from the phone's bottom (350 ms). The box is
@@ -327,6 +346,7 @@
 		0 0 0 3.5px var(--semantic-color-logo-symbol-1),
 		0 12px 24px -12px color-mix(in oklch, var(--semantic-color-logo-symbol-1) 80%, transparent);
 	animation: card-rise 400ms var(--ease) 100ms both;
+	view-transition-class: tour-hero;
 }
 
 .hero svg {

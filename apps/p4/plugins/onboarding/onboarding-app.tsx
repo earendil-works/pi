@@ -346,7 +346,7 @@ function usePlacing(step: TourStep, facts: TourFacts): boolean {
 	const ready = step !== "agent" || facts.agent === true;
 	useEffect(() => {
 		if (placed || step === "provider" || !ready) return;
-		const timer = setTimeout(() => morph(() => arrive(step)), PLACE_MS);
+		const timer = setTimeout(() => morph(() => arrive(step), "place"), PLACE_MS);
 		return () => clearTimeout(timer);
 	}, [placed, step, ready, arrive]);
 	return placed;
