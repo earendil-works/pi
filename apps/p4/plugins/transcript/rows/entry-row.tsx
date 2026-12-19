@@ -6,22 +6,34 @@
 import type { JsonValue } from "@earendil-works/p4/v1";
 import { drawnInput } from "@earendil-works/p4/v1/harness";
 import { type EntryRecord, useRegistry } from "@earendil-works/p4/v1/web";
-import { type ReactNode, use, useMemo } from "react";
+import { type ReactNode, use, useMemo, useRef, useState } from "react";
 import { contentOf, imagesOf, sentAtOf, textOf } from "../content.ts";
 import { type EntryRendererEntry, EntryRenderers } from "../contract.web.ts";
 import { isRequestReply } from "../live-store.ts";
 import { SendersContext, SOMEONE, senderOf } from "../senders.ts";
 import { useTranscript } from "../transcript-context.ts";
+import { useEntryMotion } from "./entry-motion.ts";
 import { Images } from "./images.tsx";
 import { UserMessage, UserRow } from "./user-row.tsx";
 
 /** An entry of another plugin's kind. */
-export function EntryRow({ entry, expand }: { readonly entry: EntryRecord; readonly expand?: object | undefined }) {
+export function EntryRow({
+	entry,
+	expand,
+	rowKey,
+}: {
+	readonly entry: EntryRecord;
+	readonly expand?: object | undefined;
+	readonly rowKey: string;
+}) {
 	const renderers = useRegistry(EntryRenderers);
-	const { session, conversation } = useTranscript();
+	const { session, conversation, reveals } = useTranscript();
+	const [entering] = useState(() => reveals.entering(rowKey));
+	const card = useRef<HTMLDivElement>(null);
 	const senders = use(SendersContext);
 	const Render = renderers?.get(entry.kind)?.value.component;
 	const drawn = drawnInput(entry);
+	useEntryMotion(card, entering, Render !== undefined && drawn === undefined);
 	if (drawn !== undefined) {
 		// A drawn input whose plugin draws nothing (gone, not installed): its words, as a person's message is drawn.
 		if (Render === undefined) return <UserRow entry={entry} expand={expand} />;
@@ -38,7 +50,7 @@ export function EntryRow({ entry, expand }: { readonly entry: EntryRecord; reado
 	}
 	if (Render !== undefined) {
 		return (
-			<div data-transcript-entry={entry.kind}>
+			<div ref={card} data-transcript-entry={entry.kind}>
 				{/* The renderer was registered for this entry's kind, which types its data. */}
 				<Render committed={entry} conversation={conversation} entry={entry as EntryShown} session={session} />
 			</div>

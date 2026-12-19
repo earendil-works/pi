@@ -1760,6 +1760,26 @@ it("distinguishes choices with the same visible text and submits the exact origi
 	assert.deepEqual(shown.errors, []);
 });
 
+it("keeps the answered Question in place while it's reread", async (test) => {
+	const { world, shown, card, ready } = await openInline(test, {
+		input: { question: QUESTION, choices: ["Yes", "No"] },
+	});
+	await shown.user.click(await card.findByRole("radio", { name: "Yes" }));
+	const outcome = { request: FIRST, kind: "resolved", at: epochNow() } as const;
+	const reread = replyLater({ ...ready, youAnswered: true, canAnswer: false, outcome });
+	const read = world.behavior.read;
+	world.behavior.read = () => reread.promise;
+	await shown.user.click(card.getByRole("button", { name: "Submit" }));
+	await waitFor(() => assert.ok(card.queryByRole("radiogroup") === null));
+	assert.ok(card.queryByText(QUESTION) !== null, "the card doesn't collapse to its placeholder");
+	assert.ok(card.queryByRole("button") === null, "no actions on the previous read");
+	for (const finish of pendingReplies.splice(0)) finish();
+	await card.findByText("Answered");
+	world.behavior.read = read;
+	assert.equal(answerCalls(shown).length, 1);
+	assert.deepEqual(shown.errors, []);
+});
+
 it("declines the inline Question without choosing or sending an answer", async (test) => {
 	const { shown, card } = await openInline(test, { input: { question: QUESTION, choices: ["Yes", "No"] } });
 	await shown.user.click(await card.findByRole("button", { name: "Decline" }));
