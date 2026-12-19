@@ -16,6 +16,7 @@ import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { pluginsPath } from "../plugins-route.ts";
+import { modOf } from "./chrome-page.ts";
 
 /** The plugin's name, as its manifest and maker say. */
 const NAME = "test.docs-probe" as PluginName;
@@ -104,7 +105,7 @@ describe("a plugin's view", { skip: BROWSER_SKIP }, () => {
 			await page.open("/?app=pi.chrome.plugins");
 			const { browser } = page;
 			await browser.wait('document.querySelector("[data-chrome-plugins-list]") !== null');
-			const key = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 };
+			const key = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: await modOf(browser) };
 			await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...key });
 			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
 			await browser.wait('document.querySelector("[data-command-menu] input") === document.activeElement');

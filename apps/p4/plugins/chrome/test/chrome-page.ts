@@ -83,6 +83,12 @@ export function press(page: OpenedPage, selector: string): Promise<void> {
 	return page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
 }
 
+/** The DevTools modifier for the page's `mod` shortcuts is Meta (4) on Apple devices and Ctrl (2) elsewhere. */
+export async function modOf(browser: Browser): Promise<number> {
+	const apple = await browser.evaluate<boolean>(`/^(Mac|iPhone|iPad|iPod)/.test(navigator.platform)`);
+	return apple ? 4 : 2;
+}
+
 /**
  * Holds the page's animation frames while `when` (a script) holds: a frame asked then waits until `resumeFrames()`;
  * the browser's own frames (layout, media queries) still run.

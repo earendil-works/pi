@@ -19,11 +19,8 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { pathTo } from "./chrome-page.ts";
+import { modOf, pathTo } from "./chrome-page.ts";
 import { MAIN, PLUGINS } from "./tall-page.ts";
-
-/** Ctrl in a DevTools key event's modifiers: the text size's shortcut off a Mac. */
-const CTRL = 2;
 
 /** An apply builds the copy's chrome: about 5 s alone, 50 s in a mutation run's copy, over 120 s there under load. */
 const BUILDS = { timeout: 600_000 };
@@ -45,14 +42,14 @@ describe("the main area's position over an apply of the chrome", { skip: BROWSER
 		BUILDS,
 		async () => {
 			await overApply({ width: 300, height: 480, phone: false }, async (browser) => {
-				// A large text size, as a person sets it (Ctrl + five times, from 100 % to 200 %: the chrome's text size,
-				// kept for the device, so the frame mounted anew sets it again): the base's least width (20rem) far wider
-				// than the window.
+				// Press Bigger text five times to reach 200%, making the page's minimum width (20rem) wider than the
+				// window. The device keeps the text size so the new frame restores it.
+				const modifiers = await modOf(browser);
 				for (let step = 0; step < 5; step++) {
 					for (const type of ["keyDown", "keyUp"])
 						await browser.call("Input.dispatchKeyEvent", {
 							type,
-							modifiers: CTRL,
+							modifiers,
 							key: "=",
 							code: "Equal",
 							windowsVirtualKeyCode: 187,
