@@ -120,9 +120,10 @@
 /*
  * A narrow composer (its panel up to 40rem, as Elanor's footer switches: a phone's, a narrow pane's). The panel is the
  * figures' nearest container, Elanor's `composer`, which a CSS module can't name (its names are scoped to the file).
- * The three stay, 8px apart, the meter shorter and 6px from its figure, and the context's size is left out after the
- * tokens used (its meter shows how full the window is; its name and its popover say the size), so the model's name
- * keeps some room.
+ * The figures stand 8px apart, the meter shorter and 6px from its figure; the context's size is left out after the
+ * tokens used (its meter shows how full the window is; its name and its popover say the size), and the cache hit rate
+ * goes (the context's popover shows the cache's detail then, `WhileHidden` in `figures.tsx`), so the model picker
+ * and the figures fit one line on a phone.
  */
 @container (inline-size <= 40rem) {
 	.figures {
@@ -137,7 +138,8 @@
 		inline-size: var(--semantic-dimension-size-medium);
 	}
 
-	.size {
+	.size,
+	.figure[data-figure="cache"] {
 		display: none;
 	}
 }
@@ -176,6 +178,18 @@
 
 .section [data-part="output"] {
 	--part: var(--part-output);
+}
+
+/* A second figure's detail below the first (the cache's below the context's): a separate block. */
+.section + .section {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+/* The heading of a second figure's detail, in the look of the popover's title (Elanor's). */
+.heading {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-6);
+	letter-spacing: var(--semantic-typography-heading-app-6-letter-spacing);
 }
 
 /* The title, and the headline figure at the end in the title's look. */

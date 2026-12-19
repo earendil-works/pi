@@ -1,12 +1,12 @@
 // The figures below the composer: how full the context is, the newest request's cache hit rate, the conversation cost.
 // All from committed state: they render once per commit, never per streamed token, and the spend is summed once per
 // ledger. The context's size is "–" while the reader's earlier messages aren't loaded: Durable's measure is in an
-// answer further back. A narrow composer (a phone's) leaves the window's size out, so the model picker beside them
-// keeps room.
+// answer further back. A narrow composer (a phone's) leaves the window's size out and hides the cache hit rate, so the
+// model picker beside them keeps room: the context's popover then shows the cache's detail below its own.
 
 import { Meter, Skeleton } from "@earendil-works/elanor-react";
 import { Popover, useMessages, usePopup } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useMemo, useSyncExternalStore } from "react";
+import { type ReactNode, type RefObject, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cacheHitRate, promptOf, spentOf, transcriptFigures, type Usage } from "./conversation-figures.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import styles from "./figures.module.css";
@@ -34,10 +34,18 @@ export function ConversationFigures({
 	const cost = spent?.cost.total ?? 0;
 	const share = shareOf(context, size);
 	const semantic = share === undefined || share < 0.8 ? "neutral" : share < 0.95 ? "warning" : "negative";
+	const cacheTrigger = useRef<HTMLButtonElement>(null);
 	return (
 		<div className={styles.figures} data-composer-figures="">
 			<Figure
-				detail={<ContextDetail context={context} size={size} />}
+				detail={
+					<>
+						<ContextDetail context={context} size={size} />
+						<WhileHidden trigger={cacheTrigger}>
+							<CacheDetail heading="part" last={last} spent={spent} />
+						</WhileHidden>
+					</>
+				}
 				kind="context"
 				name={
 					loading || size === undefined
@@ -68,9 +76,10 @@ export function ConversationFigures({
 				</Shown>
 			</Figure>
 			<Figure
-				detail={<CacheDetail last={last} spent={spent} />}
+				detail={<CacheDetail heading="title" last={last} spent={spent} />}
 				kind="cache"
 				name={loading ? t("cacheName") : t("cacheFigureName", rate)}
+				triggerRef={cacheTrigger}
 			>
 				<Shown loading={loading} sample="CH 00%">
 					{t("cacheFigure", rate)}
@@ -97,6 +106,17 @@ function shareOf(context: number | undefined, size: number | null | undefined): 
 	return size === null || size === undefined || context === undefined ? undefined : Math.min(context / size, 1);
 }
 
+/**
+ * `children` while `trigger`'s figure is hidden (a narrow composer's cache figure, `figures.module.css`), judged once as
+ * the popover holding them opens: the stylesheet's container query decides, and no second breakpoint in code can
+ * disagree with it. A popover open while the composer crosses the width keeps what it opened with.
+ */
+function WhileHidden({ trigger, children }: { trigger: RefObject<HTMLElement | null>; children: ReactNode }) {
+	// Read as the popup mounts, on its opening (the portal unmounts it on closing): the trigger is laid out by then.
+	const [hidden] = useState(() => trigger.current?.checkVisibility() === false);
+	return hidden ? children : null;
+}
+
 /** A figure's text, or a skeleton about as wide as the figure usually is while it loads. */
 function Shown({ loading, sample, children }: { loading: boolean; sample: string; children: ReactNode }) {
 	return loading ? (
@@ -110,23 +130,25 @@ function Shown({ loading, sample, children }: { loading: boolean; sample: string
 
 /**
  * One figure: a quiet control named `name` for assistive technology (what it is and says) that opens a popover above
- * it with `detail`. The popover closes on Back and Forward (`usePopup`), as the page's menus do.
+ * it with `detail`; `triggerRef` receives the control. The popover closes on Back and Forward (`usePopup`), as the page's menus do.
  */
 function Figure({
 	kind,
 	name,
 	detail,
 	children,
+	triggerRef,
 }: {
 	kind: "context" | "cache" | "cost";
 	name: string;
 	detail: ReactNode;
 	children: ReactNode;
+	triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
 	const popup = usePopup();
 	return (
 		<Popover.Root popup={popup}>
-			<Popover.Trigger aria-label={name} className={styles.figure} data-figure={kind}>
+			<Popover.Trigger aria-label={name} className={styles.figure} data-figure={kind} ref={triggerRef}>
 				{children}
 			</Popover.Trigger>
 			<Popover.Portal>
@@ -163,16 +185,26 @@ function ContextDetail({ context, size }: { context: number | undefined; size: n
 				</Foot>
 			}
 			parts={[{ key: "used", label: t("contextUsed"), value: context ?? 0, shown: used }]}
-			title={t("contextName")}
+			title={<Popover.Title>{t("contextName")}</Popover.Title>}
 			whole={known ? size : (context ?? 0)}
 		/>
 	);
 }
 
 /**
- * The cache in detail: the newest request's prompt by where it came from (`last`), the conversation's rate (`spent`).
+ * The cache in detail: the newest request's prompt by where it came from (`last`), the conversation's rate (`spent`);
+ * `heading`: the popover's title (its own popover), or a section's heading below another figure's detail (a popover
+ * names itself by one title only).
  */
-function CacheDetail({ last, spent }: { last: Usage | undefined; spent: Usage | undefined }) {
+function CacheDetail({
+	heading,
+	last,
+	spent,
+}: {
+	heading: "title" | "part";
+	last: Usage | undefined;
+	spent: Usage | undefined;
+}) {
 	const { t } = useMessages(messages);
 	const rate = last === undefined ? undefined : cacheHitRate(last);
 	const overall = spent === undefined ? undefined : cacheHitRate(spent);
@@ -193,7 +225,13 @@ function CacheDetail({ last, spent }: { last: Usage | undefined; spent: Usage | 
 				part("written", t("cacheWritten"), last?.cacheWrite ?? 0),
 				part("input", t("cacheMissed"), last?.input ?? 0),
 			]}
-			title={t("cacheTitle")}
+			title={
+				heading === "title" ? (
+					<Popover.Title>{t("cacheTitle")}</Popover.Title>
+				) : (
+					<h3 className={styles.heading}>{t("cacheTitle")}</h3>
+				)
+			}
 			whole={last === undefined ? 0 : promptOf(last)}
 		/>
 	);
@@ -214,14 +252,15 @@ function CostDetail({ last, spent }: { last: Usage | undefined; spent: Usage | u
 				part("read", t("costCacheRead"), cost?.cacheRead ?? 0),
 				part("written", t("costCacheWrite"), cost?.cacheWrite ?? 0),
 			]}
-			title={t("costTitle")}
+			title={<Popover.Title>{t("costTitle")}</Popover.Title>}
 			whole={cost?.total ?? 0}
 		/>
 	);
 }
 
 /**
- * A figure in detail: its title and headline `figure`, a bar of its parts (of `whole`), a row per part, `foot` last.
+ * A figure in detail: its `title` (a heading) and headline `figure`, a bar of its parts (of `whole`), a row per part,
+ * `foot` last.
  */
 function Section({
 	title,
@@ -230,7 +269,7 @@ function Section({
 	whole,
 	foot,
 }: {
-	title: string;
+	title: ReactNode;
 	figure: string;
 	parts: readonly Part[];
 	whole: number;
@@ -239,7 +278,7 @@ function Section({
 	return (
 		<section className={styles.section}>
 			<header className={styles.head}>
-				<Popover.Title>{title}</Popover.Title>
+				{title}
 				<span className={styles.headline} data-figure-headline="">
 					{figure}
 				</span>

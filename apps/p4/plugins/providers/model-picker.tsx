@@ -79,7 +79,7 @@ export function ModelPickerView({
 				</span>
 				{value !== null && levelsShown(chosen) ? (
 					<span className={`${partClass("thinking", variant)} ${styles.text}`} data-providers-picker="read">
-						{value.thinking}
+						<LevelText level={value.thinking} />
 					</span>
 				) : null}
 			</Group>
@@ -294,6 +294,24 @@ function markOf(variant: ModelPickerVariant, icon: ReactNode): ReactNode {
 		case "ghost":
 			return null;
 	}
+}
+
+/** The levels a narrow toolbar shortens (`LevelText`); the others are short already. */
+const SHORT_LEVELS: Partial<Record<ThinkingLevel, string>> = { minimal: "min", medium: "med" };
+
+/**
+ * A chosen thinking level's text: its name, and in a narrow toolbar (a phone's composer, `model-picker.module.css`) its
+ * short form where it has one. The lists and the trigger's name keep the full names.
+ */
+function LevelText({ level }: { readonly level: ThinkingLevel }) {
+	const short = SHORT_LEVELS[level];
+	if (short === undefined) return level;
+	return (
+		<>
+			<span className={styles.levelFull}>{level}</span>
+			<span className={styles.levelShort}>{short}</span>
+		</>
+	);
 }
 
 /** Whether a choice has a thinking level to show: its model reasons, or is not offered (nothing says it doesn't). */
@@ -682,7 +700,7 @@ function PickLevel({
 				ref={focus.trigger}
 				variant={variant}
 			>
-				<Dropdown.Value />
+				<Dropdown.Value>{(level: ThinkingLevel) => <LevelText level={level} />}</Dropdown.Value>
 			</LevelTrigger>
 			<Dropdown.Portal>
 				<Dropdown.Positioner>

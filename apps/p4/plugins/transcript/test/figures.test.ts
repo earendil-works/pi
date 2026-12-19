@@ -1,7 +1,8 @@
 // The figures below the composer on a page (`figures.tsx`), on a phone and a desktop: always there, each a control
 // named for assistive technology, empty before the first answer ("0/128K" against the chosen model's window, "CH –",
-// "$0.00"; a phone's composer leaves the window's size out); each opens its popover with the figure in detail (a title,
-// a headline figure, a row per part) and Escape closes it; an answer from the test model provider fills them from the
+// "$0.00"; a phone's composer leaves the window's size out and hides the cache hit rate, the context's popover showing
+// the cache's detail then); each opens its popover with the figure in detail (a title, a headline figure, a row per
+// part) and Escape closes it; an answer from the test model provider fills them from the
 // conversation's committed state; a streamed answer renders them once, at its commit, never per token.
 
 import assert from "node:assert/strict";
@@ -154,6 +155,8 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 				// A narrow composer (a phone's) leaves the window's size out after the tokens used: its name says it.
 				assert.deepEqual(await figureTexts(world), [look.viewport.phone ? "0" : "0/128K", "CH –", "$0.00"]);
 				assert.equal(await visible(world, '[data-figure="cost"]'), true);
+				// A narrow composer hides the cache hit rate: the context's popover shows it then (below).
+				assert.equal(await visible(world, '[data-figure="cache"]'), !look.viewport.phone);
 				const names = await b.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-composer-figures] [data-figure]")].map((figure) => figure.getAttribute("aria-label"))`,
 				);
@@ -167,6 +170,7 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 					["cache", "Cache hit rate, last request"],
 					["cost", "Cost, this conversation"],
 				] as const) {
+					if (kind === "cache" && look.viewport.phone) continue;
 					await b.click(`[data-figure="${kind}"]`);
 					const detail = `[data-figure-detail="${kind}"]`;
 					// Shown once it has faded in: visible, its opacity at rest.
@@ -174,6 +178,15 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 						`document.querySelector(${JSON.stringify(detail)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && getComputedStyle(document.querySelector(${JSON.stringify(detail)})).opacity === "1"`,
 					);
 					assert.match(await b.text(`${detail} h2`), new RegExp(`^${title}$`));
+					// The context's popover holds the cache's detail too where the cache's figure is hidden, under a
+					// heading of its own: the popover's one title stays the context's.
+					const second = await b.evaluate<string[]>(
+						`[...document.querySelectorAll(${JSON.stringify(`${detail} h3`)})].map((heading) => heading.textContent)`,
+					);
+					assert.deepEqual(
+						second,
+						kind === "context" && look.viewport.phone ? ["Cache hit rate, last request"] : [],
+					);
 					await b.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
 					await b.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
 					await b.wait(`document.querySelector(${JSON.stringify(detail)}) === null`);

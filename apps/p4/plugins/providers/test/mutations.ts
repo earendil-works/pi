@@ -792,6 +792,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the footer's model reads",
 	},
 	{
+		rule: "a narrow composer shortens the thinking level",
+		file: `${P}/model-picker.module.css`,
+		find: ".ghost .levelFull {\n\t\tdisplay: none;",
+		replace: ".ghost .levelFull {",
+		tests: ["plugins/transcript/test/composer.test.ts"],
+		fails: "the footer's level reads",
+	},
+	{
 		rule: "a narrow composer cuts the model's name before the thinking level",
 		file: `${P}/model-picker.module.css`,
 		find: ".model {\n\tflex: 0 1000 auto;",

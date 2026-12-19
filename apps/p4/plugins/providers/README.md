@@ -69,7 +69,8 @@ await tools.pi__sessions__session__configure({ model: { provider, model: models[
   skip letters (`snnt` for Sonnet), combine terms (`anthropic/snnt`) or type a version without punctuation (`gpt52`
   for GPT-5.2). For `openrouter/opus46`, the picker looks for `opus` together before the version digits, so Opus 4.6
   ranks above Sonnet 4.6. Enter picks the first result. The command menu's "Change model…" uses the same search.
-  Pick a thinking level beside the model or with "Thinking level…".
+  Pick a thinking level beside the model or with "Thinking level…". A narrow composer (a phone's) shortens the chosen
+  level beside the model: "min" for minimal, "med" for medium.
 - **Mentioning a model:** `@` in a message lists the models and thinking levels ("switch to @Claude Opus 4.5 with
   @thinking high"); a model's chip opens its provider's Settings. A mention switches nothing: the agent does when asked.
 

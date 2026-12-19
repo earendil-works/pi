@@ -48,7 +48,9 @@ their own entries and tool cards.
 - **Files**: pasted, dropped on the conversation or picked with Attach, each uploads at once into the session's
   uploads folder on the conversation's machine and becomes a mention; files over 25 MB are left out.
 - **The footer**: the model picker (with Configure), where the session runs, and the conversation's figures: how full
-  the context is ("9.3K/128K"), the cache hit rate ("CH 99%") and what it cost; each opens its detail.
+  the context is ("9.3K/128K"), the cache hit rate ("CH 99%") and what it cost; each opens its detail. A narrow
+  composer (a phone's) shows the tokens used without the window's size and hides the cache hit rate: the context's
+  detail shows the cache's below it then.
 - **Stop**: the composer's Stop or Escape in the field, or Stop run in the command menu. Stop puts your queued messages
   back into your draft.
 - **Compact context**: `/compact [instructions]` as a message, or Compact context… in the command menu (Configure).
