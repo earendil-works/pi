@@ -1,6 +1,5 @@
 /* Radius's rows (radius-rows.tsx): a group 0.75rem under the act's actions, its head Radius's mark with the label, the
- * why (or whom the Pi is signed in as) under it, then the rows (value-rows.module.css); Turn on a compact secondary
- * button 2rem tall. The design's sizes; Elanor's tokens. */
+ * why (or whom the Pi is signed in as) under it, then the rows (value-rows.module.css). The design's sizes; Elanor's tokens. */
 
 .group {
 	display: flex;
@@ -37,9 +36,4 @@
 	line-height: 1.25rem;
 	text-wrap: pretty;
 	overflow-wrap: anywhere;
-}
-
-.turnOn {
-	flex: none;
-	min-block-size: 2rem;
 }

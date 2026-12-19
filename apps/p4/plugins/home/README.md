@@ -20,9 +20,10 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
 - **The returning Home**: the first run's own page in its returning mode, so nothing the two share moves between them:
   the welcome in the hero's room, the same two app tiles,
   and the same act holding Models: each provider with its model count underneath and Disconnect beside it, Session
-  defaults with the model and thinking level, Add provider, and Radius's rows (open this Pi from anywhere,
-  backups, machines). **Disconnect** asks before removing a provider. Backups are coming soon: the provider choice
-  lists them as "Backups (soon)", the backups row says "Coming soon" (or "On" where they already are, with no Turn on),
+  defaults with the model and thinking level, Add provider, and Radius's rows (open this Pi from anywhere, a switch,
+  backups, machines). Global's public address square is muted ("Only on this device") until others reach the Pi
+  somewhere: at a public origin (the switch on) or a host name of its own. **Disconnect** asks before removing a provider. Backups are coming soon: the provider choice
+  lists them as "Backups (soon)", the backups row says "Coming soon" (or "On" where they already are),
   and Global's backup square, while off, says "Coming soon".
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
   the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
@@ -65,5 +66,5 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
 ## More
 
 `pi:target-api` ("Home"), `pi:apps` ("Which app draws"); related plugins: `pi.chrome` (the app tiles, Start app),
-`pi.providers` (provider marks, the model picker), `pi.auth` (sign-in presses), `pi.radius`, `pi.backup` (restore),
+`pi.providers` (provider marks, the model picker), `pi.auth` (sign-in presses), `pi.radius`, `pi.backup` (restore), `pi.public-address`,
 `pi.onboarding` (Build your Pi).

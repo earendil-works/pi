@@ -1,11 +1,11 @@
 // What a Radius sign-in gives beside the models (`RadiusRows`), under the act: right after connecting ("Also with
 // Radius", what it is for, each thing to turn on) and on the returning Home ("Radius", whom the Pi is signed in as, the
-// organization alone where Radius names nobody, and each thing's state). Every row is real: opening this Pi from anywhere is the Radius thing's remote access (`setRemote`);
+// organization alone where Radius names nobody, and each thing's state). Every row is real: opening this Pi from anywhere is the Radius thing's remote access, a switch (`setRemote`);
 // backups of this Pi are the backup thing's, on while it is on and goes to Radius, else coming soon (backups can't be
 // turned on yet);
 // machines are This device and the owner's machines at Radius, the row opening the Radius thing's settings.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Switch } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
@@ -41,6 +41,7 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const machinesId = useId();
+	const remoteId = useId();
 	const listed = useThings(pi, { from: "here" });
 	const listedRows = listed.kind === "ready" ? listed.rows : undefined;
 	const radiusId = listedRows?.map((row) => idOf(RadiusAccount, row)).find(Boolean);
@@ -83,15 +84,17 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 				<Row
 					Icon={PublicIcon}
 					end={
-						remoteOn || setRemote === undefined ? (
-							<span className={rows.value}>{remoteOn ? t("on") : t("off")}</span>
-						) : (
-							<TurnOn
-								onPress={() => void remoteAction.run((ctx) => setRemote({ on: true }, ctx))}
-								pending={remoteAction.pending}
-							/>
-						)
+						<Switch.Root
+							aria-labelledby={remoteId}
+							checked={remoteOn}
+							data-home-remote=""
+							disabled={setRemote === undefined || remoteAction.pending}
+							onCheckedChange={(on) => void remoteAction.run((ctx) => setRemote?.({ on }, ctx))}
+						>
+							<Switch.Thumb />
+						</Switch.Root>
 					}
+					id={remoteId}
 					title={t("openAnywhere")}
 				/>
 				<Row
@@ -125,25 +128,27 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 
 const SETTINGS = { kind: "settings" } as const;
 
-/** A row: its icon, its title, its end (a Turn on, a state). */
-function Row({ Icon, title, end }: { readonly Icon: ComponentType; readonly title: string; readonly end: ReactNode }) {
+/** A row: its icon, its title (`id`, what names its end's control), its end (a switch, a state). */
+function Row({
+	Icon,
+	title,
+	end,
+	id,
+}: {
+	readonly Icon: ComponentType;
+	readonly title: string;
+	readonly end: ReactNode;
+	readonly id?: string;
+}) {
 	return (
 		<div className={rows.row}>
 			<span aria-hidden="true" className={rows.mark}>
 				<Icon />
 			</span>
-			<span className={rows.key}>{title}</span>
+			<span className={rows.key} id={id}>
+				{title}
+			</span>
 			{end}
 		</div>
-	);
-}
-
-/** Turn on: a compact secondary button at a row's end. */
-function TurnOn({ onPress, pending }: { readonly onPress: () => void; readonly pending: boolean }) {
-	const { t } = useMessages(messages);
-	return (
-		<Button className={styles.turnOn} density="compact" hierarchy="secondary" onClick={onPress} pending={pending}>
-			{t("turnOn")}
-		</Button>
 	);
 }
