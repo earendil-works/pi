@@ -2,19 +2,17 @@
 // Its `ServerCommands` are the owner's alone, over the data directory's socket (`stop`, `apply`, `config`,
 // `config-check`, `plugin-switch`, `plugin-list`, the plugin sources' and `plugin-new`); `stop`'s answer may not arrive.
 // `pi.control.agent-plugins` is only for a session's agents that hold Work on This device. The plugin tools kind's
-// switches are the harness's (`serveToolSwitches`).
+// switches are the harness's (`plugin-tools.ts`).
 
 import { contribute, defineFacet, SwitchRequest } from "@earendil-works/p4/v1";
-import { switchesValue } from "@earendil-works/p4/v1/harness";
 import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { serveToolSwitches } from "@earendil-works/p4/v1/server/harness";
 import { serveAgentPlugins } from "./agent-plugins.ts";
 import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./answer.ts";
-import { PLUGIN_SWITCHES, PluginToolsKind } from "./contract.ts";
 import { serveNewPluginCommand } from "./new-plugin.ts";
 import { controlPlugin } from "./plugin.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { namedBy } from "./plugin-names.ts";
+import { servePluginTools } from "./plugin-tools.ts";
 import { servePluginsObject } from "./plugins-object.ts";
 import { serveSourceCommands } from "./source-commands.ts";
 import { SourcesObject, serveSourcesObject } from "./sources-object.ts";
@@ -30,11 +28,8 @@ const COMMAND_HINTS: Omit<SwitchHints, "named"> = {
 	restartBy: "pi-roam restart",
 };
 
-/** The plugin tools' switches, a value per thing (`switchesValue`). */
-const PluginSwitches = controlPlugin.thingValue(PluginToolsKind, "switches", switchesValue(PLUGIN_SWITCHES));
-
 export default defineFacet((host) => {
-	serveToolSwitches(host, PluginToolsKind, PLUGIN_SWITCHES, PluginSwitches);
+	servePluginTools(host);
 	// One object per command: an object contributes one value to a registry.
 	contribute(host, controlPlugin.id("stop"), (self) => {
 		const runtime = self.registry(ServerRuntime);

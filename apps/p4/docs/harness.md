@@ -479,6 +479,13 @@ switchesPage(self, DocsToolsKind, {
 });
 ```
 
+A tool added later is a switch more, and the switches are in the kind's schemas and its value's: the kind's next
+version (`Kind.evolve` with `switchSchemas(TOOLS)`'s `Tool` and `Disabled`: `state("disabled", Disabled)`,
+`method("switchTool", …)`, its `input`), the value at the next version (`switchesValue(TOOLS, { version: 2, migrate })`:
+an older value is a list of switches the new version knows, kept as it is), and `serveToolSwitches`' `older` naming
+each earlier version's switches, so a holder of one reads and is answered those alone (`plugins/control/contract.ts`,
+`plugin-tools.ts`; its test opens a store version 1 wrote).
+
 `switchedTools` follows the switches, not only the grant: a flip gives the part again, so the next request lacks the
 tool, and a call is checked again (its thing still the nearest, Use held, its switch on now). A section that must stay
 whatever the switches (docs' `identity`, the things tools' `where`) stays in an always-installed extension. The kind's

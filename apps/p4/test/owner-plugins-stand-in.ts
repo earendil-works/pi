@@ -6,6 +6,7 @@ import { allow, constant, NO_TIME } from "@earendil-works/p4/v1";
 import {
 	ControlPlugins,
 	FailingOrder,
+	PageErrorOrder,
 	type PluginDetails,
 	PluginEntryOrder,
 	type PluginsStatus,
@@ -60,10 +61,12 @@ export function ownerPluginsStandIn(
 	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
+	const pageErrors = standInRows("page-errors", PageErrorOrder, []);
 	return [
 		plugins,
 		problems,
 		failing,
+		pageErrors,
 		{
 			serve: (host, calls) => {
 				host.serve(
@@ -73,6 +76,7 @@ export function ownerPluginsStandIn(
 						plugins: plugins.list(self, "plugins").value,
 						problems: problems.list(self, "problems").value,
 						failing: failing.list(self, "failing").value,
+						pageErrors: pageErrors.list(self, "page-errors").value,
 						marks: constant({ dirty: [], install: [], set: true, base: [] }),
 						toApply: constant(0),
 						lastApply: constant(null),

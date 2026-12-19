@@ -13,6 +13,9 @@ export const APPLY_TOOL = agentTool(ControlPlugins.name, "apply");
 /** The config tool, as installed: `pi__control__plugins__config`. */
 export const CONFIG_TOOL = agentTool(ControlPlugins.name, "config");
 
+/** The errors tool, as installed: `pi__control__plugins__errors`. */
+export const ERRORS_TOOL = agentTool(ControlPlugins.name, "errors");
+
 /** The restart tool, as installed: `pi__control__plugins__restart`. */
 export const RESTART_TOOL = agentTool(ControlPlugins.name, "restart");
 

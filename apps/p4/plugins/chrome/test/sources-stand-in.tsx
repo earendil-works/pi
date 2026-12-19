@@ -18,6 +18,7 @@ import {
 	ControlPlugins,
 	FailingOrder,
 	type InstallAnswer,
+	PageErrorOrder,
 	type PluginDetails,
 	type PluginEntry,
 	PluginEntryOrder,
@@ -121,6 +122,7 @@ export function sourcesStandIn() {
 	const sources = standInRows("sources", SourceRowOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
+	const pageErrors = standInRows("page-errors", PageErrorOrder, []);
 	const updates = standInValue<UpdatesState>(NEVER_CHECKED);
 	const calls: SourceCall[] = [];
 	// Each plugin's CHANGELOG by its folder (none where the case sets none).
@@ -150,6 +152,7 @@ export function sourcesStandIn() {
 					plugins: plugins.list(self, "plugins").value,
 					problems: problems.list(self, "problems").value,
 					failing: failing.list(self, "failing").value,
+					pageErrors: pageErrors.list(self, "page-errors").value,
 					marks: constant(NO_MARKS),
 					lastApply: constant(null),
 					supervised: constant(false),
@@ -189,7 +192,7 @@ export function sourcesStandIn() {
 		calls,
 		answers,
 		changelogs,
-		serve: [plugins, sources, problems, failing, served],
+		serve: [plugins, sources, problems, failing, pageErrors, served],
 	};
 }
 

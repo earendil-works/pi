@@ -1,5 +1,5 @@
-// `pi.control.agent-plugins { session }` on the server: a session's agents' apply, restart, config report, plugin list,
-// switch, plugin sources and new plugin, held by its worker only.
+// `pi.control.agent-plugins { session }` on the server: a session's agents' apply, restart, config report, the errors
+// pages hit, plugin list, switch, plugin sources and new plugin, held by its worker only.
 // Each call asks whether the session's agents hold Work on This device, the server's machine: the power of a shell
 // there, where `pi-roam apply`, `pi-roam restart` and `pi-roam plugin` run. Asked at the call, so a role taken back
 // refuses the next call.
@@ -19,6 +19,7 @@ import { AgentPlugins } from "./agent-contract.ts";
 import { agentsHoldWork } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { makeAndInstall } from "./new-plugin.ts";
+import { agentPageErrors, appliedPageErrors } from "./page-errors.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { namedBy } from "./plugin-names.ts";
 import { restartSupervised } from "./restart.ts";
@@ -58,7 +59,16 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 					const before = runtime.value.plugins.rows();
 					const applied = await runtime.value.apply(ctx);
 					const named = namedBy(runtime.value.plugins.rows(), before);
-					return { plugins: pluginsOf(applied).map(named), record: applied.record };
+					const touched = pluginsOf(applied);
+					return {
+						plugins: touched.map(named),
+						record: applied.record,
+						pageErrors: await appliedPageErrors(runtime.value, touched, named, ctx),
+					};
+				},
+				errors: async ({ plugin }, ctx) => {
+					await mayControl(ctx);
+					return agentPageErrors(runtime.value, plugin, ctx);
 				},
 				restart: async (_args, ctx) => {
 					await mayControl(ctx);

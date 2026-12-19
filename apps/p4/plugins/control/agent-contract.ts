@@ -1,23 +1,27 @@
 // What a session's agents may do to the server (`pi.control.agent-plugins { session }`, target §21): apply, restart,
-// read the config files, list the plugins, turn them on and off, change the plugin sources and make a new plugin, only
-// while the session's agents hold Work on This device: the power of a shell on the server's machine.
+// read the config files and the errors pages hit, list the plugins, turn them on and off, change the plugin sources
+// and make a new plugin, only while the session's agents hold Work on This device: the power of a shell on the
+// server's machine.
 // Not in the contract: only the control plugin's own worker facet holds it.
 
 import {
 	ApplyRecord,
 	arr,
 	bool,
+	Caller,
 	ChangeAnswer,
 	ConfigFileReport,
 	EpochMs,
 	evolve,
 	FolderPath,
+	int,
 	lit,
 	method,
 	NewPluginArgs,
 	nul,
 	obj,
 	opt,
+	PageErrorKind,
 	PluginName,
 	PluginOrigin,
 	PluginSourceKey,
@@ -32,14 +36,25 @@ import {
 import { InstallAnswer, SOURCE_TEXT, SourceRow, SourceRowV1, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 
-/** An apply's fields as the agents get them (`AgentApplied`; the apply tool's answer adds its kind). */
-export const APPLIED = { plugins: arr(str()), record: ApplyRecord };
+/** An apply's fields as holders of version 9 and before get them: its plugins and its record. */
+const APPLIED_V9 = { plugins: arr(str()), record: ApplyRecord };
+
+/** A plugin an apply touched with errors pages hit at its answer: its name as the record's lines name it, how many. */
+export const AppliedPageErrors = arr(obj({ plugin: str(), errors: int() }));
+
+/** The plugins an apply touched with errors pages hit (see `AppliedPageErrors`). */
+export type AppliedPageErrors = Static<typeof AppliedPageErrors>;
 
 /**
- * An apply as the agents get it: the plugins it added, changed or removed on some host (sorted; none when nothing had
- * changed), and its record (each step's hosts with what failed there and Chord's lines, the step that stopped it, the
- * base files that need a restart, whether every base was compared).
+ * An apply's fields as the agents get them (`AgentApplied`; the apply tool's answer adds its kind): the plugins it
+ * added, changed or removed on some host (sorted; none when nothing had changed), its record (each step's hosts with
+ * what failed there and Chord's lines, the step that stopped it, the base files that need a restart, whether every
+ * base was compared), and of the plugins it touched those with errors pages hit at its answer (`pageErrors`: none
+ * for an apply that published their scripts anew, which clears them; the pages load the new scripts after it).
  */
+export const APPLIED = { ...APPLIED_V9, pageErrors: AppliedPageErrors };
+
+/** An apply as the agents get it (see `APPLIED`). */
 export const AgentApplied = obj(APPLIED);
 
 /** An apply as the agents get it (see `AgentApplied`). */
@@ -106,7 +121,7 @@ const AgentPluginsV3 = controlPlugin.remote("agent-plugins", {
 	admission: obj({}),
 	state: { started: EpochMs, failedStarts: arr(FailedStart), log: str() },
 	methods: {
-		apply: method(obj({}), AgentApplied),
+		apply: method(obj({}), obj(APPLIED_V9)),
 		restart: method(obj({}), obj({})),
 		config: method(obj({ check: opt(bool()) }), AgentConfig),
 	},
@@ -174,6 +189,44 @@ const AgentPluginsV8 = evolve(AgentPluginsV7, (e) =>
  * restart check's members: agents can still apply on a running base without them. Like restart, only with Work on
  * This device.
  */
-export const AgentPlugins = evolve(AgentPluginsV8, (e) =>
+const AgentPluginsV9 = evolve(AgentPluginsV8, (e) =>
 	e.removeState("failedStarts").removeState("log").addMethod("howStarted", obj({}), ServerStart),
+);
+
+/**
+ * An error pages hit as the agents read it (`PageError`): its plugin by its declared name (its Chord name where it has
+ * none; `null`: the page's own, no plugin's script threw it), the rest as the base keeps it, who sent it among it.
+ */
+export const AgentPageError = obj({
+	plugin: union([nul(), str()]),
+	kind: PageErrorKind,
+	message: str(),
+	where: union([nul(), str()]),
+	component: union([nul(), str()]),
+	stack: arr(str()),
+	count: int(),
+	pages: int(),
+	first: EpochMs,
+	last: EpochMs,
+	by: Caller,
+	name: str(),
+	owner: bool(),
+});
+
+/** An error pages hit as the agents read it (see `AgentPageError`). */
+export type AgentPageError = Static<typeof AgentPageError>;
+
+/** The errors pages hit as the agents read them: the newest first, and how many pages or their bounds dropped. */
+export const AgentPageErrors = obj({ errors: arr(AgentPageError), dropped: int() });
+
+/** The errors pages hit as the agents read them (see `AgentPageErrors`). */
+export type AgentPageErrors = Static<typeof AgentPageErrors>;
+
+/**
+ * Version 10 adds `errors` (the errors pages hit, `ServerRuntime.plugins.pageErrors`, one plugin's when named), and an
+ * apply answers the plugins it touched that have page errors at its answer (`pageErrors`); both only with Work on This
+ * device.
+ */
+export const AgentPlugins = evolve(AgentPluginsV9, (e) =>
+	e.addMethod("errors", obj({ plugin: opt(PluginName) }), AgentPageErrors).result("apply", AgentApplied),
 );

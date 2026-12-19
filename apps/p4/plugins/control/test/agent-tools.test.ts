@@ -6,7 +6,10 @@
 // agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
 // is refused saying why (a restart would only stop it); the config tool reads the config files through their display,
 // checked; the list shows each plugin's switch and state, the switch turns a plugin off and on again, and a refused
-// switch is an error result with the refusal its value (a script gets the value); the plugin source tools install a
+// switch is an error result with the refusal its value (a script gets the value); the errors tool reads the errors
+// pages hit (reported as a page does, one in a plugin's published script mapped to its file), the newest first, one
+// plugin's when named, and an apply of that plugin's server code alone answers it among the plugins it touched with
+// page errors (its page script stays, so do they); the plugin source tools install a
 // folder source and list it, behind the same Work; `new` makes a plugin repository in a new folder (`~/` in the server's
 // home) and installs it as a folder source, its plugin loaded, and refuses a folder that exists, a name a plugin of the
 // Pi has and a folder in a plugin root. An agent of a session on a worker of the server's runner turning off the
@@ -46,6 +49,7 @@ import {
 	callAnswer,
 	ids,
 	owner as machineOwner,
+	person,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
@@ -63,6 +67,7 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import { publishedFrame, reportPageErrors } from "../../../test/page-errors-report.ts";
 import { manifestOf, pluginFile } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
@@ -72,6 +77,11 @@ const CONTROL = fileURLToPath(new URL("../", import.meta.url));
 
 /** A plugin's server facet that builds and sets up nothing. */
 const SERVER_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
+
+/** A plugin's web facet with an error it never throws: what a page's frame names in its published script. */
+const PAGED_WEB =
+	'import { defineFacet } from "@earendil-works/p4/v1";\n' +
+	'export default defineFacet(() => { if (Math.random() > 2) throw new Error("paged: boom"); });\n';
 
 /** A server facet that does not build: a syntax error, which the build locates. */
 const SERVER_BROKEN = `${SERVER_OK}export const broken = ;\n`;
@@ -230,6 +240,35 @@ describe("the agents' apply, restart and config", () => {
 		await script("return await tools.pi__control__plugins__apply({});");
 	});
 
+	it("reads the errors pages hit, the newest first, one plugin's when named; an apply names the plugins it touched with some", async () => {
+		await mkdir(join(t.userRoot, "paged"), { recursive: true });
+		await writeFile(join(t.userRoot, "paged", "plugin.json"), manifestOf("paged"));
+		await writeFile(join(t.userRoot, "paged", "server.ts"), SERVER_OK);
+		await writeFile(join(t.userRoot, "paged", "web.ts"), PAGED_WEB);
+		await t.apply(context);
+		const ann = await machineOwner(t, context);
+		const leo = await person(t, { name: "Leo" }, context);
+		const frame = await publishedFrame(t, ann, ids.pluginPath("paged"), "paged: boom");
+		await reportPageErrors(t, ann, [{ message: "Error: paged: boom", frames: [frame] }], context);
+		await reportPageErrors(t, leo, [{ message: "Error: the page's own", frames: [] }], context);
+		const read = (await script(`
+			const all = await tools.pi__control__plugins__errors({});
+			const paged = await tools.pi__control__plugins__errors({ plugin: "paged" });
+			return { all: all.errors.map(({ plugin, name, owner }) => ({ plugin, name, owner })), paged: paged.errors.map(({ where }) => where) };
+		`)) as { all: unknown[]; paged: (string | null)[] };
+		assert.deepEqual(read.all, [
+			{ plugin: null, name: "Leo", owner: false },
+			{ plugin: "paged", name: ann.name, owner: true },
+		]);
+		assert.deepEqual(read.paged, ["web.ts:2:75"]);
+		// An apply of its server code alone: its page script stays, and so do its page errors.
+		await writeFile(join(t.userRoot, "paged", "server.ts"), `${SERVER_OK}// edited\nexport const edited = 1;\n`);
+		const applied = (await script("return await tools.pi__control__plugins__apply({});")) as {
+			pageErrors: { plugin: string; errors: number }[];
+		};
+		assert.deepEqual(applied.pageErrors, [{ plugin: "paged (paged)", errors: 1 }]);
+	});
+
 	it("refuses apply and restart while the agents hold no Work on This device, saying so", async () => {
 		await showDevice(false);
 		try {
@@ -243,8 +282,12 @@ describe("the agents' apply, restart and config", () => {
 				const sources = await tools.pi__control__plugins__sources({}).then(() => "listed", (e) => e.message);
 				const install = await tools.pi__control__plugins__install({ source: "npm:acme" }).then(() => "installed", (e) => e.message);
 				const made = await tools.pi__control__plugins__new({ folder: "~/code/refused", name: "ana.refused", description: "D." }).then(() => "made", (e) => e.message);
-				return { apply, restart, config, list, turned, sources, install, made };
-			`)) as Record<"apply" | "restart" | "config" | "list" | "turned" | "sources" | "install" | "made", string>;
+				const errors = await tools.pi__control__plugins__errors({}).then(() => "read", (e) => e.message);
+				return { apply, restart, config, list, turned, sources, install, made, errors };
+			`)) as Record<
+				"apply" | "restart" | "config" | "list" | "turned" | "sources" | "install" | "made" | "errors",
+				string
+			>;
 			for (const said of Object.values(refused))
 				assert.match(said, /need Work on This device/, "no Work on This device: refused, saying so");
 			await assert.rejects(stat(join(t.home, "code", "refused")), { code: "ENOENT" }, "nothing made");

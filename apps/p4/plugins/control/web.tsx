@@ -1,5 +1,5 @@
-// The control plugin's web facet: the cards of the agents' apply, restart, config, list, switch, plugin source and new
-// plugin tools (`cards.tsx`), and its texts.
+// The control plugin's web facet: the cards of the agents' apply, restart, config, errors, list, switch, plugin source
+// and new plugin tools (`cards.tsx`), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { ShapesIcon } from "@earendil-works/p4/v1/web";
@@ -9,6 +9,7 @@ import {
 	APPLY_CARD,
 	CHECK_UPDATES_CARD,
 	CONFIG_CARD,
+	ERRORS_CARD,
 	INSTALL_CARD,
 	LIST_CARD,
 	NEW_CARD,
@@ -25,6 +26,7 @@ import {
 	APPLY_TOOL,
 	CHECK_UPDATES_TOOL,
 	CONFIG_TOOL,
+	ERRORS_TOOL,
 	INSTALL_TOOL,
 	LIST_TOOL,
 	NEW_TOOL,
@@ -40,6 +42,7 @@ export default defineFacet((_host, self) => {
 	toolCard(self, APPLY_TOOL, APPLY_CARD);
 	toolCard(self, RESTART_TOOL, RESTART_CARD);
 	toolCard(self, CONFIG_TOOL, CONFIG_CARD);
+	toolCard(self, ERRORS_TOOL, ERRORS_CARD);
 	toolCard(self, LIST_TOOL, LIST_CARD);
 	toolCard(self, SWITCH_TOOL, SWITCH_CARD);
 	toolCard(self, SOURCES_TOOL, SOURCES_CARD);
@@ -60,6 +63,7 @@ export default defineFacet((_host, self) => {
 			apply: { label: messages.message("toolApply"), line: messages.message("toolApplyLine") },
 			restart: { label: messages.message("toolRestart"), line: messages.message("toolRestartLine") },
 			config: { label: messages.message("toolConfig") },
+			errors: { label: messages.message("toolErrors"), line: messages.message("toolErrorsLine") },
 			list: { label: messages.message("toolList") },
 			switch: { label: messages.message("toolSwitch") },
 			sources: { label: messages.message("toolSources") },

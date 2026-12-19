@@ -21,6 +21,7 @@ import {
 	oneOf,
 	opt,
 	ordered,
+	PageError,
 	PluginManifestFields,
 	PluginMarks,
 	PluginName,
@@ -50,7 +51,7 @@ import {
 	UpdateCheck,
 	union,
 } from "@earendil-works/p4/v1";
-import { toolSwitches } from "@earendil-works/p4/v1/harness";
+import { switchSchemas, toolSwitches } from "@earendil-works/p4/v1/harness";
 import { controlPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -252,10 +253,15 @@ export const ApplyChange = union([
 /** One change an Apply would take now (see `ApplyChange`). */
 export type ApplyChange = Static<typeof ApplyChange>;
 
-/** The lists' orders: plugins by Chord name then root, problems by path, failures by plugin then host. */
+/**
+ * The lists' orders: plugins by Chord name then root, problems by path, failures by plugin then host, page errors by
+ * number.
+ */
 export const PluginEntryOrder = ordered(PluginEntry, { key: ["plugin", "root"] });
 export const ProblemOrder = ordered(ProblemRow, { key: ["path"] });
 export const FailingOrder = ordered(FailingPlugin, { key: ["plugin", "hostKey"] });
+/** The errors pages hit, by number: the oldest first. */
+export const PageErrorOrder = ordered(PageError, { key: ["id"] });
 
 /** Where a plugin source is listed: its layer, the file listing it (the admin's or the Pi's), the weaker layers it shadows. */
 export const SourceListing = obj({ layer: SourceLayer, file: union([nul(), str()]), shadows: arr(SourceLayer) });
@@ -552,7 +558,13 @@ const ControlPluginsV10 = evolve(ControlPluginsV9, (e) =>
  * Version 11 adds `changes`: what an Apply would take now, read on demand (the Plugins page's "What changed"), each
  * change `toApply` counts once (`ApplyChange`).
  */
-export const ControlPlugins = evolve(ControlPluginsV10, (e) => e.addMethod("changes", obj({}), arr(ApplyChange)));
+const ControlPluginsV11 = evolve(ControlPluginsV10, (e) => e.addMethod("changes", obj({}), arr(ApplyChange)));
+
+/**
+ * Version 12 adds `pageErrors`: the errors signed-in people's pages hit, each attributed to its plugin (`PageError`,
+ * `ServerRuntime.plugins.pageErrors`), whole (at most 20 a plugin), followed only while followed.
+ */
+export const ControlPlugins = evolve(ControlPluginsV11, (e) => e.addState("pageErrors", listOf(PageError)));
 
 /**
  * Whether an apply's record failed somewhere: it stopped, a host failed, or a plugin failed on one (a host that stopped
@@ -574,8 +586,8 @@ export function outcomeUnsettled(
 	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
 }
 
-/** The plugin tools' switches, in the order Settings shows them: each the last part of its tool's name. */
-export const PLUGIN_SWITCHES = [
+/** The plugin tools' switches of version 1: the history's base (`PluginToolsKind`). */
+export const PLUGIN_SWITCHES_V1 = [
 	"apply",
 	"restart",
 	"config",
@@ -590,8 +602,41 @@ export const PLUGIN_SWITCHES = [
 	"new",
 ] as const;
 
+/** The plugin tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const PLUGIN_SWITCHES = [
+	"apply",
+	"restart",
+	"config",
+	"errors",
+	"list",
+	"switch",
+	"sources",
+	"check_updates",
+	"install",
+	"remove",
+	"update",
+	"retry",
+	"new",
+] as const;
+
 /**
- * The plugin tools (`pi.control.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents
- * those switched on (`toolSwitches`). Each call still needs Work on This device.
+ * The plugin tools (`pi.control.tools`), version 1: one switch per tool, seeded in Pi with every tool on; Use gives the
+ * agents those switched on (`toolSwitches`). Each call still needs Work on This device.
  */
-export const PluginToolsKind = controlPlugin.thing("tools", toolSwitches(PLUGIN_SWITCHES, "Plugin tools"));
+export const PluginToolsKindV1 = controlPlugin.thing("tools", toolSwitches(PLUGIN_SWITCHES_V1, "Plugin tools"));
+
+/** One plugin tools switch and the switches off, of the current version. */
+const { Tool: PluginToolSwitch, Disabled: PluginToolsOff } = switchSchemas(PLUGIN_SWITCHES);
+
+/**
+ * The plugin tools, version 2: the switch `errors` (the errors pages hit, `pi__control__plugins__errors`). Things made
+ * at version 1 keep their switches (the value migrates as it is); version 1's holders read and are answered the
+ * switches they know alone (`plugin-tools.ts` maps them).
+ */
+export const PluginToolsKind = PluginToolsKindV1.evolve(
+	(e) =>
+		e
+			.state("disabled", PluginToolsOff)
+			.method("switchTool", obj({ tool: PluginToolSwitch, on: bool() }), PluginToolsOff),
+	{ input: obj({ disabled: PluginToolsOff }) },
+);

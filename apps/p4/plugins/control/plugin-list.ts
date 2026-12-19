@@ -91,7 +91,7 @@ async function judgedNow(runtime: ServerRuntime, context: Context): Promise<Judg
 }
 
 /** The value `attach` follows now, read once. */
-async function now<T>(attach: FollowAttach<T>, context: Context): Promise<T> {
+export async function now<T>(attach: FollowAttach<T>, context: Context): Promise<T> {
 	const attached = await attach({ advance: () => {}, end: () => {} }, context);
 	attached?.detach();
 	// A base view always attaches with its value.

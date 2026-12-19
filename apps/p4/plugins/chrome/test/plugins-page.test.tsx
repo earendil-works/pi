@@ -39,6 +39,7 @@ import {
 	type ApplyChange,
 	ControlPlugins,
 	FailingOrder,
+	PageErrorOrder,
 	type PluginDetails,
 	type PluginEntry,
 	PluginEntryOrder,
@@ -167,6 +168,7 @@ describe("the owner's Plugins page", () => {
 	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
+	const pageErrors = standInRows("page-errors", PageErrorOrder, []);
 	const status = standInValue<PluginsStatus>({ kind: "changed", count: 1 });
 	const marks = standInValue<PluginMarks>(MARKS);
 	const policy = standInValue<PluginsPolicy>(NO_POLICY);
@@ -193,6 +195,7 @@ describe("the owner's Plugins page", () => {
 	let answer: (request: SwitchRequest) => Promise<SwitchedAnswer> = async () => DELIVERED;
 
 	beforeEach(() => {
+		pageErrors.set([]);
 		status.set({ kind: "changed", count: 1 });
 		plugins.set([row("notes"), row("polls"), row("team/notes", { kind: "loaded" }, "/p4/plugins", "Notes")]);
 		marks.set(MARKS);
@@ -224,6 +227,7 @@ describe("the owner's Plugins page", () => {
 							plugins: listed.value,
 							problems: problems.list(self, "problems").value,
 							failing: failing.list(self, "failing").value,
+							pageErrors: pageErrors.list(self, "page-errors").value,
 							marks: marks.watch(self),
 							toApply: toApply.watch(self),
 							lastApply: constant(null),
@@ -301,7 +305,7 @@ describe("the owner's Plugins page", () => {
 						),
 					},
 				],
-				serve: [plugins, problems, failing, served],
+				serve: [plugins, problems, failing, pageErrors, served],
 				address,
 				viewport,
 			},

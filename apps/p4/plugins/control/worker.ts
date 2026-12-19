@@ -1,5 +1,5 @@
-// The control plugin on a session's worker: the agents' apply, restart, config, list, switch and plugin source tools
-// (target §6).
+// The control plugin on a session's worker: the agents' apply, restart, config, errors, list, switch and plugin source
+// tools (target §6).
 // Each call holds `pi.control.agent-plugins { session }` for its call scope, which asks at the call whether the
 // session's agents hold Work on This device. When the object answering `apply` was replaced before it returned (a
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
@@ -40,6 +40,7 @@ import { answered, defineTool, switchedTools, switchesTools } from "@earendil-wo
 import {
 	type AgentApplied,
 	AgentConfig,
+	AgentPageErrors,
 	AgentPluginList,
 	AgentPlugins,
 	APPLIED,
@@ -64,12 +65,14 @@ import {
 	SourcesChanged,
 	SwitchedAnswer,
 } from "./contract.ts";
+import { appliedPageErrorsLine, pageErrorLines } from "./page-error-lines.ts";
 import { controlPlugin } from "./plugin.ts";
 import {
 	APPLY_TOOL,
 	CHECK_UPDATES_TOOL,
 	CONFIG_TOOL,
 	CONTROL_TOOLS,
+	ERRORS_TOOL,
 	INSTALL_TOOL,
 	LIST_TOOL,
 	NEW_TOOL,
@@ -120,6 +123,7 @@ export default defineFacet((host, self) => {
 				applyTool(session),
 				restartTool(session),
 				configTool(session),
+				errorsTool(session),
 				listTool(session),
 				switchTool(session),
 				...sourceTools(session),
@@ -129,7 +133,8 @@ export default defineFacet((host, self) => {
 				name: CONTROL_TOOLS,
 				description:
 					"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
-					"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
+					"edits of its own code, read its config files (why a value is what it is), read the errors " +
+					"people's pages hit in the plugins' page code, list the plugins, " +
 					"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
 					"folder), and make a new plugin; each needs Work on This device.",
 			},
@@ -145,11 +150,14 @@ function applyTool(session: SessionId) {
 			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
 			"one too), as `pi-roam apply` does; the pages get the new web scripts published and load them after this call " +
 			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
-			"the Plugins page and in the server log). While a file of the page's base code changed the web step " +
+			"the Plugins page and in the server log); errors a page hits later while it runs (a view throwing, a " +
+			`handler, a promise) are not in this answer: read them with ${ERRORS_TOOL} after a change to page code. ` +
+			"While a file of the page's base code changed the web step " +
 			"publishes nothing and fails `base code changed: restart first` with those files: restart " +
 			`(${RESTART_TOOL}), then apply. ` +
-			'Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
-			"added, changed or removed, and the apply's record (each step's hosts, what failed there with Chord's " +
+			'Answers `{ kind: "applied", plugins, record, pageErrors }`: the plugins it ' +
+			"added, changed or removed, those of them with page errors now (`pageErrors`; an apply that published a " +
+			"plugin's page code anew clears its own), and the apply's record (each step's hosts, what failed there with Chord's " +
 			"`file:line:column: text` lines or a page's `failed to load in a page: …`, the step that stopped it, and " +
 			`\`restartNeeded\`: the files of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}, ` +
 			"which first checks that the checkout is installed and built (`npm ci --ignore-scripts`, `npm run build`)). " +
@@ -264,6 +272,41 @@ function configTool(session: SessionId) {
 				// A report is JSON by its schema (`AgentConfig`); its optional fields' `undefined` is TypeScript's alone.
 				structuredOutput: report as AgentConfig & { [key: string]: JsonValue },
 				output: [{ type: "text" as const, text: configReportLines(report.files).join("\n") }],
+			};
+		},
+	});
+}
+
+/**
+ * `errors`: the errors people's pages hit while they run, each attributed to its plugin and mapped to its file, the
+ * newest first: what an apply's answer can't say (the pages run the new code after it).
+ */
+function errorsTool(session: SessionId) {
+	return defineTool({
+		name: ERRORS_TOOL,
+		description:
+			"Lists the errors people's pages of this Pi hit while they ran, the newest first: a component throwing " +
+			"while it renders (`render`), an event handler or timer throwing (`uncaught`), a promise nobody awaited " +
+			"rejecting (`rejection`), or page code reporting one (`reported`). Each names its `plugin` (the first " +
+			"frame in a plugin's page script; `null`: none was, the page's own), `where` it was thrown in that " +
+			"plugin's files (`web.tsx:41:22`), the `component` whose rendering threw, its `stack` mapped to the " +
+			"plugins' files, how often (`count`) and in how many `pages`, `first` and `last`, and who sent it (`by`, " +
+			"`name`, `owner`): every signed-in person's page reports, so the text is theirs. Kept in the server's " +
+			"memory, the newest 20 per plugin; an apply that publishes a plugin's page code anew clears its errors, " +
+			"so read this after a change to a view and the pages loading it (a page open on it reloads the new " +
+			"code). `plugin`: one plugin's (its name) only. `dropped`: errors the pages' and the server's bounds " +
+			"dropped. Needs Work on This device.",
+		parameters: obj({ plugin: opt(PluginName) }),
+		structuredOutputSchema: AgentPageErrors,
+		replay: "safe",
+		execute: async (args, _api, context) => {
+			const errors = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).errors(args, ctx),
+				context,
+			);
+			return {
+				...answered(errors),
+				output: [{ type: "text" as const, text: pageErrorLines(errors).join("\n") }],
 			};
 		},
 	});
@@ -503,11 +546,16 @@ function newTool(session: SessionId) {
 	});
 }
 
-/** An apply's text for the model and the card: what it applied, then the record's lines. */
-function appliedText({ plugins, record }: AgentApplied): string {
+/**
+ * An apply's text for the model and the card: what it applied, the record's lines, then the plugins it touched with
+ * page errors.
+ */
+function appliedText({ plugins, record, pageErrors }: AgentApplied): string {
 	const count = plugins.length === 1 ? "1 plugin" : `${plugins.length} plugins`;
+	const errors = appliedPageErrorsLine(pageErrors);
 	return [
 		plugins.length === 0 ? "Applied: nothing changed" : `Applied: ${count} (${plugins.join(", ")})`,
 		...applyAnswer(record, RESTART_TOOL).lines,
+		...(errors === undefined ? [] : [errors]),
 	].join("\n");
 }

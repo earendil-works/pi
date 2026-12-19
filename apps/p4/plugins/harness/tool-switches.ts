@@ -20,8 +20,7 @@ export const MANAGE = "manage";
  * at Admin: it changes what agents may do); made the same way (Override here).
  */
 export function toolSwitches<const N extends string>(tools: readonly [N, ...N[]], seed: string) {
-	const Tool = oneOf(...tools, MANAGE);
-	const Disabled = arr(Tool);
+	const { Tool, Disabled } = switchSchemas(tools);
 	return {
 		implements: AgentToolsV1,
 		version: 1,
@@ -44,11 +43,26 @@ export function toolSwitches<const N extends string>(tools: readonly [N, ...N[]]
 }
 
 /**
- * The options of a tool switches kind's value per thing over `tools` and `manage`: the switches off, every switch on
- * until written (`<plugin>Plugin.thingValue(Kind, "switches", switchesValue(TOOLS))`).
+ * The schemas of a tool switches kind over `tools` and `manage`: one switch (`Tool`), the switches off (`Disabled`).
+ * What its next version over more tools takes (`Kind.evolve`: `state("disabled", Disabled)`, `method("switchTool",
+ * obj({ tool: Tool, on: bool() }), Disabled)` and its `input`).
  */
-export function switchesValue(tools: readonly [string, ...string[]]): ThingValueOptions<string[]> {
-	return { version: 1, schema: arr(oneOf(...tools, MANAGE)), empty: [] };
+export function switchSchemas<const N extends string>(tools: readonly [N, ...N[]]) {
+	const Tool = oneOf(...tools, MANAGE);
+	return { Tool, Disabled: arr(Tool) };
+}
+
+/**
+ * The options of a tool switches kind's value per thing over `tools` and `manage`: the switches off, every switch on
+ * until written (`<plugin>Plugin.thingValue(Kind, "switches", switchesValue(TOOLS))`). A kind given more tools stores
+ * its value at a later version (`next`: the version and the `migrate` from the ones before, data.md): the switches
+ * are in the schema, so a new one changes the stored value's fingerprint.
+ */
+export function switchesValue(
+	tools: readonly [string, ...string[]],
+	next?: Pick<ThingValueOptions<string[]>, "version" | "migrate">,
+): ThingValueOptions<string[]> {
+	return { version: 1, ...next, schema: switchSchemas(tools).Disabled, empty: [] };
 }
 
 /** A tool's switch: the last part of its name (`pi__docs__tools__list`'s is `list`). */
