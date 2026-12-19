@@ -9,7 +9,9 @@
 // thing resumes only in the form of its target, not in one for another target in the same thing. Over the redirect
 // probe's login flow: nothing starts before the press, a press starts by the default way and shows no choice of way
 // (the server answered it). Picking another way supersedes the first at once, but Cancel still stops both. A choice
-// without a default is asked, the pick answering it and the attempt done. A notice leaves a key in progress intact. The
+// without a default is asked, the pick answering it and the attempt done. A notice leaves a key in progress intact.
+// With `choices` (a make step's) no Sign in: the methods are rows each starting its own, and one method needing no
+// browser starts as the form shows. The
 // real flows behind it, the methods offered and the browser's return: `sign-in-form.test.ts`,
 // `plugins/providers/test/sign-in-form.test.ts`.
 
@@ -501,6 +503,84 @@ describe("the press as a row", () => {
 		assert.deepEqual(starts(on), [], "nothing started by showing them");
 		await on.user.click(document.querySelector<HTMLButtonElement>('[data-providers-method-start="code"]')!);
 		await waitFor(() => assert.deepEqual(starts(on), [{ flow: FLOW, method: "code", way: { kind: "default" } }]));
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+describe("the methods as choices (a make step's)", () => {
+	/** The form with no press of its own, its flow offering `methods`, its attempt started as `started` says. */
+	async function choicesForm(
+		methods: Flows[number]["methods"],
+		started: (method: string) => Attempt,
+	): Promise<PageStandIns> {
+		const attempt = standInValue<Attempt | null>(null);
+		const opened = await pageStandIns(
+			{
+				builtIns: ["things", "auth"],
+				serve: [signIns([{ flow: FLOW, methods }], attempt, started, async () => null)],
+			},
+			context,
+		);
+		page = opened;
+		window.open = () => null;
+		opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} press="choices" />);
+		return opened;
+	}
+
+	/** The starts the page sent. */
+	const starts = (on: PageStandIns) => on.log.calls.flatMap(({ method, args }) => (method === "start" ? [args] : []));
+
+	/** An attempt by `method` asking for a key. */
+	const askingKey = (method: string): Attempt => ({
+		status: "working",
+		attempt: ATTEMPT,
+		flow: FLOW,
+		method,
+		thing: null,
+		target: "",
+		chose: null,
+		// SAFETY: the stand-in assigns this opaque id in place of the sign-in server.
+		prompt: { prompt: "prompt-key" as PromptId, type: "secret", said: { kind: "theirs", text: "API key" } },
+		notices: [],
+	});
+
+	it("shows several methods as rows, no Sign in, nothing started, and starts the one pressed", async () => {
+		const on = await choicesForm(
+			[
+				{ method: "oauth", label: messages.message("withBrowser"), browser: true },
+				{ method: "key", label: messages.message("pasteCode") },
+			],
+			askingKey,
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-providers-method-item]").length, 2));
+		assert.ok(document.querySelector("[data-providers-start]") === null, "no Sign in press");
+		assert.deepEqual(starts(on), [], "nothing started by showing them");
+		await on.user.click(document.querySelector<HTMLButtonElement>('[data-providers-method-item="key"]')!);
+		await on.screen.findByLabelText("API key");
+		assert.deepEqual(starts(on), [{ flow: FLOW, method: "key", way: { kind: "default" } }]);
+		assert.ok(
+			document.querySelector('[data-providers-method-item="key"][aria-current="true"]') !== null,
+			"the one started marked",
+		);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("starts one method needing no browser as it shows: its key's field, no row, no Sign in, no Cancel", async () => {
+		const on = await choicesForm([{ method: "key", label: messages.message("pasteCode") }], askingKey);
+		await on.screen.findByLabelText("API key");
+		assert.deepEqual(starts(on), [{ flow: FLOW, method: "key", way: { kind: "default" } }]);
+		assert.ok(document.querySelector("[data-providers-method-item], [data-providers-start]") === null);
+		assert.ok(document.querySelector("[data-providers-cancel]") === null, "leaving the form is its cancel");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("waits for the press of one browser method: its tab opens only in a press", async () => {
+		const on = await choicesForm(FLOWS[0]!.methods, (method) => ({ ...waitingOn(RETURN), method }));
+		await waitFor(() => assert.ok(document.querySelector('[data-providers-method-item="oauth"]') !== null));
+		assert.deepEqual(starts(on), [], "nothing started");
+		await on.user.click(document.querySelector<HTMLButtonElement>('[data-providers-method-item="oauth"]')!);
+		await on.screen.findByText("Open Anthropic to sign in");
+		assert.deepEqual(starts(on), [{ flow: FLOW, method: "oauth", way: { kind: "default" } }]);
 		assert.deepEqual(on.errors, []);
 	});
 });

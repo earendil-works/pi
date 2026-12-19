@@ -251,11 +251,10 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 			const before = await sessions(w, w.pi);
 			await browser.click("[data-coding-start-composer] [data-sessions-sign-in]");
 			await browser.click('[data-things-make="pi.providers.anthropic"]');
-			// The form's Sign in comes under the methods once they load, and the centred dialog grows around it: wait for
-			// it, or the click aimed at the API key's row lands on what moved under it.
-			await browser.wait(`document.querySelector("[data-providers-sign-in] [data-providers-start]") !== null`);
+			// The centred dialog grows around the methods as they load: the API key's row pressed once still, its press
+			// starting it.
+			await browser.settled('[data-providers-method-item="api_key"]');
 			await browser.click('[data-providers-method-item="api_key"]');
-			await browser.click("[data-providers-start]");
 			await browser.wait(`document.querySelector('[data-providers-prompt="secret"]') !== null`);
 			await browser.type("[data-providers-prompt]", "sk-test-no-network");
 			await gateFrames(w.page, "");

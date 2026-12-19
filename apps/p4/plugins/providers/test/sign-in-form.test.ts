@@ -1,8 +1,8 @@
 // The sign-in form inside the add dialog, and the made model provider's Settings part, in a browser
 // (`sign-in-form.tsx`, `model-provider-settings.tsx`; target §7), at both widths, light and dark, on the real server:
-// the "Model providers" kinds offered with `@make:pi.providers.model-provider`; Anthropic's make step preselects its
-// first method (OAuth: one press, its choice answered with its default, then the provider's address as a link opening a
-// new tab, never navigating the page); switching to the API key ends that attempt; the key is masked with a show
+// the "Model providers" kinds offered with `@make:pi.providers.model-provider`; Anthropic's make step shows its methods
+// as rows, no Sign in press, each row starting its own (OAuth: its choice answered with its default, then the provider's
+// address as a link opening a new tab, never navigating the page); the API key's row ends that attempt; the key is masked with a show
 // toggle; Make uses the finished attempt; its Settings part shows its provider, "Signed in", its models and, for
 // its maker (Manage), Sign in again; pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under
 // "Doesn't work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
@@ -73,15 +73,17 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.type("[data-things-add-query]", "anthropic");
 				await w.shows(`[data-things-make="${KIND}"]`);
 				await w.page.browser.click(`[data-things-make="${KIND}"]`);
-				// OAuth first, one press: its choice answered with its default (the browser login, never shown), then the
-				// provider's address as a link to a new tab (docs/page.md, "Back and history"). The press's own tab is
-				// refused here and the link's click stopped last on `window`, so no tab loads Anthropic's page.
-				await w.shows(`[data-providers-sign-in="${KIND}"] [data-providers-start]`);
-				assert.equal(await w.page.browser.text("[data-providers-start]"), "Sign in");
+				// Its ways as rows, no Sign in press between: OAuth's row starts it, its choice answered with its default
+				// (the browser login, never shown), then the provider's address as a link to a new tab (docs/page.md, "Back
+				// and history"). The press's own tab is refused here and the link's click stopped last on `window`, so no
+				// tab loads Anthropic's page.
+				const oauth = `[data-providers-sign-in="${KIND}"] [data-providers-method-item="oauth"]`;
+				await w.shows(oauth);
+				assert.ok(await w.gone("[data-providers-start]"), "no Sign in press");
 				assert.equal(await w.page.browser.evaluate(MAKE_VISIBLE), false);
 				await w.page.browser.evaluate("window.open = () => null");
-				await w.page.browser.settled("[data-providers-start]");
-				await w.page.browser.click("[data-providers-start]");
+				await w.page.browser.settled(oauth);
+				await w.page.browser.click(oauth);
 				await w.shows("[data-providers-open]");
 				assert.equal(await w.gone("[data-providers-option]"), true, "no choice shown");
 				const at = await w.page.browser.evaluate("location.href");
@@ -97,10 +99,8 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.click("[data-providers-open]");
 				assert.equal(await w.page.browser.evaluate("window.leftToBrowser"), true, "the browser opens the link");
 				assert.equal(await w.page.browser.evaluate("location.href"), at, "the page stays");
-				// The API key instead: the browser attempt ended, the key masked until shown.
+				// The API key's row instead: the browser attempt ended, the key masked until shown.
 				await w.page.browser.click(`[data-providers-method-item="api_key"]`);
-				await w.page.browser.settled("[data-providers-start]");
-				await w.page.browser.click("[data-providers-start]");
 				await w.shows(`[data-providers-prompt="secret"]`);
 				assert.equal(
 					await w.page.browser.evaluate(`document.querySelector("[data-providers-prompt]").type`),
@@ -157,7 +157,7 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("does not adopt a finished sign-in from another tab, even after reopening or switching methods", async () => {
+	it("does not adopt a finished sign-in from another tab, even after reopening", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		const b = w.page.browser;
 		try {
@@ -165,8 +165,6 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await makeStep(w, "anthropic", KIND);
 			for (let i = 0; i < 2; i++) {
 				await b.settled('[data-providers-method-item="api_key"]');
-				await b.click('[data-providers-method-item="api_key"]');
-				await b.settled("[data-providers-start]");
 				assert.ok(await w.gone("[data-providers-done], [data-things-make-go]:enabled"));
 				await b.click("[data-things-make-back]");
 				await b.settled(`[data-things-make="${KIND}"]`);
@@ -203,8 +201,6 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await b.click('[data-providers-method-item="api_key"]');
 			await rename("  ");
 			await w.shows("[data-things-make-missing]");
-			await b.settled("[data-providers-start]");
-			await b.click("[data-providers-start]");
 			await b.settled("[data-providers-prompt]");
 			await b.type("[data-providers-prompt]", "sk-fixture");
 			await b.enter();
@@ -213,7 +209,8 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await rename("My provider");
 			await w.shows("[data-things-make-go]:enabled");
 			assert.equal(await b.text("[data-things-make-go]"), "Make");
-			// The dialog resizes as the form changes. Activate the choices without aiming at moving rows.
+			// The dialog resizes as the form changes. Activate the choices without aiming at moving rows: each starts its
+			// method, the API key's last.
 			await b.evaluate("window.open = () => null");
 			for (const method of ["oauth", "api_key"]) {
 				const row = `[data-providers-method-item="${method}"]`;
@@ -221,12 +218,10 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.shows(`${row}[aria-current="true"]`);
 			}
 			await b.wait(
-				'document.querySelector("[data-providers-start]") || document.querySelector("[data-added]").textContent',
+				'document.querySelector("[data-providers-prompt]") || document.querySelector("[data-added]").textContent',
 			);
 			assert.equal(await b.text("[data-added]"), "");
 			assert.ok(await w.gone("[data-providers-done], [data-things-make-go]:enabled"));
-			await b.settled("[data-providers-start]");
-			await b.click("[data-providers-start]");
 			await b.settled("[data-providers-prompt]");
 			await b.type("[data-providers-prompt]", "sk-another");
 			await b.enter();
@@ -250,8 +245,9 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.type("[data-things-add-query]", "copilot");
 			await w.shows(`[data-things-make="pi.providers.github-copilot"]`);
 			await w.page.browser.click(`[data-things-make="pi.providers.github-copilot"]`);
-			await w.page.browser.settled("[data-providers-start]");
-			await w.page.browser.click("[data-providers-start]");
+			await w.page.browser.evaluate("window.open = () => null");
+			await w.page.browser.settled('[data-providers-method-item="oauth"]');
+			await w.page.browser.click('[data-providers-method-item="oauth"]');
 			// Its first question, before any call to GitHub: the enterprise address, blank for github.com.
 			await w.shows(`[data-providers-prompt="text"]`);
 			assert.deepEqual(
@@ -279,18 +275,22 @@ async function makeStep(w: PageWorld, query: string, kind: string): Promise<void
 }
 
 /**
- * Presses Sign in (the provider's tab refused: no page leaves for the provider), then, once it waits in the browser,
- * picks "Doesn't work?"'s other way `option`; what that way said.
+ * Starts OAuth (the provider's tab refused: no page leaves for the provider): its row in the add sheet, Sign in then
+ * its method in Settings; then, once it waits in the browser, picks "Doesn't work?"'s other way `option`; what that way
+ * said.
  */
 async function otherWay(w: PageWorld, from: "add" | "settings", option: string): Promise<string> {
 	const b = w.page.browser;
-	await w.shows("[data-providers-start]");
 	await b.evaluate("window.open = () => null");
-	await b.settled("[data-providers-start]");
-	await b.click("[data-providers-start]");
 	if (from === "settings") {
+		await w.shows("[data-providers-start]");
+		await b.settled("[data-providers-start]");
+		await b.click("[data-providers-start]");
 		await b.settled('[data-providers-method-start="oauth"]');
 		await b.click('[data-providers-method-start="oauth"]');
+	} else {
+		await b.settled('[data-providers-method-item="oauth"]');
+		await b.click('[data-providers-method-item="oauth"]');
 	}
 	await w.shows("[data-providers-doesnt-work]");
 	await b.settled("[data-providers-doesnt-work]");
@@ -470,14 +470,13 @@ function anthropicTokens(): { readonly codes: string[]; restore(): void } {
 	};
 }
 
-/** Presses Sign in on Anthropic's make step (the provider's tab refused): where its browser comes back, with its state. */
+/** Presses OAuth on Anthropic's make step (the provider's tab refused): where its browser comes back, with its state. */
 async function anthropicWaiting(w: PageWorld): Promise<{ readonly back: string; readonly state: string }> {
 	const b = w.page.browser;
 	await makeStep(w, "anthropic", KIND);
-	await w.shows("[data-providers-start]");
 	await b.evaluate("window.open = () => null");
-	await b.settled("[data-providers-start]");
-	await b.click("[data-providers-start]");
+	await b.settled('[data-providers-method-item="oauth"]');
+	await b.click('[data-providers-method-item="oauth"]');
 	await w.shows("[data-providers-open]");
 	const open = new URL(String(await b.evaluate(`document.querySelector("[data-providers-open]").href`)));
 	return { back: open.searchParams.get("redirect_uri") ?? "", state: open.searchParams.get("state") ?? "" };

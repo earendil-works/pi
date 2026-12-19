@@ -28,7 +28,13 @@ export function signInMake(
 		return (
 			<div data-providers-make={blocked ? "blocked" : ""} inert={blocked}>
 				<SignInResume value="started-here">
-					<SignInForm flow={flow} name={providerName} onDone={setDone} onUndone={() => setDone(undefined)} />
+					<SignInForm
+						flow={flow}
+						name={providerName}
+						onDone={setDone}
+						onUndone={() => setDone(undefined)}
+						press="choices"
+					/>
 				</SignInResume>
 			</div>
 		);

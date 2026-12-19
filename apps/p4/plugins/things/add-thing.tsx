@@ -289,7 +289,10 @@ function Steps({
 
 /**
  * The list: the search, Recommended here, then More (Places, Things), then Configuration where the place folds it (open
- * with `unfolded`), filtered by the search's words.
+ * with `unfolded`), filtered by the search's words. A sheet narrowed to one kind or interface lists only what was asked
+ * for: where all its kinds come from one plugin (`sharedPlugin`, the search aside), that plugin's title heads More (the
+ * model providers' "Model providers") and its rows end with a chevron, naming no plugin; else More's parts are headed
+ * by their usual word only where Recommended shows above them, to keep the two apart.
  */
 function Choices({
 	workspace,
@@ -321,8 +324,8 @@ function Choices({
 	const icon = useKindIcon();
 	const headings = useRegistry(InterfaceHeadings);
 	const interfaces = useKindsData(["interfaces"])?.interfaces;
-	// Shown once all are known: Recommended or the fold appearing later would move the rows under a pointer.
-	const known = offers !== undefined && recommended !== undefined && folded !== undefined;
+	// The one plugin a narrowed sheet's kinds come from (see the function's head).
+	const shared = kind === undefined ? undefined : sharedPlugin(planned ?? []);
 	// An interface's heading, its owner's.
 	const headingFor = (name: KindName) =>
 		headings === undefined ? undefined : headingOf(headings, name, interfaces?.[name]?.plugin);
@@ -337,22 +340,29 @@ function Choices({
 	// Held once for the list, not per row: the plugins of the rows that name theirs (never a folded Configuration's),
 	// asked as soon as the offers are planned, so in the sheet's first wave.
 	const plugins = usePluginInfo(
-		pluginsNamed(offersOf(planned ?? [], recommended ?? [], foldedHere, query, interfaceTitle), unfolded),
+		shared === undefined
+			? pluginsNamed(offersOf(planned ?? [], recommended ?? [], foldedHere, query, interfaceTitle), unfolded)
+			: [shared],
 	);
+	// Shown once all are known: Recommended, the fold or the shared plugin's heading appearing later would move the rows
+	// under a pointer.
+	const known =
+		offers !== undefined &&
+		recommended !== undefined &&
+		folded !== undefined &&
+		(shared === undefined || plugins !== undefined);
 	// `marked`: a folded kind a search shows in Things.
-	const row = (offer: Offer, marked: boolean) => {
-		const plugin = plugins?.get(offer.plugin)?.title;
-		return (
-			<OfferRow
-				Icon={icon(offer.kind)}
-				key={offer.kind}
-				marked={marked}
-				offer={offer}
-				onChoose={onChoose}
-				plugin={plugin}
-			/>
-		);
-	};
+	const row = (offer: Offer, marked: boolean) => (
+		<OfferRow
+			Icon={icon(offer.kind)}
+			key={offer.kind}
+			marked={marked}
+			offer={offer}
+			onChoose={onChoose}
+			plugin={shared === undefined ? plugins?.get(offer.plugin)?.title : undefined}
+			onward={shared !== undefined}
+		/>
+	);
 	const choiceRow = (choice: ThingChoice, marked: boolean) =>
 		choice.kind === "offer" ? (
 			row(choice.offer, marked)
@@ -370,6 +380,15 @@ function Choices({
 		shown.places.length === 0 &&
 		shown.things.length === 0 &&
 		shown.configuration.length === 0;
+	// The heading over More's part usually headed `word` (see the function's head).
+	const heading = (word: string) =>
+		shared !== undefined
+			? plugins?.get(shared)?.title
+			: kind === undefined || shown.recommended.length > 0
+				? word
+				: undefined;
+	const placesTitle = heading(t("places"));
+	const thingsTitle = heading(t("things"));
 	return (
 		<>
 			<SearchField
@@ -390,13 +409,13 @@ function Choices({
 					)}
 					{shown.places.length === 0 ? null : (
 						<Stack align="stretch" data-things-places="" gap="xSmall">
-							<Heading level={4}>{t("places")}</Heading>
+							{placesTitle === undefined ? null : <Heading level={4}>{placesTitle}</Heading>}
 							<RowList>{shown.places.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.things.length === 0 ? null : (
 						<Stack align="stretch" data-things-things="" gap="xSmall">
-							<Heading level={4}>{t("things")}</Heading>
+							{thingsTitle === undefined ? null : <Heading level={4}>{thingsTitle}</Heading>}
 							<RowList>{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}</RowList>
 						</Stack>
 					)}
@@ -454,8 +473,9 @@ function GroupRow({
 }
 
 /**
- * An interface's step: its heading, then its kinds by title, each naming its plugin: the
- * kinds `offers` lists of it now that Recommended doesn't show, as the interface's row counted them.
+ * An interface's step: its heading, then its kinds by title, each naming its plugin where they come from more than one,
+ * else each ending with a chevron (`sharedPlugin`): the kinds `offers` lists of it now that Recommended doesn't show, as the interface's row counted
+ * them.
  */
 function GroupStep({
 	workspace,
@@ -476,8 +496,11 @@ function GroupStep({
 		() => interfaceOffers(offers ?? [], recommended ?? [], group.name),
 		[offers, recommended, group.name],
 	);
+	const shared = sharedPlugin(kinds);
 	// The plugins of the step's own rows, held once for it.
-	const plugins = usePluginInfo(useMemo(() => pluginsOf(kinds), [kinds]));
+	const plugins = usePluginInfo(
+		useMemo(() => (shared === undefined ? pluginsOf(kinds) : NO_PLUGINS), [kinds, shared]),
+	);
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
 			<Heading level={4}>{group.title}</Heading>
@@ -491,6 +514,7 @@ function GroupStep({
 							marked={false}
 							offer={offer}
 							onChoose={onChoose}
+							onward={shared !== undefined}
 							plugin={plugin}
 						/>
 					);
@@ -555,23 +579,27 @@ const NONE_FOLDED: ReadonlySet<KindName> = new Set();
 
 /**
  * One kind offered: its icon, its title, and at the end "Override here" where one from above applies, else its plugin,
- * after "Configuration" where `marked` (a folded kind a search shows in Things).
+ * after "Configuration" where `marked` (a folded kind a search shows in Things), then a chevron where `onward` (a list
+ * whose kinds all come from one plugin names none: the pick goes on to the kind's make step).
  */
 function OfferRow({
 	offer,
 	Icon,
 	plugin,
 	marked,
+	onward,
 	onChoose,
 }: {
 	readonly offer: Offer;
 	readonly Icon: ComponentType;
 	readonly plugin: string | undefined;
 	readonly marked: boolean;
+	readonly onward: boolean;
 	readonly onChoose: (offer: Offer) => void;
 }) {
 	const { t } = useMessages(page);
 	const aside = offer.overriding ? t("overrideHere") : plugin;
+	const said = !marked ? aside : aside === undefined ? t("configuration") : t("configurationAside", aside);
 	return (
 		<ChoiceRow
 			data={{
@@ -579,7 +607,16 @@ function OfferRow({
 				"data-things-overriding": offer.overriding ? "" : undefined,
 				"data-things-configuration-mark": marked ? "" : undefined,
 			}}
-			end={!marked ? aside : aside === undefined ? t("configuration") : t("configurationAside", aside)}
+			end={
+				onward ? (
+					<>
+						{said}
+						<ChevronRightIcon />
+					</>
+				) : (
+					said
+				)
+			}
 			Icon={Icon}
 			name={offer.title}
 			onChoose={() => onChoose(offer)}
@@ -736,6 +773,18 @@ const INFO_MAKES = ["info", "makes"] as const;
 function pluginsOf(offers: readonly Offer[]): readonly PluginName[] {
 	return [...new Set(offers.filter((offer) => !offer.overriding).map((offer) => offer.plugin))];
 }
+
+/**
+ * The one plugin all of `offers`, the kinds of one kind or interface, come from (none for no offers or several plugins):
+ * its title names the group the list already is (every model provider's plugin is "Model providers").
+ */
+function sharedPlugin(offers: readonly Offer[]): PluginName | undefined {
+	const first = offers[0]?.plugin;
+	return offers.every((offer) => offer.plugin === first) ? first : undefined;
+}
+
+/** No plugin named. */
+const NO_PLUGINS: readonly PluginName[] = [];
 
 /**
  * The plugins the rows of `shown` name: each offer drawn (Configuration's only while `unfolded`), but one saying

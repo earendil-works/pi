@@ -55,7 +55,13 @@ export function compatibleMake(flow: FlowName): ComponentType<MakeProps<InputOf<
 					/>
 				</RowList>
 				<RowNote>{t("anyKeyHint")}</RowNote>
-				<SignInForm flow={flow} name={t("compatibleName")} onDone={setDone} onUndone={() => setDone(undefined)} />
+				<SignInForm
+					flow={flow}
+					name={t("compatibleName")}
+					onDone={setDone}
+					onUndone={() => setDone(undefined)}
+					press="choices"
+				/>
 			</div>
 		);
 	};

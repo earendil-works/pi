@@ -577,14 +577,14 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.click(`${dialog} [data-things-make="pi.providers.anthropic"]`);
 				await browser.settled('[data-providers-method-item="api_key"]');
 				await browser.click('[data-providers-method-item="api_key"]');
+				// Its press starts it: the key's field, focused as it comes, before the name is renamed.
+				const field = `${dialog} [data-providers-prompt="secret"]`;
+				await browser.settled(field);
 				await browser.click("[data-things-make-name-open]");
 				await browser.wait('document.activeElement?.hasAttribute("data-things-make-name")');
 				await browser.evaluate("document.activeElement.select()");
 				await browser.call("Input.insertText", { text: " " });
 				await browser.enter();
-				await browser.settled(`${dialog} [data-providers-start]`);
-				await browser.click(`${dialog} [data-providers-start]`);
-				const field = `${dialog} [data-providers-prompt="secret"]`;
 				await browser.settled(field);
 				assert.equal(await browser.evaluate(present("[data-home-providers] li [data-providers-prompt]")), false);
 				await browser.type(field, "sk-fixture");

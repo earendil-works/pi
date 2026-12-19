@@ -3,7 +3,8 @@
 // `onAdded`, the sheet closed, its maker's Admin row on the new thing; a paste past the search's wire bound stops at
 // it; Back closes the sheet first; an `onAdded` navigating to the thing made stays there; More lists the model
 // providers as one row, its kinds a step of their own (back to the list, a kind's make step back to the step), the
-// search finding a kind by name. Its steps in Team (a place): a Session picked the moment its row shows goes to the
+// search finding a kind by name; narrowed to the model providers, "Model providers" (their one plugin) heads them, not
+// Things, and neither there nor in their step does a row name it: each ends with a chevron. Its steps in Team (a place): a Session picked the moment its row shows goes to the
 // start screen; on a phone a drawer; a blank name holds Make with its line and the name stops at its bound; `opens`:
 // what was made opens in the sheet's entry (Back lands where the person was), a make answered after Back opens nothing.
 // In a session (its workspace kind folds configuration): Document and Board recommended, configuration kinds under
@@ -82,6 +83,13 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 				const step = `[data-things-interface-step="${PROVIDER}"]`;
 				await w.shows(`${step} [data-things-make="${ANTHROPIC}"]`);
 				assert.ok((await listed(w, step, "data-things-make")).length > 1);
+				// Its kinds all come from the providers plugin: no row names it, each ends with a chevron.
+				assert.equal(await browser.text(`${step} [data-things-make="${ANTHROPIC}"]`), "Anthropic");
+				assert.equal(
+					await svgs(w, `${step} [data-things-make="${ANTHROPIC}"] svg`),
+					2,
+					"its icon, then a chevron at its end",
+				);
 				await browser.click(`${step} [data-things-make="${ANTHROPIC}"]`);
 				await w.shows(`[data-things-make-step="${ANTHROPIC}"]`);
 				await w.shows(`[data-things-make-back][aria-label="Back to Model provider"]`);
@@ -103,6 +111,23 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("narrowed to the model providers, heads them with their plugin's title, each row ending with a chevron", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
+		try {
+			const { browser } = w.page;
+			await w.probe("add", { of: "providers" });
+			const anthropic = `[data-things-things] [data-things-make="${ANTHROPIC}"]`;
+			await w.shows(anthropic);
+			assert.ok((await listed(w, "[data-things-things]", "data-things-make")).length > 1);
+			assert.equal(await browser.text("[data-things-things] h4"), "Model providers");
+			assert.equal(await browser.text(anthropic), "Anthropic");
+			assert.equal(await svgs(w, `${anthropic} svg`), 2, "its icon, then a chevron at its end");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
 	it("a paste past the search's wire bound stops at it: the dialog stays usable, nothing refused", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
@@ -191,6 +216,11 @@ async function backThroughGroup(w: PageWorld, group: string) {
 	await w.shows('[data-things-interface-back][aria-label="Back to All kinds"]');
 	await browser.settled("[data-things-interface-back]");
 	await browser.click("[data-things-interface-back]");
+}
+
+/** How many icons `selector` finds in the open page. */
+function svgs(w: PageWorld, selector: string): Promise<number> {
+	return w.page.browser.evaluate<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
 }
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
