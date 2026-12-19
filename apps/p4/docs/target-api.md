@@ -9671,7 +9671,7 @@ useCommand(NewTerminal, () => create.run((ctx) => terminals.create({ at: workspa
 
 | Name (`/v1/web`) | What |
 |---|---|
-| `Command<A>` | `{ id, title, aliases?, priority?, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `aliases` other names Cmd+K finds it by, a word or a phrase, messages too (Switch session… by "Change session"); `priority` an integer added to its match score in Cmd+K, 1 to 9 (negative lowers it): it orders the commands a query matches as well without passing a better match, as `rankLabel`'s steps are 10 or more apart but for letters merely in order (New session and Switch session… have 1); `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, platform? }`, `platform` `"mac"` or `"other"` for a key of one kind of device only, `"other"` every device but a Mac); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
+| `Command<A>` | `{ id, title, searchTerms?, priority?, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `searchTerms` search terms Cmd+K also finds it by, a word or a phrase, messages too (Switch session… by "Change session"); `priority` an integer added to its match score in Cmd+K, 1 to 9 (negative lowers it): it orders the commands a query matches as well without passing a better match, as `rankLabel`'s steps are 10 or more apart but for letters merely in order (New session and Switch session… have 1); `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, platform? }`, `platform` `"mac"` or `"other"` for a key of one kind of device only, `"other"` every device but a Mac); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
 | `command(self, command)` | declares a command (a contract's constant) from a web facet into the base's `Commands`, a default key that doesn't parse reported |
 | `useCommand(command, handler)` | runs `handler(args)` for the command while the component is mounted, in its nearest scope; `undefined`: no handler now (the reader can't, nothing to act on). One insert at mount, one delete at unmount (a handler something still holds then, the menu's list, runs nothing); the handler is kept in a ref, so a re-render registers nothing. It answers `CommandResult`: nothing, any promise (watched, not awaited: a rejection or a page action's failed `Result` shows as the command menu's notice, `CommandMenu.failed`; any other value is dropped), or `{ page }`, which the command menu opens on (a command that asks first) |
 | `useKeyMatch(command)` | for a widget listening for a command's keys itself (the composer's Send, Queue and Stop: their meaning depends on its state): whether a press is one of the command's one-step keys now. The widget calls `preventDefault()` on it; the dispatcher then leaves it |
@@ -9823,25 +9823,25 @@ scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again when
 where the focus was as it opened (a press on its button counts the element focused before the press), the nearest
 handler of each, the page level's last, less the menu's own command and those whose args the schema doesn't let be left
 out (the menu has none to give), each with its first key and a ⋯ with "Change keys…" (the editor on that command, once
-the menu closed). Typing ranks them by the best `rankLabel` of the title and the aliases, plus the priority, then by
-title ("session" lists New session and Switch session… first of the session commands, all matching it as a word). Then
-"Go to" lists what the mention types' sources (`purpose: "open"`) find at the address's workspace (Global without one),
-ranked and grouped as the composer's `@` list (both on the mentions plugin's `useReportedList`, `/v1/web/mentions`), a
-late answer dropped, a stale item (found for an earlier query, its source still searching) a disabled row that opens
-nothing, a failed search said in its group's place, an item opening a session's side pane left out (the menu has none).
-A pick closes the menu's sheet and, once that close landed, gives the focus back to where it was and runs the handler
-(`runCommand`), so a sheet the handler opens or an address it writes stays the page's; an answer with `page` opens the
-menu again on that page above the one picked from. The field starts with a chip per page of the stack (the title of the
-row picked to open it, without its "…"), then the top page's own, in the order their callers are drawn
-(`useCommandMenuChip`: the place whose session defaults Set default model… and Change default location… change, then the
-machine a location page searches); Backspace in the empty field takes the last chip away (the page's last own, else the
-page: up one, the root page under the bottom one), a press on a chip takes it and those after it away. Escape, like
-Back, closes the menu whole. A command that failed, from a pick or a key (`CommandMenu.failed`: its promise rejected, or
-answered a page action's failed `Result`), shows as Elanor's negative `Notice` at the bottom of the window, above the
-page: its title and why ("Refresh the index didn't work: The index is busy."), closed by its × or on its own after 8 s,
-three at most. A page draws its choices with the plugin's `CommandGroup` and `CommandItem` (`onPick` answers as a
-handler does; `onContinue` goes on within the page and keeps the menu open: Tab on the highlighted choice runs it, and
-so does a pick of a choice without `onPick`), reads the query with `useCommandMenuQuery()` and sets it with
+the menu closed). Typing ranks them by the best `rankLabel` of the title and the search terms, plus the priority, then
+by title ("session" lists New session and Switch session… first of the session commands, all matching it as a word).
+Then "Go to" lists what the mention types' sources (`purpose: "open"`) find at the address's workspace (Global without
+one), ranked and grouped as the composer's `@` list (both on the mentions plugin's `useReportedList`,
+`/v1/web/mentions`), a late answer dropped, a stale item (found for an earlier query, its source still searching) a
+disabled row that opens nothing, a failed search said in its group's place, an item opening a session's side pane left
+out (the menu has none). A pick closes the menu's sheet and, once that close landed, gives the focus back to where it
+was and runs the handler (`runCommand`), so a sheet the handler opens or an address it writes stays the page's; an
+answer with `page` opens the menu again on that page above the one picked from. The field starts with a chip per page of
+the stack (the title of the row picked to open it, without its "…"), then the top page's own, in the order their callers
+are drawn (`useCommandMenuChip`: the place whose session defaults Set default model… and Change default location…
+change, then the machine a location page searches); Backspace in the empty field takes the last chip away (the page's
+last own, else the page: up one, the root page under the bottom one), a press on a chip takes it and those after it
+away. Escape, like Back, closes the menu whole. A command that failed, from a pick or a key (`CommandMenu.failed`: its
+promise rejected, or answered a page action's failed `Result`), shows as Elanor's negative `Notice` at the bottom of the
+window, above the page: its title and why ("Refresh the index didn't work: The index is busy."), closed by its × or on
+its own after 8 s, three at most. A page draws its choices with the plugin's `CommandGroup` and `CommandItem` (`onPick`
+answers as a handler does; `onContinue` goes on within the page and keeps the menu open: Tab on the highlighted choice
+runs it, and so does a pick of a choice without `onPick`), reads the query with `useCommandMenuQuery()` and sets it with
 `useCommandMenuInput().setQuery` (`/v1/web/commands`). A handler's `{ page }` from a key (`CommandMenu`) opens the menu
 on that page, untitled (the base hands no title). A control opens the menu on a titled page of its own with
 `useOpenCommandMenu()` (the commands plugin's `CommandMenuOpener`; `undefined` while the plugin is off): the location

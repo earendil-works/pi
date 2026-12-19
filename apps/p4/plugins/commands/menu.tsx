@@ -4,8 +4,8 @@
 // commands handled on the walk from where the focus was when the menu opened (`commandsAt` beneath the menu's own
 // overlay: the nearest handler of each, the page level's last), read again whenever the page's scopes change, so a menu
 // opened before the app drew its views fills in; each with its keys; typing ranks them by the best `rankLabel` of their
-// titles and aliases plus their priority (`Command.priority`, so it orders equal matches), then lists "Go to" below
-// them (`go-to.tsx`). A command whose keys hand it args is left out unless it takes none (its schema takes
+// titles and search terms plus their priority (`Command.priority`, so it orders equal matches), then lists "Go to"
+// below them (`go-to.tsx`). A command whose keys hand it args is left out unless it takes none (its schema takes
 // `undefined`): the menu has no args to give. A page a handler answered draws its choices with `CommandGroup` and
 // `CommandItem` and reads the query with `useCommandMenuQuery`, sets it with `useCommandMenuInput` (a continue: a
 // folder's path to list its subfolders) and adds chips of its own with `useCommandMenuChip`. The field starts with a
@@ -306,7 +306,7 @@ function RootPage(props: { readonly focused: Element | null; readonly beneath: S
 			const declaration = declared?.get(each.command)?.value;
 			if (declaration === undefined || declaration.id === OpenMenu.id || !takesNoArgs(declaration)) continue;
 			const title = text(declaration.title);
-			const match = bestMatch(query, title, declaration.aliases ?? NO_ALIASES, text);
+			const match = bestMatch(query, title, declaration.searchTerms ?? NO_TERMS, text);
 			// The priority orders matches; it never makes one.
 			if (match > 0) found.push({ handled: each, declaration, title, score: match + (declaration.priority ?? 0) });
 		}
@@ -325,19 +325,19 @@ function RootPage(props: { readonly focused: Element | null; readonly beneath: S
 	return <GoToPart commands={commands} found={offered.length > 0} query={query} />;
 }
 
-/** How well `query` matches a command: the best `rankLabel` of its title and its aliases (read by `text`), 0 for none. */
+/** How well `query` matches a command: the best `rankLabel` of its title and search terms (read by `text`), 0: none. */
 function bestMatch(
 	query: string,
 	title: string,
-	aliases: readonly MessageData[],
+	terms: readonly MessageData[],
 	text: (message: MessageData) => string,
 ): number {
 	let best = rankLabel(query, title);
-	for (const alias of aliases) best = Math.max(best, rankLabel(query, text(alias)));
+	for (const term of terms) best = Math.max(best, rankLabel(query, text(term)));
 	return best;
 }
 
-const NO_ALIASES: readonly MessageData[] = [];
+const NO_TERMS: readonly MessageData[] = [];
 
 /** Whether the menu can run `declaration`: it takes no args, or its args may be left out. */
 function takesNoArgs(declaration: Command<unknown>): boolean {
