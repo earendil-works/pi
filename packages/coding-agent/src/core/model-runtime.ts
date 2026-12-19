@@ -392,6 +392,13 @@ export class ModelRuntime implements Models {
 		});
 	}
 
+	/**
+	 * A configured credential may only allow part of a provider's catalog. Scoped refreshes
+	 * and credential changes must not call updateModelSnapshot(): it provisionally lists
+	 * every configured model, but only this provider's filters will be reapplied. Keep
+	 * the last filtered snapshot visible until this check succeeds, then merge just this
+	 * provider's results. A failed or cancelled check publishes nothing.
+	 */
 	private async refreshProviderAvailability(providerId: string, signal: AbortSignal): Promise<void> {
 		// Invalidate any full availability pass that started before this credential change.
 		++this.availabilityRefreshSeq;
@@ -620,7 +627,6 @@ export class ModelRuntime implements Models {
 			if (result.aborted) signal.throwIfAborted();
 			const refreshError = result.errors.get(providerId);
 			if (refreshError) throw refreshError;
-			this.updateModelSnapshot();
 			await this.refreshProviderAvailability(providerId, signal);
 		} catch (cause) {
 			throw new CredentialSynchronizationError(providerId, operation, credential, { cause });
@@ -918,7 +924,6 @@ export class ModelRuntime implements Models {
 		this.configureRadiusProviders();
 		if (options.providers) {
 			for (const providerId of new Set(options.providers)) this.recomposeProvider(providerId);
-			this.updateModelSnapshot();
 		} else {
 			this.rebuildProviders();
 		}
@@ -934,7 +939,6 @@ export class ModelRuntime implements Models {
 			errors: new Map(),
 		};
 		const errors = new Map(result.errors);
-		this.updateModelSnapshot();
 		if (options.providers) {
 			await Promise.all(
 				[...new Set(options.providers)].map(async (providerId) => {
@@ -948,6 +952,7 @@ export class ModelRuntime implements Models {
 				}),
 			);
 		} else {
+			this.updateModelSnapshot();
 			try {
 				await this.queueAvailabilityRefresh(signal);
 			} catch {

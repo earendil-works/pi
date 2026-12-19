@@ -41,6 +41,7 @@
 - Fixed `Ctrl+G` in fullscreen mode leaving only the first line of the conversation visible while the external editor is open. It now clears terminal scrollback and prints the full transcript
 - Fixed Gemini Helium (`gemini-helium`), `gemini-pro-latest` and other Gemini models whose IDs have no version getting a token budget instead of a thinking level, no tool call IDs and no strict tools on the `google` and `google-vertex` providers. For such models in `models.json`, set `compat.thinkingConfig`, `compat.requiresToolCallId` and `compat.supportsStrictMode`
 - Fixed `gemini-flash-latest` offering the `minimal` thinking level, which Google rejects, and `gemini-flash-latest` and `gemini-flash-lite-latest` showing wrong prices
+- Fixed a bug where signing in to one provider or refreshing its catalog could make the model selector show models your account couldn’t use on another provider
 
 ## [1.10.0] - 2026-12-11
 

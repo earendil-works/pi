@@ -171,6 +171,54 @@ describe("ModelRuntime credential synchronization", () => {
 		});
 	});
 
+	it.each(["refresh", "cancel", "login"] as const)(
+		"preserves another credential's model filter during %s",
+		async (operation) => {
+			const credentials = AuthStorage.inMemory({
+				target: { type: "api_key", key: "target-key" },
+				restricted: { type: "api_key", key: "limited" },
+			});
+			const runtime = await ModelRuntime.create({ credentials, modelsPath: null });
+			const visibleIds = () =>
+				runtime
+					.getAvailableSnapshot()
+					.filter((m) => m.provider === "restricted")
+					.map((m) => m.id);
+			const controller = new AbortController();
+			let duringRefresh: string[] | undefined;
+			runtime.registerNativeProvider({
+				...provider("restricted"),
+				getModels: () => [model("restricted"), { ...model("restricted"), id: "excluded" }],
+				filterModels: (models, credential) =>
+					credential?.type === "api_key" && credential.key === "limited" ? models.slice(0, 1) : models,
+			});
+			runtime.registerNativeProvider(
+				provider("target", {
+					refreshModels: async ({ allowNetwork }) => {
+						if (!allowNetwork) return;
+						duringRefresh = visibleIds();
+						if (operation === "cancel") controller.abort();
+					},
+				}),
+			);
+			await runtime.refresh({ allowNetwork: false });
+			expect(visibleIds()).toEqual(["dynamic"]);
+
+			if (operation === "login") {
+				await runtime.login("target", "api_key", { prompt: async () => "unused", notify: () => {} });
+			} else {
+				const result = await runtime.refresh({
+					providers: ["target"],
+					allowNetwork: true,
+					signal: controller.signal,
+				});
+				expect(result.aborted).toBe(operation === "cancel");
+				expect(duringRefresh).toEqual(["dynamic"]);
+			}
+			expect(visibleIds()).toEqual(["dynamic"]);
+		},
+	);
+
 	it("reports cancellation that occurs during provider-scoped availability", async () => {
 		let blockAvailability = false;
 		let markStarted: (() => void) | undefined;
