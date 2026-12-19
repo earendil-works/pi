@@ -1,8 +1,7 @@
 // The figures below the composer on a page (`figures.tsx`), on a phone and a desktop: always there, each a control
-// named for assistive technology, empty before the first answer ("0/128K" against the chosen model's window, "CH –",
-// "$0.00"; a phone's composer leaves the window's size out and hides the cache hit rate, the context's popover showing
-// the cache's detail then); each opens its popover with the figure in detail (a title, a headline figure, a row per
-// part) and Escape closes it; an answer from the test model provider fills them from the
+// named for assistive technology, empty before the first answer ("0%" of the chosen model's window, "$0.00"); each
+// opens its popover with the figure in detail (a title, a headline figure, a row per part; the context's with the
+// cache hit rate's detail below) and Escape closes it; an answer from the test model provider fills them from the
 // conversation's committed state; a streamed answer renders them once, at its commit, never per token.
 
 import assert from "node:assert/strict";
@@ -150,27 +149,18 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 				const b = world.page.browser;
 				await world.page.open(`/probe?session=${session}`);
 				await b.wait(
-					`document.querySelector("[data-composer-figures]")?.textContent.includes("128K") && document.querySelector("[data-figure-loading]") === null`,
+					`document.querySelector('[data-figure="context"] [data-figure-value]')?.innerText === "0%" && document.querySelector("[data-figure-loading]") === null`,
 				);
-				// A narrow composer (a phone's) leaves the window's size out after the tokens used: its name says it.
-				assert.deepEqual(await figureTexts(world), [look.viewport.phone ? "0" : "0/128K", "CH –", "$0.00"]);
+				assert.deepEqual(await figureTexts(world), ["0%", "$0.00"]);
 				assert.equal(await visible(world, '[data-figure="cost"]'), true);
-				// A narrow composer hides the cache hit rate: the context's popover shows it then (below).
-				assert.equal(await visible(world, '[data-figure="cache"]'), !look.viewport.phone);
 				const names = await b.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-composer-figures] [data-figure]")].map((figure) => figure.getAttribute("aria-label"))`,
 				);
-				assert.deepEqual(names, [
-					"Context: 0 of 128,000 tokens used",
-					"Cache hit rate: no request yet",
-					"Cost of this conversation: $0.00",
-				]);
+				assert.deepEqual(names, ["Context: 0 of 128,000 tokens used", "Cost of this conversation: $0.00"]);
 				for (const [kind, title] of [
 					["context", "Context"],
-					["cache", "Cache hit rate, last request"],
 					["cost", "Cost, this conversation"],
 				] as const) {
-					if (kind === "cache" && look.viewport.phone) continue;
 					await b.click(`[data-figure="${kind}"]`);
 					const detail = `[data-figure-detail="${kind}"]`;
 					// Shown once it has faded in: visible, its opacity at rest.
@@ -178,27 +168,25 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 						`document.querySelector(${JSON.stringify(detail)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && getComputedStyle(document.querySelector(${JSON.stringify(detail)})).opacity === "1"`,
 					);
 					assert.match(await b.text(`${detail} h2`), new RegExp(`^${title}$`));
-					// The context's popover holds the cache's detail too where the cache's figure is hidden, under a
-					// heading of its own: the popover's one title stays the context's.
+					// The context's popover holds the cache's detail too, under a heading of its own: the popover's one
+					// title stays the context's.
 					const second = await b.evaluate<string[]>(
 						`[...document.querySelectorAll(${JSON.stringify(`${detail} h3`)})].map((heading) => heading.textContent)`,
 					);
-					assert.deepEqual(
-						second,
-						kind === "context" && look.viewport.phone ? ["Cache hit rate, last request"] : [],
-					);
+					assert.deepEqual(second, kind === "context" ? ["Cache hit rate, last request"] : []);
 					await b.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
 					await b.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
 					await b.wait(`document.querySelector(${JSON.stringify(detail)}) === null`);
 				}
-				// An answer from the test model provider: its request measured the context, and the ledger counts it.
+				// An answer from the test model provider: its request measured the context (its name says the tokens; a
+				// short answer's share of the window may round to 0%), and the ledger counts it.
 				await b.type("[data-message]", "hello");
 				await b.click("[data-composer-send]");
 				await b.wait(
-					`/^[1-9]/.test(document.querySelector('[data-figure="context"] [data-figure-value]')?.innerText ?? "")`,
+					`/^Context: [1-9]/.test(document.querySelector('[data-figure="context"]')?.getAttribute("aria-label") ?? "")`,
 				);
 				const [contextText] = await figureTexts(world);
-				assert.match(contextText!, look.viewport.phone ? /^[1-9][\d.]*K?$/ : /^[1-9][\d.]*K?\/128K$/);
+				assert.match(contextText!, /^\d+%$/);
 				await b.click('[data-figure="context"]');
 				await b.wait(`document.querySelector('[data-figure-detail="context"] [data-figure-headline]') !== null`);
 				assert.match(await b.text('[data-figure-detail="context"] [data-figure-headline]'), /^\d+% used$/);

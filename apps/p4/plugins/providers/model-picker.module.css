@@ -76,25 +76,22 @@
 /*
  * A toolbar's picker in a narrow container (the composer, whose panel is the nearest container, up to the 40rem at
  * which Elanor keeps its footer on one line) leaves the provider out: the list shows it. Unnamed: CSS modules would
- * rename Elanor's container name `composer`. The thinking level shows its short form where it has one (`LevelText`).
+ * rename Elanor's container name `composer`.
  */
 @container (inline-size <= 40rem) {
 	.ghost .modelProvider {
 		display: none;
 	}
-
-	.ghost .levelFull {
-		display: none;
-	}
-
-	.ghost .levelShort {
-		display: inline;
-	}
 }
 
-/* A thinking level's short form ("med" for "medium", `LevelText`): only in a narrow toolbar (above). */
-.levelShort {
+/* A thinking level's short form ("med" for "medium", `LevelText`): a toolbar's only; elsewhere its full name. */
+.levelShort,
+.ghost .levelFull {
 	display: none;
+}
+
+.ghost .levelShort {
+	display: inline;
 }
 
 /* A listed model's provider, after its name. */

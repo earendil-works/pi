@@ -296,11 +296,14 @@ function markOf(variant: ModelPickerVariant, icon: ReactNode): ReactNode {
 	}
 }
 
-/** The levels a narrow toolbar shortens (`LevelText`); the others are short already. */
+/**
+ * The levels a toolbar shortens to three letters (`LevelText`); the others are short already or read as they are
+ * ("high", "xhigh": "hig" would not read).
+ */
 const SHORT_LEVELS: Partial<Record<ThinkingLevel, string>> = { minimal: "min", medium: "med" };
 
 /**
- * A chosen thinking level's text: its name, and in a narrow toolbar (a phone's composer, `model-picker.module.css`) its
+ * A chosen thinking level's text: its name, and in a toolbar (the composer's footer, `model-picker.module.css`) its
  * short form where it has one. The lists and the trigger's name keep the full names.
  */
 function LevelText({ level }: { readonly level: ThinkingLevel }) {

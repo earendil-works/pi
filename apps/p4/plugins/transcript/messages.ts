@@ -317,8 +317,7 @@ export const messages = transcriptPlugin.messages({
 		editQueued: "Edit",
 		cancelQueued: "Cancel",
 		queuedGone: "That message was no longer queued.",
-		/** The figures below the composer: how full the context is, its size after the tokens used ("9.3K/128K"). */
-		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		/** The figures below the composer: how full the context is, as a share of the window ("7%", `share`). */
 		/** The context figure's name for assistive technology. */
 		contextFigureName: (used: number, size: number | null) =>
 			size === null
@@ -332,11 +331,6 @@ export const messages = transcriptPlugin.messages({
 		contextFree: "Free",
 		contextOf: (size: number) => `of ${formatNumber(size, TOKENS)}`,
 		tokenCount: (count: number) => formatNumber(count, TOKENS),
-		/** The newest request's cache hit rate ("CH 99%"; no request yet: "CH –"). */
-		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
-		cacheFigureName: (rate: number | null) =>
-			rate === null ? "Cache hit rate: no request yet" : `Cache hit rate: ${formatNumber(rate, PERCENT)}`,
-		cacheName: "Cache hit rate",
 		cacheTitle: "Cache hit rate, last request",
 		cacheRead: "From the cache",
 		cacheWritten: "Written to it",

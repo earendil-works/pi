@@ -267,7 +267,6 @@ export const catalog = {
 		editQueued: "Bearbeiten",
 		cancelQueued: "Abbrechen",
 		queuedGone: "Diese Nachricht wartete nicht mehr.",
-		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
 		contextFigureName: (used: number, size: number | null) =>
 			size === null
 				? `Kontext: ${formatNumber(used)} Tokens`
@@ -279,12 +278,6 @@ export const catalog = {
 		contextFree: "Frei",
 		contextOf: (size: number) => `von ${formatNumber(size, TOKENS)}`,
 		tokenCount: (count: number) => formatNumber(count, TOKENS),
-		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
-		cacheFigureName: (rate: number | null) =>
-			rate === null
-				? "Cache-Trefferquote: noch keine Anfrage"
-				: `Cache-Trefferquote: ${formatNumber(rate, PERCENT)}`,
-		cacheName: "Cache-Trefferquote",
 		cacheTitle: "Cache-Trefferquote, letzte Anfrage",
 		cacheRead: "Aus dem Cache",
 		cacheWritten: "In den Cache geschrieben",

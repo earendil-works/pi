@@ -11,7 +11,7 @@
  * Tertiary text with tabular figures, which hold still as they change, on the pickers' baseline. A figure's fill
  * reaches `--figure-reach` past its text, so two texts are twice that apart (16px), and the last text ends on the
  * column's edge: Elanor's footer box ends a small control's padding (8px) past it, the reach and the margin making
- * that up. A narrow composer keeps all three, shorter (below).
+ * that up. A narrow composer keeps both, closer (below).
  */
 .figures {
 	--figure-reach: var(--semantic-dimension-space-control-padding-inline-small);
@@ -120,10 +120,8 @@
 /*
  * A narrow composer (its panel up to 40rem, as Elanor's footer switches: a phone's, a narrow pane's). The panel is the
  * figures' nearest container, Elanor's `composer`, which a CSS module can't name (its names are scoped to the file).
- * The figures stand 8px apart, the meter shorter and 6px from its figure; the context's size is left out after the
- * tokens used (its meter shows how full the window is; its name and its popover say the size), and the cache hit rate
- * goes (the context's popover shows the cache's detail then, `WhileHidden` in `figures.tsx`), so the model picker
- * and the figures fit one line on a phone.
+ * The figures stand 8px apart, the meter shorter and 6px from its figure, so the model picker and the figures fit one
+ * line on a phone.
  */
 @container (inline-size <= 40rem) {
 	.figures {
@@ -136,11 +134,6 @@
 
 	.track {
 		inline-size: var(--semantic-dimension-size-medium);
-	}
-
-	.size,
-	.figure[data-figure="cache"] {
-		display: none;
 	}
 }
 
@@ -180,7 +173,7 @@
 	--part: var(--part-output);
 }
 
-/* A second figure's detail below the first (the cache's below the context's): a separate block. */
+/* The cache's detail below the context's: a separate block. */
 .section + .section {
 	margin-block-start: var(--semantic-dimension-space-gap-large);
 }

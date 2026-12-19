@@ -1,4 +1,4 @@
-// The figures below the composer in the reader's locale: tokens, cache hit rate and cost, with more precision in
+// The figures below the composer in the reader's locale: the context's share, tokens, cache hit rate and cost, with more precision in
 // the cost's popover and accessible name.
 
 import assert from "node:assert/strict";
@@ -13,18 +13,13 @@ const language = (locale: string) =>
 const en = messages.in(language("en-US"));
 
 describe("the figures' messages", () => {
-	it("show the context as tokens short, used of the window; without a model, no window", () => {
-		assert.equal(`${en("tokenCount", 0)}${en("contextSize", 128_000)}`, "0/128K");
-		assert.equal(`${en("tokenCount", 9_349)}${en("contextSize", 128_000)}`, "9.3K/128K");
-		assert.equal(`${en("tokenCount", 123_456)}${en("contextSize", 1_050_000)}`, "123K/1.1M");
-		assert.equal(`${en("tokenCount", 980)}${en("contextSize", null)}`, "980/–");
+	it("show the context as a share of the window, its tokens short in the popover", () => {
+		assert.equal(en("share", 0), "0%");
+		assert.equal(en("share", 0.073), "7%");
+		assert.equal(en("tokenCount", 9_349), "9.3K");
+		assert.equal(en("tokenCount", 123_456), "123K");
 		assert.equal(en("contextFigureName", 9_349, 128_000), "Context: 9,349 of 128,000 tokens used");
 		assert.equal(en("contextShare", 0.073), "7% used");
-	});
-
-	it("show the cache hit rate as a share, and none before a request", () => {
-		assert.equal(en("cacheFigure", 0.994), "CH 99%");
-		assert.equal(en("cacheFigure", null), "CH –");
 	});
 
 	it("show cents until they round to $100, then whole dollars, compact from $1,000", () => {
@@ -51,8 +46,8 @@ describe("the figures' messages", () => {
 
 	it("show the figures' numbers in the reader's locale", () => {
 		const de = messages.in(language("de"));
-		assert.equal(`${de("tokenCount", 9_300)}${de("contextSize", 128_000)}`, "9300/128.000");
-		assert.equal(de("cacheFigure", 0.994), "CH 99\u00a0%");
+		assert.equal(de("tokenCount", 9_300), "9300");
+		assert.equal(de("share", 0.994), "99\u00a0%");
 		assert.equal(costFigure(de, 12.4), "12,40\u00a0$");
 	});
 });
