@@ -147,11 +147,12 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   Desktop targets are 24 px wide with an 8 px gap. Phone targets are 48 px wide and touch. On desktop
   their centers line up with the tabs. **+ New** sits 16 px below the toolbar with ⋯ directly under Inbox.
   Its "+" aligns with the root's rows and its label with a place's name. Like the other rows, **+ New**
-  shows ⋯ on hover, on focus and while the menu is open. It stays visible on phones and devices without hover.
+  shows ⋯ on hover, on keyboard focus and while the menu is open. Escape restores keyboard focus.
+  Clicking outside the menu leaves focus off ⋯. On phones and devices without hover, ⋯ stays visible.
   Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
   without hover, a session none, starting with its name; its name; its end: one right-aligned cell holding a time, an
   origin or a count, or a session's status mark in its time's place while it has one, ⋯ shown in that cell in place of
-  either while the row is hovered, focused or its menu is open, no box kept for a mark a row hasn't, so the marks and the
+  either on hover, on keyboard focus or while its menu is open, no box kept for a mark a row hasn't, so the marks and the
   times all end at the rows' edge; on a phone ⋯ after the cell; a failed session's menu starts with its failure, as ⋯
   covers its mark on a hover), a level nesting one icon and its gap (28 px), so a
   place's sessions, folders and things start under its name. On desktop, root rows leave 22 px at the start and 16 px

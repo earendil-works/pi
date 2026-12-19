@@ -2,14 +2,14 @@
 // row's sheet from ⋯ on a phone. A move to a target is a link item, so it can be copied or opened elsewhere.
 // `MenuActions` draws any line's menu (an archived row's too) and the line's end: one cell holding its words, or its
 // status mark in their place where it has one, and on a desktop ⋯, which rail.module.css shows in place of either while
-// the line is hovered, holds the focus or its menu is open (on a phone ⋯ after the cell). A fixed thing's menu heads
+// the line is hovered, has keyboard focus or its menu is open (on a phone ⋯ after the cell). A fixed thing's menu heads
 // its items with saying so, the reason it offers no Move or Delete; a failed session's with its failure, as ⋯ covers
 // its mark on a hover. While the menu, or a dialog it opened, is open, a row holds the levels its items read, so what
 // an item's call goes through stays held until the dialog closes; closed, it holds nothing. A call answering after its
 // menu closed closes no menu opened since. The menus are the ones its `RailRowView` was given, never the app frame's: a
 // view over a fixture has its menus too.
 
-import { IconButton, Text } from "@earendil-works/elanor-react";
+import { IconButton, type MenuPopupProps, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -435,8 +435,9 @@ function DesktopActions({
 		toDialog.current = true;
 		onDialog(dialog);
 	};
-	const finalFocus = () => {
-		const back = !toDialog.current;
+	// A pointer dismissal must not refocus ⋯, which may still have a focus ring from an earlier Tab.
+	const finalFocus: MenuPopupProps["finalFocus"] = (closeType) => {
+		const back = !toDialog.current && (closeType === "keyboard" || closeType === "");
 		const from = keyedFrom.current;
 		toDialog.current = false;
 		keyedFrom.current = null;

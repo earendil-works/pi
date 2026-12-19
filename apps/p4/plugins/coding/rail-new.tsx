@@ -152,8 +152,9 @@ function DesktopMore({
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup
 						data-coding-new-menu=""
-						finalFocus={() => {
-							const back = !toSheet.current;
+						finalFocus={(closeType) => {
+							// As on a session row, a pointer dismissal leaves focus off the hidden ⋯.
+							const back = !toSheet.current && (closeType === "keyboard" || closeType === "");
 							toSheet.current = false;
 							return back;
 						}}

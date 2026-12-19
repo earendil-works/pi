@@ -671,8 +671,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				const chat = `[data-pane-tab="${TRANSCRIPT}"] [role=tab]`;
 				await browser.wait(shown(chat));
 				await checkRailIcons(browser);
-				const tab = await browser.box(chat);
-				const center = tab.y + tab.height / 2;
+				const chatTab = await browser.box(chat);
+				const center = chatTab.y + chatTab.height / 2;
 				const inbox = await browser.box(INBOX);
 				await browser.wait(shown("[data-coding-new]"));
 				const create = await browser.box("[data-coding-new]");
@@ -715,11 +715,32 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				}
 				assert.equal(await browser.evaluate(shown(NEW_MORE)), false, "⋯ hides when the pointer leaves New");
 				await browser.evaluate('document.querySelector("[data-coding-new]").focus()');
-				await browser.wait(shown(NEW_MORE));
-				await browser.click(NEW_MORE);
-				await browser.wait(shown("[data-coding-new-menu]"));
-				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-				assert.equal(await browser.evaluate(shown(NEW_MORE)), true, "⋯ stays visible with the menu open");
+				await tab(browser);
+				await browser.wait(shown(`${NEW_MORE}:focus-visible`));
+				const session = `[data-coding-item="${w.loose}"]`;
+				const time = `${session} [data-coding-session-time]`;
+				await browser.wait(shown(time));
+				const timeColor = () =>
+					browser.evaluate<string>(`getComputedStyle(document.querySelector(${JSON.stringify(time)})).color`);
+				const restingColor = await timeColor();
+				for (const [more, menu] of [
+					[NEW_MORE, "[data-coding-new-menu]"],
+					[`${session} [data-coding-more]`, "[data-coding-menu]"],
+				] as const) {
+					await browser.click(more);
+					await browser.wait(shown(menu));
+					await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+					assert.equal(await browser.evaluate(shown(more)), true, "⋯ stays visible with the menu open");
+					for (const type of ["mousePressed", "mouseReleased"])
+						await browser.call("Input.dispatchMouseEvent", { type, x: 1, y: 1, button: "left", clickCount: 1 });
+					// The popup decides where focus goes after its exit animation.
+					await browser.wait(none(menu));
+					await frames(browser);
+					assert.equal(await browser.evaluate(shown(more)), false, `outside click hides ${more}`);
+					assert.equal(await browser.evaluate(none(`${more}:focus`)), true, "the hidden button has no focus");
+				}
+				assert.equal(await browser.evaluate(shown(time)), true);
+				assert.equal(await timeColor(), restingColor, "the time returns to its resting colour");
 				// Where the session works is the composer footer's, not the bar's.
 				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
 				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the bar");

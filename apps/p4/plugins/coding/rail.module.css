@@ -529,7 +529,8 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-/* On a desktop each ⋯, including New's, shows while its row is hovered, holds focus or has its menu open.
+/* On a desktop each ⋯, including New's, shows on hover, on keyboard focus or while its menu is open.
+ * Only visible focus keeps the actions shown when the pointer leaves the row.
  * The buttons stay laid out so the row never shifts and ⋯ stays reachable by Tab. A failed mark
  * under ⋯ is out of a pointer's reach then: its row's link and menu say the failure (rail-menu.tsx). */
 @media (hover: hover) and (width >= 48rem) {
@@ -549,15 +550,15 @@
 		opacity: 0;
 	}
 
-	.top:is(:hover, :focus-within) > .more,
+	.top:is(:hover, :has(:focus-visible)) > .more,
 	.top > .more[data-popup-open],
-	.line:is(:hover, :focus-within, [data-popup-open]) .reveal,
+	.line:is(:hover, :has(:focus-visible), [data-popup-open]) .reveal,
 	.reveal:has([data-popup-open]) {
 		opacity: 1;
 	}
 
 	.cell:has(> .reveal [data-popup-open]) > :is(.meta, .status),
-	.line:is(:hover, :focus-within, [data-popup-open]) .cell:has(> .reveal) > :is(.meta, .status) {
+	.line:is(:hover, :has(:focus-visible), [data-popup-open]) .cell:has(> .reveal) > :is(.meta, .status) {
 		opacity: 0;
 	}
 }
