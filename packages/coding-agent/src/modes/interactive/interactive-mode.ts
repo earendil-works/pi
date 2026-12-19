@@ -154,6 +154,7 @@ import { ArminComponent } from "./components/armin.ts";
 import { AssistantMessageComponent } from "./components/assistant-message.ts";
 import { BashExecutionComponent } from "./components/bash-execution.ts";
 import { BranchSummaryMessageComponent } from "./components/branch-summary-message.ts";
+import { CompactedHistoryNoticeComponent } from "./components/compacted-history-notice.ts";
 import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.ts";
 import { CustomEditor } from "./components/custom-editor.ts";
 import { CustomEntryComponent } from "./components/custom-entry.ts";
@@ -3724,6 +3725,7 @@ export class InteractiveMode {
 					const entries = this.sessionManager.buildContextEntries();
 					if (entries[0]?.id !== event.entry.id) break;
 					this.chatContainer.clear();
+					this.addCompactedHistoryNotice(event.entry.tokensBefore);
 					const branch = this.sessionManager.getBranch();
 					const compactionIndex = branch.findIndex((entry) => entry.id === event.entry.id);
 					const entriesAfterCompaction = new Set(branch.slice(compactionIndex + 1).map((entry) => entry.id));
@@ -3973,6 +3975,7 @@ export class InteractiveMode {
 						throw new Error("Completed compaction is missing from the session context");
 					}
 					this.chatContainer.clear();
+					this.addCompactedHistoryNotice(event.result.tokensBefore);
 					// The latest compaction is prepended for model context; append it below at its chronological position.
 					this.renderSessionEntries(entries.slice(1));
 					this.addMessageToChat(
@@ -4433,6 +4436,16 @@ export class InteractiveMode {
 		this.cacheWarmingNotice = { component, total, note: entry.note };
 		this.chatContainer.addChild(new Spacer(1));
 		this.chatContainer.addChild(component);
+	}
+
+	/**
+	 * Mark the top of a chat redrawn after a live compaction. The redraw starts at the kept
+	 * messages and puts the summary below them, so nothing else there says history is gone.
+	 * A full render needs no notice: the summary itself comes first.
+	 */
+	private addCompactedHistoryNotice(tokensBefore: number): void {
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new CompactedHistoryNoticeComponent(tokensBefore, this.outputPad));
 	}
 
 	/**
