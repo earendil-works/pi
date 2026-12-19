@@ -4,31 +4,34 @@
 // `ownAccess`), which the rail's mark reads: rows set at the place itself (Share's `from` null; access from above shows
 // on the place that gives it), owners, agents and the reader left out.
 
-import type { PersonId, RowAccess, ShareRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { PersonId, ShareRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { usePeople, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 
 /** What the hook reads of the place's workspace. */
 const INFO = ["info"] as const;
 
-/** A place's own access (`RowAccess`), and whether the reader may share the place (Admin there). */
-export type PlaceAccess = RowAccess & { readonly shares: boolean };
+/** The workspace grants Share independently of the count, which waits for the people list. */
+export type PlaceAccess = {
+	readonly private: boolean;
+	readonly count: number | undefined;
+	readonly shares: boolean;
+};
 
-/** Workspace `workspace`'s own access (see the file's head); `undefined` until both reads are in. */
+/** Workspace `workspace`'s own access; none without its info or if the people list fails or is refused. */
 export function usePlaceAccess(workspace: WorkspaceId, reader: PersonId | undefined): PlaceAccess | undefined {
 	const held = useWorkspace(workspace, INFO);
 	const people = usePeople(workspace);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const shares = held.kind === "ready" && held.held.can.share !== undefined;
-	const rows = people.kind === "ready" ? people.rows : undefined;
 	return useMemo(() => {
-		if (info === undefined || rows === undefined) return undefined;
+		if (info === undefined || people.kind === "failed" || people.kind === "unavailable") return undefined;
 		return {
 			private: info.present && info.private,
-			count: rows.filter((row) => grantedHere(row, reader)).length,
+			count: people.kind === "ready" ? people.rows.filter((row) => grantedHere(row, reader)).length : undefined,
 			shares,
 		};
-	}, [info, rows, reader, shares]);
+	}, [info, people, reader, shares]);
 }
 
 /**

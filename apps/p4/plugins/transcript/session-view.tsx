@@ -51,6 +51,7 @@ export function SessionScreen({ workspace }: WorkspaceViewProps<readonly [], und
 		if (main !== undefined) preHoldSessionComposer(preHold, session, main);
 	}, [preHold, session, main]);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
+	const loading = agent === undefined && (main === undefined || feed.kind === "loading");
 	const { onShown, error } = useMarkRead(session);
 	// Showing the session is being here (target §9, "Who is here"): the reader counts in its presence while it shows.
 	useHeld(SessionPresence, { session }, NO_READ);
@@ -75,6 +76,7 @@ export function SessionScreen({ workspace }: WorkspaceViewProps<readonly [], und
 					onPickModel={writes ? () => composer.current?.pickModel() : undefined}
 				/>
 				<TranscriptDock>
+					{loading ? <div aria-hidden data-composer-placeholder="" inert /> : null}
 					{/* Whichever composer `Components` has, only for a reader who may write: a swapped one gates nothing
 					itself. Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
 					{writes && main !== undefined ? (

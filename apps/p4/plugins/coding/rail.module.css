@@ -253,6 +253,11 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
+/* Keep the destination's hover fill while it opens, without selecting it or dimming its controls. */
+.line:has(> .link:not([hidden]) .nameLine[aria-busy="true"]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
 /* The keyboard's focus on a row's link rings the whole line, as its hover and selection fill it. */
 .line:has(> :is(.link, .restoreLine):focus-visible) {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);

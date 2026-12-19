@@ -48,6 +48,8 @@ export const catalog = {
 		make: "Erstellen",
 		rail: "Projekte und Sitzungen",
 		openRail: "Projekte und Sitzungen",
+		opening: "Wird geöffnet…",
+		openingNamed: (name: string) => `Wird geöffnet: ${name}…`,
 		collapseRail: "Seitenleiste einklappen",
 		expandRail: "Seitenleiste ausklappen",
 		resizeRail: "Größe der Seitenleiste ändern",

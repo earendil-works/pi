@@ -33,6 +33,7 @@ import {
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
 import { type Standalone, standaloneTools } from "./cards.ts";
+import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
@@ -83,32 +84,6 @@ export type TranscriptParts = {
 	readonly visits: Map<string, RevealVisit>;
 };
 
-/** The transcript of a session's conversation (see the file's head). */
-export function TranscriptView(props: TranscriptProps & { readonly parts: TranscriptParts }) {
-	const { t } = useMessages(messages);
-	// Its steps' code (a script, a read file, an edit) then colors on its first paint.
-	useWarmCodeColors();
-	const hold = useConversationHold(props.parts.models, props.session, props.conversation);
-	switch (hold.kind) {
-		// No conversation yet holds nothing: the loading rows.
-		case "loading":
-			return <Loading />;
-		case "unavailable":
-			if (props.revealEntry !== undefined) return <MessageUnavailable />;
-			return (
-				<InColumn>
-					<Text className={styles.denied} data-transcript-denied="">
-						{hold.why ?? t("denied")}
-					</Text>
-				</InColumn>
-			);
-		case "failed":
-			return <Failed error={hold.error} />;
-		case "ready":
-			return <HeldConversation {...props} conversation={hold.conversation} model={hold.model} feed={hold.feed} />;
-	}
-}
-
 /** What a held conversation's parts take: a known conversation, the transcript's parts, its feed and its model. */
 type HeldProps = TranscriptProps & {
 	readonly conversation: ConversationKey;
@@ -133,15 +108,20 @@ type MessageRequest = {
 /** Twice the browser's usual history, like the Chrome scroller's record. */
 const KEPT_VISITS = 100;
 
-/**
- * A held conversation: a skeleton until its first view arrives, its rows then; a key of no conversation says so, a
- * watch that failed too, with Retry.
- */
-function HeldConversation(props: HeldProps) {
+const NO_MODEL = () => () => {};
+
+/** The transcript of a session's conversation (see the file's head). */
+export function TranscriptView(props: TranscriptProps & { readonly parts: TranscriptParts }) {
 	const { t } = useMessages(messages);
-	const { model } = props;
-	const { overlap } = useAction(props.feed);
-	const state = useSyncExternalStore(model.subscribe, () => model.state());
+	// Its steps' code (a script, a read file, an edit) then colors on its first paint.
+	useWarmCodeColors();
+	const hold = useConversationHold(props.parts.models, props.session, props.conversation);
+	// Keep one Loading mounted across the hold, its first view and an initial reveal. A change of phase must
+	// neither restart the delay nor hide a skeleton that is already showing.
+	const ready = hold.kind === "ready" ? hold : undefined;
+	const model = ready?.model;
+	const { overlap } = useAction(ready?.feed);
+	const state = useSyncExternalStore(model?.subscribe ?? NO_MODEL, () => model?.state() ?? "waiting");
 	const {
 		revealEntry,
 		revealPlacement: placement = "main",
@@ -150,7 +130,8 @@ function HeldConversation(props: HeldProps) {
 		parts: { visits },
 	} = props;
 	const screen = useScreenId();
-	const visitKey = revealEntry === undefined ? undefined : `${screen}/${session}/${conversation}/${revealEntry}`;
+	const visitKey =
+		!ready || revealEntry === undefined ? undefined : `${screen}/${session}/${conversation}/${revealEntry}`;
 	const [attempt, retry] = useState(0);
 	const request = useMemo<MessageRequest | undefined>(() => {
 		if (visitKey === undefined || revealEntry === undefined) return undefined;
@@ -183,14 +164,18 @@ function HeldConversation(props: HeldProps) {
 		readonly request: MessageRequest;
 		readonly kind: "found" | "missing" | "failed";
 	}>();
-	const answer = reveal?.model === model && reveal.request === request ? reveal.kind : undefined;
+	const answer = reveal && reveal.model === model && reveal.request === request ? reveal.kind : undefined;
 	const pending = request !== undefined && answer === undefined;
 	const [shown, setShown] = useState<ConversationModel>();
 	useLayoutEffect(() => {
-		if (state === "ready" && (request === undefined || answer === "found")) setShown(model);
+		// A hold lost or left must not keep the previous conversation's rows alive.
+		if (model === undefined) {
+			setShown(undefined);
+			setReveal(undefined);
+		} else if (state === "ready" && (request === undefined || answer === "found")) setShown(model);
 	}, [model, state, request, answer]);
 	useLayoutEffect(() => {
-		if (state !== "ready" || request === undefined || answer !== undefined) return;
+		if (!model || state !== "ready" || request === undefined || answer !== undefined) return;
 		const abort = new AbortController();
 		void run((ctx) => model.reveal(request.entry, withAbortSignal(abort.signal, ctx))).then((result) => {
 			if (abort.signal.aborted) return;
@@ -200,11 +185,24 @@ function HeldConversation(props: HeldProps) {
 		return () => abort.abort();
 	}, [model, request, state, answer]);
 	// Send's `withdraw`: the reference's own method, one function while Send stays.
-	const taker = props.feed.can.send?.withdraw;
+	const taker = ready?.feed.can.send?.withdraw;
 	const withdraw = useMemo(() => taker && ((item: number, ctx: Context) => taker({ item }, ctx)), [taker]);
+	switch (hold.kind) {
+		case "unavailable":
+			if (props.revealEntry !== undefined) return <MessageUnavailable />;
+			return (
+				<InColumn>
+					<Text className={styles.denied} data-transcript-denied="">
+						{hold.why ?? t("denied")}
+					</Text>
+				</InColumn>
+			);
+		case "failed":
+			return <Failed error={hold.error} />;
+	}
+	if (hold.kind === "loading" || state === "waiting" || (state === "ready" && pending && shown !== model))
+		return <Loading key={session} />;
 	switch (state) {
-		case "waiting":
-			return <Loading />;
 		case "missing":
 			if (props.revealEntry !== undefined) return <MessageUnavailable />;
 			return (
@@ -215,9 +213,8 @@ function HeldConversation(props: HeldProps) {
 				</InColumn>
 			);
 		case "failed":
-			return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
+			return <Failed error={t("conversationFailed")} onRetry={() => hold.model.retry(overlap)} />;
 		case "ready":
-			if (pending && shown !== model) return <Loading />;
 			if (answer === "missing") return <MessageUnavailable />;
 			if (answer === "failed") return <Failed error={t("revealFailed")} onRetry={() => retry((n) => n + 1)} />;
 			// One per conversation: a host that shows another one in the same place starts its rows, list and shown
@@ -226,6 +223,9 @@ function HeldConversation(props: HeldProps) {
 				<Conversation
 					key={`${props.session}/${props.conversation}`}
 					{...props}
+					feed={hold.feed}
+					model={hold.model}
+					conversation={hold.conversation}
 					request={request}
 					pending={pending}
 					withdraw={withdraw}
@@ -262,11 +262,12 @@ function Failed({ error, onRetry }: { readonly error: string; readonly onRetry?:
 	);
 }
 
-/**
- * A conversation in its simplest shape while it loads: a question of one line, then an answer of this many lines, three
- * times; it ends with an answer, as the transcript opens at its end.
- */
-const LOADING_ANSWERS = [3, 4, 3] as const;
+/** Max's Transcript spec. When Elanor caps the longest bubble on a phone, keep the same proportions. */
+const LOADING_TURNS = [
+	{ prompt: 24, reply: ["100%", "90%", "57%"] },
+	{ prompt: 44, reply: ["100%", "96%", "88%", "41%"] },
+	{ prompt: 30, reply: ["100%", "92%", "64%"] },
+] as const;
 
 /**
  * A conversation still loading: a question is a loading bubble at the end side (`Message.Skeleton`), an answer lines of
@@ -277,27 +278,32 @@ const LOADING_ANSWERS = [3, 4, 3] as const;
 function Loading() {
 	const { t } = useMessages(messages);
 	return (
-		<InColumn>
+		<div className={`${styles.transcript} ${column.host}`}>
 			<div
-				className={styles.loading}
+				className={`${styles.loading} ${column.column}`}
 				role="progressbar"
 				aria-label={t("loadingConversation")}
 				aria-busy="true"
 				data-transcript-loading=""
 			>
-				{LOADING_ANSWERS.map((lines, index) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: the rows are a fixed list.
-					<Fragment key={index}>
-						<Message.Skeleton align="end" lines={1} />
+				{LOADING_TURNS.map(({ prompt, reply }) => (
+					<Fragment key={prompt}>
+						<Message.Skeleton
+							align="end"
+							lines={1}
+							style={{ inlineSize: `min(${prompt}ch, 100% * ${prompt} / 44)` }}
+						/>
 						<Prose>
 							<Text>
-								<SkeletonText lines={lines} />
+								{reply.map((inlineSize) => (
+									<SkeletonText key={inlineSize} style={{ inlineSize }} />
+								))}
 							</Text>
 						</Prose>
 					</Fragment>
 				))}
 			</div>
-		</InColumn>
+		</div>
 	);
 }
 

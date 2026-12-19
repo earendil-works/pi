@@ -21,7 +21,7 @@ import type {
 import { collect } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import type { MentionAvailability, MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
-import type { ImageReference, SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
+import type { AgentConversation, ImageReference, SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import {
 	type EntryRecord,
 	namedContext,
@@ -43,6 +43,15 @@ export { preHoldSessionComposer } from "./composer-ahead.ts";
 export { useMarkRead } from "./mark-read.ts";
 // The same optimistic model pick wherever a view can change a conversation's model.
 export { type ModelSetter, useModelChoice } from "./model-choice.ts";
+
+/**
+ * A host that holds the feed ahead provides its copy of the contract around the whole session area. The transcript,
+ * steps and composer then share that page reference, each still holding its own conversation and checking Read.
+ */
+export const ConversationContract = namedContext<typeof AgentConversation | undefined>(
+	transcriptPlugin.id("conversation-contract"),
+	undefined,
+);
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time

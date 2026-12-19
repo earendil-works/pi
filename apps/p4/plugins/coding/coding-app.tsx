@@ -11,12 +11,13 @@ import {
 	Settings,
 	type SettingsTarget,
 	type Target,
+	useLocate,
 	useMe,
 	useNarrowViewport,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
+import { useRoute, useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, INBOX, MAIN } from "./app-route.ts";
@@ -27,6 +28,7 @@ import { useInbox } from "./inbox-data.ts";
 import { InboxView } from "./inbox-view.tsx";
 import {
 	CanPinProvider,
+	PendingRow,
 	RailPinsProvider,
 	RailRootProvider,
 	type ShownPins,
@@ -86,11 +88,12 @@ function Frame({
 	const [startPlace, setStartPlace] = useState<WorkspaceId>();
 	const [pins, setPins] = useState<ShownPins>();
 	const routedInbox = route.value.kind === "inbox";
-	const model = useRailModel(railRoot, path, routedInbox ? null : focus, startPlace, pins);
+	const pending = usePendingWorkspace(path, focus);
+	const { model, frame, name } = useRailModel(railRoot, path, routedInbox ? null : focus, startPlace, pins, pending);
 	const view = useMemo(() => <RailView model={model} />, [model]);
 	const rail = (
 		<RailPinsProvider shown={pins} report={setPins}>
-			{view}
+			<PendingRow value={frame}>{view}</PendingRow>
 		</RailPinsProvider>
 	);
 	const me = useMe();
@@ -119,8 +122,8 @@ function Frame({
 			<StartOpener.Provider value={openStart}>
 				<StartPlaceProvider value={setStartPlace}>
 					<RailInboxProvider value={railInbox}>
-						<AppFrame foot={foot} rail={rail}>
-							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
+						<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
+						<AppFrame foot={foot} rail={rail} pending={pending === undefined ? undefined : { name }}>
 							{routedInbox ? (
 								person === undefined ? (
 									<NotAvailable />
@@ -142,6 +145,19 @@ function Frame({
 			</StartOpener.Provider>
 		</RailRootProvider>
 	);
+}
+
+/**
+ * While the host keeps this page, the address can already name another workspace. Read the host's very same Locate:
+ * a held answer needs only its address corrected, not a flash of pending feedback. At an app root the focus is null.
+ */
+function usePendingWorkspace(path: readonly PathRow[], focus: Target | null): WorkspaceId | undefined {
+	const address = useRoute();
+	const asked = address.kind === "at" || address.kind === "target" ? address.target : undefined;
+	const shown = focus === null ? path.at(-1)?.workspace : focus.kind === "workspace" ? focus.workspace : undefined;
+	const other = asked?.kind === "workspace" && asked.workspace !== shown ? asked : undefined;
+	const located = useLocate(other);
+	return located.kind === "loading" ? other?.workspace : undefined;
 }
 
 /** Every screen is inset from the frame's edges except a session, which insets itself. */

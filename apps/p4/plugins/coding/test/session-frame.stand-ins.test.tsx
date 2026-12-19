@@ -11,9 +11,9 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
 import { SessionPresence } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
-import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { insertText, type PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
@@ -80,6 +80,36 @@ describe("the session frame", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("never offers an invitation without Share, including while presence and the people list wait", async () => {
+		conversations = await conversationStandIn(LOOSE, context);
+		page = await codingStandIns(
+			{ address: at([PI]), viewport: DESKTOP, conversations: [conversations], serve: [sessionModels()] },
+			context,
+		);
+		const { behavior, frames, user } = page;
+		const row = await present(`[data-coding-row='${LOOSE}']`);
+		const invite = "[data-coding-here-share]";
+		behavior.setTicks(LOOSE, []);
+		frames.gate(SessionPresence.name);
+		try {
+			await user.click(row);
+			await present(`[data-coding-session='${LOOSE}']`);
+			await waitFor(() =>
+				assert.ok(frames.held().some((f) => f.kind === "hold" && f.contract === "pi.things.share-list")),
+			);
+			assert.ok(document.querySelector(invite) === null);
+		} finally {
+			frames.release();
+		}
+		await present("[data-message]");
+		assert.ok(document.querySelector(invite) === null);
+		behavior.setTicks(LOOSE, ["share"]);
+		assert.equal((await present(invite)).getAttribute("aria-label"), "Invite people to this session");
+		behavior.setTicks(LOOSE, []);
+		await waitFor(() => assert.ok(document.querySelector(invite) === null));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("draws its own header placed by another app, with every plugin's header items, and a swapped transcript with no report (desktop)", async () => {
 		conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
 		page = await codingStandIns(
@@ -115,6 +145,51 @@ describe("the session frame", () => {
 		await present("[data-coding-session] [data-composer]");
 		await present("[data-coding-session] [data-composer-state]");
 		assert.ok(document.querySelector("[data-coding-session-header] [data-providers-picker]") === null, "no chip");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("returns to a streaming answer with Stop for that session and the other draft left behind", async (t) => {
+		conversations = await conversationStandIn(DEPLOY_FIX, context);
+		const loose = await conversationStandIn(LOOSE, context);
+		t.after(() => loose.close(context));
+		page = await codingStandIns(
+			{
+				address: at([PI, P3, DEPLOY_FIX]),
+				viewport: DESKTOP,
+				conversations: [conversations, loose],
+				serve: [sessionModels()],
+				answers: ({ method }) => (method === "abort" ? null : undefined),
+			},
+			context,
+		);
+		const { user, log } = page;
+		const field = await present("[data-message]");
+		const stream = { text: "Building", deltas: 1, commit: false };
+		await conversations.probe.stream(stream, context);
+		await present("[data-composer-stop]");
+		assert.ok(field.isConnected, "starting work keeps the field");
+		await user.click(await present(`[data-coding-row='${LOOSE}']`));
+		const other = await present(`[data-coding-session='${LOOSE}'] [data-message]`);
+		await user.click(other);
+		insertText(other, "Loose draft");
+		await waitFor(() => assert.match(other.textContent, /Loose draft/));
+		await conversations.probe.stream({ ...stream, text: "Building widgets" }, context);
+		assert.ok(document.querySelector("[data-composer-stop]") === null);
+		await user.click(await present(`[data-coding-row='${DEPLOY_FIX}']`));
+		const stop = await present(`[data-coding-session='${DEPLOY_FIX}'] [data-composer-stop]`);
+		await waitFor(() =>
+			assert.match(document.querySelector("[data-transcript]")?.textContent ?? "", /Building widgets/),
+		);
+		assert.doesNotMatch((await present("[data-message]")).textContent, /Loose draft/);
+		await user.click(stop);
+		await waitFor(() =>
+			assert.deepEqual(
+				log.calls.filter((call) => call.method === "abort").map((call) => call.params.session),
+				[DEPLOY_FIX],
+			),
+		);
+		await user.click(await present(`[data-coding-row='${LOOSE}']`));
+		assert.match((await present(`[data-coding-session='${LOOSE}'] [data-message]`)).textContent, /Loose draft/);
 		assert.deepEqual(page.errors, []);
 	});
 

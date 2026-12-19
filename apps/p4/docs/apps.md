@@ -340,6 +340,27 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   names what the main area shows: a workspace or a thing at the place where it appears. Each row reads its own
   answers, so a click or a fold renders only the rows whose answers changed.
 
+  A press holds ahead; it isn't yet a move. Only the session under the primary press starts the frame's agent
+  lookup (the list, then the agent for its grants; `SessionPress`). Release, cancellation, a drag or losing the
+  window's focus ends that hold. The frame reuses the page's lingering references and still checks its own grants.
+  A press never holds presence: only showing a session counts as being there.
+
+  Once the address names another workspace and the page's `Locate` still waits, the coding app dims the main area.
+  The destination row keeps its hover background, even when the phone drawer reopens. It stays clickable and isn't
+  selected yet. Moving from Deploy fix to Loose ends keeps Deploy fix
+  mounted, titled and selected. Its fields are inert and its session commands out of reach until the switch or
+  Back. App navigation still works: **Open settings** cancels the move and opens Settings for the place shown
+  (Deploy fix), not the one still opening.
+
+  Only screen readers get “Opening Loose ends…”. The built-in row gives the frame its name without holding the
+  session. No such row (a folded level, a row the reader lost): just “Opening…”. A held answer needs no feedback
+  for the arrival address's replacement (`coding-app.tsx`, `usePendingWorkspace`; `rail-data.tsx`, `usePendingRow`).
+  After `Locate` admits the new session, its frame replaces the old one even if the new conversation is still
+  loading. Its dock reserves one line for Share and subagents above the resting composer; the new rows don't wait
+  for the composer (`sessions.md`, “While the conversation loads”). Once the dock shows, the workspace's live Share
+  grant gives the invitation even while presence and the people list load. Each adds its own names or count only
+  when known.
+
   A level opens when the address first reaches it, unless the person folded it. Opening a session shown in Pinned
   leaves the whole path alone because its row is already visible. Page slots per root and level (`coding/rail-folds.ts`)
   store folds and expansions per person on the device. If only the address opened a level, the page alone keeps

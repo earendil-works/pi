@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MyMarks, Workspace } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, Locate, MyMarks, Workspace } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -143,6 +143,33 @@ describe("the coding app's commands", () => {
 			assert.deepEqual(offered(), ["Unpin session"], "Unpin follows the mark behind a fold");
 		});
 
+		it("keeps navigation but not the outgoing session's commands while opening another session", async () => {
+			page = await opened(at([PI, P3, DEPLOY_FIX]), { viewport: DESKTOP });
+			await openMenu(page, "Pin session");
+			await page.user.keyboard("{Escape}");
+			await waitFor(menuClosed);
+			page.frames.gate(Locate.name);
+			try {
+				const link = document.querySelector<HTMLElement>(`[data-coding-row='${LOOSE}']`)!;
+				await page.user.click(link);
+				await waitFor(() => assert.ok(link.querySelector("[aria-busy=true]")));
+				for (const focus of [true, false]) {
+					if (focus) link.focus();
+					else link.blur();
+					await openMenu(page, "Hide sidebar");
+					assert.ok(menuRows().includes("New session"));
+					assert.deepEqual(offered(), []);
+					assert.ok(!menuRows().includes("Rename session"));
+					await page.user.keyboard("{Escape}");
+					await waitFor(menuClosed);
+				}
+			} finally {
+				page.frames.release();
+			}
+			await waitFor(() => assert.ok(document.querySelector(`[data-coding-session='${LOOSE}']`)));
+			await openMenu(page, "Pin session");
+		});
+
 		it("offers Pin with the sidebar collapsed but not on the session's Settings face", async () => {
 			page = await opened(at([PI, P3, DEPLOY_FIX]), { viewport: DESKTOP });
 			await openMenu(page, "Hide sidebar");
@@ -188,6 +215,34 @@ describe("the coding app's commands", () => {
 	});
 
 	describe("Open settings", () => {
+		it("supersedes a pending switch with Settings for the place still shown", async () => {
+			page = await opened(at([PI, P3, DEPLOY_FIX]), { viewport: DESKTOP });
+			const link = await waitFor(() => {
+				const row = document.querySelector<HTMLElement>(`[data-coding-row='${LOOSE}']`);
+				assert.ok(row);
+				return row;
+			});
+			page.frames.gate(Locate.name);
+			try {
+				await page.user.click(link);
+				await waitFor(() => assert.ok(link.querySelector("[aria-busy=true]")));
+				await openMenu(page, "Open settings");
+				await pickRow(page, "Open settings");
+				await waitFor(menuClosed);
+				await waitFor(() => assert.ok(document.querySelector(`[data-coding-place-settings='${DEPLOY_FIX}']`)));
+				assert.equal(document.querySelector("[data-coding-opening]")?.textContent, "");
+				assert.ok(
+					document.querySelector(
+						"[data-coding-row] [aria-busy=true], [data-coding-app] main [inert][aria-busy]",
+					) === null,
+				);
+			} finally {
+				page.frames.release();
+			}
+			await openMenu(page, "Open settings");
+			assert.ok(page.history.url.endsWith(`/${DEPLOY_FIX}/-/~settings?app=${CodingApp}`), page.history.url);
+		});
+
 		it("opens the shown place's Settings face in the app", async () => {
 			page = await opened(at([PI, P3]));
 			await openMenu(page, "Open settings");

@@ -16,6 +16,48 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+/* The list's slot, not the height of the placeholders. On a short screen the oldest turns run off the top.
+ * Delay the whole silhouette: Elanor's loading delay alone leaves the bubble backgrounds visible. */
+.loading[aria-busy="true"] {
+	flex: 1;
+	justify-content: flex-end;
+	min-block-size: 0;
+	overflow: clip;
+	container-type: size;
+	mask-image: linear-gradient(transparent, #000 35%);
+	animation: waitForConversation var(--semantic-transition-stale) backwards;
+}
+
+.loading > * {
+	flex: none;
+}
+
+/* In a very short pane, leave the last answer a line before spending any room on the bottom gap. */
+.loading > :last-child {
+	margin-block-end: clamp(0px, 100cqb - 1lh, var(--semantic-dimension-space-flow-medium));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	/* Keep the delay without fading or pulsing. */
+	.loading[aria-busy="true"] {
+		animation-duration: 0s;
+	}
+
+	.loading [inert] {
+		animation: none;
+	}
+}
+
+@keyframes waitForConversation {
+	from {
+		opacity: 0;
+	}
+}
+
+.denied,
+.failed {
 	padding-block: var(--semantic-dimension-space-padding-large);
 }
 

@@ -7,6 +7,7 @@
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
 import type { MessageData, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MentionPart } from "@earendil-works/p4/v1/mentions";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	FolderIcon,
 	FolderOpenIcon,
@@ -16,14 +17,24 @@ import {
 	usePreHold,
 } from "@earendil-works/p4/v1/web";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
-import { type ComponentType, type DragEvent, memo, type ReactNode, useCallback, useMemo, useRef } from "react";
+import {
+	type ComponentType,
+	type DragEvent,
+	memo,
+	type ReactNode,
+	useCallback,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import { RailAccess } from "./rail-access.tsx";
+import { usePendingRow } from "./rail-data.tsx";
 import { RowActions } from "./rail-menu.tsx";
 import type { LevelSource, RailMenus, RailModel, RowLook } from "./rail-model.ts";
-import { useFailure } from "./session-rows.tsx";
+import { SessionPress, useFailure } from "./session-rows.tsx";
 
 /** One rail row over `model` (see the file's head). */
 export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
@@ -45,6 +56,8 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 			appTitle={opens?.title}
 			address={model.addressOf}
 			href={model.linkOf(row)}
+			// A plugin may reuse this slot. A press belongs to the row, not the slot.
+			key={row.kind === "workspace" ? row.workspace : row.thing}
 			// The look's parts, not the look object (new per call): the line stays memoized.
 			kindIcon={look.icon.kind === "kind" ? look.icon.component : undefined}
 			lead={look.lead}
@@ -103,6 +116,8 @@ const RowLine = memo(function RowLine({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const failure = useFailure(row);
+	const pending = usePendingRow(row);
+	const [pointer, setPointer] = useState<number>();
 	const link = useRef<HTMLAnchorElement>(null);
 	// An open place shows its icon's open form where it has one (a folder opened).
 	const shownKind = open && kindIcon !== undefined ? (OPEN_FORMS.get(kindIcon) ?? kindIcon) : kindIcon;
@@ -116,13 +131,16 @@ const RowLine = memo(function RowLine({
 	);
 	const icon = <RowIcon kindIcon={shownKind} row={row} rowIcon={rowIcon} />;
 	const lead = leadOf(leadKind, icon, row, open, toggle);
-	if (row.kind === "workspace" && row.presence.kind === "inert")
+	if (row.kind === "workspace" && row.presence.kind === "inert") {
+		// The link can go away mid-press. A later grant must not resume that press.
+		if (pointer !== undefined) setPointer(undefined);
 		return (
 			<span className={`${styles.line} ${styles.inert}`} data-coding-inert={row.workspace}>
 				{lead}
 				<span className={styles.name}>{row.name}</span>
 			</span>
 		);
+	}
 	const marker = row.kind === "workspace" ? { "data-coding-row": row.workspace } : { "data-coding-thing": row.thing };
 	const opensIn = AppIcon === undefined || appTitle === undefined ? undefined : t("opensIn", text(appTitle));
 	// Where it opens, and a failed row's failure: ⋯ takes its mark's place on a hover, so its link says it too.
@@ -149,7 +167,10 @@ const RowLine = memo(function RowLine({
 					// The primary button's or a touch's press: the click that follows opens the row.
 					onPointerDown={(event) => {
 						events.onPointerDown?.(event);
-						if (event.button === 0) press();
+						if (event.button !== 0) return;
+						press();
+						if (event.isPrimary && row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name)
+							setPointer(event.pointerId);
 					}}
 					// The mark's span is hidden from assistive technology: the link says where it opens.
 					aria-description={description}
@@ -160,8 +181,12 @@ const RowLine = memo(function RowLine({
 					}
 					{...marker}
 				>
+					{pointer === undefined ? null : (
+						<SessionPress pointer={pointer} setPointer={setPointer} workspace={row.workspace} />
+					)}
 					{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
-					<span className={styles.nameLine}>
+					{/* The link's own aria-busy is for Rename: it tells the incoming composer not to take focus. */}
+					<span className={styles.nameLine} aria-busy={pending || undefined}>
 						<span className={styles.name} data-coding-row-name="">
 							{row.name}
 						</span>

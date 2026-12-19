@@ -22,7 +22,7 @@ import type { Gap } from "./rows.ts";
 
 /** The parts of a feed the model uses (Read's): its view, one object for the reference's life, and two methods. */
 export type FeedRef = {
-	readonly view: { watch(context: Context): Promise<FeedWatch> };
+	readonly view: { readonly value: unknown; watch(context: Context): Promise<FeedWatch> };
 	entries(query: EntriesQuery, context: Context): Promise<EntriesPage>;
 	image(ref: ImageRef, context: Context): Promise<Uint8Array>;
 };
@@ -254,7 +254,7 @@ export class ConversationModel {
 		if (this.#state === "failed") {
 			this.#state = "waiting";
 			this.#notify();
-		}
+		} else if (this.#state === "waiting" && this.#view === undefined) this.#firstView();
 		const abort = new AbortController();
 		const watch: { abort: AbortController; handle: FeedWatch | undefined } = { abort, handle: undefined };
 		this.#watch = watch;
@@ -269,7 +269,9 @@ export class ConversationModel {
 				return;
 			}
 			watch.handle = handle;
-			this.#merge(handle.value);
+			// The watch can open with a newer value. Only the exact view already shown needs no second merge.
+			const initial = handle.value;
+			if (this.#state !== "ready" || initial !== this.#view) this.#merge(initial);
 			// A failed value shows as failed (the rows held are no longer current); the watch keeps listening, and its
 			// next value is current again.
 			handle.start(async (call) => {
@@ -278,6 +280,19 @@ export class ConversationModel {
 				else this.#fail(call.error);
 			});
 		});
+	}
+
+	/** Take the first admitted view in the follower's layout effect. Leave absence and recovery to the watch. */
+	#firstView(): void {
+		let value: unknown;
+		try {
+			value = this.feed.view.value;
+		} catch (error) {
+			// The grant can change before the follower commits, or the member may have no value yet.
+			if (!isChordError(error, "not_ready") && !isChordError(error, "forbidden")) this.#fail(error);
+			return;
+		}
+		if (value !== null) this.#merge(value);
 	}
 
 	#fail(error: unknown): void {

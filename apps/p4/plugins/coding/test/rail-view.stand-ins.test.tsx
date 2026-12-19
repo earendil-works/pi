@@ -19,12 +19,21 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Locate, MyMarks, PublicOrigin, SelectionList } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	Locate,
+	MyMarks,
+	PublicOrigin,
+	SelectionList,
+	ThingsList,
+} from "@earendil-works/p4/v1";
 import { mentionPart, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
-import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { AgentKind, SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { CodingRailSections, type RailModel, RailRowView } from "@earendil-works/p4/v1/web/coding";
 import { droppedMentions } from "@earendil-works/p4/v1/web/mentions";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { agentOf } from "../../../test/agent-stand-in.ts";
@@ -876,6 +885,43 @@ describe("a rail link before the place's own facts are in", () => {
 
 // Astra, 4b round 1: apps.md's redesign recipe lost to the built-in rail without `replaces`.
 describe("a redesigned rail", () => {
+	it("does not transfer a press when a plugin reuses its row for a different session", async () => {
+		// One unkeyed slot: the first session at Pi, otherwise the first in p3.
+		function First({ model }: { readonly model: RailModel }) {
+			const root = model.source.useLevel(PI, [PI]);
+			const project = model.source.useLevel(P3, [PI, P3]);
+			if (root.kind !== "ready" || project.kind !== "ready") return null;
+			const row = model.level(root.value).sessions[0] ?? model.level(project.value).sessions[0];
+			return <div data-test-first="">{row && <RailRowView model={model} row={row} />}</div>;
+		}
+		const facet = defineFacet((_host, self) => {
+			self.contribute(CodingRailSections, [{ id: "coding-first.session", order: 20, section: First }]);
+		});
+		page = await codingStandIns(
+			{ address: at([PI]), viewport: DESKTOP, facets: [{ name: "coding-first", facet }] },
+			context,
+		);
+		const { frames, user } = page;
+		const link = await present(`[data-test-first] [data-coding-row='${LOOSE}']`);
+		await user.pointer({ target: link, keys: "[MouseLeft>]" });
+		await waitFor(() =>
+			assert.ok(frames.holds().some((f) => f.contract === AgentKind.contract.name && f.params.includes(LOOSE))),
+		);
+		page.behavior.setTicks(LOOSE, "none");
+		await present(`[data-test-first] [data-coding-row='${DEPLOY_FIX}']`);
+		await user.pointer({ target: document.body, keys: "[/MouseLeft]" });
+		assert.ok(
+			!frames
+				.holds()
+				.some(
+					(f) =>
+						f.contract === ThingsList.name && f.params.includes(AgentKind.name) && f.params.includes(DEPLOY_FIX),
+				),
+			"the replacement session was never pressed",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("focuses Pinned and Places, not a plugin's copy of the session (desktop)", async () => {
 		page = await codingStandIns(
 			{

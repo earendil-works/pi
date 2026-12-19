@@ -221,13 +221,19 @@
 	line-height: 1.3;
 }
 
-.main {
+.main,
+.drawn {
 	flex: 1;
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
 	min-block-size: 0;
 	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* Dim the outgoing screen, leaving the main area's drawer swipe and status outside the inert subtree. */
+.drawn[inert] {
+	opacity: 0.5;
 }
 
 /* A screen of the main area, inset from its edges as the chrome insets a view under its bar. */
@@ -475,8 +481,8 @@
 	max-inline-size: 50%;
 }
 
-/* The drawer's title, and "New" in a tab of a view new to the person (its dot is decorative): for assistive
- * technology only, the rail's header row names what the drawer shows. */
+/* For assistive technology only: the destination as it opens, the drawer's title and "New" in a tab. */
+.opening,
 .drawerTitle,
 .unseenLabel {
 	position: absolute;
@@ -1026,7 +1032,12 @@
 	min-inline-size: 0;
 }
 
-.dockLine:not(:has([data-coding-here], [data-subagents-bar])),
+/* Reserve one row until the field replaces its outline: Share can arrive after the feed. */
+.dockLine:has(~ [data-composer-placeholder]) {
+	min-block-size: var(--semantic-dimension-size-small);
+}
+
+.dockLine:not(:has([data-coding-here], [data-subagents-bar], ~ [data-composer-placeholder])),
 .dockStart:not(:has([data-subagents-bar])) {
 	display: none;
 }

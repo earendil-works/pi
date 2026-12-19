@@ -665,7 +665,9 @@ describe("the transcript on page stand-ins", () => {
 		await probe().chat({ from: { kind: "person", person: leo, name: "Leo" }, text: "lunch?" }, context);
 		await probe().chat({ from: READER, text: "at noon" }, context);
 		w!.show();
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-user]").length, 2));
+		// The conversation may beat Me: until the reader is known both people are shown as the reader.
+		await present('[data-transcript-user="person"]');
+		assert.equal(document.querySelectorAll("[data-transcript-user]").length, 2);
 		const [leos, own] = [...document.querySelectorAll("[data-transcript-user]")];
 		assert.equal(leos?.getAttribute("data-transcript-user"), "person");
 		assert.ok(leos?.textContent?.includes("Leo"), "under Leo's sender line");

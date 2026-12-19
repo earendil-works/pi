@@ -40,6 +40,9 @@ function feed(total: number) {
 	const state = { watches: 0, stops: 0, queries: [] as EntriesQuery[], value: null as unknown };
 	const ref: FeedRef = {
 		view: {
+			get value() {
+				return state.value;
+			},
 			watch: async () => {
 				state.watches++;
 				return {
@@ -157,10 +160,12 @@ function sparseFeed() {
 	let listener: ((value: unknown) => void) | undefined;
 	const gate = Promise.withResolvers<never>();
 	const out = { asks: 0, reject: (error: Error) => gate.reject(error) };
+	const value = sparse(1, 2);
 	const ref: FeedRef = {
 		view: {
+			value,
 			watch: async () => ({
-				value: sparse(1, 2),
+				value,
 				start: (next) => {
 					listener = (value) => void next({ kind: "value", value });
 				},
@@ -193,10 +198,12 @@ async function pagedFeed() {
 	let listener: ((value: unknown) => void) | undefined;
 	const calls: EntriesQuery[] = [];
 	let fail = true;
+	const value = sparseValue(undefined, 1);
 	const ref: FeedRef = {
 		view: {
+			value,
 			watch: async () => ({
-				value: sparseValue(undefined, 1),
+				value,
 				start: (next) => {
 					listener = (value) => void next({ kind: "value", value });
 				},
@@ -245,6 +252,71 @@ function gapReports(reports: {
 }
 
 describe("the conversation's model", () => {
+	it("takes an admitted view once before the watch answers, including its live slices", async (t) => {
+		const { ref, state } = feed(2);
+		state.value = view(1, 2, { "pi.live": { run: { taskId: 1 } } });
+		const model = new ConversationModel(ref, () => () => {});
+		const takes = t.mock.method(model.live, "set");
+		assert.equal(model.state(), "waiting", "rendering alone took nothing");
+		const stop = model.follow(actionOverlap);
+		const again = model.follow(actionOverlap);
+		assert.equal(model.items().length, 2);
+		assert.ok(model.live.get("busy"));
+		await settle();
+		assert.equal(state.watches, 1);
+		assert.equal(takes.mock.callCount(), 1, "the same initial value was not merged again");
+		again();
+		stop();
+	});
+
+	it("takes a newer watch value even after a synchronous first view", async () => {
+		const { ref, state } = feed(2);
+		state.value = view(1, 2);
+		const model = new ConversationModel({ ...ref, view: { value: view(1, 1), watch: ref.view.watch } }, now);
+		const stop = model.follow(actionOverlap);
+		assert.equal(model.items().length, 1);
+		await settle();
+		assert.equal(model.items().length, 2);
+		stop();
+	});
+
+	it("leaves a null first view to the watch and accepts its later answer", async () => {
+		const { ref, push } = feed(1);
+		const model = new ConversationModel(ref, now);
+		const stop = model.follow(actionOverlap);
+		assert.equal(model.state(), "waiting");
+		await settle();
+		assert.equal(model.state(), "missing");
+		push(view(1, 1));
+		assert.equal(model.state(), "ready");
+		stop();
+	});
+
+	it("waits for the watch when the first read lost its grant", async (t) => {
+		const reports = t.mock.method(console, "error", () => {});
+		const { ref, state } = feed(1);
+		state.value = view(1, 1);
+		const model = new ConversationModel(
+			{
+				...ref,
+				view: {
+					get value(): never {
+						throw forbidden("lost Read");
+					},
+					watch: ref.view.watch,
+				},
+			},
+			now,
+		);
+		const stop = model.follow(actionOverlap);
+		assert.equal(model.state(), "waiting");
+		assert.equal(model.items().length, 0);
+		await settle();
+		assert.equal(model.state(), "ready");
+		assert.equal(reports.mock.callCount(), 0);
+		stop();
+	});
+
 	it("follows while followed; a value adding no entry keeps the items; earlier pages to the start", async () => {
 		const { ref, state, push } = feed(160);
 		state.value = view(111, 160);
@@ -382,10 +454,12 @@ describe("the conversation's model, when a load fails", () => {
 		it(`a failed gap across a hole in the ids still waits for Retry after ${next}`, async () => {
 			let push: ((value: unknown) => void) | undefined;
 			let asks = 0;
+			const value = sparse(1, 2);
 			const ref: FeedRef = {
 				view: {
+					value,
 					watch: async () => ({
-						value: sparse(1, 2),
+						value,
 						start: (listener) => {
 							push = (value) => void listener({ kind: "value", value });
 						},
@@ -564,6 +638,7 @@ describe("the conversation's model, when a load fails", () => {
 		const failing: FeedRef = {
 			...ref,
 			view: {
+				value: null,
 				watch: (context) => (refuse ? Promise.reject(new Error("watch refused")) : watch(context)),
 			},
 		};
@@ -736,6 +811,21 @@ describe("the conversation's model, when a load fails", () => {
 		});
 	}
 
+	it("never reuses the admitted view after losing Read, even when regranted the same object", async () => {
+		const { ref, state, fail } = feed(2);
+		state.value = view(1, 2);
+		const model = new ConversationModel(ref, now);
+		const stop = model.follow(actionOverlap);
+		await settle();
+		fail(forbidden("no access to this session"));
+		stop();
+		const close = model.follow(actionOverlap);
+		assert.equal(model.state(), "waiting", "the prior snapshot cannot restore Read");
+		await settle();
+		assert.equal(model.state(), "ready", "the new watch confirmed the view");
+		close();
+	});
+
 	it("losing Read on an open watch waits for a new view without reporting a failure or offering Retry", async (t) => {
 		const reports = t.mock.method(console, "error", () => {});
 		const { ref, state, push, fail } = feed(2);
@@ -799,6 +889,7 @@ describe("the conversation's model, when a load fails", () => {
 			{
 				...ref,
 				view: {
+					value: null,
 					watch: async (context) => {
 						if (++attempts === 1) throw new Error("watch refused");
 						signals.push(context.abortSignal!);

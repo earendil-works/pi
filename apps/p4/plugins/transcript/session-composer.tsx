@@ -78,11 +78,16 @@ const NO_READ = [] as const;
 /** What the composer reads of its conversation's choice: the model shown, the subagent's name, whether archived. */
 const CHOICE_READ = ["model", "name", "archived"] as const;
 
+/** Reserve the field in the dock through both the feed and the agent waits. */
+const RESTING_FIELD = <div aria-hidden data-composer-placeholder="" inert />;
+
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
 	const hold = useConversationHold(props.models, props.session, props.conversation);
+	// A host can place the composer before its own hold answers. Keep the space, never a field without Send.
+	if (hold.kind === "loading") return RESTING_FIELD;
 	const sender = hold.kind === "ready" ? hold.feed.can.send : undefined;
-	// Loading, a refusal and a failure are the transcript's to say: no composer meanwhile.
+	// A refusal and a failure are the transcript's to say.
 	if (hold.kind !== "ready" || sender === undefined) return null;
 	return <Wired {...props} model={hold.model} feed={hold.feed} sender={sender} />;
 }
@@ -257,11 +262,13 @@ function Wired(
 	// A subagent's composer names it.
 	const placeholder = name === undefined ? undefined : t("placeholderTo", name);
 	// Where the composer goes, a refused or failed agent thing or choice says so (the transcript's hold is ready).
-	const missing = hold.kind === "ready" ? own : hold;
-	if (missing?.kind === "failed") return <ErrorLine text={missing.error} />;
-	if (missing?.kind === "unavailable") return <ErrorLine text={missing.why ?? t("composerUnavailable")} />;
+	const missing = hold.kind === "failed" || hold.kind === "unavailable" ? hold : own;
+	if (missing.kind === "failed") return <ErrorLine text={missing.error} />;
+	if (missing.kind === "unavailable") return <ErrorLine text={missing.why ?? t("composerUnavailable")} />;
 	// Both held first: the field never shows before what the reader may do there is known (Configure, Archive).
-	if (hold.kind !== "ready" || restore === undefined) return null;
+	if (hold.kind === "loading" || own.kind === "loading") return RESTING_FIELD;
+	// An archived conversation without Archive is read-only, not still loading.
+	if (restore === undefined) return null;
 	return (
 		<>
 			{setter === undefined ? null : (

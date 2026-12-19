@@ -41,9 +41,9 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 	// The reader holds the presence too: counted once among them.
 	const others = count - 1;
 	const granted = access?.count ?? 0;
-	// Nobody else here and nobody given a role: the stand-in, for a reader who may share.
-	const alone = others <= 0 && granted === 0;
-	const standIn = alone && presence.kind === "ready" && access?.shares === true;
+	// The invitation needs only the live Share grant. Add names and counts as their own holds answer.
+	const hasDetails = others > 0 || granted > 0;
+	const standIn = !hasDetails && (presence.kind === "ready" || presence.kind === "loading") && access?.shares === true;
 	const named = (first ?? [])
 		.filter((row) => row.person !== reader)
 		.slice(0, NAMED)
@@ -59,14 +59,14 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 	].join(" · ");
 	return (
 		<>
-			{!alone || standIn ? (
+			{hasDetails || standIn ? (
 				<Tooltip.Root>
 					<Tooltip.Trigger
 						render={
 							<Chip.Root
 								className={styles.here}
-								data-coding-here={String(others)}
-								data-coding-here-granted={String(granted)}
+								data-coding-here={presence.kind === "ready" ? Math.max(0, others) : ""}
+								data-coding-here-granted={access?.count}
 								data-coding-here-share={standIn ? "" : undefined}
 								render={<button aria-label={label} onClick={() => sheet.open(SHEET)} type="button" />}
 							/>

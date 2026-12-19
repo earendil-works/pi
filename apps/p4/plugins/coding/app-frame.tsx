@@ -18,7 +18,12 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
-import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
+import {
+	CommandScopeProvider,
+	useCommandScopeMark,
+	useDefaultCommandScope,
+	useKeyedCommandScopes,
+} from "@earendil-works/p4/v1/web/kit";
 import {
 	type CSSProperties,
 	createContext,
@@ -61,9 +66,11 @@ export const RailHidden = createContext(false);
 export function AppFrame({
 	rail,
 	foot,
+	pending,
 	children,
 }: {
 	readonly rail: ReactNode;
+	readonly pending: { readonly name: string | undefined } | undefined;
 	/** The rail's foot, with what the frame gives it: its form, the drawer's close, the sidebar's collapse control. */
 	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
 	readonly children: ReactNode;
@@ -73,6 +80,12 @@ export function AppFrame({
 	const sheet = useSheet();
 	const drawerScroll = useRef<HTMLDivElement>(null);
 	const { t } = useMessages(messages);
+	// Inert stops field keys, not a command with nothing focused or with focus in the rail. While opening,
+	// those walks reach only the app's commands (such as Show sidebar), not the outgoing session's.
+	const screen = useKeyedCommandScopes("coding", ["screen"])("screen");
+	const app = useCommandScopeMark();
+	const mark = pending ? app : screen.ref;
+	useDefaultCommandScope(pending ? undefined : screen);
 	const drawerOpen = sheet.isOpen("rail");
 	// Widened past the phone's form (a rotation, a resize) with the drawer open: it closes through its sheet, so no
 	// invisible sheet keeps a history entry for Back to spend.
@@ -92,7 +105,7 @@ export function AppFrame({
 	// One tree for both forms, the main area at the same place in it: a viewport crossing the phone's width keeps what
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
-		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
+		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"} ref={mark}>
 			<SidebarCommands
 				collapsed={collapsed}
 				drawerOpen={drawerOpen}
@@ -103,19 +116,30 @@ export function AppFrame({
 			{narrow ? null : <DesktopSidebar collapsed={collapsed} setCollapsed={setCollapsed} rail={rail} foot={foot} />}
 			{narrow ? (
 				<TitleBarItem>
-					<IconButton
-						aria-label={t("openRail")}
-						className={styles.railOpen}
-						data-coding-rail-open=""
-						hierarchy="tertiary"
-						onClick={() => sheet.open("rail")}
-					>
-						<MenuIcon />
-					</IconButton>
+					{/* The drawer returns focus here, in the title bar's portal outside the frame. */}
+					<div ref={mark} style={{ display: "contents" }}>
+						<IconButton
+							aria-label={t("openRail")}
+							className={styles.railOpen}
+							data-coding-rail-open=""
+							hierarchy="tertiary"
+							onClick={() => sheet.open("rail")}
+						>
+							<MenuIcon />
+						</IconButton>
+					</div>
 				</TitleBarItem>
 			) : null}
 			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
-				<RailHidden.Provider value={narrow || collapsed}>{children}</RailHidden.Provider>
+				{/* The outgoing screen keeps its title, draft and scroll position, but cannot take input for the next one. */}
+				<div className={styles.drawn} inert={pending !== undefined} aria-busy={pending ? true : undefined}>
+					<CommandScopeProvider scope={screen}>
+						<RailHidden.Provider value={narrow || collapsed}>{children}</RailHidden.Provider>
+					</CommandScopeProvider>
+				</div>
+				<output className={styles.opening} data-coding-opening="">
+					{pending === undefined ? null : pending.name ? t("openingNamed", pending.name) : t("opening")}
+				</output>
 			</main>
 			{narrow ? (
 				<Drawer.Root
@@ -136,8 +160,8 @@ export function AppFrame({
 								initialFocus={swipe.swiping ? false : undefined}
 								ref={swipe.popup}
 							>
-								{/* Marked with the frame's command scope: the rail it shows is the app's (target §21). */}
-								<CommandScopeMark>
+								{/* The drawer's portal belongs to the same scope as the desktop rail. */}
+								<div ref={mark} style={{ display: "contents" }}>
 									<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
 									<div className={styles.railHead} data-coding-rail-head="">
 										<span className={styles.railSearch}>
@@ -150,7 +174,7 @@ export function AppFrame({
 										</RailDisplay.Provider>
 									</div>
 									{foot({ kind: "drawer", close: sheet.close })}
-								</CommandScopeMark>
+								</div>
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>

@@ -39,6 +39,7 @@ import { ConversationCommands, SubagentAddress, SubagentPane, SubagentsBar } fro
 import { TargetCommands } from "@earendil-works/p4/v1/web/things";
 import {
 	AttachDrop,
+	ConversationContract,
 	type OpenConversation,
 	OpenConversationProvider,
 	preHoldSessionComposer,
@@ -148,15 +149,17 @@ export function RoutedSessionFrame({
 			) : areaRoute === undefined ? (
 				<NotAvailable />
 			) : (
-				<FrameBody
-					area={area}
-					key={frame.key}
-					main={main}
-					message={addressed}
-					parts={parts}
-					route={areaRoute}
-					session={session}
-				/>
+				<ConversationContract value={AgentConversation}>
+					<FrameBody
+						area={area}
+						key={frame.key}
+						main={main}
+						message={addressed}
+						parts={parts}
+						route={areaRoute}
+						session={session}
+					/>
+				</ConversationContract>
 			)}
 		</>
 	);
@@ -247,14 +250,17 @@ const FrameBody = memo(function FrameBody({
 					/>
 					<TranscriptDock>
 						{/* Keep the subagents' summary and Share above the composer, even for readers without Send. */}
-						{loading ? null : (
-							<div className={styles.dockLine}>
-								<div className={styles.dockStart}>
-									<SubagentsBar session={session} />
-								</div>
-								<SessionHere session={session} />
-							</div>
-						)}
+						<div className={styles.dockLine}>
+							{loading ? null : (
+								<>
+									<div className={styles.dockStart}>
+										<SubagentsBar session={session} />
+									</div>
+									<SessionHere session={session} />
+								</>
+							)}
+						</div>
+						{loading ? <div aria-hidden data-composer-placeholder="" inert /> : null}
 						{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
 						{writes && main !== undefined ? (
 							<SessionComposer conversation={main} key={main} ref={composer} session={session} />

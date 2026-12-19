@@ -296,6 +296,19 @@ Placing a message does not pull in earlier pages. Scrolling near the loaded star
 card with `toolCard(self, name, card)`; a drawn input of its kind (placed by the harness with its author) is a message
 by that author, the renderer drawing its body (`rows/entry-row.tsx`, `DrawnBody`; queued in `rows/live-rows.tsx`).
 
+**On a rail press**, Coding holds the feed ahead. It provides its copy of the `AgentConversation` contract around
+its session frame (`ConversationContract`): each plugin otherwise has its own page reference (`page.md`, “Holds”).
+The transcript, steps and composer each hold the named conversation and check Read. The first follower of their
+shared model takes an already available view before paint, with its live slices. The watch still starts and takes
+its opening value unless it is the very same view. No view or grant passes through the context.
+
+**While the conversation loads** (`transcript-view.tsx`, `Loading`), one named progress bar fills the list's space
+above the dock through the hold, its first view and an initial message reveal. As in Max's
+[Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25) spec, the last answer stands at the
+bottom and the oldest placeholders fade out at the top. Only the skeleton's paint waits for Elanor's
+`semantic.transition.stale` delay (200 ms), bubble fills included. With reduced motion the same wait ends without a
+fade or pulse. Rows or a refusal replace the skeleton at once, even during the delay.
+
 **The rows** (`rows.ts`): an answer's text is an `answer` row (Elanor's Markdown, `answer-markdown.tsx`, its foot once
 final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"; GitHub's
 HTML drawn, `githubTags`, a picture a link to it, `imageLinks`); a run of the
@@ -426,9 +439,12 @@ carried page by page to the conversation's start.
   Compact context… (`menu-commands.tsx`) asks for the instructions as its query. A refusal ("Nothing to compact yet")
   is said above the field: a `/compact` send's as any refused send's, the menu's as a refused model pick's. Without Configure the text goes to the
   agent as typed. The transcript's "Compacting context…" marker shows the compaction from its start.
-  Renders nothing without Send, and nothing while A or the choice loads; a refused or failed A or choice says so where
-  the composer goes. A pick and a send go out at once, unordered: a send right after a pick may go to the previous
-  model. No model to answer is said above the field, Elanor's warning `Notice` in the composer's `header`, announced
+  While the main conversation's feed loads, the session screens reserve the resting field and one footer row in
+  `TranscriptDock` (`dock.module.css`, `data-composer-placeholder`): an empty, inert outline, no draft or controls.
+  Without Send it goes away. `SessionComposer` keeps the same space through its own feed, A and choice waits.
+  A refused or failed A or choice says so where the composer goes.
+  A pick and a send go out at once, unordered: a send right after a pick may go to the previous model.
+  No model to answer is said above the field, Elanor's warning `Notice` in the composer's `header`, announced
   only when it starts while the person watches: none offered here, or the chosen model not offered (`useModelNotice`,
   the providers' words), or none chosen while some is offered ("No model is chosen", the transcript's); with Choose
   model (it opens the footer's picker) for a reader with Configure while some model is offered, which on a touch screen

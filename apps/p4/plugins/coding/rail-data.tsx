@@ -202,14 +202,23 @@ export function useRailModel(
 	focus: Target | null,
 	start: WorkspaceId | undefined,
 	pins: ShownPins,
-): RailModel {
+	pending: WorkspaceId | undefined,
+) {
 	const [switches, setSwitches] = useRailSwitches();
 	const selected = useSelection(start === undefined ? focus : { kind: "workspace", workspace: start });
 	const host = useHost();
 	// What the main area shows, mirrored from the address for the rows (each reads whether it is the one): made with
 	// the address it starts at, so the first frame already shows it.
-	const [frame] = useState(() => new Selected(selected));
-	useLayoutEffect(() => frame.select(selected), [frame, selected]);
+	// Pinning can briefly put the same session in both sections. Remove only the name each copy supplied.
+	const [labels, setLabels] = useState<readonly RowLabel[]>([]);
+	const [frame] = useState(
+		() =>
+			new Selected(selected, pending, (label) => {
+				setLabels((rows) => [...rows, label]);
+				return () => setLabels((rows) => rows.filter((row) => row !== label));
+			}),
+	);
+	useLayoutEffect(() => frame.select(selected, pending), [frame, selected, pending]);
 	// Only arriving at an address may open its levels. Unpinning the shown session is not another arrival.
 	const inPinned = useEffectEvent((workspace: WorkspaceId) => pins?.has(workspace));
 	useLayoutEffect(() => {
@@ -258,7 +267,7 @@ export function useRailModel(
 		() => railMenusOf({ root, rows, actions, apps, appTitle, links, source: FRAME_LEVELS, act }),
 		[root, rows, actions, apps, appTitle, links, act],
 	);
-	return useMemo(
+	const model = useMemo<RailModel>(
 		() =>
 			railModelOf({
 				root,
@@ -299,6 +308,7 @@ export function useRailModel(
 			menus,
 		],
 	);
+	return { model, frame, name: labels.find((row) => row.workspace === pending)?.name };
 }
 
 /** What `focus` shows as the rail's rows match it (`RailSelection`): one object while its ids stay. */
@@ -325,10 +335,14 @@ function useSelection(focus: Target | null): RailSelection | undefined {
  */
 class Selected {
 	#selected: RailSelection | undefined;
+	#pending: WorkspaceId | undefined;
+	readonly #report: ReportLabel;
 	readonly #listeners = new Set<() => void>();
 
-	constructor(selected: RailSelection | undefined) {
+	constructor(selected: RailSelection | undefined, pending: WorkspaceId | undefined, report: ReportLabel) {
 		this.#selected = selected;
+		this.#pending = pending;
+		this.#report = report;
 	}
 
 	/** Follows every change until the returned call (`useSyncExternalStore`). */
@@ -339,12 +353,36 @@ class Selected {
 
 	readonly selected = (): RailSelection | undefined => this.#selected;
 
-	/** The main area shows `selected` now. */
-	select(selected: RailSelection | undefined): void {
-		if (selected === this.#selected) return;
+	/** Only the pending row has a name to give the frame. */
+	pending(row: RailRow): ReportLabel | undefined {
+		return row.kind === "workspace" && row.presence.kind === "present" && row.workspace === this.#pending
+			? this.#report
+			: undefined;
+	}
+
+	select(selected: RailSelection | undefined, pending: WorkspaceId | undefined): void {
+		if (selected === this.#selected && pending === this.#pending) return;
 		this.#selected = selected;
+		this.#pending = pending;
 		for (const changed of this.#listeners) changed();
 	}
+}
+
+type RowLabel = { readonly workspace: WorkspaceId; readonly name: string };
+type ReportLabel = (label: RowLabel) => () => void;
+
+/** Private to the built-in rail. A replacement can show no matching row: the frame uses a generic label. */
+export const PendingRow = createContext<Selected | undefined>(undefined);
+
+const NO_FRAME = () => () => {};
+
+/** Report the mounted row's own name before paint, without holding the workspace or subscribing to the whole route. */
+export function usePendingRow(row: RailRow): boolean {
+	const frame = use(PendingRow);
+	const report = useSyncExternalStore(frame?.subscribe ?? NO_FRAME, () => frame?.pending(row));
+	const { workspace, name } = row;
+	useLayoutEffect(() => report?.({ workspace, name }), [report, workspace, name]);
+	return report !== undefined;
 }
 
 /** The frame's state as the rows read it (see `RailState`): each answer one row's. */

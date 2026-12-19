@@ -7,7 +7,8 @@ import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import { type Held, useAction, useHeld } from "@earendil-works/p4/v1/web";
-import { useEffect, useEffectEvent, useMemo } from "react";
+import { useContext, useEffectEvent, useLayoutEffect, useMemo } from "react";
+import { ConversationContract } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 
 /**
@@ -35,12 +36,14 @@ export function useConversationHold(
 	session: SessionId,
 	conversation: ConversationKey | undefined,
 ): ConversationHold {
-	const hold = useHeld(AgentConversation, conversation === undefined ? undefined : { session, conversation }, NO_READ);
+	const contract = useContext(ConversationContract) ?? AgentConversation;
+	const hold = useHeld(contract, conversation === undefined ? undefined : { session, conversation }, NO_READ);
 	const reader = hold.kind === "ready" ? hold.held.can.read : undefined;
 	const model = reader === undefined ? undefined : models.of(reader);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	const run = useEffectEvent(action.overlap);
-	useEffect(() => model?.follow(run), [model]);
+	// The first follower takes an already admitted view before paint, never during a render React might abandon.
+	useLayoutEffect(() => model?.follow(run), [model]);
 	return useMemo((): ConversationHold => {
 		if (conversation === undefined) return LOADING;
 		switch (hold.kind) {

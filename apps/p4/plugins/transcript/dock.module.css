@@ -23,6 +23,29 @@
 	);
 }
 
+/* Before Send is known, then while the agent or choice loads, reserve the resting field in the same column.
+ * Elanor's InputGroup: one prompt line, prompt and group padding, then the gap and controls. Leave room below
+ * for one footer row and its gap. Notices, wrapped controls and longer drafts size themselves once present. */
+.dock > [data-composer-placeholder] {
+	--padding: var(--semantic-dimension-space-padding-small);
+
+	box-sizing: border-box;
+	font: var(--semantic-typography-ui-primary);
+	block-size: calc(
+		1lh +
+		4 *
+		var(--padding) +
+		var(--semantic-dimension-space-control-gap-small) +
+		var(--semantic-dimension-size-medium)
+	);
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	margin-block: var(--padding)
+		calc(var(--padding) + var(--semantic-dimension-space-gap-small) + var(--semantic-dimension-size-small));
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
 /*
  * Narrow on a touch screen: more room, clear of the screen's rounded corners and its home indicator, 24px. Narrow is
  * the column's (42rem, `column.module.css`); its container is named in that module, so this asks the nearest

@@ -1,6 +1,6 @@
 // The coding plugin's look for session rows in the rail (its `CodingRailRows` entry, target §20).
 
-import { sessionOf, Workspace } from "@earendil-works/p4/v1";
+import { sessionOf, Workspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AgentConversation,
 	ROOT_MAIN,
@@ -8,8 +8,9 @@ import {
 	messages as sessionsMessages,
 } from "@earendil-works/p4/v1/sessions";
 import { type PreHold, useMessages } from "@earendil-works/p4/v1/web";
-import { markOf, reasonOf, TimeAgo } from "@earendil-works/p4/v1/web/sessions";
+import { markOf, reasonOf, TimeAgo, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { preHoldSessionComposer } from "@earendil-works/p4/v1/web/transcript";
+import { useLayoutEffect } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { SessionStatusMark } from "./session-status.tsx";
 
@@ -60,5 +61,38 @@ export function preholdSession(row: RailRow, preHold: PreHold): void {
 /** What the frame reads of the session's workspace for its main conversation: its row facts. */
 const ROW_FACTS = ["activity"] as const;
 
-/** The conversation's feed, held reading no member (as the transcript and the composer hold it). */
+/** The conversation and agent held for their grants, reading no member. */
 const NO_READ = [] as const;
+
+/** Start the frame's agent lookup (its list, then the thing) only while the person presses this session. */
+export function SessionPress({
+	workspace,
+	pointer,
+	setPointer,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly pointer: number;
+	readonly setPointer: (pointer: number | undefined) => void;
+}) {
+	useSessionAgent(sessionOf(workspace), NO_READ);
+	useLayoutEffect(() => {
+		// Release can land outside the link. Listen without capturing the pointer: the link still drags a mention.
+		const press = new window.AbortController();
+		const options = { capture: true, signal: press.signal };
+		const end = () => setPointer(undefined);
+		const release = (event: PointerEvent) => {
+			if (event.pointerId === pointer) end();
+		};
+		window.addEventListener("pointerup", release, options);
+		window.addEventListener("pointercancel", release, options);
+		// A mouse and a touch can each be primary. Only the latest press owns a lookup.
+		const replace = (event: PointerEvent) => {
+			if (event.isPrimary && event.button === 0) end();
+		};
+		window.addEventListener("pointerdown", replace, options);
+		window.addEventListener("dragstart", end, options);
+		window.addEventListener("blur", end, { signal: press.signal });
+		return () => press.abort();
+	}, [pointer, setPointer]);
+	return null;
+}

@@ -7,12 +7,16 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, Locate } from "@earendil-works/p4/v1";
 import { ControlPlugins, type PluginsStatus } from "@earendil-works/p4/v1/control";
-import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { navigate } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
+import { pathTo } from "../../../test/page-tools.ts";
+import { CodingApp } from "../contract.ts";
+import { Pinned, PinnedSessions } from "../pins.ts";
 
 let page: PageStandIns | undefined;
 
@@ -140,6 +144,93 @@ describe("the screen's title in the title bar", () => {
 		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: PHONE }, context);
 		const title = await present(TITLE);
 		await waitFor(() => assert.equal(title.querySelector("h1")?.textContent, "Deploy fix"));
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the workspace the address is opening", () => {
+	const opening = "[data-coding-opening]";
+	const pending = (id: string) => `[data-coding-row='${id}'] [aria-busy=true]`;
+
+	it("follows the newest address, not a late answer, and never opens a held row again", async () => {
+		const start = ids.session("release-notes");
+		page = await codingStandIns(
+			{ address: at([PI, start]), inPi: [sessionPlace(start, "Release notes")], viewport: DESKTOP },
+			context,
+		);
+		const outgoing = await present(`[data-coding-session='${start}']`);
+		const label = await present(opening);
+		const { frames, user } = page;
+		frames.gate(Locate.name);
+		try {
+			await user.click(await present(`[data-coding-row='${LOOSE}']`));
+			await present(pending(LOOSE));
+			assert.equal(label.textContent, "Opening Loose ends…");
+			// An exact address can name a row the folded rail doesn't show.
+			navigate(at([PI, P3, DEPLOY_FIX]));
+			await waitFor(() => assert.equal(label.textContent, "Opening…"));
+			assert.ok(document.querySelector(pending(LOOSE)) === null);
+			assert.ok(outgoing.closest("[inert]"), "both picks leave Release notes in place but inert");
+			await waitFor(() =>
+				assert.equal(frames.held().filter((f) => f.kind === "hold" && f.contract === Locate.name).length, 2),
+			);
+		} finally {
+			frames.release();
+		}
+		await present(`[data-coding-session='${DEPLOY_FIX}']`);
+		assert.equal(label.textContent, "");
+		// A second visit with the answer held needs only the arrival address replaced. Observe even a transient status.
+		const seen: MutationRecord[] = [];
+		const watch = new MutationObserver((changes) => seen.push(...changes));
+		watch.observe(label, { childList: true });
+		try {
+			await user.click(await present(`[data-coding-row='${LOOSE}']`));
+			await present(`[data-coding-session='${LOOSE}']`);
+			navigate(pathTo([PI, LOOSE], `/-/~settings?app=${CodingApp}`));
+			await present(`[data-coding-place-settings='${LOOSE}']`);
+			assert.equal(seen.length, 0);
+		} finally {
+			watch.disconnect();
+		}
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the name as Pinned takes the row and its copy in the tree goes away", async () => {
+		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
+		const label = await present(opening);
+		page.frames.gate(Locate.name);
+		try {
+			await page.user.click(await present(`[data-coding-row='${LOOSE}']`));
+			await present(pending(LOOSE));
+			page.behavior.setMark(LOOSE, Pinned.name, true);
+			page.behavior.setRows(PinnedSessions, PI, [LOOSE]);
+			await present(`[data-coding-pinned-item='${LOOSE}'] ${pending(LOOSE)}`);
+			await waitFor(() => assert.equal(document.querySelectorAll(pending(LOOSE)).length, 1));
+			assert.equal(label.textContent, "Opening Loose ends…");
+		} finally {
+			page.frames.release();
+		}
+		await present(`[data-coding-session='${LOOSE}']`);
+		assert.equal(label.textContent, "");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drops the name when the row goes away, then shows the denial", async () => {
+		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
+		const label = await present(opening);
+		page.frames.gate(Locate.name);
+		try {
+			await page.user.click(await present(`[data-coding-row='${LOOSE}']`));
+			await present(pending(LOOSE));
+			page.behavior.setTicks(LOOSE, "none");
+			await waitFor(() => assert.equal(label.textContent, "Opening…"));
+		} finally {
+			page.frames.release();
+		}
+		await present("[data-things-not-available]");
+		assert.ok(document.querySelector(opening) === null);
+		assert.ok(document.querySelector(`[data-coding-session='${LOOSE}']`) === null);
+		assert.ok(document.querySelector("[data-composer-placeholder]") === null);
 		assert.deepEqual(page.errors, []);
 	});
 });

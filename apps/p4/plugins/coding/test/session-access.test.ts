@@ -108,7 +108,8 @@ for (const { name, viewport, phone } of LOOKS) {
 				});
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
 				await browser.wait(COMPOSER);
-				await browser.wait(`document.querySelector("[data-coding-here]") !== null`);
+				// The invitation may already be visible while the session's own access count loads.
+				await browser.wait(`document.querySelector('[data-coding-here-granted="2"]')`);
 				// Nobody here: the session is shared with Kim and Team infra.
 				assert.equal(await label(w), "Shared with 2 people or groups");
 				assert.equal(
@@ -146,7 +147,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				tabs.push(await tab(w, kim, secret));
 				await w.page.open(pathTo([w.pi, w.p3, secret]));
 				await browser.wait(COMPOSER);
-				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "1"`);
+				await browser.wait(`document.querySelector('[data-coding-here="1"][data-coding-here-granted="1"]')`);
 				assert.equal(await label(w), "Private · Kim is here · Shared with 1 person or group");
 				assert.ok(
 					await browser.evaluate(`document.querySelector('[data-coding-here-glyph="lock"]')?.checkVisibility()`),

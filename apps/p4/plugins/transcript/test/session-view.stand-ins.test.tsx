@@ -228,6 +228,49 @@ describe("the session's own view over its conversation (phone)", () => {
 		}
 	});
 
+	it("reserves the field through the feed and agent waits, without a draft or controls", async () => {
+		const opens = Promise.withResolvers<void>();
+		w = await transcriptWorld(
+			{
+				sessions: [{ session: deploy, name: "Deploy fix" }],
+				query: `?session=${deploy}`,
+				agentOpens: opens.promise,
+			},
+			context,
+		);
+		const { frames } = w.page;
+		const check = () => {
+			assert.ok(
+				document.querySelector('[data-main-foot] [data-composer-placeholder][inert][aria-hidden="true"]:empty'),
+			);
+			assert.ok(document.querySelector("[data-message], [data-composer-stop]") === null);
+		};
+		frames.gate(AgentConversation.name);
+		try {
+			w.page.render(<ViewOf of={deploy} />);
+			await waitFor(() => assert.ok(frames.held().length > 0));
+			check();
+			frames.release();
+			await waitFor(() => assert.ok(document.querySelector("[data-transcript-edge]")));
+			check();
+		} finally {
+			frames.release();
+			opens.resolve();
+		}
+		await waitFor(() => assert.ok(document.querySelector("[data-message]")));
+		assert.ok(document.querySelector("[data-composer-placeholder]") === null);
+	});
+
+	it("leaves no field or placeholder for a reader without Send", async () => {
+		w = await transcriptWorld(
+			{ sessions: [{ session: deploy, name: "Deploy fix", ticks: ["read"] }], query: `?session=${deploy}` },
+			context,
+		);
+		w.page.render(<ViewOf of={deploy} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-transcript-edge]")));
+		assert.ok(document.querySelector("[data-composer-placeholder], [data-composer]") === null);
+	});
+
 	it("draws its transcript above its composer; an answer's Quote quotes it into the composer", async () => {
 		w = await transcriptWorld(
 			{ sessions: [{ session: deploy, name: "Deploy fix" }], query: `?session=${deploy}`, viewport: PHONE },

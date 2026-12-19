@@ -251,8 +251,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's composer waits for the session's agent thing",
 		file: `${T}/session-composer.tsx`,
-		find: 'if (hold.kind !== "ready" || restore === undefined) return null;',
-		replace: "if (restore === undefined) return null;",
+		find: 'if (hold.kind === "loading" || own.kind === "loading")',
+		replace: 'if (own.kind === "loading")',
 		tests: COMPOSER_STAND_INS,
 		fails: "no composer while it loads",
 	},

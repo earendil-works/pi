@@ -46,10 +46,12 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 async function followed(answer: (call: number) => Promise<EntriesPage> = () => Promise.reject(new Error("offline"))) {
 	let listener: ((value: unknown) => void) | undefined;
 	const calls: unknown[] = [];
+	const first = value(undefined, 1);
 	const ref: FeedRef = {
 		view: {
+			value: first,
 			watch: async () => ({
-				value: value(undefined, 1),
+				value: first,
 				start: (next) => {
 					listener = (pushed) => void next({ kind: "value", value: pushed });
 				},

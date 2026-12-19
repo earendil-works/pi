@@ -62,6 +62,8 @@ export const messages = codingPlugin.messages({
 		make: "Make",
 		rail: "Projects and sessions",
 		openRail: "Projects and sessions",
+		opening: "Opening…",
+		openingNamed: (name: string) => `Opening ${name}…`,
 		collapseRail: "Collapse sidebar",
 		expandRail: "Expand sidebar",
 		resizeRail: "Resize the sidebar",
