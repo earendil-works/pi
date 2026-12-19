@@ -1,9 +1,18 @@
 // "Forward a port", an owner's sheet from a machine's section of the port forwards' Settings: a modal on a desktop, a
-// drawer on a phone. A port already forwarded gets the name and switch given (one forward per port).
+// drawer on a phone. The access choice is submitted with the port and name.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { ErrorLine, InputRow, RowList, SheetFrame, SwitchRow, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	CheckRow,
+	ErrorLine,
+	InputRow,
+	RowList,
+	RowNote,
+	SheetFrame,
+	useAction,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { NAME_MAX } from "./contract.ts";
 import type { Managed } from "./forwards-settings.tsx";
@@ -58,14 +67,14 @@ export function OpenSheet({
 						placeholder={t("namePlaceholder")}
 						value={name}
 					/>
-					<SwitchRow
+					<CheckRow
 						checked={open}
 						data={{ "data-ports-open-public": "" }}
-						description={t("publicHint")}
 						label={t("publicLabel")}
 						onChange={setOpen}
 					/>
 				</RowList>
+				<RowNote>{t("publicHint")}</RowNote>
 				<ErrorLine text={invalid ? t("badPort") : action.error} />
 				<Stack align="end">
 					<Button data-ports-submit="" disabled={action.pending} onClick={forward}>

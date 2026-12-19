@@ -1,6 +1,5 @@
-// "Forward a port" (`open-sheet.tsx`) on page stand-ins: Enter in a field forwards under the guard Forward has, so a
-// second Enter while the first forward is under way sends nothing, and a port that is none sends nothing at all. The
-// sheet in a browser on the real server: `web.test.ts`.
+// "Forward a port" (`open-sheet.tsx`) on page stand-ins: the access choice applies on submit, and Enter in a field
+// uses Forward's validation and duplicate-submit guard. The sheet in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -9,7 +8,7 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
-import { waitFor } from "@testing-library/dom";
+import { findByRole, waitFor } from "@testing-library/dom";
 import { PortsKind, type PortsSwitch } from "../contract.ts";
 import { OpenSheet } from "../open-sheet.tsx";
 
@@ -36,7 +35,7 @@ function portField(): Promise<HTMLInputElement> {
 	});
 }
 
-describe("Forward a port's Enter", () => {
+describe("Forward a port", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
@@ -107,5 +106,21 @@ describe("Forward a port's Enter", () => {
 			assert.ok(document.querySelector("[data-ports-open-sheet]")?.textContent?.includes("A port is a number")),
 		);
 		assert.equal(opens(), 0);
+	});
+
+	it("applies the access checkbox when the form is submitted", async () => {
+		const { on, opens } = await opened(Promise.resolve());
+		const access = await findByRole(document.body, "checkbox", { name: "Anyone with the link" });
+		assert.equal(access.getAttribute("aria-checked"), "false");
+		await on.user.type(await portField(), "5173");
+		await on.user.click(access);
+		assert.equal(opens(), 0);
+		await on.user.click(await findByRole(document.body, "button", { name: "Forward" }));
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.filter(({ method }) => method === "open").map(({ args }) => args),
+				[{ machine, port: 5173, public: true }],
+			),
+		);
 	});
 });
