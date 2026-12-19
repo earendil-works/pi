@@ -1,7 +1,7 @@
 // What other plugins add to every machine's Settings part (target §7): a registry of parts, drawn in plugin order.
 // A part holds what it shows itself and draws nothing for a person its own objects don't admit.
 
-import type { ComposeContext, RegistryTable, WorkspaceId } from "@earendil-works/p4/v1";
+import { type ComposeContext, collectedByKey, type RegistryTable, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, Fragment } from "react";
 import type { MachineId } from "./contract.ts";
@@ -16,35 +16,29 @@ export type MachineSettingsPartProps = {
 	readonly readOnly: boolean;
 };
 
-/** One plugin's part of every machine's Settings: its name (`<plugin>.<short>`) and its component. */
+/**
+ * A part of every machine's Settings, a place registry's entry: at its `end` (after the machine kind's own rows), its
+ * name (`<plugin>.<short>`) and its component.
+ */
 export type MachineSettingsPart = {
+	readonly slot: "end";
 	readonly part: string;
 	readonly component: ComponentType<MachineSettingsPartProps>;
 };
 
-/** The parts added to every machine's Settings, in plugin order; each plugin contributes one. */
-export const MachineSettingsParts = environmentsPlugin.registry<MachineSettingsPart, readonly MachineSettingsPart[]>(
-	"machine-settings-parts",
-	{ version: 1 },
-);
+/** The parts added to every machine's Settings, in plugin order; a part name given twice keeps the first. */
+// 2: entries as an array, each with `slot` (it was one entry per plugin, with no slot).
+export const MachineSettingsParts = environmentsPlugin.registry<
+	readonly MachineSettingsPart[],
+	readonly MachineSettingsPart[]
+>("machine-settings-parts", { version: 2 });
 
-/** Composes `MachineSettingsParts`: every contribution, in plugin order; a part name given twice keeps the first. */
+/** Composes `MachineSettingsParts` (see the registry). */
 export function composeMachineSettingsParts(
-	table: RegistryTable<MachineSettingsPart>,
+	table: RegistryTable<readonly MachineSettingsPart[]>,
 	{ report }: ComposeContext,
 ): readonly MachineSettingsPart[] {
-	const parts: MachineSettingsPart[] = [];
-	const taken = new Map<string, string>();
-	for (const { value, plugin } of table) {
-		const first = taken.get(value.part);
-		if (first !== undefined) {
-			report({ message: `machine settings part "${value.part}" is contributed twice`, plugins: [first, plugin] });
-			continue;
-		}
-		taken.set(value.part, plugin);
-		parts.push(value);
-	}
-	return parts;
+	return Array.from(collectedByKey(table, (entry) => entry.part, report).values(), ({ value }) => value);
 }
 
 /**

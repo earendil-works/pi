@@ -29,10 +29,9 @@ export default defineFacet((_host, self) => {
 			commands: TerminalsCommands,
 		}),
 	]);
-	self.contribute(MachineSettingsParts, {
-		part: terminalsPlugin.id("machine-terminals"),
-		component: MachineTerminalsPart,
-	});
+	self.contribute(MachineSettingsParts, [
+		{ slot: "end", part: terminalsPlugin.id("machine-terminals"), component: MachineTerminalsPart },
+	]);
 	terminalToolCards(self);
 	terminalsCommands(self);
 	self.contribute(Translations, messages.translations);
