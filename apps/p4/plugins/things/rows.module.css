@@ -21,6 +21,11 @@
 /* A row's item is the containing block of a control stretched over the row (the model picker's rows). */
 .item {
 	position: relative;
+}
+
+/* The list draws its last row's separator so it stays put while the rows scroll. */
+.list:has(> .item:last-child),
+.item:not(.list > :last-child) {
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
@@ -78,8 +83,9 @@ a.row {
 	-webkit-tap-highlight-color: transparent;
 }
 
-/* Where the person is (`ChoiceRow`'s `current`). */
+/* The current choice fills the row up to its full-width dividers. */
 .row[data-current] {
+	border-radius: 0;
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	font-weight: var(--semantic-font-weight-ui-selected);
 }

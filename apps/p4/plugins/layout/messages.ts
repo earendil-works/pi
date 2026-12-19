@@ -11,10 +11,10 @@ export const messages = layoutPlugin.messages({
 		closeOthers: "Close others",
 		closeRight: "Close to the right",
 		closeAll: "Close all",
-		hiddenTabs: (count: number) => `${count} more tabs`,
+		openTabs: (count: number) => `Tabs · ${count}`,
 		unseen: "New",
 		tabs: "Tabs",
-		// The ⋯ at a group's band's end: the close menu of the tab in use.
+		// The ⋯ at the end of a group's tabs or the phone strip.
 		groupMenu: "Tab actions",
 		// The pane commands (`pane-commands.tsx`).
 		focusLeft: "Focus the pane to the left",

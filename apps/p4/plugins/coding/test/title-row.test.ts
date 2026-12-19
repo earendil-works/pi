@@ -109,7 +109,7 @@ function drawn(w: CodingWorld): Promise<Drawn> {
 		const bands = [...root.querySelectorAll("[data-pane-tabs][data-top-band]")].map((band) => {
 			const box = band.getBoundingClientRect();
 			const group = band.parentElement.getBoundingClientRect();
-			const controls = [...band.querySelectorAll("[data-coding-add], [data-pane-more], [data-pane-group-menu]")];
+			const controls = [...band.querySelectorAll("[data-coding-add], [data-pane-group-menu]")];
 			const controlsRight = Math.max(...controls.map(child => child.getBoundingClientRect().right));
 			const tabs = [...band.querySelectorAll("[data-pane-tab]")].map((tab) => { const own = tab.getBoundingClientRect(); return { top: own.top, bottom: own.bottom }; });
 			return { top: box.top, bottom: box.bottom, tabs, groupTop: group.top, groupLeft: group.left, groupRight: group.right, controlsRight };

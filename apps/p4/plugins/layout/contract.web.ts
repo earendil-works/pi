@@ -77,7 +77,7 @@ export type Pane = {
 
 /**
  * How the person chose another pane, which says what the host's history does (target §21, "The pane grid"): `tab`, by
- * its tab, a pick from the band's "+n", or on a phone its chip or a swipe to it, a history step (the host pushes its
+ * its tab, a pick from the tab menu, or on a phone its chip or a swipe to it, a history step (the host pushes its
  * address); `press`, by a press of the primary button inside it (its header or body, a layout nested in it included;
  * a middle or right press moves no focus) while another pane had the focus, the focus moved in place (the host
  * replaces its address). A press on a control (a link, a button, an element with a control's role, a file tree's row
@@ -114,7 +114,7 @@ export type PaneLayoutProps = {
 	readonly onClose: (panes: readonly PaneId[]) => void;
 	readonly onExternalDrop?: (at: PaneDropAt, drop: PaneDrop) => void;
 	/**
-	 * What the host shows after group `paneGroup`'s tabs, before the band's "+n" and ⋯ (a "+" adding a view to that
+	 * What the host shows after group `paneGroup`'s tabs, before the band's ⋯ (a "+" adding a view to that
 	 * group); on a phone the shown pane's group's, after the chips. Left out, or `null` for a group: nothing.
 	 */
 	readonly groupEnd?: (paneGroup: PaneGroupId) => ReactNode;
@@ -201,8 +201,8 @@ export type PaneTabProps = {
 
 /**
  * A group's band of tabs in every pane layout from 48rem (on a phone the layout draws chips): the built-in one draws
- * Elanor's tabs as a code editor's view tabs, each through `PaneTab`, with the host's end, "+n" for the tabs out of
- * sight and the band's ⋯ of close items. A replacement spreads `band` on its root and each tab's `mark` on the tab's.
+ * Elanor's tabs as a code editor's view tabs, each through `PaneTab`, with the host's end and `PaneTabMenu`.
+ * A replacement spreads `band` on its root and each tab's `mark` on the tab's.
  */
 export const PaneTabBar = layoutPlugin.component<PaneTabBarProps>("tab-bar");
 
@@ -211,3 +211,16 @@ export const PaneTabBar = layoutPlugin.component<PaneTabBarProps>("tab-bar");
  * Elanor `Tabs.Tab`, so a band drawing it holds it in Elanor's `Tabs.Root` and `Tabs.List`.
  */
 export const PaneTab = layoutPlugin.component<PaneTabProps>("tab");
+
+/** The tabs in strip order, the one shown, and the same actions as a press on a tab or its close button. */
+export type PaneTabMenuProps = {
+	readonly tabs: readonly (Pick<Pane, "pane" | "title" | "closable" | "unseen"> & {
+		readonly icon?: ComponentType | undefined;
+	})[];
+	readonly shown: PaneId;
+	readonly onShow: (pane: PaneId) => void;
+	readonly onClose: (panes: readonly PaneId[]) => void;
+};
+
+/** The ⋯ for a group's tabs or a phone's whole strip. Lists the open tabs and offers the shown tab's close actions. */
+export const PaneTabMenu = layoutPlugin.component<PaneTabMenuProps>("tab-menu");

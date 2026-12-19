@@ -5,17 +5,19 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf } from "@earendil-works/p4/v1/web";
-import { PaneLayout, PaneTab, PaneTabBar } from "./contract.web.ts";
+import { PaneLayout, PaneTab, PaneTabBar, PaneTabMenu } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { paneCommands } from "./pane-commands.tsx";
 import { PaneLayout as PaneLayoutImpl } from "./pane-layout.tsx";
 import { PaneTabBarImpl, PaneTabImpl } from "./tab-bar.tsx";
+import { PaneTabMenuImpl } from "./tab-menu.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Components, [
 		componentOf(PaneLayout, PaneLayoutImpl),
 		componentOf(PaneTabBar, PaneTabBarImpl),
 		componentOf(PaneTab, PaneTabImpl),
+		componentOf(PaneTabMenu, PaneTabMenuImpl),
 	]);
 	paneCommands(self);
 	self.contribute(Translations, messages.translations);

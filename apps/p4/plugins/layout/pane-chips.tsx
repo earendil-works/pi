@@ -22,11 +22,11 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { PaneLayoutProps } from "./contract.web.ts";
+import { type PaneLayoutProps, PaneTabMenu } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-chips.module.css";
 import { SelectAllCommand } from "./pane-commands.tsx";
-import { Unseen, UnseenLabel } from "./tab-bar.tsx";
+import { Unseen, UnseenLabel } from "./tab-menu.tsx";
 import { groupOf, groupsOf, type PaneId, panesOf } from "./tree.ts";
 
 /** The phone's form of the layout, `root` being the layout's root element (its swipes' scope). */
@@ -117,6 +117,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 						{end}
 					</span>
 				)}
+				{shown && <PaneTabMenu tabs={open} shown={shown.pane} onShow={go} onClose={props.onClose} />}
 			</div>
 			{shown?.header === undefined ? null : (
 				// Keyed by its pane, as the body (apart from its key): another pane's header is another mount.

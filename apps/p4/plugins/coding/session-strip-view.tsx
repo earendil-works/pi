@@ -6,7 +6,7 @@
 
 import { IconButton, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
-import type { PaneId } from "@earendil-works/p4/v1/web/layout";
+import { type PaneId, PaneTabMenu } from "@earendil-works/p4/v1/web/layout";
 import { useContext, useLayoutEffect, useRef } from "react";
 import { ThingsHere } from "./add-view.tsx";
 import styles from "./coding.module.css";
@@ -74,6 +74,15 @@ export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 				</div>
 			</Tabs.List>
 			{canAdd ? <StripPicker entries={tabs.entries} things={things} onAdd={tabs.open} /> : null}
+			<PaneTabMenu
+				tabs={tabs.views}
+				shown={tabs.shown}
+				onShow={(pane) => {
+					if (pane === tabs.shown) reveal(row.current?.querySelector("[data-active]") ?? null);
+					else tabs.show(pane);
+				}}
+				onClose={tabs.close}
+			/>
 		</div>
 	);
 }

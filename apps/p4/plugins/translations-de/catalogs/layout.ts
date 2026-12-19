@@ -13,7 +13,7 @@ export const catalog = {
 		closeOthers: "Andere schließen",
 		closeRight: "Rechts davon schließen",
 		closeAll: "Alle schließen",
-		hiddenTabs: (count: number) => (count === 1 ? "1 weiterer Tab" : `${count} weitere Tabs`),
+		openTabs: (count: number) => `Tabs · ${count}`,
 		unseen: "Neu",
 		tabs: "Tabs",
 		groupMenu: "Tab-Aktionen",

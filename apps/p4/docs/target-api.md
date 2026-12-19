@@ -206,7 +206,7 @@ The contracts' names (each described in its section):
 | harness | `AgentToolsV1`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageRow`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
-| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
+| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
 | markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentVersion`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment`, `VersionRead`, `VersionRow` |  |  |  |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
@@ -7693,8 +7693,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
     between panes.
   - **Phone:** no grid: one view full screen under a flat strip of tabs. Chat (the transcript) stays at the start,
-    "+" at the end. It offers the same choices as on desktop in one bottom sheet, with **Things here** on its
-    second page. Back dismisses the sheet from either page. Between Chat and "+" the open views scroll sideways, each with a
+    "+" and ⋯ at the end. The "+" offers the same choices as on desktop in one bottom sheet, with **Things here** on its
+    second page. Back dismisses the sheet from either page. The ⋯ opens the tabs sheet (`PaneTabMenu` below) whenever
+    there is a view besides Chat. Between Chat and the controls the open views scroll sideways, each with a
     readable name and a dot while unseen. Only the shown view has a ×, and only while its whole tab is in sight.
     Changing views scrolls the new tab into view; a view opened unseen scrolls into view so its dot is seen.
     No strip while there is only Chat and no "+". The transcript stays mounted while a view shows, and so does a thing's view declaring
@@ -8878,7 +8879,7 @@ placed by its own rule (a new group) pending; a double-click or double tap on it
 grid hands its host as an edit
 (`keep`), as a close or a move of it ends it; a pending tab moved or split off into a group without one stays pending
 there. Tabs close by ×, middle click, a tab's context menu or the band's ⋯ (the tab
-in use: Close, and with more tabs Close others, to the right, all); an overflowing band shows "+n"; a host may show
+in use gets the applicable actions among Close, Close others, Close to the right and Close all). A host may show
 something of its own right after a group's tabs (`groupEnd(paneGroup)`, kept in sight however many tabs: the coding
 app's "+" adding a view to that group; on a phone the shown pane's group's, after the chips); a host may accept
 drops from outside (`onExternalDrop`, a typed payload: a tree's nodes through `startPaneDrag`; a grid whose tree has no
@@ -8902,7 +8903,7 @@ the row over their groups, their background from the row's top to its bottom edg
 starts. Tabs stand at the band's bottom, their shape and height unchanged. Controls centre on the tabs except in a
 browser where the band's ⋯ centres on the full row like the account. Tabs and controls keep in the widest free
 span over the band's group, the window dragging from the band's empty parts, never from a tab. Tabs scroll in
-that span ("+n" lists those out of sight). Down, every band stays in its group as in any grid. Never one band
+that span. Down, every band stays in its group as in any grid. Never one band
 up and another down: the top edges stay
 aligned. A divider between two top groups reaches up through the row between their bands while they are up; a
 stacked split's first child keeps at least a band's room. The chips ignore it. A pane's body takes the row's height
@@ -8921,6 +8922,11 @@ it); `focused`; `insertBefore` (where a dragged tab would drop); `end` (`groupEn
 built-in one is an Elanor `Tabs.Tab`, held in `Tabs.Root` and `Tabs.List` by whatever band draws it. A replacement's
 look is its own, the title row's CSS (`.band[data-top-band]`, the clearances `--band-clear-left` and `-right` the grid
 writes on it) included. The chips on a phone are not tokens.
+
+`PaneTabMenu` (`pi.layout.tab-menu`) draws the ⋯ in a desktop band and on the phone's chips or session strip.
+Its `PaneTabMenuProps` provide the ordered `tabs`, the pane `shown` and the host's `onShow` and `onClose`.
+It lists the group's tabs on a desktop and all tabs in a sheet on a phone, marking the current tab and unseen
+ones. Close actions apply to the current tab and never close permanent tabs. A single permanent tab needs no menu.
 
 ```tsx
 self.contribute(Components, [componentOf(PaneTab, MyTab, { replaces: true })]);
@@ -8943,7 +8949,7 @@ shows its first given tab. Every change the person makes comes back as one edit 
 
 ```ts
 type PaneEdit =
-  | { kind: "activate"; pane: PaneId }                                          // a tab, a chip, a swipe, "+n"
+  | { kind: "activate"; pane: PaneId }                                          // a tab, a chip, a swipe, ⋯
   | { kind: "keep"; pane: PaneId }                                              // a pending tab kept: a double-click
   | { kind: "move"; pane: PaneId; paneGroup: PaneGroupId; before: PaneId | null } // into a band before a tab
   | { kind: "split"; pane: PaneId; paneGroup: PaneGroupId; edge: PaneEdge }      // onto a group's body near an edge

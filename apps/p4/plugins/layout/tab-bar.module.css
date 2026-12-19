@@ -5,7 +5,7 @@
    and its title and icon take full strength: one group at a time reads as where keys go. Other tabs are quiet
    until hovered. Where a pointer hovers, a tab's dot (its pane new to the person) and its × share one place: the ×
    shows on the tab in use without a dot and on hover or focus, the dot in its place otherwise. The host's end (a "+")
-   right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging. Elanor has only
+   right after the tabs, ⋯ at the band's end; the drop's insertion mark while dragging. Elanor has only
    underlined tabs and no view tabs: this draws them over Elanor's `Tabs` (its tablist and keyboard kept, its underline
    and spacing replaced), with semantic tokens only, until Elanor has a view-tabs component, where it moves. A top band
    in the window's top row: below, `.band[data-top-band]`; tabs cut at the band's edges fade: `.scroller[data-cut]`. */
@@ -55,7 +55,7 @@
 }
 
 /* Elanor's tabs' root: as wide as its tabs, so the host's end follows the last one; it gives way (its tabs scroll) to
-   keep the end, "+n" and ⋯ in sight. */
+   keep the end and ⋯ in sight. */
 .tabs {
 	display: flex;
 	flex: 0 1 auto;
@@ -287,7 +287,7 @@
 	inline-size: var(--semantic-dimension-border-width-medium);
 }
 
-/* The host's end right after the tabs; "+n" and ⋯ pushed to the band's end. */
+/* The host's end right after the tabs; ⋯ pushed to the band's end. */
 .end {
 	align-items: center;
 	align-self: center;
@@ -296,18 +296,47 @@
 	margin-inline: var(--semantic-dimension-space-padding-x-small) auto;
 }
 
-.more,
 .menu {
 	align-self: center;
 	flex: none;
+	margin-inline: var(--semantic-dimension-space-padding-x-small);
 }
 
 .tabs:not(:has(~ .end)) {
 	margin-inline-end: auto;
 }
 
-.menu {
-	margin-inline: var(--semantic-dimension-space-padding-x-small);
+/* As in Add, let Elanor truncate long names within the available space. */
+.tabMenu {
+	max-inline-size: min(calc(var(--semantic-dimension-size-max-width-popover) / 2), var(--available-width));
+}
+
+/* Menu.Item handles hover and press. Pair its hover with Elanor Dropdown's selected fill. */
+.tabMenu [aria-current="true"] {
+	background: var(--semantic-color-background-fill-secondary-active);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.separator {
+	margin-block: var(--semantic-dimension-space-gap-x-small);
+}
+
+.phoneMenu {
+	flex: none;
+	margin-inline: auto var(--semantic-dimension-space-padding-x-small);
+}
+
+/* Keep the header and actions in reach. Fit whole phone rows above the shared divider. */
+.sheetBody {
+	--row-size: calc(var(--semantic-dimension-size-x-large) + var(--semantic-dimension-border-width-small));
+	display: flex;
+	flex-direction: column;
+	max-block-size: round(down, 70dvh, var(--row-size));
+}
+
+.sheetBody > :first-child {
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }
 
 /* Down, a split may leave less room than the controls alone need. Let the whole band scroll then:
@@ -326,21 +355,17 @@
 	flex-shrink: 1000;
 }
 
-[data-title-row="up"] .band[data-top-band] > :is(.end, .more, .menu) {
+[data-title-row="up"] .band[data-top-band] > :is(.end, .menu) {
 	flex-shrink: 1;
 	min-inline-size: 0;
 	overflow-x: clip;
 }
 
-/* Flex can't shrink margins or button padding. Keep these four spaces within the free span. */
+/* Flex can't shrink margins or button padding. Keep the controls within the free span. */
 [data-title-row="up"] .band[data-top-band] > .end {
 	margin-inline-start: min(25%, var(--semantic-dimension-space-padding-x-small));
 	/* Unlike clip, hidden lets the browser scroll a second button into view on keyboard focus. */
 	overflow: hidden;
-}
-
-[data-title-row="up"] .band[data-top-band] > .more {
-	padding-inline-start: min(25%, var(--semantic-dimension-space-control-padding-inline-x-small));
 }
 
 [data-title-row="up"] .band[data-top-band] > .menu {

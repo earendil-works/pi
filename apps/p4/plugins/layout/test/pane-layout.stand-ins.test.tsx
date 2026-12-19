@@ -137,13 +137,17 @@ describe("a group's band", () => {
 		assert.deepEqual(page!.errors, []);
 	});
 
-	it("holds the close menu of the tab in use under its ⋯, closing through the host", async () => {
+	it("lists the group's tabs and the shown tab's close actions under ⋯, closing through the host", async () => {
 		const closes = await opened();
 		await page!.user.click(await drawn("[data-pane-group-menu]"));
-		assert.deepEqual(await items(p1), ["Close", "Close others", "Close to the right", "Close all"], "p1's menu");
+		assert.deepEqual(await items(p1), ["p1", "p2", "Close", "Close others", "Close to the right", "Close all"]);
+		assert.equal((await drawn("[data-pane-pick='p1']")).getAttribute("aria-current"), "true");
 		await page!.user.click(item(p1, "Close others")!);
 		await waitFor(() => assert.deepEqual(closes, [[p2]], "the others closed through the host"));
 		await waitFor(() => assert.ok(document.querySelector("[data-pane-tab='p2']") === null, "p2 closed"));
+		await waitFor(() => assert.ok(document.querySelector("[data-pane-menu][data-open]") === null));
+		await page!.user.click(await drawn("[data-pane-group-menu]"));
+		assert.deepEqual(await items(p1), ["Close"], "the same menu for one tab");
 		assert.deepEqual(page!.errors, []);
 	});
 });

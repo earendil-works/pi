@@ -50,7 +50,7 @@ export type PaneEdge = "left" | "right" | "top" | "bottom";
 
 /**
  * What the person changed in a layout's arrangement, by ids (never the focus, never a close: `onClose`): a tab shown
- * (`activate`: its tab, a chip, a swipe, a pick from "+n"); a pending tab kept (`keep`: a double-click on its tab, a
+ * (`activate`: its tab, a chip, a swipe, a pick from ⋯); a pending tab kept (`keep`: a double-click on its tab, a
  * double tap on its chip); a pane moved into a group's band before tab `before`
  * (`null`: last); a pane split off into a new group at `edge` of a group; the boundary between two neighbours of a
  * split moved (`resize`: the split is the lowest one holding group `first` on one side and group `second` on the

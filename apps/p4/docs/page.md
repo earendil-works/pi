@@ -864,6 +864,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   inactive, so a second tap cannot land on a neighbouring tab. Its × and + buttons keep Elanor's own sizes.
   The + drawer uses the same `RowSheet` as New's ⋯ menu, with `RowList` and `ChoiceRow` on both pages.
   On the second page, Back takes the place of the + icon beside the title.
+  The ⋯ opens `PaneTabMenu` in the same `RowSheet`. Its `ChoiceRow` list scrolls independently so the header and
+  `ActionRow` close commands stay in reach. The current choice opens in view.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own
@@ -913,7 +915,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   edge, where every top group's content starts). The tabs stand at the bottom. In a browser the band's ⋯ centres
   on the whole row like the account; other controls centre on the tabs.
   Each band's tabs and controls keep in the widest free span over its group. Tabs scroll there (a fade where
-  one is cut, "+n" listing those out of sight). The window drags from the band's empty parts, never from a tab.
+  one is cut). The ⋯ lists all tabs in that group. The window drags from the band's empty parts, never from a tab.
   Down, each band stays in its group. If even the controls alone don't fit, the band scrolls sideways to keep
   them reachable. Never one band up and another down, and the decision
   reads only geometry (the window, the splits, the rail, the regions), never the tabs: adding a tab never moves the

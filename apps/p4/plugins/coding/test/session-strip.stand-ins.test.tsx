@@ -115,6 +115,41 @@ async function opened(card: boolean): Promise<PageStandIns> {
 }
 
 describe("a session's area on a phone, on stand-ins", () => {
+	it("switches and closes views from the same ⋯ sheet, keeping Chat and leaving no sheet in history", async () => {
+		page = await opened(false);
+		const trigger = "[data-coding-strip] [data-pane-group-menu]";
+		const menu = "[data-pane-menu]";
+		const start = page.history.index;
+		assert.ok(document.querySelector(trigger) === null, "Chat alone has no tab actions");
+		await addView(page, NOTES);
+		await landed(address(["~side", NOTES]));
+		await page.user.click(await present(trigger));
+		await present(menu);
+		page.back();
+		await gone(menu);
+		assert.equal(page.history.index, start + 1);
+		await addView(page, OTHER);
+		await landed(address(["~side", OTHER]));
+		await page.user.click(await present(trigger));
+		await page.user.click(await present(`[data-pane-pick='side:${NOTES}']`));
+		await gone(menu);
+		await landed(address(["~side", NOTES]));
+		assert.equal(page.history.index, start + 1, "switching tabs replaces the current view");
+		await page.user.click(await present(trigger));
+		await present(menu);
+		await page.user.click(page.screen.getByRole("button", { name: "Close others" }));
+		await gone(menu);
+		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`]);
+		await page.user.click(await present(trigger));
+		await present(menu);
+		await page.user.click(page.screen.getByRole("button", { name: "Close" }));
+		await gone(menu);
+		await landed(address());
+		await gone(trigger);
+		assert.deepEqual(chips(), [CHAT]);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("shows an entry under the strip from the + sheet, a step, and Back returns to Chat", async () => {
 		page = await opened(false);
 		assert.deepEqual(chips(), [CHAT], "Chat alone, with the +");

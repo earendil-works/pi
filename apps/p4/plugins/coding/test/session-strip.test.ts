@@ -20,6 +20,7 @@ import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import {
 	address,
 	areaWorld,
+	gone,
 	makeDocument,
 	noErrors,
 	thingPane,
@@ -195,12 +196,25 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				assert.equal(height, 36, selector);
 				assert.ok(width > 0, `${selector} has room beside the controls`);
 			}
-			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]"]) {
+			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]", "[data-pane-group-menu]"]) {
 				const { width, height } = await page.browser.box(selector);
 				assert.deepEqual([width, height], [24, 24], selector);
 			}
-			// The shown view changes to the first one, out of sight at the row's start.
-			await select(things[0]!);
+			// The drawer includes Chat and every open view, even the first one scrolled off the strip.
+			await press(w, "[data-coding-strip] [data-pane-group-menu]");
+			await page.browser.settled("[role=dialog]:has([data-pane-pick])");
+			assert.deepEqual(
+				await page.browser.evaluate(
+					`[...document.querySelectorAll("[data-pane-pick]")].map(el => el.dataset.panePick)`,
+				),
+				[CHAT, ...things.slice(0, 8).map(thingPane)],
+			);
+			assert.equal(
+				await page.browser.evaluate(`document.querySelector("[data-pane-pick][aria-current]")?.dataset.panePick`),
+				thingPane(things[7]!),
+			);
+			await press(w, `[data-pane-pick='${thingPane(things[0]!)}']`);
+			await gone(page, "[data-pane-menu]");
 			await page.browser.wait(
 				`document.querySelector("[data-coding-chip='${thingPane(things[0]!)}'][data-active]") !== null`,
 			);

@@ -72,7 +72,8 @@ return workspace;
 - **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
   you drag, split and resize, kept per session; on a phone one view under a strip of tabs. "+" after a pane's tabs
   opens a view. **Things here** lists the session's things. A checkmark means the thing is already open.
-  Picking one opens it or focuses its existing tab. In a session frame with a header, **Things · N**
+  Picking one opens it or focuses its existing tab. The ⋯ lists a pane group's tabs on desktop or all open tabs
+  on a phone, followed by close actions for the current tab. In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:
   “Ann, Kim” or, with more people, “Ann + 2 others”. When nobody else is here, Share counts the people and groups
