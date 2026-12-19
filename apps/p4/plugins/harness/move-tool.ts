@@ -167,12 +167,15 @@ export function previewMoveTool() {
 type Checked = ParentMove & { readonly report: MoveTaken };
 
 /**
- * Moving `workspace` into `to` as the agents, checked: present there, Move in its parent and in `to`, and what it
- * would take (`MovePreview`, which refuses the rest as the move would: no Share in it, a leaf, itself or below it).
+ * Moving `workspace` into `to` as the agents, checked: present there, Move in its parent and in `to`, Share in it, and
+ * what it would take (`MovePreview`, which refuses the rest as the move would: a leaf, itself or below it).
  */
 async function checked(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<P4Principal>): Promise<Checked> {
 	const parent = await parentWithMove(workspace, "move", ctx);
 	await destination(to, workspace, ctx);
+	// Present there (`parentWithMove`), so held; Share is the move's own check, said in the agents' words.
+	const own = await unlessNotGiven(ctx.get(Workspace, { workspace }));
+	if (own === undefined || withTicks(own, "share") === undefined) throw notAdmin(workspace);
 	const preview = await ctx.get(MovePreview, { parent: parent.parent, workspace, to });
 	// Let go before the move: held across it, the preview reads the whole report again on the move's own change.
 	try {
@@ -205,6 +208,8 @@ async function moveThing(thing: ThingId, at: WorkspaceId | undefined, to: Worksp
 	if (answer?.kind !== "ready" || answer.placement !== "here") throw notLivingAt(thing, at);
 	await moveAt(from, thing, "move", ctx);
 	const into = await destination(to, thing, ctx);
+	// Share on it where it lives, as its row there says: the move's own check, said in the agents' words.
+	if (!answer.row.shares) throw notAdmin(thing);
 	await into.moveThing({ thing, from }, ctx);
 	const details: MovedDetails = { name: answer.row.name, moved: "thing" };
 	const moved: Moved = { moved: true };
@@ -221,6 +226,13 @@ async function destination(to: WorkspaceId, target: string, ctx: Ctx<P4Principal
 		throw forbidden(`you may not move ${target} into ${to}: your role there gives no Move (ask a person)`);
 	}
 	return move;
+}
+
+/** The refusal of a move of `target` the agents aren't Admin of: a move changes who gets it, so needs Share on it. */
+function notAdmin(target: string): Error {
+	return forbidden(
+		`you may not move ${target}: you aren't its Admin, and a move changes who gets it, as sharing does (ask a person)`,
+	);
 }
 
 /** `report` in the agents' words (see `MoveTaken`). */

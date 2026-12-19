@@ -5,7 +5,8 @@
 // session moved into a place, their work going on after it; a document a person made at a place the agents are Admin
 // of moved into another. Each call's details carry the name read before the move. Refused: no Move in `to` (for a
 // workspace and a thing), no Move where it is, a `to` or a workspace they have no role in (one refusal, existing or
-// not), a thing they can't reach (one refusal, also one named with a place it doesn't live at), a move into itself (the
+// not), a thing they can't reach (one refusal, also one named with a place it doesn't live at), a workspace or a thing
+// they aren't Admin of (in their words, for the move and its preview), a move into itself (the
 // move's own check, through the report), and a call naming neither `workspace` nor `thing`. Mutation rules: `test/things/mutations.ts` (`MOVE`).
 
 import assert from "node:assert/strict";
@@ -218,6 +219,8 @@ describe("move from a script", () => {
 		const unseen = await place(pi, "Unseen");
 		const elsewhere = await ownersDocument(unseen, "Elsewhere");
 		const doc = await ownersDocument(h.workspace, "Doc");
+		// An Editor's in Outer, with Move there and in Mine: not its Admin.
+		const plain = await place(outer, "Plain");
 		const why = await script(`
 			const why = (call) => call.then(() => "moved", (e) => e.message);
 			const move = tools.pi__things__workspace__move;
@@ -232,6 +235,9 @@ describe("move from a script", () => {
 				placeAway: await why(move({ workspace: "${unseen}", to: "${mine}" })),
 				thingAway: await why(move({ thing: "${elsewhere}", to: "${mine}" })),
 				thingGone: await why(move({ thing: "t_nothing", to: "${mine}" })),
+				placeNotAdmin: await why(move({ workspace: "${plain}", to: "${mine}" })),
+				previewNotAdmin: await why(tools.pi__things__workspace__preview_move({ workspace: "${plain}", to: "${mine}" })),
+				thingNotAdmin: await why(move({ thing: "${doc}", to: "${mine}" })),
 				intoItself: await why(move({ workspace: "${mine}", to: "${inner}" })),
 				neither: await why(move({ to: "${mine}" })),
 				elsewhere: await why(move({ workspace: "${inner}", thing: "${doc}", to: "${mine}" })),
@@ -261,6 +267,13 @@ describe("move from a script", () => {
 		);
 		assert.match(String(why.thingAway), new RegExp(`^${elsewhere} is no thing living at a place that you can reach`));
 		assert.equal(why.thingGone, String(why.thingAway).replace(elsewhere, "t_nothing"));
+		const notAdmin = (target: string) =>
+			`you may not move ${target}: you aren't its Admin, and a move changes who gets it, as sharing does (ask a person)`;
+		assert.deepEqual(
+			[why.placeNotAdmin, why.previewNotAdmin, why.thingNotAdmin],
+			[notAdmin(plain), notAdmin(plain), notAdmin(doc)],
+			"not Admin of what moves: refused in their words",
+		);
 		assert.match(String(why.intoItself), /can't move into itself or below it/);
 		assert.match(String(why.neither), /^give `to` and `workspace`/, "neither a place nor a thing");
 		assert.match(
@@ -269,8 +282,15 @@ describe("move from a script", () => {
 			"a thing named with a place it doesn't live at: the one refusal",
 		);
 		assert.deepEqual(
-			[await parentOf(inner), await parentOf(below), await parentOf(mine), await homeOf(doc), await homeOf(there)],
-			[mine, viewed, outer, h.workspace, viewed],
+			[
+				await parentOf(inner),
+				await parentOf(below),
+				await parentOf(mine),
+				await parentOf(plain),
+				await homeOf(doc),
+				await homeOf(there),
+			],
+			[mine, viewed, outer, outer, h.workspace, viewed],
 		);
 	});
 });
