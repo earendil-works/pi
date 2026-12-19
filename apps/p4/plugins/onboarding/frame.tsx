@@ -138,9 +138,29 @@ export type TourNavProps = {
 	readonly back: (() => void) | undefined;
 };
 
-/** Back and Next, Next last (see the file's head for where they sit). */
+/** Next step, as a command: the right arrow presses Next while it is pressable (`TourNav`). */
+export const NextStep: Command = {
+	id: onboardingPlugin.id("next-step"),
+	title: messages.message("nextStep"),
+	keys: ["right"],
+};
+
+/** Previous step, as a command: the left arrow presses Back while it is shown (`TourNav`). */
+export const PreviousStep: Command = {
+	id: onboardingPlugin.id("previous-step"),
+	title: messages.message("previousStep"),
+	keys: ["left"],
+};
+
+/**
+ * Back and Next, Next last (see the file's head for where they sit), and their commands (`PreviousStep`, `NextStep`:
+ * the arrows), handled only while their press is: the page's dispatcher leaves a plain key in a text field (the
+ * session's composer) alone, and an open sheet, dialog or menu is a scope of its own, so its arrows stay its own.
+ */
 export function TourNav({ next, waits, back }: TourNavProps) {
 	const { t } = useMessages(messages);
+	useCommand(NextStep, next === undefined || waits ? undefined : next);
+	useCommand(PreviousStep, back);
 	if (back === undefined && next === undefined) return null;
 	return (
 		<div className={styles.actions}>

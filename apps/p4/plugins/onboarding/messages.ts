@@ -94,5 +94,7 @@ export const messages = onboardingPlugin.messages({
 		makeAnew: "Make a new one",
 		notNow: "Not now",
 		endTour: "End the tour",
+		nextStep: "Next step",
+		previousStep: "Previous step",
 	},
 });
