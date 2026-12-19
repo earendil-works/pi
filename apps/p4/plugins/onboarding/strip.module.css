@@ -104,10 +104,3 @@
 	border-radius: var(--semantic-dimension-radius-small);
 	background: color-mix(in oklch, var(--semantic-color-background-fill-secondary) 50%, transparent);
 }
-
-@keyframes line-rise {
-	from {
-		opacity: 0;
-		transform: translateY(14px);
-	}
-}
