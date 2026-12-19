@@ -172,6 +172,15 @@ export const messages = chromePlugin.messages({
 		recheckShadowed: "The Pi's own copy shadows this one: check that one again.",
 		recheckGone: "This folder isn't listed any more.",
 		failsOn: (host: string) => `Fails on ${host}`,
+		// The errors people's pages hit in a plugin's page code: its row's line, its view's list.
+		pageErrorsCount: (count: number) => (count === 1 ? "1 page error" : `${formatNumber(count)} page errors`),
+		pageErrors: "Page errors",
+		pageErrorAt: (component: string, where: string) =>
+			component === "" ? where : where === "" ? component : `${component} · ${where}`,
+		pageErrorHits: (count: number, pages: number) =>
+			`${count === 1 ? "Once" : `${formatNumber(count)} times`} in ${pages === 1 ? "1 page" : `${formatNumber(pages)} pages`}`,
+		pageErrorFrom: (name: string, owner: boolean, at: number) =>
+			`From ${name === "" ? "someone" : name}${owner ? " (owner)" : ""} · last ${formatTime(at, USED)}`,
 		hostServer: "the server",
 		hostPage: "the page",
 		hostSession: "a session",

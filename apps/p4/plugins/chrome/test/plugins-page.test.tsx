@@ -15,7 +15,8 @@
 // the rows grouped by where they come from (Earendil, Installed, Yours), a free switch turning at once while its call
 // is out ("Turning off…"), a required row without a switch (a link to its view), a locked one disabled with what locks
 // it, a switch's ⋯ opening its view; a switch others need asks once (checked: them too, unchecked: the plugin alone,
-// `others: "leave"`), Back closing the question; a refusal's words in the row's line.
+// `others: "leave"`), Back closing the question; a refusal's words in the row's line. A plugin's page errors: counted on
+// its row's line (its state loaded), listed on its view, the newest first.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -24,6 +25,7 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type PageError,
 	type PluginMarks,
 	type PluginOrigin,
 	type PluginPath,
@@ -119,6 +121,24 @@ function Page() {
 
 /** The list's address. */
 const LIST = pluginsPath({ kind: "list" });
+
+/** Error `id` pages hit in plugin `plugin` (`null`: the page's own), at `web.tsx:<id>:5`, three times in two pages. */
+const pageError = (id: number, plugin: string | null): PageError => ({
+	id,
+	plugin: plugin === null ? null : ids.pluginPath(plugin),
+	kind: "render",
+	message: `TypeError: broken ${id}`,
+	where: `web.tsx:${id}:5`,
+	component: "Row",
+	stack: [`at Row (${plugin}/web.tsx:${id}:5)`],
+	count: 3,
+	pages: 2,
+	first: ids.epochMs(1_000),
+	last: ids.epochMs(2_000),
+	by: { kind: "person", person: ids.person("ann") },
+	name: "Ann",
+	owner: true,
+});
 
 /** A plugin from `origin` with a manifest (name `acme.<folder>`, title `title`) and switch `current`. */
 const listed = (
@@ -514,6 +534,35 @@ describe("the owner's Plugins page", () => {
 			await waitFor(() => assert.equal(page.history.url, LIST));
 			assert.deepEqual(page.errors, []);
 		});
+
+	it("counts a plugin's page errors on its row, its state loaded, and lists them on its view, the newest first", async () => {
+		plugins.set([named("polls", "acme.polls")]);
+		pageErrors.set([pageError(1, "polls"), pageError(2, "polls"), pageError(3, null)]);
+		const page = await open();
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector('[data-chrome-plugin="polls"]')?.getAttribute("data-chrome-plugin-page-errors"),
+				"2",
+			),
+		);
+		const listedRow = document.querySelector('[data-chrome-plugin="polls"]');
+		assert.equal(listedRow?.getAttribute("data-chrome-plugin-state"), "loaded", "it runs");
+		assert.ok(listedRow?.closest("li")?.textContent?.includes("2 page errors"));
+		await page.user.click(listedRow!.closest("li")!.querySelector("a")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugin-page-errors]") !== null));
+		assert.deepEqual(
+			[...document.querySelectorAll("[data-chrome-plugin-page-error]")].map((each) =>
+				each.getAttribute("data-chrome-plugin-page-error"),
+			),
+			["2", "1"],
+		);
+		const newest = document.querySelector('[data-chrome-plugin-page-error="2"]')?.textContent ?? "";
+		assert.ok(newest.includes("Row · web.tsx:2:5"), newest);
+		assert.ok(newest.includes("3 times in 2 pages"), newest);
+		assert.ok(newest.includes("From Ann (owner)"), newest);
+		assert.ok(newest.includes("at Row (polls/web.tsx:2:5)"), newest);
+		assert.deepEqual(page.errors, []);
+	});
 
 	// Opus, post-landing review of 1c-3a: on a phone's home screen the app had no way out.
 	it("goes up from the list to Home, a link, at both widths", async () => {

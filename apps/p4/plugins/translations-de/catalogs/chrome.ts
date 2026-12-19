@@ -165,6 +165,14 @@ export const catalog = {
 		recheckShadowed: "Die eigene Kopie dieses Pi verdeckt diese: prüfe jene erneut.",
 		recheckGone: "Dieser Ordner ist nicht mehr aufgeführt.",
 		failsOn: (host: string) => `Fehler auf ${host}`,
+		pageErrorsCount: (count: number) => (count === 1 ? "1 Seitenfehler" : `${formatNumber(count)} Seitenfehler`),
+		pageErrors: "Seitenfehler",
+		pageErrorAt: (component: string, where: string) =>
+			component === "" ? where : where === "" ? component : `${component} · ${where}`,
+		pageErrorHits: (count: number, pages: number) =>
+			`${count === 1 ? "Einmal" : `${formatNumber(count)}-mal`} auf ${pages === 1 ? "1 Seite" : `${formatNumber(pages)} Seiten`}`,
+		pageErrorFrom: (name: string, owner: boolean, at: number) =>
+			`Von ${name === "" ? "jemandem" : name}${owner ? " (Eigentümer)" : ""} · zuletzt ${formatTime(at, USED)}`,
 		hostServer: "dem Server",
 		hostPage: "der Seite",
 		hostSession: "einer Sitzung",

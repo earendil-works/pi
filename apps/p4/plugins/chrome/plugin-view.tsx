@@ -1,8 +1,9 @@
 // A plugin's view in the owner's Plugins app (target §21, "Plugins"), at its address (`plugins-route.ts`): its title,
 // icon and description, version, origin and state, why it is refused or what shadows it, its warnings and what it
-// needs, what fails of it on each host and its folder, then its README rendered, its Changelog below and its topics,
-// each opening its own address. The same page at both widths (on a phone the whole main area); "‹ Plugins" (a topic's:
-// "‹ <plugin>") is the way up, the browser's Back the way back.
+// needs, what fails of it on each host, the errors pages hit in its page code (the newest first), and its folder, then
+// its README rendered, its Changelog below and its topics, each opening its own address. The same page at both widths
+// (on a phone the whole main area); "‹ Plugins" (a topic's: "‹ <plugin>") is the way up, the browser's Back the way
+// back.
 // The row is found among the rows loaded (more loaded while it isn't among them); a folder whose row holds a name now
 // moves to the name's address in place. The texts are read on the server when the view shows and again whenever its row
 // changes: an answer counts only for the row (root and Chord name) and topic shown now and when it is the latest asked.
@@ -15,6 +16,7 @@ import {
 	appendedPath,
 	type Context,
 	formatBytes,
+	type PageError,
 	type PluginOrigin,
 	type PluginText,
 	type RecheckAnswer,
@@ -192,6 +194,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 	const topics = docs === undefined ? [] : [...docs.topics, ...(extra?.topics ?? [])];
 	const topicsLeft = extra?.more ?? docs?.moreTopics ?? false;
 	const failed = useFailing(row);
+	const pageErrors = usePageErrors(row);
 	const id = idOfRow(row);
 	return (
 		<div className={styles.page} data-chrome-plugin-view={row.plugin} data-chrome-plugin-root={row.root}>
@@ -225,6 +228,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 					<Lines lines={lines} />
 				</Stack>
 			))}
+			<PageErrors errors={pageErrors} />
 			<RowHeading>{t("pluginFolder")}</RowHeading>
 			<Text className={styles.root}>
 				<InlineCode>{appendedPath(row.root, row.plugin)}</InlineCode>
@@ -299,6 +303,47 @@ function useFailing(row: PluginEntry): readonly FailingPlugin[] {
 }
 
 const NONE_FAILING: readonly FailingPlugin[] = [];
+
+/** What the view reads of the owner's plugins for its body: the errors pages hit. */
+const PAGE_ERRORS = ["pageErrors"] as const;
+
+/** The errors pages hit in `row`'s plugin, the newest first (none while the owner's plugins load). */
+function usePageErrors(row: PluginEntry): readonly PageError[] {
+	const plugins = useOwnerPlugins(PAGE_ERRORS);
+	const rows = plugins.kind === "ready" ? plugins.held.data.pageErrors.rows : NO_PAGE_ERRORS;
+	// The page shows the newest first; a shadowed copy runs nothing, as above.
+	return useMemo(
+		() =>
+			row.state.kind === "shadowed" ? NO_PAGE_ERRORS : rows.filter((each) => each.plugin === row.plugin).reverse(),
+		[rows, row.plugin, row.state.kind],
+	);
+}
+
+const NO_PAGE_ERRORS: readonly PageError[] = [];
+
+/**
+ * The errors pages hit in a plugin's page code, the newest first: each its component and place, how often in how many
+ * pages, who sent it and when last, then its message and stack.
+ */
+function PageErrors({ errors }: { readonly errors: readonly PageError[] }) {
+	const { t } = useMessages(messages);
+	if (errors.length === 0) return null;
+	return (
+		<Stack data-chrome-plugin-page-errors="" gap="xSmall">
+			<RowHeading>{t("pageErrors")}</RowHeading>
+			{errors.map((error) => (
+				<Stack data-chrome-plugin-page-error={String(error.id)} gap="xSmall" key={error.id}>
+					<Text>{t("pageErrorAt", error.component ?? "", error.where ?? "")}</Text>
+					<Text className={styles.status}>
+						{t("pageErrorHits", error.count, error.pages)} ·{" "}
+						{t("pageErrorFrom", error.name, error.owner, error.last)}
+					</Text>
+					<Lines lines={[error.message, ...error.stack]} />
+				</Stack>
+			))}
+		</Stack>
+	);
+}
 
 /** A plugin's README, CHANGELOG and first page of topics, read at once. */
 async function readDocs(held: ViewHeld, row: PluginEntry, _topic: undefined, ctx: Context): Promise<Docs> {
