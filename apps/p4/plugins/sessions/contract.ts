@@ -817,10 +817,10 @@ export const ANSWER_ENTRIES_MAX = 100;
  * for the server alone, which decided whom it acts for: `send` places an input through the harness's one way to start
  * work (`OpenHarness.submit`: ready, the session's work not ended, the sender block from `author`): a page's send, a
  * webhook's news, another session's agent's message; `answer` reads a conversation's newest final answers among its
- * newest `entries` entries (1 when left out), without a run; `stop` stops a conversation's run under way as a person's
- * Stop does (counted, people's queued messages kept for their composers), answering whether it stopped one. Every call
- * is refused once the session's work ended. A person's own message and Stop go through `AgentConversation` instead, as
- * the person.
+ * newest `entries` entries (1 when left out), without a run; `stop` is a person's Stop (counted, people's queued
+ * messages kept for their composers) when a run is under way as it looks, which stops whatever runs when it lands;
+ * `{ stopped: false }` when none runs. Every call is refused once the session's work ended. A person's own message and
+ * Stop go through `AgentConversation` instead, as the person.
  */
 export const SessionControl = sessionsPlugin.remote("control", {
 	version: 1,

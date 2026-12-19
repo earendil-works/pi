@@ -7,9 +7,8 @@
 // tools nor thinking alone an answer, the run and the entries read together (also at a run's last step), a key of no
 // conversation refused. `stop`: an idle conversation left as it is, nothing counted; a run is stopped as a person's
 // Stop stops it (counted); on a worker whose parts are not ready yet, no other conversation's work runs before its
-// tools are there; a person's Stop the same (the wait is
-// `stop.ts`'s, shared by every Stop: pinned here beside the world that makes a cold worker), and a person's Stop
-// cancelled as that wait ends starts nothing.
+// tools are there; a person's Stop the same (the wait is `stop.ts`'s, shared by every Stop: pinned here beside the
+// world that makes a cold worker), and a person's Stop cancelled as that wait ends starts nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
