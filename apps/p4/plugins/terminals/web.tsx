@@ -1,7 +1,7 @@
 // The terminals plugin's web facet: the Terminals pane, a machine's terminals in its Settings, the tools' cards.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { TerminalIcon } from "@earendil-works/p4/v1/web";
+import { CheckRow, TerminalIcon } from "@earendil-works/p4/v1/web";
 import { MachineSettingsParts } from "@earendil-works/p4/v1/web/environments";
 import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
@@ -36,6 +36,7 @@ export default defineFacet((_host, self) => {
 	terminalsCommands(self);
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, TerminalToolsKind, {
+		makeRow: CheckRow,
 		title: messages.message("toolsTitle"),
 		icon: TerminalIcon,
 		switches: TERMINAL_SWITCHES,
