@@ -6,6 +6,7 @@ import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
@@ -76,7 +77,13 @@ function MakeForm({
 	useMakeState(onState, () => ({ kind: "ready", input: { enabled, disabled: [...off] } }), [enabled, off]);
 	return (
 		<div data-subagents-override-source={source}>
-			<Switch enabled={enabled} off={off} onManage={(on) => setOff(on ? [] : [MANAGE])} onSwitch={setEnabled} />
+			<Switch
+				enabled={enabled}
+				off={off}
+				onManage={(on) => setOff(on ? [] : [MANAGE])}
+				onSwitch={setEnabled}
+				row={CheckRow}
+			/>
 		</div>
 	);
 }
@@ -122,24 +129,26 @@ function Switch({
 	off,
 	onSwitch,
 	onManage,
+	row: Row = SwitchRow,
 }: {
 	readonly enabled: boolean;
 	readonly off: readonly string[];
 	readonly onSwitch: ((on: boolean) => void) | undefined;
 	readonly onManage: ((on: boolean) => void) | undefined;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<>
 			<RowNote>{t("toolsNote")}</RowNote>
 			<RowList>
-				<SwitchRow
+				<Row
 					checked={enabled}
 					data={{ "data-subagents-switch": "" }}
 					label={t("switchLabel")}
 					onChange={onSwitch}
 				/>
-				<ManageRow off={off} onSwitch={onManage} />
+				<ManageRow row={Row} off={off} onSwitch={onManage} />
 			</RowList>
 		</>
 	);
