@@ -11,7 +11,6 @@ import { type ThingId, ThingKindsView, type WorkspaceId } from "@earendil-works/
 import { ModelProviderV5, type ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
-	ConfirmSheet,
 	ErrorLine,
 	NotAvailable,
 	RowList,
@@ -201,10 +200,9 @@ function MarkLanding({
 }
 
 /**
- * Who is connected, as Home's Models card: each provider's row (its mark, name, models' count and Disconnect, asked
- * first as Home's: the provider deleted), Session defaults' model rows (Next waits for a pick: what to do said above
- * them while none is), and Add another provider (Home's Sign in, for who may make one). Switching is picking another
- * provider's model: nothing to disconnect first.
+ * Who is connected, as Home's Models card: each provider's row (its mark, name and models' count), Session defaults'
+ * model rows (Next waits for a pick: what to do said above them while none is), and Add another provider (Home's Sign
+ * in, for who may make one). Switching is picking another provider's model.
  */
 function Connected({
 	pi,
@@ -217,34 +215,18 @@ function Connected({
 }) {
 	const { t } = useMessages(messages);
 	const held = useWorkspace(pi, NO_READ);
-	const move = held.kind === "ready" ? held.held.can.move : undefined;
 	// Who may make a model provider in Pi (Present's makes, as Home's Models reads it).
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const view = useHeld(ThingKindsView, {}, KINDS);
 	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
 	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
-	const [leaving, setLeaving] = useState<GlobalThing>();
 	const [adding, setAdding] = useState(false);
 	return (
 		<div className={`${styles.stack} ${styles.connected}`} data-tour-connected="">
 			<RowList data={{ "data-tour-provider-rows": "" }}>
 				{providers.map((provider) => (
 					<ValueRow
-						control={
-							<span className={styles.end}>
-								<span className={styles.count}>{t("modelsCount", modelsOf(models, provider.thing))}</span>
-								{move === undefined ? null : (
-									<Button
-										data-tour-disconnect={provider.thing}
-										density="compact"
-										hierarchy="tertiary"
-										onClick={() => setLeaving(provider)}
-									>
-										{t("disconnect")}
-									</Button>
-								)}
-							</span>
-						}
+						control={<span className={styles.count}>{t("modelsCount", modelsOf(models, provider.thing))}</span>}
 						data={{ "data-tour-provider": provider.thing }}
 						key={provider.thing}
 						label={
@@ -275,20 +257,11 @@ function Connected({
 					workspace={pi}
 				/>
 			) : null}
-			{leaving === undefined || move === undefined ? null : (
-				<ConfirmSheet
-					act={t("disconnect")}
-					onClose={() => setLeaving(undefined)}
-					onConfirm={(ctx) => move.removeThing({ thing: leaving.thing }, ctx)}
-					text={t("disconnectNote")}
-					title={t("disconnectTitle", leaving.name)}
-				/>
-			)}
 		</div>
 	);
 }
 
-/** What Connected reads of Pi: nothing, its move methods only. */
+/** What Connected reads of Pi: nothing, its present methods only. */
 const NO_READ = [] as const;
 
 /** What Connected reads of the kinds: which interface each implements. */

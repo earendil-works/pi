@@ -27,13 +27,7 @@
 	user-select: text;
 }
 
-/* A provider row's end, as Home's Models: its models' count, muted, then Disconnect. */
-.end {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-medium);
-}
-
+/* A provider row's end, as Home's Models: its models' count, muted. */
 .count {
 	color: var(--semantic-color-text-secondary);
 	font-size: 0.9375rem;

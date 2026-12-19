@@ -19,11 +19,7 @@ export const catalog = {
 		global: "Global",
 		slotLabel: "Ein Modellanbieter: das Ding, das du hinzufügst",
 		modelsCount: (count: number) => `${count} Modelle`,
-		disconnect: "Trennen",
 		addProvider: "Weiteren Anbieter hinzufügen",
-		disconnectTitle: (name: string) => `${name} trennen?`,
-		disconnectNote:
-			"Sitzungen, die seine Modelle nutzen, arbeiten erst weiter, wenn ein anderer Modellanbieter gewählt ist.",
 		providerPickModel: "Wähle das Modell, mit dem neue Sitzungen starten.",
 		blockAgent: "Agent",
 		blockApp: "App",

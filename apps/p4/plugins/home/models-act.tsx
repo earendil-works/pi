@@ -1,16 +1,13 @@
 // The returning Home's act's rows (`ModelsRows`): the first run's act once a provider reaches new sessions, in the
-// place of its Session defaults: Models (each provider with its mark, its models' count and Disconnect, asked first;
-// Session defaults' model, opening its rows with a way back; Add provider, a row as the choice's All
+// place of its Session defaults: Models (each provider with its mark and its models' count; Session defaults' model, opening its rows with a way back; Add provider, a row as the choice's All
 // model providers), and Radius's rows under it while the Pi is signed in to Radius. Its rows are Home's value rows, the
 // provider choice's rows (value-rows.module.css).
 
-import { Button } from "@earendil-works/elanor-react";
 import { type ThingId, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ModelProviderV5, type ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
 	ChevronRightIcon,
-	ConfirmSheet,
 	KeyIcon,
 	SettingsIcon,
 	useHeld,
@@ -26,15 +23,15 @@ import { messages } from "./messages.ts";
 import { Mark } from "./provider-mark.tsx";
 import rows from "./value-rows.module.css";
 
-/** What the workspace hold reads: nothing (its `move` is a call). */
+/** What the workspace hold reads: nothing (its `present` is a call). */
 const NO_READ = [] as const;
 
 /** What Models reads of the kinds: which interface each implements. */
 const KINDS = ["kinds"] as const;
 
 /**
- * Models' rows (see the file's head): each provider with its mark, its models' count and Disconnect (asked first: sessions using its models
- * stop until another is chosen); Session defaults' model, opening its rows; then Add provider.
+ * Models' rows (see the file's head): each provider with its mark and its models' count; Session defaults' model, opening
+ * its rows; then Add provider.
  */
 export function ModelsRows({
 	pi,
@@ -53,13 +50,11 @@ export function ModelsRows({
 	const summaryId = useId();
 	const choice = useDefaultsModel(pi, defaults, models);
 	const held = useWorkspace(pi, NO_READ);
-	const move = held.kind === "ready" ? held.held.can.move : undefined;
 	// Who may make a model provider in Pi (Present's makes, watched as the sessions' first-login ask does).
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const view = useHeld(ThingKindsView, {}, KINDS);
 	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
 	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
-	const [leaving, setLeaving] = useState<GlobalThing>();
 	const [adding, setAdding] = useState(false);
 
 	// A provider can be missing while it joins or if access is refused. Only an answered list can be empty.
@@ -81,17 +76,6 @@ export function ModelsRows({
 							{provider.name}
 							<span className={rows.detail}>{summary(provider.thing)}</span>
 						</span>
-						{move === undefined ? null : (
-							<Button
-								aria-label={t("disconnectProvider", provider.name)}
-								className={rows.disconnect}
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => setLeaving(provider)}
-							>
-								{t("disconnect")}
-							</Button>
-						)}
 					</div>
 				))}
 				<button
@@ -133,15 +117,6 @@ export function ModelsRows({
 					workspace={pi}
 				/>
 			) : null}
-			{leaving === undefined || move === undefined ? null : (
-				<ConfirmSheet
-					act={t("disconnect")}
-					onClose={() => setLeaving(undefined)}
-					onConfirm={(ctx) => move.removeThing({ thing: leaving.thing }, ctx)}
-					text={t("disconnectNote")}
-					title={t("disconnectTitle", leaving.name)}
-				/>
-			)}
 		</>
 	);
 }

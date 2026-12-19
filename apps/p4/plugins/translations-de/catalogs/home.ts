@@ -68,11 +68,6 @@ export const catalog = {
 		modelsUnavailable: "Modelle nicht verfügbar",
 		noModels: "Keine Modelle verfügbar",
 		modelsCount: (count: number) => (count === 1 ? "1 Modell" : `${count} Modelle`),
-		disconnectProvider: (name: string) => `Trennen: ${name}`,
-		disconnect: "Trennen",
-		disconnectTitle: (name: string) => `${name} trennen?`,
-		disconnectNote:
-			"Sitzungen, die seine Modelle nutzen, arbeiten erst weiter, wenn ein anderer Modellanbieter gewählt ist.",
 		addProvider: "Anbieter hinzufügen",
 		backToModels: "Zurück zu Modelle",
 	} satisfies Partial<MessagesOf<typeof messages>>,
