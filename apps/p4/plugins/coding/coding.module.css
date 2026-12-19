@@ -1043,6 +1043,11 @@
 	display: none;
 }
 
+/* Below the row, the composer leaves out its own room above: the dock's 8px alone, as between its field and footer. */
+.dockLine:has([data-coding-here], [data-subagents-bar]) + [data-composer] {
+	padding-block-start: 0;
+}
+
 .dockStart {
 	flex: 1 1 var(--dock-control-room);
 	min-inline-size: 0;
