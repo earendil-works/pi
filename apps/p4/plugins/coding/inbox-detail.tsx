@@ -8,10 +8,10 @@ import styles from "./inbox.module.css";
 import {
 	InboxEmpty,
 	InboxError,
+	InboxSource,
 	RequestAge,
 	useConversationHref,
-	useInboxAsker,
-	useInboxPlace,
+	useInboxSource,
 } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 
@@ -51,31 +51,33 @@ export function InboxDetail({
 	return detail(
 		<RequestSheet
 			state={state}
-			requester={view && <Requester view={view} />}
+			requester={view && <Requester view={view} icon={state.icon} />}
 			navigation={view?.available && view.conversation && <OpenConversation origin={view.conversation} />}
 		/>,
 	);
 }
 
-function Requester({ view }: { readonly view: RequestView }) {
+function Requester({
+	view,
+	icon,
+}: {
+	readonly view: RequestView;
+	readonly icon: ReturnType<typeof useRequest>["icon"];
+}) {
 	const { t } = useMessages(messages);
-	const place = useInboxPlace();
-	const { Icon, name } = useInboxAsker(view);
+	const source = useInboxSource();
 	return (
-		<Stack align="center" direction="row" gap="small">
-			<Icon />
-			<Stack gap="xxSmall">
-				<strong>{name}</strong>
-				<Text className={styles.requestContext}>
-					{place(view)} <span aria-hidden="true">{"·\u00a0"}</span>
-					{view.outcome === null ? (
-						<RequestAge at={view.raisedAt} />
-					) : (
-						<time dateTime={new Date(view.outcome.at).toISOString()}>{t("inboxClosedAt", view.outcome.at)}</time>
-					)}
-				</Text>
-			</Stack>
-		</Stack>
+		<InboxSource
+			source={source(view)}
+			icon={icon}
+			time={
+				view.outcome === null ? (
+					<RequestAge at={view.raisedAt} />
+				) : (
+					<time dateTime={new Date(view.outcome.at).toISOString()}>{t("inboxClosedAt", view.outcome.at)}</time>
+				)
+			}
+		/>
 	);
 }
 

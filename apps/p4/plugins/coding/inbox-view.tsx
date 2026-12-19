@@ -101,7 +101,7 @@ export function InboxView({
 					showEmpty={!browsing}
 					selected={browsing ? selected : undefined}
 					declines={inbox.declines}
-					renderDescription={state.renderDescription}
+					state={state}
 					select={open}
 				/>
 			</>
@@ -124,12 +124,7 @@ export function InboxView({
 				</RowHeading>
 				<Tabs.Panel value="waiting">{pending}</Tabs.Panel>
 				<Tabs.Panel value="history">
-					<InboxList
-						list={history}
-						selected={historyRequest}
-						renderDescription={state.renderDescription}
-						select={open}
-					/>
+					<InboxList list={history} selected={historyRequest} state={state} select={open} />
 				</Tabs.Panel>
 			</Tabs.Root>
 		) : (

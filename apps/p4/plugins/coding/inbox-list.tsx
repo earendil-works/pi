@@ -2,18 +2,18 @@
 
 import { Button, Chip, Stack, Text } from "@earendil-works/elanor-react";
 import type { RequestId, RequestView } from "@earendil-works/p4/v1";
-import { ActionRow, RowList, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { ActionRow, RowList, useMessages, useNarrowViewport, type useRequest } from "@earendil-works/p4/v1/web";
+import { useId, useLayoutEffect, useRef } from "react";
 import styles from "./inbox.module.css";
 import { InboxActions } from "./inbox-actions.tsx";
 import type { InboxData, useInboxPage } from "./inbox-data.ts";
-import { InboxError, NoRequests, RequestAge, useInboxAsker, useInboxPlace } from "./inbox-parts.tsx";
+import { InboxError, InboxSource, NoRequests, RequestAge, type RequestSource, useInboxSource } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 
 type RequestRows = {
 	readonly selected?: RequestId;
 	readonly declines?: InboxData["declines"];
-	readonly renderDescription: (row: RequestView) => ReactNode;
+	readonly state: Pick<ReturnType<typeof useRequest>, "iconFor" | "renderDescription">;
 	readonly select: (request: RequestId) => void;
 };
 
@@ -23,11 +23,11 @@ export function InboxList({
 	showEmpty = true,
 	selected,
 	declines,
-	renderDescription,
+	state,
 	select,
 }: RequestRows & { readonly list: ReturnType<typeof useInboxPage>; readonly showEmpty?: boolean }) {
 	const { t } = useMessages(messages);
-	const place = useInboxPlace();
+	const source = useInboxSource();
 	if (!current || current.kind === "loading") return <output>{t("loading")}</output>;
 	if (current.kind === "failed") return <InboxError onRetry={() => read()}>{t("inboxLoadFailed")}</InboxError>;
 	const { page, more } = current;
@@ -41,8 +41,8 @@ export function InboxList({
 						selected={selected}
 						declines={declines}
 						row={row}
-						place={place(row)}
-						renderDescription={renderDescription}
+						source={source(row)}
+						state={state}
 						select={select}
 					/>
 				))}
@@ -65,12 +65,11 @@ export function InboxList({
 function RequestRow({
 	row,
 	selected,
-	place,
+	source,
 	declines,
-	renderDescription,
+	state,
 	select,
-}: RequestRows & { readonly row: RequestView; readonly place: string }) {
-	const { Icon, name, sessionName } = useInboxAsker(row);
+}: RequestRows & { readonly row: RequestView; readonly source: RequestSource }) {
 	const { t } = useMessages(messages);
 	const sender = useId();
 	const narrow = useNarrowViewport();
@@ -85,6 +84,11 @@ function RequestRow({
 		declines && row.available && row.canAnswer && !row.outcome && !row.youAnswered && !row.youDeclined;
 	const undo = useRef<HTMLButtonElement>(null);
 	const open = useRef<HTMLButtonElement>(null);
+	const current = !narrow && selected === row.request;
+	const container = useRef<HTMLLIElement>(null);
+	useLayoutEffect(() => {
+		if (current) container.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [current]);
 	const wasPending = useRef(pending);
 	useLayoutEffect(() => {
 		if (wasPending.current !== pending) {
@@ -93,7 +97,7 @@ function RequestRow({
 		}
 	}, [pending]);
 	return (
-		<li className={styles.item} data-coding-inbox-item={row.request}>
+		<li className={styles.item} data-coding-inbox-item={row.request} ref={container}>
 			{pending && declines ? (
 				<Stack direction="row" gap="auto" align="center">
 					<Text role="status" className={styles.secondary}>
@@ -111,37 +115,33 @@ function RequestRow({
 					)}
 				</Stack>
 			) : (
-				<Stack gap="medium" align="stretch">
-					<Stack direction="row" gap="medium" align="center">
-						<Icon />
-						<Stack align="stretch" gap="xxSmall" className={styles.source} id={sender}>
-							<Text className={styles.name}>{name}</Text>
-							<Location place={place} sessionName={sessionName} />
-						</Stack>
+				<Stack gap="small" align="stretch">
+					<div className={styles.rowHeader}>
+						<InboxSource source={source} icon={state.iconFor(row)} id={sender} />
 						<div className={styles.actions}>
 							<RequestAge at={row.outcome?.at ?? row.raisedAt} />
 							<InboxActions
 								row={row}
-								line={sessionName ?? place}
+								line={source.title}
 								onDecline={canDecline ? () => declines.update(row.request, item, "undo") : undefined}
 							/>
 						</div>
-					</Stack>
+					</div>
 					<Button
 						ref={open}
 						className={styles.open}
 						hierarchy="tertiary"
 						data-coding-inbox-row={row.request}
 						aria-describedby={sender}
-						aria-current={!narrow && selected === row.request ? "true" : undefined}
+						aria-current={current ? "true" : undefined}
 						aria-haspopup={narrow ? "dialog" : undefined}
 						onClick={() => select(row.request)}
 					>
 						<Text render={<span />} className={styles.summary}>
-							{renderDescription(row)}
+							{state.renderDescription(row)}
 						</Text>
 						{!row.outcome && row.why && (
-							<Text render={<span />} className={styles.secondary}>
+							<Text render={<span />} className={styles.secondary} data-coding-inbox-reason="">
 								{row.why}
 							</Text>
 						)}
@@ -166,26 +166,6 @@ function RequestRow({
 				</Stack>
 			)}
 		</li>
-	);
-}
-
-// The asking session can be in a different workspace. Show both names, without repeating the session.
-function Location({ place, sessionName }: { readonly place: string; readonly sessionName: string | undefined }) {
-	if (!sessionName) return <Text className={styles.path}>{place}</Text>;
-	const suffix = ` › ${sessionName}`;
-	const prefix = place === sessionName ? "" : place.endsWith(suffix) ? place.slice(0, -suffix.length) : place;
-	return (
-		<div className={styles.path}>
-			{prefix && (
-				<>
-					<span className={styles.workspace}>{prefix}</span>
-					<span aria-hidden="true"> › </span>
-				</>
-			)}
-			<span className={styles.session} data-coding-inbox-session="">
-				{sessionName}
-			</span>
-		</div>
 	);
 }
 

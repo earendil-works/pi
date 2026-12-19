@@ -84,11 +84,14 @@ return workspace;
 - **Inbox** opens in the main area and brings together requests from your workspaces.
   Its toolbar icon stays highlighted while open. Press it again to return to the tab you were using.
   **Waiting for me** lists requests from all workspaces together, newest first. The badge appears when at least
-  one request is waiting. Each row shows who asked, where the request came from, and why. Select a row
-  to open a request beside the list on desktop, as in Global Settings, or in a bottom drawer on a phone.
+  one request is waiting. The first line shows the request type's icon and session name. When a person
+  asks, their initial and name come before the session in place of the icon. A named workspace appears
+  beneath that line. Sessions in Global skip the workspace line. Requests
+  from plugins also show **Plugin**. Select a row to see the full session name
+  and request beside the list on desktop, as in Global Settings, or in a bottom drawer on a phone.
   If the window is too narrow for both panes, you see only the request. Close it or go Back to
   return to the same spot in the Inbox.
-  Use the previous and next arrows or select another row to move between waiting requests. Unsent
+  Use the up and down chevrons or select another row to move between waiting requests. Unsent
   Question replies stay with their questions until you close the detail. When a request clears, the
   next one opens. If no requests remain, the pane or drawer shows the empty Inbox.
   Use ⋯ to **Open in session** when you can see the original conversation, or **Decline** a waiting request.

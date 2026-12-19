@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	Question,
@@ -10,6 +11,7 @@ import {
 	RequestInbox,
 	SessionRequestWrites,
 	sessionOf,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { raiseAsServer, Things } from "@earendil-works/p4/v1/server";
@@ -27,7 +29,9 @@ import {
 	TEST_PLACES,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
+import { AskRole } from "@earendil-works/p4/v1/worker";
 import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { Review } from "../../../test/plugins/request-raise-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 
 const ENTRY = "[data-coding-inbox-entry]";
@@ -50,6 +54,79 @@ const label = (selector: string, value: string) =>
 const at = (path: string) => `(location.pathname + location.search) === ${JSON.stringify(path)}`;
 
 describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
+	it("uses each agent request's registered icon, including an external plugin's default form", async (test) => {
+		const probe = fileURLToPath(new URL("../../../test/plugins/request-raise-probe/", import.meta.url));
+		const page = await openPage({ plugins: [probe], as: owner, viewport: DESKTOP, colorScheme: "dark" }, context);
+		test.after(() => page.close(context));
+		const { browser, server } = page;
+		const store = await thingsStore(server.host, context);
+		const by = { kind: "plugin", plugin: ids.plugin("test.requests-inbox") } as const;
+		const raise = async (
+			name: string,
+			type: string,
+			input: Record<string, string>,
+			why: string,
+			workspace?: WorkspaceId,
+		) => {
+			const session = sessionOf(
+				await store.makeWorkspace(
+					{ workspace: store.pi, kind: SessionWorkspace.name, name, input: {}, by },
+					context,
+				),
+			);
+			const { request } = await server.host.root(
+				async (ctx) =>
+					(await ctx.get(SessionRequestWrites, { session })).raise(
+						{
+							type,
+							workspace,
+							input,
+							why,
+							origin: { conversation: ROOT_CONVERSATION, toolCall: "request" },
+							invocation: "1",
+						},
+						ctx,
+					),
+				context,
+				{ principal: { kind: "worker", session } },
+			);
+			return `[data-coding-inbox-item="${request}"]`;
+		};
+		const question = await raise(
+			"Trip planning",
+			Question.name,
+			{ question: "Should we stay in the city or closer to the trails?" },
+			"The last train back from the park leaves at 6 pm.",
+		);
+		const role = await raise(
+			"Update the shared project timeline and check for scheduling conflicts",
+			AskRole.name,
+			{ role: "editor" },
+			"I need to update the milestones in the shared plan.",
+			store.pi,
+		);
+		const review = await raise(
+			"Launch notes",
+			Review.name,
+			{ subject: "Are the release notes ready to publish?" },
+			"The draft includes the new onboarding flow and the changes to search.",
+		);
+		await page.open(pathTo([store.pi], "/-/~inbox?app=pi.coding.app"));
+		const mark = '[data-coding-inbox-icon][aria-hidden="true"]';
+		for (const viewport of [DESKTOP, PHONE]) {
+			await browser.size(viewport);
+			await browser.wait(visible(`${review} ${mark} [data-review-icon]`));
+			await browser.wait(visible(`${role} ${mark} svg`));
+			await browser.wait(visible(`${question} ${mark} svg`));
+			assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+			await browser.screenshot(join(SHOTS, `coding-inbox-types-${viewport.phone ? "phone" : "desktop"}.png`));
+		}
+		await browser.click(`${review} [data-coding-inbox-row]`);
+		await browser.wait(visible(`${DETAIL} [data-review-icon]`));
+		assert.deepEqual(browser.errors, []);
+		assert.deepEqual(server.errors, []);
+	});
+
 	it("offers Open in session and Decline in the desktop menu and phone drawer", async (test) => {
 		const page = await openPage({ plugins: [TEST_PLACES], as: owner, viewport: DESKTOP }, context);
 		test.after(() => page.close(context));
@@ -60,9 +137,16 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 			{ workspace: store.pi, kind: Place.name, name: "Work", input: {}, by },
 			context,
 		);
-		const name = "Planning the next release and updating the shared project timeline";
+		const name =
+			"Planning the next release and updating the shared project timeline with milestones for engineering, design and operations";
 		const session = sessionOf(
-			await store.makeWorkspace({ workspace, kind: SessionWorkspace.name, name, input: {}, by }, context),
+			await store.makeWorkspace({ workspace: store.pi, kind: SessionWorkspace.name, name, input: {}, by }, context),
+		);
+		// Long enough to wrap in the phone drawer while staying on one line in the desktop pane.
+		const launchName = "Launch planning for the mobile app release";
+		const launch = await store.makeWorkspace(
+			{ workspace, kind: SessionWorkspace.name, name: launchName, input: {}, by },
+			context,
 		);
 		await server.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
@@ -89,7 +173,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				things,
 				Question,
 				{
-					workspace,
+					workspace: launch,
 					by: { kind: "person", person: page.as.person },
 					to: [page.as.person],
 					why: "I’ll use this date to update our project plan.",
@@ -142,6 +226,58 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(visible(sessionName));
 		await browser.wait(label(ENTRY, "Inbox, 3 requests waiting"));
 		assert.equal(await browser.text(sessionName), name);
+		assert.equal(await browser.text(`${item} [data-coding-inbox-title]`), name);
+		assert.equal(await browser.evaluate(`document.querySelector('${item}').textContent.includes("Agent")`), false);
+		const person = "[data-coding-inbox-item]:has([data-person-initial])";
+		assert.equal(await browser.text(`${person} [data-coding-inbox-title]`), launchName);
+		assert.equal(await browser.text(`${person} strong`), "Caren");
+		assert.equal(await browser.evaluate(absent(`${person} [data-coding-inbox-icon]`)), true);
+		for (const origin of [item, person]) {
+			assert.equal(
+				await browser.evaluate(`document.querySelector('${origin}').textContent.includes("Global")`),
+				false,
+			);
+		}
+		const checkSource = async () => {
+			const subtitle = "[data-coding-inbox-workspace]";
+			assert.equal(await browser.evaluate(absent(`${item} ${subtitle}`)), true, "Global has no subtitle");
+			assert.equal(await browser.text(`${person} ${subtitle}`), "Work");
+			const sender = await browser.box(`${person} strong`);
+			const session = await browser.box(`${person} [data-coding-inbox-title]`);
+			const project = await browser.box(`${person} ${subtitle}`);
+			assert.equal(sender.y, session.y, "The sender and session share one line");
+			for (const part of ["[data-person-initial]", "time", "[data-coding-inbox-more]"]) {
+				const box = await browser.box(`${person} ${part}`);
+				assert.ok(
+					Math.abs(box.y + box.height / 2 - (sender.y + sender.height / 2)) < 1,
+					`${part} aligns with the sender`,
+				);
+			}
+			assert.equal(project.x, sender.x, "The workspace aligns with the sender");
+			const gap = project.y - (sender.y + sender.height);
+			assert.ok(Math.abs(gap) < 0.1, `Expected no gap below the sender, got ${gap}px`);
+			const title = await browser.box(sessionName);
+			const tile = await browser.box(`${item} [data-coding-inbox-icon]`);
+			assert.deepEqual([tile.width, tile.height], [28, 28]);
+			const color = (selector: string) =>
+				browser.evaluate<string>(`getComputedStyle(document.querySelector('${selector}')).color`);
+			assert.equal(await color(`${person} ${subtitle}`), await color(`${person} [data-coding-inbox-reason]`));
+			assert.notEqual(await color(sessionName), await color(`${item} [data-coding-inbox-reason]`));
+			const line = await browser.evaluate<number>(
+				`parseFloat(getComputedStyle(document.querySelector('${sessionName}')).lineHeight)`,
+			);
+			assert.ok(Math.abs(title.height - line) < 1, "A long session name takes one line");
+			assert.ok(
+				await browser.evaluate(
+					`document.querySelector('${sessionName}').scrollWidth > document.querySelector('${sessionName}').clientWidth`,
+				),
+			);
+			assert.ok(
+				title.x + title.width <= (await browser.box(`${item} time`)).x,
+				"The source leaves space for the time and menu",
+			);
+		};
+		await checkSource();
 		assert.equal(await browser.evaluate(absent(`${item} a`)), true);
 		assert.equal(await opacity(more), "0");
 		await browser.screenshot(join(SHOTS, "coding-inbox-requests-desktop.png"));
@@ -217,6 +353,12 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				for (const target of start)
 					assert.deepEqual([target.width, target.height], [32, 32], "Phone request arrows");
 			}
+			assert.equal(
+				await browser.text(`${DETAIL} [data-coding-inbox-session]`),
+				name,
+				"The full session name is available in detail",
+			);
+			if (!phone) await checkSource();
 			await browser.screenshot(join(SHOTS, `coding-inbox-session-request-${size}.png`));
 			await browser.click(NEXT);
 			const short = `document.querySelector('${DETAIL} h2')?.textContent === "What is our target launch date?"`;
@@ -228,9 +370,26 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 			} else {
 				assert.deepEqual(await arrows(), start, "The desktop arrows stay in place when the request changes");
 			}
+			assert.equal(await browser.text(`${DETAIL} [data-coding-inbox-workspace]`), "Work");
+			const avatar = await browser.box(`${DETAIL} [data-person-initial]`);
+			const sender = await browser.box(`${DETAIL} p:has([data-coding-inbox-title])`);
+			const project = await browser.box(`${DETAIL} [data-coding-inbox-workspace]`);
+			const gap = project.y - (sender.y + sender.height);
+			assert.ok(Math.abs(gap) < 0.1, `Expected no gap in the request detail, got ${gap}px`);
+			assert.ok(
+				Math.abs(avatar.y + avatar.height / 2 - (sender.y + sender.height / 2)) < 1,
+				"The detail aligns the avatar",
+			);
 			await browser.screenshot(join(SHOTS, `coding-inbox-middle-${size}.png`));
+			const compact = { ...DESKTOP, height: 400 };
+			if (!phone) await browser.size(compact);
 			await browser.click(NEXT);
 			await browser.wait(visible(`${DETAIL} [role=radio]`));
+			if (!phone) {
+				const active = await browser.box('[data-coding-inbox-item]:has([aria-current="true"])');
+				assert.ok(active.y + active.height <= compact.height, "The list follows the selection down");
+				await browser.size(DESKTOP);
+			}
 			await browser.settled(frame);
 			const longArrows = await arrows();
 			if (phone) {
@@ -260,12 +419,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		await browser.size(PHONE);
 		await browser.wait(visible(RAIL));
 		await browser.screenshot(join(SHOTS, "coding-inbox-requests-phone.png"));
-		assert.ok(
-			await browser.evaluate(
-				`document.querySelector('${sessionName}').scrollWidth > document.querySelector('${sessionName}').clientWidth`,
-			),
-			"A long session name truncates before the time and menu button",
-		);
+		await checkSource();
 		assert.equal(await opacity(more), "1");
 		assert.equal(await opacity(`${item} time`), "1");
 		const target = await browser.box(more);
@@ -481,6 +635,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				const item = `[data-coding-inbox-item="${request}"]`;
 				await browser.wait(`document.querySelector('${item}')?.textContent.includes("Global")`);
 				await browser.wait(visible(`${item} [data-coding-inbox-plugin]`));
+				assert.equal(await browser.text(`${item} [data-coding-inbox-title]`), "Global");
 				if (phone) await browser.wait('document.querySelector("[data-coding-drawer-kept]")?.hidden === true');
 				if (phone) assert.ok((await browser.box(row)).height >= 48, "Requests are phone-sized targets");
 				await browser.wait(`document.querySelector('${waiting} ${COUNT}')?.textContent === "1"`);

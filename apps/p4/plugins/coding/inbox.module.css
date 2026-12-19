@@ -46,10 +46,6 @@
 	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-small));
 }
 
-.navigation:dir(rtl) svg {
-	transform: scaleX(-1);
-}
-
 /* Tabs already draw the rule above the request list. */
 [role="tabpanel"] .list > ul:first-child {
 	border-block-start: 0;
@@ -80,23 +76,63 @@
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-.mark {
-	flex: none;
-	box-sizing: border-box;
-	inline-size: var(--semantic-dimension-size-medium);
-	block-size: var(--semantic-dimension-size-medium);
-	padding: var(--semantic-dimension-space-padding-small);
-	background: var(--semantic-color-background-fill-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	color: var(--semantic-color-text-primary);
+/* The icon, title and actions share the first row. Only the workspace goes below. */
+.rowHeader,
+.source {
+	display: grid;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-small);
+}
+
+.rowHeader {
+	grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .source {
-	flex: 1;
-	min-inline-size: 0;
+	grid-template-columns: auto minmax(0, 1fr);
 }
 
-.name,
+.rowHeader .source {
+	grid-row: 1 / span 2;
+	grid-template-rows: subgrid;
+	align-self: stretch;
+}
+
+.path {
+	grid-column: 2;
+}
+
+/* Let the title size its own row, even when it wraps. Reserve the taller controls' extra space above it. */
+.rowHeader:has(.path),
+.detail .source:has(.path) {
+	padding-block-start: var(--semantic-dimension-space-padding-x-small);
+}
+
+.source:has(.path) > :first-child {
+	margin-block: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+}
+
+.rowHeader:has(.path):has(.more) {
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+}
+
+.rowHeader:has(.path) .actions:has(.more) {
+	margin-block: calc(-1 * var(--semantic-dimension-space-padding-small));
+}
+
+.typeIcon {
+	display: inline-flex;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.source .typeIcon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
 .summary {
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
@@ -104,40 +140,55 @@
 	letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
 }
 
+.sourceText,
+.path,
 .secondary,
 .requestContext,
-.path,
 .actions {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
 }
 
-.name,
-.path,
-.workspace,
-.session {
+.summary,
+.secondary {
+	text-wrap: pretty;
+}
+
+/* A long session name can otherwise leave just the timestamp on the last line. */
+.detail .sourceText {
+	text-wrap: balance;
+}
+
+.item .name,
+.person {
+	color: var(--semantic-color-text-primary);
+}
+
+.item .name:first-child,
+.person {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* Give the requester and session one line and the optional workspace its own. Detail shows both in full. */
+.item .sourceText {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.item .name,
+.item .person,
+.item .path {
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
-.path:has(.session) {
-	display: flex;
-	align-items: baseline;
-	min-inline-size: 0;
-	max-inline-size: 100%;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	overflow: visible;
-}
-
-.workspace {
+.item .person {
 	flex: none;
 	max-inline-size: 45%;
-}
-
-.session {
-	min-inline-size: 0;
 }
 
 @media (width < 48rem), (pointer: coarse) {
@@ -198,7 +249,6 @@
 	align-items: center;
 	justify-items: center;
 	white-space: nowrap;
-	flex: none;
 	column-gap: var(--semantic-dimension-space-gap-small);
 }
 

@@ -128,13 +128,19 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	}, [deadline, request, onRefresh]);
 
 	const forms = useRegistry(RequestViews);
+	// Use the same registration for the selected request and the Inbox rows, without holding each row.
+	const formFor = useCallback(
+		(row: RequestView) => (row.available ? forms?.get(row.type)?.value : undefined),
+		[forms],
+	);
+	const iconFor = useCallback((row: RequestView) => formFor(row)?.icon, [formFor]);
 	const renderDescription = useCallback(
 		(row: RequestView) => {
-			const entry = row.available ? forms?.get(row.type)?.value : undefined;
+			const entry = formFor(row);
 			if (!entry?.description || checkValue(entry.type.input, row.input) !== undefined) return row.description;
 			return createElement(entry.description, { input: row.input });
 		},
-		[forms],
+		[formFor],
 	);
 	const [draft, setDraft] = useState<{ visit: typeof visit; type: string; value: JsonValue }>();
 	// The previous projection can keep an opted-in draft mounted, but never supply the visible request or its actions.
@@ -143,7 +149,7 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			? result.read.view
 			: undefined;
 	const source = view ?? previous;
-	const form = source?.available ? forms?.get(source.type)?.value : undefined;
+	const form = source && formFor(source);
 	const supported =
 		form !== undefined &&
 		(form.Form !== undefined || form.choices !== undefined) &&
@@ -227,12 +233,13 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			title: view && (form?.title ?? view.title),
 			canAnswer,
 			supported,
+			iconFor,
 			renderDescription,
 			renderForm,
 			failed,
 			unavailable,
 			retry: retryRead,
 		}),
-		[view, form, canAnswer, supported, renderDescription, renderForm, failed, unavailable, retryRead],
+		[view, form, canAnswer, supported, iconFor, renderDescription, renderForm, failed, unavailable, retryRead],
 	);
 }

@@ -197,15 +197,18 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   the same bottom drawer as ⋯. The drawer fits the request up to its viewport limit, then the form scrolls.
   Closing the detail returns focus to the row or, if it disappeared, the Inbox region.
   Direct links to `~inbox/<request>` still open the request as a page.
-  **Previous request** and **Next request** follow the waiting list's order, loading older rows as needed.
-  The arrows stay in the header while the form scrolls. Selecting another row or using the arrows
-  reuses the same history entry at `~inbox`. Back closes the detail.
+  The up and down chevrons for **Previous request** and **Next request** follow the waiting list's order,
+  loading older rows as needed. They stay in the header while the form scrolls. On desktop the
+  list keeps the selected row in view. Selecting another row or using the chevrons reuses the same
+  history entry at `~inbox`. Back closes the detail.
   `RequestBrowser` from `/v1/web/things` remembers each Question's draft until the detail closes.
   When the selected request leaves the list, the next waiting request opens, falling back to
   the preceding one. Clearing the last request shows the empty state in the pane or drawer.
   **Waiting for me** lists requests from all workspaces together, newest first. Loading more appends older requests.
-  Rows lead with the requester, workspace path, visible session and age. The session name is plain text.
-  The summary and reason wrap below the requester.
+  The icon or initial, requester, visible session and age or menu align on the first line.
+  A named workspace sits below the text. Sessions in Global omit this line entirely.
+  With no visible session, the row uses the most specific visible workspace as its title.
+  Long names truncate in the list and appear in full in the detail. The request and reason wrap below.
   Group decisions show how many recipients have responded.
   On desktop, hovering over or focusing a row swaps the time for ⋯, which opens a menu. On phones ⋯ stays
   beside the time and opens a bottom drawer. **Open in session** goes to the same committed conversation entry
@@ -217,8 +220,11 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   from that first row, newest requests first. Rows show the outcome, who responded when visible, and the time
   since closure. Only waiting requests contribute to the badge.
   Each tab keeps its loaded pages across tab switches and request details until the Inbox changes.
-  The list and detail show the person's name and initial, Agent with a robot icon, or Plugin with a plug icon.
-  Both views show workspace paths from the first named place below Global, such as Studio › Personal. The detail
+  The list and detail use the request type's icon from the web facet's `requestForm` registration,
+  the same icon as the transcript card. Set the fourth argument to `{ icon: ReviewIcon }` to supply one.
+  For a person, the initial takes the icon's place and their name comes first. A plugin keeps its
+  **Plugin** label. When the type has no icon, the fallback is a plug for a plugin and Inbox for an agent.
+  Agent requests need no byline. Both views use only names visible on the request. The detail
   shows the request's status and context above its answer form. Reopening a resolved Question shows your own
   saved answer when it is available.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
