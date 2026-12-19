@@ -30,6 +30,7 @@ export const catalog = {
 		namePlaceholder: "Optional",
 		portOf: (port: number) => `Port ${port}`,
 		publicLabel: "Alle mit dem Link",
+		openPublicHint: "Ohne Häkchen hat nur der angemeldete Eigentümer Zugriff",
 		publicHint: "Alle dürfen sie ohne Anmeldung öffnen. Aus: nur der Eigentümer, angemeldet.",
 		openedByPerson: "Geöffnet von",
 		openedByAgents: "Geöffnet von den Agenten von",

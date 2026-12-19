@@ -74,7 +74,7 @@ export function OpenSheet({
 						onChange={setOpen}
 					/>
 				</RowList>
-				<RowNote>{t("publicHint")}</RowNote>
+				<RowNote>{t("openPublicHint")}</RowNote>
 				<ErrorLine text={invalid ? t("badPort") : action.error} />
 				<Stack align="end">
 					<Button data-ports-submit="" disabled={action.pending} onClick={forward}>

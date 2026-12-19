@@ -32,6 +32,7 @@ export const messages = portsPlugin.messages({
 		namePlaceholder: "Optional",
 		portOf: (port: number) => `Port ${port}`,
 		publicLabel: "Anyone with the link",
+		openPublicHint: "Leave unchecked to limit access to the signed-in owner",
 		publicHint: "Anyone may open it without signing in. Off: only the owner, signed in.",
 		openedByPerson: "Opened by",
 		openedByAgents: "Opened by the agents of",
