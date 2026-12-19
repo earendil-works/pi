@@ -220,7 +220,7 @@ function RadiusCard({
 							</span>
 							<span className={styles.point}>
 								<CloudIcon />
-								{t("pointBackups")}
+								{t("pointMultiplayer")}
 							</span>
 						</span>
 					}
