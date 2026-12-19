@@ -90,9 +90,9 @@ function useEscape(onClose: (() => void) | undefined): void {
  * The act's first arrival: from the side, after `delay` (by default the map's making room; none with reduced motion,
  * a fade in place).
  */
-export function enterFromSide(element: HTMLElement, delay: number = M.actInDelay): void {
+export function enterFromSide(element: HTMLElement, delay: number = M.actInDelay): Animation {
 	const reduced = reducedMotion();
-	element.animate(
+	return element.animate(
 		reduced
 			? [{ opacity: 0 }, { opacity: 1 }]
 			: [

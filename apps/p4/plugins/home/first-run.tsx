@@ -50,7 +50,7 @@ import { Hero } from "./hero.tsx";
 import { useHomeTile } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { ModelsRows } from "./models-act.tsx";
-import { EASE_IN_OUT, EASE_OUT, M, reducedMotion, rise, sink } from "./motion.ts";
+import { EASE_IN_OUT, EASE_OUT, M, reducedMotion, rise, settled, sink } from "./motion.ts";
 import { ProviderChoice, type SignedIn } from "./provider-choice.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
 import { type Steps, stopped, useScript } from "./script.ts";
@@ -794,7 +794,8 @@ function useSettledStart(returning: boolean, parts: Parts): void {
 /**
  * Right after the intro, what was waiting hidden under it (`home.module.css`) comes in at its beat: the tagline's
  * phrases in reading order under the centred lockup, the lockup up into its place, then the apps one after another,
- * the floor, the caption's first line and (a desktop's) the act from the side; `moments.enter`
+ * the floor, the caption's first line and (a desktop's) the act from the side, each inert until it arrived
+ * (`untilArrived`); `moments.enter`
  * draws the ask's line and names the floor's things at theirs. Brisk (the intro cut short), the same parts come in
  * together within half a second, the lockup moving up at once. With reduced motion all of it fades in at once where it
  * lives. Without the intro, the hero is where it lives at once.
@@ -819,16 +820,33 @@ function useEntrance(entrance: Entrance, parts: Parts): void {
 				easing: beats.lockupEasing,
 				fill: "backwards",
 			});
-		for (const [index, app] of APPS.entries())
-			void rise(parts.tile(app), { delay: beats.tiles + index * beats.stagger, duration: beats.rise });
-		void rise(parts.floor(), { delay: beats.floor, y: 8, duration: beats.rise });
-		void rise(parts.caption(), { delay: beats.caption, y: 6, duration: beats.rise });
+		for (const [index, app] of APPS.entries()) {
+			const tile = parts.tile(app);
+			untilArrived(tile, rise(tile, { delay: beats.tiles + index * beats.stagger, duration: beats.rise }));
+		}
+		const floor = parts.floor();
+		untilArrived(floor, rise(floor, { delay: beats.floor, y: 8, duration: beats.rise }));
+		const caption = parts.caption();
+		untilArrived(caption, rise(caption, { delay: beats.caption, y: 6, duration: beats.rise }));
 		const act = parts.act();
 		if (act === null) return;
 		// It came in from the side as it mounted, unseen under the intro: again, at its beat.
 		for (const animation of act.getAnimations()) animation.cancel();
-		enterFromSide(act, beats.act);
+		untilArrived(act, settled(enterFromSide(act, beats.act)));
 	}, [entrance, parts]);
+}
+
+/**
+ * A part of the entrance takes no press, click or focus until `arrival` ended (finished or cancelled): a press where
+ * it is still waiting or on its way (the one that skipped the intro, too, or one bringing the parts in at once) reaches
+ * nothing under it.
+ */
+function untilArrived(part: HTMLElement | null, arrival: Promise<void>): void {
+	if (part === null) return;
+	part.inert = true;
+	void arrival.then(() => {
+		part.inert = false;
+	});
 }
 
 /** An entrance's beats, in ms from the intro's end: each part's delay, the rises' length, the lockup's move. */
