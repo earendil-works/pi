@@ -38,7 +38,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, GetFileInformationByHandle, MOVEFILE_REPLACE_EXISTING,
     MoveFileExW, OPEN_ALWAYS, OPEN_EXISTING, PIPE_ACCESS_INBOUND, PIPE_ACCESS_OUTBOUND, ReadFile,
-    WriteFile,
+    SYNCHRONIZE, WriteFile,
 };
 use windows_sys::Win32::System::Console::HPCON;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -1182,16 +1182,35 @@ pub fn user_sid() -> io::Result<&'static str> {
 
 /// Whether the process `pid` runs as this process's user.
 pub fn same_user(pid: u32) -> bool {
+    open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION)
+        .is_some_and(|process| of_this_user(&process))
+}
+
+/// Whether the process `pid` still runs, as this process's user: what `kill(pid, 0)` answers on Unix.
+pub fn runs_as_this_user(pid: u32) -> bool {
+    let Some(process) = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE) else {
+        return false;
+    };
+    // An ended process stays open while anyone holds a handle to it: only its signalled handle says it ended.
+    // SAFETY: a process handle opened with SYNCHRONIZE; a wait of 0 ms only polls it.
+    let running =
+        unsafe { WaitForSingleObject(process.as_raw_handle() as HANDLE, 0) } == WAIT_TIMEOUT;
+    running && of_this_user(&process)
+}
+
+/// The process `pid` opened with `access`; `None` when it can't be (no such process, or no right to).
+fn open_process(pid: u32, access: u32) -> Option<OwnedHandle> {
+    // SAFETY: a plain open; the handle is owned from here.
+    let process = unsafe { OpenProcess(access, FALSE, pid) };
+    // SAFETY: the handle opened above, when there is one.
+    (!process.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(process as _) })
+}
+
+/// Whether `process`, opened with query access, runs as this process's user.
+fn of_this_user(process: &OwnedHandle) -> bool {
     let Ok(user) = this_user() else {
         return false;
     };
-    // SAFETY: a plain query; the handle is owned from here.
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
-    if process.is_null() {
-        return false;
-    }
-    // SAFETY: the handle opened above.
-    let process = unsafe { OwnedHandle::from_raw_handle(process as _) };
     // Two SIDs are equal byte for byte exactly when `EqualSid` says so.
     process_user(process.as_raw_handle() as HANDLE).is_ok_and(|sid| sid == user.sid)
 }
@@ -1828,5 +1847,19 @@ mod tests {
             "\"C:\\dir with space\\\\\""
         );
         assert_eq!(quote_argument("a\\\\b c"), "\"a\\\\b c\"");
+    }
+
+    #[test]
+    fn runs_as_this_user_only_while_a_process_of_this_user_runs() {
+        assert!(runs_as_this_user(std::process::id()));
+        let mut child = std::process::Command::new("cmd.exe")
+            .args(["/c", "exit"])
+            .spawn()
+            .unwrap();
+        child.wait().unwrap();
+        // `child` still holds its handle, so the pid opens and names the ended process.
+        assert!(!runs_as_this_user(child.id()));
+        // The System process, pid 4 on every Windows: never this user's.
+        assert!(!runs_as_this_user(4));
     }
 }
