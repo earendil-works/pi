@@ -1,8 +1,9 @@
-// What a person's view of a board shows, sent on the server (`BoardKind.send`): delivered to the main agent of the session the
-// board lives in, by the person who sent it. Who sent it is the call's principal (the person's signed-in link), never
-// anything the request says. An entry kept from before names items (`CanvasSendData`); one sent now a region. The harness
-// places it (`SessionControl`, as the server) as an input of the plugin's own entry kind (`CanvasSend`); the model reads
-// the person's sender block, then the selection in a `canvas-send` element naming the board.
+// What a person's view of a board shows, sent on the server (`BoardKind.send`): delivered to the main agent of the
+// session the board lives in, by the person who sent it. Who sent it is the call's principal (the person's signed-in
+// link), never anything the request says. An entry kept from before names items (`CanvasSendData`); one sent now a
+// region. It is placed as the server through the sessions plugin's `SessionControl` as an input of the plugin's own
+// entry kind (`CanvasSend`); the model reads the person's sender block, then the selection in a `canvas-send` element
+// naming the board.
 //
 // As a Markdown document's comments (`markdown-documents/sends.ts`): Send on the session's agent is held until the
 // input is placed, so Send withdrawn while the session's worker gets ready stops it, and so is the board's living in

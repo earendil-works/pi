@@ -776,7 +776,8 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
  * An input from server code to a session (`SessionControl.send`): the conversation (the main one when left out), the
  * text after the sender block, its author (who server code says sent it: a person only where it took them from their
  * own signed-in call), its own entry kind and data (left out: the harness's input entry), an id the caller chose (a
- * retry with the same id is placed once) and how it reaches an agent that works (`followUp` when left out).
+ * retry with the same author and id to the same conversation is placed once; one left out resolves to the main
+ * conversation of the moment) and how it reaches an agent that works (`followUp` when left out).
  */
 export const ServerInput = obj({
 	conversation: opt(ConversationKey),
@@ -790,15 +791,9 @@ export const ServerInput = obj({
 /** An input from server code to a session (see `ServerInput`). */
 export type ServerInput = Static<typeof ServerInput>;
 
-/** Which of a session's conversations `SessionControl.answer` and `stop` act on: the main one when left out. */
-const ControlTarget = { conversation: opt(ConversationKey) };
-
-/** How far back `SessionControl.answer` looks, in entries (each message, tool call and result is one): at most a page. */
-export const ANSWER_ENTRIES_MAX = 100;
-
 /**
  * What `SessionControl.answer` answers: whether the conversation works now, and the final answers (an assistant message
- * that ended its run with words) among the entries it read, oldest first, each with its words and when it was written.
+ * that ended its run with words) among the entries it read, oldest first, each with its words and its message's time.
  */
 export const ControlAnswer = obj({
 	state: oneOf("working", "idle"),
@@ -808,14 +803,24 @@ export const ControlAnswer = obj({
 /** What `SessionControl.answer` answers (see `ControlAnswer`). */
 export type ControlAnswer = Static<typeof ControlAnswer>;
 
+/** Which of a session's conversations `SessionControl.answer` and `stop` act on: the main one when left out. */
+const ControlTarget = { conversation: opt(ConversationKey) };
+
+/**
+ * How far back `SessionControl.answer` looks, in entries: each input, assistant message, tool result and system entry
+ * is one.
+ */
+export const ANSWER_ENTRIES_MAX = 100;
+
 /**
  * What server code does to a session for others (target §6, "Inputs from server code"), served on the session's worker
  * for the server alone, which decided whom it acts for: `send` places an input through the harness's one way to start
  * work (`OpenHarness.submit`: ready, the session's work not ended, the sender block from `author`): a page's send, a
  * webhook's news, another session's agent's message; `answer` reads a conversation's newest final answers among its
- * newest `entries` entries (1 when left out), without a run; `stop` stops a conversation's run as a person's Stop does
- * (counted, people's queued messages kept for their composers), answering whether one ran. A person's own message and
- * Stop go through `AgentConversation` instead, as the person.
+ * newest `entries` entries (1 when left out), without a run; `stop` stops a conversation's run under way as a person's
+ * Stop does (counted, people's queued messages kept for their composers), answering whether it stopped one. Every call
+ * is refused once the session's work ended. A person's own message and Stop go through `AgentConversation` instead, as
+ * the person.
  */
 export const SessionControl = sessionsPlugin.remote("control", {
 	version: 1,

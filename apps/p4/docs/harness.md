@@ -257,25 +257,8 @@ with a note after it.
 ### Inputs from server code
 
 A plugin's server code puts an input in front of a session's agent (a widget's send, a webhook's news) through the
-sessions plugin's `SessionControl { session }` (`/v1/sessions`), served on the session's worker for the server alone:
-its `send({ conversation?, text, author, entry?, requestId, whenBusy? })` is `SessionHarness.submit`
-(`sessions/session-control.ts`). The same object reads a conversation's newest final answers (`answer({ conversation?,
-entries? })`, the newest entry by default) and stops its run as a person's Stop does (`stop({ conversation? })`). The
-author is the caller's decision: `{ kind: "plugin", plugin, name }` for the plugin's own news, a person only where
-the plugin took them from their own signed-in call. `entry` places the input as the plugin's own entry kind, drawn by
-its `entryRenderer` as that author's message (target §6, "Who sent an input"; recipes.md "I want to put an input in
-front of a session's agent from server code"). Reach it as the server through `ServerRuntime`'s host:
-
-```ts
-// html-widgets/sends.ts: a widget's send, by the person whose signed-in frame sent it
-await host.root(async (root) =>
-	(await root.get(SessionControl, { session })).send({
-		text: tag("widget-send", { widget, name, version: String(version) }, json), // its values and markup escaped
-		author: { kind: "person", person: principal.person, name: principal.name },
-		entry: { kind: WidgetSend.kind, data: { widget, name, version, json } },
-		requestId: `${widget}:${requestId}`, // per widget: one widget's send never passes for another's
-	}, root), ctx);
-```
+sessions plugin's `SessionControl { session }` ([sessions.md](sessions.md), "Server code and a session"), as the
+server: its `send` is `SessionHarness.submit` with the author the server code decided.
 
 ### Tools
 

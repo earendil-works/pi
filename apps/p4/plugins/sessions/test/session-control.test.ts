@@ -1,18 +1,40 @@
 // `SessionControl` on a session's worker (`session-control.ts`; target §6, "Inputs from server code"): only the server
-// is admitted. `send`: the server's input is placed through the harness's one way to start work, its author's sender
-// block first and its text after it, as its own entry kind with the author beside the plugin's data, which readers take
-// apart again; an input placed as its own entry takes none of the kinds the transcript draws itself. `answer`: the
-// newest final answers among the newest entries (one by default), oldest first, whether the conversation works, a key
-// of no conversation refused. `stop`: a run stopped as a person's Stop stops it (counted), an idle conversation left
-// as it is (nothing counted).
+// is admitted. Its calls act on the main conversation the settings name when none is named, and are refused once the
+// session's work ended, touching no closed Durable. `send`: the server's input is placed through the harness's one way
+// to start work, its author's sender block first and its text after it, as its own entry kind with the author beside
+// the plugin's data, which readers take apart again; never as a kind the transcript draws itself. `answer`: the newest
+// entry by default, the final answers among more entries oldest first, whether a run works, neither a turn that called
+// tools nor thinking alone an answer, the run and the entries read together (also at a run's last step), a key of no
+// conversation refused. `stop`: an idle conversation left as it is, nothing counted; a run is stopped as a person's
+// Stop stops it (counted); a run that ends first is neither counted nor answered stopped; on a worker whose parts are
+// not ready yet, no other conversation's work runs before its tools are there.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { type Ctx, BACKGROUND_CONTEXT as context, defineFacet, type P4Principal } from "@earendil-works/p4/v1";
-import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
+import {
+	bool,
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	obj,
+	type P4Principal,
+	plugin,
+} from "@earendil-works/p4/v1";
+import { conversationKey, drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
 import { ids, refused } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, LiveDoc, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
-import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import {
+	defineExtension,
+	defineSignal,
+	fauxAssistantMessage,
+	fauxThinking,
+	fauxToolCall,
+	GenerationTask,
+	hook,
+	LiveDoc,
+	ROOT_CONVERSATION_ID,
+	ToolTask,
+} from "@earendil-works/p4/v1/worker";
+import { defineTool, HarnessPlugins, type OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import {
 	FAUX,
@@ -21,11 +43,12 @@ import {
 	holdingOf,
 	ModelProviderKind,
 	PROVIDER,
+	partFacet,
 	SENDER,
 	SETTINGS,
 } from "../../../test/harness-world.ts";
 import { eventually } from "../../../test/until.ts";
-import { SessionControl } from "../contract.ts";
+import { type ControlAnswer, SessionControl } from "../contract.ts";
 import { serveSessionControl } from "../session-control.ts";
 import { StopsDoc } from "../stop.ts";
 
@@ -38,14 +61,13 @@ const SERVER: P4Principal = { kind: "server" };
 /** A CI plugin's webhook speaking for no person. */
 const CI: InputAuthor = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" };
 
+/** The agent's model provider, held. */
+const MODELS = holdingOf({ [ModelProviderKind.name]: [PROVIDER] });
+
 let world: HarnessWorld;
 
 beforeEach(async () => {
-	world = await harnessWorld(context, {
-		facets: [CONTROL],
-		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
-		settings: SETTINGS,
-	});
+	world = await harnessWorld(context, { facets: [CONTROL], holding: MODELS, settings: SETTINGS });
 });
 
 afterEach(() => world.close(context));
@@ -67,6 +89,41 @@ async function entriesOf(harness: OpenHarness, kind: string): Promise<readonly E
 	return (await root.entries({ order: "ascending" }, 100, undefined, context)).items.filter((e) => e.kind === kind);
 }
 
+/** Sends `texts` one after another by CI, each answered before the next. */
+async function sendAll(harness: OpenHarness, texts: readonly string[]): Promise<void> {
+	await controlling(async (control, ctx) => {
+		for (const [at, text] of texts.entries()) {
+			await control.send({ text, author: CI, requestId: `r${at}` }, ctx);
+			await harness.durable.waitForIdle(ctx);
+		}
+	});
+}
+
+/** The model's next answer waits for the returned gate's `resolve`. */
+function gatedAnswer(text: string): PromiseWithResolvers<void> {
+	const gate = Promise.withResolvers<void>();
+	FAUX.setResponses([
+		async () => {
+			await gate.promise;
+			return fauxAssistantMessage(text);
+		},
+	]);
+	return gate;
+}
+
+/** Waits until conversation `id` (the main one unless given) has a run under way. */
+async function running(harness: OpenHarness, id = ROOT_CONVERSATION_ID): Promise<void> {
+	await eventually(
+		() => harness.durable.snapshot(LiveDoc, id, context),
+		(live) => live?.run !== undefined,
+	);
+}
+
+/** How many times p4 stopped the main conversation (`StopsDoc`). */
+async function stops(harness: OpenHarness): Promise<number> {
+	return (await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, context))?.count ?? 0;
+}
+
 describe("SessionControl's admission", () => {
 	it("admits the server only: a person or the session's worker is refused", async () => {
 		const session = world.session;
@@ -74,6 +131,52 @@ describe("SessionControl's admission", () => {
 			controlling((control, ctx) => control.send({ text: "hi", author: SENDER, requestId: "r" }, ctx), principal);
 		await refused(send({ kind: "person", person: SENDER.person, name: SENDER.name }));
 		await refused(send({ kind: "worker", session }));
+	});
+});
+
+describe("the conversation acted on", () => {
+	it("is the main one the settings name when none is named, not the root", async () => {
+		const harness = await world.harness(context);
+		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		world.settle({ ...SETTINGS, main: conversationKey(other.id) });
+		FAUX.setResponses([fauxAssistantMessage("from the other")]);
+		await controlling(async (control, ctx) => {
+			await control.send({ text: "hi", author: CI, requestId: "m" }, ctx);
+			await other.waitForIdle(context);
+			assert.deepEqual(
+				(await control.answer({}, ctx)).answers.map(({ text }) => text),
+				["from the other"],
+			);
+		});
+		const root = await harness.durable.root(context);
+		assert.equal(
+			(await root.entries({ order: "ascending" }, 20, undefined, context)).items.length,
+			0,
+			"root untouched",
+		);
+	});
+});
+
+describe("after the session's work ended", () => {
+	it("refuses answers and Stops without touching the closed Durable", async (t: TestContext) => {
+		await controlling(async (control, ctx) => {
+			const harness = await world.harness(ctx);
+			world.settle({ ...SETTINGS, ended: true });
+			await eventually(
+				() => world.closes(),
+				(count) => count === 1,
+			);
+			assert.ok(harness.closing, "the harness closes");
+			const lookup = t.mock.method(harness.durable, "conversation");
+			for (const call of [
+				control.answer({}, ctx),
+				control.stop({}, ctx),
+				control.answer({ conversation: SETTINGS.main }, ctx),
+				control.stop({ conversation: SETTINGS.main }, ctx),
+			])
+				await refused(call, "forbidden");
+			assert.equal(lookup.mock.callCount(), 0, "no conversation looked up on the closed harness");
+		});
 	});
 });
 
@@ -118,65 +221,73 @@ describe("send", () => {
 		);
 	});
 
-	it("as its own entry takes none of the kinds the transcript draws itself", async () => {
-		const harness = await world.harness(context);
-		for (const kind of [INPUT_ENTRY, "pi.user", "pi.assistant", "pi.tool-result", "pi.system"]) {
-			await refused(
-				harness.submit(
-					undefined,
-					{ text: "x", requestId: `r-${kind}`, author: SENDER, entry: { kind, data: {} } },
-					context,
-				),
+	it("never places an input as a kind the transcript draws itself", async () => {
+		await world.harness(context);
+		await controlling((control, ctx) =>
+			refused(
+				control.send({ text: "x", author: CI, requestId: "r", entry: { kind: INPUT_ENTRY, data: {} } }, ctx),
 				"invalid",
-			);
-		}
+			),
+		);
 	});
 });
 
 describe("answer", () => {
-	it("gives the newest final answer by default, the final answers among more entries oldest first, and whether it works", async () => {
+	it("reads the newest entry by default", async () => {
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("first answer"), fauxAssistantMessage("second answer")]);
-		for (const [requestId, text] of [
-			["a", "one"],
-			["b", "two"],
-		] as const) {
-			await controlling((control, ctx) => control.send({ text, author: CI, requestId }, ctx));
-			await harness.durable.waitForIdle(context);
-		}
+		await sendAll(harness, ["one", "two"]);
 		await controlling(async (control, ctx) => {
-			const newest = await control.answer({}, ctx);
 			assert.deepEqual(
-				newest.answers.map(({ text }) => text),
+				(await control.answer({}, ctx)).answers.map(({ text }) => text),
 				["second answer"],
-				"one entry by default: the newest, an answer",
-			);
-			assert.equal(newest.state, "idle");
-			// Two inputs and two answers.
-			const all = await control.answer({ entries: 4 }, ctx);
-			assert.deepEqual(
-				all.answers.map(({ text }) => text),
-				["first answer", "second answer"],
-				"the final answers among them, oldest first; the inputs are none",
 			);
 		});
 	});
 
-	it("says working, with no answer, while a run waits for its model", async () => {
+	it("gives the final answers among more entries, oldest first; an input is none", async () => {
 		const harness = await world.harness(context);
-		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([fauxAssistantMessage("first answer"), fauxAssistantMessage("second answer")]);
+		await sendAll(harness, ["one", "two"]);
+		await controlling(async (control, ctx) => {
+			assert.deepEqual(
+				(await control.answer({ entries: 20 }, ctx)).answers.map(({ text }) => text),
+				["first answer", "second answer"],
+			);
+		});
+	});
+
+	it("counts neither a turn that called tools nor a message of thinking alone as an answer", async () => {
+		const harness = await world.harness(context);
 		FAUX.setResponses([
-			async () => {
-				await gate.promise;
-				return fauxAssistantMessage("late");
-			},
+			fauxAssistantMessage([fauxThinking("let me look"), fauxToolCall("nothing_here", {})], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("found it"),
+			fauxAssistantMessage([fauxThinking("only thinking")]),
 		]);
+		await sendAll(harness, ["one", "two"]);
+		await controlling(async (control, ctx) => {
+			assert.deepEqual(
+				(await control.answer({ entries: 20 }, ctx)).answers.map(({ text }) => text),
+				["found it"],
+			);
+			assert.deepEqual((await control.answer({}, ctx)).answers, [], "the newest entry is thinking alone");
+		});
+	});
+
+	it("says idle once the run answered, working with no answer while a run waits for its model", async () => {
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("done")]);
+		await sendAll(harness, ["one"]);
+		await controlling(async (control, ctx) => {
+			assert.equal((await control.answer({}, ctx)).state, "idle");
+		});
+		const gate = gatedAnswer("late");
 		await controlling(async (control, ctx) => {
 			await control.send({ text: "go", author: CI, requestId: "w" }, ctx);
 			await running(harness);
-			const now = await control.answer({}, ctx);
-			assert.equal(now.state, "working");
-			assert.deepEqual(now.answers, [], "the newest entry is the input, no answer");
+			assert.deepEqual(await control.answer({}, ctx), { state: "working", answers: [] });
 		});
 		gate.resolve();
 		await harness.durable.waitForIdle(context);
@@ -191,19 +302,17 @@ describe("answer", () => {
 });
 
 describe("stop", () => {
-	it("stops a run as a person's Stop does (counted), and leaves an idle conversation as it is", async () => {
+	it("leaves an idle conversation as it is: not stopped, nothing counted", async () => {
 		const harness = await world.harness(context);
 		await controlling(async (control, ctx) => {
-			assert.deepEqual(await control.stop({}, ctx), { stopped: false }, "nothing runs");
-			assert.equal(await stops(harness), 0, "no Stop counted for nothing");
+			assert.deepEqual(await control.stop({}, ctx), { stopped: false });
 		});
-		const gate = Promise.withResolvers<void>();
-		FAUX.setResponses([
-			async () => {
-				await gate.promise;
-				return fauxAssistantMessage("late");
-			},
-		]);
+		assert.equal(await stops(harness), 0);
+	});
+
+	it("stops a run as a person's Stop does: stopped, counted, never a failure", async () => {
+		const harness = await world.harness(context);
+		const gate = gatedAnswer("late");
 		await controlling(async (control, ctx) => {
 			await control.send({ text: "go", author: CI, requestId: "s" }, ctx);
 			await running(harness);
@@ -216,17 +325,183 @@ describe("stop", () => {
 		const live = await harness.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context);
 		assert.equal(live?.runFailure?.reason, "aborted", "stopped, never a failure");
 	});
+
+	it("on a worker whose parts aren't ready, runs no other conversation's work before its tools are there", async (t: TestContext) => {
+		const Desk = plugin("test").thing("desk", { version: 1, ticks: {}, input: obj({}) });
+		const Decision = defineSignal({ name: "test.decision", version: 1, schema: bool() });
+		let ran = 0;
+		const desk = partFacet("test.desk", Desk, () => ({
+			tools: [
+				defineTool({
+					name: "desk",
+					direct: true,
+					description: "The desk.",
+					parameters: obj({}),
+					execute: async () => {
+						ran++;
+						return { output: [{ type: "text", text: "DESK OK" }] };
+					},
+				}),
+			],
+			hooks: [
+				hook(ToolTask, {
+					beforeTool: async (call, api, ctx) => {
+						if (call.name !== "desk") return undefined;
+						const decision = await api.readSignal(Decision, "rq", ctx);
+						return decision === undefined ? { sleep: { signals: [Decision.key("rq")] } } : undefined;
+					},
+				}),
+			],
+		}));
+		const facets = [CONTROL, desk];
+		const holding = holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Desk.name]: [PROVIDER] });
+		await world.close(context);
+		world = await harnessWorld(context, { settings: SETTINGS, holding, facets });
+		const first = world;
+		const harness = await first.harness(context);
+		await harness.ready(context);
+		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		FAUX.setResponses([
+			fauxAssistantMessage([fauxToolCall("desk", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("desk", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage("done"),
+		]);
+		// Both runs park in the desk's gate when the worker goes away.
+		for (const id of [ROOT_CONVERSATION_ID, other.id]) {
+			await harness.submit(conversationKey(id), { author: SENDER, text: "go", requestId: `r-${id}` }, context);
+			await eventually(
+				async () => (await harness.durable.snapshot(LiveDoc, id, context))?.tools?.[0],
+				(slot) => slot?.status === "sleeping",
+			);
+		}
+		const task = (await harness.durable.snapshot(LiveDoc, other.id, context))!.tools![0]!.taskId!;
+		await first.stop(context);
+		// The next worker opens on the store without its first holding: the desk's tool isn't installed yet.
+		world = await harnessWorld(context, {
+			settings: SETTINGS,
+			server: first.server,
+			session: first.session,
+			at: first.path,
+			facets,
+		});
+		try {
+			const opened = await world.harness(context);
+			const durable = opened.durable;
+			// The other conversation can run, but nothing is scheduled yet.
+			assert.equal(await durable.commit((tx) => tx.signal(task, Decision, "rq", true), context), "delivered");
+			assert.equal((await durable.inspect(context)).scheduling, "paused");
+			// Told when the Stop waits for the parts, without changing what the wait does.
+			const waiting = Promise.withResolvers<void>();
+			const ready = opened.ready.bind(opened);
+			t.mock.method(opened, "ready", (ctx: typeof context) => {
+				waiting.resolve();
+				return ready(ctx);
+			});
+			await controlling(async (control, ctx) => {
+				const stopping = control.stop({}, ctx);
+				await Promise.race([waiting.promise, stopping]);
+				// An abort before the parts were ready started the scheduler: the other task sees what is installed now.
+				if ((await durable.inspect(ctx)).scheduling === "running")
+					await eventually(
+						() => durable.getTask(task, ctx),
+						(record) => record?.state.status === "terminal",
+					);
+				world.hold(holding);
+				assert.deepEqual(await stopping, { stopped: true });
+				await durable.waitForIdle(ctx);
+				assert.equal(ran, 1, "the other conversation's tool ran once it was there");
+			});
+		} finally {
+			await world.close(context);
+			world = first;
+		}
+	});
 });
 
-/** Waits until the main conversation has a run under way. */
-async function running(harness: OpenHarness): Promise<void> {
-	await eventually(
-		() => harness.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context),
-		(live) => live?.run !== undefined,
-	);
+/**
+ * A world whose generations call `at` as they return their answer (`when`: Durable's `afterResponse` or `onYield`),
+ * without holding up the final commit; the answer and the run's end commit together. Its harness, open.
+ */
+async function atAnswerBoundary(when: "afterResponse" | "onYield", at: () => void): Promise<OpenHarness> {
+	const facet = defineFacet((host, self) => {
+		serveSessionControl(host);
+		self.contribute(HarnessPlugins, [
+			defineExtension({
+				name: "test.finish",
+				hooks: [
+					hook(GenerationTask, {
+						afterResponse: () => {
+							if (when === "afterResponse") at();
+						},
+						onYield: () => {
+							if (when === "onYield") at();
+							return undefined;
+						},
+					}),
+				],
+			}),
+		]);
+	});
+	await world.close(context);
+	world = await harnessWorld(context, {
+		facets: [{ name: "pi.sessions", facet }],
+		holding: MODELS,
+		settings: SETTINGS,
+	});
+	FAUX.setResponses([fauxAssistantMessage("done")]);
+	return world.harness(context);
 }
 
-/** How many times p4 stopped the main conversation (`StopsDoc`). */
-async function stops(harness: OpenHarness): Promise<number> {
-	return (await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, context))?.count ?? 0;
+for (const when of ["afterResponse", "onYield"] as const) {
+	describe(`at a run's last step (${when})`, () => {
+		it("a Stop the answer beats counts nothing and answers not stopped", async () => {
+			let stop = () => {};
+			const harness = await atAnswerBoundary(when, () => stop());
+			await controlling(async (control, ctx) => {
+				const result = Promise.withResolvers<{ stopped: boolean }>();
+				stop = () => {
+					void control.stop({ conversation: SETTINGS.main }, ctx).then(result.resolve, result.reject);
+				};
+				await control.send({ text: "one", author: SENDER, requestId: "r" }, ctx);
+				const stopped = await result.promise;
+				await harness.durable.waitForIdle(ctx);
+				const live = await harness.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, ctx);
+				const mark = await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, ctx);
+				if (live?.runFailure?.reason === "aborted") {
+					// The Stop won.
+					assert.deepEqual(stopped, { stopped: true });
+					assert.equal(mark?.count, 1);
+					return;
+				}
+				assert.deepEqual(
+					{
+						stopped: stopped.stopped,
+						count: mark?.count ?? 0,
+						run: mark?.run,
+						answer: (await control.answer({}, ctx)).answers[0]?.text,
+					},
+					{ stopped: false, count: 0, run: undefined, answer: "done" },
+				);
+			});
+		});
+
+		it("answer reads the run and its final entry together", async () => {
+			let read = () => {};
+			const harness = await atAnswerBoundary(when, () => read());
+			await controlling(async (control, ctx) => {
+				const result = Promise.withResolvers<ControlAnswer>();
+				read = () => {
+					void control.answer({ conversation: SETTINGS.main }, ctx).then(result.resolve, result.reject);
+				};
+				await control.send({ text: "one", author: SENDER, requestId: "r" }, ctx);
+				const answer = await result.promise;
+				await harness.durable.waitForIdle(ctx);
+				const words = answer.answers.map(({ text }) => text);
+				assert.deepEqual(
+					{ state: answer.state, words },
+					answer.state === "working" ? { state: "working", words: [] } : { state: "idle", words: ["done"] },
+				);
+			});
+		});
+	});
 }

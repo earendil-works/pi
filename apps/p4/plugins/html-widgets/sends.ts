@@ -2,9 +2,10 @@
 // main agent of the session the widget lives in, by the person whose frame sent it. Who sent it is the call's principal
 // (the person's signed-in link), never anything the widget says; their Send on the session's agent is held through the
 // delivery, so a Send withdrawn meanwhile stops it. The value is JSON of a bounded depth, kept as its compact text (one
-// text for the model and the transcript, whatever spacing or duplicate keys the widget sent). The harness places it (`SessionControl`, as the server)
-// as an input of the widget's own entry kind (`WidgetSend`), which the plugin's renderer draws; the model reads the
-// person's sender block, then the send in a `widget-send` block naming the widget.
+// text for the model and the transcript, whatever spacing or duplicate keys the widget sent). It is placed as the
+// server through the sessions plugin's `SessionControl` as an input of the widget's own entry kind (`WidgetSend`),
+// which the plugin's renderer draws; the model reads the person's sender block, then the send in a `widget-send` block
+// naming the widget.
 
 import {
 	type Ctx,

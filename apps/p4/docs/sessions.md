@@ -8,11 +8,11 @@ server and worker side.
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, config and configure), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, config and configure), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation; `session-control.ts`: `SessionControl` (server code's send, a conversation's newest answers, a Stop) | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
-The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary` and
-`AgentConversation` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent` through `/v1/web/sessions`,
+The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`,
+`AgentConversation` and `SessionControl` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent` through `/v1/web/sessions`,
 `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and `emptyQueue` through
 `/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
@@ -186,6 +186,38 @@ host.serve(
 	},
 	{ admit: admitBySessionAccess(AgentConversation) },
 );
+```
+
+### Server code and a session
+
+Server code acts on a session for others through `SessionControl { session }` (`/v1/sessions`,
+`session-control.ts`), served on the session's worker for the server alone, which decided whom it acts for (a person's
+own message and Stop go through `AgentConversation`, as the person):
+
+- `send({ conversation?, text, author, entry?, requestId, whenBusy? })` puts an input in front of the agent (a
+  widget's send, a webhook's news): `SessionHarness.submit`, waiting for the harness, the sender block from `author`.
+- `answer({ conversation?, entries? })` reads the final answers among the conversation's newest `entries` entries (1 by
+  default, at most 100; an entry is an input, an assistant message, a tool result or a system entry), oldest first,
+  with whether it works, in one commit: never starting anything.
+- `stop({ conversation? })` stops a run under way as a person's Stop does (`stopRunning`: counted only when a run is
+  under way in the commit that counts it; people's queued messages kept for their composers), once the harness is
+  ready (Durable's abort resumes the whole harness); `{ stopped: false }` when none runs.
+
+The main conversation when `conversation` is left out; every call is refused once the session's work ended. For
+`send`, the author is the caller's decision: `{ kind: "plugin", plugin, name }` for the plugin's own news, a person
+only where the plugin took them from their own signed-in call. `entry` places the input as the plugin's own entry kind, drawn by
+its `entryRenderer` as that author's message (target §6, "Who sent an input"; recipes.md "I want to put an input in
+front of a session's agent from server code"). Reach it as the server through `ServerRuntime`'s host:
+
+```ts
+// html-widgets/sends.ts: a widget's send, by the person whose signed-in frame sent it
+await host.root(async (root) =>
+	(await root.get(SessionControl, { session })).send({
+		text: tag("widget-send", { widget, name, version: String(version) }, json), // its values and markup escaped
+		author: { kind: "person", person: principal.person, name: principal.name },
+		entry: { kind: WidgetSend.kind, data: { widget, name, version, json } },
+		requestId: `${widget}:${requestId}`, // per widget: one widget's send never passes for another's
+	}, root), ctx);
 ```
 
 ### Reports, the start pass
@@ -575,8 +607,8 @@ await feed!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ct
 A request id is its sender's own, a new `uuidv7()` (`/v1`) per input: a retry with the same id sends once. The server and the session's own worker may
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own, and
-server code's (a widget's send, a webhook, another session's agent's message) through `SessionControl` (harness.md,
-"Inputs from server code"), which also reads a conversation's newest answers and stops its run for server code.
+server code's (a widget's send, a webhook, another session's agent's message) through `SessionControl` ("Server code
+and a session").
 
 **Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `pi.harness.input`
 (`INPUT_ENTRY`) with `{ author, mentions? }` (`InputAuthor`: a person, another session's agent, a subagent's report, an

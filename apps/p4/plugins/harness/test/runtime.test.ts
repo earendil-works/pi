@@ -1,6 +1,7 @@
 // The harness on a session's worker (`runtime.ts`, `worker.ts`; target §6, §19): Durable opened on the worker's store,
 // paused, with the root conversation; work resumes once what the agent holds is applied and ready (no holding given:
-// at once); a submit reaches the model the session chose, its request naming Pi Roam; the always-installed extensions are in every conversation;
+// at once); a submit reaches the model the session chose, its request naming Pi Roam, and as its own entry takes none
+// of the kinds the transcript draws itself; the always-installed extensions are in every conversation;
 // the worker counts busy while a sleep is armed; tool results' images are fitted before they are stored; a kind's hooks
 // apply while one of its things is held (a block, target §12's gate as a part, a let go waking a parked call to be
 // checked again, install order, a running phase keeping its hooks, an image an `afterTool` returns fitted, a throwing
@@ -33,7 +34,7 @@ import {
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
-import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, refused, within } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
 	type Conversation,
@@ -494,6 +495,24 @@ describe("a submit", () => {
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r1", author: SENDER }, context);
 		const settled = await (await harness.durable.submission(id, context))!.wait(context);
 		assert.equal(settled.status, "done");
+	});
+
+	it("as its own entry takes none of the kinds the transcript draws itself", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		for (const kind of [INPUT_ENTRY, "pi.user", "pi.assistant", "pi.tool-result", "pi.system"]) {
+			await refused(
+				harness.submit(
+					undefined,
+					{ text: "x", requestId: `r-${kind}`, author: SENDER, entry: { kind, data: {} } },
+					context,
+				),
+				"invalid",
+			);
+		}
 	});
 });
 

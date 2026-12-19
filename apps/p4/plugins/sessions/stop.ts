@@ -33,8 +33,10 @@ import {
 	defineDoc,
 	InboxDoc,
 	LiveDoc,
+	type LiveState,
 	type SubmissionId,
 	type TaskId,
+	type Tx,
 } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
@@ -107,27 +109,57 @@ export async function observeReturns(
  * close) also when `context` is cancelled: `context` bounds only the wait for it.
  */
 export function stopConversation(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<void> {
-	const stopping = stopped(open, conversationId(conversation), BACKGROUND_CONTEXT);
-	// A failure nobody waits for any more (the caller cancelled) is reported here; the caller gets it otherwise.
+	const id = conversationId(conversation);
+	return toItsEnd(async (own) => {
+		await open.durable.commit(async (tx) => countStop(tx, id, await tx.doc(LiveDoc, id)), own);
+		await abortAndReturn(open, id, own);
+	}, context);
+}
+
+/**
+ * `stopConversation` of a run under way only: decided in the commit that counts it, so a run that ended (or never
+ * began) before it is neither counted nor aborted. Answers whether it stopped one.
+ */
+export function stopRunning(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<boolean> {
+	const id = conversationId(conversation);
+	return toItsEnd(async (own) => {
+		const counted = await open.durable.commit(async (tx) => {
+			const live = await tx.doc(LiveDoc, id);
+			if (live.run === undefined) return false;
+			await countStop(tx, id, live);
+			return true;
+		}, own);
+		if (counted) await abortAndReturn(open, id, own);
+		return counted;
+	}, context);
+}
+
+/**
+ * Runs a stop's `work` under a context of its own, which neither `context`'s cancellation nor a deadline reaches (see
+ * the file's head); `context` bounds only the wait. A failure nobody waits for any more is reported here.
+ */
+function toItsEnd<T>(work: (own: Context) => Promise<T>, context: Context): Promise<T> {
+	const stopping = work(BACKGROUND_CONTEXT);
 	stopping.catch((error: unknown) => {
 		if (context.abortSignal?.aborted === true) reportError("sessions: a stop", error, BACKGROUND_CONTEXT);
 	});
 	return awaitWithContext(stopping, context);
 }
 
-/** `stopConversation`'s work on conversation `id`, under the stop's own `context`. */
-async function stopped(open: OpenHarness, id: ConversationId, context: Context): Promise<void> {
-	await open.durable.commit(async (tx) => {
-		const live = await tx.doc(LiveDoc, id);
-		const stops = await tx.doc(StopsDoc, id);
-		stops.count++;
-		const run = live.run ?? live.runFailure;
-		const submission = run?.inputs[0];
-		// Generation tasks change during tool rounds. The run's first submission stays with it.
-		if (submission !== undefined) stops.run = { kind: "submission", id: submission };
-		else if (run !== undefined) stops.run = { kind: "task", id: run.taskId };
-		else delete stops.run;
-	}, context);
+/** Counts a Stop of conversation `id` in its `StopsDoc`, with the run it stops (`live`'s, read in `tx`). */
+async function countStop(tx: Tx, id: ConversationId, live: LiveState): Promise<void> {
+	const stops = await tx.doc(StopsDoc, id);
+	stops.count++;
+	const run = live.run ?? live.runFailure;
+	const submission = run?.inputs[0];
+	// Generation tasks change during tool rounds. The run's first submission stays with it.
+	if (submission !== undefined) stops.run = { kind: "submission", id: submission };
+	else if (run !== undefined) stops.run = { kind: "task", id: run.taskId };
+	else delete stops.run;
+}
+
+/** Aborts conversation `id` (Durable's abort) and keeps the people's queued messages it withdrew (`ReturnsDoc`). */
+async function abortAndReturn(open: OpenHarness, id: ConversationId, context: Context): Promise<void> {
 	const { withdrawn } = await (await open.durable.conversation(id, context))!.abort(context);
 	const returned = withdrawn.flatMap((item): ReturnRow[] => {
 		const author = inputAuthor(item.entry);

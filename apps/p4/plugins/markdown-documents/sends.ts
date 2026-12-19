@@ -1,9 +1,9 @@
 // A person's comments on a document, on the server (`DocumentKind.send`): delivered to the main agent of the session
 // the document lives in, by the person who sent them. Who sent them is the call's principal (the person's signed-in
 // link), never anything the request says; what they quote is read from the live text as it is at the send, each
-// comment's anchor found there (a comment whose every character was deleted says so). The harness places them
-// (`SessionControl`, as the server) as an input of the plugin's own entry kind (`DocumentComments`); the model reads the
-// person's sender block, then the comments in a `document-comments` element naming the document.
+// comment's anchor found there (a comment whose every character was deleted says so). They are placed as the server
+// through the sessions plugin's `SessionControl` as an input of the plugin's own entry kind (`DocumentComments`); the
+// model reads the person's sender block, then the comments in a `document-comments` element naming the document.
 //
 // As a widget's send (`html-widgets/sends.ts`): Send on the session's agent is held until the input is placed, so Send
 // withdrawn while the session's worker gets ready stops it, and so is the document's living in the session (moved out

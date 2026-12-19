@@ -3350,9 +3350,9 @@ Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another 
 ### I want to put an input in front of a session's agent from server code
 
 A webhook (CI finished), a reminder, a widget's send: server code places an input in the session's main conversation
-through the sessions plugin's `SessionControl`, as the server. It starts a run like a person's message (or waits behind the
-running one: `whenBusy`), and the model reads the author's sender block before the text. Give it your own entry kind and
-the transcript draws it as the author's message with your renderer's body:
+through the sessions plugin's `SessionControl`, as the server. It starts a run like a person's message (or waits behind
+the running one: `whenBusy`), and the model reads the author's sender block before the text. Give it your own entry
+kind and the transcript draws it as the author's message with your renderer's body:
 
 ```ts
 // acme-ci/server.ts
