@@ -310,11 +310,12 @@ const THIN_MAGICS = new Set([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe]);
 const FAT_MAGICS = new Set([0xcafebabe, 0xcafebabf]);
 
 function kindOf(path: string, bytes: Buffer): Kind {
-	const magic = bytes.length >= 8 ? bytes.readUInt32BE(0) : 0;
+	const magic = bytes.length >= 4 ? bytes.readUInt32BE(0) : 0;
 	if (THIN_MAGICS.has(magic)) return "mach-o";
-	// Java's class files share the universal magic; their next word is a version (45 or more), a universal file's its
-	// slice count.
-	if (FAT_MAGICS.has(magic) && bytes.readUInt32BE(4) < 45) return "mach-o";
+	// The rule of scripts/mach-o-files.sh, which signing uses: 1 to 24 architectures after the universal magic, which
+	// Java's class files share (their next word is a version, 45 or more).
+	const architectures = bytes.length >= 8 ? bytes.readUInt32BE(4) : 0;
+	if (FAT_MAGICS.has(magic) && architectures >= 1 && architectures <= 24) return "mach-o";
 	if (magic === 0x7f454c46) return "elf";
 	if (magic === 0x0061736d) return "wasm";
 	if (isPe(bytes)) return "pe";
