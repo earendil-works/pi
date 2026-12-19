@@ -704,7 +704,7 @@ describe("the rail's Archive across navigation", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
-	it("Unpin focuses the session or its folded place, Archive the next session (desktop)", async () => {
+	it("Unpin focuses the session or its folded place, Archive of the shown one its place's start composer (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -747,8 +747,15 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			await browser.click(fold);
 			await act("archive");
 			await browser.wait(none(inLevel));
-			await browser.wait(shows(`[data-coding-session='${sibling}']`));
-			assert.equal(await focused(`[data-coding-row='${sibling}']`), true, "Archive focuses the session it opens");
+			// The shown session archived: its place's start composer, never the next session.
+			await browser.wait(shows("[data-coding-start-composer]"));
+			assert.equal(await browser.evaluate("location.pathname"), new URL(w.at([w.pi, w.p3]), "http://x").pathname);
+			assert.equal(await browser.evaluate(none(`[data-coding-session='${sibling}']`)), true, "not the next session");
+			assert.equal(
+				await focused("[data-coding-start-composer] [contenteditable]"),
+				true,
+				"Archive focuses the start composer it opens",
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
