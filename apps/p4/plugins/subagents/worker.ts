@@ -3,13 +3,14 @@
 // gives them Use and is switched on; a call is checked again when it runs (`tool-gate.ts`). While its `manage` is off,
 // the kind's own tools (`agent-tools.ts`) are withheld too.
 // The anchor and carrier tasks are in every conversation, given the tools or not: pending carriers resume after a
-// restart and queued messages are delivered whatever happens to the subagent tools thing. An archived subagent's work
-// stops as a person's Stop does (counted, its conversation aborted; once the harness's parts are ready, and nothing
-// once the session's work ended meanwhile), then what stays queued is withdrawn too, kept inputs included: nobody
-// places a put-away conversation's queue. Anchors no registry row
-// names (a spawn cut off between its Durable conversation and A's row) are ended when the harness opens.
+// restart and queued messages are delivered whatever happens to the subagent tools thing. An archived subagent's run
+// under way stops as a person's Stop does (counted, its conversation aborted), once the harness's parts are ready and
+// only while it is still archived then (a restore during that wait keeps its new run; a later archive stops it again);
+// nothing once the session's work ended meanwhile. Then what stays queued is withdrawn too, kept inputs included:
+// nobody places a put-away conversation's queue. A row with no conversation is skipped. Anchors no registry row names
+// (a spawn cut off between its Durable conversation and A's row) are ended when the harness opens.
 
-import { type Context, contribute, defineFacet, isChordError, until, withTicks } from "@earendil-works/p4/v1";
+import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
 import { type ConversationKey, conversationId, MANAGE } from "@earendil-works/p4/v1/harness";
 import { defineExtension, LiveDoc } from "@earendil-works/p4/v1/worker";
 import {
@@ -79,28 +80,33 @@ export default defineFacet((host, self) => {
 			return now?.known === true && now.conversations.get(key)?.archived === true;
 		};
 		/** The archived subagents whose work was stopped on this worker (a restore lets one run again). */
-		const stopped = new Set<string>();
+		const stopped = new Set<ConversationKey>();
+		// Synchronous, so it sees every restore: the follower below may wait for the parts through a restore and the next
+		// archive of the same subagent, and changes made meanwhile reach it folded into the newest value.
+		self.on(settings, ({ value }) => {
+			if (value?.known !== true) return;
+			for (const key of stopped) if (value.conversations.get(key)?.archived !== true) stopped.delete(key);
+		});
 		const follow = async (open: OpenHarness | undefined, now: Settings | undefined | null, context: Context) => {
 			if (open === undefined || open.closing || now === undefined || now === null || !now.known) return;
 			try {
 				for (const [key, own] of now.conversations) {
-					if (own.archived !== true) stopped.delete(key);
-					else if (!stopped.has(key)) {
-						stopped.add(key);
-						// No conversation (a spawn cut off before it): nothing to stop. Only a run under way is work to stop:
-						// an idle one costs no wait for the parts. The Stop waits for the parts, so whether the conversation
-						// is still archived is read again where it is counted (a restore meanwhile keeps its new run).
-						const live = await open.durable.snapshot(LiveDoc, conversationId(key), context);
-						if (live === undefined) continue;
-						if (live.run !== undefined) await stopRunning(open, key, context, { still: () => archived(key) });
-						// What stays queued (another agent's message, which a Stop keeps) goes too: nobody places a put-away
-						// conversation's queue, and a carrier waiting on one settles.
-						if (!open.closing && archived(key)) await emptyQueue(open, key, context);
-					}
+					// `now` may be older than a wait before this row: archived now too, or left to a later call.
+					if (own.archived !== true || stopped.has(key) || !archived(key)) continue;
+					stopped.add(key);
+					// No conversation (a spawn cut off before it): nothing to stop. Only a run under way is work to stop:
+					// an idle one costs no wait for the parts. The Stop waits for the parts, so whether the conversation
+					// is still archived is read again where it is counted (a restore meanwhile keeps its new run).
+					const live = await open.durable.snapshot(LiveDoc, conversationId(key), context);
+					if (live === undefined) continue;
+					if (live.run !== undefined) await stopRunning(open, key, context, { still: () => archived(key) });
+					// What stays queued (another agent's message, which a Stop keeps) goes too: nobody places a put-away
+					// conversation's queue, and a carrier waiting on one settles.
+					if (!open.closing && archived(key)) await emptyQueue(open, key, context);
 				}
 			} catch (error) {
-				// The session's work ended while a Stop waited for the parts: nothing is left to stop.
-				if (open.closing && isChordError(error, "forbidden")) return;
+				// The session's work ended while a Stop waited or ran (refused, or Durable closed under it): its work is over.
+				if (open.closing) return;
 				throw error;
 			}
 		};
