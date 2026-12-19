@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it, test } from "node:test";
-import { CombinedAutocompleteProvider } from "../src/autocomplete.ts";
+import { type AutocompleteItem, CombinedAutocompleteProvider } from "../src/autocomplete.ts";
 
 const resolveFdPath = (): string | null => {
 	const command = process.platform === "win32" ? "where" : "which";
@@ -110,6 +110,32 @@ describe("CombinedAutocompleteProvider", () => {
 			assert.notEqual(result, null, "Should trigger for absolute paths in command arguments");
 			if (result) {
 				assert.strictEqual(result.prefix, "/", "Prefix should be '/'");
+			}
+		});
+	});
+
+	describe("slash command argument completion", () => {
+		// #13362: extension items are not type-checked when the extension loads, so `label` can be missing at runtime
+		test("applies argument completions of items without a label", async () => {
+			const items = [
+				{ value: "on", description: "Enable" },
+				{ value: "voices/", description: "Voices" },
+			] as AutocompleteItem[];
+			const command = { name: "speak", getArgumentCompletions: () => items };
+			const provider = new CombinedAutocompleteProvider([command], "/tmp");
+			for (const [argument, value] of [
+				["o", "on"],
+				["v", "voices/"],
+			] as const) {
+				const line = `/speak ${argument}`;
+				const result = await getSuggestions(provider, [line], 0, line.length);
+				assert.ok(result);
+				assert.strictEqual(result.prefix, argument);
+				const item = result.items.find((entry) => entry.value === value);
+				assert.ok(item, value);
+				const applied = provider.applyCompletion([line], 0, line.length, item, result.prefix);
+				assert.strictEqual(applied.lines[0], `/speak ${value}`);
+				assert.strictEqual(applied.cursorCol, applied.lines[0]!.length);
 			}
 		});
 	});

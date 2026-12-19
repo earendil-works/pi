@@ -445,6 +445,9 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 		const hasTrailingQuoteInItem = item.value.endsWith('"');
 		const adjustedAfterCursor =
 			isQuotedPrefix && hasTrailingQuoteInItem && hasLeadingQuoteAfterCursor ? afterCursor.slice(1) : afterCursor;
+		// An extension's `getArgumentCompletions()` items are not type-checked when the extension loads, so `label` can
+		// be missing at runtime; the list already shows `value` in its place (#13362).
+		const label = item.label || item.value;
 
 		// Check if we're completing a slash command (prefix starts with "/" but NOT a file path)
 		// Slash commands are at the start of the line and don't contain path separators after the first /
@@ -466,7 +469,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 		if (prefix.startsWith("@")) {
 			// This is a file attachment completion
 			// Don't add space after directories so user can continue autocompleting
-			const isDirectory = item.label.endsWith("/");
+			const isDirectory = label.endsWith("/");
 			const suffix = isDirectory ? "" : " ";
 			const newLine = `${beforePrefix + item.value}${suffix}${adjustedAfterCursor}`;
 			const newLines = [...lines];
@@ -490,7 +493,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 			const newLines = [...lines];
 			newLines[cursorLine] = newLine;
 
-			const isDirectory = item.label.endsWith("/");
+			const isDirectory = label.endsWith("/");
 			const hasTrailingQuote = item.value.endsWith('"');
 			const cursorOffset = isDirectory && hasTrailingQuote ? item.value.length - 1 : item.value.length;
 
@@ -506,7 +509,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 		const newLines = [...lines];
 		newLines[cursorLine] = newLine;
 
-		const isDirectory = item.label.endsWith("/");
+		const isDirectory = label.endsWith("/");
 		const hasTrailingQuote = item.value.endsWith('"');
 		const cursorOffset = isDirectory && hasTrailingQuote ? item.value.length - 1 : item.value.length;
 
