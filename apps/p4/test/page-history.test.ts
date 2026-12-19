@@ -14,9 +14,9 @@
 // per window, gone with it.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window.ts";
-import { historyOf, PageHistory, type Replacement } from "../src/api/v1/web/page-history.ts";
+import { historyOf, PageHistory, type Replacement, TRAVERSAL_WAIT } from "../src/api/v1/web/page-history.ts";
 import { pageOf } from "../src/api/v1/web/route.ts";
 import { collected } from "./until.ts";
 
@@ -70,6 +70,39 @@ describe("the page's history moves", () => {
 		assert.deepEqual([window.urls(), window.url], [["/a", "/sheet"], "/sheet"], "not before the traversal landed");
 		await turn();
 		assert.deepEqual(window.urls(), ["/a", "/child"], "pushed from the entry the traversal landed on");
+	});
+
+	// Cristina, iOS Safari: after a sheet's close, ☰ and every link of the phone's bar did nothing.
+	it("a traversal the browser never answers holds the moves after it for a while, not for good", () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/sheet" }]);
+		const pending = new Promise<never>(() => undefined);
+		window.navigation.traverseTo = () => ({ committed: pending, finished: pending });
+		const history = new PageHistory(window);
+		mock.timers.enable({ apis: ["setTimeout"] });
+		try {
+			history.traverse("e0");
+			let made = false;
+			history.pushStack(plain, {
+				made: () => {
+					made = true;
+				},
+				notMade: () => undefined,
+			});
+			mock.timers.tick(TRAVERSAL_WAIT - 1);
+			assert.equal(made, false, "held while the traversal may still commit");
+			mock.timers.tick(1);
+			assert.equal(made, true, "made once the wait is over");
+		} finally {
+			mock.timers.reset();
+		}
+	});
+
+	it("a traversal to an entry the page no longer has holds nothing", () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/sheet" }]);
+		const history = new PageHistory(window);
+		history.traverse("gone");
+		history.push("/b", plain);
+		assert.deepEqual(window.calls, ["pushState"], "no traversal asked, the push made at once");
 	});
 
 	// Astra, ERNDL-1271 polish round 2: two replaces during a close landed backwards.

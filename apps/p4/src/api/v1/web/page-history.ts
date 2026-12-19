@@ -14,8 +14,9 @@
 // reload, whose entries below are another document's, both replace in place. The accepted limit: two entries in a row
 // may then show one address (the one from before the reload, the one replaced), one Back moving to the same page. A
 // stack's push tells its asker how it went in the operation that made it, never inferred from a later event. Page code
-// never cancels or intercepts a navigation, so the owner's traversals commit unless the person overtakes them; a write
-// the browser refuses (rate limit, state size) is reported, nothing more.
+// never cancels or intercepts a navigation, so the owner's traversals commit unless the person overtakes them (one the
+// browser leaves unanswered holds the moves after it for `TRAVERSAL_WAIT` at most); a write the browser refuses (rate
+// limit, state size) is reported, nothing more.
 //
 // `pushState` and `replaceState` fire the Navigation API's events synchronously, so callbacks are collected and called
 // once the outermost operation has written all its state, also when it threw: a callback starts from a coherent state.
@@ -95,6 +96,12 @@ type Move =
 
 /** The `info` the owner's own traversals carry: a `navigate` event without it is someone else's (the person's). */
 const OWN = Symbol("pi.history");
+
+/**
+ * How long (ms) the owner waits for its traversal to commit before making the moves held behind it anyway. A traversal
+ * in the page's document commits within a frame or two.
+ */
+export const TRAVERSAL_WAIT = 1000;
 
 /**
  * The page's one owner of its history moves (see the file's head): each made when asked, but while one of its own
@@ -266,18 +273,33 @@ export class PageHistory {
 			}
 			case "traverse": {
 				if (navigation.currentEntry?.key === move.key) return;
+				// An entry the page no longer has (a key the browser gave anew): nothing to go to, nothing to wait for.
+				if (!navigation.entries().some(({ key }) => key === move.key)) return;
 				this.#traversing = true;
-				// The API always answers both promises; the DOM types mark a WebIDL dictionary's members optional.
-				const { committed, finished } = navigation.traverseTo(move.key, { info: OWN });
 				// Committed, or aborted by the person's own traversal (which dropped what waited): either way the waiting
-				// moves' turn. `finished` settles as `committed` does; nothing waits on it.
-				const over = () =>
+				// moves' turn. Or not answered in time: iOS Safari's can leave a traversal's promises unsettled, which
+				// would hold every later push (each sheet's open, each route) for the page's life.
+				let ended = false;
+				const over = () => {
+					if (ended) return;
+					ended = true;
+					clearTimeout(timer);
 					this.operation(() => {
 						this.#traversing = false;
 						this.#run();
 					});
-				committed!.then(over, over);
-				finished!.catch(() => undefined);
+				};
+				const timer = setTimeout(over, TRAVERSAL_WAIT);
+				try {
+					// The API always answers both promises; the DOM types mark a WebIDL dictionary's members optional.
+					const { committed, finished } = navigation.traverseTo(move.key, { info: OWN });
+					committed!.then(over, over);
+					// `finished` settles as `committed` does; nothing waits on it.
+					finished!.catch(() => undefined);
+				} catch (error) {
+					refused(error);
+					over();
+				}
 				return;
 			}
 		}
