@@ -54,7 +54,6 @@ export const messages = homePlugin.messages({
 		sessionDefaults: "Session defaults",
 		global: "Global",
 		continue: "Continue",
-		codingInstead: "Open Coding instead",
 		alsoWithRadius: "Also with Radius",
 		radius: "Radius",
 		openAnywhere: "Open this Pi from anywhere",

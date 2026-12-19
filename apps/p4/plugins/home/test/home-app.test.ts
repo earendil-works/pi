@@ -34,7 +34,6 @@ import {
 import { historyMoves, recordFrames, recordHistory, sentHolds } from "../../../test/page-tools.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { M } from "../motion.ts";
 
 /** The page's person. */
 type Person = Extract<P4Principal, { kind: "person" }>;
@@ -293,25 +292,6 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			};
 
 			const actions = "[data-home-defaults] ~ div > button";
-			// The other app connects first. Hold that step until the same drawer has opened again.
-			await browser.evaluate(`(() => {
-				const schedule = window.setTimeout;
-				window.setTimeout = (callback, ms, ...args) => {
-					if (ms === ${M.wire}) window.finishWire = callback;
-					else return schedule(callback, ms, ...args);
-				};
-				document.querySelector('${actions}:last-child').click();
-				window.setTimeout = schedule;
-			})()`);
-			const wire = '[data-wire="live-tile"]';
-			await browser.wait(`window.finishWire && ${present(wire)}`);
-			await back();
-			assert.equal(await browser.evaluate(present(wire)), false, "Back removes the unfinished connection");
-			await browser.click("[data-home-open-defaults]");
-			await browser.settled(defaults);
-			await browser.evaluate("window.finishWire()");
-			assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="rest"]`)), true);
-
 			// Hold the page growing out of the tile from its first frame, even on a slow machine.
 			await browser.evaluate(`(() => {
 				const observer = new MutationObserver(() => {
@@ -329,14 +309,14 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			await back();
 			// Let an uncancelled animation finish so a late navigation can't pass the history check.
 			await browser.evaluate('if (window.growth.playState === "paused") window.growth.finish()');
-			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState"]);
+			assert.deepEqual((await historyMoves(page)).slice(before), []);
 			assert.equal(await browser.evaluate("window.growth.effect.target.isConnected"), false);
 			assert.equal(await browser.evaluate(seen(tile("coding"))), true);
 			await browser.click("[data-home-open-defaults]");
 			await browser.settled(defaults);
 			await browser.click(`${actions}:first-child`);
 			await browser.wait('location.search === "?app=pi.coding.app"');
-			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState", "pushState", "replaceState"]);
+			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState", "replaceState"]);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		} finally {
@@ -779,12 +759,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// SAFETY: the page signed in as a person (`freshPi`).
 				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);
 				await browser.wait(present(`[data-act="defaults"]`));
-				// Session defaults' way out is Coding (the tile asked); Continue opens the tour.
+				// Continue is the act's only action (no way out to the other app under it); it opens the tour.
 				assert.equal(
-					await browser.evaluate(
-						`[...document.querySelectorAll("[data-act='defaults'] button")].some((button) => button.textContent === "Open Coding instead")`,
-					),
-					true,
+					await browser.evaluate(`document.querySelectorAll("[data-home-defaults] ~ div > button").length`),
+					1,
 				);
 				await browser.evaluate(press("Continue"));
 				await browser.wait(`location.pathname === "/-/coding" && location.search === "?app=pi.onboarding.app"`);

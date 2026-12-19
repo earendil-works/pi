@@ -99,7 +99,7 @@ export type HomeTileProps = { readonly onTile: (tile: HomeTile | null) => void }
 /**
  * One plugin's part of Home, by the place it takes: the tile beside Coding (`tile`: drawing nothing, it tells Home its
  * tile through `onTile`; the first in plugin order counts), drawn as Coding's is: on a new Pi it asks for a model
- * provider first, then opens; Session defaults' act offers it as the way out beside Continue.
+ * provider first, then opens (Session defaults' Continue, when it asked).
  */
 export type HomePart = { readonly slot: "tile"; readonly part: string; readonly way: ComponentType<HomeTileProps> };
 

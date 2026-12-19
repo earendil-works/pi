@@ -505,7 +505,6 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					radius={radius}
 					defaults={defaults}
 					onShow={(act) => setView((was) => ({ ...was, act }))}
-					tileTitle={tile?.title}
 					providers={providers}
 					signedInRadius={view.landed?.thing.kind === RadiusModels.name}
 				/>
@@ -547,8 +546,6 @@ type FirstActProps = {
 	readonly offer: ReactNode;
 	/** Global's model providers (Models lists them). */
 	readonly providers: readonly GlobalThing[];
-	/** The tile beside Coding's title (none: none is), Session defaults' way out beside Continue. */
-	readonly tileTitle: string | undefined;
 	/** Shows another of the returning Home's acts (Models, its Session defaults' rows). */
 	readonly onShow: (act: "models" | "modelsDefaults") => void;
 };
@@ -590,7 +587,6 @@ function FirstAct(props: FirstActProps) {
 						origin={props.origin}
 						pi={props.pi}
 						radius={props.signedInRadius ? <RadiusRows pi={props.pi} place="connected" /> : undefined}
-						tileTitle={props.tileTitle}
 					/>
 				</Act>
 			);
