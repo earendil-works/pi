@@ -510,7 +510,10 @@ is marked so the next start serves the earlier copy. The Plugins page's source p
   address and its history, links, sheets, popups, the viewport), `testing/` `/v1/testing`'s helpers (`testing/page/`
   `/v1/testing/page`'s). No file is the server's alone yet: `server/` appears with the first. A host's folder imports
   no other host's folder, `shared/` imports none, and no other host's entry reaches a host's folder
-  (`test/api-surface.test.ts`).
+  (`test/api-surface.test.ts`), but through an entry point it loads only to read its names: the server loads
+  `/v1/worker` whole (`NAMED_MODULES` in `server.ts`, about 8 MB once) so that its builds of the worker facets read
+  the names from the module instead of bundling it (about 180 ms at the first worker start after each server start);
+  it calls nothing of it.
 - **Instances:** each process hands plugins its own instance of the base's entry points (`SERVER_MODULES` in
   `server.ts`, `WORKER_MODULES` in `worker.ts`); a contract is no such module: each importer bundles its copy, so
   editing it is a reload of its importers, never a restart. The import rules are [plugins.md](plugins.md) §1.
