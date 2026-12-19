@@ -21,7 +21,7 @@ function matches(view: RequestView, at: RequestLocation | undefined): boolean {
 	);
 }
 
-/** Read the selected request. A revision, reconnect or write invalidates both the displayed data and the actions. */
+/** Read the selected request. A revision, reconnect or write invalidates the actions and, except after the person's own answer, the displayed data. */
 export function useRequest(request: RequestId | undefined, options?: { at?: RequestLocation; onRefresh?: () => void }) {
 	const [retaking, setRetaking] = useState(false);
 	const { at, onRefresh } = options ?? {};
@@ -143,6 +143,8 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			? result.read.view
 			: undefined;
 	const source = view ?? previous;
+	// After this visit's own answer, the reread may show what the person just answered, so the card keeps its place.
+	const shown = view ?? (sent ? previous : undefined);
 	const form = source?.available ? forms?.get(source.type)?.value : undefined;
 	const supported =
 		form !== undefined &&
@@ -222,9 +224,9 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	);
 	return useMemo(
 		() => ({
-			view,
-			icon: view && form?.icon,
-			title: view && (form?.title ?? view.title),
+			view: shown,
+			icon: shown && form?.icon,
+			title: shown && (form?.title ?? shown.title),
 			canAnswer,
 			supported,
 			renderDescription,
@@ -233,6 +235,6 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			unavailable,
 			retry: retryRead,
 		}),
-		[view, form, canAnswer, supported, renderDescription, renderForm, failed, unavailable, retryRead],
+		[shown, form, canAnswer, supported, renderDescription, renderForm, failed, unavailable, retryRead],
 	);
 }
