@@ -11,6 +11,11 @@
 	text-align: start;
 }
 
+/* Connected: the providers' and model's rows at the card's rows' width (`--tour-rows`), centred under its sentence. */
+.connected {
+	inline-size: var(--tour-rows, 100%);
+}
+
 .line {
 	margin: 0;
 	color: var(--semantic-color-text-primary);

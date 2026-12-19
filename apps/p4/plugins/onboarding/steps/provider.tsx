@@ -226,7 +226,7 @@ function Connected({
 	const [leaving, setLeaving] = useState<GlobalThing>();
 	const [adding, setAdding] = useState(false);
 	return (
-		<div className={styles.stack} data-tour-connected="">
+		<div className={`${styles.stack} ${styles.connected}`} data-tour-connected="">
 			<RowList data={{ "data-tour-provider-rows": "" }}>
 				{providers.map((provider) => (
 					<ValueRow

@@ -206,8 +206,10 @@
 	min-inline-size: 0;
 }
 
-/* The step's card: the way on (top right), its sentence, its hero or control, the session. */
+/* The step's card: the way on (top right), its sentence, its hero or control, the session. `--tour-rows`: the width
+ * of a step's rows (provider, defaults, tools, agents, skills), about the sentence's at its widest, centred. */
 .card {
+	--tour-rows: min(100%, 33rem);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -285,6 +287,11 @@
 
 .slot[data-tour-slot="placed"] > * {
 	animation: card-rise 400ms var(--ease) 150ms both;
+}
+
+/* A step's rows (defaults, tools, agents, skills) at the rows' width. */
+.card [data-tour-rows] {
+	inline-size: var(--tour-rows);
 }
 
 /* The hero with its name under it, as Home labels its squares. */
