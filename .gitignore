@@ -1,5 +1,7 @@
 node_modules
 dist/
+# A source checkout's session worker bundles (apps/p4/src/worker-bundle.ts), one folder per server process.
+.worker-bundles/
 .artifacts/
 *.log
 .DS_Store

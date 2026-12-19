@@ -474,6 +474,8 @@ async function startedServer(
 			...(listenOn.keep ? { keepPort: (picked: number) => keepPickedPort(dirs.data, picked) } : {}),
 			version: version(),
 			worker: WORKER,
+			// A checkout's workers run a bundle of its base code, as a release's do.
+			...(INSTALLED ? {} : { workerBundle: ROOT }),
 			onStop: (why) => end(exitCodeOf(why)),
 			supervised,
 			failedStarts: failedStarts(),
