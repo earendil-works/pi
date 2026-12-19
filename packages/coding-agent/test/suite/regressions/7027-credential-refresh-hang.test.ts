@@ -142,12 +142,11 @@ describe("post-login model discovery", () => {
 		const availableModels = vi
 			.spyOn(session.modelRuntime, "getAvailableSnapshot")
 			.mockReturnValue(initialIds.map((id) => ({ ...model, provider: providerId, id })));
-		const recommendation = vi.fn<() => string | undefined>();
 		if (providerId !== "radius") {
 			session.modelRuntime.registerNativeProvider({
 				...session.modelRuntime.getProvider(model.provider)!,
 				id: providerId,
-				getDefaultModelId: recommendation,
+				getDefaultModelId: () => undefined,
 				refreshModels: async () => {},
 			});
 		}
@@ -184,7 +183,7 @@ describe("post-login model discovery", () => {
 			currentModel,
 			async discover(ids: string[], defaultId?: string) {
 				availableModels.mockReturnValue(ids.map((id) => ({ ...model, provider: providerId, id })));
-				recommendation.mockReturnValue(defaultId);
+				vi.spyOn(session.modelRuntime.getProvider(providerId)!, "getDefaultModelId").mockReturnValue(defaultId);
 				finishRefresh();
 				await vi.advanceTimersByTimeAsync(0);
 			},
@@ -199,14 +198,17 @@ describe("post-login model discovery", () => {
 		const login = await startLogin();
 		await login.discover(models);
 		expect(login.setModel).toHaveBeenCalledWith(expect.objectContaining({ provider: "radius", id: selected }), {
-			persist: true,
+			persist: false,
 		});
 		expect(login.showError).not.toHaveBeenCalled();
 	});
 
-	it("waits for the account default even when a bundled model is available", async () => {
-		const login = await startLogin(["bundled"], "test-gateway");
-		await login.discover(["bundled", "team/recommended"], "team/recommended");
+	it.each([
+		{ providerId: "radius", bundled: "deepseek-v4.1-flash" },
+		{ providerId: "test-gateway", bundled: "bundled" },
+	])("waits for the $providerId account default even when $bundled is available", async ({ providerId, bundled }) => {
+		const login = await startLogin([bundled], providerId);
+		await login.discover([bundled, "team/recommended"], "team/recommended");
 		expect(login.setModel).toHaveBeenCalledWith(expect.objectContaining({ id: "team/recommended" }), {
 			persist: false,
 		});

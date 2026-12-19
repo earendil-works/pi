@@ -115,7 +115,9 @@ Radius also has an MCP server, so Pi can manage Radius for you.
 
 Radius is currently in early alpha and evolving quickly. See [radius.earendil.com](https://radius.earendil.com) for more.
 
-Radius authentication uses its gateway catalog and caches refreshed model metadata for later offline startup. A custom Radius gateway configured in `models.json` uses its own catalog rather than inheriting the public `radius.pi.dev` catalog.
+Pi tries the model from a resumed session first, then your saved `/model` choice. If neither is available, Pi asks Radius for your account’s recommended model. Pi caches the model list, not the recommendation. If the catalog can't be refreshed, Pi uses its built-in default when available.
+
+Pi keeps each custom Radius gateway’s catalog separate from the public catalog. If you use a custom gateway, configure its credentials explicitly: it can otherwise inherit `RADIUS_API_KEY` from your environment.
 
 ### OpenRouter
 

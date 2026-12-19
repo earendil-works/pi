@@ -46,6 +46,7 @@ export function radiusProvider(options: RadiusProviderOptions = {}): Provider<"p
 	// Gateway catalog for this account. Radius org owners can disable models, so once known it replaces
 	// the shipped baseline instead of overlaying it. The baseline only covers the time before any catalog exists.
 	let dynamicModels: RadiusModel[] | undefined;
+	let defaultModelId: string | undefined;
 	const streams = piMessagesApi();
 	const classifiers = piDecisionApi();
 	const images = piImageApi();
@@ -60,26 +61,23 @@ export function radiusProvider(options: RadiusProviderOptions = {}): Provider<"p
 		getModels: () =>
 			(dynamicModels ?? baselineModels).filter((model): model is Model<"pi-messages"> => isModelType(model, "chat")),
 		getAllModels: () => dynamicModels ?? baselineModels,
+		getDefaultModelId: () => defaultModelId,
 		refreshModels: async (context) => {
 			const stored = context.stored?.source === origin ? context.stored : undefined;
-			if (stored) {
-				const restored = stored.models.filter(
-					(model): model is RadiusModel =>
-						model.provider === id &&
-						(isModelType(model, "chat") || isModelType(model, "classifier") || isModelType(model, "image")),
-				);
-				if (
-					!(await context.publish({
-						update: () => {
-							dynamicModels = restored;
-						},
-					}))
-				) {
-					return;
-				}
-			}
-
-			if (!context.allowNetwork || context.signal.aborted) return;
+			const restored = stored?.models.filter(
+				(model): model is RadiusModel =>
+					model.provider === id &&
+					(isModelType(model, "chat") || isModelType(model, "classifier") || isModelType(model, "image")),
+			);
+			// The disk catalog can belong to a previous account. Only a successful authenticated
+			// refresh may recommend a default; never restore one offline or after a failed refresh.
+			const published = await context.publish({
+				update: () => {
+					if (restored) dynamicModels = restored;
+					defaultModelId = undefined;
+				},
+			});
+			if (!published || !context.allowNetwork || context.signal.aborted) return;
 			if (context.credential?.type === "oauth") {
 				try {
 					assertRadiusCredentialGateway(context.credential, gateway);
@@ -88,6 +86,7 @@ export function radiusProvider(options: RadiusProviderOptions = {}): Provider<"p
 				}
 			}
 			const apiKey = context.credential?.type === "oauth" ? context.credential.access : context.credential?.key;
+			if (!apiKey) return;
 			const config = await loadRadiusGatewayConfig(gateway, apiKey, context.signal);
 			if (context.signal.aborted) return;
 			const refreshed = getRadiusAllModelsFromConfig(id, config);
@@ -95,6 +94,7 @@ export function radiusProvider(options: RadiusProviderOptions = {}): Provider<"p
 				persist: { models: refreshed, checkedAt: Date.now(), source: origin },
 				update: () => {
 					dynamicModels = refreshed;
+					defaultModelId = config.defaultModel;
 				},
 			});
 		},

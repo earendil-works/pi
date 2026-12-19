@@ -82,6 +82,27 @@ describe("Radius provider catalogs", () => {
 		expect(models.getModels("radius").map((model) => model.id)).toEqual(["balanced", "organization-only"]);
 	});
 
+	it("keeps the recommendation only for a successful authenticated refresh", async () => {
+		const config = { ...radiusConfig(), defaultModel: "organization-only" };
+		const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(config));
+		const credentials = new InMemoryCredentialStore();
+		await credentials.modify("radius", async () => ({ type: "api_key", key: "first" }));
+		const models = createModels({ credentials, modelsStore: new InMemoryModelsStore() });
+		const provider = radiusProvider();
+		models.setProvider(provider);
+		await models.refresh();
+		expect(provider.getDefaultModelId?.()).toBe("organization-only");
+		await models.refresh({ allowNetwork: false });
+		expect(provider.getDefaultModelId?.()).toBeUndefined();
+		expect(models.getModel("radius", "organization-only")).toBeDefined();
+
+		await models.refresh();
+		await credentials.modify("radius", async () => ({ type: "api_key", key: "second" }));
+		fetch.mockRejectedValueOnce(new Error("unreachable"));
+		await models.refresh();
+		expect(provider.getDefaultModelId?.()).toBeUndefined();
+	});
+
 	it("refuses to load the catalog with another gateway's credential", async () => {
 		const fetchMock = vi.spyOn(globalThis, "fetch");
 		const credentials = new InMemoryCredentialStore();

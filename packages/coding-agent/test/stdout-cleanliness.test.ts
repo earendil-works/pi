@@ -37,6 +37,23 @@ async function runCli(args: string[]): Promise<{ stdout: string; stderr: string;
 	mkdirSync(agentDir, { recursive: true });
 	mkdirSync(projectConfigDir, { recursive: true });
 
+	// A configured extension makes discovery observable without a real gateway.
+	mkdirSync(join(agentDir, "extensions"));
+	writeFileSync(
+		join(agentDir, "extensions", "gateway.js"),
+		`export default function (pi) {
+			const models = [{ id: "cached-model", name: "Cached", reasoning: false, input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1000, maxTokens: 100 }];
+			pi.registerProvider("gateway", {
+				api: "openai-completions", baseUrl: "https://gateway.example/v1", apiKey: "test-key", models,
+				getDefaultModelId: () => "cached-model",
+				async refreshModels({ allowNetwork }) {
+					if (allowNetwork) console.error("unexpected model discovery");
+					return models;
+				},
+			});
+		}`,
+	);
 	const fakeNpmPath = join(tempRoot, "fake-npm.mjs");
 	writeFileSync(
 		fakeNpmPath,
@@ -93,8 +110,16 @@ describe("stdout cleanliness in non-interactive modes", () => {
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain("Usage:");
 		expect(result.stderr).not.toContain("Usage:");
+		expect(result.stderr).not.toContain("unexpected model discovery");
 		expect(result.stderr).not.toContain("changed 1 package in 471ms");
 		expect(result.stderr).not.toContain("found 0 vulnerabilities");
+	});
+
+	it("lists cached models without discovering the account default", async () => {
+		const result = await runCli(["--list-models"]);
+		expect(result.stdout).toContain("cached-model");
+		expect(result.code).toBe(0);
+		expect(result.stderr).not.toContain("unexpected model discovery");
 	});
 
 	it("keeps stdout empty for --mode json --help while routing trusted startup chatter to stderr", async () => {
