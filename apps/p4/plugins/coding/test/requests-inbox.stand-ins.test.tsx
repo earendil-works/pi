@@ -35,8 +35,9 @@ import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
 import { builtInKindOf, COMPATIBLE_APIS, CompatibleKind } from "@earendil-works/p4/v1/providers";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
-import { requestForm } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, requestForm } from "@earendil-works/p4/v1/web";
 import { AskRole, ThingRequestForm } from "@earendil-works/p4/v1/web/kit";
+import { TranscriptEntryLink } from "@earendil-works/p4/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { agentsStandIn } from "../../../test/agent-stand-in.ts";
 import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
@@ -306,6 +307,30 @@ it("reads only the selected request, hides removed permissions and retries a tra
 	assert.ok(detail.queryByText("Atlas") === null);
 	assert.ok(detail.queryByText("Agent") === null);
 	assert.deepEqual(shown.errors, []);
+});
+
+it("uses the replacement transcript link for both the request menu and the detail", async () => {
+	const facet = defineFacet((_host, self) => {
+		self.contribute(Components, [
+			componentOf(
+				TranscriptEntryLink,
+				({ session, conversation, entry, children }) => children(`/read/${session}/${conversation}/${entry}`),
+				{ replaces: true },
+			),
+		]);
+	});
+	const world = fixture([question(FIRST, { conversation: { session: LOOSE, key: "37", entry: "80" } })]);
+	page = await world.open(DESKTOP, LIST, { facets: [{ name: "example.viewer", facet }] });
+	const href = `/read/${LOOSE}/37/80`;
+	await page.user.click(await present("[data-coding-inbox-more]"));
+	const action = await page.screen.findByRole("menuitem", { name: "Open in session" });
+	assert.equal(action.getAttribute("href"), href);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-inbox-menu]") === null));
+	await page.user.click(await present(rowSelector(FIRST)));
+	const link = await page.screen.findByRole("link", { name: "Open conversation" });
+	assert.equal(link.getAttribute("href"), href);
+	assert.deepEqual(page.errors, []);
 });
 
 it("offers the committed session in the menu and detail and removes stale links", async () => {

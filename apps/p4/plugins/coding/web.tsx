@@ -15,8 +15,10 @@ import {
 	navigate,
 	pageHold,
 	Recommended,
+	useLinks,
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
+import { TranscriptEntryLink, type TranscriptEntryLinkProps } from "@earendil-works/p4/v1/web/transcript";
 import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
 import { CodingCommandsHold, codingCommands } from "./commands.tsx";
@@ -91,6 +93,7 @@ export default defineFacet((host, self) => {
 		componentOf(RailFootView, RailFootViewImpl),
 		componentOf(StartComposer, StartComposerImpl),
 		componentOf(SessionFrame, PlacedSessionFrame),
+		componentOf(TranscriptEntryLink, CodingTranscriptEntryLink),
 		componentOf(SessionHere, SessionHereImpl),
 		componentOf(SessionStripView, SessionStripViewImpl),
 		componentOf(CodingScreenTitle, CodingScreenTitleImpl),
@@ -117,3 +120,10 @@ export default defineFacet((host, self) => {
 	pageHold(self, CodingCommandsHold);
 	self.contribute(Translations, messages.translations);
 });
+
+/** Reveal an exact entry in its session, including a subagent's conversation in its own tab. */
+function CodingTranscriptEntryLink({ session, conversation, entry, children }: TranscriptEntryLinkProps) {
+	const links = useLinks();
+	const piece = codingRoute.format({ kind: "message", conversation, entry });
+	return children(links.href({ kind: "workspace", workspace: session }, { kind: "app", app: CodingApp, piece }));
+}

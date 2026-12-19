@@ -1,9 +1,9 @@
-// The signed-in message query and its lifetime, independent of how the rail draws it.
+// Hold the person's search only while the command page has a query. A newer query supersedes an in-flight one.
 
 import { withAbortSignal } from "@earendil-works/p4/v1";
-import { type SearchHit, SessionSearch } from "@earendil-works/p4/v1/search";
 import { useAction, useHeld } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { type SearchHit, SessionSearch } from "./contract.ts";
 
 const PARAMS = {};
 const NO_READ = [] as const;

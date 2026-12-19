@@ -31,7 +31,7 @@ const INPUT = "[data-command-menu] input";
 const TOGGLE = "[data-command-menu-button]";
 const NEW = "[data-coding-new]";
 const MENU = "[data-coding-new-more]";
-const HIT = "[data-coding-search-hit]";
+const HIT = "[data-search-hit]";
 const HERE = "location.pathname + location.search";
 const NEEDLE = "rollout";
 const LONG_TITLE =
@@ -165,9 +165,9 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			const startIndex = (await browser.history()).index;
 			await searchMessages(browser, NEEDLE);
 			await browser.wait(`document.querySelectorAll('${HIT}').length === 3`);
-			assert.equal(await browser.text(`${hitLink(newest)} [data-coding-search-excerpt]`), message);
-			assert.equal(await browser.text(`${hitLink(newest)} [data-coding-search-title]`), "Deploy fix · p3");
-			assert.equal(await browser.text(`${hitLink(otherSession)} [data-coding-search-title]`), "Loose ends");
+			assert.equal(await browser.text(`${hitLink(newest)} [data-search-excerpt]`), message);
+			assert.equal(await browser.text(`${hitLink(newest)} [data-search-title]`), "Deploy fix · p3");
+			assert.equal(await browser.text(`${hitLink(otherSession)} [data-search-title]`), "Loose ends");
 			for (const [hit, at, label] of [
 				[newest, second, "10:42"],
 				[otherSession, other, january ? "Feb 8" : "Jan 8"],
@@ -183,14 +183,14 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			assert.ok(
 				await browser.evaluate(`(() => {
 				const hit = document.querySelector(${JSON.stringify(hitLink(newest))});
-				const excerpt = hit.querySelector("[data-coding-search-excerpt]");
+				const excerpt = hit.querySelector("[data-search-excerpt]");
 				const match = excerpt.querySelector("strong");
-				const heading = hit.querySelector("[data-coding-search-title]");
+				const heading = hit.querySelector("[data-search-title]");
 				return heading.getBoundingClientRect().bottom <= excerpt.getBoundingClientRect().top &&
 					getComputedStyle(heading).color === getComputedStyle(hit).color &&
 					getComputedStyle(match).color === getComputedStyle(hit).color &&
 					getComputedStyle(match).color !== getComputedStyle(excerpt).color &&
-					getComputedStyle(excerpt).color === getComputedStyle(hit.querySelector("[data-coding-search-path]")).color &&
+					getComputedStyle(excerpt).color === getComputedStyle(hit.querySelector("[data-search-path]")).color &&
 					excerpt.scrollHeight <= excerpt.clientHeight + 1;
 			})()`),
 				"the whole short snippet fits, with a primary match in secondary text",
@@ -238,7 +238,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			);
 			await searchMessages(browser, NEEDLE);
 			// At phone width the long date leaves too little room to show the match after the full opening.
-			const excerpt = `document.querySelector(${JSON.stringify(`${hitLink(oldest)} [data-coding-search-excerpt]`)})`;
+			const excerpt = `document.querySelector(${JSON.stringify(`${hitLink(oldest)} [data-search-excerpt]`)})`;
 			await browser.wait(`${excerpt}?.textContent === ${JSON.stringify(message)}`);
 			await browser.size({ ...PHONE, width: 375 });
 			await browser.wait(`${excerpt}?.textContent.startsWith("…")`);
@@ -304,7 +304,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.settled("[data-command-menu]");
 			assert.ok(
 				await browser.evaluate(`(() => {
-					const heading = document.querySelector("${HIT} [data-coding-search-title]");
+					const heading = document.querySelector("${HIT} [data-search-title]");
 					const time = document.querySelector("${HIT} time");
 					return heading.title === ${JSON.stringify(`${LONG_TITLE} · p3`)} &&
 						heading.scrollWidth > heading.clientWidth &&
@@ -513,15 +513,15 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
 			await browser.settled("[data-command-menu]");
 			await browser.screenshot(`${SHOTS}search-messages-phone.png`);
-			assert.equal(await browser.text(`${link} [data-coding-search-excerpt] strong`), keyword);
+			assert.equal(await browser.text(`${link} [data-search-excerpt] strong`), keyword);
 			assert.ok(
 				await browser.evaluate(`(() => {
 				const hit = document.querySelector(${JSON.stringify(link)});
 				const field = document.querySelector("${INPUT}");
 				const icon = hit.querySelector("svg").getBoundingClientRect();
-				const excerpt = hit.querySelector("[data-coding-search-excerpt]");
+				const excerpt = hit.querySelector("[data-search-excerpt]");
 				const match = excerpt.querySelector("strong").getClientRects()[0];
-				const heading = hit.querySelector("[data-coding-search-title]");
+				const heading = hit.querySelector("[data-search-title]");
 				const box = heading.getBoundingClientRect();
 				const time = hit.querySelector("time").getBoundingClientRect();
 				const text = excerpt.getBoundingClientRect();

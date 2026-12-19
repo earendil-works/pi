@@ -11,12 +11,14 @@ import {
 	MoreHorizIcon,
 	RowList,
 	RowSheet,
+	useComponent,
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
+import { TranscriptEntryLink } from "@earendil-works/p4/v1/web/transcript";
 import { useRef, useState } from "react";
 import styles from "./inbox.module.css";
-import { useConversationHref } from "./inbox-parts.tsx";
+import { requestEntry } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 import rail from "./rail.module.css";
 
@@ -30,17 +32,32 @@ export function InboxActions({
 	readonly onDecline: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const href = useConversationHref(row.available ? row.conversation : undefined);
+	const EntryLink = useComponent(TranscriptEntryLink);
+	const entry = requestEntry(row);
 	const narrow = useNarrowViewport();
 	const [open, setOpen] = useState(false);
 	const declining = useRef(false);
-	if (!href && !onDecline) return null;
+	const sheet = narrow || open;
+	const openSession = entry && EntryLink && (
+		<EntryLink {...entry}>
+			{(href) =>
+				sheet ? (
+					<ActionRow Icon={ChatBubbleIcon} label={t("inboxOpenSession")} href={href} plain />
+				) : (
+					<Menu.LinkItem href={href} icon={<ChatBubbleIcon />} closeOnClick>
+						{t("inboxOpenSession")}
+					</Menu.LinkItem>
+				)
+			}
+		</EntryLink>
+	);
+	if (!openSession && !onDecline) return null;
 	const trigger = {
 		"aria-label": t("actions", row.description),
 		"data-coding-inbox-more": row.request,
 		className: styles.more,
 	};
-	if (narrow || open) {
+	if (sheet) {
 		// Let the drawer finish closing before replacing the row and moving focus to Undo.
 		const ended = () => {
 			setOpen(false);
@@ -68,7 +85,7 @@ export function InboxActions({
 					>
 						{({ close }) => (
 							<RowList>
-								{href && <ActionRow Icon={ChatBubbleIcon} label={t("inboxOpenSession")} href={href} plain />}
+								{openSession}
 								{onDecline && (
 									<ActionRow
 										Icon={CloseIcon}
@@ -96,11 +113,7 @@ export function InboxActions({
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup data-coding-inbox-menu={row.request}>
-						{href && (
-							<Menu.LinkItem href={href} icon={<ChatBubbleIcon />} closeOnClick>
-								{t("inboxOpenSession")}
-							</Menu.LinkItem>
-						)}
+						{openSession}
 						{onDecline && (
 							<Menu.Item
 								className={rail.danger}

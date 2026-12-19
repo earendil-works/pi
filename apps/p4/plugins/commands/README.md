@@ -23,7 +23,7 @@ with their editor, and the Pi's and the device policy's `keybindings.json`, whic
   available where the focus was. Commands keep their shortcuts and **⋯ → Change keys…** as you type.
   The best match across commands and destinations comes first. A command wins a tie with a destination.
   Once you move with the arrow keys, new results appear below the existing rows until you edit the query.
-  **Search messages for “…”** follows the matches and searches only when picked.
+  The Session search plugin adds **Search messages for “…”** after the matches and searches only when picked.
   A command ending in "…" opens a page of its own (Switch session…, Set default model…). Its
   title becomes a chip in the field, and Backspace in the empty field goes back. Escape or Back closes the menu.
 - **Keyboard shortcuts** (your settings, "Your preferences"): every command by plugin, with its keys as key caps and

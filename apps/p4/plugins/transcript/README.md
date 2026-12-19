@@ -19,6 +19,9 @@ their own entries and tool cards.
   `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`; the extension points `toolCard`,
   `entryRenderer`, `composerPart` (`ComposerParts`: buttons, completions, attachments) and `SessionParts` (a session
   frame's header items and side entries).
+- **Links to committed entries** (`TranscriptEntryLink`, `/v1/web/transcript`). An app provides the component
+  through `Components`. Given a session, conversation and entry, it calls `children(href)` so the caller can
+  draw its own link. Coding supplies the default used by Search and the Inbox.
 - **Commands**: Stop run, Compact context…, Detail level…, and the composer's keys Send message (Enter), Queue message
   (Alt+Enter), Send to Pi in chat mode, to people otherwise (Mod+Enter), Turn chat mode on or off (Mod+Shift+Enter)
   and Stop the agent (Escape).

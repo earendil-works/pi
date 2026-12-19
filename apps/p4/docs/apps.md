@@ -566,9 +566,12 @@ The containing workspace's name appears beside the title for sessions outside Gl
 lists nearby sessions by recency.
 Documents keep the scope of their mention source.
 
-Choose **Search messages for “…”** to search readable messages across sessions. The menu carries the query
-into the **Search messages** page, where the reader can edit it. Choosing **Search messages…** in the empty
-menu starts with a blank field. Only this page queries the message index. A result shows the session title
+The Session search plugin contributes **Search messages for “…”** to Cmd+K when an app can open transcript
+entries. Coding provides this through `TranscriptEntryLink`. The rail button and session title matches still
+work with Session search off. Choose the command to search readable messages across sessions.
+The menu carries the query into the **Search messages** page, where the reader can edit it.
+Choosing **Search messages…** in the empty menu starts with a blank field. Only this page queries the
+message index. A result shows the session title
 followed by the visible parent path, if any. This heading stays on one line. Hovering reveals the full heading
 when it ends in an ellipsis. Below it, up to two lines of the message show matches in bold. If the first match
 would be cut off, the excerpt starts at that match. Older messages may be missing.

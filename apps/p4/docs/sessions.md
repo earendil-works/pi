@@ -250,9 +250,15 @@ and access store are separate, so the response is not a single snapshot over con
 The `/v1/search` contract is proposed under [ERNDL-1634 Session search](https://linear.app/earendil/issue/ERNDL-1634/session-search)
 and pending Mario's decision.
 
-Coding's live search links pass their conversation and committed entry to the transcript. `Transcript`'s optional
-`revealEntry` uses that conversation's ordinary Read hold. `ConversationModel.reveal` confirms the ID on a descending
-page and gets context on an ascending page, with at most 34 and 33 records requested respectively. It uses the actual
+The Search plugin registers **Search messages…** at page level. Only choosing it opens the results page and
+starts searching. The command is available across apps when a plugin supplies `TranscriptEntryLink`
+(`/v1/web/transcript`) through `Components`. Coding supplies the default. Search and the Inbox pass the session,
+conversation and committed entry IDs and render their own links with the returned URL. The worker's history
+search works independently of the page.
+
+The optional `revealEntry` prop on `Transcript` uses the conversation's ordinary Read hold.
+`ConversationModel.reveal` confirms the ID on a descending page and gets context on an ascending page,
+with at most 34 and 33 records requested respectively. It uses the actual
 preceding ID as the page boundary and merges the window into the live transcript. When the current Read hold already
 has the ID, it can position the list without those reads. Opened at a message, the transcript offers controls to load
 earlier and intervening history. The list positions and marks the rendered entry once per activation, opens a collapsed

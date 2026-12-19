@@ -20,7 +20,7 @@
 // a present session below the coding rail's root while its Pinned list and the reader's marks are ready (neither in a
 // frame another app places). The list reports readiness through the rail's private context. The mark is on the
 // session's row in its parent's children, not inferred from the pages Pinned loaded. No default keys: Cmd+N and Cmd+,
-// are the browser's own. The page hold also offers Search messages across sessions.
+// are the browser's own.
 
 import {
 	type FacetSelf,
@@ -35,7 +35,6 @@ import {
 	AddIcon,
 	AddThing,
 	ArchiveIcon,
-	ChatBubbleIcon,
 	type Command,
 	command,
 	DeleteIcon,
@@ -62,7 +61,6 @@ import { messages } from "./messages.ts";
 import { CodingApp, codingPlugin } from "./plugin.ts";
 import { pinChange, useCanPin, useRailRoot } from "./rail-data.tsx";
 import { isPinned } from "./rail-model.ts";
-import { MessageResults } from "./rail-search.tsx";
 import { useNewSession } from "./start.tsx";
 
 /** New session: the app's start screen at the place shown. */
@@ -85,17 +83,6 @@ export const NewThing: Command = {
 	id: codingPlugin.id("new-thing"),
 	title: messages.message("newAny"),
 	icon: AddIcon,
-};
-
-/** Search readable messages across sessions, only after the command is picked. */
-const SearchMessages: Command = {
-	id: codingPlugin.id("search-messages"),
-	title: messages.message("searchMessages"),
-	icon: ChatBubbleIcon,
-	forQuery: {
-		title: (query) => messages.message("searchMessagesFor", query),
-		placeholder: messages.message("messagePlaceholder"),
-	},
 };
 
 /** Pin session: add the session shown to the reader's pins. */
@@ -153,7 +140,6 @@ export function codingCommands(self: FacetSelf): void {
 		NewSession,
 		NewProject,
 		NewThing,
-		SearchMessages,
 		PinSession,
 		UnpinSession,
 		OpenPlaceSettings,
@@ -222,10 +208,9 @@ export function AppCommands({
 	);
 }
 
-/** The page hold offers message search everywhere and New session at home outside the app. */
+/** Outside the app, New session starts at home. */
 export function CodingCommandsHold() {
 	useCommand(NewSession, () => navigate(homePath([], CodingApp)));
-	useCommand(SearchMessages, () => ({ page: <MessageResults /> }));
 	return null;
 }
 

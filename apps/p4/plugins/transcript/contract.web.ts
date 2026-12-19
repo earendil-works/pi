@@ -70,6 +70,26 @@ export type TranscriptProps = {
 /** A conversation's transcript: the rows only, with tool cards and entry renderers (the transcript plugin's). */
 export const Transcript = transcriptWeb.component<TranscriptProps>("transcript");
 
+/** A committed transcript entry and the caller's rendering of the link to it. */
+export type TranscriptEntryLinkProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly entry: EntryId;
+	readonly children: (href: string) => ReactNode;
+};
+
+/**
+ * One provider serves the whole page. Coding supplies the default. To replace it, contribute
+ * `componentOf(TranscriptEntryLink, MyLink, { replaces: true })` to `Components`.
+ *
+ * The caller supplies only committed entries visible to the reader and draws the link. For every such entry,
+ * the provider must return `children(href)` synchronously, building the URL from the IDs without fetching data.
+ * Search counts each hit and the Inbox offers an action before the link renders, so never skip individual entries.
+ * With no provider the token renders nothing. Check `useComponent(TranscriptEntryLink)` before offering an action
+ * that requires links.
+ */
+export const TranscriptEntryLink = transcriptWeb.component<TranscriptEntryLinkProps>("entry-link");
+
 /**
  * What the session's composer takes: the conversation it writes to, and `ref`, which receives the composer's handle
  * (to quote into it, to open its model picker).

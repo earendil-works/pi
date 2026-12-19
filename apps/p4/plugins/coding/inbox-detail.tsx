@@ -3,16 +3,10 @@
 import { Button, Link, Stack, Text } from "@earendil-works/elanor-react";
 import type { RequestId, RequestView } from "@earendil-works/p4/v1";
 import { ChevronLeftIcon, InfoIcon, RequestSheet, useMessages, type useRequest } from "@earendil-works/p4/v1/web";
+import { TranscriptEntryLink } from "@earendil-works/p4/v1/web/transcript";
 import { type ReactNode, useEffect, useRef } from "react";
 import styles from "./inbox.module.css";
-import {
-	InboxEmpty,
-	InboxError,
-	InboxSource,
-	RequestAge,
-	useConversationHref,
-	useInboxSource,
-} from "./inbox-parts.tsx";
+import { InboxEmpty, InboxError, InboxSource, RequestAge, requestEntry, useInboxSource } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 
 export function InboxDetail({
@@ -48,11 +42,24 @@ export function InboxDetail({
 	if (unavailable)
 		return detail(<InboxEmpty icon={<InfoIcon aria-hidden="true" />}>{t("requestUnavailable")}</InboxEmpty>);
 	if (failed) return detail(<InboxError onRetry={retry}>{t("requestLoadFailed")}</InboxError>);
+	const entry = view && requestEntry(view);
 	return detail(
 		<RequestSheet
 			state={state}
 			requester={view && <Requester view={view} icon={state.icon} />}
-			navigation={view?.available && view.conversation && <OpenConversation origin={view.conversation} />}
+			navigation={
+				entry && (
+					<TranscriptEntryLink {...entry}>
+						{(href) => (
+							<Text className={styles.requestContext}>
+								<Link href={href} variant="inherit">
+									{t("requestOpenConversation")}
+								</Link>
+							</Text>
+						)}
+					</TranscriptEntryLink>
+				)
+			}
 		/>,
 	);
 }
@@ -78,18 +85,5 @@ function Requester({
 				)
 			}
 		/>
-	);
-}
-
-function OpenConversation({ origin }: { readonly origin: NonNullable<RequestView["conversation"]> }) {
-	const href = useConversationHref(origin);
-	const { t } = useMessages(messages);
-	if (!href) return null;
-	return (
-		<Text className={styles.requestContext}>
-			<Link href={href} variant="inherit">
-				{t("requestOpenConversation")}
-			</Link>
-		</Text>
 	);
 }

@@ -16,7 +16,7 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
 - **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
   sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
-- **Commands** in Cmd+K include New session, New project…, New Thing…, Search messages…, Open settings, Open inbox,
+- **Commands** in Cmd+K include New session, New project…, New Thing…, Open settings, Open inbox,
   Pin session, Unpin session, Rename project…, Archive project, Delete project…, Restore project…, Show sidebar,
   Hide sidebar, Show things, Hide things, Close side panel and Open row menu (Shift+F10 or the ContextMenu key on
   a focused rail row).
@@ -49,7 +49,7 @@ return workspace;
 ## For people
 - **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) has **Search** and **Inbox** at
   the top right. Search opens the same menu as Cmd+K. Type to find commands, sessions across projects and local
-  destinations. Choose **Search messages for “…”** to search message text across all sessions you can read.
+  destinations. With Session search enabled, choose **Search messages for “…”** to search all sessions you can read.
   Session results show the containing workspace name when available. Message results show when the message was sent.
   A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.

@@ -3,30 +3,19 @@
 import { EmptyState, Text } from "@earendil-works/elanor-react";
 import { checkValue, type EpochMs, type RequestView } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
-import {
-	ActionRow,
-	ErrorLine,
-	InboxIcon,
-	PlugConnectIcon,
-	RowList,
-	useLinks,
-	useMessages,
-} from "@earendil-works/p4/v1/web";
+import { ActionRow, ErrorLine, InboxIcon, PlugConnectIcon, RowList, useMessages } from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { type ComponentType, type ReactNode, useCallback } from "react";
-import { codingRoute } from "./app-route.ts";
 import styles from "./inbox.module.css";
 import { messages } from "./messages.ts";
-import { CodingApp } from "./plugin.ts";
 
-/** Link only to a visible, committed conversation entry, in both the list and the detail. */
-export function useConversationHref(origin: RequestView["conversation"]) {
-	const links = useLinks();
-	if (!origin) return undefined;
-	const { key, entry, session } = origin;
+/** Both the list and detail can link only to a visible, committed request card. */
+export function requestEntry(view: RequestView) {
+	if (!view.available || !view.conversation) return undefined;
+	const { key, entry, session } = view.conversation;
 	const conversation = Number(key);
 	const id = Number(entry);
 	// Both values arrive as decimal strings. Reject conversions that could address a different entry.
@@ -40,8 +29,7 @@ export function useConversationHref(origin: RequestView["conversation"]) {
 		String(id) !== entry
 	)
 		return undefined;
-	const piece = codingRoute.format({ kind: "message", conversation: key as ConversationKey, entry: id as EntryId });
-	return links.href({ kind: "workspace", workspace: session }, { kind: "app", app: CodingApp, piece });
+	return { session, conversation: key as ConversationKey, entry: id as EntryId };
 }
 
 const AGENT_SUFFIX = "'s agent";
