@@ -147,10 +147,12 @@ test_the_channels_first_build_gets_a_feed_of_one_signed_item() {
 }
 
 test_a_build_gets_a_delta_from_each_of_the_seven_newest_builds_and_the_feed_keeps_seven() {
-	local minute expected=""
+	local minute expected="" said
 	channel_with 7
 	build 7
-	expect_success appcast 7 >/dev/null
+	said="$(expect_success appcast 7)"
+	# delta.sh says this once per delta it makes or checks: step 4 checks none of those step 3 made.
+	[ "$(grep -c 'the old app copied' <<<"$said")" = 7 ] || fail "not 7 deltas made and checked: $said"
 	for minute in 6 5 4 3 2 1 0; do expected+="Pi-Roam$(version 7)-$(version "$minute").delta"$'\n'; done
 	[ "$(cat "$scratch/out-7/upload")" = "Pi-Roam-$(version 7).dmg"$'\n'"${expected}appcast.xml" ] ||
 		fail "upload: $(cat "$scratch/out-7/upload")"

@@ -197,11 +197,11 @@ while IFS=$'\t' read -r old url _; do
 	fi
 done <"$work/old"
 wait
-: >"$work/made"
+: >"$work/deltas-made"
 while IFS=$'\t' read -r old _; do
 	if [ -f "$work/made-$old" ]; then
 		cat "$work/made-$old"
-		echo "$old" >>"$work/made"
+		echo "$old" >>"$work/deltas-made"
 	else
 		echo "appcast: no delta from $old made before generate_appcast: $(cat "$work/failed-$old")"
 	fi
@@ -260,7 +260,7 @@ while IFS=$'\t' read -r _ _ url length signature from; do
 	file="Pi-Roam$version-$from.delta"
 	check_enclosure "$url" "$file" "$length" "$signature"
 	check_signed "$archives/$file" "$length" "$signature"
-	if ! grep -qxF "$from" "$work/made"; then
+	if ! grep -qxF "$from" "$work/deltas-made"; then
 		old_dmg="$(awk -F '\t' -v from="$from" '$1 == from { print $2 }' "$work/old")"
 		./scripts/delta.sh check "$bin" "$archives/${old_dmg#"$prefix"}" "$new_app" "$archives/$file" "$work/check-$from"
 	fi
