@@ -83,6 +83,8 @@ export const messages = providersPlugin.messages({
 		// The command menu's model commands (`model-commands.tsx`).
 		changeModel: "Change model…",
 		thinkingLevelCommand: "Thinking level…",
+		/** What else Cmd+K finds Thinking level… by. */
+		modelThinkingLevel: "Change model thinking",
 		thinking: "Thinking",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
