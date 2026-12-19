@@ -1,6 +1,7 @@
 // A session's area on a phone (`session-strip.tsx`; target §20 "The session frame"), from documents made in Deploy fix and
 // the cards of `test/plugins/coding-side`, in a browser: tabs scroll between pinned Chat and the two
-// opening buttons. Chat and the start composer use the column's inset alone; documents keep the screen inset.
+// opening buttons. Chat and the start composer use the column's inset alone; another view (a document) fills the area
+// to its edges, the strip right above it.
 // At 320 px a clipped tab never leaves a stray close button next to Chat. The shown tab and a new
 // unseen one scroll into view, and the transcript hides while a view shows. A double tap never closes a newly selected
 // tab, and a frame sharing the screen with a second frame can still close its tab. A plugin's drawer of the views at
@@ -40,7 +41,7 @@ async function recall(w: CodingWorld, thing: ThingId, frame = ""): Promise<void>
 const CHAT = "transcript";
 
 describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
-	it("leaves Chat and the start composer to the transcript column, keeping the inset on other views", async () => {
+	it("leaves Chat and the start composer to the transcript column, another view filling the area to its edges", async () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
@@ -59,7 +60,10 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await checkSides("[data-transcript-spacer='top']", 12);
 			await checkSides("[data-coding-session] [data-composer-field]", 12);
 			await recall(w, doc);
-			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 16);
+			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 0);
+			const strip = await browser.box("[data-coding-strip]");
+			const view = await browser.box(`[data-coding-view='${thingPane(doc)}']`);
+			assert.equal(view.y, strip.y + strip.height, "the view right under the strip");
 			noErrors(w);
 		} finally {
 			await w.close();

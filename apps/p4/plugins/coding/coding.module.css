@@ -575,8 +575,8 @@
 }
 
 /* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
- * where its pane's first tab's content does (its icon, else its title: the grid's `--pane-inset`); under a phone's
- * strip, the view's scroller is inset already. */
+ * where its pane's first tab's content does (its icon, else its title: the grid's `--pane-inset`); on a phone it fills
+ * the area to its edges (`.stripView`, below), its own content keeping what room it takes. */
 .areaView {
 	display: flex;
 	flex-direction: column;
@@ -600,9 +600,15 @@
 	min-block-size: 0;
 }
 
-/* Without a placed header the strip meets the window's title bar. */
-.frame:not(:has(> .frameHead)):has(> .area .strip) {
+/* Without a placed header the strip meets the window's title bar, and so does a view shown on a phone, whatever draws
+ * its tabs (the built-in strip, a plugin's `SessionStripView`, none). Chat without a strip keeps the frame's room. */
+.frame:not(:has(> .frameHead)):has(> .area :is(.strip, .stripView)) {
 	padding-block-start: 0;
+}
+
+/* A view shown on a phone runs to the window's bottom edge, clear of the system's own controls there (its safe area). */
+.frame:has(> .area .stripView) {
+	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 .strip {
@@ -794,14 +800,10 @@
 	}
 }
 
-/* Only side entries and things need the screen inset. Chat's rows and dock share their own column. */
-.stripView {
-	margin-inline: var(--semantic-dimension-space-padding-x-large);
-}
-
-/* A side entry that is a conversation (a subagent's tab: it keeps its own room, `data-main-foot`) stands as Chat. */
-.stripView:has([data-main-foot]) {
-	margin-inline: 0;
+/* A view shown on a phone (a side entry, a thing) fills the area to its edges: no inset of the area's own around it,
+ * its content keeping the room it takes itself (a subagent's tab, `data-main-foot`, its column's, as Chat). */
+.stripView .areaView {
+	padding: 0;
 }
 
 /* The shown view scrolls inside the strip's form; its look follows its own width. */

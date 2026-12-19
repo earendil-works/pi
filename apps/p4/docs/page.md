@@ -898,7 +898,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   A view that should start where its pane's first tab's content does (its icon, else its title) pads by the grid's
   `--pane-inset` (each group sets it), with a fallback for when it shows outside a grid: `padding-inline:
   var(--pane-inset, <its own inset>)`
-  (`plugins/coding/coding.module.css`, `.areaView`).
+  (`plugins/coding/coding.module.css`, `.areaView`). On a phone the coding app's session area draws a view to its
+  edges (no inset of its own, whatever draws its tabs): a view keeps the room its content needs itself (the File
+  pane's text and foot, Session Info's rows).
   In an app sharing the row, the page's top view uses `<PaneLayout extendIntoTitleBar />` at the window's
   top (the coding app's session screen). On a desktop the grid's composition (its splits and groups) lies below the
   row, the row above it empty and dragging the window, and one decision holds for the whole composition: its tabs go

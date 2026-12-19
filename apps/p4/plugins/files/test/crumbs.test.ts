@@ -55,7 +55,9 @@ for (const viewport of [DESKTOP, PHONE]) {
 				}
 				await browser.screenshot(join(SHOTS, `files-header-${form}.png`));
 				if (viewport.phone) {
-					await browser.size({ ...PHONE, width: 320 });
+					// The room the pane had at 320 px while the session's area inset its views (16 px a side, and 6 px): the
+					// pane fills the area's width on a phone now.
+					await browser.size({ ...PHONE, width: 276 });
 					await browser.wait('!document.querySelector("[data-files-crumb]").checkVisibility()');
 					await browser.settled(here);
 					await browser.screenshot(join(SHOTS, "files-header-narrow.png"));

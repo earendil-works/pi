@@ -230,6 +230,13 @@
 	.sheetFoot {
 		block-size: calc(var(--semantic-dimension-size-x-large) + var(--semantic-dimension-border-width-default));
 	}
+
+	/* A phone's session area draws its views to its edges (coding.module.css, `.stripView`): the file's text and its
+	 * foot keep a room of their own from them, the foot's hairline still edge to edge. */
+	.sheetBody,
+	.sheetFoot {
+		padding-inline: var(--semantic-dimension-space-padding-medium);
+	}
 }
 
 /* The viewers' menu: the chosen one's name and a chevron, as compact as the foot's icon buttons; a phone's touch
