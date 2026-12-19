@@ -99,6 +99,7 @@
 		"docs/harness.md",
 		"docs/page.md",
 		"docs/apps.md",
+		"docs/ui-extension-points.md",
 		"docs/things.md",
 		"docs/sessions.md",
 		"docs/target-api.md",

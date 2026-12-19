@@ -1412,8 +1412,8 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 
 ## Where to read next
 
-- [apps.md](apps.md) (apps, `~settings`, Open in app), [sessions.md](sessions.md) (transcript, composer, read
-  marks), [things.md](things.md) (the page host from the inside), [testing.md](testing.md), [recipes.md](recipes.md).
+- [apps.md](apps.md) (apps, `~settings`, Open in app), [ui-extension-points.md](ui-extension-points.md) (every token,
+  registry and hook a plugin changes the pages with), [sessions.md](sessions.md) (transcript, composer, read marks), [things.md](things.md) (the page host from the inside), [testing.md](testing.md), [recipes.md](recipes.md).
 - Planned (target-api): [ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429) (§21).
 - The composer's parts (`composerPart`, buttons and completions) and mention types on the page (`mentionType`,
   `thingMention`): target-api §18; recipes "I want my kind to be mentionable", "I want a composer button".

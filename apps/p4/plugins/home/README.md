@@ -65,6 +65,7 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   without one, Coding stands alone.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` ("Home"), `pi:apps` ("Which app draws"); related plugins: `pi.chrome` (the app tiles, Start app),
 `pi.providers` (provider marks, the model picker), `pi.auth` (sign-in presses), `pi.radius`, `pi.backup` (restore), `pi.public-address`,

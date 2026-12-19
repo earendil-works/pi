@@ -39,6 +39,7 @@ export const SHIPPED_DOCS: readonly ShippedDoc[] = [
 	{ topic: "harness", file: "docs/harness.md", whole: true },
 	{ topic: "page", file: "docs/page.md", whole: true },
 	{ topic: "apps", file: "docs/apps.md", whole: true },
+	{ topic: "ui-extension-points", file: "docs/ui-extension-points.md", whole: true },
 	{ topic: "things", file: "docs/things.md", whole: false },
 	{ topic: "sessions", file: "docs/sessions.md", whole: false },
 	{ topic: "target-api", file: "docs/target-api.md", whole: false },

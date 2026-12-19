@@ -70,6 +70,7 @@ as a mention of that path.
 - Any folder the machine's connection reaches can be browsed, Pi's own data folder too.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 `pi:target-api` ("Mentions" and "Mentions on the page": the `file` mention type; "18. Reusing built-ins":
 `FileViewers`, `FileTypes`, the pickers), `pi:recipes` ("I want files of a type shown my way"), `pi:sessions` ("The
 transcript": attachments and chips). Related plugins: `pi.environments` (machines, the machine rule), `pi.terminals`,

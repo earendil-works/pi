@@ -84,6 +84,7 @@ Give role or Make card a person answers.
 - The owners' overviews and a person's management are owners' only; the machine's owner always stays an owner.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:things`, `pi:target-api` ("10. People: persons, groups, invites", "11. Roles: who may", "A place's Settings",
 "13. Requests and the Inbox"), `pi:apps` ("Settings screens"), `pi:names` (the words); related plugins: `pi.harness`

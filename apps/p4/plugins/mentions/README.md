@@ -75,6 +75,7 @@ a session, a file beside the conversation); dragged out, it carries its address 
   name. A stored mention whose subject no longer checks shows as its words.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` ("Mentions", "Mentions on the page"), `pi:recipes` ("I want my kind to be mentionable"); related
 plugins: `pi.transcript` (the composer), `pi.sessions`, `pi.files`, `pi.providers`, `pi.prompt`, `pi.environments`.

@@ -153,6 +153,7 @@ wins over the Pi's of the same name. The file is read live, with comments.
 the server's cache folder (`models/<provider>.json`).
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` (by section: "The interfaces and their kinds: model providers, models.json" holds the model provider
 interface, its kinds, `models.json` and the compatible endpoint; "Selections" the model picker and session models;

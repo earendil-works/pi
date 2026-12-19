@@ -1,0 +1,286 @@
+# UI extension points
+
+Every place a plugin changes Pi Roam's pages from the outside: the component tokens it replaces, the registries it adds
+to, and the hooks that hand it a part's model. One index across the base and the built-in plugins, each entry with its
+import path and where its rules live; the recipes at the end put several together.
+
+## The two mechanisms
+
+**Replace a token.** A component token (`plugin(...).component<Props>(short)`) is drawn wherever the page uses it,
+by the implementation the `Components` registry resolves. A plugin's implementation with `replaces: true` wins over the
+built-in one, whatever its place in plugin order (the first declared replacement in plugin order wins among several);
+without `replaces`, a second implementation is reported and the first kept. The replacement gets the token's props,
+nothing else: a model to draw, and where the token says so, the built-in view to fall back on (`BuiltIn`).
+
+```tsx
+import { defineFacet } from "@earendil-works/p4/v1";
+import { Components, componentOf } from "@earendil-works/p4/v1/web";
+import { RailFootView } from "@earendil-works/p4/v1/web/coding";
+
+export default defineFacet((_host, self) => {
+	self.contribute(Components, [componentOf(RailFootView, MyFoot, { replaces: true })]);
+});
+```
+
+**Add to a registry.** A registry (or the helper that contributes to it: `toolCard`, `composerPart`, `fileViewer`, …)
+takes each facet's entries, composed in plugin order: `self.contribute(Registry, [entry])`. Rules on both:
+[page.md](page.md) (tokens, `Components`), [apps.md](apps.md) (the coding app's), target-api §18 (every component),
+§19 (registries).
+
+## The window and the chrome (`/v1/web/chrome`)
+
+| Name | What | Kind |
+| --- | --- | --- |
+| `TitleBarView` | the window's title bar over its model: the page's items by `id` (`{ id, node }`), the title's place, `plugins`, `connection`, `account`, and `BuiltIn` | token |
+| `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
+| `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
+| `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
+| `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
+| `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
+| `usePhoneNavigation({ rail, row, notice })` | an app's controls in a phone bar shared with the host | hook |
+| `HostKeepsSignIn`, `HostPhoneRail`, `HostNeedsSeparateBar` | what the page's host says (the host bridge contributes them) | registry |
+| `PageRoot` (`/v1/web/kit`) | the page's root, the chrome's frame: one plugin fills it | registry |
+
+Rules: [apps.md](apps.md) "The chrome around an app", [page.md](page.md) "Phone and desktop"; target-api §21 "The
+chrome".
+
+## Pages, views and apps (`/v1/web`)
+
+| Name | What |
+| --- | --- |
+| `thingPage`, `workspacePage`, `workspaceView`, `personView`, `groupView` | a kind's or a workspace kind's look: its views, Settings part, make form |
+| `appView` | an app drawing the whole main area (`chrome: "app"`, `extendIntoTitleBar`) |
+| `modalRouteView` (`/v1/web/kit`) | a modal route over any page (`?modal=<id>`) |
+| `pageHold` | a component the frame renders for the page's life (a `TitleBarItem` on every page) |
+| `command`, `useCommand` | a command in ⌘K and its key, handled where its target shows |
+| `Recommended`, `MakeElsewhere`, `PiSettings` | kinds offered first in "+ New"; where a kind's make opens; a row of Pi's Settings |
+| `Settings`, `AddThing`, `Share`, `Invite`, `ManageDialog`, `MoveDialog`, `PageView`, `HostedView`, `AppCannotShow`, `SheetFrame`, `RowSheet`, `ConfirmPopover`, `ConfirmSheet`, `PickerShell`, `TitleRow`, `HereRows`, `RowList` and the rows, `ErrorLine`, `NotAvailable` | the base's components, each a token (the things plugin implements them) |
+
+Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
+
+## The coding app (`/v1/web/coding`)
+
+| Name | What | Kind |
+| --- | --- | --- |
+| `RailView { model }`, `RailRowView { row, model }` | the rail and one row over the rail's headless model | token |
+| `RailFootView { model }` | the rail's foot: `frame` (the sidebar, `collapsed`: Elanor's `Sidebar.Trigger` collapses it; or the drawer with `close`), `settings`, `things` | token |
+| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a group of the rail (`slot: "header"`: an icon button in its header); how a kind's rows look; a row menu's item | registry |
+| `CodingScreenTitle { shows, BuiltIn }` | the title in the bar while the rail is out of view: the session or the focus | token |
+| `SessionStripView { tabs }` | a session's tabs on a phone (the strip above the view) | token |
+| `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, area | hook |
+| `useDrawerSwipe({ side, within, enabled, open, onOpen })` | a drawer's swipe, the rail's mirrored for a drawer at the screen's end | hook |
+| `RailOpenItem` | the id of ☰, the rail's title bar item on a phone | constant |
+| `StartComposer`, `SessionFrame`, `SessionHere` | the start screen's composer; a whole session for another app's pane; who is in a session | token |
+
+```tsx
+self.contribute(CodingRailSections, [{ id: "acme.boards.recent", title: messages.message("recent"), order: 30, section: Recent }]);
+self.contribute(CodingRailActions, [{ id: "acme.boards.open", title: messages.message("open"), order: 75, run: openRow }]);
+```
+
+Rules: [apps.md](apps.md) "Built so the look can change", "The rail's extension points", "The chrome around an app";
+target-api §20.
+
+## The pane grid (`/v1/web/layout`)
+
+| Name | What | Kind |
+| --- | --- | --- |
+| `PaneLayout` | the pane grid every view places: splits and tab groups, chips on a phone | token |
+| `PaneTabBar` | a group's band of tabs in every grid on a desktop: spread `band` on its root and each tab's `mark` on the tab's | token |
+| `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band | token |
+
+```tsx
+function MyTab({ tab, actions }: PaneTabProps) {
+	return (
+		<span {...tab.mark}>
+			<button onClick={() => actions.show(tab.pane)} onPointerDown={(event) => actions.drag(tab.pane, event)} type="button">
+				{tab.title}
+			</button>
+		</span>
+	);
+}
+```
+
+Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane grid".
+
+## Sessions, the transcript and the composer (`/v1/web/transcript`, `/v1/web/sessions`, `/v1/web/subagents`)
+
+| Name | What | Kind |
+| --- | --- | --- |
+| `Transcript`, `SessionComposer`, `Composer`, `AttachDrop`, `TranscriptColumn`, `TranscriptDock`, `WorkingMark`, `SenderLine`, `PathChip`, `ThingItem`, `MessageMention`, `SessionCommands` | the transcript's parts, each swapped alone | token |
+| `entryRenderer(self, Entry, Render)` (`EntryRenderers`) | how another plugin's entry kind draws in a transcript | registry |
+| `toolCard(self, tool, card)` (`ToolCards`) | a tool call's card | registry |
+| `SessionParts`: `{ slot: "header", part, component }`, `sidePart({ token, title, icon, component, … })` | an item of a session frame's header; a view of a session's area ("+" menu, `useSessionSide().open`) | registry |
+| `composerPart(self, part)` (`ComposerParts`) | the composer's parts by `slot`: `controls` (beside Send), `footer` (the row below the field), `below` (chips under the frame), `suggestions` (a trigger's list: mentions or text), `attach` (how files attach) | registry |
+| `useSessionSide()`, `useOpenConversation()` | the session's area around the caller (open a view); open a subagent's conversation | hook |
+| `SessionMark`, `SessionLocation`, `LocationPicker`, `FirstLogin`, … | a session's status mark; where it works; the folder picker | token |
+| `useConversationLocation(session, conversation)` | where a session's conversation works (`chosen`: machine id and folder) | hook |
+| `SubagentsBar`, `SubagentPane`, `ConversationCommands` | the subagents' summary above the composer; a subagent's view | token, side part |
+
+```tsx
+composerPart(self, { slot: "controls", part: "acme.voice.dictate", button: Dictate });
+self.contribute(SessionParts, [{ slot: "header", part: "acme.deploy.status", component: DeployStatus }]);
+```
+
+Rules: target-api §18 ("Tool cards", the transcript's extension points, `SessionParts`), §9, §20; [sessions.md](sessions.md).
+
+## Other plugins
+
+| Name | Import | What |
+| --- | --- | --- |
+| `CommandGroup`, `CommandItem`, `CommandMenuButton` | `/v1/web/commands` | a command menu page's choices; the menu's button |
+| `fileViewer(self, viewer)` (`FileViewers`), `FilesPane`, `FilePane`, `FolderPicker`, `FilePicker`, `FileLinksProvider` | `/v1/web/files` | how files show; the files' views; the pickers |
+| `homePart(self, part)` (`HomeParts`), the squares (`ThingSquare`, `ProviderSquare`, `Act`, `Hero`, …) | `/v1/web/home` | Home's tiles and pieces |
+| `preferenceView`, `preferenceSection`, `profileRow` (`PreferenceViews`, `PreferenceSections`, `ProfileRows`), `ProfileValueRow` | `/v1/web/preferences` | a preference's row, a section of the person's settings, a profile row |
+| `ModelPicker`, `ProviderMark`, `ModelCommands`, `ModelChoices`, `ModelsRow`, … | `/v1/web/providers` | model choice and providers' rows |
+| `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |
+| `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |
+| `SignInForm`, `SignInPress`, `RestoreBackup`, `ShowAround`, `RadiusMark`, `RadiusSignIn`, `RecoveryKeyRow` | `/v1/web/<plugin>` | their plugins' forms and marks |
+| `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`) |
+
+## Recipes
+
+### A phone's title bar: only the Plugins chip, no ☰, the session's name over where it works
+
+`TitleBarView` keeps the built-in bar without ☰ (by its id, `RailOpenItem`), the account and the connection;
+`CodingScreenTitle` titles a session by its name with its machine and folder under it. The rail still opens by its
+swipe. Test plugin: `test/plugins/coding-phone-bar`.
+
+```tsx
+import { defineFacet, type SessionId } from "@earendil-works/p4/v1";
+import { Components, componentOf, useWorkspace } from "@earendil-works/p4/v1/web";
+import { TitleBarTitle, TitleBarView, type TitleBarViewProps } from "@earendil-works/p4/v1/web/chrome";
+import { CodingScreenTitle, type CodingScreenTitleProps, RailOpenItem } from "@earendil-works/p4/v1/web/coding";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import { useConversationLocation } from "@earendil-works/p4/v1/web/sessions";
+
+export default defineFacet((_host, self) => {
+	self.contribute(Components, [
+		componentOf(TitleBarView, PhoneBar, { replaces: true }),
+		componentOf(CodingScreenTitle, ScreenTitle, { replaces: true }),
+	]);
+});
+
+function PhoneBar(model: TitleBarViewProps) {
+	const { BuiltIn } = model;
+	const items = model.items.filter((item) => item.id !== RailOpenItem);
+	return <BuiltIn {...model} account={null} connection={null} items={items} />;
+}
+
+function ScreenTitle({ shows, BuiltIn }: CodingScreenTitleProps) {
+	return shows.kind === "session" ? <SessionTitle session={shows.session} /> : <BuiltIn shows={shows} />;
+}
+
+const INFO = ["info"] as const;
+
+function SessionTitle({ session }: { readonly session: SessionId }) {
+	const hold = useWorkspace(session, INFO);
+	const where = useConversationLocation(session, undefined);
+	const machines = useMachines(session);
+	const chosen = where.kind === "ready" ? where.chosen : null;
+	const machine =
+		chosen === null || machines.kind !== "ready"
+			? undefined
+			: machines.rows.find((row) => row.machine === chosen.machine)?.name;
+	return (
+		<TitleBarTitle
+			subtitle={chosen === null || machine === undefined ? undefined : `${machine} · ${chosen.folder}`}
+			title={hold.kind === "ready" ? hold.held.data.info.name : ""}
+		/>
+	);
+}
+```
+
+### A phone's session tabs without the strip: a button at the bar's end
+
+`SessionStripView` draws no strip but a `TitleBarItem` (it renders inside the session's area, so `tabs` is the area's);
+a `TitleBarView` replacement puts that item at the bar's end in the account's place. On a phone, Back from any view
+returns to Chat, so no strip is needed to get back.
+
+```tsx
+import { defineFacet } from "@earendil-works/p4/v1";
+import { Components, componentOf, SheetFrame, useSheet } from "@earendil-works/p4/v1/web";
+import { TitleBarItem, TitleBarView, type TitleBarViewProps } from "@earendil-works/p4/v1/web/chrome";
+import { type SessionTabs, SessionStripView } from "@earendil-works/p4/v1/web/coding";
+
+export default defineFacet((_host, self) => {
+	self.contribute(Components, [
+		componentOf(SessionStripView, TabsButton, { replaces: true }),
+		componentOf(TitleBarView, Bar, { replaces: true }),
+	]);
+});
+
+function TabsButton({ tabs }: { readonly tabs: SessionTabs }) {
+	const sheet = useSheet();
+	return (
+		<TitleBarItem id="acme.tabs">
+			<button onClick={() => sheet.open("tabs")} type="button">
+				{tabs.views.length}
+			</button>
+			{sheet.isOpen("tabs") ? (
+				<SheetFrame onClose={sheet.close} title="Views">
+					{tabs.views.map((view) => (
+						<button key={view.pane} onClick={() => tabs.show(view.pane)} type="button">
+							{view.title}
+						</button>
+					))}
+					{tabs.entries.map((entry) => (
+						<button key={entry.part} onClick={() => tabs.open({ kind: "part", part: entry.part })} type="button">
+							+ {entry.title}
+						</button>
+					))}
+				</SheetFrame>
+			) : null}
+		</TitleBarItem>
+	);
+}
+
+function Bar(model: TitleBarViewProps) {
+	const { BuiltIn } = model;
+	const tabs = model.items.find((item) => item.id === "acme.tabs");
+	return <BuiltIn {...model} account={tabs?.node ?? null} items={model.items.filter((item) => item !== tabs)} />;
+}
+```
+
+### A phone's session tabs in a drawer at the screen's end
+
+The same `SessionStripView` replacement draws an Elanor `Drawer` at the end, opened by a swipe toward the start across
+the session's area (`useDrawerSwipe`, never within 48 px of the screen's end: the system's back gesture) and through a
+sheet, so Back closes it: the open views (show, close), the session's things not open (`tabs.things`, loading, ready or
+failed; opening one moves it into `views`) and the entries "+" offers. Test plugin: `test/plugins/coding-tabs-replaced`.
+
+```tsx
+function TabsDrawer({ tabs }: { readonly tabs: SessionTabs }) {
+	const sheet = useSheet();
+	const open = sheet.isOpen("tabs");
+	const swipe = useDrawerSwipe({
+		side: "end",
+		within: tabs.area,
+		enabled: useNarrowViewport(),
+		open,
+		onOpen: () => sheet.open("tabs"),
+	});
+	return (
+		<Drawer.Root onOpenChange={(next) => (next ? undefined : sheet.close())} open={open || swipe.swiping} swipeDirection="right">
+			<Drawer.Portal keepMounted>
+				<Drawer.Backdrop ref={swipe.backdrop} />
+				<Drawer.Viewport>
+					<Drawer.Popup ref={swipe.popup}>
+						{tabs.views.map((view) => (
+							<button key={view.pane} onClick={() => tabs.show(view.pane)} type="button">
+								{view.title}
+							</button>
+						))}
+						{tabs.things.kind === "ready"
+							? tabs.things.rows.map((row) => (
+									<button key={row.thing} onClick={() => tabs.open({ kind: "thing", thing: row.thing })} type="button">
+										{row.name}
+									</button>
+								))
+							: null}
+					</Drawer.Popup>
+				</Drawer.Viewport>
+			</Drawer.Portal>
+		</Drawer.Root>
+	);
+}
+```

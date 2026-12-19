@@ -92,6 +92,7 @@ In this Pi's `pi.json`, under `plugins`:
 The device policy may require, deny or restrict plugins and sources; the Plugins page names it where it does.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` ("The chrome", "Plugins", "Plugin sources", "Modal routes", "16. Preferences"), `pi:apps` ("Switching
 apps", "The chrome around an app"), `pi:page` ("Modal routes"); related plugins: `pi.control` (plugins, apply,

@@ -56,6 +56,7 @@ the field's text, and in a pane without one the browser selects as it does.
 - `mod+;` types no character: off a Mac it reaches the commands from a terminal pane too.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` ("The pane grid"), `pi:page` ("Phone and desktop", "Commands and keys"); related plugins: `pi.coding`
 (its session area), `pi.commands` (the command menu and keys).

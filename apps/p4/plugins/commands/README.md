@@ -67,6 +67,7 @@ runs. `pi-roam config check` reports skipped entries; `pi-roam config` shows a k
 ```
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` ("Commands and keys", "28. Configuration files"). Related plugins: `pi.preferences` (where the person's
 keys are kept), `pi.mentions` (Go to's search), `pi.layout` (the pane grid's `mod+;` keys), `pi.transcript` (the

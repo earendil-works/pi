@@ -19,8 +19,8 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Commands** in Cmd+K: New session, Open settings, Pin session, Unpin session, Rename project…, Archive project,
   Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu (Shift+F10 or the
   ContextMenu key on a focused rail row).
-- **Extension points** for other plugins' pages (`/v1/web/coding`): rail sections (use `slot: "header"` for
-  an icon button, omit it for a group below New), row looks and menu items
+- **Extension points** for other plugins' pages (`/v1/web/coding`; all of Pi Roam's: `pi:ui-extension-points`): rail
+  sections (use `slot: "header"` for an icon button, omit it for a group below New), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
   `RailFootView` (the rail's foot over its model), `SessionStripView` (a session's tabs on a phone, over
   `useSessionTabs()`, the area's tabs every part of it reads; `useDrawerSwipe` for a drawer of its own),
@@ -101,6 +101,7 @@ return workspace;
 - The rail orders projects by name; there is no manual order.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 `pi:apps` (the coding app, "Settings screens", "Searching sessions and messages from the rail", "Opening the
 conversation from the Inbox", "The rail's extension points"), `pi:target-api` ("20. Writing an app: the coding app",
 "8. Workspaces and their workspace kinds"), `pi:sessions`. Related plugins: `pi.sessions` (sessions, session

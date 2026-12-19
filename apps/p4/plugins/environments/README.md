@@ -85,6 +85,7 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
   (`pi:testing`).
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` ("7. Interfaces: one contract, many kinds", "Interface-wide consumers"), `pi:harness` ("Models and
 environments", "Prompt sections"), `pi:sessions` ("The session workspace", "Models and locations"), `pi:pi-roam`

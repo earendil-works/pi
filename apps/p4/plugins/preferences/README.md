@@ -41,6 +41,7 @@ saved says "Could not save your preference. Try again." under it.
   and one it can't take shows the default.
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:target-api` ("16. Preferences"); related plugins: `pi.chrome` (Your settings, theme and language),
 `pi.transcript`, `pi.commands`.

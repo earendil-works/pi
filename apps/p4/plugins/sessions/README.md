@@ -121,6 +121,7 @@ value changes; a person's later change stands until then (no lock). A model's pr
 named by id or by key (`{ "thing": "pi.providers.anthropic:anthropic" }`, `{ "thing": "pi.environments.this-device" }`).
 
 ## More
+The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 
 `pi:sessions` (by section: "The session workspace", "The agent thing", "Models and locations", "Read marks"),
 `pi:target-api` ("9. Sessions and the agent thing", "Session defaults"), `pi:things`. Related plugins:

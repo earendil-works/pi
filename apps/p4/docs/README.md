@@ -189,6 +189,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `sessions.md` | 12k | sessions and the transcript |
 | `page.md` | 14k | the web facet; Elanor and Max's specs ("The look") |
 | `apps.md` | 8.4k | apps, the frame, settings, switching apps |
+| `ui-extension-points.md` | 4.5k | every page-side token a plugin replaces, registry it adds to and hook it reads, by area, with recipes |
 | `recipes.md` | 44k | task-first checked code, by heading |
 | `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
@@ -198,8 +199,8 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 
 **Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is
 `SHIPPED_DOCS` in `src/shipped-docs.ts`): `pi-roam.md`, `writing-plugins.md`, `plugins.md`, `recipes.md` (with `recipes/`), `names.md`,
-`testing.md`, `data.md`, `harness.md`, `page.md`, `apps.md`, and by section `things.md`, `sessions.md`,
-`target-api.md`. They ship in Pi Roam's package and must stand alone: a link between them names another shipped doc
+`testing.md`, `data.md`, `harness.md`, `page.md`, `apps.md`, `ui-extension-points.md`, and by section `things.md`,
+`sessions.md`, `target-api.md`. They ship in Pi Roam's package and must stand alone: a link between them names another shipped doc
 (`[plugins.md](plugins.md)`, read as `pi:plugins`) or a recipe's file; a link to any other doc of this folder is its
 repository address (`https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md`).
 `test/shipped-docs.test.ts` holds both on the packed files.
