@@ -402,6 +402,25 @@ describe("the onboarding app's shell", () => {
 		);
 	});
 
+	it("ends in Coding on Escape at the last step once asked, recording the end", async () => {
+		const tour = await opened(at("coding", "anywhere"), {
+			tracks: [{ track: "coding", workspace: session, step: "anywhere", finished: false }],
+			children: [LIVE],
+		});
+		await waitFor(() => assert.ok(document.querySelector("[data-tour-phone]") !== null, "the phone"), {
+			timeout: 4000,
+		});
+		await tour.user.keyboard("{Escape}");
+		await tour.user.click(await waitFor(() => tour.screen.getByRole("button", { name: "Leave" })));
+		await waitFor(() => {
+			assert.ok(
+				onboardingCalls(tour).some((call) => call.method === "finish"),
+				"finished",
+			);
+			assert.match(location.href, new RegExp(`${session}.*coding`));
+		});
+	});
+
 	it("ends to Home on End the tour at once before the last step, and on Escape once asked", async () => {
 		const tour = await opened(at("coding", "places"));
 		const close = await waitFor(() => tour.screen.getByRole("link", { name: "End the tour" }));
