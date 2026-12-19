@@ -167,6 +167,16 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				return sidebar.getBoundingClientRect().right <= 0 || getComputedStyle(sidebar).visibility === "hidden";
 			})()`);
 			await browser.screenshot(join(SHOTS, "coding-settings-phone.png"));
+			const more = `${face} [data-things-row-more="${notes}"]`;
+			const actions = `[data-things-thing-sheet="${notes}"]`;
+			await browser.settled(more);
+			await browser.click(more);
+			await browser.settled(`${actions} [data-things-row-rename="${notes}"]`);
+			assert.equal(await browser.evaluate(`document.querySelector('${actions}')?.getAttribute("role")`), "dialog");
+			await browser.back();
+			await browser.wait(
+				`document.querySelector('${actions}') === null && document.querySelector('${notesRow}') !== null`,
+			);
 			await browser.evaluate(`document.querySelector('${planRow}').scrollIntoView({ block: "nearest" })`);
 			await browser.click(planRow);
 			const drawer = '[data-sheet-frame="drawer"]';
@@ -241,6 +251,17 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const overview = await browser.evaluate("location.pathname + location.search");
 			const groups = await browser.evaluate(
 				`document.querySelectorAll('[data-coding-area] [data-pane-group]').length`,
+			);
+			const trigger = `${body} [data-things-row-more="${plan}"]`;
+			const menu = `[data-things-row-menu="${plan}"]`;
+			const before = (await browser.history()).index;
+			await browser.click(trigger);
+			await browser.settled(`${menu} [data-things-row-rename="${plan}"]`);
+			assert.equal(await browser.evaluate(`document.querySelector('${menu}')?.getAttribute("role")`), "menu");
+			assert.equal((await browser.history()).index, before, "the anchored menu adds no history entry");
+			await browser.escape();
+			await browser.wait(
+				`document.querySelector('${menu}') === null && document.activeElement?.matches('${trigger}')`,
 			);
 			await browser.click(row);
 			const detail = `${body} [data-coding-session-settings="thing"] [data-things-thing-settings="here"]:not([data-drawing])`;
@@ -341,6 +362,69 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
+		it(`opens Global Settings row actions in the sidebar's ${viewport.phone ? "drawer" : "anchored menu"} (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner");
+			try {
+				const { browser } = w.page;
+				const thing = await w.store((store, ctx) =>
+					store.make({ workspace: w.pi, kind: DocumentKind.name, name: "Plan", by: BY, input: {} }, ctx),
+				);
+				const globalSettings = pathTo([w.pi], "/-/~settings?app=pi.coding.app");
+				const trigger = `[data-things-row-more="${thing}"]`;
+				const menu = viewport.phone ? `[data-things-thing-sheet="${thing}"]` : `[data-things-row-menu="${thing}"]`;
+				const rename = `${menu} [data-things-row-rename="${thing}"]`;
+				await w.page.open(globalSettings);
+				await browser.settled(trigger);
+				const before = (await browser.history()).index;
+				await browser.click(trigger);
+				await browser.settled(rename);
+				assert.equal((await browser.history()).index, before + (viewport.phone ? 1 : 0));
+				if (!viewport.phone) {
+					assert.ok(
+						await browser.evaluate(`(() => {
+							const anchor = document.querySelector('${trigger}').getBoundingClientRect();
+							const menu = document.querySelector('${menu}');
+							return menu.getAttribute("role") === "menu"
+								&& Math.abs(menu.getBoundingClientRect().right - anchor.right) < 2;
+						})()`),
+						"the menu is aligned with the row's trigger",
+					);
+					await browser.escape();
+					await browser.wait(
+						`document.querySelector('${menu}') === null && document.activeElement?.matches('${trigger}')`,
+					);
+					await browser.click(trigger);
+					await browser.settled(rename);
+				}
+				await browser.click(rename);
+				const input = `[data-things-thing-sheet="${thing}"] input[data-things-row-rename]`;
+				await browser.wait(`document.activeElement?.matches('${input}') === true`);
+				await browser.evaluate(`document.querySelector('${input}').select()`);
+				await browser.call("Input.insertText", { text: "Updated plan" });
+				await browser.enter();
+				await browser.wait(
+					`document.querySelector('[data-things-row="${thing}"]')?.textContent.includes("Updated plan")`,
+				);
+				if (!viewport.phone) {
+					await browser.wait(`document.querySelector('${input}') === null`);
+					await browser.click(trigger);
+					const remove = `${menu} [data-things-row-delete="${thing}"]`;
+					await browser.settled(remove);
+					await browser.click(remove);
+					const confirm = `[data-things-confirm-delete="${thing}"]`;
+					const cancel = `${confirm} [data-things-confirm-cancel]`;
+					await browser.settled(cancel);
+					await browser.click(cancel);
+					await browser.wait(
+						`document.querySelector('${confirm}') === null && document.querySelector('[data-things-row="${thing}"]') !== null`,
+					);
+				}
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		it(`Global's Helpers row (nobody let in) opens its Settings face in one step, with its 🔒 line; no ⋯ (${form})`, async () => {
 			// The fixed probe's helpers: seeded in Pi, fixed, only an agents' tick, so no person is let in.
 			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/fixed-probe"]);

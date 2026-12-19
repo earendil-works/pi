@@ -183,8 +183,8 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 	{
 		rule: "a row not let in on has a ⋯ only where its sheet holds an action for the reader",
 		file: "plugins/things/workspace-settings.tsx",
-		find: 'tap === "open" || row.letIn || Object.values(actionsOf(row)).includes(true)',
-		replace: 'tap === "open" || row.letIn || row.fixed === false || actionsOf(row).hide',
+		find: '(!anchoredMenu && (tap === "open" || row.letIn)) || Object.values(actionsOf(row)).includes(true)',
+		replace: '(!anchoredMenu && (tap === "open" || row.letIn)) || row.fixed === false || actionsOf(row).hide',
 		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
 		fails: "no Move, no Hide: no action, no ⋯",
 	},

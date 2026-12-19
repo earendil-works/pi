@@ -48,6 +48,7 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
+	useNarrowViewport,
 	useRegistry,
 	useWorkspace,
 	ValueRow,
@@ -55,7 +56,6 @@ import {
 } from "@earendil-works/p4/v1/web";
 import {
 	type KindGroup,
-	type More,
 	type RowData,
 	useOpenThing,
 	type WorkspaceFaceShown,
@@ -72,10 +72,10 @@ import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
 import { useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import { FoldRow } from "./rows.tsx";
+import { FoldRow, type RowAct } from "./rows.tsx";
 import { SETTINGS, SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
-import { ThingRowSheet } from "./thing-row-sheet.tsx";
+import { ThingRowMenu, ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
 import { TitleInPlace } from "./title-in-place.tsx";
@@ -165,6 +165,7 @@ function Face({
 	const things =
 		shown === undefined ? null : (
 			<KindGroups
+				desktopMenus={pane?.kind === "things" || (pi && pane === undefined)}
 				order={pane?.kind === "things" ? "flat" : "name"}
 				origins={origins}
 				idle={shown.idle}
@@ -359,10 +360,11 @@ export function HereRowsView({
  * shares (ignoring case: a document "plan" beside a board "Plan") gets its kind's title at its end.
  * Which groups are open is this list's own state: not stored, not in the address, gone with the face. A thing's tap
  * opens its Settings face (`tap: "settings"`, let in or not) or the thing itself (`tap: "open"`), through the view host,
- * its ⋯ its sheet: with `tap: "open"` and on a row the reader is let in on always, on any other only where its sheet
- * holds an action for the reader (no ⋯ over an empty sheet). Nothing while the kinds' data loads.
+ * its ⋯ the row actions. An anchored menu opens only where an action is available. A sheet can also show details
+ * for a row the reader is let in on or a row in a list with `tap: "open"`. Nothing while the kinds' data loads.
  */
 const KindGroups = memo(function KindGroups({
+	desktopMenus = false,
 	workspace,
 	rows,
 	locked,
@@ -372,6 +374,7 @@ const KindGroups = memo(function KindGroups({
 	idle = NONE_IDLE,
 	tap = "settings",
 }: {
+	readonly desktopMenus?: boolean;
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
 	readonly locked: LockedSeeds;
@@ -386,24 +389,41 @@ const KindGroups = memo(function KindGroups({
 	const names = useNames();
 	const openThing = useOpenThing();
 	const links = useLinks();
+	const narrow = useNarrowViewport();
+	const anchoredMenu = desktopMenus && !narrow;
 	const grouping = useKindGrouping();
 	// The thing whose row's sheet is open, by its id: its row read live, the sheet gone with it (moved, deleted).
 	const [chosen, setChosen] = useState<ThingId | undefined>(undefined);
 	// The groups folded open, by key.
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(NONE_UNFOLDED);
-	// The rows not let in on get a ⋯ only where their sheet holds an action: theirs are the only actions asked.
-	const unread = useMemo(() => (tap === "open" ? NO_ROWS : rows.filter((row) => !row.letIn)), [rows, tap]);
-	const actionsOf = useSheetActions(workspace, unread, tap === "open" ? "view" : "settings", locked);
+	// An anchored menu must know that an action like Override here is available before it shows its trigger.
+	const rowsToCheck = useMemo(
+		() => (anchoredMenu ? rows : tap === "open" ? NO_ROWS : rows.filter((row) => !row.letIn)),
+		[anchoredMenu, rows, tap],
+	);
+	const actionsOf = useSheetActions(workspace, rowsToCheck, tap === "open" ? "view" : "settings", locked);
 	const open = (row: ManagedRow) =>
 		tap === "open"
 			? openThing(workspace, row.thing, row)
 			: links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);
-	const more = (row: ManagedRow, name: string): More | undefined =>
-		tap === "open" || row.letIn || Object.values(actionsOf(row)).includes(true)
+	const more = (row: ManagedRow, name: string): RowAct | undefined =>
+		(!anchoredMenu && (tap === "open" || row.letIn)) || Object.values(actionsOf(row)).includes(true)
 			? {
 					label: t("rowActions", name),
 					onChoose: () => setChosen(row.thing),
 					data: { "data-things-row-more": row.thing },
+					renderMenu: anchoredMenu
+						? (trigger) => (
+								<ThingRowMenu
+									destination="settings"
+									from={row.from === null ? place : (origins?.get(row.from) ?? "")}
+									locked={locked}
+									row={row}
+									trigger={trigger}
+									workspace={workspace}
+								/>
+							)
+						: undefined,
 				}
 			: undefined;
 	const toggle = (key: string) =>
@@ -519,7 +539,7 @@ const NONE_UNFOLDED: ReadonlySet<string> = new Set();
 type RowLabel = (name: string, row: ManagedRow) => ReactNode;
 
 /** A thing's row's ⋯, if it has one. */
-type RowMore = (row: ManagedRow, name: string) => More | undefined;
+type RowMore = (row: ManagedRow, name: string) => RowAct | undefined;
 
 /**
  * A group's rows: its one thing's row (`aside` at its end: its kind's title where its name is shared), else the group's
