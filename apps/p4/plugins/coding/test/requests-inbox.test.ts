@@ -60,7 +60,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					await browser.evaluate(
 						`getComputedStyle(document.querySelector('[data-coding-archive-name]')).fontSize`,
 					),
-					"14px",
+					// A phone's drawer reads its rows at the transcript's size, the desktop sidebar compact.
+					phone ? "16px" : "14px",
 				);
 				await browser.wait(visible("[data-coding-new]"));
 				assert.equal(await browser.evaluate(absent(`${rail} [data-coding-rail-foot] ${ENTRY}`)), true);
