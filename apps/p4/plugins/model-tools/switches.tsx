@@ -6,6 +6,7 @@ import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
@@ -80,7 +81,7 @@ function MakeForm({
 	return (
 		<div data-model-tools-override-source={source}>
 			<RowNote>{t("toolsNote")}</RowNote>
-			<ToolSwitches off={off} onSwitch={(tool, on) => setOff(switched(off, tool, on))} />
+			<ToolSwitches off={off} onSwitch={(tool, on) => setOff(switched(off, tool, on))} row={CheckRow} />
 		</div>
 	);
 }
@@ -122,15 +123,17 @@ function switched(off: readonly ModelSwitch[], tool: ModelSwitch, on: boolean): 
 function ToolSwitches({
 	off,
 	onSwitch,
+	row: Row = SwitchRow,
 }: {
 	readonly off: readonly ModelSwitch[];
 	readonly onSwitch: ((tool: ModelSwitch, on: boolean) => void) | undefined;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<RowList data={{ "data-model-tools-switches": "" }}>
 			{MODEL_TOOLS.map((tool) => (
-				<SwitchRow
+				<Row
 					checked={!off.includes(tool)}
 					data={{ "data-model-tools-switch": tool }}
 					description={t(LABELS[tool].line)}
@@ -139,7 +142,7 @@ function ToolSwitches({
 					onChange={onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
 				/>
 			))}
-			<ManageRow off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
+			<ManageRow row={Row} off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
 		</RowList>
 	);
 }
