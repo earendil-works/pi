@@ -216,7 +216,7 @@ describe("where an arrival address lands", () => {
 		assert.deepEqual(lands(at({ from: ids.view("gone.app") }), [pi, labBoard]).face, NO_FACE);
 	});
 
-	it("a Settings face from an app: its declared Settings piece in it, else the generic face", () => {
+	it("a Settings face from an app: its declared Settings piece in it, else the generic face naming the app", () => {
 		const settings = { kind: "settings" } as const;
 		assert.deepEqual(lands(at({ face: settings, from: WITH_SETTINGS.id }), [pi, labBoard]), {
 			path: ["pi", "lab"],
@@ -224,7 +224,13 @@ describe("where an arrival address lands", () => {
 			piece: ["~settings"],
 			stray: false,
 		});
-		assert.deepEqual(lands(at({ face: settings, from: CODING.id }), [pi, lab]).face, settings);
+		// Its way up goes back to the app (`?from=`).
+		assert.deepEqual(lands(at({ face: settings, from: CODING.id }), [pi, lab]).face, {
+			kind: "settings",
+			from: CODING.id,
+		});
+		// An app no longer registered names none.
+		assert.deepEqual(lands(at({ face: settings, from: ids.view("gone.app") }), [pi, lab]).face, settings);
 		assert.deepEqual(lands(at({ face: settings }), [pi, lab]).face, settings);
 	});
 

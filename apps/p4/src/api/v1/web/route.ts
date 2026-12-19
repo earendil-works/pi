@@ -34,7 +34,14 @@ export type Target =
  * of this place in another app), a view (`?view=`: no app), or nothing yet (the page host resolves it, in place).
  */
 export type Face =
-	| { readonly kind: "settings" }
+	| {
+			readonly kind: "settings";
+			/**
+			 * The app a link to it was made in that draws no Settings face of its own (`?from=`, kept from the arrival):
+			 * its way up goes back to that app instead.
+			 */
+			readonly from?: ViewId;
+	  }
 	| { readonly kind: "app"; readonly app: ViewId }
 	| { readonly kind: "view"; readonly view: ViewId }
 	| { readonly kind: "none" };
@@ -217,7 +224,16 @@ export function routeOf(at: string): Route {
 	const named = targetNamed(workspace, after.slice(path.length));
 	if (named === undefined) return UNKNOWN;
 	const { target, settings, piece } = named;
-	const face: Face = settings ? SETTINGS : (app ?? (view !== undefined ? { kind: "view", view } : NONE));
+	// The app a Settings face was opened from (`?from=`): only on a face carrying no choice and no piece.
+	const from =
+		settings && asked.app === null && asked.view === null && piece.length === 0
+			? choiceOf(url.searchParams.get("from"))
+			: undefined;
+	const face: Face = settings
+		? from === undefined
+			? SETTINGS
+			: { kind: "settings", from }
+		: (app ?? (view !== undefined ? { kind: "view", view } : NONE));
 	return { kind: "target", path, target, face, piece, stray: settings && (asked.app !== null || asked.view !== null) };
 }
 
@@ -645,6 +661,7 @@ function withChoice(path: string, face: Face): string {
 		case "view":
 			return `${path}?view=${face.view}`;
 		case "settings":
+			return face.from === undefined ? path : `${path}?from=${face.from}`;
 		case "none":
 			return path;
 	}

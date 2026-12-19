@@ -109,6 +109,15 @@ describe("routeOf", () => {
 		assert.equal((routeOf("/w/pi/f?view=v") as Extract<Route, { kind: "target" }>).stray, false);
 	});
 
+	it("reads the app a Settings face was opened from (`?from=`), on the Settings face alone", () => {
+		const face = (path: string) => (routeOf(path) as Extract<Route, { kind: "target" }>).face;
+		assert.deepEqual(face("/w/pi/f/t/n/settings?from=pi.home.app"), { kind: "settings", from: "pi.home.app" });
+		assert.deepEqual(face("/w/pi/f/settings?from=bad%20id"), { kind: "settings" });
+		assert.deepEqual(face("/w/pi/f/settings?from=pi.home.app&view=a"), { kind: "settings" });
+		assert.deepEqual(face("/w/pi/f/settings/-/x?from=pi.home.app"), { kind: "settings" });
+		assert.deepEqual(face("/w/pi/f?from=pi.home.app"), { kind: "none" });
+	});
+
 	// Astra, round 1, should 6: home and /me read both as well.
 	it("reads both `?app=` and `?view=` anywhere, and a reserved segment out of place, as no address", () => {
 		for (const at of ["/w/pi/f", "/", "/-/x", "/me"]) {
@@ -244,6 +253,7 @@ describe("routeOf", () => {
 			"/w/pi/f/settings",
 			"/w/pi/f/t/n?view=pi.markdown-documents.document",
 			"/w/pi/f/t/n/settings",
+			"/w/pi/f/t/n/settings?from=pi.home.app",
 			"/w/pi/f/p/leo?view=test.person",
 			"/w/pi/a%2Fb/x%20y?view=test.app",
 			"/w/pi/f/-/a:b/c%40d",

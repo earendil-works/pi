@@ -144,7 +144,7 @@ function Face({
 	const owner = me?.kind === "person" && me.owner;
 	return (
 		<div className={styles.face} data-things-workspace-settings={workspace}>
-			<SettingsUp to={parent} />
+			<SettingsUp target={{ kind: "workspace", workspace }} to={parent} />
 			{titled === "host" ? null : <Head parent={parentName} workspace={workspace} />}
 			{pi && me?.kind === "person" ? (
 				<>

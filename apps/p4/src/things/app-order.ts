@@ -75,8 +75,10 @@ export function arrivalOf(at: RouteOf<"at">, rows: readonly PathRow[], apps: Reg
 	const fromApp = from === undefined ? undefined : apps.byId.get(from)?.value;
 	switch (face.kind) {
 		case "settings":
-			return fromApp?.settingsPiece === undefined
-				? resolved(face, NO_PIECE)
+			// An app with no Settings face of its own: the base's, its way up back to the app.
+			if (fromApp === undefined) return resolved(face, NO_PIECE);
+			return fromApp.settingsPiece === undefined
+				? resolved({ kind: "settings", from: fromApp.id }, NO_PIECE)
 				: resolved({ kind: "app", app: fromApp.id }, fromApp.settingsPiece);
 		case "app":
 			return apps.byId.get(face.app) === undefined ? resolved(NONE, NO_PIECE) : resolved(face, piece);
