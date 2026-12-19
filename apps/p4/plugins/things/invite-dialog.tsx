@@ -226,7 +226,7 @@ export function Invite({
 						</Button>
 					</>
 				) : (
-					<Stack gap="small">
+					<Stack align="center" className={styles.made} gap="small">
 						<Text data-things-invite-for="">
 							{made.note === "" ? t("inviteLink") : t("inviteLinkFor", made.note)}
 						</Text>
@@ -291,8 +291,8 @@ export function LinkToCopy({ url, autoFocus = false }: { readonly url: string; r
 	const absolute = new URL(url, location.origin);
 	const local = !URL.canParse(url) && isLoopback(absolute);
 	return (
-		<Stack data-things-link-to-copy="" gap="small">
-			<Input autoFocus={autoFocus} data-things-invite-url="" readOnly value={absolute.href} />
+		<Stack align="center" className={styles.link} data-things-link-to-copy="" gap="small">
+			<Input autoFocus={autoFocus} className={styles.url} data-things-invite-url="" readOnly value={absolute.href} />
 			<CopyButton data-things-invite-copy="" value={absolute.href}>
 				{t("copy")}
 			</CopyButton>

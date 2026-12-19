@@ -28,9 +28,22 @@
 	margin-block-start: var(--semantic-dimension-space-gap-medium);
 }
 
-/* The link's QR code (`QrImage`), centred below the link's notes. */
+/* A made link (the invite sheet's, a link's Show link): one centred block, its lines, its field across the sheet (the
+ * link read whole where it fits), Copy, the note that it works only on this device and the offer of a public address,
+ * its QR code. */
+.made,
+.link {
+	align-self: stretch;
+	text-align: center;
+}
+
+.url {
+	align-self: stretch;
+	text-align: start;
+}
+
+/* The link's QR code (`QrImage`), below the link's notes. */
 .qr {
-	align-self: center;
 	margin-block-start: var(--semantic-dimension-space-gap-large);
 }
 
