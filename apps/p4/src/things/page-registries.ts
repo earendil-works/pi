@@ -60,7 +60,7 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	servePageHolds(host);
 	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
 	host.serve(MakeElsewhere, { compose: (table) => byKind(table.flatMap(({ value }) => value)) });
-	host.serve(PiSettings, { compose: (table) => piSettingsOf(table.map(({ value }) => value)) });
+	host.serve(PiSettings, { compose: piSettingsOf });
 	workspacePage(self, Pi, { title: messages.message("root"), icon: FolderIcon });
 	self.contribute(Translations, messages.translations);
 }

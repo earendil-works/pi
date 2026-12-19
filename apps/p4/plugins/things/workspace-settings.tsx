@@ -27,6 +27,7 @@ import {
 	LockIcon,
 	MoveDialog,
 	overrideStateOf,
+	type PiSetting,
 	PiSettings,
 	RowHeading,
 	RowList,
@@ -165,7 +166,7 @@ function Face({
 							rows={shown.rows}
 							workspace={workspace}
 						/>
-						{pi && owner ? <PiSettingsRows section="things" /> : null}
+						{pi && owner ? <PiSettingsRows slot="things" /> : null}
 						{ready?.can.make === undefined ? null : (
 							<ActionRow
 								data={{ "data-things-new-here": "" }}
@@ -642,7 +643,7 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 				{t("thisPi")} · {t("ownersOnly")}
 			</RowHeading>
 			<RowList data={{ "data-things-this-pi": "" }}>
-				<PiSettingsRows />
+				<PiSettingsRows slot="this-pi" />
 				<AllPeopleRow />
 				<AllGroupsRow pi={pi} />
 				<AllLinksRow />
@@ -651,9 +652,10 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 	);
 }
 
-function PiSettingsRows({ section }: { readonly section?: "things" }) {
+/** The plugins' `PiSettings` rows of `slot`, in order. */
+function PiSettingsRows({ slot }: { readonly slot: PiSetting["slot"] }) {
 	const rows = useRegistry(PiSettings) ?? [];
-	return rows.filter((row) => row.section === section).map(({ key, component: Row }) => <Row key={key} />);
+	return rows.filter((row) => row.slot === slot).map(({ part, component: Row }) => <Row key={part} />);
 }
 
 /**

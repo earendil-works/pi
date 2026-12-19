@@ -1293,8 +1293,9 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
 - Each control needs its tick: without it a row is read only, never hidden.
 - A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
   opens a sheet or another page is a button or a link (`onChoose`, `href`), so a press on it there is that open alone.
-- An install-wide setting uses `PiSettings` (`/v1/web`), owners only. Its row appears in This Pi by default, or in
-  Pi's Things section with `section: "things"`.
+- An install-wide setting uses `PiSettings` (`/v1/web`), owners only: `self.contribute(PiSettings, [{ slot:
+  "this-pi", part: "acme.sync.account", order: 20, component: SyncAccountRow }])`, in This Pi (`slot: "this-pi"`,
+  after the chrome's Plugins 10 and Policy 11 by `order`) or after Pi's things (`slot: "things"`).
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
 screens"](apps.md#settings-screens).

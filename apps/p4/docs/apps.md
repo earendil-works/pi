@@ -439,7 +439,8 @@ Disabled here); it then applies, and Override here starts from it.
 
 **The coding app's settings are extended through kinds, not sections.** A plugin's setting is a thing kind with a
 Settings part: it shows on a place's face like any other (recipes.md, "I want my plugin's settings on a place's
-Settings face"). Install-wide settings use `PiSettings` in This Pi, or in Pi's Things section with `section: "things"`.
+Settings face"). Install-wide settings use `PiSettings` in This Pi (`slot: "this-pi"`), or in Pi's Things section
+(`slot: "things"`).
 
 ### Built so the look can change
 

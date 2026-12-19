@@ -1223,12 +1223,13 @@ type PlaceEntry = {
 ```
 
 `order` is on a registry only where its owner's entries sit among the plugins' (the coding rail's Search 2, Inbox 4,
-Pinned 10, Places 50: each owner documents its numbers with the registry, so a plugin places itself between them);
+Pinned 10, Places 50; This Pi's Plugins 10, Policy 11: each owner documents its numbers with the registry, so a plugin places itself between them);
 everywhere else entries come in plugin order. The place registries: `CodingRailSections` (`/v1/web/coding`: the rail's
 `header` and `body`), `SessionParts` (`/v1/web/transcript`: a session frame's `header`, a view of its area, `side`),
 `ComposerParts` (`/v1/web/transcript`: buttons at `controls`, `footer` and `below`, how files upload at `attach`;
-completions at `suggestions` with fields of their own instead of a `component`) `HomeParts` (`/v1/web/home`: the `tile` beside Coding) and `ProfileRows` (`/v1/web/preferences`: a row of the
-person's `profile`).
+completions at `suggestions` with fields of their own instead of a `component`) `HomeParts` (`/v1/web/home`: the `tile` beside Coding), `ProfileRows` (`/v1/web/preferences`: a row of the
+person's `profile`) and `PiSettings` (`/v1/web`: a row of Pi's Settings face in `this-pi`, its owners' This Pi, the
+chrome's Plugins 10 and Policy 11 among them, or `things`, after Pi's things).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);

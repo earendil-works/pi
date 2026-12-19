@@ -167,6 +167,7 @@ export {
 	type PersonViewProps,
 	PickerShell,
 	PickRow,
+	type PiSetting,
 	PiSettings,
 	PrivateChoice,
 	pageHold,
