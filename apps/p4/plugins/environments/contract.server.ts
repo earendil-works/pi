@@ -143,8 +143,10 @@ export type MachineHost = {
 	readonly fetch: MachineFetch;
 	/**
 	 * Starts a program with plain pipes in folder `folder` (a full path) on the machine, as the worker's
-	 * `MachineEnvironment.process` does; rejects when it can't start. Absent where the machine's kind gives none
-	 * (only This device gives one: its MCP servers' programs).
+	 * `MachineEnvironment.process` does; rejects when it can't start. Absent where the machine's kind gives none.
+	 * Only This device gives one, for its MCP servers' programs: no server code starts a program on another machine yet.
+	 * A kind on pi-env gives it in one line when something needs it, on the connection its worker entry starts programs
+	 * on too: `process: (folder, options) => openProcess(connection, { ...options, cwd: folder })`.
 	 */
 	readonly process?: (folder: string, options: MachineProcessOptions) => Promise<MachineProcess>;
 	/**
