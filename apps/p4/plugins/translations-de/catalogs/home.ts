@@ -55,7 +55,6 @@ export const catalog = {
 		sessionDefaults: "Sitzungsvorgaben",
 		global: "Global",
 		continue: "Weiter",
-		codingInstead: "Stattdessen Programmieren öffnen",
 		alsoWithRadius: "Außerdem mit Radius",
 		radius: "Radius",
 		openAnywhere: "Dieses Pi von überall öffnen",
