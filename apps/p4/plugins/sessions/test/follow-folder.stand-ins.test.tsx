@@ -1,8 +1,10 @@
 // The sessions plugin's folder option in a move's dialog (`follow-folder.ts`, the page registry's `MoveOption`) on page
 // stand-ins, its offer asked as the move dialog asks it, on the page's host: a session already working in the folder
 // the destination's nearest session defaults name is offered nothing; one whose main conversation alone works
-// elsewhere is offered that folder; a destination whose default is a scratch folder offers nothing. The dialog drawing the offer, its step after the move and the offer's checks of
-// Configure and the machine rule through the real World stay the browser's (`follow-folder.test.ts`, ERNDL-1768).
+// elsewhere is offered that folder; a destination whose default is a scratch folder offers nothing; nothing without
+// Configure on the session's agents (a real World has no such mover: moving needs Share in the session, Admin there,
+// which passes any row on its agent thing). The dialog drawing the offer, its step after the move and the offer's
+// check of the machine rule through the real World stay the browser's (`follow-folder.test.ts`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -162,6 +164,13 @@ describe("the folder option", () => {
 		settings.set([{ conversation: main, name: "main", location: at("/old") }] as never);
 		const label = await offered(page, b);
 		assert.ok(label?.includes("/srv/b") === true, "the folder is offered when the main conversation works elsewhere");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers nothing without Configure on the session's agents", async () => {
+		settings.set([{ conversation: main, name: "main", location: at("/old") }] as never);
+		page.behavior.setTicks(agent, ["read"]);
+		assert.equal(await offered(page, b), undefined, "no folder offered without Configure on the session's agents");
 		assert.deepEqual(page.errors, []);
 	});
 

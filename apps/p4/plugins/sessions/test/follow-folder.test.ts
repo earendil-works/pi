@@ -2,8 +2,9 @@
 // test 12), in a browser on the move probe over the real stores: moving a session, the dialog offers the folder the
 // deepest session defaults on the destination's path name (on at first, its machine's name and the folder in the line),
 // and its step after the move moves the session's default and its main conversation there; a refused step shows its
-// error, the move standing; nothing is offered without Configure or the machine rule's leave there. Which locations
-// the offer compares (a session already working in that folder, its main conversation alone elsewhere) is page
+// error, the move standing; nothing is offered without the machine rule's leave there. The mover is Admin of the
+// session (a move needs Share in what moves). Which locations the offer compares (a session already working in that
+// folder, its main conversation alone elsewhere) and nothing offered without Configure on the agents are page
 // stand-ins' (`follow-folder.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -140,7 +141,9 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			await defaultsIn(w, c, machine, "/srv/c");
 			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
 			const { agentThing, location } = await locations(w, session);
-			// An Editor of Team: Move at both ends, Configure on its agents (from above) to choose their folder.
+			// An Editor of Team: Move at both ends; Admin of the session, as its maker is: Share in what moves, and
+			// Configure on its agents to choose their folder.
+			await w.role(w.party, "admin", { workspace: session });
 			assert.ok(agentThing);
 			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name });
 			await pickDestination(w, 1, [c]);
@@ -157,8 +160,10 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	// Opus, ERNDL-1343 round 1: offered only where its step can pass, the builder's own decision, untested.
-	it("offers nothing without Configure, with the machine unusable to the mover, or the agents' Work withheld", async () => {
+	// Opus, ERNDL-1343 round 1: offered only where its step can pass, the builder's own decision, untested. Without
+	// Configure on the session's agents is the stand-ins' (`follow-folder.stand-ins.test.tsx`): a mover holds Share in
+	// the session, Admin there, which passes any row on its agent thing.
+	it("offers nothing with the machine unusable to the mover, or the agents' Work withheld", async () => {
 		const w = await pageWorld({ as: "editor", plugins: [...PLUGINS, "test/plugins/box-machine"] });
 		try {
 			const machine = await device(w);
@@ -184,15 +189,14 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 				await defaultsIn(w, to, on, "/srv/b");
 			}
 			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
-			const { agentThing } = await locations(w, session);
+			// Admin of the session, as its maker is: a move needs Share in what moves; Configure on its agents with it.
+			await w.role(w.party, "admin", { workspace: session });
 			await w.role(w.party, "none", { workspace: noUse, thing: box });
 			await w.hide({ kind: "thing", thing: machine }, noWork);
-			// A Participant of the session's agent thing: no Configure.
-			await w.role(w.party, "participant", { workspace: session, thing: agentThing });
 			// Each write reaches what the offer reads a moment later.
 			await machineAt(w, noUse, box, (row) => row?.usable !== true, "the box unusable to the mover at C");
 			await machineAt(w, noWork, machine, (row) => row?.agentsWork !== true, "no Work for the agents at D");
-			await configures(w, session, false);
+			await configures(w, session, true);
 			/** Whether the dialog on `to` offers the folder, once its report and offers are read. */
 			const offered = async (to: WorkspaceId) => {
 				await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name });
@@ -200,9 +204,6 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-things-move-report]");
 				return !(await w.gone(`[data-things-move-option="followFolder"]`));
 			};
-			assert.equal(await offered(b), false, "no folder offered without Configure on the session's agents");
-			await w.role(w.party, undefined, { workspace: session, thing: agentThing });
-			await configures(w, session, true);
 			assert.equal(await offered(b), true, "offered with Configure, the machine usable there");
 			assert.equal(await offered(noUse), false, "no folder offered on a machine the mover may not use there");
 			assert.equal(await offered(noWork), false, "no folder offered where the agents may not work on the machine");
