@@ -1,5 +1,5 @@
-// The Changes pane, a side entry of a session view (`SessionParts`): the repository the view's conversation works in,
-// as a pull request shows it. Its head says the branch and its base, with Refresh, the layout and Send (the reader's
+// The Changes pane, a side entry of a session view (`SessionParts`): the repository a conversation works in (the one its
+// piece names, picked above it; none: the view's own), as a pull request shows it. Its head says the branch and its base, with Refresh, the layout and Send (the reader's
 // drafts to the agent); under it two parts, each scrolling on its own: the navigator (the revisions, all changes, the
 // uncommitted ones, each commit since the base: a click shows one alone, Shift-click a span; then the range's files as
 // a tree, `file-tree.tsx`) and the diffs (every file's with its comments, or one picked file's in a long range or a new
@@ -26,7 +26,7 @@ import {
 	ViewAgendaIcon,
 	ViewColumn2Icon,
 } from "@earendil-works/p4/v1/web";
-import { TimeAgo, useConversationLocation } from "@earendil-works/p4/v1/web/sessions";
+import { ConversationPicker, TimeAgo, useConversationLocation } from "@earendil-works/p4/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Thread, threadsOf } from "./anchors.ts";
@@ -49,8 +49,29 @@ import { treeOf } from "./tree-model.ts";
 import { useTurnEnds } from "./turns.ts";
 import styles from "./vcs.module.css";
 
-/** The pane for session `session`'s view of `conversation`. */
-export function ChangesPane({ session, conversation }: SidePartProps<undefined>) {
+/**
+ * The pane for session `session`'s view of conversation `own`: the repository of the conversation its route names
+ * (else `own`), the conversation picker above it.
+ */
+export function ChangesPane({ session, conversation: own, route }: SidePartProps<ConversationKey | undefined>) {
+	const conversation = route.value ?? own;
+	const { go } = route;
+	return (
+		<div className={styles.changes}>
+			<ConversationPicker onPick={go} session={session} value={conversation} />
+			<ConversationChanges conversation={conversation} session={session} />
+		</div>
+	);
+}
+
+/** The review of the repository conversation `conversation` of session `session` works in. */
+function ConversationChanges({
+	session,
+	conversation,
+}: {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+}) {
 	const { t } = useMessages(messages);
 	const where = useConversationLocation(session, conversation);
 	switch (where.kind) {
@@ -62,11 +83,11 @@ export function ChangesPane({ session, conversation }: SidePartProps<undefined>)
 			return <ErrorLine text={where.error} />;
 		case "ready":
 			if (where.chosen === null) return <Text className={styles.note}>{t("nowhere")}</Text>;
-			// Keyed by the session and the place: nothing it shows leaks into another.
+			// Keyed by the session, the conversation and the place: nothing it shows leaks into another.
 			return (
 				<RepositoryReview
 					conversation={where.key}
-					key={`${session}\n${where.chosen.machine}\n${where.chosen.folder}`}
+					key={`${session}\n${where.key}\n${where.chosen.machine}\n${where.chosen.folder}`}
 					location={where.chosen}
 					session={session}
 				/>

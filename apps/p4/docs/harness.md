@@ -190,7 +190,8 @@ with none. It is given only while the session's objects are live.
 - **`HeldThing`** is `{ thing, workspace, depth, kind, implements, ref, granted }`. `granted` is the grant as published:
   it decides what to offer. `ref` is the agent's live reference: it decides at the call.
 - **No tick, not held:** the agents need a tick on a thing to hold it: their rung there (Editor of their own session;
-  at most Participant on things from above, target §11) must reach a tick `for` agents. The party is `{ kind: "agent",
+  at most Participant on things from above, target §11, but for a kind's `here` ticks, read by Editor there) must reach
+  a tick `for` agents. The party is `{ kind: "agent",
   session }`, the session's agents (a role row, an author).
 - **No part:** `thingHarness(self, Kind)` registers a kind on the worker. A kind implementing an interface registers on
   every host. `thingHarness(self, Interface, part)` gives one part over every kind implementing it (`InterfaceHeld`).

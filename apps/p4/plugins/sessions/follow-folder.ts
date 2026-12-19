@@ -77,7 +77,7 @@ export const followFolder: MoveOption = {
 			},
 			context,
 		);
-		if (machine === undefined || !machine.usable || !machine.agentsWork) return undefined;
+		if (machine === undefined || machine.access !== "use" || !machine.agentsWork) return undefined;
 		return {
 			label: messages.message("followFolder", machine.name, location.folder),
 			byDefault: true,

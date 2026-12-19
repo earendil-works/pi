@@ -19,6 +19,7 @@ import {
 	Translations,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentKind, ConversationInfo, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -134,12 +135,11 @@ const TEXTS = defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-/** The pane's side entry props: it reads no route. */
-const PROPS: SidePartProps<undefined> = {
+/** The pane's side entry props: its route names no conversation, so it shows the view's own. */
+const PROPS: SidePartProps<ConversationKey | undefined> = {
 	session: sessionOf(session),
 	conversation: main,
-	// The pane never reads its route; a real one needs the transcript's host.
-	route: undefined as never,
+	route: { value: undefined, inner: [], go: () => {}, replace: () => {} },
 };
 
 /** No changed files. */

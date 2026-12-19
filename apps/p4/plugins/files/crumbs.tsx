@@ -49,17 +49,27 @@ export function Crumbs({
 	);
 }
 
-/** The pane's one-line path. The parent stays in the menu even when there's room for its shortcut. */
+/**
+ * The pane's one-line path. The parent stays in the menu even when there's room for its shortcut. With `top` (a folder
+ * holding `folder`: the farthest up the reader may go) neither offers a folder above it.
+ */
 export function PaneCrumbs({
 	folder,
 	home,
+	top,
 	onGo,
 }: {
 	readonly folder: string;
 	readonly home: string;
+	readonly top?: string | undefined;
 	readonly onGo: (folder: string) => void;
 }) {
-	const steps = stepsOf(folder, home);
+	const all = stepsOf(folder, home);
+	// The folder itself always shows: what the pane names, whatever the steps above it.
+	const steps =
+		top === undefined
+			? all
+			: all.filter((step, at) => at === all.length - 1 || pathBelow(top, step.path) !== undefined);
 	const parents = steps.slice(0, -1).reverse();
 	const parent = parents[0];
 	return (

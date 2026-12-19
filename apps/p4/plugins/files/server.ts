@@ -1,14 +1,17 @@
-// The files plugin on the server: `Files { workspace, machine }` (`files-object.ts`), the download and page routes
-// (`download.ts`) and the upload route (`upload.ts`), all over a machine's host reached anew for each use
-// (`places.ts`, `transfer.ts`), the file types names say (`FileTypes`: the extensions it knows, any plugin's beside
+// The files plugin on the server: `Files { workspace, machine }` (`files-object.ts`) with what a person reaches there
+// (`PlaceFolders`, the place kinds' folders sources by kind; `PlaceUploads`, a place's uploads folder), the download
+// and page routes (`download.ts`) and the upload route (`upload.ts`), all over a machine's host reached anew for each
+// use (`places.ts`, `transfer.ts`), the file types names say (`FileTypes`: the extensions it knows, any plugin's beside
 // them), which the download route types files by, and the page's permission to show the viewers' media and frames.
 
-import { collectedByKey, contribute, defineFacet } from "@earendil-works/p4/v1";
+import { collectedByKey, contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";
+import { PlaceFolders } from "./contract.server.ts";
 import { type FileType, FileTypes, fileTypes } from "./contract.ts";
 import { serveDownload } from "./download.ts";
 import { KNOWN_TYPES } from "./file-type.ts";
 import { serveFiles } from "./files-object.ts";
+import { servePlaceUploads } from "./place-uploads.ts";
 import { filesPlugin } from "./plugin.ts";
 import { serveUpload } from "./upload.ts";
 
@@ -30,6 +33,10 @@ export default defineFacet((host, self) => {
 		compose: (table, { report }) => collectedByKey<FileType>(table, (entry) => entry.extension, report),
 	});
 	fileTypes(self, KNOWN_TYPES);
+	host.serve(PlaceFolders, {
+		compose: (table, { report }) => keyedEntries(table, (entry) => ({ [entry.kind]: entry }), report),
+	});
+	servePlaceUploads(host);
 	serveFiles(host);
 	serveDownload(host);
 	serveUpload(host);

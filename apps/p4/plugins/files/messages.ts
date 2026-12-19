@@ -37,6 +37,8 @@ export const messages = filesPlugin.messages({
 		uploadHere: "Upload here…",
 		folderMenu: (name: string) => `More for ${name}`,
 		parentFolders: "Parent folders",
+		// The Files pane's menu item going back to where the conversation it shows works.
+		workingFolder: "Working folder",
 		downloadFile: (name: string) => `Download ${name}`,
 		/** The File pane's "…" menu at its foot, and its items. */
 		fileMenu: (name: string) => `More for ${name}`,
@@ -86,6 +88,10 @@ export const messages = filesPlugin.messages({
 		notPage: "This is not an HTML page.",
 		noSignIn: "Sign in again to download.",
 		noMachine: "No machine is available to you here.",
+		/** A path a person with Read on the machine (not Use) names outside the place's folders. */
+		outsideFolders: "Only people who may use this machine can open files outside this place's folders.",
+		/** An upload by a person with Read on the machine (not Use): only a message's attachments land. */
+		viewOnly: "Only people who may use this machine can upload here.",
 		unreachable: "This machine can't be reached now.",
 		/** A machine's failure, in its own words. */
 		failed: (detail: string) => `The machine said: ${detail}`,

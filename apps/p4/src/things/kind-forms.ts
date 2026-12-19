@@ -109,7 +109,7 @@ const recorded = new WeakMap<KindInfo, RecordedTicks>();
 
 /**
  * The ticks of `info`'s contract the things layer knows (those with a `for`: a workspace's internal ones are none of
- * them), each with whom it is for, its reach and the known ticks it gives directly.
+ * them), each with whom it is for, its reach, its `here` and the known ticks it gives directly.
  */
 export function declaredTicksOf(info: KindInfo): RecordedTicks["ticks"] {
 	return ticksOf(info.contract).flatMap(({ name, gives }) => {
@@ -122,6 +122,7 @@ export function declaredTicksOf(info: KindInfo): RecordedTicks["ticks"] {
 						for: forWhom,
 						// Each of the contract's ticks has its reach (`atLeast` in `defineThing` and `Kind.evolve`).
 						atLeast: info.atLeast[name]!,
+						here: info.here[name]!,
 						gives: gives.filter((member) => tickFor(info, member) !== undefined),
 					},
 				];
@@ -146,6 +147,7 @@ function sameTicks(a: RecordedTicks | undefined, b: RecordedTicks | undefined): 
 				tick.name === b.ticks[i]!.name &&
 				tick.for === b.ticks[i]!.for &&
 				sameReach(tick.atLeast, b.ticks[i]!.atLeast) &&
+				tick.here === b.ticks[i]!.here &&
 				sameNames(tick.gives, b.ticks[i]!.gives),
 		)
 	);

@@ -1,5 +1,6 @@
-// New at the top of the Terminals pane's list: + opens a terminal where the session works; when the person may use
-// another machine, its menu offers every place a terminal may open.
+// New at the top of the Terminals pane's list: + opens a terminal where the session works, when the person may use its
+// machine there; when they may use another machine, its menu offers every place a terminal may open. A person who may
+// only watch gets neither.
 
 import { AddIcon, KeyboardArrowDownIcon, Menu, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { memo } from "react";
@@ -7,7 +8,7 @@ import { HOME_WORDS, type MachineRows, type PlaceWords, useLocationWords } from 
 import { messages } from "./messages.ts";
 import styles from "./pane.module.css";
 import { PaneButton, PaneIconButton } from "./pane-button.tsx";
-import { otherMachines, type PaneControls } from "./pane-controls.ts";
+import { opensHere, otherMachines, type PaneControls } from "./pane-controls.ts";
 
 /** The list's New: + and, with another machine to open on, its menu (see the file's head). */
 export function NewButton({ controls }: { readonly controls: PaneControls }) {
@@ -17,7 +18,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	const popup = usePopup();
 	return (
 		<span className={styles.split}>
-			{controls.where.kind === "nowhere" || controls.where.kind === "failed" ? null : (
+			{controls.where.kind !== "loading" && !opensHere(controls) ? null : (
 				<PaneButton
 					data={{ "data-terminals-new": "" }}
 					disabled={controls.where.kind === "loading" || controls.pending}
@@ -53,15 +54,20 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	);
 }
 
-/** Opens a new terminal where the session works, as the pane says it (New is offered only then). */
+/** Opens a new terminal where the session works, as the pane says it (New is offered only then: `opensHere`). */
 export function openHere(controls: PaneControls): void {
-	if (controls.where.kind === "somewhere") controls.open(controls.where.location);
+	if (controls.where.kind === "somewhere" && opensHere(controls)) controls.open(controls.where.location);
 }
 
 /** Where the session works, in words (`undefined` while unknown, or nowhere). */
 export function useHereWords(controls: PaneControls): PlaceWords | undefined {
 	const place = controls.where.kind === "somewhere" ? controls.where.location : undefined;
 	return useLocationWords(controls.session, place, controls.machines);
+}
+
+/** Whether the person may open a new terminal anywhere: where the session works, or on another machine. */
+export function offersNew(controls: PaneControls): boolean {
+	return opensHere(controls) || (otherMachines(controls)?.length ?? 0) > 0;
 }
 
 /** A menu's group of places a new terminal opens at: where the session works, then each other machine's home. */
@@ -71,7 +77,7 @@ export function NewItems({ controls }: { readonly controls: PaneControls }) {
 	return (
 		<Menu.Group>
 			<Menu.GroupLabel>{t("newTerminal")}</Menu.GroupLabel>
-			{here === undefined ? null : (
+			{here === undefined || !opensHere(controls) ? null : (
 				<Menu.Item
 					data-terminals-new-at="session"
 					disabled={controls.pending}

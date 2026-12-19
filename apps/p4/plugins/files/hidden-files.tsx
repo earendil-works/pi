@@ -15,6 +15,7 @@ import {
 	VisibilityIcon,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
 import { messages } from "./messages.ts";
 import { filesWeb } from "./web-plugin.ts";
 
@@ -36,13 +37,15 @@ export function ShowHiddenItem() {
 	);
 }
 
-/** A "…" menu holding only `ShowHiddenItem`, beside the crumbs of folder `name`. */
+/** A "…" menu holding `children` (a pane's own items), then `ShowHiddenItem`, beside the crumbs of folder `name`. */
 export function HiddenMenu({
 	density = "compact",
 	name,
+	children,
 }: {
 	readonly density?: IconButtonDensity;
 	readonly name: string;
+	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
@@ -63,6 +66,7 @@ export function HiddenMenu({
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
+						{children}
 						<ShowHiddenItem />
 					</Menu.Popup>
 				</Menu.Positioner>

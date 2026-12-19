@@ -62,15 +62,17 @@ export const TemplateOrder = ordered(TemplateRow, { key: ["source", "path"], ord
 
 /**
  * The prompt templates at `machine`'s `folder` (`""`: the machine's home), for a person with Use on the machine at
- * `workspace` or a session's agents with Work there, else denied with the machine rule's message.
+ * `workspace` (or Read, with `folder` in the place's folders) or a session's agents with Work there, else denied with
+ * the words of the rule that refused.
  */
 export const TemplatesList = promptPlugin.remote("templates-list", {
 	// `templates` is a list, how the look stands `status`; a folder or path in either system's spelling (`FolderPath`:
 	// a Windows one too). Version 1's holders are refused.
-	version: 3,
+	// 4: the admission's `generation` (what Read reaches).
+	version: 4,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it.
-	admission: obj({ kind: KindName }),
+	admission: obj({ kind: KindName, generation: int({ min: 0 }) }),
 	state: { status: LookStatus, templates: listOf(TemplateRow) },
 });

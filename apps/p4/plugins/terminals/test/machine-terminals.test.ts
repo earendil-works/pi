@@ -1,6 +1,6 @@
 // `MachineTerminals { workspace, machine }` (`machine-terminals.ts`), on p4's real server through this machine's pi-env
-// daemon. Pins: the machine rule admits (a person without Use on the machine is denied, and loses the hold once Use is
-// withdrawn); a live session's terminal is listed as the session's (live), with its number; a kept
+// daemon. Pins: the machine rule admits (a person without Use on the machine, Read alone included, is denied, and loses
+// the hold once Use is withdrawn); a live session's terminal is listed as the session's (live), with its number; a kept
 // terminal no row holds is listed as lost, with what its tag says, and a kill ends it on the machine; a kill of a
 // session's terminal ends it as its close does (its row removed).
 
@@ -46,8 +46,8 @@ function onDevice<T>(
 	);
 }
 
-/** Gives `who` a row on This device in Pi: Participant (Use) or Viewer (no Use). */
-async function onDeviceRole(who: Person, role: "participant" | "viewer"): Promise<void> {
+/** Gives `who` a row on This device in Pi: Editor (Use) or Participant (Read alone: they may only watch there). */
+async function onDeviceRole(who: Person, role: "editor" | "participant"): Promise<void> {
 	await w.server.host.root(async (ctx) => {
 		const party = { kind: "person", person: who.person } as const;
 		await (await thingsStore(w.server.host, ctx)).setRole(
@@ -81,17 +81,17 @@ function listedWhen(
 }
 
 describe("the machine rule", () => {
-	it("denies a person without Use on the machine, and ends the hold once Use is withdrawn", async () => {
+	it("denies a person with Read alone on the machine, and ends the hold once Use is withdrawn", async () => {
 		const ann = await person(w.server, { name: "Ann", in: [w.pi] }, context);
-		await onDeviceRole(ann, "viewer");
+		await onDeviceRole(ann, "participant");
 		await refused(
 			onDevice(ann, async () => {}),
 			"forbidden",
 		);
-		await onDeviceRole(ann, "participant");
+		await onDeviceRole(ann, "editor");
 		await onDevice(ann, async (terminals, ctx) => {
 			await listedWhen(terminals, () => true, ctx);
-			await onDeviceRole(ann, "viewer");
+			await onDeviceRole(ann, "participant");
 			await until(terminals.state, (state) => state.kind === "failed", within("denied", ctx));
 		});
 	});

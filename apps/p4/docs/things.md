@@ -9,7 +9,11 @@ lists, page registries and hooks, served by the core facets `pi.things`), the th
 
 **Answers.** Everything below computes, from the role rows, the things' places and the switches, one *answer* per
 caller, thing and workspace: its ticks with every tick they give, the kind and contract version they were read at,
-the depth of its place above the workspace, the name (`Answer`, `contract.server.ts`).
+the depth of its place above the workspace, the name (`Answer`, `contract.server.ts`). The ticks are the caller's role
+on the thing (`thing-rung.ts`, capped at Participant through a place below the thing's own) looked up in the kind's
+rung table, plus, through such a place, the kind's `here` ticks of the caller's role at the workspace asked
+(`ticksThrough` in `rules.ts`, called by `AccessRules.#ticksOn`, the one place an answer's ticks are made). Every
+reader of a thing's ticks takes them from an answer (`givesTo`, `Things.answerOf`, an admission), never from a role.
 
 **One store, one writer.** `ThingsStore` (`store.ts`, server) owns every table (`tables.ts`; people in `people.ts`)
 and is their only writer; it is internal to the base (no entry point exports it). Plugins' server code uses `Things`
@@ -202,7 +206,8 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 | An archived workspace, the archive list | `archive.ts`, `archived-lists.ts`; what asks the list again: `list-watches.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
 | A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |
-| A rung's ticks, a kind's table | `rung-table.ts` (the table, computed at declaration: `kind.ts`), `rungs.ts` (a tick's reach), `kind-forms.ts` (the table's record), `role-at.ts` (`roleAt`, who wins), `thing-rung.ts` (rule (c): the rung of a thing reached from below its place), `rules.ts` (what a place has, a role's ticks), `role-rows.ts` (the system's rows, the role writes) |
+| A rung's ticks, a kind's table | `rung-table.ts` (the table, computed at declaration: `kind.ts`; its `here` sets and the refusal of a here tick giving a member), `rungs.ts` (a tick's reach), `kind-forms.ts` (the table's record), `role-at.ts` (`roleAt`, who wins), `thing-rung.ts` (rule (c): the rung of a thing reached from below its place), `rules.ts` (what a place has, a role's ticks, `ticksThrough`: the here ticks through a place), `role-rows.ts` (the system's rows, the role writes) |
+| A tick a person has at one place and not at another (a machine's Use) | a `here` tick: `rules.ts` `ticksThrough` (the role at the place asked, uncapped), `access-rules.ts` `#ticksOn`, `newAgentsTicks` (a new session's agents: Editor's here ticks); `test/things/here-ticks.test.ts` |
 | A value from `pi.json` not pushed, or pushed again | `policy-push.ts` (the step: its inputs, what is due), `policy-records.ts` (what was pushed, removals), the kind's `policy.value` hooks; `test/things/policy-push.test.ts` |
 | A lock stays "Being applied", is released or held closed | `policy-locks.ts` (requests, bind, settle), `policy-push.ts` (`#settle`, the deadline), `lookup.ts` (a locked kind's table and seed), `rules.ts` `accessHere` |
 | An interface hold refused | `binding.ts`, `interface-accepts.ts`, `thing-as.ts` |

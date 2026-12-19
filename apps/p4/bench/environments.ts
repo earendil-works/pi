@@ -157,14 +157,14 @@ for (let round = 0; round < ROUNDS; round++) {
 		await roleOf(timed, person, "viewer");
 		await until(
 			picker.machines,
-			({ rows }) => rows.some(({ machine, usable }) => machine === timed.device && !usable),
+			({ rows }) => rows.some(({ machine, access }) => machine === timed.device && access !== "use"),
 			ctx,
 		);
 		changes.push(performance.now() - changed);
 		await roleOf(timed, person, "editor");
 		await until(
 			picker.machines,
-			({ rows }) => rows.some(({ machine, usable }) => machine === timed.device && usable),
+			({ rows }) => rows.some(({ machine, access }) => machine === timed.device && access === "use"),
 			ctx,
 		);
 		picker.release();
@@ -213,7 +213,7 @@ const runs = await picking(counted, counted.persons[0]!, async (picker, ctx) => 
 	await roleOf(counted, counted.persons[0]!, "viewer");
 	await until(
 		picker.machines,
-		({ rows }) => rows.some(({ machine, usable }) => machine === counted.device && !usable),
+		({ rows }) => rows.some(({ machine, access }) => machine === counted.device && access !== "use"),
 		ctx,
 	);
 	picker.release();

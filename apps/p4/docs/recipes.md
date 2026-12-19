@@ -468,6 +468,51 @@ Test: `rc-tally/test/server.test.ts`, "who gets what".
 
 See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-roles-who-may).
 
+### I want a tick read at the place my thing is opened through
+
+A thing from above (living at Pi, opened in a project or a session) gives at most Participant through the place below
+(target §11): an Editor of a project without a role at Pi is Participant on it there, as is someone invited to one
+session. A tick that should follow the role at the place itself (hands-on use of a machine: the project's Editors yes,
+a session's invited Participants no) is declared `here: true`. Through a place below the thing's own, the caller gets
+the ticks of their capped role on the thing and the `here` ticks of their role at that place, uncapped; at the thing's
+own place nothing changes; a None on the thing or no presence at the place gives nothing.
+
+```ts
+// environments/contract.ts: the machine interface
+  ticks: {
+    read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
+    use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: editor, here: true },
+    work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
+  },
+```
+
+- A here tick gives no member of its kind, only other ticks, nor a member through the ticks it gives (refused at
+  declaration): a member would let a place's Editor change or read the thing for everyone where it lives. It is a
+  flag: the code that acts on it reads it from the caller's answer at the place it serves, and enforces what it means.
+- Read it from the answer at the place your object is held for, never from a role: `givesTo(self, workspace, caller)`
+  (an admission, live) or `Things.answerOf` (a call). A machine's is `machineAccess(caller, answer)`
+  (`/v1/server/environments`): `"use"` (Use, or an agent's Work), `"read"` (Read alone), `"none"`.
+
+```ts
+// a plugin's server object held for `workspace` (a sketch): what its caller may do on `machine` there
+import { forbidden } from "@earendil-works/p4/v1";
+import { machineAccess, machineAnswer } from "@earendil-works/p4/v1/server/environments";
+
+const access = machineAccess(caller, await machineAnswer(things, workspace, machine, caller, ctx));
+if (access === "none") throw forbidden("acme: no machine here");
+// "use": hands-on (run, write, browse anywhere); "read": watching only (show, never act)
+const handsOn = access === "use";
+```
+
+- `here` is the things layer's live data, like `atLeast`: no part of an interface's identity, so changing it (or a
+  rung) is no new interface or kind version; the kind's next registration records it.
+
+Test: `test/things/here-ticks.test.ts` (a lathe at Pi: Admin, a project's Editor, a session's Participant and Editor, a
+None on the thing, no presence, a Private place); the machine's: `plugins/sessions/test/session.test.ts`, "a project's
+Editor with no row at Pi".
+
+See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-roles-who-may).
+
 ### I want to say who may make one, and what a make hands over
 
 `make: { atLeast, for? }` says who may make things of the kind: the rung the maker needs where it is made (one, or one
@@ -926,6 +971,78 @@ import { ManualMeter } from "./contract.ts";
 Test: `rc-gauge/test/server.test.ts`, "is held through the interface by server code".
 
 See: target [§7](target-api.md#7-interfaces-one-contract-many-kinds).
+
+### I want my plugin to work on a machine for a person
+
+A person reaches a machine at a place by their ticks on it there (`machineAccess`): Use reaches all of it, Read alone
+only the place's folders and the place's uploads folder (`<machine uploads>/<workspace>`). Which folders a place has
+is its kind's plugin's to say: it serves a folders source and contributes it to `pi.files`' `PlaceFolders` (a
+session's: where its main conversation and each subagent not archived work). Files, the Changes pane and the prompt
+lists check through the helpers of `@earendil-works/p4/v1/server/files`; a plugin of your own that reads a machine for
+a person uses the same ones and reaches the machine only after them.
+
+```ts
+// a sketch: an object held for `{ workspace, machine, path }`, its admission carrying the reach
+import { allow, deny, resolvedPath } from "@earendil-works/p4/v1";
+import { callerOfPrincipal, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
+import { inFolders, placeReach, reachablePath } from "@earendil-works/p4/v1/server/files";
+
+host.serve(
+	Notes,
+	({ workspace, machine, path }, _principal, { reach }, self) => {
+		const things = self.get(Things, {});
+		const keep = self.registry(MachineConnections);
+		return {
+			read: async (_args, ctx) => {
+				const at = await reachMachine(things, keep.value, workspace, machine, ctx);
+				if (at === undefined) throw gone();
+				// Links followed, then checked: refused outside the folders for Read (`outsideFolders`), anywhere for Use.
+				const real = await reachablePath(at, reach, path, ctx);
+				return { text: must(await at.env.readTextFile(real, ctx)) };
+			},
+		};
+	},
+	{
+		admit: (params, principal, self) =>
+			self.derive([placeReach(params, callerOfPrincipal(principal), self)], ([now]) => {
+				if (now.kind === "none") return deny(now.denial.text, now.denial.message);
+				// The path as typed (the admission is synchronous): a link inside leading out is the read's to refuse.
+				if (now.kind === "read" && !inFolders(now.folders, resolvedPath(params.path, "") ?? params.path)) return OUTSIDE;
+				return allow({ reach: now });
+			}),
+	},
+);
+```
+
+- `placeReach(at, caller, self)` is for an admission (live: a role changed, the session moved, a subagent archived
+  each admit again). It reads `PlaceFolders` once, when the admission is declared, since an admission's references
+  are fixed for its attempt; a Read reach carries a `generation` that rises when the registry's entries change, so an
+  allow that carries the reach changes then and Chord admits afresh, declaring the new entries. Put the reach (with its
+  generation) in the allowed value; a Use reach has none and needs none.
+- `placeReachNow(things, entries, at, caller, ctx)` is the same for a call that names its machine (`Vcs`: a location
+  per call), `entries` the registry's value read at the call; `reachablePath(at, reach, path, ctx)` is the check before
+  each use of a path, and `inFolders(folders, path)` the plain test (a placed path, or one as typed in an admission).
+- A path outside is refused the same whether it exists or not (never tell a person with Read what exists there), and
+  only after its links are followed: check the resolved path, never the one typed alone.
+- A place kind of your own gives its folders by a source: a local of `PLACE_FOLDERS_SOURCE`'s shape, contributed by
+  kind. Every source is asked for every place, so it answers `[]` for a workspace not of its kind:
+
+```ts
+// a place kind's plugin, server facet
+import { PLACE_FOLDERS_SOURCE, PlaceFolders } from "@earendil-works/p4/v1/server/files";
+
+export const ShopFolders = shopPlugin.local("place-folders", PLACE_FOLDERS_SOURCE);
+
+host.serve(ShopFolders, ({ workspace, machine }, self) => ({ folders: shopFolders(workspace, machine, self) }));
+self.contribute(PlaceFolders, { kind: Shop.name, source: ShopFolders });
+```
+
+Test: `plugins/files/test/server.test.ts`, "a session's participant"; `plugins/sessions/test/place-folders.test.ts`
+(the session's source); `plugins/vcs/test/vcs-object.test.ts`, "a session's participant".
+
+See: [`plugins.md`](plugins.md) §3, "No access check"; the recipe above, "I want a tick read at the place my thing
+is opened through".
 
 ---
 

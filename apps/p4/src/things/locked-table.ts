@@ -1,5 +1,5 @@
 // A locked kind's rung table (target §8, "Locked kinds"): its rung table with the ticks the lock withholds taken out of
-// every rung's and every plugin role's set, for people and agents alike. Server code keeps every tick: it reads no
+// every rung's, every plugin role's and every rung's `here` set, for people and agents alike. Server code keeps every tick: it reads no
 // rung table. Made once per table and held as long as the table is (a `WeakMap` by table). And the declaration
 // policy of `lock.withholds`, checked at registration: what it takes out leaves every set closed.
 
@@ -33,15 +33,17 @@ function sameNames(a: readonly string[], b: readonly string[]): boolean {
 
 /** `table` with the ticks `out` removed from every set. */
 function without(table: RungTable, out: ReadonlySet<string>): RungTable {
-	const rungs = (audience: Audience) =>
-		Object.fromEntries(
-			Object.entries(table.rungs[audience]).map(([rung, ticks]) => [rung, minus(ticks, out)]),
-		) as Record<Rung, ReadonlySet<string>>;
+	const rungs = (sets: Readonly<Record<Rung, ReadonlySet<string>>>) =>
+		Object.fromEntries(Object.entries(sets).map(([rung, ticks]) => [rung, minus(ticks, out)])) as Record<
+			Rung,
+			ReadonlySet<string>
+		>;
 	const roles = (audience: Audience) =>
 		new Map([...table.roles[audience]].map(([role, ticks]) => [role, minus(ticks, out)] as const));
 	return {
-		rungs: { people: rungs("people"), agents: rungs("agents") },
+		rungs: { people: rungs(table.rungs.people), agents: rungs(table.rungs.agents) },
 		roles: { people: roles("people"), agents: roles("agents") },
+		here: { people: rungs(table.here.people), agents: rungs(table.here.agents) },
 	};
 }
 
@@ -87,6 +89,7 @@ function sameTable(a: RungTable, b: RungTable): boolean {
 	return (["people", "agents"] as const).every(
 		(audience) =>
 			Object.entries(a.rungs[audience]).every(([rung, ticks]) => sameSet(ticks, b.rungs[audience][rung as Rung])) &&
+			Object.entries(a.here[audience]).every(([rung, ticks]) => sameSet(ticks, b.here[audience][rung as Rung])) &&
 			[...new Set([...a.roles[audience].keys(), ...b.roles[audience].keys()])].every((role) =>
 				sameSet(a.roles[audience].get(role) ?? NO_TICKS, b.roles[audience].get(role) ?? NO_TICKS),
 			),

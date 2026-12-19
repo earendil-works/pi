@@ -17,6 +17,7 @@ import { type CardCall, type Label, toolCard } from "@earendil-works/p4/v1/web/t
 import { LocationCommandView, LocationPageView, locationCommand } from "./change-location.tsx";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import {
+	ConversationPicker,
 	FirstLogin,
 	LocationCommand,
 	LocationPage,
@@ -28,6 +29,7 @@ import {
 	SessionMark,
 	SessionPlaceCommands,
 } from "./contract.web.ts";
+import { ConversationPickerView } from "./conversation-picker.tsx";
 import { DefaultsCommandsView, defaultsCommands, MakeDefaultCommandView } from "./defaults-commands.tsx";
 import { DEFAULTS, DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
 import { FirstLogin as FirstLoginView } from "./first-login.tsx";
@@ -66,6 +68,7 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Components, [
 		componentOf(SessionMark, SessionMarkView),
+		componentOf(ConversationPicker, ConversationPickerView),
 		componentOf(FirstLogin, FirstLoginView),
 		componentOf(LocationPicker, LocationPickerView),
 		componentOf(SessionLocation, SessionLocationView),

@@ -1,5 +1,6 @@
-// The Files pane's piece (`spot.ts`): a spot round-trips as `<machine>/<path…>` (the machine alone: its root), none is
-// the start, a piece with an empty, `.` or `..` name or a name holding `/` (a pasted `tmp%2F.`) is malformed, so every
+// The panes' pieces (`spot.ts`): a spot round-trips as `<machine>/<path…>` (the machine alone: its root), none is
+// the start; the Files pane's puts the conversation it shows first, either left out, and reads an address from before
+// it named one as its spot; a piece with an empty, `.` or `..` name or a name holding `/` (a pasted `tmp%2F.`) is malformed, so every
 // spot it takes formats again; a tool card's path is full as it is, else placed in
 // the session's folder with `.` and `..` resolved, as the coding tools write it (a leading `@` and Unicode spaces kept,
 // a file URL's path), and none without a folder or from `~`. A Windows path does the same by its own rules: its root a
@@ -10,9 +11,10 @@ import { describe, it } from "node:test";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { homePath } from "@earendil-works/p4/v1/web";
-import { filesRoute, fullPath } from "../spot.ts";
+import { filesPaneRoute, filesRoute, fullPath } from "../spot.ts";
 
 const MACHINE = ids.thing("m1", MachineV1);
+const SUB = ids.conversation("7");
 
 describe("the pane's piece", () => {
 	it("round-trips a spot as the machine, then the path's names", () => {
@@ -48,6 +50,35 @@ describe("the pane's piece", () => {
 		const taken = filesRoute.parse([MACHINE, "tmp", "..."]);
 		assert.ok(taken?.value !== undefined);
 		assert.equal(homePath(filesRoute.format(taken.value)), `/-/${MACHINE}/tmp/...`);
+	});
+});
+
+describe("the Files pane's piece", () => {
+	it("round-trips a conversation, then a spot, either left out", () => {
+		const spot = { machine: MACHINE, path: "/home/anna/wt" };
+		assert.deepEqual(filesPaneRoute.format({ conversation: SUB, spot }), [SUB, MACHINE, "home", "anna", "wt"]);
+		assert.deepEqual(filesPaneRoute.parse([SUB, MACHINE, "home", "anna", "wt"]), {
+			value: { conversation: SUB, spot },
+			inner: [],
+		});
+		assert.deepEqual(filesPaneRoute.format({ conversation: SUB }), [SUB]);
+		assert.deepEqual(filesPaneRoute.parse([SUB]), { value: { conversation: SUB }, inner: [] });
+		assert.deepEqual(filesPaneRoute.format({ spot }), [MACHINE, "home", "anna", "wt"]);
+		assert.deepEqual(filesPaneRoute.parse([]), { value: undefined, inner: [] });
+		assert.deepEqual(filesPaneRoute.format(undefined), []);
+	});
+
+	it("reads an address from before it named a conversation as its spot", () => {
+		assert.deepEqual(filesPaneRoute.parse([MACHINE, "home", "anna"]), {
+			value: { spot: { machine: MACHINE, path: "/home/anna" } },
+			inner: [],
+		});
+	});
+
+	it("is malformed where its spot is", () => {
+		assert.equal(filesPaneRoute.parse([SUB, MACHINE, ".."]), undefined);
+		assert.equal(filesPaneRoute.parse([SUB, ""]), undefined);
+		assert.equal(filesPaneRoute.parse([MACHINE, "a/b"]), undefined);
 	});
 });
 

@@ -128,7 +128,10 @@ function FileMenu({
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup data-files-file-menu="">
 						{side === undefined ? null : (
-							<Menu.Item data-files-show-in-files="" onClick={() => side.open(FilesPane, { machine, path })}>
+							<Menu.Item
+								data-files-show-in-files=""
+								onClick={() => side.open(FilesPane, { spot: { machine, path } })}
+							>
 								{t("showInFiles")}
 							</Menu.Item>
 						)}

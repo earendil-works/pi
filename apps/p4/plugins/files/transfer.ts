@@ -1,4 +1,7 @@
-// What Files' download and upload routes share at their start: the address checked, `Files` held, the machine reached.
+// What Files' download and upload routes share at their start: the address checked, `Files` held, what the person
+// reaches read from it (`access`: the routes check the path as its members do), the machine reached. A transfer is
+// checked against the reach it started with, so any change of it (Use taken back to Read, the place's folders moved)
+// ends it as a loss of the hold does.
 // The address is checked against its schema: a trust boundary (the URL). The hold is watched so a loss of it aborts the
 // transfer; the transfer's context carries that abort into every call on the machine.
 
@@ -15,17 +18,21 @@ import {
 import { MachineId } from "@earendil-works/p4/v1/environments";
 import { abortWhenLost, type HttpResponse, type Things } from "@earendil-works/p4/v1/server";
 import type { MachineHost, MachineKeep } from "@earendil-works/p4/v1/server/environments";
-import { FilePath, Files } from "./contract.ts";
+import { FilePath, Files, type FilesReach } from "./contract.ts";
 import { reached } from "./places.ts";
 
 /** A transfer under way: the machine and its context (cut by a loss of the hold), its target, and its end. */
 export type Transfer = {
 	readonly at: MachineHost;
+	/** The workspace the address names. */
+	readonly workspace: WorkspaceId;
 	/** The machine the address names. */
 	readonly machine: MachineId;
+	/** What the person reaches on it (`Files.access`): the path is checked against it before it is used. */
+	readonly access: FilesReach;
 	/** The full path the address names. */
 	readonly path: string;
-	/** Aborted once the person's hold loses `Files` (Use withdrawn) or the transfer is released. */
+	/** Aborted once the person's hold loses `Files`, what they reach changes, or the transfer is released. */
 	readonly lost: AbortSignal;
 	/** The request's scope, cut by `lost`: every call on the machine runs in it. */
 	readonly working: Context;
@@ -67,16 +74,27 @@ export async function startTransfer(
 	const ended = new AbortController();
 	abortWhenLost(files, "read", ended, ctx);
 	let released = false;
+	let unwatch = () => {};
 	const release = () => {
 		if (released) return;
 		released = true;
 		ended.abort();
+		unwatch();
 		files.release();
 	};
 	const working = withAbortSignal(ended.signal, ctx);
 	try {
+		const watch = await files.access.watch(working);
+		unwatch = () => void watch.stop();
+		const access = watch.value;
+		watch.start(async (call) => {
+			if (call.kind !== "value" || !sameReach(call.value, access)) ended.abort();
+		});
 		const at = await reached(things, keep, workspace, machine, working);
-		return { kind: "started", transfer: { at, machine, path, lost: ended.signal, working, release } };
+		return {
+			kind: "started",
+			transfer: { at, workspace, machine, access, path, lost: ended.signal, working, release },
+		};
 	} catch (error) {
 		// Read before `release` aborts it too: Use withdrawn while connecting is the person's refusal.
 		const lostUse = ended.signal.aborted && ctx.abortSignal?.aborted !== true;
@@ -86,6 +104,12 @@ export async function startTransfer(
 		if (isChordError(error) && error.code === "invalid") return refused(404);
 		throw error;
 	}
+}
+
+/** Whether `a` and `b` reach the same, field by field. */
+function sameReach(a: FilesReach, b: FilesReach): boolean {
+	if (a.kind === "use" || b.kind === "use") return a.kind === b.kind;
+	return a.folders.length === b.folders.length && a.folders.every((folder, at) => folder === b.folders[at]);
 }
 
 /** Whether `value` is there and passes `schema`. */

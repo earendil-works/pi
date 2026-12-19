@@ -1,5 +1,6 @@
 // The Terminals pane's actions on page stand-ins (`pane-controls.ts`), the session's `Terminals` served by the test
-// (its `open` answered when the test says), the session at a location its agent thing names: New opens where the pane
+// (its `open` answered when the test says), the session at a location its agent thing names, on a machine the person
+// may use: New opens where the pane
 // says it opens; a terminal opened shows only while the person stayed on the terminal shown when they asked for it.
 
 import assert from "node:assert/strict";
@@ -29,6 +30,7 @@ import { useMemo, useState } from "react";
 import type { TerminalId } from "../contract.ts";
 import { type Closed, TerminalRow, TerminalScreenOrder, Terminals } from "../own.ts";
 import { TerminalsPane } from "../terminals-pane.tsx";
+import { machineRow, machinesStandIn } from "./machines-stand-in.ts";
 
 const pi = ids.workspace("pi");
 const workspace = ids.workspace("session");
@@ -147,6 +149,7 @@ describe("the Terminals pane's actions", () => {
 					rows,
 					screens,
 					served,
+					machinesStandIn([machineRow(machine, "m1", "use")]).standIn,
 					standIn(AgentKind, ({ answer }) => ({
 						conversations: constant({ rows: [] }) as never,
 						subagents: constant({ rows: [], moreAfter: false }),

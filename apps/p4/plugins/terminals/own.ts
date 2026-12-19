@@ -112,8 +112,10 @@ export type Closed = Static<typeof Closed>;
 /**
  * A session's terminals for a person or an agent present in the session (the page's pane). `terminals` lists them,
  * oldest first; `screens` every held terminal's screen (an ended one's until its row goes), each changed row told on
- * its own. Opening, attaching, closing and renaming check the machine rule on the terminal's machine in the session for
- * the caller (`checkMachine`): Use for a person. `open` takes its place (`at`), never the server's choice.
+ * its own. Opening, closing and renaming check the machine rule on the terminal's machine in the session for the caller
+ * (`checkMachine`: Use for a person, Work for the agents); attaching needs only Read (`machineAccess`), and a person
+ * with Read alone watches: their socket carries no keys, sizes or colours. `open` takes its place (`at`), never the
+ * server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
 	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`

@@ -137,7 +137,9 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
 | `composerPart(self, part)` (`ComposerParts`) | the composer's parts by `slot`: `controls` (beside Send), `footer` (the row below the field), `below` (chips under the frame), `suggestions` (a trigger's list: mentions or text), `attach` (how files attach) | registry |
 | `useSessionSide()`, `useOpenConversation()` | the session's area around the caller (open a view); open a subagent's conversation | hook |
 | `SessionMark`, `SessionLocation`, `LocationPicker`, `FirstLogin`, … | a session's status mark; where it works; the folder picker | token |
+| `ConversationPicker { session, value, onPick }` | a side pane's choice of the conversation it shows (the Files and Changes panes); nothing without subagents | token |
 | `useConversationLocation(session, conversation)` | where a session's conversation works (`chosen`: machine id and folder) | hook |
+| `usePaneConversations(session)` | the conversations a side pane can show: the main one, then each subagent not archived (`kind`, `conversation`, a subagent's `name`) | hook |
 | `SubagentsBar`, `SubagentPane`, `ConversationCommands` | the subagents' summary above the composer; a subagent's view | token, side part |
 
 ```tsx
@@ -159,7 +161,7 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |
 | `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |
 | `SignInForm`, `SignInPress`, `RestoreBackup`, `ShowAround`, `RadiusMark`, `RadiusSignIn`, `RecoveryKeyRow` | `/v1/web/<plugin>` | their plugins' forms and marks |
-| `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`) |
+| `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`; the Changes pane at a conversation's key, the Files pane at `{ conversation?, spot? }`) |
 
 ## Recipes
 

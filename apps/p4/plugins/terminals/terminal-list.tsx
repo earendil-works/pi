@@ -13,7 +13,7 @@ import { NewButton } from "./new-terminal.tsx";
 import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import { PaneButton } from "./pane-button.tsx";
-import type { PaneControls } from "./pane-controls.ts";
+import { accessTo, type PaneControls } from "./pane-controls.ts";
 import { useTitles, useUnseen } from "./pane-screens.ts";
 import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mark.tsx";
 
@@ -97,7 +97,7 @@ const ListView = memo(function ListView({ controls, rows, shown, names, unseen }
 	);
 });
 
-/** One terminal's row: its icon, its name, its marker, its ×. */
+/** One terminal's row: its icon, its name, its marker, its × (for a person who may use its machine). */
 const TerminalListRow = memo(function TerminalListRow({
 	controls,
 	row,
@@ -125,22 +125,24 @@ const TerminalListRow = memo(function TerminalListRow({
 				{name}
 			</FileTree.ItemLabel>
 			{unseen ? <UnseenMarker label={t("unseen")} /> : null}
-			<span className={styles.rowClose}>
-				<PaneButton
-					data={{ "data-terminals-kill": row.terminal }}
-					disabled={controls.pending}
-					label={row.run.kind === "ended" ? t("remove", row.number) : t("kill", row.number)}
-					onClick={(event) => {
-						// A press on the × is not one on its row: the row doesn't show its terminal for it.
-						event.stopPropagation();
-						controls.kill(row);
-					}}
-					// A key on the × is not one on its row either: the tree doesn't move or open for it.
-					onKeyDown={(event) => event.stopPropagation()}
-				>
-					<CloseIcon />
-				</PaneButton>
-			</span>
+			{accessTo(controls, row.location.machine) !== "use" ? null : (
+				<span className={styles.rowClose}>
+					<PaneButton
+						data={{ "data-terminals-kill": row.terminal }}
+						disabled={controls.pending}
+						label={row.run.kind === "ended" ? t("remove", row.number) : t("kill", row.number)}
+						onClick={(event) => {
+							// A press on the × is not one on its row: the row doesn't show its terminal for it.
+							event.stopPropagation();
+							controls.kill(row);
+						}}
+						// A key on the × is not one on its row either: the tree doesn't move or open for it.
+						onKeyDown={(event) => event.stopPropagation()}
+					>
+						<CloseIcon />
+					</PaneButton>
+				</span>
+			)}
 		</FileTree.Item>
 	);
 });

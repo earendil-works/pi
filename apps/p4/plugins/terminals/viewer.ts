@@ -5,8 +5,11 @@
 // snapshot instead of what it missed, so a flood costs a slow page one screen, never a buffer without bound. A snapshot
 // never counts against the window: a screen with colored scrollback can be larger than it, and counting it would mark
 // the viewer behind at once, every catch-up sending it again.
+// A viewer with Read alone watches: its keys, its sizes and its colours are dropped (they would reach the program, or
+// change the terminal for everyone attached), its acknowledgements kept (they pace its own output).
 
 import { checkValue } from "@earendil-works/p4/v1";
+import type { MachineAccess } from "@earendil-works/p4/v1/environments";
 import type { WebSocketHandle } from "@earendil-works/p4/v1/server";
 import type { RunningTerminal, ViewerSink } from "./running.ts";
 import {
@@ -22,10 +25,14 @@ import {
 /** Output a socket may hold unsent at most: a page that reads none of it is cut off (it reconnects to a snapshot). */
 const MAX_BACKLOG = 8 * 1024 * 1024;
 
+/** What a viewer may do with its terminal: Use, both ways; Read, watch it (see the file's head). */
+export type ViewerAccess = Exclude<MachineAccess, "none">;
+
 /** One page attached to a terminal. */
 export class Viewer implements ViewerSink {
 	readonly #socket: WebSocketHandle;
 	readonly #terminal: RunningTerminal;
+	readonly #access: ViewerAccess;
 	#sent = 0;
 	#acked = 0;
 	/** `#sent` right after the latest snapshot. */
@@ -33,9 +40,10 @@ export class Viewer implements ViewerSink {
 	#behind = false;
 	#ping: ReturnType<typeof setInterval> | undefined;
 
-	constructor(socket: WebSocketHandle, terminal: RunningTerminal) {
+	constructor(socket: WebSocketHandle, terminal: RunningTerminal, access: ViewerAccess) {
 		this.#socket = socket;
 		this.#terminal = terminal;
+		this.#access = access;
 	}
 
 	/**
@@ -107,7 +115,7 @@ export class Viewer implements ViewerSink {
 
 	#receive(data: Uint8Array, binary: boolean): void {
 		if (binary) {
-			this.#terminal.write(data);
+			if (this.#access === "use") this.#terminal.write(data);
 			return;
 		}
 		let message: unknown;
@@ -127,11 +135,13 @@ export class Viewer implements ViewerSink {
 				if (this.#behind && this.#lag() <= OUTPUT_WINDOW / 4) this.resync();
 				return;
 			case "resize":
-				this.#terminal.resize(message.cols, message.rows);
+				if (this.#access === "use") this.#terminal.resize(message.cols, message.rows);
 				return;
 			case "theme":
 				// The palette, its scheme included, is made from the page's two colours (`terminalPalette`).
-				this.#terminal.theme({ foreground: message.foreground, background: message.background });
+				if (this.#access === "use") {
+					this.#terminal.theme({ foreground: message.foreground, background: message.background });
+				}
 				return;
 		}
 	}

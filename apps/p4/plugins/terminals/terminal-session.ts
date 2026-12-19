@@ -1,8 +1,11 @@
 // One terminal shown on the page: its attach socket feeding a libghostty-vt terminal drawn into DOM rows.
 // Each socket starts with a snapshot, which makes the terminal anew. Its size in cells and the page's colours are told
-// to the server. The page's terminal never answers the program: the server's own terminal does.
+// to the server. The page's terminal never answers the program: the server's own terminal does. A person who may only
+// watch (Read on its machine) sends nothing: no keys, no size (the page's terminal keeps the program's), no colours;
+// the server would drop them anyway.
 
 import type { ConnectionState, Context } from "@earendil-works/p4/v1";
+import type { MachineAccess } from "@earendil-works/p4/v1/environments";
 import type { Action } from "@earendil-works/p4/v1/web";
 import { AttachSocket } from "./attach-socket.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./ghostty.ts";
@@ -17,8 +20,12 @@ import { type PageColors, type TerminalPalette, terminalPalette } from "./termin
 import { pageColorsOf, watchTheme } from "./terminal-theme.ts";
 import type { StickyModifiers } from "./typed-change.ts";
 
+/** What the person may do with a shown terminal: Use, type into it; Read, watch it (see the file's head). */
+export type TerminalAccess = Exclude<MachineAccess, "none">;
+
 /** What a terminal view hands its session: the terminal's attach, its elements, the key row and the state shown. */
 export type TerminalSessionOptions = {
+	readonly access: TerminalAccess;
 	/** A fresh single-use address of the terminal's attach socket (`Terminals.attach`). */
 	readonly attach: (context: Context) => Promise<{ readonly url: string }>;
 	/** The view's latest `useAction` `overlap`, through which each attach is asked. */
@@ -36,7 +43,7 @@ export type TerminalSessionOptions = {
 	readonly onState: (state: ConnectionState) => void;
 	/**
 	 * The terminal can't be shown, for good: libghostty-vt didn't load (nothing can draw it), or its attach was refused
-	 * (no Use on its machine, the terminal gone). The session stopped connecting.
+	 * (no access to its machine, the terminal gone). The session stopped connecting.
 	 */
 	readonly onFailed: (error: unknown) => void;
 };
@@ -282,7 +289,7 @@ export class TerminalSession {
 
 	/** Tells the server the page's colours (it derives the same palette, its scheme too, answering colour queries). */
 	#sendTheme(): void {
-		this.#socket.message({ type: "theme", ...this.#page });
+		if (this.#options.access === "use") this.#socket.message({ type: "theme", ...this.#page });
 	}
 
 	/** Tells the view the state: connected once the socket is open and its snapshot is in the terminal. */
@@ -297,7 +304,7 @@ export class TerminalSession {
 	 * program's now.
 	 */
 	#send(bytes: Uint8Array): void {
-		if (!this.#socket.open || !this.#snapshotted) return;
+		if (this.#options.access === "read" || !this.#socket.open || !this.#snapshotted) return;
 		this.#pointer.stopFling();
 		this.#hold.release();
 		this.#vt?.scroll("bottom");
@@ -305,10 +312,13 @@ export class TerminalSession {
 		this.#socket.send(bytes);
 	}
 
-	/** Sizes the terminal to its box; the server resizes the program's terminal, the last resize winning. */
+	/**
+	 * Sizes the terminal to its box; the server resizes the program's terminal, the last resize winning. A watcher's
+	 * terminal keeps the program's size.
+	 */
 	#fit(): void {
 		const vt = this.#vt;
-		if (vt === undefined || this.#stopped) return;
+		if (vt === undefined || this.#stopped || this.#options.access === "read") return;
 		// A view not shown (the phone's other view, a pane's tab behind another) has no box: the program keeps its size.
 		const { content } = this.#options;
 		if (content.clientWidth === 0 || content.clientHeight === 0) return;

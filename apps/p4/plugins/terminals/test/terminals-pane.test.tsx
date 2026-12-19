@@ -4,7 +4,10 @@
 // shown, at a desktop's width (the list); the session's `Terminals` is served by the test, its screens set as the host
 // publishes them (a title, an output time, the machine's reachability). The terminal's view can't draw here (jsdom
 // fetches no `?url` asset, so libghostty-vt never loads): it says so once, its socket stopped, and the pane's parts are
-// what count; that case is pinned too. The list's splitter keeps its width with a full storage.
+// what count; that case is pinned too. The list's splitter keeps its width with a full storage. A person who may only
+// watch (Read on the terminals' machine) sees the terminals and the shown one live, with no New, no Kill, no key row
+// and no Paste, its field read-only, the footer saying they watch; on a phone the switcher's menu offers neither, and a
+// person with Use there gets the key row.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,14 +19,21 @@ import {
 	type EpochMs,
 	ordered,
 } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
+import type { MachineAccess, MachineId } from "@earendil-works/p4/v1/environments";
+import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	type StandInList,
+	standInRows,
+} from "@earendil-works/p4/v1/testing/page";
 import type { ViewRoute } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { TerminalId } from "../contract.ts";
 import { TerminalRow, type TerminalScreen, TerminalScreenOrder, Terminals } from "../own.ts";
 import { TerminalsPane } from "../terminals-pane.tsx";
+import { machineRow, machinesStandIn } from "./machines-stand-in.ts";
 
 const pi = ids.workspace("pi");
 const session = ids.session("s1");
@@ -37,7 +47,7 @@ const row = (terminal: TerminalId, number: number): TerminalRow => ({
 	terminal,
 	number,
 	name: "",
-	location: { machine: "m1" as MachineId, folder: "/home/anna" as never },
+	location: { machine: m1, folder: "/home/anna" as never },
 	opener: { kind: "server" },
 	openedAt: 1000 as EpochMs,
 	run: { kind: "running" },
@@ -115,8 +125,48 @@ function times(counts: Readonly<Record<string, number>>, n: number): Record<stri
 	return Object.fromEntries(Object.entries(counts).map(([part, count]) => [part, count * n]));
 }
 
+/** The terminals' machine. */
+const m1 = "m1" as MachineId;
+
 /** The pane's route, showing the first terminal. */
 const ROUTE: ViewRoute<TerminalId | undefined> = { value: t1, inner: [], go: () => {}, replace: () => {} };
+
+/**
+ * A page with session `session`'s two terminals (their screens `screens`) served, the person's access to their machine
+ * `access`, at `viewport`.
+ */
+async function openedPane(
+	screens: StandInList<typeof TerminalScreen>,
+	access: MachineAccess,
+	viewport: Viewport,
+): Promise<PageStandIns> {
+	const rows = standInRows("terminals", TerminalOrder, [row(t1, 1), row(t2, 2)]);
+	const served: StandIn = {
+		serve: (host, calls) =>
+			host.serve(
+				Terminals,
+				(params, _principal, _admitted, self) => ({
+					terminals: rows.list(self, "terminals").value as never,
+					screens: screens.list(self, "screens").value as never,
+					open: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "open", args }, ctx),
+					// Never answered (until the page closes): the view stays connecting, so only screens change.
+					attach: (_args, ctx) => untilAborted(ctx),
+					close: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "close", args }, ctx),
+					rename: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "rename", args }, ctx),
+				}),
+				{ admit: () => constant(allow({})) },
+			),
+	};
+	const machines = machinesStandIn([machineRow(m1, "slayer", access)]);
+	return pageStandIns(
+		{
+			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+			serve: [rows, screens, served, machines.standIn],
+			viewport,
+		},
+		context,
+	);
+}
 
 /** The pane's parts whose renders the test counts. */
 const PARTS = [
@@ -139,28 +189,9 @@ describe("the Terminals pane's renders", () => {
 	beforeEach(async () => {
 		screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]);
 		commits = commitCounter();
-		const rows = standInRows("terminals", TerminalOrder, [row(t1, 1), row(t2, 2)]);
-		const served: StandIn = {
-			serve: (host, calls) =>
-				host.serve(
-					Terminals,
-					(params, _principal, _admitted, self) => ({
-						terminals: rows.list(self, "terminals").value as never,
-						screens: screens.list(self, "screens").value as never,
-						open: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "open", args }, ctx),
-						// Never answered (until the page closes): the view stays connecting, so only screens change.
-						attach: (_args, ctx) => untilAborted(ctx),
-						close: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "close", args }, ctx),
-						rename: (args, ctx) =>
-							calls.answer({ contract: Terminals.name, params, method: "rename", args }, ctx),
-					}),
-					{ admit: () => constant(allow({})) },
-				),
-		};
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, serve: [rows, screens, served] },
-			context,
-		);
+		// Read: with Use, the list's "New terminal on…" menu (the machine isn't known as the session's, its location
+		// unserved) commits once more at each render of the list, which is not what these cases count.
+		page = await openedPane(screens, "read", DESKTOP);
 	});
 
 	afterEach(async () => {
@@ -270,5 +301,64 @@ describe("the Terminals pane's renders", () => {
 		}
 		assert.deepEqual(thrown, []);
 		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the Terminals pane of a person who may only watch", () => {
+	let page: PageStandIns | undefined;
+	const screens = standInRows("screens", TerminalScreenOrder, []);
+
+	beforeEach(() => screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]));
+
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		try {
+			assert.deepEqual(done?.errors, []);
+		} finally {
+			await done?.close(context);
+		}
+	});
+
+	const shown = () => document.querySelector("[data-terminal]");
+
+	it("lists the terminals and shows one, with no New, no Kill and a read-only field (desktop)", async () => {
+		page = await openedPane(screens, "read", DESKTOP);
+		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+		await waitFor(() => assert.ok(document.querySelector('[data-terminals-item="t2"]') !== null));
+		await waitFor(() => assert.ok(shown() !== null, "the shown terminal is drawn"));
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-terminals-watching]")?.textContent, "Watching only"),
+		);
+		assert.equal(document.querySelector("[data-terminals-new]"), null, "no New");
+		assert.equal(document.querySelector("[data-terminals-new-on]"), null, "no New on another machine");
+		assert.equal(document.querySelector("[data-terminals-kill]"), null, "no Kill");
+		assert.equal(document.querySelector<HTMLTextAreaElement>("[data-terminal-input]")?.readOnly, true);
+	});
+
+	it("gets no key row, and the switcher's menu offers neither Kill nor New (phone)", async () => {
+		page = await openedPane(screens, "read", PHONE);
+		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+		await waitFor(() => assert.ok(shown() !== null, "the shown terminal is drawn"));
+		await waitFor(() => assert.ok(document.querySelector("[data-terminals-watching]") !== null));
+		assert.equal(document.querySelector("[data-terminal-keys]"), null, "no key row");
+		await page.user.click(document.querySelector<HTMLElement>('[data-terminals-switcher="t1"]')!);
+		const menu = await waitFor(() => {
+			const found = document.querySelector("[data-terminals-menu]");
+			assert.ok(found !== null);
+			return found;
+		});
+		assert.ok(menu.querySelector('[data-terminals-item="t2"]') !== null, "the terminals listed");
+		assert.equal(menu.querySelector("[data-terminals-kill]"), null, "no Kill");
+		assert.equal(menu.querySelector("[data-terminals-new-at]"), null, "no New");
+	});
+
+	it("gives a person with Use the key row, and Kill in the switcher's menu (phone)", async () => {
+		page = await openedPane(screens, "use", PHONE);
+		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-terminal-keys]") !== null, "the key row"));
+		assert.equal(document.querySelector("[data-terminals-watching]"), null);
+		await page.user.click(document.querySelector<HTMLElement>('[data-terminals-switcher="t1"]')!);
+		await waitFor(() => assert.ok(document.querySelector("[data-terminals-menu] [data-terminals-kill]") !== null));
 	});
 });

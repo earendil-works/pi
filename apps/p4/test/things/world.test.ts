@@ -1061,7 +1061,7 @@ describe("the World's own mechanics, on its caches", () => {
 				fingerprint: "",
 				ticks: {
 					version: 3,
-					ticks: [{ name: "use", for: "all", atLeast: VIEWER_REACH, gives: [] }],
+					ticks: [{ name: "use", for: "all", atLeast: VIEWER_REACH, here: false, gives: [] }],
 					override: false,
 				},
 			}),

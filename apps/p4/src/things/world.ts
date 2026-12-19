@@ -2511,7 +2511,8 @@ export class World {
 
 	/**
 	 * What a new session's own agents get in `view`'s workspace (`NEW_AGENTS`): on each available thing the ticks
-	 * Participant has for agents (`AccessRules.newAgentsTicks`); the last answers when nothing differs.
+	 * Participant has for agents and Editor's `here` ones (`AccessRules.newAgentsTicks`); the last answers when nothing
+	 * differs.
 	 */
 	#newAgentsAnswers(view: View, access: WorkspaceAccess): Answers {
 		const kinds = this.#kinds();

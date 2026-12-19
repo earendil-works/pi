@@ -130,6 +130,22 @@ export function ticksOfRole(table: RungTable, role: RoleAnswer, audience: Audien
 }
 
 /**
+ * The ticks a party of `audience` gets on a thing of a kind with rung table `table` opened through a place below the
+ * place it lives in, sorted: those its role on the thing (`role`, rule (c): capped at Participant from there) gives,
+ * and the `here` ticks its role at that place (`through`, uncapped) gives. None when `role` is `none` (a None on the
+ * thing, or no presence at that place): nothing comes through a place for a party taken out.
+ */
+export function ticksThrough(table: RungTable, role: RoleAnswer, through: RoleAnswer, audience: Audience): string[] {
+	const ticks = ticksOfRole(table, role, audience);
+	if (role.role === "none" || through.role === "none") return ticks;
+	const here = table.here[audience][through.role];
+	if (here.size === 0) return ticks;
+	const all = new Set(ticks);
+	for (const tick of here) all.add(tick);
+	return all.size === ticks.length ? ticks : [...all].sort();
+}
+
+/**
  * The answer for a thing of kind `kind` (`ticks` its caller's, sorted), living `depth` workspaces above, named `name`:
  * `undefined` when the ticks let nobody in (things-decisions 146: at least one tick lets in).
  */

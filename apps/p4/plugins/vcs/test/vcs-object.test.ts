@@ -3,7 +3,8 @@
 // patch come from the backend for the session's location; a person's comment is a draft, an agent's open, its lines
 // read from the file on disk and its range all changes when it names none; a reply joins its thread's start; only a
 // comment's author edits or removes it; resolving resolves the whole thread but a person's drafts; `send` with no drafts
-// is refused.
+// is refused; a session's participant (Read alone on the machine there) reads and comments on the session's repository
+// and is refused another one elsewhere on the machine.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -161,6 +162,31 @@ describe("the repository", () => {
 			assert.deepEqual(read, { kind: "none" });
 		} finally {
 			await rm(outside, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a session's participant", () => {
+	it("reads and comments on the session's repository, and is refused one outside its folders", async () => {
+		const ben = await person(w.server, { name: "Ben", in: [w.session], role: "participant" }, context);
+		const elsewhere = await realpath(await mkdtemp(join(tmpdir(), "p4-vcs-elsewhere-")));
+		try {
+			repository(elsewhere);
+			await as(ben, async (review, ctx) => {
+				assert.equal((await review.stack({ at: here() }, ctx)).kind, "repository");
+				const range = { from: "working", to: "working" };
+				await review.comment(
+					{ at: here(), anchor: { path: "a.txt", side: "new", line: 4, endLine: 4, range }, body: "Why?" },
+					ctx,
+				);
+				await refused(
+					review.stack({ at: { machine: w.device, folder: elsewhere as FolderPath } }, ctx),
+					"forbidden",
+					"outsideFolders",
+				);
+			});
+		} finally {
+			await rm(elsewhere, { recursive: true, force: true });
 		}
 	});
 });

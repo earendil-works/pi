@@ -1,5 +1,6 @@
-// The Files pane's folder on a phone: one folder at a time as rows, in the pickers' look (`ChoiceRow`): "Upload here…"
-// first (the device's file picker), the uploads into this folder as cards, then its entries (a folder with its ›, a
+// The Files pane's folder on a phone: one folder at a time as rows, in the pickers' look (`ChoiceRow`): where the reader
+// may upload (`Sending`), "Upload here…" first (the device's file picker) and the uploads into this folder as cards;
+// then its entries (a folder with its ›, a
 // link, a file), a tap opening each where it leads (`onOpen`: a folder a step, a file in the File pane's pending tab), More while the
 // list goes on; loading, an empty folder and a failure (with Retry) as notes. The entries are the folder's
 // `FolderListing` (`useListings`), drawn by a part of their own that an upload's progress doesn't render.
@@ -24,30 +25,40 @@ import styles from "./files.module.css";
 import { type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
 import { UploadCard } from "./upload-card.tsx";
-import type { Uploads } from "./uploads.ts";
+import type { Sending } from "./uploads.ts";
 
 /** Folder `folder` of machine `machine` from `workspace` as rows (see the file's head). */
 export function FilesRows({
 	workspace,
 	machine,
 	folder,
-	uploads,
+	sending,
 	onOpen,
-	onUpload,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
 	readonly folder: string;
-	readonly uploads: Uploads;
+	/** None: nothing uploads here. */
+	readonly sending: Sending | undefined;
 	readonly onOpen: (entry: FileEntry) => void;
-	readonly onUpload: (folder: string) => void;
 }) {
-	const { t } = useMessages(messages);
 	const paths = useMemo(() => [folder], [folder]);
 	const [shown] = useListings(workspace, machine, paths, false);
-	const sending = uploads.uploads.filter((upload) => upload.folder === folder);
 	return (
 		<Stack align="stretch" data-files-rows="" gap="xxSmall">
+			{sending === undefined ? null : <Uploading folder={folder} sending={sending} />}
+			{shown === undefined ? null : <Entries onOpen={onOpen} shown={shown} />}
+		</Stack>
+	);
+}
+
+/** "Upload here…" for folder `folder`, then its uploads under way as cards. */
+function Uploading({ folder, sending }: { readonly folder: string; readonly sending: Sending }) {
+	const { t } = useMessages(messages);
+	const { uploads, onUpload } = sending;
+	const here = uploads.uploads.filter((upload) => upload.folder === folder);
+	return (
+		<>
 			<RowList>
 				<ChoiceRow
 					data={{ "data-files-upload-here": folder }}
@@ -56,9 +67,9 @@ export function FilesRows({
 					onChoose={() => onUpload(folder)}
 				/>
 			</RowList>
-			{sending.length === 0 ? null : (
+			{here.length === 0 ? null : (
 				<Stack align="stretch" data-files-uploads="" gap="xxSmall">
-					{sending.map((upload) => {
+					{here.map((upload) => {
 						const state = uploads.states.get(upload.id);
 						return state === undefined ? null : (
 							<UploadCard
@@ -73,8 +84,7 @@ export function FilesRows({
 					})}
 				</Stack>
 			)}
-			{shown === undefined ? null : <Entries onOpen={onOpen} shown={shown} />}
-		</Stack>
+		</>
 	);
 }
 

@@ -1,8 +1,9 @@
 // The pure rules of what a workspace has and what a role gives (`rules.ts`; target §8, §11): `accessHere` (from above
 // what is shown here, by its switch else the place's default, `showsThings`; one of an override kind hidden makes the
 // place quiet for its kind, but one shown by its own switch; a locked kind's seed coming down through every hide and
-// quiet place; then the things living here; a gone place has nothing), and `ticksOfRole` (a role's ticks from a kind's
-// rung table per audience, plugin roles adding theirs; none for `none`).
+// quiet place; then the things living here; a gone place has nothing), `ticksOfRole` (a role's ticks from a kind's
+// rung table per audience, plugin roles adding theirs; none for `none`) and `ticksThrough` (through a place below the
+// thing's own: the capped role's ticks and the here ticks of the role at that place; nothing for a party taken out).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,6 +16,7 @@ import {
 	GONE,
 	type ThingHere,
 	ticksOfRole,
+	ticksThrough,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "../../src/things/rules.ts";
@@ -175,13 +177,14 @@ describe("ticksOfRole", () => {
 	});
 	const table = rungTableOf(
 		[
-			{ name: "read", for: "all", atLeast: reach("viewer"), gives: [] },
-			{ name: "write", for: "all", atLeast: reach("participant"), gives: ["read"] },
-			{ name: "configure", for: "all", atLeast: reach("editor", "admin"), gives: ["read"] },
+			{ name: "read", for: "all", atLeast: reach("viewer"), here: false, gives: [] },
+			{ name: "write", for: "all", atLeast: reach("participant"), here: false, gives: ["read"] },
+			{ name: "configure", for: "all", atLeast: reach("editor", "admin"), here: false, gives: ["read"] },
 			{
 				name: "moderate",
 				for: "people",
 				atLeast: { people: { rung: "admin", roles: ["acme.mod"] }, agents: { rung: "admin", roles: ["acme.mod"] } },
+				here: false,
 				gives: [],
 			},
 		],
@@ -204,5 +207,47 @@ describe("ticksOfRole", () => {
 	it("adds a plugin role's ticks to the rung's", () => {
 		assert.deepEqual(ticksOfRole(table, role("participant", ["acme.mod"]), "people"), ["moderate", "read", "write"]);
 		assert.deepEqual(ticksOfRole(table, role("participant", ["acme.mod"]), "agents"), ["read", "write"]);
+	});
+});
+
+describe("ticksThrough", () => {
+	const reach = (rung: "viewer" | "participant" | "editor" | "admin"): Reach => ({
+		people: { rung, roles: [] },
+		agents: { rung, roles: [] },
+	});
+	// A machine's shape: Read at Viewer, Use (Editor, read at the place opened through) giving Read, Work for agents.
+	const table = rungTableOf(
+		[
+			{ name: "read", for: "people", atLeast: reach("viewer"), here: false, gives: [] },
+			{ name: "use", for: "people", atLeast: reach("editor"), here: true, gives: ["read"] },
+			{ name: "work", for: "agents", atLeast: reach("viewer"), here: false, gives: [] },
+		],
+		"test.machine",
+	);
+	const role = (rung: RoleAnswer["role"]): RoleAnswer => ({ role: rung, extras: [], decided: null });
+
+	it("adds the here ticks of the role at the place to the capped role's ticks", () => {
+		// A project's Editor: Participant on the thing from above (capped), Editor at the project: Use there.
+		assert.deepEqual(ticksThrough(table, role("participant"), role("editor"), "people"), ["read", "use"]);
+		// Admin at Pi: Admin on the thing, whatever the place.
+		assert.deepEqual(ticksThrough(table, role("admin"), role("admin"), "people"), ["read", "use"]);
+	});
+
+	it("gives a place's Participant or Viewer only the capped role's ticks", () => {
+		assert.deepEqual(ticksThrough(table, role("participant"), role("participant"), "people"), ["read"]);
+		assert.deepEqual(ticksThrough(table, role("viewer"), role("viewer"), "people"), ["read"]);
+	});
+
+	it("gives a here tick only to the audience it is for", () => {
+		assert.deepEqual(ticksThrough(table, role("participant"), role("editor"), "agents"), ["work"]);
+	});
+
+	it("gives nothing to a party taken out of the thing, whatever its role at the place", () => {
+		assert.deepEqual(ticksThrough(table, NO_ROLE, role("editor"), "people"), []);
+	});
+
+	it("answers the capped role's own list when the here ticks add nothing", () => {
+		const capped = ticksOfRole(table, role("admin"), "people");
+		assert.deepEqual(ticksThrough(table, role("admin"), role("editor"), "people"), capped);
 	});
 });

@@ -25,7 +25,7 @@ import { EmptyPane } from "./empty-pane.tsx";
 import { messages } from "./messages.ts";
 import { type TerminalRow, Terminals } from "./own.ts";
 import styles from "./pane.module.css";
-import { PANE_READ, type PaneTerminals, usePaneControls } from "./pane-controls.ts";
+import { accessTo, PANE_READ, type PaneTerminals, usePaneControls } from "./pane-controls.ts";
 import { PaneScreensProvider } from "./pane-screens.ts";
 import { useSessionWhere } from "./session-location.ts";
 import { OpensFooter, TerminalFooter } from "./terminal-footer.tsx";
@@ -119,6 +119,9 @@ const Pane = memo(function Pane({
 		machines,
 	});
 	const connection = useViewConnection();
+	// The shown terminal's view waits for the person's access to its machine while it loads: a watcher's sends nothing.
+	const access = shown === undefined ? undefined : accessTo(controls, shown.location.machine);
+	const waiting = machinesHold.kind === "loading";
 	// The terminal a Kill found busy, as the list has it now: the question goes with it.
 	const asked = busy === undefined ? undefined : rows.find((row) => row.terminal === busy.terminal);
 	return (
@@ -134,8 +137,10 @@ const Pane = memo(function Pane({
 					<div className={styles.body} ref={body}>
 						{shown === undefined ? (
 							<EmptyPane controls={controls} />
-						) : (
+						) : waiting ? null : (
 							<TerminalView
+								// No access (or no list) draws it too: its attach is refused with the machine rule's words.
+								access={access === "use" ? "use" : "read"}
 								key={shown.terminal}
 								onState={connection.tell}
 								run={shown.run}

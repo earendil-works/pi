@@ -1,10 +1,13 @@
 // What the prompt plugin's server lists of a location share (`AgentsFilesList`, `SkillsList`, `TemplatesList`).
 // One server-local object per location finds what is there once for every holder, however many hold the list; each
-// list admits by the machine rule. What a look reads is watched before the look, and looked at again after each report
-// and each change of the keeper's machines. A watcher stops for good when the keeper drops its connection: the next
-// reach gives a new host, watched anew; on the same host the list stays as last found until the keeper changes. A
-// machine that can't be reached shows `failed` until the keeper's next change. The objects linger a minute after their
-// last holder, so Settings or the composer opened again finds them warm.
+// list admits by what its caller reaches on the machine at the place (`placeReach`): Use, Work, or Read with the
+// location's folder in the place's folders. A location's folder is a placed one (its own path, no link on the way): a
+// look at one that is not (a link put there since) fails, so Read never lists what a link leads to. What a look reads
+// is watched before the look, and looked at again after each report and each change of the keeper's machines. A
+// watcher stops for good when the keeper drops its connection: the next reach gives a new host, watched anew; on the
+// same host the list stays as last found until the keeper changes. A machine that can't be reached shows `failed`
+// until the keeper's next change. The objects linger a minute after their last holder, so Settings or the composer
+// opened again finds them warm.
 
 import {
 	type Admission,
@@ -28,8 +31,10 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
+import { messages as filesMessages } from "@earendil-works/p4/v1/files";
 import { callerOfPrincipal, type ExecutionEnv, givesTo } from "@earendil-works/p4/v1/server";
 import { type MachineHost, type MachineKeep, machineDenial } from "@earendil-works/p4/v1/server/environments";
+import { inFolders, type PlaceReach, placeReach } from "@earendil-works/p4/v1/server/files";
 import { HOME_FOLDER } from "./listed-location.ts";
 import type { LookStatus } from "./look-status.ts";
 import { promptPlugin } from "./plugin.ts";
@@ -111,7 +116,7 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 			let next: Looked<F>;
 			try {
 				const host = await at.keep.value.reach(at.machine, at.kind, ctx);
-				if (host === undefined) next = FAILED;
+				if (host === undefined || !(await placedOn(host, at.folder, ctx))) next = FAILED;
 				else {
 					const folder = at.folder === HOME_FOLDER ? host.home : at.folder;
 					if (watched?.host !== host) {
@@ -148,6 +153,13 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 		await keeper.stop();
 		await stop(watched);
 	}
+}
+
+/** Whether `folder` (a `ListedFolder`) is on `host` as given: the home, or a folder whose path is its own. */
+async function placedOn(host: MachineHost, folder: string, context: Context): Promise<boolean> {
+	if (folder === HOME_FOLDER) return true;
+	const real = await host.env.canonicalPath(folder, context);
+	return real.ok && real.value === folder;
 }
 
 /** Counts the looks at locations (`pi.prompt.location-looks`): each one lists folders and reads files. */
@@ -214,38 +226,73 @@ export async function watchOn(
 	return started.ok ? [() => started.value.stop(BACKGROUND_CONTEXT)] : [];
 }
 
-/** A location list's admission: the machine's kind, from the server's answer. */
-export type MachineAdmission = { readonly kind: KindName };
+/**
+ * A location list's admission: the machine's kind, from the server's answer, and the generation of what a caller with
+ * Read reaches (`placeReach`'s; 0 for the others), so a change of the place kinds' sources admits them afresh.
+ */
+export type MachineAdmission = { readonly kind: KindName; readonly generation: number };
 
 /**
- * A list's admission for `caller` (a person or a session's agents): the machine rule gives the machine at the workspace
- * (a person Use, the agents Work), live, with the machine's kind; else denied with the rule's message. An answer on a
- * thing that is no machine is none.
+ * A list's admission for `caller` (a person or a session's agents) at a location (`machine`, `folder`), live, with the
+ * machine's kind: for the agents their Work on the machine at the workspace (the machine rule); for a person what they
+ * reach there (`placeReach`: Use, or Read while `folder` is in one of the reach's folders, never the home). Else denied
+ * with the words of the rule that refused. The agents' lists read no place's folders, so they never wait on `pi.files`.
  */
 export function admitByMachineRule(
-	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: MachineId },
+	{
+		workspace,
+		machine,
+		folder,
+	}: { readonly workspace: WorkspaceId; readonly machine: MachineId; readonly folder: string },
 	caller: Extract<Caller, { readonly kind: "person" | "agent" }>,
 	self: AdmitSelf,
 ): Watchable<Admission<MachineAdmission>> {
-	// The first admission, kept: a thing's kind never changes, and an unchanged admission re-admits nobody.
+	const answers = givesTo(self, workspace, caller);
+	const reach =
+		caller.kind === "agent"
+			? self.derive([answers], ([given]) => agentsReach(given, machine, caller))
+			: placeReach({ workspace, machine }, caller, self);
+	// The last allow, kept while it says the same: a thing's kind never changes, so an unchanged reach re-admits nobody.
 	let admitted: Admission<MachineAdmission> | undefined;
-	return self.derive([givesTo(self, workspace, caller)], ([answers]) => {
-		// `machine` is the caller's text: an inherited property of the answers is no answer.
-		const answer = Object.hasOwn(answers, machine) ? answers[machine] : undefined;
-		const denial = machineDenial(machine, caller, answer?.implements === MachineV1.name ? answer : undefined);
-		if (denial !== undefined) return deny(denial.text, denial.message);
-		// The denial above is none only for an answer.
-		admitted ??= allow({ kind: answer!.kind });
+	return self.derive([answers, reach], ([given, now]) => {
+		if (now.kind === "none") return deny(now.denial.text, now.denial.message);
+		if (now.kind === "read" && (folder === HOME_FOLDER || !inFolders(now.folders, folder))) return OUTSIDE;
+		// Not none: the reach read an answer on the machine (`machine` is the caller's text: own keys only).
+		const kind = given[machine]!.kind;
+		const generation = now.kind === "read" ? now.generation : 0;
+		if (admitted?.kind !== "allow" || admitted.value.kind !== kind || admitted.value.generation !== generation)
+			admitted = allow({ kind, generation });
 		return admitted;
 	});
 }
+
+/** What the agents reach on `machine` by their answers `given`: Use with Work, else none with the rule's words. */
+function agentsReach(
+	given: Readonly<Record<string, { readonly ticks: readonly string[]; readonly implements: KindName }>>,
+	machine: MachineId,
+	caller: Extract<Caller, { readonly kind: "agent" }>,
+): PlaceReach {
+	// `machine` is the caller's text: an inherited property of the answers is no answer.
+	const answer = Object.hasOwn(given, machine) ? given[machine] : undefined;
+	const denial = machineDenial(machine, caller, answer?.implements === MachineV1.name ? answer : undefined);
+	return denial === undefined ? USE : { kind: "none", denial };
+}
+
+/** Use: one value. */
+const USE: PlaceReach = { kind: "use" };
+
+/** The denial of a location outside the place's folders, for a person with Read alone. */
+const OUTSIDE: Admission<never> = deny(
+	"prompt: the location is outside this place's folders",
+	filesMessages.message("outsideFolders"),
+);
 
 /**
  * A list's admission for a person or a session's agents by the machine rule (`admitByMachineRule`); the server itself,
  * no party, is denied with `denial`.
  */
 export function admitPartiesByMachineRule(
-	params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
+	params: { readonly workspace: WorkspaceId; readonly machine: MachineId; readonly folder: string },
 	principal: P4Principal,
 	self: AdmitSelf,
 	denial: Admission<never>,

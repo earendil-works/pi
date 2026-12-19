@@ -43,6 +43,7 @@ import {
 	filesWorld,
 	holdCall,
 	lists,
+	movedPiece,
 	noErrors,
 	PANE,
 	pick,
@@ -262,7 +263,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await showing(w, join(w.dir, "src"));
 			await settledArea(page);
 			await page.browser.click(`[data-files-crumb=${JSON.stringify(w.dir)}]`);
-			await at(page, address(w.path, piece(w, w.dir)));
+			await at(page, address(w.path, movedPiece(w, w.dir)));
 			await showing(w, w.dir);
 			await page.browser.back();
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));

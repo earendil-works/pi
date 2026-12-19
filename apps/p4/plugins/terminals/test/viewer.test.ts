@@ -2,9 +2,9 @@
 // Pins: the screen first (`snapshot`, then its bytes), then live output; past `OUTPUT_WINDOW` unacknowledged it gets
 // none until it catches up, then a fresh snapshot instead of what it missed; input reaches the program; a resize sizes
 // the terminal and every viewer hears the size, the one that asked included; a malformed message is ignored; an ended
-// program ends the socket; a running terminal publishes when its program last printed live, at most once a second;
-// the headless terminal answers colour queries with the palette made from the latest page's
-// colours.
+// program ends the socket; a viewer with Read alone watches: its keys, sizes and colours are dropped, its
+// acknowledgements kept; a running terminal publishes when its program last printed live, at most once a second; the
+// headless terminal answers colour queries with the palette made from the latest page's colours.
 
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -19,7 +19,7 @@ import { RunningTerminal } from "../running.ts";
 import { CLOSE_ENDED, OUTPUT_WINDOW } from "../socket-protocol.ts";
 import type { StoredTerminal } from "../store.ts";
 import { terminalPalette } from "../terminal-palette.ts";
-import { Viewer } from "../viewer.ts";
+import { Viewer, type ViewerAccess } from "../viewer.ts";
 
 /** The plugin's wasm. */
 const ghostty = await Ghostty.load(await readFile(new URL("../vendor/ghostty/ghostty-vt.wasm", import.meta.url)));
@@ -93,14 +93,14 @@ const ROW: StoredTerminal = {
 	readAt: 0,
 };
 
-/** A running terminal attached to a stand-in machine, and a viewer on a stand-in socket. */
-function attached() {
+/** A running terminal attached to a stand-in machine, and a viewer with `access` on a stand-in socket. */
+function attached(access: ViewerAccess = "use") {
 	const running = new RunningTerminal(ROW, { cols: 80, rows: 24 }, ghostty, { screenChanged: () => {} });
 	const machine = remote();
 	running.attached(machine.terminal, { kind: "continued", from: 0, liveFrom: 0, cols: 80, rows: 24 });
 	const socket = new Socket();
 	// A stand-in with the members the viewer uses.
-	new Viewer(socket as unknown as WebSocketHandle, running).start();
+	new Viewer(socket as unknown as WebSocketHandle, running, access).start();
 	return { running, machine, socket };
 }
 
@@ -140,7 +140,7 @@ describe("a viewer", () => {
 	it("sizes the terminal on a resize; every viewer hears the size, the one that asked included", () => {
 		const { running, machine, socket } = attached();
 		const other = new Socket();
-		new Viewer(other as unknown as WebSocketHandle, running).start();
+		new Viewer(other as unknown as WebSocketHandle, running, "use").start();
 		socket.page({ type: "resize", cols: 100, rows: 30 });
 		assert.deepEqual(machine.sizes, [[100, 30]]);
 		assert.deepEqual(other.texts.at(-1), { type: "size", cols: 100, rows: 30 });
@@ -169,7 +169,7 @@ describe("a viewer", () => {
 		const ended: StoredTerminal = { ...ROW, run: { kind: "ended", at: ids.epochMs(2), exitCode: 3 } };
 		const running = new RunningTerminal(ended, { cols: 80, rows: 24 }, ghostty, { screenChanged: () => {} });
 		const socket = new Socket();
-		new Viewer(socket as unknown as WebSocketHandle, running).start();
+		new Viewer(socket as unknown as WebSocketHandle, running, "use").start();
 		assert.equal(socket.closed, undefined, "not ended yet");
 		running.attached(remote().terminal, { kind: "fresh", from: 0, liveFrom: 5, cols: 80, rows: 24 });
 		running.output(new TextEncoder().encode("final"), 0);
@@ -184,6 +184,50 @@ describe("a viewer", () => {
 		running.end(2, { ...ROW, run: { kind: "ended", at: ids.epochMs(2), exitCode: 2 } });
 		assert.deepEqual(socket.texts.at(-1), { type: "ended", exitCode: 2 });
 		assert.equal(socket.closed, CLOSE_ENDED);
+	});
+});
+
+describe("a watching viewer (Read alone)", () => {
+	it("gets the screen and live output", () => {
+		const { running, socket } = attached("read");
+		running.output(new TextEncoder().encode("hello"), 0);
+		assert.deepEqual(socket.texts[0], { type: "snapshot", cols: 80, rows: 24 });
+		assert.equal(new TextDecoder().decode(socket.frames.at(-1)), "hello");
+	});
+
+	it("drops its keys and its resizes", () => {
+		const { machine, socket } = attached("read");
+		socket.emit("message", Buffer.from("rm -rf ~\r"), true);
+		socket.page({ type: "resize", cols: 100, rows: 30 });
+		assert.deepEqual(machine.written, [], "a watcher's keys reached the program");
+		assert.deepEqual(machine.sizes, [], "a watcher's resize sized the terminal");
+		assert.equal(socket.texts.filter((text) => (text as { type: string }).type === "size").length, 0, "no size");
+	});
+
+	it("drops its colours: queries are answered with the palette of a viewer who may use the terminal", () => {
+		const { running, machine, socket } = attached("read");
+		const user = new Socket();
+		new Viewer(user as unknown as WebSocketHandle, running, "use").start();
+		const used = { foreground: 0x202020, background: 0xfafafa };
+		user.page({ type: "theme", ...used });
+		socket.page({ type: "theme", foreground: 0xeeeeee, background: 0x101010 });
+		running.output(new TextEncoder().encode("\x1b]10;?\x07"), 0);
+		assert.deepEqual(
+			machine.written.map(colourOf),
+			[terminalPalette(used).foreground],
+			"a watcher's colours made the palette",
+		);
+	});
+
+	it("keeps its acknowledgements: past the window it catches up to a fresh snapshot", () => {
+		const { running, socket } = attached("read");
+		const chunk = new Uint8Array(64 * 1024).fill(0x61);
+		for (let at = 0; at < 6; at++) running.output(chunk, at * chunk.length);
+		const sent = socket.frames.length;
+		running.output(chunk, 6 * chunk.length);
+		assert.equal(socket.frames.length, sent, "nothing more while behind");
+		socket.page({ type: "ack", bytes: 7 * chunk.length });
+		assert.deepEqual(socket.texts.at(-1), { type: "snapshot", cols: 80, rows: 24 });
 	});
 });
 

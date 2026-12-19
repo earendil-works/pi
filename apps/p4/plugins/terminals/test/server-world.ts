@@ -22,6 +22,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
+import type { MachineAccess } from "@earendil-works/p4/v1/environments";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { type ApplyResult, OneThing, WebSocket } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
@@ -160,15 +161,18 @@ export function someone(w: World, name: string): Promise<Person> {
 }
 
 /**
- * Makes `who` Participant of the session (Use on This device there), or Viewer (Read only: the machine rule refuses
- * them).
+ * Gives `who` access `level` to This device in the session: Use as the session's Editor (Use is read at the place it is
+ * opened through), Read as its Participant, none as its Participant taken out of This device (a None row on it).
  */
-export async function use(w: World, who: Person, gives: boolean): Promise<void> {
+export async function access(w: World, who: Person, level: MachineAccess): Promise<void> {
 	await w.server.host.root(async (ctx) => {
 		const things = await thingsStore(w.server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
-		const role = gives ? "participant" : "viewer";
+		const role = level === "use" ? "editor" : "participant";
 		await things.setRole({ workspace: w.session, party, role, source: BY, by: BY }, ctx);
+		if (level === "none") {
+			await things.setRole({ workspace: w.pi, thing: w.device, party, role: "none", source: BY, by: BY }, ctx);
+		}
 	}, context);
 }
 

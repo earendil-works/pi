@@ -2,7 +2,8 @@
 // (`GET /x/pi.files/page/…`, `pagePath`): a file's bytes, with ranges, for the person the request is signed in as (a
 // bearer token, or the URL `Files.download` or `Files.page` answers, which signs in for that address only: once, or
 // every request within an hour or a day). Each starts as every transfer does (`transfer.ts`: Files held as that
-// person, 403 when refused), places the path as every member does, opens the file without following its last
+// person, 403 when refused), places the path as every member does (for Read only in the reach's folders, 403
+// elsewhere), opens the file without following its last
 // component, and reads it piece by piece as the browser pulls. Use withdrawn while it runs ends the hold and cuts the
 // reads; the request's end (a disconnect included) closes the file and releases the hold.
 // A download is an attachment: a navigation to it saves it, never shows it on Pi's origin (and every answer says
@@ -24,10 +25,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
+import { reachablePath } from "./contract.server.ts";
 import { type FileType, FileTypes } from "./contract.ts";
 import { isPage, typeIn } from "./file-type.ts";
 import { DOWNLOAD_PATH, PAGE_PATH } from "./own.ts";
-import { must, realPathOn } from "./places.ts";
+import { must } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 import { onEnd, startTransfer } from "./transfer.ts";
 
@@ -95,12 +97,12 @@ async function download(
 ): Promise<HttpResponse> {
 	const started = await startTransfer(request.params, things, keep, ctx);
 	if (started.kind === "refused") return started.response;
-	const { at, path, lost, working, release } = started.transfer;
+	const { at, access, path, lost, working, release } = started.transfer;
 	// What the request opened, closed once at its end, or at once when it fails before it answers.
 	let close: (() => void) | undefined;
 	try {
 		const reader = must(
-			await at.env.openBinaryReader(await realPathOn(at, path, working), { noFollow: true }, working),
+			await at.env.openBinaryReader(await reachablePath(at, access, path, working), { noFollow: true }, working),
 		);
 		// The close runs past the request's scope.
 		close = () => void reader.close(BACKGROUND_CONTEXT);
@@ -135,6 +137,7 @@ async function download(
 	} catch (error) {
 		close?.();
 		release();
+		if (isChordError(error) && error.code === "forbidden") return { kind: "error", status: 403 };
 		if (isChordError(error) && error.code === "invalid") return { kind: "error", status: 404 };
 		throw error;
 	}

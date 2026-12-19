@@ -6,9 +6,10 @@
 // or a link a tap opens (`onOpen`: the pane opens it where it
 // leads); a folder a tap expands. Each entry's row drags as a mention of it (`FileMention`, labelled by its name, a
 // folder's ending in a slash; its full path as the drag's text): dropped on a conversation's view it goes into the
-// composer as its chip (`AttachDrop`). Each folder row has a menu with "Upload here…", and takes files dropped from the
-// device (it highlights while they are over it); files dropped on the tree's free space go to its root. An upload's
-// card stands first under its folder (the root's first in the tree) until it landed. The tree's rows are made of the
+// composer as its chip (`AttachDrop`). Where the reader may upload (`Sending`), each folder row has a menu with "Upload
+// here…", and takes files dropped from the device (it highlights while they are over it); files dropped on the tree's
+// free space go to its root. An upload's card stands first under its folder (the root's first in the tree) until it
+// landed. The tree's rows are made of the
 // listings and the uploads under way (grouped by folder once per change), never of how an upload stands: a byte sent
 // renders its card alone (`UploadStates`), not the tree. A failed listing is a row saying why; a tap on it reads the
 // folder again (`refresh`).
@@ -35,7 +36,7 @@ import styles from "./files.module.css";
 import { type ListingCalls, type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
 import { type UploadActions, UploadCard } from "./upload-card.tsx";
-import type { Upload, UploadState, Uploads } from "./uploads.ts";
+import type { Sending, Upload, UploadState } from "./uploads.ts";
 
 /** A row of the tree: an entry (a folder with its children), More, a folder still loading or failing, an upload. */
 type TreeNode =
@@ -69,52 +70,56 @@ export function FilesTree({
 	workspace,
 	machine,
 	root,
-	uploads,
+	sending,
 	expanded,
 	current,
 	onExpanded,
 	onOpen,
 	onKeep,
-	onUpload,
-	onFiles,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
 	readonly root: string;
-	readonly uploads: Uploads;
+	/** None: nothing uploads here (no folder menu, no drop). */
+	readonly sending: Sending | undefined;
 	readonly expanded: readonly string[];
 	/** The open file's path: the tree's current row. */
 	readonly current: string | undefined;
 	readonly onExpanded: (expanded: readonly string[]) => void;
 	readonly onOpen: (entry: FileEntry) => void;
 	readonly onKeep: (entry: FileEntry) => void;
-	readonly onUpload: (folder: string) => void;
-	/** Uploads files dropped on a folder into it. */
-	readonly onFiles: (picked: readonly File[], folder: string) => void;
 }) {
 	const { t } = useMessages(messages);
 	// The folder files are dragged over (`null`: none).
 	const [over, setOver] = useState<string | null>(null);
 	const paths = useMemo(() => shownFolders(root, expanded), [root, expanded]);
 	const shown = useListings(workspace, machine, paths, false);
-	const placed = uploads.uploads;
-	const sending = useMemo(() => byFolder(placed), [placed]);
+	const uploads = sending?.uploads;
+	const placed = uploads?.uploads ?? NO_UPLOADS;
+	const byPlace = useMemo(() => byFolder(placed), [placed]);
 	const items = useMemo(() => {
 		const listed = new Map(shown.map((each) => [each.path, each]));
-		return childrenOf(root, listed, sending, t("loading"), t("more"));
-	}, [root, shown, sending, t]);
-	const { cancel, replace, retry: again } = uploads;
+		return childrenOf(root, listed, byPlace, t("loading"), t("more"));
+	}, [root, shown, byPlace, t]);
+	const cancel = uploads?.cancel;
+	const replace = uploads?.replace;
+	const again = uploads?.retry;
 	const actions = useMemo(
-		(): UploadActions => ({ onCancel: cancel, onReplace: replace, onRetry: again }),
+		(): UploadActions | undefined =>
+			cancel === undefined || replace === undefined || again === undefined
+				? undefined
+				: { onCancel: cancel, onReplace: replace, onRetry: again },
 		[cancel, replace, again],
 	);
+	const onFiles = sending?.onFiles;
+	const onUpload = sending?.onUpload;
 	const expand = useCallback(
 		(next: string[]) => onExpanded(next.filter((path) => reached(root, path, next))),
 		[root, onExpanded],
 	);
 	const dropped = useCallback(
 		(folder: string) => (event: DragEvent) => {
-			if (!hasFiles(event)) return;
+			if (onFiles === undefined || !hasFiles(event)) return;
 			event.preventDefault();
 			event.stopPropagation();
 			setOver(null);
@@ -124,13 +129,14 @@ export function FilesTree({
 	);
 	const dragging = useCallback(
 		(folder: string) => (event: DragEvent) => {
-			if (!hasFiles(event)) return;
+			// Nowhere to upload: the drag isn't taken, so the browser offers no drop.
+			if (onFiles === undefined || !hasFiles(event)) return;
 			event.preventDefault();
 			event.stopPropagation();
 			event.dataTransfer.dropEffect = "copy";
 			setOver(folder);
 		},
-		[],
+		[onFiles],
 	);
 	const drag = useCallback(
 		(entry: FileEntry) => (event: DragEvent) => {
@@ -175,7 +181,7 @@ export function FilesTree({
 			{rootView?.kind === "listed" && rootView.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : null}
-			<UploadStates value={uploads.states}>
+			<UploadStates value={uploads?.states ?? NO_STATES}>
 				<FileTree.Root
 					aria-label={root}
 					currentId={current ?? null}
@@ -192,6 +198,12 @@ export function FilesTree({
 
 /** How the tree's uploads stand, by id: read by each upload's card alone. */
 const UploadStates = createContext<ReadonlyMap<number, UploadState>>(new Map());
+
+/** No uploads under way (a reader who may not upload). */
+const NO_UPLOADS: readonly Upload[] = [];
+
+/** No upload's state (a reader who may not upload). */
+const NO_STATES: ReadonlyMap<number, UploadState> = new Map();
 
 /** Whether a drag carries files from the device. */
 function hasFiles(event: DragEvent): boolean {
@@ -287,10 +299,12 @@ function Row({
 }: {
 	readonly node: TreeNode;
 	readonly over: string | null;
-	readonly actions: UploadActions;
+	/** None: no upload shows (a reader who may not upload). */
+	readonly actions: UploadActions | undefined;
 	readonly onOpen: (entry: FileEntry) => void;
 	readonly onKeep: (entry: FileEntry) => void;
-	readonly onUpload: (folder: string) => void;
+	/** None: no folder menu (it holds "Upload here…" alone). */
+	readonly onUpload: ((folder: string) => void) | undefined;
 	/** Puts the entry's mention on a drag starting from its row. */
 	readonly onDragStart: (entry: FileEntry) => (event: DragEvent) => void;
 	readonly onDragOver: (folder: string) => (event: DragEvent) => void;
@@ -324,7 +338,9 @@ function Row({
 				>
 					<FileTree.ItemIcon />
 					<FileTree.ItemLabel className={styles.treeName}>{entry.name}</FileTree.ItemLabel>
-					<FolderMenu folder={entry.path} name={entry.name} onUpload={onUpload} />
+					{onUpload === undefined ? null : (
+						<FolderMenu folder={entry.path} name={entry.name} onUpload={onUpload} />
+					)}
 				</FileTree.Item>
 			);
 		}
@@ -342,6 +358,7 @@ function Row({
 		case "failed":
 			return <FailedRow calls={node.calls} text={node.text} />;
 		case "upload":
+			if (actions === undefined) return null;
 			return (
 				<FileTree.Item className={styles.uploadRow}>
 					<FileTree.ItemIcon>
@@ -404,8 +421,8 @@ function UploadRow({ upload, actions }: { readonly upload: Upload; readonly acti
 }
 
 /**
- * A folder's menu: "Upload here…" (the device's file picker, its files going into `folder`), then `children`, the
- * pane's own items (its head's: hidden entries shown or not).
+ * A folder's menu: "Upload here…" (the device's file picker, its files going into `folder`; none without `onUpload`),
+ * then `children`, the pane's own items (its head's: back to the working folder, hidden entries shown or not).
  */
 export function FolderMenu({
 	density = "compact",
@@ -417,7 +434,7 @@ export function FolderMenu({
 	readonly density?: IconButtonDensity;
 	readonly folder: string;
 	readonly name: string;
-	readonly onUpload: (folder: string) => void;
+	readonly onUpload?: ((folder: string) => void) | undefined;
 	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
@@ -447,9 +464,15 @@ export function FolderMenu({
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
-						<Menu.Item data-files-upload-here={folder} icon={<UploadFileIcon />} onClick={() => onUpload(folder)}>
-							{t("uploadHere")}
-						</Menu.Item>
+						{onUpload === undefined ? null : (
+							<Menu.Item
+								data-files-upload-here={folder}
+								icon={<UploadFileIcon />}
+								onClick={() => onUpload(folder)}
+							>
+								{t("uploadHere")}
+							</Menu.Item>
+						)}
 						{children}
 					</Menu.Popup>
 				</Menu.Positioner>

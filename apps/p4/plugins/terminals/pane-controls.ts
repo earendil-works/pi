@@ -1,9 +1,11 @@
 // What the Terminals pane's parts act through: the pane's actions over the session's `Terminals` (`usePaneControls`).
 // A new terminal shows unless the person showed another terminal (or left the pane) while it opened. Kill's `busy` is
 // asked about only while the person is still where they asked from. A Kill of the shown terminal leaves the route
-// naming none, so the pane shows the next one, not "gone".
+// naming none, so the pane shows the next one, not "gone". What the parts offer follows the person's access to each
+// machine as the session's machine list says it (`accessTo`): Use opens, types and kills; Read only watches.
 
 import type { Context, SessionId } from "@earendil-works/p4/v1";
+import type { MachineAccess, MachineId } from "@earendil-works/p4/v1/environments";
 import type { Action, PlainAccess, ViewRoute } from "@earendil-works/p4/v1/web";
 import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
@@ -129,11 +131,24 @@ export function usePaneControls(setup: PaneSetup): {
 	return { controls, error: action.error, busy, answered };
 }
 
+/** The person's access to `machine` in the session, as its machine list says (`undefined` while the list loads). */
+export function accessTo(controls: PaneControls, machine: MachineId): MachineAccess | undefined {
+	const rows = controls.machines;
+	if (rows === undefined) return undefined;
+	return rows.find((row) => row.machine === machine)?.access ?? "none";
+}
+
+/** Whether New may open a terminal where the session works: it works somewhere, on a machine the person may use. */
+export function opensHere(controls: PaneControls): boolean {
+	const { where } = controls;
+	return where.kind === "somewhere" && accessTo(controls, where.location.machine) === "use";
+}
+
 /**
  * The machines a new terminal may open on beside the session's own (`undefined` while they load): the ones the person
  * may use there, but the session's.
  */
 export function otherMachines(controls: PaneControls): MachineRows | undefined {
 	const own = controls.where.kind === "somewhere" ? controls.where.location.machine : undefined;
-	return controls.machines?.filter((row) => row.usable && row.machine !== own);
+	return controls.machines?.filter((row) => row.access === "use" && row.machine !== own);
 }

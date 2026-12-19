@@ -1,13 +1,13 @@
 // The Terminals pane without a terminal: Elanor's empty state centred where the terminal would be, the terminal icon
-// over what the pane says, with New terminal and, when the person may use another machine, "On another machine…".
-// Where New opens is the footer's (`OpensFooter`), as a terminal's place is.
+// over what the pane says, with New terminal where the person may use the session's machine and, when they may use
+// another machine, "On another machine…". Where New opens is the footer's (`OpensFooter`), as a terminal's place is.
 
 import { Button, EmptyState } from "@earendil-works/elanor-react";
 import { AddIcon, Menu, TerminalIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { MachineItems, openHere } from "./new-terminal.tsx";
 import styles from "./pane.module.css";
-import { otherMachines, type PaneControls } from "./pane-controls.ts";
+import { opensHere, otherMachines, type PaneControls } from "./pane-controls.ts";
 
 /** The empty pane (see the file's head). */
 export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
@@ -16,7 +16,7 @@ export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 	const others = otherMachines(controls);
 	const popup = usePopup();
 	const nowhere = controls.where.kind === "nowhere";
-	const offersNew = !nowhere && controls.where.kind !== "failed";
+	const offersNew = controls.where.kind === "loading" || opensHere(controls);
 	const offersOthers = others !== undefined && others.length > 0;
 	return (
 		<div className={styles.empty}>

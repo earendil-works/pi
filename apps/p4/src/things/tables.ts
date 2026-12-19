@@ -359,14 +359,24 @@ export const Marks = thingsPlugin.table("marks", {
 });
 
 /**
+ * A kind's ticks as it last registered them, version 1 of the record (before `here`): kept for the history and for the
+ * test that opens an old store.
+ */
+export const RecordedTicksV1 = obj({
+	version: int(),
+	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, gives: arr(str()) })),
+	override: bool(),
+});
+
+/**
  * A kind's ticks as it last registered them (`kind-forms.ts`): its contract's version; each tick the things layer
- * knows, whom it is for, its reach (the lowest rung and the plugin roles that have it) and the known ticks it gives
- * directly, what its rung table is built from; and whether a nearer thing of it overrides those above. What an
- * uninstalled kind's things are answered by.
+ * knows, whom it is for, its reach (the lowest rung and the plugin roles that have it), whether that rung is read at
+ * the place a thing is opened through (`here`) and the known ticks it gives directly, what its rung table is built
+ * from; and whether a nearer thing of it overrides those above. What an uninstalled kind's things are answered by.
  */
 export const RecordedTicks = obj({
 	version: int(),
-	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, gives: arr(str()) })),
+	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, here: bool(), gives: arr(str()) })),
 	override: bool(),
 });
 
@@ -374,21 +384,40 @@ export const RecordedTicks = obj({
 export type RecordedTicks = Static<typeof RecordedTicks>;
 
 /**
- * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts: the form of its
- * summary in use (`summaries.ts`: the version and its schema's fingerprint, what the stored summaries of the kind were
- * written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose ticks are the
- * `Workspace` contract's).
+ * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts, version 1: its
+ * ticks recorded without `here`. Kept for the history and for the test that opens an old store.
  */
-export const KindForms = thingsPlugin.table("kind-forms", {
+export const KindFormsV1 = thingsPlugin.table("kind-forms", {
 	version: 1,
 	columns: {
 		kind: KindName,
 		version: int(),
 		fingerprint: str(),
-		ticks: json(union([RecordedTicks, nul()]), { version: 1 }),
+		ticks: json(union([RecordedTicksV1, nul()]), { version: 1 }),
 	},
 	key: ["kind"],
 });
+
+/**
+ * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts (version 2): the
+ * form of its summary in use (`summaries.ts`: the version and its schema's fingerprint, what the stored summaries of
+ * the kind were written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose
+ * ticks are the `Workspace` contract's), each with its `here`: a tick version 1 recorded is read where its rung lives
+ * (`here` false), as every tick was before; the kind's next registration records it anew.
+ */
+export const KindForms = evolveTable(KindFormsV1, (t) =>
+	t.json(
+		"ticks",
+		json(union([RecordedTicks, nul()]), {
+			version: 2,
+			migrate: (old) => {
+				// Version 1's cells passed its schema when they were written.
+				const v1 = old as Static<typeof RecordedTicksV1> | null;
+				return v1 === null ? null : { ...v1, ticks: v1.ticks.map((tick) => ({ ...tick, here: false })) };
+			},
+		}),
+	),
+);
 
 /**
  * The last archive's value (`archive.ts`): one row. An archive takes the clock's time, or one past the last value when

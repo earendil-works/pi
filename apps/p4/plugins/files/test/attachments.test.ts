@@ -2,7 +2,7 @@
 // the process's `PI_ROAM_LOCAL_PI_ENV` picks. Pins: the workspace's uploads folder is made in the machine's home when
 // missing, and the file lands there through the address `attach` answers; two attachments of one name land as two
 // files, each keeping the name after its random prefix; a name too long for the machine is cut, its extension kept;
-// without Use on the machine `attach` is refused.
+// Read alone on the machine lands an attachment, a person let in on none of it is refused.
 
 import assert from "node:assert/strict";
 import { readdir, readFile, realpath } from "node:fs/promises";
@@ -87,14 +87,18 @@ describe("an attachment", () => {
 		assert.equal(await readFile(second.path, "utf8"), "two");
 	});
 
-	it("is refused without Use on the machine", async () => {
+	it("lands for a person with Read alone on the machine, and is refused one let in on none of it", async () => {
 		const ann = await someone();
-		await server.host.root(async (ctx) => {
-			const things = await thingsStore(server.host, ctx);
-			const party = { kind: "person", person: ann.person } as const;
-			await things.setRole({ workspace: pi, thing: device, party, role: "viewer", source: BY, by: BY }, ctx);
-		}, context);
-		await refused(attached(ann, "a.txt"));
+		const onMachine = (role: "viewer" | "none") =>
+			server.host.root(async (ctx) => {
+				const things = await thingsStore(server.host, ctx);
+				const party = { kind: "person", person: ann.person } as const;
+				await things.setRole({ workspace: pi, thing: device, party, role, source: BY, by: BY }, ctx);
+			}, context);
+		await onMachine("viewer");
+		assert.match((await attached(ann, "a.txt")).path, /a\.txt$/, "a message's attachment lands with Read");
+		await onMachine("none");
+		await refused(attached(ann, "b.txt"));
 	});
 });
 

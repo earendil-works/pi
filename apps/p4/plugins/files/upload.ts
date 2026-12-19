@@ -1,4 +1,5 @@
-// The upload route (`PUT /x/pi.files/upload/<workspace>/<machine>/<path…>`): a file landed whole in a folder.
+// The upload route (`PUT /x/pi.files/upload/<workspace>/<machine>/<path…>`): a file landed whole in a folder; for a
+// person with Read alone only in the place's uploads folder (a message's attachment, `Files.attach`), 403 elsewhere.
 // The body goes into a temp file in the target's folder, is renamed onto the target, then the folder is flushed. The
 // rename is the point of no return: before it, a loss of the hold (checked between chunks; an append under way is not
 // cut), a body cut short or any failure removes the temp file and lands nothing; after it the file has landed, and a
@@ -23,9 +24,11 @@ import {
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
+import { inFolders } from "./contract.server.ts";
 import { FILES_UPLOAD_MAX } from "./contract.ts";
 import { FileChanges } from "./folder-listing.ts";
 import { UPLOAD_PATH } from "./own.ts";
+import { uploadsFolderOn } from "./place-uploads.ts";
 import { joined, must, placedIn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 import { startTransfer } from "./transfer.ts";
@@ -54,7 +57,7 @@ async function upload(
 ): Promise<HttpResponse> {
 	const started = await startTransfer(request.params, things, keep, ctx);
 	if (started.kind === "refused") return started.response;
-	const { at, machine, path, lost, working, release } = started.transfer;
+	const { at, workspace, machine, access, path, lost, working, release } = started.transfer;
 	// The address names the new file: its folder and its name (the router refuses `.`, `..` and `/` in a name). A full
 	// path (`startTransfer` checked it) has a folder; a root has no name to make.
 	const folder = parentPath(path)!;
@@ -65,6 +68,9 @@ async function upload(
 	}
 	try {
 		const target = await placedIn(at, folder, name, working);
+		if (access.kind === "read" && !inFolders([await uploadsFolderOn(at, workspace, working)], target.folder)) {
+			return { kind: "error", status: 403 };
+		}
 		await land(at, target, request.body(FILES_UPLOAD_MAX), lost, working);
 		await told(machine, target, ctx);
 		return { kind: "json", value: {} };

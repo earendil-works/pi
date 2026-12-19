@@ -41,6 +41,7 @@ const NO_RUNGS = { viewer: NO_TICKS, participant: NO_TICKS, editor: NO_TICKS, ad
 const NO_TABLE: RungTable = {
 	rungs: { people: NO_RUNGS, agents: NO_RUNGS },
 	roles: { people: new Map(), agents: new Map() },
+	here: { people: NO_RUNGS, agents: NO_RUNGS },
 };
 
 /**

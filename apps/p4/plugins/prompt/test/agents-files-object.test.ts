@@ -12,12 +12,12 @@ import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	editor,
 	type FolderPath,
 	followMembers,
 	type Host,
 	type KindName,
 	type P4Principal,
-	participant,
 	type Reference,
 	until,
 	viewer,
@@ -202,7 +202,7 @@ describe("the AGENTS.md files a location gives", () => {
 
 describe("who may see the AGENTS.md files a location gives", () => {
 	it("denies a person the machine isn't given to", async () => {
-		// A Viewer of the project: This device's Use is a Participant's.
+		// A Viewer of the project: This device's Use is an Editor's.
 		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: viewer }, context);
 		const ref = held(undefined, await w!.t.client(leo, context));
 		const state = await until(ref.state, (value) => value.kind === "failed", within("Leo denied", context));
@@ -210,7 +210,7 @@ describe("who may see the AGENTS.md files a location gives", () => {
 	});
 
 	it("denies a person on the same hold once the machine is taken from them", async () => {
-		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: participant }, context);
+		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: editor }, context);
 		const ref = held(undefined, await w!.t.client(leo, context));
 		await listed(ref, (list) => list.length > 0, "Leo's first look");
 		await w!.t.host.root(async (ctx) => {

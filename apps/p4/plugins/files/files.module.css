@@ -5,6 +5,14 @@
  * only; the pane follows its own width (the side pane's body is a query container).
  */
 
+/* The pane's column: the conversation picker, a note, then what it shows. */
+.files {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
 .pane {
 	display: flex;
 	flex-direction: column;

@@ -1,6 +1,7 @@
 // One terminal of the pane, drawn live (`terminal-session.ts`).
-// Keyed by its terminal: another terminal is another session. A memo component: the pane's renders (a screen update
-// elsewhere, a refusal) leave it alone.
+// Keyed by its terminal: another terminal is another session; another access starts its session anew. A memo
+// component: the pane's renders (a screen update elsewhere, a refusal) leave it alone. A person who may only watch gets
+// no key row, no Paste and no focus in the field (a phone's keyboard would come up for nothing).
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
@@ -21,23 +22,31 @@ import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
 import type { TerminalRun, Terminals } from "./own.ts";
 import styles from "./terminal.module.css";
-import { TerminalSession } from "./terminal-session.ts";
+import { type TerminalAccess, TerminalSession } from "./terminal-session.ts";
 import type { StickyModifiers } from "./typed-change.ts";
 import type { ViewState } from "./view-connection.ts";
 
 /**
- * What a terminal view shows: the session's `Terminals`, the terminal and its program's run; `onState` hears how its
- * connection goes (the pane's footer says it), with the terminal it is of: one function for the pane.
+ * What a terminal view shows: the session's `Terminals`, the terminal, its program's run and what the person may do
+ * with it; `onState` hears how its connection goes (the pane's footer says it), with the terminal it is of: one
+ * function for the pane.
  */
 export type TerminalViewProps = {
 	readonly terminals: PlainAccess<typeof Terminals>;
 	readonly terminal: TerminalId;
 	readonly run: TerminalRun;
+	readonly access: TerminalAccess;
 	readonly onState: (terminal: TerminalId, state: ViewState) => void;
 };
 
 /** One terminal, live (see the file's head). */
-export const TerminalView = memo(function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
+export const TerminalView = memo(function TerminalView({
+	terminals,
+	terminal,
+	run,
+	access,
+	onState,
+}: TerminalViewProps) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
 	const touch = useTouchScreen();
@@ -65,6 +74,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 	});
 	useEffect(() => {
 		const started = new TerminalSession({
+			access,
 			attach: (ctx) => terminals.attach({ terminal }, ctx),
 			runOf: () => latestRun.current,
 			area: area.current!,
@@ -95,9 +105,10 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 			session.current = undefined;
 		};
 		// `onState` is the pane's one reporter (`useViewConnection`'s `tell`): it starts no new session.
-	}, [terminals, terminal, onState]);
-	useFocusOnTap(area, field, session);
-	useFocusFromAround(area, field, touch);
+	}, [terminals, terminal, access, onState]);
+	const typing = access === "use";
+	useFocusOnTap(area, field, session, typing);
+	useFocusFromAround(area, field, typing && !touch);
 	const paste = useCallback(() => {
 		navigator.clipboard.readText().then(
 			(text) => {
@@ -114,7 +125,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 	}, [t, touch]);
 	return (
 		<CommandScope keeps="control-keys">
-			<TerminalCommands paste={run.kind === "running" ? paste : undefined} />
+			<TerminalCommands paste={typing && run.kind === "running" ? paste : undefined} />
 			<div
 				className={styles.terminal}
 				data-terminal={terminal}
@@ -129,6 +140,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 						autoCorrect="off"
 						className={styles.field}
 						data-terminal-input=""
+						readOnly={!typing}
 						ref={field}
 						spellCheck={false}
 					/>
@@ -139,7 +151,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 						{pasteNote}
 					</Text>
 				)}
-				{touch && run.kind === "running" ? (
+				{touch && typing && run.kind === "running" ? (
 					<KeyRow
 						modifiers={modifiers}
 						onKey={(input) => session.current?.key(input)}
@@ -162,16 +174,19 @@ function TerminalCommands({ paste }: { readonly paste: (() => void) | undefined 
 }
 
 /**
- * A tap or click on the screen focuses the field, unless it selected text or put the field under a finger for its Paste
- * menu. On click, not pointerup: a tap's mousedown follows its pointerup and would take the focus away again.
+ * A tap or click on the screen focuses the field while the person types into the terminal (`typing`), unless it
+ * selected text or put the field under a finger for its Paste menu. On click, not pointerup: a tap's mousedown follows
+ * its pointerup and would take the focus away again.
  */
 function useFocusOnTap(
 	area: { readonly current: HTMLElement | null },
 	field: { readonly current: HTMLTextAreaElement | null },
 	session: { readonly current: TerminalSession | undefined },
+	typing: boolean,
 ): void {
 	useEffect(() => {
 		const element = area.current!;
+		if (!typing) return;
 		const focus = () => {
 			const input = field.current;
 			if (input === null || session.current?.menu === true || window.getSelection()?.isCollapsed === false) return;
@@ -181,25 +196,25 @@ function useFocusOnTap(
 		};
 		element.addEventListener("click", focus);
 		return () => element.removeEventListener("click", focus);
-	}, [area, field, session]);
+	}, [area, field, session, typing]);
 }
 
 /**
  * The focus landing on the focusable element around the screen (its pane's body: an Open terminal from the menu, a pane
  * focused by its key or its tab) goes on to the field, also where it was there before the terminal mounted, so keys
  * and the browser's paste reach the program at once. Not from a press on the screen, which focuses the field on its
- * click unless it selected text (`useFocusOnTap`), and not on a touch screen, where the field's focus raises the
- * on-screen keyboard.
+ * click unless it selected text (`useFocusOnTap`). Only where it `focuses`: not on a touch screen, where the field's
+ * focus raises the on-screen keyboard, and not for a person who only watches.
  */
 function useFocusFromAround(
 	area: { readonly current: HTMLElement | null },
 	field: { readonly current: HTMLTextAreaElement | null },
-	touch: boolean,
+	focuses: boolean,
 ): void {
 	useEffect(() => {
 		const element = area.current!;
 		const around = element.parentElement?.closest<HTMLElement>("[tabindex]");
-		if (touch || around == null) return;
+		if (!focuses || around == null) return;
 		// Set before the pane's own capture handler focuses its body on the same press.
 		let pressed = false;
 		const take = () => {
@@ -222,5 +237,5 @@ function useFocusFromAround(
 			window.removeEventListener("pointerup", release, { capture: true });
 			window.removeEventListener("pointercancel", release, { capture: true });
 		};
-	}, [area, field, touch]);
+	}, [area, field, focuses]);
 }

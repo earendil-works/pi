@@ -2,7 +2,8 @@
 // case's own folder the working folder, This device's home the server's. Pins: the skills found there, each with its
 // source and its file's full path, and the files left out; a skill created or removed changes the list without anyone
 // asking again; the machine's home when no folder is given; a person the machine isn't given to is denied; a session's
-// agents with Work on the machine are let in.
+// participant (Read alone on the machine there) sees the session folder's skills and is denied another folder; a
+// session's agents with Work on the machine are let in.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -183,11 +184,24 @@ describe("the skills a location gives", () => {
 
 describe("who may see the skills a location gives", () => {
 	it("denies a person the machine isn't given to", async () => {
-		// A Viewer of the project: This device's Use is a Participant's.
+		// A Viewer of the project: Read alone on This device, and a project has no folders of its own.
 		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: viewer }, context);
 		const ref = held(undefined, await w!.t.client(leo, context));
 		const state = await until(ref.state, (value) => value.kind === "failed", within("Leo denied", context));
 		assert.ok(state.kind === "failed" && state.cause.kind === "denied", "denied");
+	});
+
+	it("lets a session's participant see the session folder's skills, and denies another folder", async () => {
+		await putSkill(w!.work, "review");
+		const ben = await person(w!.t, { name: "Ben", in: [w!.session], role: "participant" }, context);
+		const client = await w!.t.client(ben, context);
+		const at = (folder: string) =>
+			client.hold(SkillsList, { workspace: w!.session, machine: w!.machine, folder: folder as FolderPath }, context);
+		const found = await listed(at(w!.work), (value) => value.skills.length > 0, "the session folder's skills");
+		assert.deepEqual(names(found), ["review"]);
+		const outside = at(w!.folder);
+		const state = await until(outside.state, (value) => value.kind === "failed", within("Ben denied", context));
+		assert.ok(state.kind === "failed" && state.cause.kind === "denied", "denied outside the session's folder");
 	});
 
 	it("lets in a session's agents with Work on the machine", async () => {

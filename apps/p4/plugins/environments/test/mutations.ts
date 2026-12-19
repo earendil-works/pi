@@ -22,19 +22,35 @@ const HOSTS = [`${E}/test/hosts.test.ts`];
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "a machine's people use it from Participant",
+		rule: "a machine's people use it from Editor",
 		file: `${E}/contract.ts`,
-		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },',
-		replace: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: viewer },',
+		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: editor, here: true },',
+		replace:
+			'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant, here: true },',
 		tests: CONTRACT,
 	},
 	{
 		rule: "a Viewer sees a machine but may not use it",
 		file: `${E}/contract.ts`,
-		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },',
-		replace: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: viewer },',
+		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: editor, here: true },',
+		replace:
+			'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: viewer, here: true },',
 		tests: SERVER,
 		fails: "Read only for a Viewer",
+	},
+	{
+		rule: "a machine's Use is read at the place it is opened through: Editor there, hands-on",
+		file: `${E}/contract.ts`,
+		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: editor, here: true },',
+		replace: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: editor },',
+		tests: CONTRACT,
+	},
+	{
+		rule: "a row's access is the machine rule's: Use hands-on, Read watching",
+		file: `${E}/access.ts`,
+		find: 'return ticks?.includes("read") === true ? "read" : "none";',
+		replace: 'return "none";',
+		tests: [...RULE, ...MACHINES],
 	},
 	{
 		rule: "This device is made only by its plugin",
@@ -324,10 +340,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MACHINES,
 	},
 	{
-		rule: "a row's usable is the machine rule's answer",
+		rule: "a row's access is the machine rule's answer for the list's audience",
 		file: `${E}/machines.ts`,
-		find: "usable: answer.ticks.includes(tick),",
-		replace: "usable: true,",
+		find: "access: accessOfTicks(audience, answer.ticks),",
+		replace: 'access: "use",',
 		tests: MACHINES,
 	},
 	{

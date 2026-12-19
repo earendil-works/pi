@@ -2,7 +2,8 @@
 
 A machine's files from a session: the Files pane browses them, the File pane shows one, downloads and uploads go
 through the browser, the composer attaches files and mentions them with `@`, and paths in the agents' answers link
-to the file. Who may reach a machine's files follows the machine: a person needs Use on it there.
+to the file. Who may reach a machine's files follows the machine: a person with Use on it there reaches all of it, one
+with Read only the place's folders (a session's: where its conversations work) and its uploads.
 
 ## What it adds
 - **Files pane** (a session side entry, `pi.files.pane`): one machine's folders and files, starting where the
@@ -19,7 +20,13 @@ to the file. Who may reach a machine's files follows the machine: a person needs
 - **Folder and file pickers** (`FolderPicker`, `FilePicker`): a machine browsed in a sheet, offered to other plugins'
   pages to pick a path on it.
 
-The plugin has no thing kind and no ticks of its own: every use is checked by the machine rule.
+- **What a person reaches at a place** (`@earendil-works/p4/v1/server/files`): the place kinds' folders sources
+  (`PlaceFolders`, one per workspace kind; the sessions plugin's gives where a session's main conversation and each
+  subagent not archived work) and the checks every plugin reading a machine for a person uses (`placeReach`,
+  `placeReachNow`, `reachablePath`, `inFolders`): Files, the Changes pane (`pi.vcs`) and the AGENTS.md, skills and
+  templates lists (`pi.prompt`).
+
+The plugin has no thing kind and no ticks of its own: every use is checked by the machine's ticks at the place.
 
 ## For agents
 No tools: the agents read and write files with the coding tools. What reaches them from this plugin is a person's file
@@ -34,13 +41,27 @@ A file a person attached lands in `<uploads>/<session>/` on the conversation's m
 on macOS `~/Library/Application Support/Pi/uploads`), under a name with a short random prefix, and reaches the agents
 as a mention of that path.
 
+A person without Use on the machine (a session's Participant or Viewer) reaches only the session's folders and its
+uploads in Files; the agents are not limited by that: they work wherever their Work reaches, and what they write into
+the transcript about other folders those people can't open.
+
 ## For people
 - **The Files pane**: the current folder and, where it fits, a shortcut to its parent. The folder icon opens the full
   path and a menu of parent folders, nearest first. On a desktop, folders expand in a tree; on a phone, one folder
   opens at a time. A tap opens a file in the File pane's pending tab (in italics: the next file takes its place), a
   double-click keeps it. Large folders show 200 entries at first, More adds as many.
-- **Uploads**: drop files from the device onto a folder's row or the tree's free space (desktop), or a folder's
-  "Upload here…". If the name is already there, choose Replace on the upload card to overwrite the file or × to cancel.
+- **Which conversation**: while the session has subagents, a picker above the pane chooses whose folder it starts in:
+  "Main conversation" or a subagent by its name (one working in a worktree, say). Each conversation keeps the folder
+  you last browsed to on this device, so going back to it lands there again; "Working folder" in the "…" menu at the
+  crumbs returns to where the conversation works now. The address names the conversation and the folder, so a link or
+  a reload lands on both.
+- **Without Use on the machine** (a session's Participant or Viewer): the pane shows the folders the session works in
+  (the main conversation's and each subagent's) and its uploads, nothing above them: the crumbs and the parent menu
+  stop there, and there is no "Upload here…" and no drop. A link or chip naming a file outside them says "Only people
+  who may use this machine can open files outside this place's folders."; a folder outside them sends the pane back to
+  the working folder with that line above it.
+- **Uploads** (with Use on the machine): drop files from the device onto a folder's row or the tree's free space
+  (desktop), or a folder's "Upload here…". If the name is already there, choose Replace on the upload card to overwrite the file or × to cancel.
   A failed upload offers Retry.
 - **Hidden files**: dotfiles (but a project's own, such as `.gitignore`, `.env`, `.github/`) and a desktop's junk
   (`Thumbs.db`, `desktop.ini`) are left out until "Show hidden files" in the "…" menu at the crumbs: one choice per
@@ -59,15 +80,24 @@ as a mention of that path.
   at that line.
 
 ## Rules
-- The machine rule: a person needs Use on the machine in the session's workspace (live: Use taken away ends the hold
-  and cuts a transfer under way). Without it, the panes show the refusal and `@` finds nothing there.
+- What a person reaches, read at the place the pane is opened in (live): Use on the machine there reaches every folder
+  its connection reaches, Pi's own data folder too. Read alone (a session's Participant or Viewer) reaches only the
+  place's folders and its uploads folder: every path is checked after following its links, so a link inside leading
+  out is refused, and a path outside is refused the same whether it exists or not ("Only people who may use this
+  machine can open files outside this place's folders."). Read uploads nothing but a message's attachments, which
+  land in the place's uploads folder. Neither: the panes show the refusal and `@` finds nothing there.
+- A change of what a person reaches takes effect at once: their role taken away ends the hold, Use taken back to Read
+  or the session moving to another folder ends a listing or a shown file outside the new folders and cuts a transfer
+  under way.
+- The place's folders come from its kind's plugin (`PlaceFolders`, read anew for each person's hold): a place kind
+  without a source has only its uploads folder. A source added or reloaded later reaches a hold at its next admission
+  (the generation in its admitted reach changes, so Chord admits it afresh).
 - A file opens as text up to 1 MiB of UTF-8; past that, or not text, it is downloaded or shown by a viewer for its
   bytes. An upload is at most 2 GiB and lands whole, replacing a file of its name; a cut upload lands nothing.
 - A download address is signed for that file only, for one request within 60 s, or for every request within an hour
   or a day (a sound or a video seeking). A download is an attachment: it never runs on Pi's origin.
 - The panes read a folder once while it shows, and again after an upload landed in it or on Retry: a change made
   otherwise shows at the next read.
-- Any folder the machine's connection reaches can be browsed, Pi's own data folder too.
 
 ## More
 The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.

@@ -47,10 +47,11 @@ import {
 	type ThingHere,
 	thingAnswerOf,
 	ticksOfRole,
+	ticksThrough,
 	type WorkspaceAccess,
 } from "./rules.ts";
-import { type Audience, ticksAt } from "./rung-table.ts";
-import { admin, participant, type Role } from "./rungs.ts";
+import type { Audience, RungTable } from "./rung-table.ts";
+import { admin, editor, participant, type Role } from "./rungs.ts";
 import { judgedOf } from "./runs-facts.ts";
 import { CHANGING, NO_PARENT } from "./tables.ts";
 import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
@@ -185,6 +186,12 @@ const BLOCKED = new WeakMap<
 
 /** The server's role: Admin everywhere (trusted server code). */
 const SERVER_ROLE: RoleAnswer = { role: admin, extras: [], decided: null };
+
+/** A new session's own agents' role in their session: Editor (the system's row the make writes). */
+const NEW_AGENTS_IN_SESSION: RoleAnswer = { role: editor, extras: [], decided: null };
+
+/** A new session's own agents' role on what comes down to it: Editor capped at Participant (rule (c)). */
+const NEW_AGENTS_ON_THINGS: RoleAnswer = { role: participant, extras: [], decided: null };
 
 /** The access rules over one read of the tables (see the file's head). */
 export class AccessRules implements Asks {
@@ -341,15 +348,15 @@ export class AccessRules implements Asks {
 
 	/**
 	 * The ticks a new session's own agents, made right below `workspace`, get on `thing` there (a session's `requires`,
-	 * checked before its own row exists): Editor of their session, so Participant on what comes down (rule (c)), their
-	 * rung table's for agents; none for a thing not available there.
+	 * checked before its own row exists): Editor of their session, so Participant on what comes down (rule (c)) and the
+	 * `here` ticks of Editor there, their rung table's for agents; none for a thing not available there.
 	 */
 	newAgentsTicks(workspace: WorkspaceId, thing: ThingId): readonly string[] {
 		const given = this.available(workspace, thing);
 		if (given === undefined) return [];
 		const row = this.reads.things.get({ thing });
 		if (row === undefined || this.blocked(row) !== undefined) return [];
-		return [...ticksAt(this.#s.kinds().tableOf(given.kind), participant, "agents")];
+		return ticksThrough(this.#s.kinds().tableOf(given.kind), NEW_AGENTS_ON_THINGS, NEW_AGENTS_IN_SESSION, "agents");
 	}
 
 	/**
@@ -388,7 +395,10 @@ export class AccessRules implements Asks {
 		return this.#answerOf(workspace, row, given, depths, who);
 	}
 
-	/** The answer for `row`'s thing, available in `workspace` as `given`, by `who`'s role on it. */
+	/**
+	 * The answer for `row`'s thing, available in `workspace` as `given`, by `who`'s role on it; opened through a place
+	 * below its own, with the `here` ticks of their role at `workspace` too (`ticksThrough`).
+	 */
 	#answerOf(
 		workspace: WorkspaceId,
 		row: ThingLine,
@@ -397,9 +407,20 @@ export class AccessRules implements Asks {
 		who: Who,
 	): Answer | undefined {
 		const kinds = this.#s.kinds();
-		const role = this.roleOn(who, workspace, row.thing, given);
-		const ticks = ticksOfRole(kinds.tableOf(given.kind), role, who.audience);
+		const ticks = this.#ticksOn(who, workspace, row.thing, given, kinds.tableOf(given.kind));
 		return thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, row.name, kinds);
+	}
+
+	/**
+	 * The ticks `who` gets on `thing`, available in `workspace` as `given`, by rung table `table`: `roleOn`'s, with the
+	 * role at `workspace` read once for both the cap and the `here` ticks.
+	 */
+	#ticksOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere, table: RungTable): string[] {
+		if (who.parties === undefined) return ticksOfRole(table, SERVER_ROLE, who.audience);
+		const side = this.#thingSide(who, who.parties, thing, given.at);
+		if (given.at === workspace) return ticksOfRole(table, thingRole(side, { kind: "home" }), who.audience);
+		const through = this.roleAt(who, workspace);
+		return ticksThrough(table, thingRole(side, { kind: "below", through }), through, who.audience);
 	}
 
 	/**

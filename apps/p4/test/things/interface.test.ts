@@ -64,7 +64,7 @@ describe("an interface", () => {
 			],
 		);
 		assert.deepEqual(Object.keys(data.state), ["status"]);
-		assert.deepEqual(data.ticks.use, { label: label("use"), for: "people", atLeast: ADMIN, gives: [] });
+		assert.deepEqual(data.ticks.use, { label: label("use"), for: "people", atLeast: ADMIN, here: false, gives: [] });
 		assert.deepEqual(data.ticks.work?.for, "agents");
 		assert.deepEqual([identity.name, identity.version], ["test.device", 1]);
 		assert.deepEqual([...plainMembers(data)], ["status"]);
@@ -143,6 +143,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 			label: label("work"),
 			for: "agents",
 			atLeast: ADMIN,
+			here: false,
 			gives: ["exec"],
 		});
 		assert.deepEqual(tickMapping(DeviceV2.contract, 1)?.get("work"), ["run"]);
@@ -163,6 +164,22 @@ describe("an interface's next version (`evolveInterface`)", () => {
 			},
 		);
 		assert.equal(next.data.ticks.watch?.for, "people");
+	});
+
+	it("takes `here` from its data, a tick keeping its own when left out, and leaves it out of its identity", () => {
+		const read = evolveInterface(
+			DeviceV1,
+			(e) => e.addTick("watch", { label: label("watch") }),
+			{},
+			{
+				here: { use: true },
+			},
+		);
+		assert.deepEqual([read.data.ticks.use?.here, read.data.ticks.watch?.here], [true, false]);
+		const kept = evolveInterface(read, (e) => e.addTick("look", { label: label("look") }));
+		assert.equal(kept.data.ticks.use?.here, true);
+		const same = evolveInterface(DeviceV1, (e) => e.addTick("watch", { label: label("watch") }));
+		assert.equal(read.identity.fingerprint, same.identity.fingerprint, "where a rung is read is no part of it");
 	});
 
 	it("checks its mappings: exactly what the step changed or removed, of the right shape", () => {

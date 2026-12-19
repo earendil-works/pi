@@ -12,7 +12,7 @@ import { CommandScope } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import { FilesCommands } from "../files-commands.tsx";
-import type { FilesSpot } from "../spot.ts";
+import type { FilesView } from "../spot.ts";
 import { ConversationStart } from "../start.tsx";
 import filesWeb from "../web.tsx";
 
@@ -35,7 +35,7 @@ const conversations = standInRows("conversations", ordered(ConversationInfo, { k
 const settings = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
 
 /** Where the Files pane was asked to open. */
-const opened: (FilesSpot | undefined)[] = [];
+const opened: (FilesView | undefined)[] = [];
 
 /** The view: a command scope with a button to put the focus inside, the Files pane's commands handled in it. */
 function View() {
@@ -46,7 +46,7 @@ function View() {
 			<ConversationStart conversation={main} session={sessionOf(session)}>
 				{(start) => <output data-start="">{start.kind}</output>}
 			</ConversationStart>
-			<FilesCommands conversation={main} open={(spot) => void opened.push(spot)} session={sessionOf(session)} />
+			<FilesCommands conversation={main} open={(view) => void opened.push(view)} session={sessionOf(session)} />
 		</CommandScope>
 	);
 }
@@ -116,6 +116,8 @@ describe("Browse files", () => {
 		document.querySelector<HTMLElement>("[data-in]")?.focus();
 		await openMenu(page, "Browse files");
 		await pickRow(page, "Browse files");
-		await waitFor(() => assert.deepEqual(opened, [{ machine: "slayer", path: "/home/a/pi" }]));
+		await waitFor(() =>
+			assert.deepEqual(opened, [{ conversation: main, spot: { machine: "slayer", path: "/home/a/pi" } }]),
+		);
 	});
 });

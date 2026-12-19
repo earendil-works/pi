@@ -1,8 +1,9 @@
 // `Terminals { session }` on the server: a session's terminals for a person or an agent present in it (`givesTo`).
 // The screens are a list over a private ordered source per session (`ScreenRows`), attached only while a list reads
 // it; it tells each change as the splices of the rows that changed, and a replaced host (a reload) gives its screens
-// whole. Each call naming a terminal checks the machine rule on its machine for the caller, read anew; opening checks
-// it on the machine it opens on. `attach` answers the socket's address signed in once for the calling sign-in.
+// whole. Each call naming a terminal checks the caller's access to its machine, read anew: opening, closing and
+// renaming need Use (the agents Work), attaching only Read, so a person who may watch a terminal watches it. Opening
+// checks the machine it opens on. `attach` answers the socket's address signed in once for the calling sign-in.
 
 import {
 	type Admission,
@@ -22,7 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
-import { checkMachine, machineAnswer } from "@earendil-works/p4/v1/server/environments";
+import { checkMachine, machineAccess, machineAnswer } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import type { TerminalId } from "./contract.ts";
 import { liveHost, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
@@ -94,10 +95,15 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 			const things = self.get(Things, {});
 			const signIns = self.get(SignIns, {});
 			const running = self.registry(RunningTerminalsRegistry);
-			/** Session `session`'s terminal `terminal`, the machine rule checked on its machine for the caller. */
-			const usable = async (terminal: TerminalId, ctx: Ctx): Promise<RunningTerminal> => {
+			/** Session `session`'s terminal `terminal`. */
+			const find = (terminal: TerminalId): RunningTerminal => {
 				const found = liveHost(running.value).find(session, terminal);
 				if (found === undefined) throw noTerminal(session, terminal);
+				return found;
+			};
+			/** Session `session`'s terminal `terminal`, the machine rule (Use) checked on its machine for the caller. */
+			const usable = async (terminal: TerminalId, ctx: Ctx): Promise<RunningTerminal> => {
+				const found = find(terminal);
 				await checkUse(things, session, found.row.location.machine, caller, ctx);
 				return found;
 			};
@@ -123,7 +129,11 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 					return { terminal: opened.row.terminal };
 				},
 				attach: async ({ terminal }, ctx) => {
-					await usable(terminal, ctx);
+					// Read is enough: the socket then only shows the terminal (`Viewer`'s access). No access at all is refused
+					// with the machine rule's words: `checkMachine` refuses whoever may not use the machine.
+					const { machine } = find(terminal).row.location;
+					const answer = await machineAnswer(things, session, machine, caller, ctx);
+					if (machineAccess(caller, answer) === "none") checkMachine(machine, caller, answer);
 					// The calling sign-in, not the object's principal: one object serves every sign-in of the person.
 					const signedIn = ctx.principal;
 					if (signedIn?.kind !== "person" || signedIn.signIn === undefined) throw noSignIn();

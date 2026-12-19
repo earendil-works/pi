@@ -128,6 +128,10 @@ export const messages = sessionsPlugin.messages({
 		defaultsWhere: "Set the defaults of",
 		/** A failure's words as they came, the heading of a page that couldn't list. */
 		errorText: (text: string) => `${text}`,
+		// A side pane's choice of the conversation it shows (`conversation-picker.tsx`): its name for screen readers, and
+		// the main conversation's item.
+		paneConversation: "Conversation",
+		mainConversation: "Main conversation",
 		// How long ago (`time-ago.ts`) for under a minute, where a count would read "0m".
 		underAMinute: "now",
 	},

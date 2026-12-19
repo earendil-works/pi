@@ -248,6 +248,7 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 				useSelection: "ready",
 				useSessionAgent: "ready",
 				useMainConversation: "ready",
+				usePaneConversations: "ready",
 				useConversationLocation: "ready",
 				usePersonRoles: "ready",
 				usePrivatePreview: "ready",

@@ -459,7 +459,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: the folder option needs the machine usable to the mover there",
 		file: `${S}/follow-folder.ts`,
-		find: "!machine.usable || ",
+		find: 'machine.access !== "use" || ',
 		replace: "",
 		tests: [`${S}/test/follow-folder.test.ts`],
 		fails: "no folder offered on a machine the mover may not use there",
@@ -599,10 +599,10 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "own agents: no Override here of Defaults",
 	},
 	{
-		rule: "ERNDL-1503: a machine's Use at Participant: a project's Editor uses This device in Pi",
+		rule: "ERNDL-1503: a machine's Use read at the place: a project's Editor uses This device in Pi",
 		file: "plugins/environments/contract.ts",
-		find: 'gives: ["read"], atLeast: participant },',
-		replace: 'gives: ["read"], atLeast: "editor" },',
+		find: 'gives: ["read"], atLeast: editor, here: true },',
+		replace: 'gives: ["read"], atLeast: editor },',
 		tests: SESSION,
 		fails: "Kim uses This device through P",
 	},

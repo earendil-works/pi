@@ -78,7 +78,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
 | This device | the machine Pi Roam's server runs on | local machine, localhost |
 | Global Radius | the Radius account thing at Global (`RadiusAccount`): the Pi's Radius sign-in | Radius login, root Radius |
-| machine rule | who may use a machine: a person needs Use, an agent Work (`checkMachine`) | access check |
+| machine rule | who may use a machine: a person needs Use (hands-on) or Read (watching), an agent Work (`checkMachine`, `machineAccess`) | access check |
 | environment | where the agent's tools run: Durable's `ExecutionEnv`, from `MachineEnvs` | env, hands |
 | location | where a conversation works: a machine and a full folder path on it | place |
 | alias | the name an MCP server's tools go by (`mcp__<alias>__<tool>`): a server thing's own (`McpServerKind`'s `alias`, its name while unset), an `mcp.json` entry's name in the file. Names tools only, never the sign-in | tool name, nickname, namespace (pi-mcp's word for the tools' prefix) |

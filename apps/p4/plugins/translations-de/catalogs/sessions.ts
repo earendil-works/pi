@@ -112,6 +112,8 @@ export const catalog = {
 		defaultLocation: "Standardort ändern…",
 		defaultForNew: "Standard für neue Sitzungen hier",
 		defaultsWhere: "Vorgaben festlegen für",
+		paneConversation: "Unterhaltung",
+		mainConversation: "Hauptunterhaltung",
 		underAMinute: "jetzt",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

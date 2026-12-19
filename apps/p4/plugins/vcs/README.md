@@ -11,7 +11,8 @@ tools: a switch per tool). The repository's own commands come from a backend plu
   works in, read anew on its machine at each look.
 - **`Vcs { session }`** (the review, on the server): the session's stack of revisions, a range's changed files and
   their patches, and the session's comments. Reached by a person or an agent present in the session; each read that
-  reaches a machine checks the machine rule there (Use for a person, Work for an agent).
+  reaches a machine checks what the caller reaches there (`pi.files`' `placeReachNow`: Use or Read for a person, Work
+  for an agent).
 - **Review comments**: the session's own, each anchored to lines of one side of a file (`old` or `new`) with the
   lines' text, so it is found again in another range or after an edit.
 - **Sent comments in the transcript**: a person's sent drafts, shown as their message.
@@ -51,6 +52,9 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
 
 ## For people
 
+- **Which conversation**: while the session has subagents, a picker above the pane chooses whose repository it shows:
+  "Main conversation" or a subagent by its name (one working in a worktree, say). The address names the conversation,
+  so a link or a reload shows the same one; it reads again at the end of that conversation's turns.
 - **Changes** (the session's tab): the branch and its base (`live → origin/main`) over two parts, each scrolling on
   its own. The navigator: the revisions (uncommitted changes first, then commits newest first) to pick what is shown
   (All changes, one revision with a click, a span with Shift-click another), then the range's files as a tree
@@ -83,6 +87,10 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
 ## Rules
 
 - Present in the session: who sees and writes its review (a person or an agent with a row there).
+- A person with Use on the machine reads any repository on it; one with Read alone (a session's Participant or Viewer)
+  only a repository inside the session's folders, its folder and its root both in them (a folder below a repository
+  whose root is above the session's folder is refused), every path after following its links: "Only people who may
+  use this machine can open files outside this place's folders." They comment there as anyone present does.
 - Only a comment's author edits or removes it; anyone present resolves or reopens.
 - Only a person sends comments; a person's comment starts as a draft, an agent's is open at once.
 - A stack lists at most 200 revisions (older ones are left out and said so), a range at most 3,000 files (a new

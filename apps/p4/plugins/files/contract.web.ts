@@ -24,13 +24,16 @@ import {
 } from "react";
 import type { DownloadLasts } from "./contract.ts";
 import { filesPlugin } from "./plugin.ts";
-import type { FilesSpot } from "./spot.ts";
+import type { FilesSpot, FilesView } from "./spot.ts";
 
 /** The plugin's names on the page: its side entry's token and its component tokens. */
 const filesWeb = plugin("pi.files");
 
-/** The Files pane, a side entry of `SessionParts` at a spot: the address names it (`~side/pi.files.pane/…`). */
-export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
+/**
+ * The Files pane, a side entry of `SessionParts` at a conversation's start or a spot: the address names it
+ * (`~side/pi.files.pane/…`).
+ */
+export const FilesPane = filesWeb.sidePart<FilesView | undefined>("pane");
 
 /**
  * The File pane, a side entry of `SessionParts` showing one file by its viewers

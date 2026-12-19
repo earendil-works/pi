@@ -3,7 +3,9 @@
 // folder is read whole once, again only after an upload landed in it or at `refresh`, each read told as the splices of
 // the rows that changed; `more` widens Chord's list window, no read per page. A read that fails is a value
 // (`ReadFailure`), the rows kept as the last read left them, so a holder shows the failure and its Retry, never an
-// empty folder and never a load that doesn't end. Both are admitted as `Files` is (the machine rule, live).
+// empty folder and never a load that doesn't end. Both are admitted as `Files` is, with the path's check for Read
+// (`admitPath`); a person with Read lists only placed folders (a folder's own path, never a link to it: a link's target
+// is what the pane opens) and sees a shown path only where its links lead inside the reach (`reachablePath`).
 
 import {
 	type Admission,
@@ -28,10 +30,12 @@ import {
 import { MachineId } from "@earendil-works/p4/v1/environments";
 import { Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
+import { outsideFolders, type ReachedFolders, reachablePath } from "./contract.server.ts";
 import {
 	FILES_PAGE,
 	FilePath,
 	FileShown,
+	type FilesAdmitted,
 	type FolderEntry,
 	FolderEntryOrder,
 	FolderListing,
@@ -59,11 +63,21 @@ export const FileChanges = filesPlugin.local("file-changes", {
 /** No change yet. */
 const NO_CHANGE: Static<typeof Changed> = { path: "", folder: "", seq: 0 };
 
-/** A folder's rows as a source and how its read stands (see the file's head): `refresh` reads it again. */
+/**
+ * A folder's rows as a source and how its read stands (see the file's head): `refresh` reads it again. With `placed`
+ * (a person with Read), a path that is no placed folder's (a link, another spelling) fails its read.
+ */
 const FolderRows = filesPlugin.local("folder-rows", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
-	version: 3,
-	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), hidden: bool() },
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`; 4: `placed`.
+	version: 4,
+	params: {
+		workspace: WorkspaceId,
+		machine: MachineId,
+		path: FilePath,
+		folders: bool(),
+		hidden: bool(),
+		placed: bool(),
+	},
 	members: { rows: FolderEntryOrder, status: FolderRead, refresh: method(obj({})) },
 });
 
@@ -82,10 +96,10 @@ const READING: FolderRead = { kind: "reading" };
 export function serveFolderListing(
 	host: FacetHost<P4Principal>,
 	admit: (
-		params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
+		params: { readonly workspace: WorkspaceId; readonly machine: MachineId; readonly path: string },
 		principal: P4Principal,
 		self: AdmitSelf,
-	) => Watchable<Admission<Record<string, never>>>,
+	) => Watchable<Admission<FilesAdmitted>>,
 ): void {
 	host.serve(FileChanges, (_params, self) => {
 		const changed = self.writable<Static<typeof Changed>>(NO_CHANGE);
@@ -97,7 +111,7 @@ export function serveFolderListing(
 			},
 		};
 	});
-	host.serve(FolderRows, ({ workspace, machine, path, folders, hidden }, self) => {
+	host.serve(FolderRows, ({ workspace, machine, path, folders, hidden, placed }, self) => {
 		const reach: Reach = {
 			workspace,
 			machine,
@@ -110,7 +124,7 @@ export function serveFolderListing(
 		let reader: FolderReader | undefined;
 		return {
 			rows: self.ordered(async (observer: FollowObserver<FolderEntry[]>, ctx) => {
-				const attached = new FolderReader(reach, path, { folders, hidden }, status, observer, ctx);
+				const attached = new FolderReader(reach, path, { folders, hidden, placed }, status, observer, ctx);
 				const first = await attached.read();
 				const watch = await changed.watch(ctx);
 				watch.start(async (call) => {
@@ -137,8 +151,9 @@ export function serveFolderListing(
 	});
 	host.serve(
 		FolderListing,
-		({ workspace, machine, path, folders, hidden }, _principal, _admitted, self) => {
-			const source = self.get(FolderRows, { workspace, machine, path, folders, hidden });
+		({ workspace, machine, path, folders, hidden }, _principal, { reach }, self) => {
+			const placed = reach.kind === "read";
+			const source = self.get(FolderRows, { workspace, machine, path, folders, hidden, placed });
 			const list = self.list("entries", source.rows, { first: FILES_PAGE });
 			return {
 				entries: list.value,
@@ -154,7 +169,7 @@ export function serveFolderListing(
 	);
 	host.serve(
 		FileShown,
-		({ workspace, machine, path }, _principal, _admitted, self) => {
+		({ workspace, machine, path }, _principal, { reach: reaches }, self) => {
 			const reach: Reach = {
 				workspace,
 				machine,
@@ -166,11 +181,11 @@ export function serveFolderListing(
 			return {
 				// What the path names now; a landing on it (or a refresh) reads it again.
 				entry: self.follow(asked, async (_asked, observer, ctx) => {
-					const first = await shown(reach, path, ctx);
+					const first = await shown(reach, reaches, path, ctx);
 					const watch = await changed.watch(ctx);
 					watch.start(async (call, context) => {
 						if (call.kind !== "value" || first.kind !== "found" || call.value.path !== first.entry.path) return;
-						const next = await shown(reach, path, context);
+						const next = await shown(reach, reaches, path, context);
 						observer.advance({ kind: "value", value: next, ops: [["r", next]], retired: false }, context);
 					});
 					return { value: first, detach: () => void watch.stop() };
@@ -185,13 +200,13 @@ export function serveFolderListing(
 	);
 }
 
-/** What `path` names on the machine now, placed (links resolved), or why not. */
-async function shown(reach: Reach, path: string, context: Context): Promise<ShownEntry> {
+/** What `path` names on the machine now, placed (links resolved) as `reaches` lets it be, or why not. */
+async function shown(reach: Reach, reaches: ReachedFolders, path: string, context: Context): Promise<ShownEntry> {
 	try {
 		const at = await reached(reach.things, reach.keep.value, reach.workspace, reach.machine, context);
 		return {
 			kind: "found",
-			entry: entryOf(must(await at.env.fileInfo(await realPathOn(at, path, context), context))),
+			entry: entryOf(must(await at.env.fileInfo(await reachablePath(at, reaches, path, context), context))),
 		};
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
@@ -199,8 +214,11 @@ async function shown(reach: Reach, path: string, context: Context): Promise<Show
 	}
 }
 
-/** Which entries a folder's rows hold: only its folders (`folders`); hidden ones too (`hidden`, see `hiddenName`). */
-type Shown = { readonly folders: boolean; readonly hidden: boolean };
+/**
+ * Which entries a folder's rows hold: only its folders (`folders`); hidden ones too (`hidden`, see `hiddenName`); and
+ * whether the folder must be placed (`placed`: its path its own, no link on the way).
+ */
+type Shown = { readonly folders: boolean; readonly hidden: boolean; readonly placed: boolean };
 
 /** A change of a folder's rows as the source tells it. */
 type Told = Extract<Parameters<FollowObserver<FolderEntry[]>["advance"]>[0], { readonly kind: "value" }>;
@@ -286,6 +304,7 @@ class FolderReader {
 			const { things, keep, workspace, machine } = this.#reach;
 			const at = await reached(things, keep.value, workspace, machine, context);
 			const folder = await realPathOn(at, this.#path, context);
+			if (this.#shown.placed && folder !== this.#path) throw outsideFolders(this.#path);
 			this.folder = folder;
 			const listed = await readFolder(at, folder, context);
 			const rows: FolderEntry[] = [];

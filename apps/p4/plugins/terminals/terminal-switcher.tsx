@@ -14,10 +14,10 @@ import {
 import { memo } from "react";
 import { useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
-import { NewItems } from "./new-terminal.tsx";
+import { NewItems, offersNew } from "./new-terminal.tsx";
 import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
-import type { PaneControls } from "./pane-controls.ts";
+import { accessTo, type PaneControls } from "./pane-controls.ts";
 import { useTitles, useUnseen } from "./pane-screens.ts";
 import type { ListAnswers, TerminalListProps } from "./terminal-list.tsx";
 import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mark.tsx";
@@ -67,16 +67,22 @@ const SwitcherView = memo(function SwitcherView({ controls, rows, shown, names, 
 								/>
 							))}
 						</Menu.Group>
-						<Menu.Item
-							data-terminals-kill={shown.terminal}
-							disabled={controls.pending}
-							icon={<CloseIcon />}
-							onClick={() => controls.kill(shown)}
-						>
-							{shown.run.kind === "ended" ? t("remove", shown.number) : t("kill", shown.number)}
-						</Menu.Item>
-						<Menu.Separator />
-						<NewItems controls={controls} />
+						{accessTo(controls, shown.location.machine) === "use" ? (
+							<Menu.Item
+								data-terminals-kill={shown.terminal}
+								disabled={controls.pending}
+								icon={<CloseIcon />}
+								onClick={() => controls.kill(shown)}
+							>
+								{shown.run.kind === "ended" ? t("remove", shown.number) : t("kill", shown.number)}
+							</Menu.Item>
+						) : null}
+						{offersNew(controls) ? (
+							<>
+								<Menu.Separator />
+								<NewItems controls={controls} />
+							</>
+						) : null}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

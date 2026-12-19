@@ -28,12 +28,12 @@ const at = (rung: PartyReach["rung"]): Reach => ({ people: { rung, roles: [] }, 
 const BOARD_TICKS: RecordedTicks = {
 	version: 1,
 	ticks: [
-		{ name: "bash", for: "agents", atLeast: at("participant"), gives: [] },
-		{ name: "draw", for: "all", atLeast: at("editor"), gives: [] },
-		{ name: "look", for: "people", atLeast: at("viewer"), gives: [] },
-		{ name: "moderate", for: "all", atLeast: at("admin"), gives: [] },
-		{ name: "read", for: "all", atLeast: at("viewer"), gives: [] },
-		{ name: "write", for: "all", atLeast: at("participant"), gives: ["read"] },
+		{ name: "bash", for: "agents", atLeast: at("participant"), here: false, gives: [] },
+		{ name: "draw", for: "all", atLeast: at("editor"), here: false, gives: [] },
+		{ name: "look", for: "people", atLeast: at("viewer"), here: false, gives: [] },
+		{ name: "moderate", for: "all", atLeast: at("admin"), here: false, gives: [] },
+		{ name: "read", for: "all", atLeast: at("viewer"), here: false, gives: [] },
+		{ name: "write", for: "all", atLeast: at("participant"), here: false, gives: ["read"] },
 	],
 	override: false,
 };
@@ -66,8 +66,8 @@ describe("a kind's ticks recorded at registration", () => {
 		assert.deepEqual(p.caches.forms.get({ kind: Board.name })?.ticks, BOARD_TICKS);
 		// A tick giving a tick names it; whether the kind overrides kept.
 		assert.deepEqual(p.caches.forms.get({ kind: Chained.name })?.ticks?.ticks, [
-			{ name: "moderate", for: "all", atLeast: at("admin"), gives: ["publish"] },
-			{ name: "publish", for: "all", atLeast: at("editor"), gives: [] },
+			{ name: "moderate", for: "all", atLeast: at("admin"), here: false, gives: ["publish"] },
+			{ name: "publish", for: "all", atLeast: at("editor"), here: false, gives: [] },
 		]);
 		assert.equal(p.caches.forms.get({ kind: Defaults.name })?.ticks?.override, true);
 		// No summary form followed: version 0.
@@ -86,10 +86,10 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 	const KEPT: RecordedTicks = {
 		version: 3,
 		ticks: [
-			{ name: "use", for: "all", atLeast: at("viewer"), gives: [] },
-			{ name: "run", for: "agents", atLeast: at("participant"), gives: [] },
-			{ name: "moderate", for: "people", atLeast: at("admin"), gives: ["publish"] },
-			{ name: "publish", for: "all", atLeast: at("editor"), gives: ["use"] },
+			{ name: "use", for: "all", atLeast: at("viewer"), here: false, gives: [] },
+			{ name: "run", for: "agents", atLeast: at("participant"), here: false, gives: [] },
+			{ name: "moderate", for: "people", atLeast: at("admin"), here: false, gives: ["publish"] },
+			{ name: "publish", for: "all", atLeast: at("editor"), here: false, gives: ["use"] },
 		],
 		override: true,
 	};

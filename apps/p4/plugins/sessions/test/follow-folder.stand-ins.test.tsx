@@ -54,7 +54,7 @@ const conversations = standInRows("conversations", ordered(ConversationInfo, { k
 
 /** The machine, usable to the mover and the agents at B. */
 const MACHINES = standInRows("machines", ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] }), [
-	{ machine, name: "slayer", sortName: "slayer", usable: true, agentsWork: true, status: "ready" },
+	{ machine, name: "slayer", sortName: "slayer", access: "use", agentsWork: true, status: "ready" },
 ]);
 const MACHINE: StandIn = {
 	serve: (host) => {

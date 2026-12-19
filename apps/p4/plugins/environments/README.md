@@ -2,16 +2,22 @@
 
 Machines are where sessions work: the agents' coding tools and terminals run there, and people's Files and terminals
 reach them. This plugin owns the machine interface every machine kind implements (This device, SSH hosts, Radius
-machines), This device itself, and the machine rule that says who may use a machine: a person needs Use, an agent Work.
+machines), This device itself, and the machine rule that says who may use a machine: a person needs Use (hands-on) or
+Read (watching), an agent Work.
 
 ## What it adds
 
 - **Machines** (interface `pi.environments.machine`): what every machine kind implements, each kind from its own
   plugin: `pi.environments.this-device` (this plugin), `pi.ssh.host` (`pi.ssh`), `pi.radius.machine` (`pi.radius`).
   Machines are configuration, shared through their place: their Settings have no Share of their own. Every machine
-  has a status, `ready` or `unavailable` (after a failed connect, until one succeeds), and three ticks:
-  - See (`read`, people, Viewer): see the machine and its status.
-  - Use (`use`, people, Participant): start sessions and work there; includes See.
+  has a status, `ready` or `unavailable` (after a failed connect, until one succeeds), and three ticks, none giving a
+  member (other plugins read them through `machineAccess`, below):
+  - See (`read`, people, Viewer): see the machine and its status, and watch what happens there: its terminals (never
+    typing in them), the place's folders in Files.
+  - Use (`use`, people, Editor, read at the place the machine is opened through: `here`): hands-on: start sessions
+    there, open and type in terminals, every file, uploads; includes See. Through a place below the machine's own (a
+    project, a session), it follows the role at that place, uncapped: a project's Editor uses This device through the
+    project without a role at Pi; someone invited to one session as Participant sees it and watches, and doesn't use it.
   - Work here (`work`, agents, Viewer): the session's agents run commands there.
 - **This device** (kind `pi.environments.this-device`): the machine Pi's server runs on, one per Pi, at Global, named
   "This device". The plugin makes it (again, if it is deleted); nobody else makes one. It has no ticks of its own. It
@@ -20,10 +26,12 @@ machines), This device itself, and the machine rule that says who may use a mach
   device.
 - **The machine rule**: the one check every plugin asks before a machine is used (a session's location, a scratch
   folder, Files, terminals, port forwards): a person needs Use on the machine at the place, a session's agents Work,
-  Pi's server always may. Its refusals read "This machine is not available here.", "You may not use this machine
-  here." and "Agents may not work on this machine here."
+  Pi's server always may (`checkMachine`, `/v1/server/environments`). Its refusals read "This machine is not available
+  here.", "You may not use this machine here." and "Agents may not work on this machine here." What a caller may do
+  there, as one value: `machineAccess(caller, answer)`: `"use"` (Use, an agent's Work, the server), `"read"` (a person
+  with See alone: watching), `"none"`.
 - **The machine list** (`Machines`): the machines a person or a session's agents present at a place are let in on, by
-  name, each with whether they may use it, whether a new session's agents may work there, and its status. The start
+  name, each with what they may do there (`access`: `use`, `read` or `none`, as `machineAccess` answers), whether a new session's agents may work there, and its status. The start
   screen's and a session's location pickers and Home's Machines card show it.
 - **Connections**: the server keeps one connection per machine, made at its first use and shared by everyone, closed
   when the machine is deleted or a change of its settings needs a new one. On a session's worker it gives the agents'
@@ -58,7 +66,8 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
 - **Settings → Things** of a place lists its machines under the heading "Machines". This device is at Global; an SSH
   host is added with New (the add sheet groups machine kinds under "Machines", `pi.ssh`); Radius machines come from
   the Pi's Radius sign-in (`pi.radius`).
-- **Share** of a place, or a role on a machine, decides who uses it: Participant gives people Use, any role gives a
+- **Share** of a place, or a role on a machine, decides who uses it: Editor at the place gives people Use (the role at
+  that place, even for a machine from above), Viewer and Participant give See (they watch), any role gives a
   session's agents Work. To keep agents off a machine, take their role away there, or disable the machine at a place
   (Disable here).
 - **The start screen** and a session's location picker offer the machines you may use; an offline machine shows as
@@ -69,7 +78,10 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
 - The rule is asked at every use: a role taken back stops the next command, file read or terminal open;
   a call already running finishes. A program the agents started keeps running when Work goes; its starter decides.
 - Work is the agents' from Viewer up, so any role the session's agents have on a machine, or at a place above it,
-  lets them work there; Use is people's from Participant up.
+  lets them work there; Use is people's from Editor up, read at the place the machine is opened through (target §11,
+  "A thing from above": a tick declared `here`); See from Viewer up.
+- A change of Use's rung or its `here` is a change of the interface's version 1 in place, no new version: an
+  interface's identity leaves rungs and `here` out (target §7).
 - A machine the device policy blocks is never connected to. Device policy may restrict machines as a whole (an entry
   for the interface binds every machine kind) or a kind that lets it (SSH hosts); This device is never restricted.
 - Each machine has an uploads folder, one folder per session below it (files a message attaches, images the agents

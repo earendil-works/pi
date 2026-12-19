@@ -155,7 +155,7 @@ export function LocationPage({ holder }: { readonly holder: Holder }) {
 	const input = useCommandMenuInput();
 	// This device first (it is the machine of a `null` value), then the others the person may use, by name.
 	const rows = useMemo(() => {
-		const usable = (machines ?? []).filter((row) => row.usable);
+		const usable = (machines ?? []).filter((row) => row.access === "use");
 		return [...usable.filter((row) => row.machine === device), ...usable.filter((row) => row.machine !== device)];
 	}, [machines, device]);
 	// Only a machine the person may use and that is online is ever the one whose folders show.

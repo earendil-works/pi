@@ -15,7 +15,9 @@ outlives the page, a plugin apply, a server restart and a dropped connection.
 - **Terminal tools** (kind `pi.terminals.tools`) in a place's Settings under Agent tools: one switch per tool.
 - **Commands**: Open terminal, New terminal (Cmd+Shift+T, Ctrl+Shift+T off a Mac) and Paste into terminal.
 
-Terminals are no thing kind: they belong to their session, and who may use one follows the machine it runs on.
+Terminals are no thing kind: they belong to their session, and who may use one follows the machine it runs on: a
+person with Use on it (Editor in the session) types into them, one with Read alone (a Viewer or Participant there)
+watches.
 
 ## For agents
 `pi__terminals__tools`, behind code mode. A terminal is a window, named by its number in the session (`1`, `2`, ...: the lowest
@@ -59,13 +61,20 @@ A call that opens a terminal shows its card in the transcript, even inside a scr
   haven't seen; × kills one (removes an ended one), asking first while a program runs in it. An ended terminal says its
   exit code, with Start again here.
 - **On a touch screen** a key row under the terminal gives Ctrl, Alt, Esc, Tab, the arrows and Paste.
+- **Watching only**: with Read alone on a terminal's machine (a session's Viewers and Participants) you see the
+  session's terminals and the shown one live, its footer saying "Watching only"; there is no New, no ×, no Start again
+  here, no key row and no Paste, and what you type goes nowhere.
 - **A machine's Settings** lists "Terminals in sessions" and "Terminals not in a session", each with its folder and
   since when it runs, and Kill.
 
 ## Rules
-- The machine rule applies at every open, attach, close and rename: a person needs Use on the machine in the session,
-  the agents Work. The Terminals pane is for people and agents present in the session, and terminals open only in a
-  signed-in browser.
+- The machine rule applies at every open, close and rename: a person needs Use on the machine in the session, the
+  agents Work. Attaching needs only Read: a person with Read alone gets the terminal one way, the server dropping their
+  keys, sizes and colours. The Terminals pane is for people and agents present in the session, and terminals open only
+  in a signed-in browser.
+- An attached view follows the person's access live: losing it ends the view for good; a change between Use and Read
+  ends it and the page attaches again with the new access.
+- A machine's Settings list its terminals only to people with Use on it.
 - The agents open terminals only on a machine one of the session's conversations works on, at most 8 of theirs
   running in a session at once.
 - A machine keeps terminals through its pi-env connection; one without it (This device on Node without a daemon), or

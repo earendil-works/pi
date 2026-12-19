@@ -2,11 +2,13 @@
 // mounted as a session view with a side area mounts them, in its command scope. Open terminal opens the pane through
 // that view's area; New terminal opens a terminal where the session works (`Terminals.open` at its location, the
 // default size, the page's scheme) and shows it, also from its key (Ctrl+Shift+T here); with the session working
-// nowhere it isn't offered. The platform is Windows here, so `mod` is Ctrl.
+// nowhere, or for a person who may only watch on its machine (Read), it isn't offered. The platform is Windows here, so
+// `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered, sessionOf } from "@earendil-works/p4/v1";
+import type { MachineAccess, MachineId } from "@earendil-works/p4/v1/environments";
 import { AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -17,6 +19,7 @@ import {
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import { CommandScope } from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { waitFor } from "@testing-library/dom";
 import { openMenu, pickRow, piKeysStandIn, menuRows as rows } from "../../../test/command-menu-rows.ts";
 import type { TerminalId } from "../contract.ts";
@@ -24,6 +27,7 @@ import { TerminalRow, TerminalScreenOrder, Terminals } from "../own.ts";
 import { useSessionWhere } from "../session-location.ts";
 import { TerminalsCommands } from "../side-commands.tsx";
 import terminalsWeb from "../web.tsx";
+import { machineRow, machinesStandIn } from "./machines-stand-in.ts";
 
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
@@ -56,13 +60,18 @@ const TERMINALS: StandIn = {
 	},
 };
 
-/** The view: a button to put the focus inside, where the session works (a case waits for it), the pane's commands. */
+/**
+ * The view: a button to put the focus inside, where the session works and whether its machines are in (a case waits
+ * for them), the pane's commands.
+ */
 function View() {
 	const known = useSessionWhere(sessionOf(session));
+	const machines = useMachines(sessionOf(session));
 	return (
 		<CommandScope>
 			<button data-in="" type="button" />
 			<output data-where="">{known.kind}</output>
+			<output data-machines="">{machines.kind}</output>
 			<TerminalsCommands
 				conversation={ids.conversation("1")}
 				open={(terminal) => void shown.push(terminal)}
@@ -72,8 +81,11 @@ function View() {
 	);
 }
 
-/** The page: the session's agent thing at `location` (`null`: nowhere), its terminals served. */
-function openedPage(location: unknown): Promise<PageStandIns> {
+/**
+ * The page: the session's agent thing at `location` (`null`: nowhere), its terminals served, the person's access to the
+ * session's machine `access`.
+ */
+function openedPage(location: unknown, access: MachineAccess = "use"): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			tree: {
@@ -94,6 +106,7 @@ function openedPage(location: unknown): Promise<PageStandIns> {
 			serve: [
 				piKeysStandIn(),
 				TERMINALS,
+				machinesStandIn([machineRow("slayer" as MachineId, "slayer", access)]).standIn,
 				standIn(AgentKind, ({ answer }) => ({
 					conversations: constant(null) as never,
 					subagents: constant(null) as never,
@@ -178,6 +191,15 @@ describe("the terminals' commands", () => {
 			if (shown.length === 0) await page!.user.keyboard("{Control>}{Shift>}t{/Shift}{/Control}");
 			assert.deepEqual(shown, [opened]);
 		});
+	});
+
+	it("offers no New terminal to a person who may only watch on the session's machine", async () => {
+		page = await openedPage(where, "read");
+		page.render(<View />);
+		await waitFor(() => assert.equal(document.querySelector("[data-machines]")?.textContent, "ready"));
+		await focusAt("somewhere");
+		await openMenu(page, "Open terminal");
+		assert.ok(!rows().includes("New terminal"), rows().join(", "));
 	});
 
 	it("offers no New terminal where the session works nowhere", async () => {

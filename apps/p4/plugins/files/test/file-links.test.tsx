@@ -4,7 +4,8 @@
 // draws; a press asks its machine once: a file opens in the File pane's pending tab as the machine named it, its line
 // asked (`AskedLines`) for the pane to mark and bring into sight; a path naming no file there is searched for below the
 // session's folder: the one file ending in it opens (a bare `app.ts` its `src/app.ts`), none is said in a popover at
-// the link, which stays a link; nothing links where the session shows without an area.
+// the link, which stays a link; a refusal (a file outside the folders a reader without Use may see) is said there,
+// nothing opened; nothing links where the session shows without an area.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -18,6 +19,7 @@ import { type SessionSide, SessionSideProvider, type SideOpenOptions } from "@ea
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 import { AskedLines } from "../asked-line.ts";
+import type { FilesReach } from "../contract.ts";
 import { FilePane, useFileLink } from "../contract.web.ts";
 import { FileLinksPart } from "../file-links.tsx";
 import { fileKey } from "../file-open.ts";
@@ -65,13 +67,18 @@ describe("the links to a session's files", () => {
 
 	afterEach(() => page.close(context));
 
-	/** A page on the session at `DIR`, its machine's tree seeded. */
-	const open = async () => {
+	/** A page on the session at `DIR`, its machine's tree seeded, reached as `reach` says (left out: Use). */
+	const open = async (reach?: FilesReach) => {
 		opened = [];
-		const files = new FakeFiles("/home/anna", {
-			[`${DIR}/a.txt`]: { kind: "file", text: "first line" },
-			[`${DIR}/src/app.ts`]: { kind: "file", text: "export const app = 1;" },
-		});
+		const files = new FakeFiles(
+			"/home/anna",
+			{
+				[`${DIR}/a.txt`]: { kind: "file", text: "first line" },
+				[`${DIR}/src/app.ts`]: { kind: "file", text: "export const app = 1;" },
+				"/home/anna/notes.txt": { kind: "file", text: "private" },
+			},
+			{ reach },
+		);
 		const conversations = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), ROWS);
 		const settings = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
 		page = await pageStandIns(
@@ -202,6 +209,29 @@ describe("the links to a session's files", () => {
 		assert.ok(opened[0]!.entry === FilePane, "the File pane");
 		assert.deepEqual({ value: opened[0]!.value, pending: opened[0]!.pending }, { value: spot, pending: true });
 		assert.deepEqual(slotOf(page.host, AskedLines, fileKey(spot)).read(), { line: 12, reveal: true });
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says why a file outside the folders a reader without Use may see doesn't open", async () => {
+		await open({ kind: "read", folders: [DIR] });
+		page.render(
+			<InArea>
+				<Probe path="/home/anna/notes.txt" />
+			</InArea>,
+		);
+		const link = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>('[data-probe-link="/home/anna/notes.txt"]');
+			assert.ok(found !== null, "it links");
+			return found;
+		});
+		await page.user.click(link);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-files-link-refused]")?.textContent,
+				"Only people who may use this machine can open files outside this place's folders.",
+			),
+		);
+		assert.equal(opened.length, 0, "nothing opened");
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -45,16 +45,17 @@ export const FileOrder = ordered(FileRow, { key: ["source", "path"], order: ["po
 
 /**
  * The AGENTS.md files at `machine`'s `folder` (`HOME_FOLDER`: the machine's home), for a person with Use on the machine
- * at `workspace`, else denied with the machine rule's message.
+ * at `workspace` (or Read, with `folder` in the place's folders), else denied with the words of the rule that refused.
  */
 export const AgentsFilesList = promptPlugin.remote("agents-files-list", {
 	// 2: `files` is a list of every candidate, how the look stands `status` (version 1's holders are refused).
 	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
-	version: 3,
+	// 4: the admission's `generation` (what Read reaches).
+	version: 4,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it, and whether it is the server's own.
-	admission: obj({ kind: KindName }),
+	admission: obj({ kind: KindName, generation: int({ min: 0 }) }),
 	state: { status: LookStatus, files: listOf(FileRow) },
 });
 

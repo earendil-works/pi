@@ -3,10 +3,12 @@
 // Open terminal shows the Terminals pane in that view's area (where it was, else its newest running terminal). New
 // terminal opens one where the session works, as the pane's New does (`Terminals.open`, at the pane's default size
 // until its viewer resizes it, in the page's light or dark), then shows it in the pane; it has a handler only once the
-// session's terminals are held and where it works is known (a session working nowhere offers no New terminal). Both
-// open the pane as a person's open: the address and the DOM's focus.
+// session's terminals are held, where it works is known and the person may use its machine there (a session working
+// nowhere, or a person who may only watch, gets no New terminal). Both open the pane as a person's open: the address
+// and the DOM's focus.
 
 import { useAction, useCommand, useHeld } from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { SideCommandsProps } from "@earendil-works/p4/v1/web/transcript";
 import { NewTerminal, OpenTerminal } from "./commands.ts";
 import type { TerminalId } from "./contract.ts";
@@ -24,11 +26,16 @@ export function TerminalsCommands({ session, open }: SideCommandsProps<TerminalI
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	const where = useSessionWhere(session);
+	const machines = useMachines(session);
 	const terminals = held?.plain;
+	const usable =
+		where.kind === "somewhere" &&
+		machines.kind === "ready" &&
+		machines.rows.some((row) => row.machine === where.location.machine && row.access === "use");
 	useCommand(OpenTerminal, () => open());
 	useCommand(
 		NewTerminal,
-		terminals === undefined || where.kind !== "somewhere"
+		terminals === undefined || where.kind !== "somewhere" || !usable
 			? undefined
 			: () =>
 					action.run(async (ctx) => {

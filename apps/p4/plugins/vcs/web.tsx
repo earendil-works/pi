@@ -6,6 +6,7 @@ import { CallSplitIcon, CheckRow } from "@earendil-works/p4/v1/web";
 import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { ChangesPane } from "./changes-pane.tsx";
+import { changesRoute } from "./changes-route.ts";
 import { REVIEW_SWITCHES, ReviewComments, ReviewToolsKind } from "./contract.ts";
 import { ChangesPaneToken } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -18,6 +19,7 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: CallSplitIcon,
 			component: ChangesPane,
+			route: changesRoute,
 			// Drawing it again reads the repository and the patches anew and drops the range, the layout, Viewed and the
 			// scroll: kept mounted while another view shows.
 			keepMounted: true,

@@ -42,6 +42,8 @@ export const catalog = {
 		exitedUnknown: "Beendet",
 		startAgain: "Hier neu starten",
 		running: "Läuft",
+		watching: "Nur zuschauen",
+		watchingWhy: "Nur wer diese Sitzung bearbeiten darf, tippt in ihre Terminals.",
 		noKept: "Auf diesem Rechner läuft kein Terminal dieses Pi.",
 		keptInSessions: "Terminals in Sitzungen",
 		keptLost: "Terminals ohne Sitzung",

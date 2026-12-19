@@ -7,7 +7,9 @@
 // there "This file or folder is not here.", a folder it can't read in the machine's words; a listing's or a shown
 // path's failure as its value (`failureOf`), as the real ones answer it. Every call of `Files` is recorded in the
 // page's `log.calls` as it is made, each folder read in `asked`. The person is admitted unless `denied` (no Use on the
-// machine there), as the machine rule says. What it answers is seeded: the machine's real reading (links, permissions,
+// machine there), as the machine rule says, and reaches the machine as `reach` says (`access`: Use, else Read of the
+// folders named, `info` then refusing a path outside them as `Files` does; its other refusals of such a path are
+// `Files`' own tests'). What it answers is seeded: the machine's real reading (links, permissions,
 // encodings, a step's ranking and bounds) is `Files`' own tests'.
 
 import {
@@ -17,14 +19,16 @@ import {
 	deny,
 	type EpochMs,
 	type FolderPath,
+	forbidden,
 	invalid,
 	memberNames,
+	pathBelow,
 	Translations,
 } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import type { StandIn, StandInCall } from "@earendil-works/p4/v1/testing/page";
 import { servedFolders } from "../../../test/folder-stand-in.ts";
-import { type FileEntry, FileShown, Files, type FilesFound, type ShownEntry } from "../contract.ts";
+import { type FileEntry, FileShown, Files, type FilesFound, type FilesReach, type ShownEntry } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { failureOf } from "../places.ts";
 
@@ -66,6 +70,9 @@ function recorded<T extends object>(
 	) as T;
 }
 
+/** Use of the machine: a reader reaching it anywhere. */
+const USE: FilesReach = { kind: "use" };
+
 /** A node of the tree: a file (its text), a folder (unreadable when `locked`), or a link to a full path. */
 export type FakeNode =
 	| { readonly kind: "file"; readonly text?: string }
@@ -77,11 +84,17 @@ export class FakeFiles implements StandIn {
 	readonly home: string;
 	readonly #nodes = new Map<string, FakeNode>();
 	#denied: boolean;
+	readonly #reach: FilesReach;
 
 	/** A tree with `home` (a folder) and `nodes` by full path; the root and the folders above each path are made. */
-	constructor(home: string, nodes: Readonly<Record<string, FakeNode>>, options: { readonly denied?: boolean } = {}) {
+	constructor(
+		home: string,
+		nodes: Readonly<Record<string, FakeNode>>,
+		options: { readonly denied?: boolean; readonly reach?: FilesReach } = {},
+	) {
 		this.home = home;
 		this.#denied = options.denied ?? false;
+		this.#reach = options.reach ?? USE;
 		this.#nodes.set("/", { kind: "directory" });
 		this.set(home, { kind: "directory" });
 		for (const [path, node] of Object.entries(nodes)) this.set(path, node);
@@ -111,7 +124,9 @@ export class FakeFiles implements StandIn {
 	}
 
 	readonly serve: StandIn["serve"] = (host, calls) => {
-		const admit = () => constant(this.#denied ? deny("files: no Use on the machine here", undefined) : allow({}));
+		const reach = this.#reach.kind === "use" ? this.#reach : { ...this.#reach, generation: 0 };
+		const admit = () =>
+			constant(this.#denied ? deny("files: no Read on the machine here", undefined) : allow({ reach }));
 		servedFolders(async (path) => this.#children(this.#resolved(path)), this.asked, failureOf).serve(host, calls);
 		host.serve(
 			FileShown,
@@ -136,8 +151,19 @@ export class FakeFiles implements StandIn {
 						home: this.home as FolderPath,
 						scratch: `${this.home}/.scratch` as FolderPath,
 					}),
+					access: constant(this.#reach),
 					refresh: async () => null,
-					info: async ({ path }) => this.#entry(this.#resolved(path)),
+					info: async ({ path }) => {
+						const resolved = this.#resolved(path);
+						if (
+							this.#reach.kind === "read" &&
+							!this.#reach.folders.some((folder) => pathBelow(folder, resolved) !== undefined)
+						)
+							throw forbidden(`files: ${path} is outside the place's folders`, {
+								message: messages.message("outsideFolders"),
+							});
+						return this.#entry(resolved);
+					},
 					// A stand-in places a folder as its tree resolves it (links followed).
 					folder: async ({ path }) => this.#resolved(path) as FolderPath,
 					complete: async ({ folder, prefix }) => ({

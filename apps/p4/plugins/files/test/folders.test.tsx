@@ -43,12 +43,10 @@ function Tree({
 			expanded={shown}
 			machine={machine}
 			onExpanded={setShown}
-			onFiles={NOTHING}
 			onKeep={NOTHING}
 			onOpen={NOTHING}
-			onUpload={NOTHING}
 			root={root}
-			uploads={uploads}
+			sending={{ uploads, onUpload: NOTHING, onFiles: NOTHING }}
 			workspace={pi}
 		/>
 	);

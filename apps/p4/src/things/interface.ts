@@ -50,12 +50,14 @@ export type InterfaceIdentity = { readonly name: KindName; readonly version: num
 
 /**
  * A tick of an interface version as kinds merge it: its label, whom it is for, the lowest rung that has it (its reach,
- * which every kind implementing the interface keeps) and what it gives.
+ * which every kind implementing the interface keeps), whether that rung is read at the place a thing is opened through
+ * (`here`, kept likewise) and what it gives.
  */
 export type InterfaceTick = {
 	readonly label: MessageData;
 	readonly for: TickFor;
 	readonly atLeast: Reach;
+	readonly here: boolean;
 	readonly gives: readonly string[];
 };
 
@@ -154,12 +156,14 @@ export type ThingInterface<C extends Contract = Contract> = {
 
 /**
  * An interface's tick as declared: its label, whom it is for (`all` when left out), the lowest rung that has it
- * (Admin's when left out) and what it gives.
+ * (Admin's when left out), whether that rung is read at the place a thing is opened through (`here`: `false` when left
+ * out; a here tick gives no member) and what it gives.
  */
 export type InterfaceTickDeclaration = {
 	readonly label: MessageData;
 	readonly for?: TickFor;
 	readonly atLeast?: AtLeast;
+	readonly here?: boolean;
 	readonly gives?: readonly string[];
 };
 
@@ -197,14 +201,20 @@ export type InterfaceDeclaration<
 	readonly methods?: InterfaceInput<N, V, S & NameState, M, E, T>["methods"];
 	readonly events?: InterfaceInput<N, V, S & NameState, M, E, T>["events"];
 	readonly ticks: NonNullable<InterfaceInput<N, V, S, M, E, T>["ticks"]> & {
-		readonly [K in keyof T]: { readonly label: MessageData; readonly for?: TickFor; readonly atLeast?: AtLeast };
+		readonly [K in keyof T]: {
+			readonly label: MessageData;
+			readonly for?: TickFor;
+			readonly atLeast?: AtLeast;
+			readonly here?: boolean;
+		};
 	};
 };
 
 /**
  * Declares interface `name` (`<plugin>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
  * doesn't export): its members (`state`, `methods`, `events`; `name` is on every reference and may not be declared),
- * and its `ticks` (each a label, whom it is for, the lowest rung that has it, what it gives). Keyed, `queries` and
+ * and its `ticks` (each a label, whom it is for, the lowest rung that has it, whether that rung is read at the place a
+ * thing is opened through, what it gives). Keyed, `queries` and
  * ordered members are refused: they exist only in local contracts, and a kind's contract is remote.
  */
 export function defineInterface<
@@ -240,10 +250,15 @@ export function defineInterface<
 		state: declaration.state ?? {},
 		methods: declaration.methods ?? {},
 		events: declaration.events ?? {},
-		ticks: ticksData(contract, forOf, reachesOf(name, atLeastOf(ticks))),
+		ticks: ticksData(contract, forOf, reachesOf(name, atLeastOf(ticks)), hereOf(ticks)),
 		roles: rolesOf(Object.values(atLeastOf(ticks))),
 	};
 	return interfaceOf(contract, data, undefined);
+}
+
+/** Each declared tick's `here` (`undefined`: not read at the place opened through). */
+export function hereOf(ticks: { readonly [tick: string]: { readonly here?: boolean } }): Record<string, boolean> {
+	return Object.fromEntries(Object.entries(ticks).map(([tick, { here }]) => [tick, here ?? false]));
 }
 
 /** Each declared tick's `atLeast` (`undefined`: Admin's). */
@@ -264,11 +279,12 @@ export function reachesOf(
 }
 
 /**
- * What an interface's next version may change of the things layer's data: `for` and `atLeast` of its ticks.
+ * What an interface's next version may change of the things layer's data: `for`, `atLeast` and `here` of its ticks.
  */
 export type InterfaceStepData<T extends string = string> = {
 	readonly for?: { readonly [K in T]?: TickFor };
 	readonly atLeast?: { readonly [K in T]?: AtLeast };
+	readonly here?: { readonly [K in T]?: boolean };
 };
 
 /**
@@ -323,7 +339,7 @@ type MembersOf<C extends Contract> = NonNullable<EditorOf<C>["~members"]>;
  * to it replays them), `mappings` from it down to `previous`, keyed by `previous`'s version (Chord's `accepts` shape:
  * exactly the members the step changed or removed, a removed method's left out where only each kind can serve it;
  * older versions compose through each step's), and `data`: `for` of new or renamed ticks (a renamed or split tick
- * keeps its own when left out) and `atLeast` of new ticks.
+ * keeps its own when left out), `atLeast` of new ticks and `here` (a tick keeps its own when left out).
  */
 export function evolveInterface<C extends Contract, E extends Edits, const M extends object = Record<never, never>>(
 	previous: ThingInterface<C>,
@@ -367,15 +383,22 @@ export function evolveInterface<C extends Contract, E extends Edits, const M ext
 	const images = tickMapping(contract, previous.version);
 	const forOf: Record<string, TickFor> = {};
 	const reach: Record<string, Reach> = {};
-	for (const [tick, { for: of, atLeast }] of Object.entries(previous.data.ticks)) {
+	const here: Record<string, boolean> = {};
+	for (const [tick, { for: of, atLeast, here: read }] of Object.entries(previous.data.ticks)) {
 		for (const image of images?.get(tick) ?? []) {
 			forOf[image] = of;
 			reach[image] = atLeast;
+			here[image] = read;
 		}
 	}
 	const next: InterfaceData = {
 		...members,
-		ticks: ticksData(contract, { ...forOf, ...data.for }, { ...reach, ...reachesOf(what, data.atLeast ?? {}) }),
+		ticks: ticksData(
+			contract,
+			{ ...forOf, ...data.for },
+			{ ...reach, ...reachesOf(what, data.atLeast ?? {}) },
+			{ ...here, ...data.here },
+		),
 		roles: mergedRoles(previous.data.roles, rolesOf(Object.values(data.atLeast ?? {}))),
 	};
 	return interfaceOf(contract, next, { previous, ops, changes, mappings: step });
@@ -415,8 +438,8 @@ function interfaceOf<C extends Contract>(
  * The identity fingerprint of interface `contract` with `data`: Chord's fingerprint of a local declaration holding the
  * contract's fingerprint (its members and ticks with what they give, in Chord's normal form) and whom each tick is for,
  * so two copies of one wire shape whose ticks' audiences differ are two identities. Labels and each tick's `atLeast`
- * are left out: a consumer relies on none of them (a rung is the things layer's live data, read from the kind its
- * plugin registered).
+ * and `here` are left out: a consumer relies on none of them (a rung, and where it is read, are the things layer's
+ * live data, read from the kind its plugin registered).
  */
 function identityFingerprint(contract: Contract, data: InterfaceData): string {
 	const audiences = Object.fromEntries(Object.entries(data.ticks).map(([tick, { for: of }]) => [tick, lit(of)]));
@@ -428,19 +451,26 @@ function identityFingerprint(contract: Contract, data: InterfaceData): string {
 }
 
 /**
- * `contract`'s ticks as kinds merge them: each with its label, `for` (`forOf`), reach (`reach`, Admin's when absent)
- * and what it gives.
+ * `contract`'s ticks as kinds merge them: each with its label, `for` (`forOf`), reach (`reach`, Admin's when absent),
+ * `here` (`false` when absent) and what it gives.
  */
 function ticksData(
 	contract: Contract,
 	forOf: { readonly [tick: string]: TickFor | undefined },
 	reach: { readonly [tick: string]: Reach | undefined },
+	here: { readonly [tick: string]: boolean | undefined },
 ): InterfaceData["ticks"] {
 	return Object.fromEntries(
 		ticksOf(contract).map(({ name, label, gives }: TickInfo) => [
 			name,
-			// Every interface tick has a label (`checkTicks`, run on the version right after).
-			{ label: label as MessageData, for: forOf[name] ?? "all", atLeast: reach[name] ?? ADMIN_REACH, gives },
+			{
+				// Every interface tick has a label (`checkTicks`, run on the version right after).
+				label: label as MessageData,
+				for: forOf[name] ?? "all",
+				atLeast: reach[name] ?? ADMIN_REACH,
+				here: here[name] ?? false,
+				gives,
+			},
 		]),
 	);
 }

@@ -5,8 +5,9 @@
 // pane's pending tab of the session's area, its line asked first (`AskedLines`) so the pane marks it and brings it into
 // sight, at the spelling the machine answered. A path naming no file there is searched for below the folder it was
 // placed in (`endingIn`, as an answer's path chip is): the one file ending in it opens, several are offered in a
-// popover at the link, and none is said there; only a found file is kept, so the next press on a miss asks again. Any
-// other failure keeps nothing. Nothing links where the session shows without an area.
+// popover at the link, and none is said there; only a found file is kept, so the next press on a miss asks again. A
+// refusal (a path outside the folders a reader without Use may see) or another failure is said there in its words and
+// keeps nothing. Nothing links where the session shows without an area.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { isFullPath, type Reference } from "@earendil-works/p4/v1";
@@ -71,17 +72,18 @@ export function FileLinksPart({ session, children }: FileLinksProps) {
 	);
 }
 
-/** What a press on a link to a path naming no file found: several files ending in it, or none. */
+/** What a press on a link to a path naming no file found: several files ending in it, none, or a refusal's words. */
 type Found = {
 	readonly anchor: Element;
 	readonly path: string;
 	readonly line: number | undefined;
 	readonly answer:
 		| { readonly kind: "several"; readonly entries: readonly EndingEntry[]; readonly partial: boolean }
-		| { readonly kind: "none"; readonly searched: string | undefined; readonly partial: boolean };
+		| { readonly kind: "none"; readonly searched: string | undefined; readonly partial: boolean }
+		| { readonly kind: "refused"; readonly text: string };
 };
 
-/** The popover at a pressed link: the files to choose from (each opening at the link's line), or why none was found. */
+/** The popover at a pressed link: the files to choose from (each opening at the link's line), or why none opens. */
 function FoundPopover(props: {
 	readonly found: Found | undefined;
 	readonly linking: Links | undefined;
@@ -118,12 +120,16 @@ function FoundPopover(props: {
 								</div>
 								{answer.partial ? <Text className={styles.note}>{t("linkPartial")}</Text> : null}
 							</>
-						) : (
+						) : answer.kind === "none" ? (
 							<Text className={styles.note} data-files-link-none="">
 								{answer.searched === undefined
 									? t("linkNotThere", found.path)
 									: t("linkNotFound", found.path, answer.searched)}
 								{answer.partial ? ` ${t("linkPartial")}` : ""}
+							</Text>
+						) : (
+							<Text className={styles.note} data-files-link-refused="" role="alert">
+								{answer.text}
 							</Text>
 						)}
 					</Popover.Popup>
@@ -209,7 +215,7 @@ class Links implements FileLinking {
 			if (only !== undefined) return { kind: "several", entries, partial };
 			return { kind: "none", searched: folder, partial };
 		});
-		if (result.kind === "failed") return undefined;
+		if (result.kind === "failed") return { kind: "refused", text: result.error };
 		if (result.value.kind === "file") this.#answers.set(path, result.value);
 		return result.value;
 	}

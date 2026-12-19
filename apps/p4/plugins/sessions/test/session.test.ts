@@ -469,11 +469,11 @@ describe("where a session starts (R41)", () => {
 		);
 	});
 
-	it("a project's Editor with no row at Pi: This device in Pi usable through the project (Participant there)", async () => {
+	it("a project's Editor with no row at Pi: This device in Pi usable through the project (Use read there)", async () => {
 		const { device } = await machines();
 		const p = await plainIn(s.n.pi, "P");
 		const kim = await s.n.person("Kim", p);
-		// Kim uses it (Participant through P), so her session starts there.
+		// Kim uses it (Participant on it through P, and Use read by her Editor role at P), so her session starts there.
 		assert.deepEqual(await ticksOn(p, device, kim), ["read", "use"], "Kim uses This device through P");
 		const session = sessionOf(
 			await s.n.things.makeWorkspace(

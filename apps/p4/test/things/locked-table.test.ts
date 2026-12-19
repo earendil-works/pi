@@ -1,5 +1,5 @@
 // A locked kind's rung table (`locked-table.ts`, target §8 "Locked kinds"): the ticks a lock withholds leave every
-// rung's and every plugin role's set, for people and agents; the others stay; nothing withheld answers the table
+// rung's, every plugin role's and every rung's here set, for people and agents; the others stay; nothing withheld answers the table
 // itself; one locked table per table, collected with it (testing.md rule 8). A kind's `withholds` (declaration policy,
 // `checkWithholds`): each a tick of it giving no state directly, none given by a tick kept, and no tick given only by a
 // withheld one; every built-in switch kind's `["edit"]` passes.
@@ -50,6 +50,21 @@ describe("a locked rung table", () => {
 			["edit", "read"],
 			["edit", "read", "reset"],
 		]);
+	});
+
+	it("takes them out of the here ticks too: a here tick withheld is read nowhere", () => {
+		const Lathe = forums.thing("lathe", {
+			version: 1,
+			ticks: {
+				watch: { label: label("watch"), atLeast: viewer },
+				operate: { label: label("operate"), atLeast: editor, here: true },
+				oil: { label: label("oil"), atLeast: viewer, here: true },
+			},
+		});
+		const locked = lockedTable(Lathe.info.table, ["operate"]);
+		assert.deepEqual([...Lathe.info.table.here.people.editor].sort(), ["oil", "operate"]);
+		assert.deepEqual([...locked.here.people.editor], ["oil"]);
+		checkWithholds(Lathe.info, ["operate"]);
 	});
 
 	it("is the table itself when nothing is withheld, and one table per table", () => {
@@ -105,6 +120,18 @@ describe("a kind's withheld ticks", () => {
 		assert.throws(() => checkWithholds(kind.info, ["rename"]), /no tick of the kind/);
 		assert.throws(() => checkWithholds(kind.info, ["read"]), /gives state "on" directly/);
 		assert.throws(() => checkWithholds(kind.info, ["edit"]), /tick "manage" gives "edit"/);
+	});
+
+	it("throw when a here tick withheld alone gives one among the here ticks", () => {
+		// Through a place, Watch is read by the role there only through Operate: withholding Operate would leave it.
+		const kind = forums.thing("press", {
+			version: 1,
+			ticks: {
+				watch: { label: label("watch"), atLeast: viewer },
+				operate: { label: label("operate"), atLeast: editor, here: true, gives: ["watch"] },
+			},
+		});
+		assert.throws(() => checkWithholds(kind.info, ["operate"]), /only a withheld one gives/);
 	});
 
 	it("throw when a tick is given only by a withheld one where it is", () => {

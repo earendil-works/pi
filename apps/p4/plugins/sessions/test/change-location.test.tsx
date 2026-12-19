@@ -81,7 +81,7 @@ const SERVED: StandIn = (() => {
 		{ machine: device, name: "this", status: "available" },
 		{ machine: off, name: "off", status: "unavailable" },
 	].map(
-		(row) => ({ ...row, sortName: row.name, usable: true, agentsWork: true }) as never as Static<typeof MachineRow>,
+		(row) => ({ ...row, sortName: row.name, access: "use", agentsWork: true }) as never as Static<typeof MachineRow>,
 	);
 	const machines = standInRows("machines", MachineOrder, rows);
 	const name = (machine: MachineId) => rows.find((row) => row.machine === machine)?.name;
@@ -91,7 +91,7 @@ const SERVED: StandIn = (() => {
 			host.serve(
 				Machines,
 				(_params, _principal, _admitted, self) => ({ machines: machines.list(self, "machines").value }),
-				{ admit: () => constant(allow({})) },
+				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
 			);
 			const refused = async () => {
 				throw new Error("not asked here");
@@ -101,6 +101,7 @@ const SERVED: StandIn = (() => {
 				(params) =>
 					({
 						...Object.fromEntries(memberNames(Files).methods.map((each) => [each, refused])),
+						access: constant({ kind: "use" }),
 						home: constant({
 							kind: "found",
 							home: `/home/${name(params.machine)}`,
@@ -114,14 +115,14 @@ const SERVED: StandIn = (() => {
 						complete: (args: object, ctx: never) =>
 							calls.answer({ contract: Files.name, params, method: "complete", args }, ctx),
 					}) as never,
-				{ admit: () => constant(allow({})) },
+				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
 			);
 			host.serve(
 				RecentFolders,
 				({ machine }) => ({
 					folders: constant({ rows: [`/home/${name(machine)}/recent`] as FolderPath[], moreAfter: false }),
 				}),
-				{ admit: () => constant(allow({})) },
+				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
 			);
 		},
 	};

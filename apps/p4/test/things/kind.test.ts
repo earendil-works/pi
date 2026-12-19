@@ -612,6 +612,39 @@ describe("a kind's rungs and making", () => {
 		);
 	});
 
+	it("keeps whether each tick is read at the place opened through (`here`), carried to its next version", () => {
+		const Lathe = testNames.thing("lathe", {
+			version: 1,
+			methods: { doTune: method() },
+			ticks: {
+				watch: { label: label("watch"), atLeast: "viewer" },
+				run: { label: label("run"), atLeast: "editor", here: true, gives: ["watch"] },
+				tune: { label: label("tune"), atLeast: "admin", gives: ["doTune"] },
+			},
+		});
+		assert.deepEqual(Lathe.info.here, { watch: false, run: true, tune: false });
+		assert.deepEqual([...Lathe.info.table.here.people.editor].sort(), ["run", "watch"]);
+		const next = Lathe.evolve((e) => e.renameTick("run", "operate").addTick("oil", { label: label("oil") }), {
+			here: { oil: true },
+			atLeast: { oil: "participant" },
+		});
+		assert.deepEqual(next.info.here, { watch: false, operate: true, tune: false, oil: true });
+		assert.deepEqual([...next.info.table.here.people.participant], ["oil"]);
+	});
+
+	it("keeps an interface's `here` in the kind; the kind sets none of them", () => {
+		const Tool = testNames.interface("tool", {
+			version: 1,
+			ticks: { use: { label: label("use"), atLeast: "editor", here: true } },
+		});
+		const Drill = testNames.thing("drill", { implements: Tool, version: 1, ticks: {} });
+		assert.deepEqual(Drill.info.here, { use: true });
+		assert.throws(
+			() => Drill.evolve((e) => e, { here: { use: false } } as never),
+			/test.drill.here: "use" is its interface's tick: where its rung is read comes with it/,
+		);
+	});
+
 	it("keeps an interface's rungs in the kind; the kind sets none of them", () => {
 		const Rated = testNames.interface("rated", {
 			version: 1,

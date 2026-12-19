@@ -351,6 +351,7 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	name: WORKSPACE_KIND,
 	contract: Workspace,
 	for: Object.fromEntries(ticksOf(Workspace).map(({ name }) => [name, name === "request" ? "people" : "all"])),
+	here: Object.fromEntries(ticksOf(Workspace).map(({ name }) => [name, false])),
 	atLeast: {
 		...Object.fromEntries(ticksOf(Workspace).map(({ name }) => [name, ADMIN_REACH])),
 		...reachesOf(WORKSPACE_KIND, {

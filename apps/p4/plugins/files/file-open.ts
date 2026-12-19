@@ -22,7 +22,7 @@ import type { FileSubject } from "./file-mention.ts";
  */
 export function fileOpenAt({ machine, path }: FileSubject, label: string): OpenAt {
 	return label.endsWith("/")
-		? { kind: "side", show: (side) => side.open(FilesPane, { machine, path }) }
+		? { kind: "side", show: (side) => side.open(FilesPane, { spot: { machine, path } }) }
 		: { kind: "side", show: (side) => side.open(FilePane, { machine, path }, PENDING) };
 }
 

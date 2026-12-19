@@ -65,6 +65,7 @@ function served(m: Machine): readonly StandIn[] {
 				(_params, _principal, _admitted, self) =>
 					({
 						...Object.fromEntries(memberNames(Files).methods.map((name) => [name, refused])),
+						access: constant({ kind: "use" }),
 						home: self.follow(async () => {
 							asked.push("home");
 							return { value: { kind: "found", home: "/h", scratch: "/h/.scratch" }, detach: () => {} };
@@ -74,7 +75,7 @@ function served(m: Machine): readonly StandIn[] {
 							return answer(m.info[path]);
 						},
 					}) as never,
-				{ admit: () => constant(allow({})) },
+				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
 			),
 	};
 	return [files, servedFolders((path) => answer(m.entries[path]), asked)];

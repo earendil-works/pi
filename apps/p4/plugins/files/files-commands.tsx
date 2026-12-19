@@ -7,11 +7,12 @@
 // place. No search of files or view of changes: the pane has neither yet, and finding a file is the composer's `@`.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type Command, command, FolderIcon, useCommand } from "@earendil-works/p4/v1/web";
 import type { SideCommandsProps } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 import { filesPlugin } from "./plugin.ts";
-import type { FilesSpot } from "./spot.ts";
+import type { FilesView } from "./spot.ts";
 import { ConversationStart, type FilesStart } from "./start.tsx";
 
 /** Browse files: the Files pane where the conversation starts. */
@@ -27,25 +28,29 @@ export function filesCommands(self: FacetSelf): void {
 }
 
 /** The Files pane's side entry's commands: Browse files' handler (see the file's head). */
-export function FilesCommands({ session, conversation, open }: SideCommandsProps<FilesSpot | undefined>) {
+export function FilesCommands({ session, conversation, open }: SideCommandsProps<FilesView | undefined>) {
 	return (
 		<ConversationStart conversation={conversation} session={session}>
-			{(start) => <BrowseHandler open={open} start={start} />}
+			{(start) => <BrowseHandler conversation={conversation} open={open} start={start} />}
 		</ConversationStart>
 	);
 }
 
 /** Browse files' handler over the start known now. */
 function BrowseHandler({
+	conversation,
 	start,
 	open,
 }: {
+	readonly conversation: ConversationKey;
 	readonly start: FilesStart;
-	readonly open: SideCommandsProps<FilesSpot | undefined>["open"];
+	readonly open: SideCommandsProps<FilesView | undefined>["open"];
 }) {
 	useCommand(BrowseFiles, () =>
 		open(
-			start.kind === "at" && start.folder !== undefined ? { machine: start.machine, path: start.folder } : undefined,
+			start.kind === "at" && start.folder !== undefined
+				? { conversation, spot: { machine: start.machine, path: start.folder } }
+				: { conversation },
 		),
 	);
 	return null;

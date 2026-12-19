@@ -96,7 +96,7 @@ async function opened(
 								skills: listed.list(self, "skills").value,
 								skipped: skipped.list(self, "skipped").value,
 							}),
-							{ admit: () => constant(allow({ kind: ThisDevice.name })) },
+							{ admit: () => constant(allow({ kind: ThisDevice.name, generation: 0 })) },
 						),
 				},
 			],
@@ -225,7 +225,7 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 										skipped: skipped.list(self, "skipped").value,
 									};
 								},
-								{ admit: () => constant(allow({ kind: ThisDevice.name })) },
+								{ admit: () => constant(allow({ kind: ThisDevice.name, generation: 0 })) },
 							),
 					},
 				],

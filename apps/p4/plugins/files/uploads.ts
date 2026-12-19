@@ -43,6 +43,16 @@ export type Uploads = {
 	cancel(id: number): void;
 };
 
+/**
+ * A listing's uploads where the reader may upload (a reader with Use on the machine): those under way, the device's
+ * picker opened for a folder ("Upload here…"), and files dropped on a folder.
+ */
+export type Sending = {
+	readonly uploads: Uploads;
+	readonly onUpload: (folder: string) => void;
+	readonly onFiles: (picked: readonly File[], folder: string) => void;
+};
+
 /** One upload under way: its file, its folder and its abort (Cancel). */
 type Job = { readonly file: File; readonly folder: string; readonly cancelled: AbortController };
 

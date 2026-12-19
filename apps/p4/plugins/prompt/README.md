@@ -78,7 +78,10 @@ description: Cut a release: bump the version, write the changelog, tag.
 - Instructions add up; AGENTS.md files, skills and prompt templates override (the nearest one in effect applies).
 - An agent edits these only at Admin (a setup agent), since they change what agents get.
 - Skills and templates come only from the machine the conversation works on, never the server's unless that is the
-  machine. Listing them needs the machine rule: a person's Use, the agents' Work.
+  machine. Listing them needs a person's Use on the machine (or Read, for a folder inside the place's folders:
+  a session's Participant or Viewer sees the lists of where the session works, not of the machine's home or any other
+  folder), or the agents' Work. A listed folder is a placed one: a folder whose path now leads elsewhere through a link
+  shows as not readable.
 - A template named `compact` is left out: `/compact` is the composer's own command. A name with a space is never
   offered. An unknown template, a file that can't be read or no machine: the text is sent as typed.
 - Not read: pi's `~/.pi/agent/skills` and `~/.pi/agent/prompts`, settings' paths, packages, ignore files.

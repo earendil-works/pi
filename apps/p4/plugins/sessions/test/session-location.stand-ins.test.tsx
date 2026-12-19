@@ -82,7 +82,7 @@ const Usable = plugin("test.machine-use").local("usable", { version: 1, params: 
 
 /** The machine the session works on (its list row), its home and its folders (none listed). */
 const MACHINES = standInRows("machines", ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] }), [
-	{ machine, name: "slayer", sortName: "slayer", usable: true, agentsWork: true, status: "ready" },
+	{ machine, name: "slayer", sortName: "slayer", access: "use", agentsWork: true, status: "ready" },
 ]);
 const MACHINE: StandIn = {
 	serve: (host) => {
@@ -106,12 +106,13 @@ const MACHINE: StandIn = {
 			() =>
 				({
 					...Object.fromEntries(memberNames(Files).methods.map((name) => [name, refused])),
+					access: constant({ kind: "use" }),
 					home: constant({ kind: "found", home: "/home/a", scratch: "/home/a/.scratch" }),
 				}) as never,
 			{
 				admit: (_params, _principal, self) =>
 					self.derive([self.get(Usable, {}).now], ([now]) =>
-						now ? allow({}) : deny("test: no Use", environmentsMessages.message("noUse")),
+						now ? allow({ reach: { kind: "use" } }) : deny("test: no Use", environmentsMessages.message("noUse")),
 					),
 			},
 		);

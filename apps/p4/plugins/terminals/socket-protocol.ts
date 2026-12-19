@@ -13,8 +13,11 @@
 //   buffer without bound.
 // - **Size:** `size` is sent on every change of the terminal's size, the page's own resize included; a `snapshot`
 //   carries it too.
+// - **Watching:** a socket of a person with Read alone on the terminal's machine carries the terminal one way: the
+//   server drops its binary frames, `resize` and `theme`, and keeps its `ack`s.
 // - **Closing:** a socket closed with another code than `CLOSE_ENDED`, `CLOSE_FORBIDDEN` or `CLOSE_GONE` (a reload of
-//   the plugin, the server's restart, a lost network) is opened again by the page, with a new address.
+//   the plugin, the server's restart, a lost network, the person's access changed: `CLOSE_ACCESS`) is opened again by
+//   the page, with a new address.
 
 import { int, lit, obj, type Static, union } from "@earendil-works/p4/v1";
 import { TERMINAL_SIZE } from "./own.ts";
@@ -53,11 +56,17 @@ export type ViewerMessage = Static<typeof ViewerMessage>;
 /** The close code after `ended`: the program ended, the page shows how and attaches no more. */
 export const CLOSE_ENDED = 4000;
 
-/** The close code when the person may no longer use the terminal's machine (Use withdrawn): the page stops. */
+/** The close code when the person may no longer reach the terminal's machine (no access left): the page stops. */
 export const CLOSE_FORBIDDEN = 4403;
 
 /** The close code when the terminal is gone (closed, or never there): the page stops. */
 export const CLOSE_GONE = 4404;
+
+/**
+ * The close code when the person's access to the terminal's machine changed between Use and Read: the page attaches
+ * again, and the new socket carries what the new access lets it.
+ */
+export const CLOSE_ACCESS = 4409;
 
 /**
  * The close code when the server lets the terminal go while it runs on (a reload of the plugin, the server closing):

@@ -326,8 +326,9 @@ describe("this machine's SSH setup", () => {
 describe("Edit", () => {
 	it("gives an Editor the address, the sign-in and the fingerprints; a person with Use only gets none", async () => {
 		const ann = await k.person("Ann");
-		const bob = await k.person("Bob");
-		await k.role(k.pi, k.pi, { kind: "person", person: bob.person }, "participant");
+		// Bob an Editor of a place below Pi alone: Use is read there (Editor), Edit capped (Participant from below).
+		const place = await k.workspace(ids.session("s7"));
+		const bob = await k.person("Bob", place);
 		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const box = await makeAs(ann, { kind: "password", handle });
 		await k.holding(ann, k.pi, box, async (ref, ctx) => {
@@ -336,7 +337,7 @@ describe("Edit", () => {
 			await ref.setAddress!({ address: { ...ADDRESS, user: "root" }, hostKeys: [] }, ctx);
 			await until(ref.address!, (address) => address.user === "root", within("the new user", ctx));
 		});
-		assert.deepEqual(await k.granted(bob, k.pi, box), ["read", "use"], "Bob uses it, and gets nothing of Edit's");
+		assert.deepEqual(await k.granted(bob, place, box), ["read", "use"], "Bob uses it, and gets nothing of Edit's");
 	});
 
 	it("refuses a new host without newly trusted keys, replaces the pins at once with them", async () => {

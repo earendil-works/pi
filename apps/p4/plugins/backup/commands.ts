@@ -64,7 +64,9 @@ export function serveCommands(host: FacetHost<P4Principal>): void {
 					);
 					return {
 						kind: "machines",
-						machines: machines.filter(({ usable }) => usable).map(({ machine, name }) => ({ machine, name })),
+						machines: machines
+							.filter(({ access }) => access === "use")
+							.map(({ machine, name }) => ({ machine, name })),
 					};
 				}),
 		});

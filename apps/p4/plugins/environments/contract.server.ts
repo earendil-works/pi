@@ -36,7 +36,8 @@ import type {
 	TerminalOptions,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { type MachineFetch, type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
+import { accessOfTicks } from "./access.ts";
+import { type MachineAccess, type MachineFetch, type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -79,6 +80,21 @@ export function machineTick(caller: Caller): "use" | "work" | undefined {
 export function machineAvailable(caller: Caller, answer: MachineAnswer): boolean {
 	const tick = machineTick(caller);
 	return tick === undefined || answer?.ticks.includes(tick) === true;
+}
+
+/**
+ * What `caller` may do on a machine, given its answer at a place (`machineAnswer`, `givesTo`): the server `use`; an
+ * agent `use` with Work, else `none`; a person `use` with Use, `read` with Read, else `none`.
+ */
+export function machineAccess(caller: Caller, answer: MachineAnswer): MachineAccess {
+	switch (caller.kind) {
+		case "server":
+			return "use";
+		case "agent":
+			return accessOfTicks("agents", answer?.ticks);
+		case "person":
+			return accessOfTicks("people", answer?.ticks);
+	}
 }
 
 /** Why the machine rule refuses a caller: the text for logs and agents, the message the person or agent reads. */

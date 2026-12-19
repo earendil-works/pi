@@ -7,6 +7,7 @@
 import {
 	type Admission,
 	type AdmitSelf,
+	type Audience,
 	allow,
 	CallerKey,
 	deny,
@@ -25,6 +26,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, callerOfPrincipal, Gives, givesTo, NEW_AGENTS } from "@earendil-works/p4/v1/server";
+import { accessOfTicks } from "./access.ts";
 import { type MachineAnswer, MachineConnections } from "./contract.server.ts";
 import { MachineRow, Machines, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -37,23 +39,24 @@ type Row = Static<typeof MachineRow>;
 const MachineOrder = ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] });
 
 /**
- * The machines a caller (`callerKey`) is let in on in `workspace`, as an ordered member `Machines` lists: the tick the
- * machine rule asks of them (`use` for a person, `work` for an agent).
+ * The machines a caller (`callerKey`) is let in on in `workspace`, as an ordered member `Machines` lists, read as the
+ * machine rule reads a party of `audience` (a person's Use and Read, an agent's Work).
  */
 const MachineRows = environmentsPlugin.local("machine-rows", {
-	version: 1,
-	params: { workspace: WorkspaceId, callerKey: CallerKey, tick: oneOf("use", "work") },
+	// 2: `audience` in place of the tick asked, for a row's `access`.
+	version: 2,
+	params: { workspace: WorkspaceId, callerKey: CallerKey, audience: oneOf("people", "agents") },
 	members: { rows: MachineOrder },
 });
 
 /** Serves `Machines` and its source (`MachineRows`) on `host`: for a person or an agent present in the workspace. */
 export function serveMachines(host: FacetHost<P4Principal>): void {
-	host.serve(MachineRows, ({ workspace, callerKey: caller, tick }, self) => {
+	host.serve(MachineRows, ({ workspace, callerKey: caller, audience }, self) => {
 		const mine = self.get(Gives, { workspace, callerKey: caller }).answers;
 		const agents = givesTo(self, workspace, NEW_AGENTS);
 		const keep = self.registry(MachineConnections);
 		// The machines without their status, in the rows' order: a pass over the answers only when they change.
-		const access = self.derive([mine, agents], ([mine, agents]) => accessOf(mine, agents, tick));
+		const access = self.derive([mine, agents], ([mine, agents]) => accessOf(mine, agents, audience));
 		// The rows with each machine's status: a keeper change visits the machines alone.
 		const rows = self.derive([access, keep], ([access, keep]) =>
 			access.map((one): Row => ({ ...one, status: keep.status(one.machine) })),
@@ -84,8 +87,8 @@ export function serveMachines(host: FacetHost<P4Principal>): void {
 		Machines,
 		({ workspace }, principal, _admitted, self) => {
 			// Admitted: a person or a session's agent (the server is no party in a workspace).
-			const tick = principal.kind === "worker" ? "work" : "use";
-			const source = self.get(MachineRows, { workspace, callerKey: callerKey(principal), tick });
+			const audience = principal.kind === "worker" ? "agents" : "people";
+			const source = self.get(MachineRows, { workspace, callerKey: callerKey(principal), audience });
 			// Whole: a workspace has a few machines.
 			return { machines: self.list("machines", source.rows).value };
 		},
@@ -98,10 +101,11 @@ type Access = Omit<Row, "status">;
 
 /**
  * The machines in `mine` (the caller's answers in the workspace, keyed by thing id): each thing whose kind implements
- * `pi.environments.machine` (an uninstalled kind implements nothing, so its things drop out), with whether the machine
- * rule's `tick` is given (`usable`) and whether the new agents' answer gives Work; by folded name, then id.
+ * `pi.environments.machine` (an uninstalled kind implements nothing, so its things drop out), with what the caller
+ * may do there (`access`, as the machine rule reads a party of `audience`: Use or Read for a person, Work for an agent)
+ * and whether the new agents' answer gives Work; by folded name, then id.
  */
-function accessOf(mine: Answers, agents: Answers, tick: "use" | "work"): Access[] {
+function accessOf(mine: Answers, agents: Answers, audience: Audience): Access[] {
 	const machines = Object.entries(mine).flatMap(([thing, answer]) => {
 		// The answers are keyed by thing id: `Object.entries` gives the key as text.
 		const { kind, implements: face } = answer;
@@ -112,7 +116,7 @@ function accessOf(mine: Answers, agents: Answers, tick: "use" | "work"): Access[
 				machine,
 				name: answer.name,
 				sortName: foldName(answer.name),
-				usable: answer.ticks.includes(tick),
+				access: accessOfTicks(audience, answer.ticks),
 				agentsWork: worksThere(agents[machine]),
 			},
 		];

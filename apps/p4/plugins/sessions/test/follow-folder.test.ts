@@ -17,7 +17,13 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type MachineId, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import {
+	type MachineAccess,
+	type MachineId,
+	Machines,
+	MachineV1,
+	ThisDevice,
+} from "@earendil-works/p4/v1/environments";
 import { callerKey, OneThing, SessionAccess } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, ids, type PageWorld, pageWorld, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import { homeFolder } from "../../../test/home-folder.ts";
@@ -81,7 +87,7 @@ function machineAt(
 	w: PageWorld,
 	workspace: WorkspaceId,
 	machine: MachineId,
-	done: (row: { readonly usable: boolean; readonly agentsWork: boolean } | undefined) => boolean,
+	done: (row: { readonly access: MachineAccess; readonly agentsWork: boolean } | undefined) => boolean,
 	what: string,
 ): Promise<unknown> {
 	return w.page.server.host.root(
@@ -168,8 +174,8 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 		try {
 			const machine = await device(w);
 			const a = await w.workspace("A", w.team);
-			// Three destinations, each with defaults naming a folder: on This device as it is, on a box the mover isn't let
-			// in on (their own None row on it), and on This device hidden there (no Work for the agents).
+			// Three destinations, each with defaults naming a folder: on This device as it is, on a box the mover sees and
+			// may not use (their own Viewer row on it: Read alone), and on This device hidden there (no Work for the agents).
 			const [b, noUse, noWork] = [
 				await w.workspace("B", w.team),
 				await w.workspace("C", w.team),
@@ -191,10 +197,16 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
 			// Admin of the session, as its maker is: a move needs Share in what moves; Configure on its agents with it.
 			await w.role(w.party, "admin", { workspace: session });
-			await w.role(w.party, "none", { workspace: noUse, thing: box });
+			await w.role(w.party, "viewer", { workspace: noUse, thing: box });
 			await w.hide({ kind: "thing", thing: machine }, noWork);
 			// Each write reaches what the offer reads a moment later.
-			await machineAt(w, noUse, box, (row) => row?.usable !== true, "the box unusable to the mover at C");
+			await machineAt(
+				w,
+				noUse,
+				box,
+				(row) => row?.access === "read",
+				"the box watched, not used, by the mover at C",
+			);
 			await machineAt(w, noWork, machine, (row) => row?.agentsWork !== true, "no Work for the agents at D");
 			await configures(w, session, true);
 			/** Whether the dialog on `to` offers the folder, once its report and offers are read. */

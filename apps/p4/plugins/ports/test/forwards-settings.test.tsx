@@ -40,7 +40,7 @@ const BOX: Static<typeof MachineRow> = {
 	machine: box,
 	name: "Build box",
 	sortName: "build box",
-	usable: true,
+	access: "use",
 	agentsWork: true,
 	status: "ready",
 };

@@ -1,7 +1,12 @@
 // The Files pane, a side entry of a session view (`SessionParts`): one machine's files as the person reaches them from
-// the session (`Files { workspace: session, machine }`), at the spot its piece names, else where the view's
-// conversation starts (the session's location, a subagent's own, else This device's home). A refused hold (no Use on
+// the session (`Files { workspace: session, machine }`), at the spot its piece names, else where its conversation starts
+// (the session's location, a subagent's own, else This device's home). Its conversation is the one its piece names,
+// else the view's; the picker above it (`ConversationPicker`) chooses another, going to that one's last spot on this
+// device (`spot-memory.ts`), and the folder menu's "Working folder" goes back to the start. A refused hold (no Read on
 // the machine, or withdrawn) shows the refusal.
+// - Without Use on the machine (`Files.access`: Read of the place's folders), the crumbs stop at the place's folder
+//   holding the one shown, nothing uploads, and a spot outside those folders (a link, an old address, a conversation's
+//   last spot) is left for the start in place, a line above it saying why.
 // - A folder: its path as crumbs (`~ › code`, `crumbs.tsx`), a step each (a push). On a desktop the folder is the root
 //   of a tree (`files-tree.tsx`): folders expand in place; on a phone one folder at a time as rows
 //   (`files-rows.tsx`), a folder a step deeper.
@@ -24,11 +29,12 @@ import { Text } from "@earendil-works/elanor-react";
 import { parentPath, pathBelow, type SessionId, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { FolderIcon, Menu, useAction, useMessages, useNarrowViewport, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { ConversationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Failure, HeldPart, Spot } from "./answer.tsx";
-import type { FileEntry, HomeRead } from "./contract.ts";
+import type { FileEntry, FilesReach, HomeRead } from "./contract.ts";
 import { FilePane } from "./contract.web.ts";
 import { PaneCrumbs } from "./crumbs.tsx";
 import { useFailureText } from "./failure-text.ts";
@@ -36,40 +42,84 @@ import styles from "./files.module.css";
 import { FilesRows } from "./files-rows.tsx";
 import { FilesTree, FolderMenu } from "./files-tree.tsx";
 import { HiddenMenu, ShowHiddenItem } from "./hidden-files.tsx";
-import { type FilesAccess, HOME, useMachineFiles } from "./machine-files.ts";
+import { type FilesAccess, HOME_ACCESS, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
-import type { FilesSpot } from "./spot.ts";
+import type { FilesSpot, FilesView } from "./spot.ts";
+import { useSpotMemory } from "./spot-memory.ts";
 import { ConversationStart, type FilesStart } from "./start.tsx";
-import { type Uploads, useUploads } from "./uploads.ts";
+import { type Sending, useUploads } from "./uploads.ts";
 
-/** The pane for session `session`'s view of `conversation` at its route's spot (none: the conversation's start). */
-export function FilesPane({ session, conversation, route }: SidePartProps<FilesSpot | undefined>) {
+/** The pane for session `session`'s view of `conversation` at its route's view (none: the conversation's start). */
+export function FilesPane({ session, conversation, route }: SidePartProps<FilesView | undefined>) {
 	// Keyed by the session: nothing it shows leaks into another session's pane.
-	return <SessionFiles conversation={conversation} go={route.go} key={session} session={session} spot={route.value} />;
+	return <SessionFiles key={session} own={conversation} route={route} session={session} />;
 }
-
-/** Where the pane goes: a step in the history. */
-type Go = (spot: FilesSpot) => void;
 
 /** How a file opens in the File pane: as the area's pending tab (a tap), or kept (a double-click). */
 type FileTab = "pending" | "kept";
 
-/** The pane of one session's view of `conversation`: at `spot`, else at the conversation's start. */
+/** Where the pane goes: to a spot (a step), or back to its conversation's start (a step; `"refused"`: in place). */
+type Moves = {
+	readonly go: (spot: FilesSpot) => void;
+	readonly start: (how: "step" | "refused") => void;
+};
+
+/**
+ * The pane of one session's view, bound to conversation `own`: the conversation its route names (else `own`) at the
+ * spot the route names, else at that conversation's start; the conversation picker above it. Each spot shown is kept as
+ * that conversation's last (`useSpotMemory`), where picking it again goes.
+ */
 function SessionFiles({
 	session,
-	conversation,
-	spot,
-	go,
+	own,
+	route,
 }: {
 	readonly session: SessionId;
-	readonly conversation: ConversationKey;
-	readonly spot: FilesSpot | undefined;
-	readonly go: Go;
+	readonly own: ConversationKey;
+	readonly route: ViewRoute<FilesView | undefined>;
 }) {
+	const conversation = route.value?.conversation ?? own;
+	const spot = route.value?.spot;
+	const { keep, spotOf } = useSpotMemory(session);
+	useEffect(() => keep(conversation, spot), [keep, conversation, spot]);
+	// A spot refused for the reader (outside the folders they may see), which the pane left for its start: said once
+	// above the start, until the pane moves again.
+	const [refused, setRefused] = useState(false);
+	const { go, replace } = route;
+	const moves = useMemo(
+		(): Moves => ({
+			go: (to) => {
+				setRefused(false);
+				go({ conversation, spot: to });
+			},
+			start: (how) => {
+				setRefused(how === "refused");
+				(how === "refused" ? replace : go)({ conversation });
+			},
+		}),
+		[go, replace, conversation],
+	);
+	const pick = useCallback(
+		(next: ConversationKey) => {
+			setRefused(false);
+			const last = spotOf(next);
+			go(last === undefined ? { conversation: next } : { conversation: next, spot: last });
+		},
+		[go, spotOf],
+	);
+	const { t } = useMessages(messages);
 	return (
-		<ConversationStart conversation={conversation} session={session}>
-			{(start) => <StartedFiles go={go} session={session} spot={spot} start={start} />}
-		</ConversationStart>
+		<div className={styles.files}>
+			<ConversationPicker onPick={pick} session={session} value={conversation} />
+			{refused && spot === undefined ? (
+				<Text className={styles.note} data-files-outside="" role="status">
+					{t("outsideFolders")}
+				</Text>
+			) : null}
+			<ConversationStart conversation={conversation} session={session}>
+				{(start) => <StartedFiles moves={moves} session={session} spot={spot} start={start} />}
+			</ConversationStart>
+		</div>
 	);
 }
 
@@ -78,12 +128,12 @@ function StartedFiles({
 	session,
 	start,
 	spot,
-	go,
+	moves,
 }: {
 	readonly session: SessionId;
 	readonly start: FilesStart;
 	readonly spot: FilesSpot | undefined;
-	readonly go: Go;
+	readonly moves: Moves;
 }) {
 	const { t } = useMessages(messages);
 	const machine = spot?.machine ?? (start.kind === "at" ? start.machine : undefined);
@@ -103,24 +153,38 @@ function StartedFiles({
 	}
 	if (machine === undefined) return <Text className={styles.faded}>{t("loading")}</Text>;
 	const path = spot === undefined ? (start.kind === "at" ? start.folder : undefined) : spot.path;
-	return <MachineFiles go={go} key={machine} machine={machine} path={path} session={session} />;
+	return (
+		<MachineFiles
+			key={machine}
+			machine={machine}
+			moves={moves}
+			path={path}
+			session={session}
+			spotted={spot !== undefined}
+		/>
+	);
 }
 
-/** Machine `machine`'s files from session `session`, at `path` (`undefined`: its home folder). */
+/**
+ * Machine `machine`'s files from session `session`, at `path` (`undefined`: its home folder); `spotted` when a spot
+ * names it, not the conversation's start.
+ */
 function MachineFiles({
 	session,
 	machine,
 	path,
-	go,
+	spotted,
+	moves,
 }: {
 	readonly session: SessionId;
 	readonly machine: MachineId;
 	readonly path: string | undefined;
-	readonly go: Go;
+	readonly spotted: boolean;
+	readonly moves: Moves;
 }) {
-	const hold = useMachineFiles(session, machine, HOME);
+	const hold = useMachineFiles(session, machine, HOME_ACCESS);
 	const side = useSessionSide();
-	const toFolder = useCallback((to: string) => go({ machine, path: to }), [go, machine]);
+	const toFolder = useCallback((to: string) => moves.go({ machine, path: to }), [moves, machine]);
 	const toFile = useCallback(
 		(to: string, tab: FileTab) => side?.open(FilePane, { machine, path: to }, { pending: tab === "pending" }),
 		[side, machine],
@@ -130,13 +194,16 @@ function MachineFiles({
 			{(held) => (
 				<Homed files={held.plain} home={held.data.home}>
 					{(home) => (
-						<Browser
+						<Reached
 							files={held.plain}
-							go={toFolder}
 							home={home}
 							machine={machine}
+							moves={moves}
 							onFile={toFile}
-							path={path}
+							onFolder={toFolder}
+							path={path ?? home}
+							reach={held.data.access}
+							spotted={spotted}
 							workspace={session}
 						/>
 					)}
@@ -169,8 +236,62 @@ function Homed({
 }
 
 /**
- * Machine `machine`'s files from `workspace` at `path` (`undefined`: its home, `home`), with what stays while the pane
- * moves (see the file's head).
+ * How far the reader may browse: `anywhere` (Use on the machine), or `within` folder `top` (Read: the place's folder
+ * holding the one shown), the crumbs stopping there and nothing uploaded.
+ */
+type Bound = { readonly kind: "anywhere" } | { readonly kind: "within"; readonly top: string };
+
+const ANYWHERE: Bound = { kind: "anywhere" };
+
+/**
+ * The browser at `path` as `reach` lets the reader (see `Bound`). A spot outside the folders a reader with Read may see
+ * (a link, an address, a conversation's last spot) is left for the conversation's start in place, which says why; a
+ * start outside them (a conversation working nowhere: the machine's home) shows the server's refusal.
+ */
+function Reached({
+	reach,
+	path,
+	spotted,
+	moves,
+	...shown
+}: {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
+	readonly files: FilesAccess;
+	readonly home: string;
+	readonly path: string;
+	readonly reach: FilesReach;
+	readonly spotted: boolean;
+	readonly moves: Moves;
+	readonly onFolder: (path: string) => void;
+	readonly onFile: (path: string, tab: FileTab) => void;
+}) {
+	const top = reach.kind === "use" ? undefined : outermost(reach.folders, path);
+	const outside = reach.kind === "read" && top === undefined;
+	const { start } = moves;
+	useEffect(() => {
+		if (outside && spotted) start("refused");
+	}, [outside, spotted, start]);
+	const within = reach.kind === "use" ? undefined : (top ?? path);
+	const bound = useMemo((): Bound => (within === undefined ? ANYWHERE : { kind: "within", top: within }), [within]);
+	const toStart = useCallback(() => start("step"), [start]);
+	if (outside && spotted) return null;
+	return <Browser {...shown} bound={bound} onStart={toStart} path={path} />;
+}
+
+/** The outermost of `folders` holding `path` (itself or above it); none outside them all. */
+function outermost(folders: readonly string[], path: string): string | undefined {
+	let found: { readonly folder: string; readonly depth: number } | undefined;
+	for (const folder of folders) {
+		const depth = pathBelow(folder, path)?.length;
+		if (depth !== undefined && (found === undefined || depth > found.depth)) found = { folder, depth };
+	}
+	return found?.folder;
+}
+
+/**
+ * Machine `machine`'s files from `workspace` at `path`, as far as `bound` lets the reader, with what stays while the
+ * pane moves (see the file's head).
  */
 function Browser({
 	workspace,
@@ -178,16 +299,21 @@ function Browser({
 	files,
 	home,
 	path,
-	go,
+	bound,
+	onFolder,
 	onFile,
+	onStart,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
 	readonly files: FilesAccess;
 	readonly home: string;
-	readonly path: string | undefined;
-	readonly go: (path: string) => void;
+	readonly path: string;
+	readonly bound: Bound;
+	readonly onFolder: (path: string) => void;
 	readonly onFile: (path: string, tab: FileTab) => void;
+	/** Goes back to where the conversation works. */
+	readonly onStart: () => void;
 }) {
 	const narrow = useNarrowViewport();
 	const uploads = useUploads(files);
@@ -200,7 +326,6 @@ function Browser({
 	// The device's file picker, one for the pane: "Upload here…" names the folder it fills.
 	const input = useRef<HTMLInputElement>(null);
 	const target = useRef<string | undefined>(undefined);
-	const at = path ?? home;
 	// An upload's folder opens in the tree: its card shows under it.
 	const upload = useCallback(
 		(picked: readonly File[], folder: string) => {
@@ -235,7 +360,7 @@ function Browser({
 	const opening = useCallback(
 		(entry: FileEntry, tab: FileTab) => {
 			latest.current?.abort();
-			if (entry.kind === "directory") return go(entry.path);
+			if (entry.kind === "directory") return onFolder(entry.path);
 			if (entry.kind === "file") return openFile(entry.path, tab);
 			// A link leads where it resolves; one that doesn't (dangling, refused) opens, and the File pane says why.
 			const lookup = new AbortController();
@@ -243,60 +368,70 @@ function Browser({
 			void overlap((ctx) => files.info({ path: entry.path }, withAbortSignal(lookup.signal, ctx))).then(
 				(resolved) => {
 					if (lookup.signal.aborted) return;
-					if (resolved.kind === "done" && resolved.value.kind === "directory") go(resolved.value.path);
+					if (resolved.kind === "done" && resolved.value.kind === "directory") onFolder(resolved.value.path);
 					else openFile(resolved.kind === "done" ? resolved.value.path : entry.path, tab);
 				},
 			);
 		},
-		[files, go, openFile, overlap],
+		[files, onFolder, openFile, overlap],
 	);
 	const open = useCallback((entry: FileEntry) => opening(entry, "pending"), [opening]);
 	const keep = useCallback((entry: FileEntry) => opening(entry, "kept"), [opening]);
+	// Uploads only for a reader with Use on the machine: without, no picker, no drop and no "Upload here…".
+	const anywhere = bound.kind === "anywhere";
+	const sending = useMemo(
+		(): Sending | undefined => (anywhere ? { uploads, onUpload: pickInto, onFiles: upload } : undefined),
+		[anywhere, uploads, pickInto, upload],
+	);
+	const top = bound.kind === "within" ? bound.top : undefined;
 	return (
 		<>
-			<input
-				className={styles.picker}
-				data-files-upload-input=""
-				multiple
-				onChange={(event) => {
-					const folder = target.current ?? kept;
-					target.current = undefined;
-					if (folder !== undefined) upload([...(event.target.files ?? [])], folder);
-					event.target.value = "";
-				}}
-				ref={input}
-				type="file"
-			/>
-			<Spot machine={machine} path={at} workspace={workspace}>
+			{sending === undefined ? null : (
+				<input
+					className={styles.picker}
+					data-files-upload-input=""
+					multiple
+					onChange={(event) => {
+						const folder = target.current ?? kept;
+						target.current = undefined;
+						if (folder !== undefined) upload([...(event.target.files ?? [])], folder);
+						event.target.value = "";
+					}}
+					ref={input}
+					type="file"
+				/>
+			)}
+			<Spot machine={machine} path={path} workspace={workspace}>
 				{(entry) =>
 					narrow ? (
 						<PhoneSpot
 							entry={entry}
-							go={go}
+							go={onFolder}
 							home={home}
 							machine={machine}
 							onOpen={open}
 							onRoot={setKept}
-							onUpload={pickInto}
-							uploads={uploads}
+							onStart={onStart}
+							sending={sending}
+							top={top}
 							workspace={workspace}
 						/>
 					) : (
 						<DesktopSpot
 							entry={entry}
 							expanded={expanded}
-							go={go}
+							go={onFolder}
 							home={home}
 							kept={kept}
 							machine={machine}
 							onExpanded={setExpanded}
-							onFiles={upload}
 							onKeep={keep}
 							onOpen={open}
 							onRoot={setKept}
-							onUpload={pickInto}
+							onStart={onStart}
 							opened={opened}
-							uploads={uploads}
+							sending={sending}
+							top={top}
 							workspace={workspace}
 						/>
 					)
@@ -312,34 +447,33 @@ type SpotProps = {
 	readonly machine: MachineId;
 	readonly entry: FileEntry;
 	readonly home: string;
-	readonly uploads: Uploads;
+	/** The folder the crumbs stop at (none: the root). */
+	readonly top: string | undefined;
+	/** None: nothing uploads here. */
+	readonly sending: Sending | undefined;
 	readonly go: (path: string) => void;
 	/** Opens an entry a tap names (see the file's head). */
 	readonly onOpen: (entry: FileEntry) => void;
-	readonly onUpload: (folder: string) => void;
 	/** Tells the pane the folder shown. */
 	readonly onRoot: (folder: string) => void;
+	/** Goes back to where the conversation works. */
+	readonly onStart: () => void;
 };
 
-/** A spot on a phone: its folder's crumbs with the hidden entries' menu, and its rows (a file's: its folder's). */
-function PhoneSpot({ workspace, machine, entry, home, uploads, go, onOpen, onUpload, onRoot }: SpotProps) {
+/** A spot on a phone: its folder's crumbs with the listing's menu, and its rows (a file's: its folder's). */
+function PhoneSpot({ workspace, machine, entry, home, top, sending, go, onOpen, onRoot, onStart }: SpotProps) {
 	// A listed entry's path is full, as its machine spells it.
 	const folder = entry.kind === "directory" ? entry.path : parentPath(entry.path)!;
 	useEffect(() => onRoot(folder), [folder, onRoot]);
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
 			<div className={styles.head}>
-				<PaneCrumbs folder={folder} home={home} onGo={go} />
-				<HiddenMenu density="default" name={folder} />
+				<PaneCrumbs folder={folder} home={home} onGo={go} top={top} />
+				<HiddenMenu density="default" name={folder}>
+					<StartItem onStart={onStart} />
+				</HiddenMenu>
 			</div>
-			<FilesRows
-				folder={folder}
-				machine={machine}
-				onOpen={onOpen}
-				onUpload={onUpload}
-				uploads={uploads}
-				workspace={workspace}
-			/>
+			<FilesRows folder={folder} machine={machine} onOpen={onOpen} sending={sending} workspace={workspace} />
 		</section>
 	);
 }
@@ -350,16 +484,16 @@ function DesktopSpot({
 	machine,
 	entry,
 	home,
-	uploads,
+	top,
+	sending,
 	go,
 	onOpen,
-	onUpload,
 	onRoot,
+	onStart,
 	kept,
 	opened,
 	expanded,
 	onExpanded,
-	onFiles,
 	onKeep,
 }: SpotProps & {
 	/** Opens a file a double-click names as a tab kept. */
@@ -368,15 +502,15 @@ function DesktopSpot({
 	readonly opened: string | undefined;
 	readonly expanded: readonly string[];
 	readonly onExpanded: (expanded: readonly string[]) => void;
-	readonly onFiles: (picked: readonly File[], folder: string) => void;
 }) {
 	const root = rootOf(entry, kept);
 	useEffect(() => onRoot(root), [root, onRoot]);
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
 			<div className={styles.head}>
-				<PaneCrumbs folder={root} home={home} onGo={go} />
-				<FolderMenu density="default" folder={root} name={root} onUpload={onUpload}>
+				<PaneCrumbs folder={root} home={home} onGo={go} top={top} />
+				<FolderMenu density="default" folder={root} name={root} onUpload={sending?.onUpload}>
+					<StartItem onStart={onStart} />
 					<ShowHiddenItem />
 				</FolderMenu>
 			</div>
@@ -386,15 +520,23 @@ function DesktopSpot({
 				key={root}
 				machine={machine}
 				onExpanded={onExpanded}
-				onFiles={onFiles}
 				onKeep={onKeep}
 				onOpen={onOpen}
-				onUpload={onUpload}
 				root={root}
-				uploads={uploads}
+				sending={sending}
 				workspace={workspace}
 			/>
 		</section>
+	);
+}
+
+/** The menus' item going back to where the conversation works. */
+function StartItem({ onStart }: { readonly onStart: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<Menu.Item data-files-working-folder="" icon={<FolderIcon />} onClick={onStart}>
+			{t("workingFolder")}
+		</Menu.Item>
 	);
 }
 

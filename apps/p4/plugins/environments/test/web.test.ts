@@ -66,7 +66,7 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 					machine: device,
 					name: "This device",
 					sortName: "this device",
-					usable: true,
+					access: "use",
 					agentsWork: true,
 					status: "ready",
 				},

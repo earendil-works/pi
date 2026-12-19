@@ -1,7 +1,7 @@
 // The machine picker's projection (`machines.ts`, `Machines { workspace }`, target §14): the machines a caller is let in
-// on in a workspace, of every machine kind, a whole list by folded name, then id, each with the machine rule's answer (a person needs
-// Use: one let in only by a kind's own Edit sees it, not usable) and whether the Agents party has Work there (withheld
-// here, or vetoed above, it hasn't); a machine with no tick for the caller, or hidden in the workspace from a
+// on in a workspace, of every machine kind, a whole list by folded name, then id, each with the machine rule's answer
+// (`access`: a person hands-on with Use, watching with Read alone) and whether the Agents party has Work there
+// (withheld here, or vetoed above, it hasn't); a machine with no tick for the caller, or hidden in the workspace from a
 // non-holder, is absent; things of other kinds never show; live: a tick, a link, a rename, an unlink and an uninstall
 // reach an open object; for a person or an agent present in the workspace (a row of the answers: an inherited property
 // is none), never anyone else or the server; it runs no query, a change no row shows sends nothing, and a change of
@@ -99,7 +99,7 @@ describe("the rows", () => {
 					machine: buildBox,
 					name: "build-box",
 					sortName: "build-box",
-					usable: true,
+					access: "use",
 					agentsWork: true,
 					status: "ready",
 				},
@@ -107,7 +107,7 @@ describe("the rows", () => {
 					machine: device,
 					name: "This device",
 					sortName: "this device",
-					usable: true,
+					access: "use",
 					agentsWork: true,
 					status: "ready",
 				},
@@ -159,7 +159,7 @@ describe("the rows", () => {
 describe("live", () => {
 	it("a switch, a move, a rename and a removal reach an open picker", async () => {
 		const family = await n.workspace(ids.session("s1"));
-		// A Participant: no Hide, so a machine hidden here leaves the picker.
+		// A Participant: no Hide, so a machine hidden here leaves the picker (and no Use: they watch it).
 		const leo = await n.person("Leo", family);
 		await n.things.setRole(
 			{ workspace: family, party: { kind: "person", person: leo.person }, role: "participant", source: BY, by: BY },
@@ -176,7 +176,7 @@ describe("live", () => {
 			await n.things.setSwitch({ workspace: family, item: device1, shown: false }, context);
 			await rowsWhen(picker, (rows) => rows.length === 0, ctx);
 			await n.things.setSwitch({ workspace: family, item: device1 }, context);
-			await rowsWhen(picker, (rows) => rows[0]?.usable === true, ctx);
+			await rowsWhen(picker, (rows) => rows[0]?.machine === device && rows[0].access === "read", ctx);
 			await n.things.move({ workspace: family, from: other, thing: buildBox }, context);
 			await rowsWhen(picker, (rows) => rows.some(({ machine }) => machine === buildBox), ctx);
 			await n.things.rename({ thing: buildBox, name: "build-box 2" }, context);
@@ -230,7 +230,7 @@ describe("who may hold it", () => {
 					machine: device,
 					name: "This device",
 					sortName: "this device",
-					usable: true,
+					access: "use",
 					agentsWork: true,
 					status: "ready",
 				},
