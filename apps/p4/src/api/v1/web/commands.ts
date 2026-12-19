@@ -1,13 +1,14 @@
 // Commands as plugins declare them on the page, and the base's registries about them (target §21, "Commands and keys"):
-// a command is a named action with a title, an icon, its default keys and the args a key may hand it; Cmd+K and the
-// keys editor list every declared one, a key, the menu or a button runs it where a handler for it is mounted
-// (`useCommand`, `command-scope.ts`). A plugin writes a command as a constant (its contract's, so other plugins name it
-// too) and registers it from its web facet with `command(self, Command)`: the page's registry `Commands` keeps one per
-// id, the first in plugin order, and reports a second and a default key that doesn't parse. Everything names a command
-// by its id: each plugin bundles its own copy of a contract, so two copies of one command are two objects. Which keys
-// run a command is its defaults, changed by the Pi's `keybindings.json` and then by the person's preference
-// (`KeyRules`, the commands plugin's contribution; `key-bindings.ts` applies them). The commands plugin also gets the
-// pages handlers answer (`CommandMenu`) and every press's decision while it logs them (`KeyLog`). Browser only.
+// a command is a named action with a title, the search terms and priority Cmd+K ranks it by, an icon, its default keys
+// and the args a key may hand it; Cmd+K and the keys editor list every declared one, a key, the menu or a button runs
+// it where a handler for it is mounted (`useCommand`, `command-scope.ts`). A plugin writes a command as a constant (its
+// contract's, so other plugins name it too) and registers it from its web facet with `command(self, Command)`: the
+// page's registry `Commands` keeps one per id, the first in plugin order, and reports a second and a default key that
+// doesn't parse. Everything names a command by its id: each plugin bundles its own copy of a contract, so two copies of
+// one command are two objects. Which keys run a command is its defaults, changed by the Pi's `keybindings.json` and
+// then by the person's preference (`KeyRules`, the commands plugin's contribution; `key-bindings.ts` applies them). The
+// commands plugin also gets the pages handlers answer (`CommandMenu`) and every press's decision while it logs them
+// (`KeyLog`). Browser only.
 
 import { defineRegistry } from "@earendil-works/chord";
 import type { ComponentType, ReactNode } from "react";
@@ -33,6 +34,14 @@ export type Command<A = undefined> = {
 	readonly id: string;
 	/** Its title, a message of its plugin's. */
 	readonly title: MessageData;
+	/** Words or phrases Cmd+K also finds it by, messages of its plugin's: Switch session… by "Change session". */
+	readonly searchTerms?: readonly MessageData[];
+	/**
+	 * Added to its match score in Cmd+K (`rankLabel`'s scale, its steps 10 or more apart): a small integer, 1 to 9 (a
+	 * negative one lowers it), orders it among the commands a query matches as well without passing a better match, but
+	 * for letters merely in order (1 to 20). None: 0. New session and Switch session… have 1.
+	 */
+	readonly priority?: number;
 	readonly icon?: ComponentType;
 	/** Its default keys; none: it has no keys until a person adds some. */
 	readonly keys?: readonly KeyBinding[];

@@ -4,16 +4,17 @@
 // screen with its Where preset to the place shown (the rail's focus; in a session, the place it is in; with nothing
 // focused, the rail's root), as the app's own "new session" opens it (the piece `~new/<place>`); a place that makes
 // none for the reader says so under Where. Outside the app the page hold (`NewSessionHold`) handles it at the page
-// level: the app's start at home, whose Where is Global. Settings: the shown place's or thing's Settings face in the
-// app (`~settings`), as the rail's ⚙ opens it. Restore project…: the archived projects below Global (the sessions
-// plugin's page over a place, `PlacePage`). A project's screen handles Rename project…, Archive project and Delete
-// project… for its project (`ProjectCommands`, in its view's scope), each the sessions plugin's page over a place,
-// only where the reader may (`usePlaceActs`: Rename, the parent's Move), and the commands on its session defaults
-// (`PlaceDefaultsCommands`). The rail orders projects by name, with no order of the person's: no Move up or Move down.
-// A session frame handles Pin session or Unpin session in its view's scope, only for a present session below the
-// coding rail's root while its Pinned list and the reader's marks are ready (neither in a frame another app places).
-// The list reports readiness through the rail's private context. The mark is on the session's row in its parent's
-// children, not inferred from the pages Pinned loaded. No default keys: Cmd+N and Cmd+, are the browser's own.
+// level: the app's start at home, whose Where is Global. Cmd+K lists it among the first at an equal match (`priority`
+// 1, as Switch session…). Settings: the shown place's or thing's Settings face in the app (`~settings`), as the rail's
+// ⚙ opens it. Restore project…: the archived projects below Global (the sessions plugin's page over a place,
+// `PlacePage`). A project's screen handles Rename project…, Archive project and Delete project… for its project
+// (`ProjectCommands`, in its view's scope), each the sessions plugin's page over a place, only where the reader may
+// (`usePlaceActs`: Rename, the parent's Move), and the commands on its session defaults (`PlaceDefaultsCommands`). The
+// rail orders projects by name, with no order of the person's: no Move up or Move down. A session frame handles Pin
+// session or Unpin session in its view's scope, only for a present session below the coding rail's root while its
+// Pinned list and the reader's marks are ready (neither in a frame another app places). The list reports readiness
+// through the rail's private context. The mark is on the session's row in its parent's children, not inferred from the
+// pages Pinned loaded. No default keys: Cmd+N and Cmd+, are the browser's own.
 
 import { type FacetSelf, MyMarks, type PathRow, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -50,6 +51,7 @@ import { isPinned } from "./rail-model.ts";
 export const NewSession: Command = {
 	id: codingPlugin.id("new-session"),
 	title: messages.message("newSession"),
+	priority: 1,
 	icon: AddIcon,
 };
 
