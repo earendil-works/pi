@@ -170,11 +170,12 @@ function useCutEdges(scroller: { readonly current: HTMLElement | null }): void {
 		const list = element.firstElementChild;
 		if (list === null) return;
 		const mark = () => {
-			// At fractional zoom WebKit can round scrollWidth and clientWidth differently even when the edges coincide.
+			// WebKit rounds scrollWidth and clientWidth separately at fractional zoom. Compare the rendered
+			// edges and allow a pixel for rounding at the end of a scroll, as on the phone strip.
 			const viewport = element.getBoundingClientRect();
 			const tabs = list.getBoundingClientRect();
-			const left = tabs.left < viewport.left - 0.5;
-			const right = tabs.right > viewport.right + 0.5;
+			const left = tabs.left < viewport.left - 1;
+			const right = tabs.right > viewport.right + 1;
 			const cut = left ? (right ? "left right" : "left") : right ? "right" : null;
 			if (element.getAttribute("data-cut") === cut) return;
 			if (cut === null) element.removeAttribute("data-cut");

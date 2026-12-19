@@ -617,6 +617,12 @@
 	isolation: isolate;
 }
 
+/* Enlarge only the touch targets. Elanor's compact density keeps the icons and fills small. */
+.strip [data-icon-button] {
+	min-inline-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
 /* Under the tabs, so the active one meets its view without a line between them. */
 .strip::after {
 	content: "";
@@ -647,9 +653,9 @@
 
 /* Only the views scroll. Leave room inside the fades for the entire tab, including its close target. */
 .stripViews {
-	--fade: var(--semantic-dimension-space-padding-small);
-	--fade-start: #000;
-	--fade-end: #000;
+	--fade: var(--semantic-dimension-size-scroll-area-fade);
+	--fade-start: 0px;
+	--fade-end: 0px;
 	display: flex;
 	min-inline-size: 0;
 	overflow-x: auto;
@@ -658,19 +664,19 @@
 	scroll-padding-inline: var(--fade);
 	mask-image: linear-gradient(
 		to right,
-		var(--fade-start),
-		#000 var(--fade),
-		#000 calc(100% - var(--fade)),
-		var(--fade-end)
+		transparent,
+		var(--semantic-color-background-canvas) var(--fade-start),
+		var(--semantic-color-background-canvas) calc(100% - var(--fade-end)),
+		transparent
 	);
 }
 
 .stripViews[data-fade-start] {
-	--fade-start: transparent;
+	--fade-start: var(--fade);
 }
 
 .stripViews[data-fade-end] {
-	--fade-end: transparent;
+	--fade-end: var(--fade);
 }
 
 .stripViews::-webkit-scrollbar {
@@ -784,6 +790,11 @@
 }
 
 @media (forced-colors: active) {
+	.stripViews {
+		--fade: 0px;
+		mask-image: none;
+	}
+
 	.stripTab[data-active]::before {
 		border-block-start-color: Highlight;
 		forced-color-adjust: none;

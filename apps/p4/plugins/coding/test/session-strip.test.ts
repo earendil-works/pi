@@ -198,7 +198,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			}
 			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]", "[data-pane-group-menu]"]) {
 				const { width, height } = await page.browser.box(selector);
-				assert.deepEqual([width, height], [24, 24], selector);
+				assert.deepEqual([width, height], [32, 32], selector);
 			}
 			// The drawer includes Chat and every open view, even the first one scrolled off the strip.
 			await press(w, "[data-coding-strip] [data-pane-group-menu]");

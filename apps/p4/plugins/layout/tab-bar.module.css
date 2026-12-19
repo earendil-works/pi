@@ -64,7 +64,7 @@
 
 /* The tabs scroll sideways when there are more than fit; the first starts at the group's edge, as an editor's do.
    Where a tab is cut (`data-cut`, tab-bar.tsx: on the left, right or both) the scroller
-   fades out over a control's height at that edge: a mask, only its alpha counts. */
+   fades out over Elanor's scroll-area fade distance. */
 .scroller {
 	--fade-left: 0px;
 	--fade-right: 0px;
@@ -81,22 +81,24 @@
 }
 
 .scroller[data-cut~="left"] {
-	--fade-left: var(--semantic-dimension-size-large);
+	--fade-left: var(--semantic-dimension-size-scroll-area-fade);
 }
 
 .scroller[data-cut~="right"] {
-	--fade-right: var(--semantic-dimension-size-large);
+	--fade-right: var(--semantic-dimension-size-scroll-area-fade);
 }
 
-/* Don't fade the keyboard focus ring when the browser scrolls a tab to the very edge. */
-.scroller[data-cut]:not(:focus-within) {
-	mask-image: linear-gradient(
-		to right,
-		transparent,
-		black var(--fade-left),
-		black calc(100% - var(--fade-right)),
-		transparent
-	);
+/* Keep the fade after a pointer click, but never fade a keyboard focus ring. */
+@media (forced-colors: none) {
+	.scroller[data-cut]:not(:has(:focus-visible)) {
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			var(--semantic-color-background-canvas) var(--fade-left),
+			var(--semantic-color-background-canvas) calc(100% - var(--fade-right)),
+			transparent
+		);
+	}
 }
 
 /* Keep Elanor's list as wide as its tabs so its edges tell the scroller where to fade. */
