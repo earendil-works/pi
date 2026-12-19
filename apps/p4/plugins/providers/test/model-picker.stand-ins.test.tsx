@@ -307,7 +307,8 @@ describe("the model picker on the picker page", () => {
 		await p.user.click(at(`${MODELS} [data-providers-model="sonnet"]`));
 		await waitFor(() => assert.equal(choice(), "a/sonnet/medium"));
 		await drawn(LEVEL, "the level");
-		assert.equal(text(LEVEL), "medium");
+		// Its full name and its short form, both drawn: the narrow toolbar's CSS shows one (composer.test.ts holds which).
+		assert.equal(text(LEVEL), "mediummed");
 		// A level keeps the model.
 		await p.user.click(at(LEVEL));
 		await drawn(OPEN_HIGH, "the levels open");
