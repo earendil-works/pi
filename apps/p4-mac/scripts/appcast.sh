@@ -10,8 +10,8 @@
 #      publish job got holding the channel's lock): its newest item that version, or, for `none`, no feed yet (an HTTP
 #      404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists is
 #      then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then files/),
-#      each item's DMG `Pi-Roam-<version>.dmg` (`Pi-<version>.dmg` for a build from before the rename, which holds
-#      `Pi.app` where the newer hold `Pi Roam.app`) of a version older than the new one, no version twice, of the new
+#      each item's DMG `Pi-Roam-<version>.dmg` holding `Pi Roam.app`, or `Pi-<version>.dmg` holding `Pi.app` (the
+#      channel's oldest builds), of a version older than the new one, no version twice, of the new
 #      app's minimum macOS (another one: below), a length of at most 150 MB (ERNDL-1375) and an EdDSA signature of
 #      Sparkle's form. Then the DMGs of the 7 newest builds, which the deltas start from, each checked against its
 #      length and signature;
@@ -158,7 +158,7 @@ while IFS=$'\t' read -r kind old url length signature extra; do
 	[[ "$old" =~ ^[0-9]{12}$ ]] || fail "the channel lists version $old, no commit minute"
 	[[ "$old" < "$version" ]] || fail "the channel already has $old, not older than $version"
 	[ "$extra" = "$macos" ] || fail "the channel's $old is for macOS $extra, this build for $macos: see appcast.sh"
-	# A build from before the rename is Pi-<version>.dmg.
+	# The channel's oldest builds are Pi-<version>.dmg.
 	file="Pi-Roam-$old.dmg"
 	[ "$url" != "${prefix}Pi-$old.dmg" ] || file="Pi-$old.dmg"
 	check_enclosure "$url" "$file" "$length" "$signature"
