@@ -2,7 +2,7 @@
 // from connected to connecting draws none of the tools again (the tools stay while it reconnects), and one tool's
 // description changing draws that tool's row alone. Read only (seen from a place below), an Editor sees the status,
 // the tools and the address as a value, nothing to press; a Viewer sees the status and the tools, no field (both moved
-// from `web.test.ts`, ERNDL-1768). An alias typed in is saved with `setAlias` alone. A server kept from this Pi's
+// from `web.test.ts`, ERNDL-1768). One action saves the changed alias and transport. A server kept from this Pi's
 // mcp.json shows its address read only with the file's line, its alias and sign-in as any server's; seen read only, no
 // sign-in. The part in a browser on the real server: `web.test.ts`.
 
@@ -153,6 +153,7 @@ async function editable(
 			components: [componentOf(SignInForm, FakeSignIn)],
 			// The plugin's page facet: its texts.
 			facets: [{ name: "mcp", facet: mcpWeb }],
+			answers: ({ method }) => (method === "setAlias" || method === "setTransport" ? null : undefined),
 			serve: [
 				standIn(McpServerKind, ({ self, answer }) => ({
 					transport: () => transport.watch(self),
@@ -190,6 +191,12 @@ function shown(selector: string): Promise<HTMLElement> {
 	});
 }
 
+/** The writes made by Save. */
+const writes = (page: PageStandIns) =>
+	page.log.calls.flatMap(({ method, args }) =>
+		method === "setAlias" || method === "setTransport" ? [[method, args]] : [],
+	);
+
 describe("an MCP server's Settings with Edit", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
@@ -205,26 +212,59 @@ describe("an MCP server's Settings with Edit", () => {
 		await waitFor(async () =>
 			assert.equal(((await shown("input[data-mcp-url]")) as HTMLInputElement).value, AT_B.url),
 		);
-		assert.equal(((await shown("[data-mcp-save]")) as HTMLButtonElement).disabled, true, "nothing to save");
+		const save = (await page.screen.findByRole("button", { name: "Save" })) as HTMLButtonElement;
+		assert.equal(save.disabled, true, "nothing to save");
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("saves an alias typed in with setAlias alone, the address left as it is", async () => {
+	it("uses one visible button for the alias and transport, writing only the drafts that changed", async () => {
 		page = await editable(standInValue<McpTransport | null>(AT_A), standInValue<McpStatus>({ kind: "connected" }));
 		page.render(<EditPart />);
 		const alias = (await shown("input[data-mcp-alias]")) as HTMLInputElement;
+		const url = (await shown("input[data-mcp-url]")) as HTMLInputElement;
+		const save = (await page.screen.findByRole("button", { name: "Save" })) as HTMLButtonElement;
 		assert.equal(alias.value, "", "its name's until set");
-		assert.equal(((await shown("[data-mcp-save]")) as HTMLButtonElement).disabled, true, "nothing to save");
+		assert.equal(save.disabled, true, "nothing to save");
 		await page.user.type(alias, "github");
-		await page.user.click(await shown("[data-mcp-save]"));
+		assert.equal(save.disabled, false, "an alias edit enables Save");
+		await page.user.click(save);
+		await waitFor(() => assert.deepEqual(writes(page!), [["setAlias", { alias: "github" }]]));
+		await waitFor(() => assert.equal(save.disabled, true, "alias saved"));
+		assert.equal(url.value, AT_A.url, "the address stays");
+
+		await page.user.type(alias, "  local  ");
+		await page.user.clear(url);
+		await page.user.type(url, AT_B.url);
+		assert.deepEqual(page.screen.getAllByRole("button", { name: /^Save/ }), [save]);
+		await page.user.click(save);
 		await waitFor(() =>
-			assert.deepEqual(
-				page!.log.calls.flatMap(({ method, args }) =>
-					method === "setAlias" || method === "setTransport" ? [[method, args]] : [],
-				),
-				[["setAlias", { alias: "github" }]],
-			),
+			assert.deepEqual(writes(page!), [
+				["setAlias", { alias: "github" }],
+				["setAlias", { alias: "local" }],
+				["setTransport", { transport: AT_B }],
+			]),
 		);
+		await waitFor(() => assert.equal(save.disabled, true, "both drafts saved"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("validates both drafts on Enter before writing either", async () => {
+		page = await editable(standInValue<McpTransport | null>(AT_A), standInValue<McpStatus>({ kind: "connected" }));
+		page.render(<EditPart />);
+		const url = (await shown("input[data-mcp-url]")) as HTMLInputElement;
+		await page.user.clear(url);
+		await page.user.type(url, "not a URL");
+		const alias = await shown("input[data-mcp-alias]");
+		await page.user.type(alias, "github");
+		await page.user.keyboard("{Enter}");
+		await page.screen.findByText("Enter the server's address (http:// or https://).");
+		assert.deepEqual(writes(page!), []);
+		assert.equal(url.value, "not a URL");
+		await page.user.clear(url);
+		await page.user.type(url, AT_A.url);
+		await page.user.keyboard("{Enter}");
+		await waitFor(() => assert.deepEqual(writes(page!), [["setAlias", { alias: "github" }]]));
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("shows the sign-in in place, no sheet, and takes it away when the server stops being reached over HTTP", async () => {
@@ -312,6 +352,8 @@ describe("an MCP server kept from this Pi's mcp.json", () => {
 		assert.match(kept.textContent ?? "", /a\.example/);
 		assert.doesNotMatch(kept.textContent ?? "", /edit the file/, "the face's kept line says it, once");
 		assert.ok(document.querySelector("input[data-mcp-url]") === null, "no address field");
+		const save = (await page.screen.findByRole("button", { name: "Save" })) as HTMLButtonElement;
+		assert.equal(save.disabled, true, "nothing to save");
 		await shown("input[data-mcp-alias]");
 		await shown('[data-mcp-sign-in="ask"] [data-fake-done]');
 		assert.deepEqual(page.errors, []);

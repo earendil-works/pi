@@ -4,7 +4,7 @@
 // sheet with it. A server by URL's sheet offers a caller with Edit its sign-in (`FileSignIn`), also where the part is
 // read only: signing in changes no setting, and only a session shows the servers.
 
-import { Stack, Text } from "@earendil-works/elanor-react";
+import { Chip, Stack, Text } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -39,8 +39,8 @@ import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { FIRST_SWITCHES, type McpFilesId, McpFilesKind, type McpFilesSwitches } from "./files-kind.ts";
 import styles from "./files-settings.module.css";
 import { messages } from "./messages.ts";
-import { MCP_FILES_FLOW, statusProblem } from "./own.ts";
-import { ProblemLines, StatusDot, StatusLine, ToolList } from "./server-settings.tsx";
+import { MCP_FILES_FLOW } from "./own.ts";
+import { ConnectionNotice, StatusLine, ToolList } from "./server-settings.tsx";
 import { SignInRow } from "./sign-in-row.tsx";
 
 /** What the make form hands over. */
@@ -259,7 +259,6 @@ function FileServer({
 	readonly signing: Signing | undefined;
 }) {
 	const sheet = useSheet();
-	const problem = statusProblem(server.status);
 	const { http } = server;
 	return (
 		<>
@@ -273,9 +272,7 @@ function FileServer({
 							</Text>
 						)}
 						<StatusLine count={server.tools.length} status={server.status.kind} />
-						{problem === null ? null : (
-							<ProblemLines problem={problem} retrying={server.status.kind === "failed"} />
-						)}
+						<ConnectionNotice status={server.status} />
 						{http === null || signing === undefined ? null : (
 							<FileSignIn
 								alias={server.name}
@@ -420,14 +417,13 @@ const ServerRow = memo(function ServerRow({
 	);
 });
 
-/** An entry a file left out, in one line: its dot and "Not loaded". */
+/** An entry a file left out. */
 function NotLoaded() {
 	const { t } = useMessages(messages);
 	return (
-		<Text data-mcp-status="notLoaded">
-			<StatusDot status="failed" />
-			{t("notLoaded")}
-		</Text>
+		<Chip.Root data-mcp-status="notLoaded" density="compact" semantic="warning" variant="soft">
+			<Chip.Label>{t("notLoaded")}</Chip.Label>
+		</Chip.Root>
 	);
 }
 

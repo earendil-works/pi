@@ -1,7 +1,7 @@
 // The mcp plugin's page side (`web.tsx`, `server-make.tsx`, `server-settings.tsx`, the transport's fields) in a browser
 // on the real store, against the fake MCP servers over HTTP. Making one: found in the add sheet, its Address typed, the
 // name follows the address's host, Make makes it (on a phone). Settings: an Editor sees the status line (Connected · 1
-// tool), the tools in their sheet, the Address with Save once changed, and Reconnect, visible; a server that can't be
+// tool), the tools in their sheet, the Address, Save and Reconnect, visible; a server that can't be
 // reached says so with its details (on a desktop); a server asking for a sign-in offers Sign in, Auth's sign-in form in
 // place, its press the row (one press starts it), which connects it once the address the browser returned to is pasted, then Sign in again and Sign out (on a
 // phone). Read only, an Editor's and a Viewer's view are page stand-ins' (`server-settings.test.tsx`, ERNDL-1768).
@@ -46,6 +46,17 @@ function visible(w: PageWorld, selector: string): Promise<boolean> {
 	);
 }
 
+/** The order of the marked Settings rows in the page. */
+function settingsOrder(w: PageWorld, attributes: readonly string[]): Promise<string[]> {
+	return w.page.browser.evaluate(`(() => {
+		const attributes = ${JSON.stringify(attributes)};
+		const rows = document.querySelectorAll(attributes.map((name) => "[" + name + "]").join(","));
+		return Array.from(rows, (row) => attributes.find((name) => row.hasAttribute(name)));
+	})()`);
+}
+
+const configurationRows = ["data-mcp-url", "data-mcp-alias", "data-mcp-save"];
+
 describe("making an MCP server", { skip: BROWSER_SKIP }, () => {
 	it("makes one from its address, named after its host (phone)", async () => {
 		const http = await httpMcp();
@@ -80,7 +91,7 @@ describe("making an MCP server", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
-	it("shows an Editor its status, tools, address and Reconnect, and saves a new address (desktop)", async () => {
+	it("shows an Editor its status, tools and Reconnect, and saves a new alias and address together (desktop)", async () => {
 		const http = await httpMcp();
 		const gone = await httpMcp();
 		await gone.close();
@@ -94,10 +105,14 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 			);
 			for (const shown of ["[data-mcp-tools-open]", "[data-mcp-url]", "[data-mcp-reconnect]", "[data-mcp-save]"])
 				assert.ok(await visible(w, shown), shown);
-			assert.equal(
-				await w.page.browser.evaluate(`document.querySelector("[data-mcp-save]").disabled`),
-				true,
-				"Save waits for a change",
+			await w.shows("[data-mcp-save]:disabled");
+			const rows = ["data-mcp-status", "data-mcp-tools-open", "data-mcp-reconnect", ...configurationRows];
+			assert.deepEqual(await settingsOrder(w, rows), rows);
+			assert.ok(
+				await w.page.browser.evaluate(
+					`document.querySelector("[data-mcp-settings]").textContent.includes("mcp__alias__tool")`,
+				),
+				"the alias hint shows the format agents see",
 			);
 			await w.page.browser.screenshot(join(SHOTS, "mcp-settings-desktop-light.png"));
 			await w.page.browser.click("[data-mcp-tools-open]");
@@ -105,20 +120,23 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 			assert.ok(await visible(w, `[data-mcp-tool="echo"]`), "the tool in its sheet");
 			await w.page.browser.click("[data-sheet-close]");
 			await w.page.browser.wait(`document.querySelector("[data-mcp-tool]") === null`);
+			await w.page.browser.type("[data-mcp-alias]", "example");
 			// The address replaced: clicked (focused), all of it selected, the new one typed over it.
 			await w.page.browser.click("[data-mcp-url]");
 			await w.page.browser.evaluate(`document.activeElement.select()`);
 			await w.page.browser.call("Input.insertText", { text: gone.url });
-			await w.page.browser.click("[data-mcp-save]");
-			await w.shows(`[data-mcp-problem="unreachable"]`);
+			await w.shows("[data-mcp-save]:enabled");
+			await w.page.browser.enter();
+			await w.shows(`[data-mcp-problem="unreachable"][data-semantic="negative"]`);
+			await w.shows("[data-mcp-save]:disabled");
+			assert.ok(await w.gone("[data-mcp-details]"), "technical details start collapsed");
 			await w.page.browser.click("[data-mcp-details-toggle]");
 			await w.shows("[data-mcp-details]");
 			assert.ok(await visible(w, "[data-mcp-details]"), "the details");
 			await w.page.browser.screenshot(join(SHOTS, "mcp-problem-desktop-light.png"));
-			assert.deepEqual(
-				(await (await w.page.server.host.get(McpStore, {}, context)).servers.get(server, context))?.transport,
-				{ kind: "http", url: gone.url },
-			);
+			const stored = await (await w.page.server.host.get(McpStore, {}, context)).servers.get(server, context);
+			assert.equal(stored?.alias, "example");
+			assert.deepEqual(stored?.transport, { kind: "http", url: gone.url });
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
@@ -133,11 +151,20 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 			const server = await fake(w, { kind: "http", url: oauth.url });
 			await w.probe("settings-thing", { t: server });
 			await w.shows(`[data-mcp-status="signIn"]`);
-			await w.shows(`[data-mcp-problem="signInNeeded"]`);
 			// The press opens the provider's page in a tab of its own: the test's own browser step follows it instead.
 			await w.page.browser.evaluate("window.open = () => null");
 			const press = `[data-mcp-sign-in="ask"] [data-providers-start]`;
 			await w.shows(press);
+			assert.ok(await w.gone("[data-mcp-problem]"), "the normal sign-in requirement has no error notice");
+			await w.shows("[data-mcp-save]:disabled");
+			const rows = [
+				"data-mcp-status",
+				"data-mcp-tools-open",
+				"data-mcp-sign-in",
+				"data-mcp-reconnect",
+				...configurationRows,
+			];
+			assert.deepEqual(await settingsOrder(w, rows), rows);
 			await w.page.browser.settled(press);
 			await w.page.browser.click(press);
 			assert.ok(await w.gone("[role='dialog']"), "no sheet");
