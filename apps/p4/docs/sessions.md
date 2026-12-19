@@ -13,8 +13,8 @@ server and worker side.
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`,
 `AgentConversation` and `SessionControl` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent`
-through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation`,
-`stopRunning` and `emptyQueue` through `/v1/worker/sessions`;
+through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and
+`emptyQueue` through `/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
@@ -153,12 +153,11 @@ starts nothing), then is a commit counting it in the conversation's `pi.sessions
 abort, then a commit keeping the people's typed messages it withdrew (the abort answers them once the run stopped) in
 `pi.sessions.returns` (`ReturnsDoc`) for their senders' composers, all three in a context of its own with no deadline
 (until done or the harness closes; the caller's context bounds only its wait), so a Stop call cancelled after the
-abort's commit emptied the queue still writes the record. `stopRunning` is the same Stop of a run under way only,
-decided in the counting commit, with what else must still hold there (`StopWhile`: a compaction still blocking the run,
-the caller's own condition): a blocking compaction's Cancel, an archive (the conversation still archived) and
-`SessionControl.stop` go through it; an archive's empties what stays queued after it (`emptyQueue`). A person's Stop
-(`AgentConversation.abort`) and an archive's both count, so the subagents' carriers report a stop that ended several
-inputs once (target §9, "Subagents"); the main agent's own `stop` of a subagent aborts directly, quieted.
+abort's commit emptied the queue still writes the record. A Stop stops whatever runs when it lands: one that arrives
+just after its run ended stops the next one, if any. A person's Stop (`AgentConversation.abort`), an archive's (the
+subagents' follower, which then empties what stays queued, `emptyQueue`), a blocking compaction's Cancel and
+`SessionControl.stop` go through it, so the subagents' carriers report a stop that ended several inputs once (target
+§9, "Subagents"); the main agent's own `stop` of a subagent aborts directly, quieted.
 
 ### Reaching the worker
 
@@ -203,10 +202,10 @@ own message and Stop go through `AgentConversation`, as the person):
 - `answer({ conversation?, entries? })` reads the final answers among the conversation's newest `entries` entries (1 by
   default, at most 100; an entry is an input, an assistant message, a tool result or a system entry), oldest first,
   with whether it works, in one commit: never starting anything.
-- `stop({ conversation? })` stops a run under way as a person's Stop does (`stopRunning`: counted only when a run is
-  under way in the commit that counts it; people's queued messages kept for their composers); `{ stopped: false }`
-  when none runs. Every Stop waits for the harness's parts first (`stop.ts`): Durable's abort resumes the whole
-  harness, and another conversation's work would otherwise run before its tools are installed.
+- `stop({ conversation? })` is a person's Stop (`stopConversation`: counted, people's queued messages kept for their
+  composers) when a run is under way; `{ stopped: false }` and nothing waited for when none runs. Every Stop waits for
+  the harness's parts first (`stop.ts`): Durable's abort resumes the whole harness, and another conversation's work
+  would otherwise run before its tools are installed.
 
 The main conversation when `conversation` is left out; every call is refused once the session's work ended. For
 `send`, the author is the caller's decision: `{ kind: "plugin", plugin, name }` for the plugin's own news, a person

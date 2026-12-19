@@ -6,8 +6,8 @@
 // entry by default, the final answers among more entries oldest first, whether a run works, neither a turn that called
 // tools nor thinking alone an answer, the run and the entries read together (also at a run's last step), a key of no
 // conversation refused. `stop`: an idle conversation left as it is, nothing counted; a run is stopped as a person's
-// Stop stops it (counted); a run that ends first is neither counted nor answered stopped; on a worker whose parts are
-// not ready yet, no other conversation's work runs before its tools are there; a person's Stop the same (the wait is
+// Stop stops it (counted); on a worker whose parts are not ready yet, no other conversation's work runs before its
+// tools are there; a person's Stop the same (the wait is
 // `stop.ts`'s, shared by every Stop: pinned here beside the world that makes a cold worker), and a person's Stop
 // cancelled as that wait ends starts nothing.
 
@@ -508,37 +508,6 @@ async function atAnswerBoundary(when: "afterResponse" | "onYield", at: () => voi
 
 for (const when of ["afterResponse", "onYield"] as const) {
 	describe(`at a run's last step (${when})`, () => {
-		it("a Stop the answer beats counts nothing and answers not stopped", async () => {
-			let stop = () => {};
-			const harness = await atAnswerBoundary(when, () => stop());
-			await controlling(async (control, ctx) => {
-				const result = Promise.withResolvers<{ stopped: boolean }>();
-				stop = () => {
-					void control.stop({ conversation: SETTINGS.main }, ctx).then(result.resolve, result.reject);
-				};
-				await control.send({ text: "one", author: SENDER, requestId: "r" }, ctx);
-				const stopped = await result.promise;
-				await harness.durable.waitForIdle(ctx);
-				const live = await harness.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, ctx);
-				const mark = await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, ctx);
-				if (live?.runFailure?.reason === "aborted") {
-					// The Stop won.
-					assert.deepEqual(stopped, { stopped: true });
-					assert.equal(mark?.count, 1);
-					return;
-				}
-				assert.deepEqual(
-					{
-						stopped: stopped.stopped,
-						count: mark?.count ?? 0,
-						run: mark?.run,
-						answer: (await control.answer({}, ctx)).answers[0]?.text,
-					},
-					{ stopped: false, count: 0, run: undefined, answer: "done" },
-				);
-			});
-		});
-
 		it("answer reads the run and its final entry together", async () => {
 			let read = () => {};
 			const harness = await atAnswerBoundary(when, () => read());

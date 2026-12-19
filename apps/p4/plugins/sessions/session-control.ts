@@ -2,8 +2,8 @@
 // to a session for others, for the server alone, which decided whom it acts for. `send` places an input through the
 // harness's one way to start work, so a page's send, a webhook's news or another session's agent's message waits for
 // the harness as a person's message does and carries its author's sender block. `answer` reads a conversation's newest
-// final answers without starting anything; `stop` is a person's Stop of a run under way (`stopRunning`), so the
-// subagents' reports and the people's composers see it as one. Every call is refused once the session's work ended.
+// final answers without starting anything; `stop` is a person's Stop when a run is under way (`stopConversation`), so
+// the subagents' reports and the people's composers see it as one. Every call is refused once the session's work ended.
 
 import {
 	type Admission,
@@ -24,7 +24,7 @@ import { type Conversation, LiveDoc } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { type ControlAnswer, SessionControl } from "./contract.ts";
-import { stopRunning, workEnded } from "./stop.ts";
+import { stopConversation, workEnded } from "./stop.ts";
 
 /** Serves `SessionControl` on a session's worker `host`. */
 export function serveSessionControl(host: FacetHost<P4Principal>): void {
@@ -78,11 +78,12 @@ export function serveSessionControl(host: FacetHost<P4Principal>): void {
 					const opened = await open(ctx);
 					const key = await keyOf(conversation, ctx);
 					const found = await conversationOf(opened, key, ctx);
-					// Nothing runs: nothing to wait for (an idle worker's parts may still be loading).
+					// Nothing runs: nothing to stop or wait for (an idle worker's parts may still be loading). Else a Stop,
+					// which stops whatever runs when it lands.
 					if ((await opened.durable.snapshot(LiveDoc, found.id, ctx))?.run === undefined)
 						return { stopped: false };
-					// The parts ready first, as for every Stop (`stop.ts`).
-					return { stopped: await stopRunning(opened, key, ctx) };
+					await stopConversation(opened, key, ctx);
+					return { stopped: true };
 				},
 			};
 		},

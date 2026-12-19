@@ -5,16 +5,16 @@
 // generation waits for it: a background one (a threshold's) or one asked by hand, whose waiting `compact` call answers
 // as for any aborted one. A blocking one is the run's own: its generation waits for it, and aborted alone it fails the
 // run ("Compaction was aborted"), so the conversation is stopped instead, as Stop stops it (the run shows "Stopped"; a
-// compaction asked by hand stops with it, a background one goes on, as with any Stop). The Stop waits for the harness's
-// parts, so the blocking one is checked again in the commit that counts the Stop: a Cancel whose compaction ended
-// meanwhile stops nothing (not the run it blocked, nor a later one). An automatic one cancelled may start again at the
+// compaction asked by hand stops with it, a background one goes on, as with any Stop). A Cancel that arrives just as a
+// blocking one ends (between the live read and the stop, which first waits for the harness's parts) acts as a Stop
+// pressed a moment late: whatever runs then stops, as a Stop does. An automatic one cancelled may start again at the
 // run's next step, as in pi's coding agent.
 
 import type { Context } from "@earendil-works/p4/v1";
 import { type ConversationKey, conversationId } from "@earendil-works/p4/v1/harness";
 import { LiveDoc } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
-import { stopRunning } from "./stop.ts";
+import { stopConversation } from "./stop.ts";
 
 /** Stops compaction `task` of `conversation` of `open` while it runs (see the file's head); nothing once it ended. */
 export async function cancelCompaction(
@@ -26,9 +26,6 @@ export async function cancelCompaction(
 	const live = await open.durable.snapshot(LiveDoc, conversationId(conversation), context);
 	const listed = live?.compactions?.find(({ taskId }) => taskId === task);
 	if (listed === undefined) return;
-	if (listed.blocking) {
-		await stopRunning(open, conversation, context, { blocking: listed.taskId });
-		return;
-	}
+	if (listed.blocking) return stopConversation(open, conversation, context);
 	await open.durable.abortTask(listed.taskId, context);
 }
