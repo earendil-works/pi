@@ -4,7 +4,8 @@
 // through the daemon (`RemoteExecutionEnv`: its commands run in the daemon); a daemon that exits before its `hello`
 // makes This device `unavailable` for a person holding it, and a working one at the next reach makes it `ready` again;
 // with no daemon (`PI_ROAM_PI_ENV_DAEMONS` on an empty directory: the only place then), Node without `listFiles`, and
-// under the flag or on Windows the server doesn't start (the environments plugin's setup throws). The daemon is this
+// under the flag or on Windows the server doesn't start (the environments plugin's setup throws). Its programs start
+// under the daemon where it has one, under the server without one. The daemon is this
 // checkout's (`npm run build:daemon` in packages/env) or `PI_ROAM_PI_ENV_DAEMONS`'s. Its kept terminals go through the
 // daemon in every mode that has one, and none on Node without one; a kept terminal's program outlives the keeper's
 // connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show there: a
@@ -99,6 +100,19 @@ async function reach(server: KindServer<typeof ThisDevice>): Promise<MachineHost
 	return host;
 }
 
+/** The parent process of a program `host` starts: the server itself, or the daemon (never asked on Windows). */
+async function programParent(host: MachineHost): Promise<number> {
+	let output = "";
+	const program = await host.process!(dir, {
+		argv: ["sh", "-c", "echo $PPID"],
+		onStdout: (bytes) => {
+			output += Buffer.from(bytes).toString();
+		},
+	});
+	assert.equal(await program.exited, 0);
+	return Number(output.trim());
+}
+
 /** A few files under `dir` to list. */
 async function tree(): Promise<string> {
 	const root = join(dir, "tree");
@@ -147,6 +161,19 @@ describe("This device's host", () => {
 			assert.equal(env.listFiles, undefined, "no listFiles without a daemon");
 			assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node, no daemon");
 			assert.equal(await parentOf(env), process.pid);
+		},
+	);
+
+	it(
+		"starts its programs through the daemon where it has one (MCP servers' programs), on Node without one",
+		{ skip: WINDOWS },
+		async () => {
+			daemon();
+			delete process.env.PI_ROAM_LOCAL_PI_ENV;
+			assert.notEqual(await programParent(await reach(await start())), process.pid, "under the daemon");
+			await n?.close();
+			process.env.PI_ROAM_PI_ENV_DAEMONS = dir;
+			assert.equal(await programParent(await reach(await start())), process.pid, "under the server");
 		},
 	);
 

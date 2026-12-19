@@ -265,6 +265,33 @@ pub fn resolve_program(
     Ok(program.to_string())
 }
 
+/// What `process` starts: a program and its arguments.
+pub struct ProcessCommand {
+    program: String,
+    args: Vec<String>,
+}
+
+/// What `process` starts for `argv`: its program as `resolve_program` finds it, with its arguments.
+pub fn process_command(
+    argv: &[String],
+    cwd: &str,
+    env: &Map<String, Value>,
+) -> Result<ProcessCommand, Failure> {
+    Ok(ProcessCommand {
+        program: resolve_program(&argv[0], cwd, env)?,
+        args: argv[1..].to_vec(),
+    })
+}
+
+/// Start `command` (`process_command`) as `spawn` starts a program.
+pub fn spawn_process(
+    command: &ProcessCommand,
+    launch: &Launch,
+    stdin: Input,
+) -> io::Result<(Child, Group)> {
+    spawn(&command.program, &command.args, launch, stdin)
+}
+
 fn which_bash() -> Option<String> {
     let output = Command::new("which")
         .arg("bash")

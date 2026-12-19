@@ -71,6 +71,7 @@ async function connectHost(
 	const terminals = keptTerminals(connection);
 	const http = connectionFetch(connection);
 	return {
+		// No `process` yet: no server code starts a program on an SSH host (`MachineHost.process` says how to add it).
 		host: { env, hidden: [], platform, home, uploads, terminals, fetch: http.fetch },
 		close: () => {
 			http.close();

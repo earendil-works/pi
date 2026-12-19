@@ -78,6 +78,7 @@ async function connectMachine(
 		uploads,
 		terminals: keptTerminals(connection),
 		fetch: http.fetch,
+		// No `process` yet: no server code starts a program on a Radius machine (`MachineHost.process` says how to add it).
 	};
 	connections.set(host, connection);
 	return {

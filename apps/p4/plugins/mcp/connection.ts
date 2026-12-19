@@ -7,6 +7,10 @@
 // serve: a server that is down would report `routine_failed` at every try, and Reconnect or a new transport must skip
 // the pause.
 //
+// A program's server runs on This device, started through This device's host as the keeper keeps it
+// (`MachineHost.process`, the worker's own start of `mcp.json` servers): where This device runs programs through pi-env's daemon (always on Windows), its job ends
+// all the program started, whatever wrapper (`npx`, `uvx`, a `.cmd` shim) exited in between.
+//
 // With a sign-in source, requests carry its token, fresh at each one; signed out there, the server waits for that
 // sign-in to change. A sign-in of its own refreshes its access token when it runs out (the rotated tokens written back
 // to Secrets); a 401 that no refresh satisfies waits for a sign-in (or `reconnect`).
@@ -40,10 +44,17 @@ import {
 	type Static,
 	str,
 	unknown,
+	until,
 	untilAborted,
 	type Writable,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import {
+	type MachineId,
+	type MachineProcess,
+	type MachineProcessOptions,
+	ThisDevice,
+} from "@earendil-works/p4/v1/environments";
 import {
 	blockMessage,
 	type McpTransport as ClientTransport,
@@ -59,16 +70,17 @@ import {
 	McpSessionExpiredError,
 	McpTimeoutError,
 	type OAuthChallenge,
+	OneThing,
+	PipeTransport,
 	parseWwwAuthenticate,
 	policyRefusal,
 	runBlock,
-	ServerRuntime,
 	STATELESS_PROTOCOL_VERSION,
-	StdioTransport,
 	StreamableHttpTransport,
 	ThingBlocks,
 	type ThingRuns,
 } from "@earendil-works/p4/v1/server";
+import { MachineConnections, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpServerKind, McpStatus, McpTool, McpToolCall } from "./contract.ts";
@@ -112,7 +124,8 @@ export const McpConnection = mcpPlugin.local("connection", {
 export function serveConnection(host: FacetHost<P4Principal>): void {
 	host.serve(McpConnection, ({ server }, self) => {
 		const store = self.get(McpStore, {});
-		const runtime = self.registry(ServerRuntime);
+		const keep = self.registry(MachineConnections);
+		const device = self.get(OneThing, { kind: ThisDevice.name });
 		const status = self.writable<McpStatus>(FIRST_CONNECT);
 		const tools = self.writable<readonly ListedTool[]>(NO_TOOLS);
 		const instructions = self.writable("");
@@ -131,7 +144,8 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 			status,
 			tools,
 			instructions,
-			home: () => runtime.value.home,
+			start: (folder: string | undefined, options: MachineProcessOptions, context: Context) =>
+				startOnThisDevice(keep.value, device, folder, options, context),
 			judged: blocks.judged,
 		};
 		const attempts = new Attempts(parts);
@@ -210,14 +224,22 @@ const NO_OUTPUT = () => "";
 /** No refresh to wait for. */
 const NONE = () => Promise.resolve();
 
-/** What the attempts are made of: their server, the Secrets its sign-in is in, its state, and This device's home. */
+/**
+ * What the attempts are made of: their server, the Secrets its sign-in is in, its state, and how a program starts on
+ * This device.
+ */
 type Parts = {
 	readonly server: McpServerId;
 	readonly secrets: Reference<typeof Secrets>;
 	readonly status: Writable<McpStatus>;
 	readonly tools: Writable<readonly ListedTool[]>;
 	readonly instructions: Writable<string>;
-	readonly home: () => string;
+	/** Starts a program on This device in `folder`, else in its home (`startOnThisDevice`). */
+	readonly start: (
+		folder: string | undefined,
+		options: MachineProcessOptions,
+		context: Context,
+	) => Promise<MachineProcess>;
 	/** The sign-in sources, by name: a server's source gives its requests their token. */
 	readonly sources: { readonly value: ReadonlyMap<string, McpSignInSource> };
 	/** The server's judgement by the policy now (`ThingBlocks`). */
@@ -492,7 +514,7 @@ class Attempts {
 	/**
 	 * A transport for one connect to `transport`: over HTTP, with the sign-in's tokens when there is one (its store
 	 * writing Secrets under a context of its own: a refresh the attempt's end interrupts still saves, and the attempt
-	 * waits for it); a program started in its folder, else in This device's home.
+	 * waits for it); a program started on This device in its folder, else in its home.
 	 */
 	#open(transport: NonNullable<Stored>, context: Context): Opened {
 		switch (transport.kind) {
@@ -532,16 +554,35 @@ class Attempts {
 				};
 			}
 			case "stdio": {
-				const stdio = new StdioTransport({
-					command: transport.command,
-					args: transport.args,
-					cwd: transport.folder ?? this.#parts.home(),
+				const { command, args, folder } = transport;
+				const pipe = new PipeTransport({
+					open: ({ onStdout, onStderr }) =>
+						this.#parts.start(folder, { argv: [command, ...args], onStdout, onStderr }, context),
 					maxStderrBytes: STDERR_BYTES,
 				});
-				return { transport: stdio, stderr: () => stdio.stderr, settled: NONE };
+				return { transport: pipe, stderr: () => pipe.stderr, settled: NONE };
 			}
 		}
 	}
+}
+
+/**
+ * Starts a program on This device (`device`: its thing, `OneThing`'s) in `folder`, else in its home, through its host
+ * as the keeper (`keep`) keeps it; rejects when This device can't be reached or the program can't start.
+ */
+async function startOnThisDevice(
+	keep: MachineKeep,
+	device: Reference<typeof OneThing>,
+	folder: string | undefined,
+	options: MachineProcessOptions,
+	context: Context,
+): Promise<MachineProcess> {
+	// `""` while This device is made again.
+	const thing = await until(device.thing, (id) => id !== "", context);
+	// This device's kind implements the machine interface: its thing is a machine.
+	const host = await keep.reach(thing as MachineId, ThisDevice.name, context);
+	if (host?.process === undefined) throw new Error("mcp: This device can't start programs: its kind has no connector");
+	return host.process(folder ?? host.home, options);
 }
 
 /** Whether `a` and `b` are the same stored transport (none, or the same one field by field). */

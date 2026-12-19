@@ -460,14 +460,30 @@ pub fn resolve_program(
     cwd: &str,
     env: &Map<String, Value>,
 ) -> Result<String, Failure> {
-    let not_found = || Failure::new("spawn_error", format!("spawn {program} ENOENT"));
+    let found = find_program(program, cwd, env, &["com", "exe"])?;
+    if is_batch(&found) {
+        return Err(Failure::new(
+            "spawn_error",
+            format!("spawn {program} EINVAL"),
+        ));
+    }
+    Ok(found)
+}
+
+/// libuv's `search_path` for `program`, a name without an extension trying each of `extensions` in each directory.
+fn find_program(
+    program: &str,
+    cwd: &str,
+    env: &Map<String, Value>,
+    extensions: &[&str],
+) -> Result<String, Failure> {
     let has_extension = Path::new(program).extension().is_some();
     let candidates = |base: &Path| -> Vec<std::path::PathBuf> {
         let mut names = Vec::new();
         if has_extension {
             names.push(base.to_path_buf());
         }
-        for extension in ["com", "exe"] {
+        for extension in extensions {
             let mut name = base.as_os_str().to_owned();
             name.push(".");
             name.push(extension);
@@ -485,15 +501,103 @@ pub fn resolve_program(
             .flat_map(|directory| candidates(&directory.join(program)))
             .find(|path| path.is_file())
     };
-    let found = found.ok_or_else(not_found)?;
-    let lower = found.to_string_lossy().to_lowercase();
-    if lower.ends_with(".bat") || lower.ends_with(".cmd") {
-        return Err(Failure::new(
-            "spawn_error",
-            format!("spawn {program} EINVAL"),
-        ));
+    found
+        .map(|path| path.to_string_lossy().into_owned())
+        .ok_or_else(|| Failure::new("spawn_error", format!("spawn {program} ENOENT")))
+}
+
+/// Whether `path` names a batch file, which only `cmd.exe` runs.
+fn is_batch(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    lower.ends_with(".bat") || lower.ends_with(".cmd")
+}
+
+/// What `process` starts: a program and its whole command line, as `CreateProcessW` takes them.
+pub struct ProcessCommand {
+    program: String,
+    line: String,
+}
+
+/// What `process` starts for `argv`: a program as `resolve_program` finds it, its command line as libuv writes it; or a
+/// batch file (`npx.cmd`, `uvx.cmd`, a package's shim: found with `.bat` and `.cmd` after `.com` and `.exe`, as
+/// `PATHEXT` orders them), which Windows runs only through `cmd.exe`. That runs as cross-spawn runs one, so an MCP
+/// server's command works as it does in pi: `cmd.exe /d /s /c "<line>"`, each argument quoted and cmd's special
+/// characters escaped (`cmd_argument`).
+pub fn process_command(
+    argv: &[String],
+    cwd: &str,
+    env: &Map<String, Value>,
+) -> Result<ProcessCommand, Failure> {
+    let found = find_program(&argv[0], cwd, env, &["com", "exe", "bat", "cmd"])?;
+    if !is_batch(&found) {
+        return Ok(ProcessCommand {
+            line: command_line(&found, &argv[1..]),
+            program: found,
+        });
     }
-    Ok(found.to_string_lossy().into_owned())
+    // An npm shim passes its arguments on with `%*`, which cmd reads a second time.
+    let lower = found.to_lowercase().replace('/', "\\");
+    let times = if lower.contains("node_modules\\.bin\\") {
+        2
+    } else {
+        1
+    };
+    // A file's path holds no quote: quoted, cmd reads it whole.
+    let mut inner = format!("\"{found}\"");
+    for argument in &argv[1..] {
+        inner.push(' ');
+        inner.push_str(&cmd_argument(argument, times));
+    }
+    let shell = variable(env, "ComSpec").unwrap_or_else(|| "cmd.exe".into());
+    Ok(ProcessCommand {
+        line: format!("{} /d /s /c \"{inner}\"", command_line(&shell, &[])),
+        program: shell,
+    })
+}
+
+/// cross-spawn's `escapeArgument`: `argument` quoted for the program's own parser (as `quote_argument` quotes, always
+/// in quotes), then each of cmd's special characters escaped with `^`, `times` times (once per reading of cmd's).
+fn cmd_argument(argument: &str, times: usize) -> String {
+    let mut quoted = String::from("\"");
+    let mut backslashes = 0;
+    for character in argument.chars() {
+        if character == '\\' {
+            backslashes += 1;
+            continue;
+        }
+        // Backslashes before a quote are doubled, and the quote escaped; others stay as they are.
+        let written = if character == '"' {
+            backslashes * 2 + 1
+        } else {
+            backslashes
+        };
+        quoted.extend(std::iter::repeat_n('\\', written));
+        quoted.push(character);
+        backslashes = 0;
+    }
+    // Before the closing quote, doubled.
+    quoted.extend(std::iter::repeat_n('\\', backslashes * 2));
+    quoted.push('"');
+    (0..times).fold(quoted, |text, _| {
+        text.chars()
+            .flat_map(|character| {
+                let special = CMD_SPECIAL.contains(character);
+                special.then_some('^').into_iter().chain([character])
+            })
+            .collect()
+    })
+}
+
+/// cross-spawn's `metaCharsRegExp`: what cmd reads as more than itself outside quotes.
+const CMD_SPECIAL: &str = "()[]%!^\"`<>&|;, *?";
+
+/// Start `command` (`process_command`) as `spawn` starts a program.
+pub fn spawn_process(
+    command: &ProcessCommand,
+    launch: &Launch,
+    stdin: Input,
+) -> io::Result<(Child, Group)> {
+    spawn_line(&command.program, &command.line, launch, stdin)
 }
 
 /// The directories of `PATH`: the request's (its name in any case), else the daemon's.
@@ -775,6 +879,16 @@ pub fn spawn(
     launch: &Launch,
     stdin: Input,
 ) -> io::Result<(Child, Group)> {
+    spawn_line(program, &command_line(program, args), launch, stdin)
+}
+
+/// `spawn`, its command line `line` as written (a program's own, `command_line`'s, first).
+fn spawn_line(
+    program: &str,
+    line: &str,
+    launch: &Launch,
+    stdin: Input,
+) -> io::Result<(Child, Group)> {
     let (our_stdin, their_stdin) = match stdin {
         Input::Null => (None, null_device()?),
         Input::Pipe => {
@@ -786,7 +900,7 @@ pub fn spawn(
     let (our_stderr, their_stderr) = pipe(Flow::FromChild)?;
     let handles =
         [&their_stdin, &their_stdout, &their_stderr].map(|handle| handle.as_raw_handle() as HANDLE);
-    let (mut child, group) = start(program, args, launch, Streams::Handles(&handles))?;
+    let (mut child, group) = start(program, line, launch, Streams::Handles(&handles))?;
     child.stdin = our_stdin;
     child.stdout = Some(our_stdout);
     child.stderr = Some(our_stderr);
@@ -801,7 +915,12 @@ pub fn spawn_in_console(
     launch: &Launch,
     console: HPCON,
 ) -> io::Result<(Child, Group)> {
-    start(program, args, launch, Streams::Console(console))
+    start(
+        program,
+        &command_line(program, args),
+        launch,
+        Streams::Console(console),
+    )
 }
 
 /// Where a started program's standard streams go.
@@ -816,11 +935,11 @@ enum Streams<'a> {
 /// Create the process suspended, put it in its group, and let it run.
 fn start(
     program: &str,
-    args: &[String],
+    line: &str,
     launch: &Launch,
     streams: Streams,
 ) -> io::Result<(Child, Group)> {
-    let (child, thread) = create(program, args, launch, streams, CREATE_SUSPENDED)?;
+    let (child, thread) = create(program, line, launch, streams, CREATE_SUSPENDED)?;
     let fail = |child: Child, error: io::Error| {
         // SAFETY: a valid process handle; the process never ran.
         unsafe { TerminateProcess(child.process.as_raw_handle() as HANDLE, 1) };
@@ -859,18 +978,23 @@ pub fn spawn_detached(program: &str, args: &[String]) -> io::Result<Child> {
         inherit_env: true,
     };
     let detached = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    let line = command_line(program, args);
     let created = create(
         program,
-        args,
+        &line,
         &launch,
         Streams::Handles(&handles),
         detached | CREATE_BREAKAWAY_FROM_JOB,
     );
     // A job that forbids breaking away refuses the start; then the program stays in that job, as everything else does.
     let created = match created {
-        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
-            create(program, args, &launch, Streams::Handles(&handles), detached)
-        }
+        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => create(
+            program,
+            &line,
+            &launch,
+            Streams::Handles(&handles),
+            detached,
+        ),
         other => other,
     };
     let (mut child, _thread) = created?;
@@ -879,15 +1003,16 @@ pub fn spawn_detached(program: &str, args: &[String]) -> io::Result<Child> {
     Ok(child)
 }
 
-/// `CreateProcessW` with `streams` and the creation flags `flags` adds; the process and its main thread.
+/// `CreateProcessW` of `program` with command line `line`, `streams` and the creation flags `flags` adds; the process
+/// and its main thread.
 fn create(
     program: &str,
-    args: &[String],
+    line: &str,
     launch: &Launch,
     streams: Streams,
     flags: u32,
 ) -> io::Result<(Child, OwnedHandle)> {
-    let mut line = wide(command_line(program, args))?;
+    let mut line = wide(line)?;
     let environment = environment_block(launch.env, launch.inherit_env)?;
     let cwd = wide(launch.cwd)?;
     let policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
@@ -1828,5 +1953,51 @@ mod tests {
             "\"C:\\dir with space\\\\\""
         );
         assert_eq!(quote_argument("a\\\\b c"), "\"a\\\\b c\"");
+    }
+
+    #[test]
+    fn escapes_a_batch_files_arguments_like_cross_spawn() {
+        assert_eq!(cmd_argument("-y", 1), "^\"-y^\"");
+        assert_eq!(cmd_argument("a b&c", 1), "^\"a^ b^&c^\"");
+        assert_eq!(cmd_argument("%PATH%", 1), "^\"^%PATH^%^\"");
+        assert_eq!(cmd_argument("say \"hi\"", 1), "^\"say^ \\^\"hi\\^\"^\"");
+        assert_eq!(cmd_argument("C:\\dir\\", 1), "^\"C:\\dir\\\\^\"");
+        assert_eq!(cmd_argument("a&b", 2), "^^^\"a^^^&b^^^\"");
+    }
+
+    #[test]
+    fn runs_a_batch_file_through_cmd_and_a_program_directly() {
+        let dir = std::env::temp_dir().join(format!("pi-env-batch-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("node_modules\\.bin")).unwrap();
+        std::fs::write(dir.join("tool.cmd"), "@echo off\r\n").unwrap();
+        std::fs::write(dir.join("node_modules\\.bin\\shim.cmd"), "@echo off\r\n").unwrap();
+        let cwd = dir.to_string_lossy().into_owned();
+        let env = Map::from_iter([("ComSpec".into(), Value::from("C:\\cmd.exe"))]);
+        let argv = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| word.to_string())
+                .collect::<Vec<_>>()
+        };
+        let tool = process_command(&argv(&["tool", "a b"]), &cwd, &env).unwrap();
+        assert_eq!(tool.program, "C:\\cmd.exe");
+        assert_eq!(
+            tool.line,
+            format!("\"C:\\cmd.exe\" /d /s /c \"\"{cwd}\\tool.cmd\" ^\"a^ b^\"\"")
+        );
+        let shim = process_command(&argv(&["node_modules\\.bin\\shim", "&"]), &cwd, &env).unwrap();
+        assert!(
+            shim.line.ends_with("shim.cmd\" ^^^\"^^^&^^^\"\""),
+            "{}",
+            shim.line
+        );
+        let cmd = process_command(&argv(&["cmd", "/c", "a b"]), &cwd, &Map::new()).unwrap();
+        assert!(
+            cmd.program.to_lowercase().ends_with("\\cmd.exe"),
+            "{}",
+            cmd.program
+        );
+        assert_eq!(cmd.line, format!("\"{}\" /c \"a b\"", cmd.program));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

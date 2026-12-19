@@ -139,9 +139,10 @@ export {
 	type TransportEvents,
 } from "@earendil-works/pi-env";
 // pi-mcp's client, for the MCP servers Pi's server connects to (the mcp plugin): over HTTP or as a program on This
-// device, with the errors a failed connect tells apart and the revision whose tool changes need a subscription; and a
-// server's namespace as pi names it, which a server's key (its sign-in's) starts with; the check of one entry of pi's
-// `mcpServers` shape (this Pi's `mcp.json`).
+// device (`PipeTransport` over its host's `process`; `StdioTransport` starts one on Node itself), with the errors a
+// failed connect tells apart and the revision whose tool changes need a subscription; and a server's namespace as pi
+// names it, which a server's key (its sign-in's) starts with; the check of one entry of pi's `mcpServers` shape (this
+// Pi's `mcp.json`).
 export {
 	McpAuthRequiredError,
 	McpClient,
@@ -153,6 +154,7 @@ export {
 	McpTimeoutError,
 	type McpTransport,
 	mcpNamespace,
+	PipeTransport,
 	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,

@@ -25,7 +25,7 @@ import type {
 	openProcess,
 	RemoteExecutionEnv,
 } from "@earendil-works/p4/v1/worker";
-import type { MachineProcess, MachineProcessOptions } from "./contract.worker.ts";
+import type { MachineProcess, MachineProcessOptions } from "./contract.ts";
 import { NodeProcesses } from "./node-process.ts";
 
 /** How This device runs (the table above). */

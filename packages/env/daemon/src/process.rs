@@ -90,7 +90,7 @@ pub fn run(
     if control.aborted.load(Ordering::SeqCst) {
         return Err(Failure::new("aborted", "aborted"));
     }
-    let program = sys::resolve_program(&request.argv[0], &request.cwd, &request.env)?;
+    let command = sys::process_command(&request.argv, &request.cwd, &request.env)?;
     if !Path::new(&request.cwd).exists() {
         return Err(Failure::new(
             "spawn_error",
@@ -102,7 +102,7 @@ pub fn run(
         env: &request.env,
         inherit_env: request.inherit_env,
     };
-    let (mut child, group) = sys::spawn(&program, &request.argv[1..], &launch, sys::Input::Pipe)
+    let (mut child, group) = sys::spawn_process(&command, &launch, sys::Input::Pipe)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
     let pid = child.id();
     // What the program starts in its group dies when it exits (the waiter ends it): a wrapper such as `npx` that exits

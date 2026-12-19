@@ -36,7 +36,14 @@ import type {
 	TerminalOptions,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { type MachineFetch, type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
+import {
+	type MachineFetch,
+	type MachineId,
+	type MachineProcess,
+	type MachineProcessOptions,
+	type MachineStatus,
+	MachineV1,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -134,6 +141,14 @@ export type MachineHost = {
 	 * on its connection elsewhere (pi-env's `connectionFetch`). Bound to the connection: a dropped one refuses them.
 	 */
 	readonly fetch: MachineFetch;
+	/**
+	 * Starts a program with plain pipes in folder `folder` (a full path) on the machine, as the worker's
+	 * `MachineEnvironment.process` does; rejects when it can't start. Absent where the machine's kind gives none.
+	 * Only This device gives one, for its MCP servers' programs: no server code starts a program on another machine yet.
+	 * A kind on pi-env gives it in one line when something needs it, on the connection its worker entry starts programs
+	 * on too: `process: (folder, options) => openProcess(connection, { ...options, cwd: folder })`.
+	 */
+	readonly process?: (folder: string, options: MachineProcessOptions) => Promise<MachineProcess>;
 	/**
 	 * The machine's kept terminals, through its pi-env connection (`keptTerminals`); absent where it has none (This
 	 * device on Node without a daemon). A kept terminal's program outlives the connection that started it.

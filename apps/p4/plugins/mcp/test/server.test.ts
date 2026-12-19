@@ -1,7 +1,7 @@
 // The MCP server kind on the server, beside the things, secrets and environments plugins (This device and the machine
 // rule), against fake MCP servers: over HTTP (`http-server.ts`) and as a program on This device (`stdio-server.ts`). A
 // held server connects and lists its tools for Read; a program starts in the server's folder, else This device's home,
-// and ends with the last holder; a tools change the server announces lists them again. A failed connect says why (an
+// through This device's host (under its pi-env daemon), and ends with the last holder, with all it started; a tools change the server announces lists them again. A failed connect says why (an
 // address that can't be reached, a program not found, a program that ended, with its error output); a 401 waits for a
 // sign-in until `reconnect` (signing in: `sign-in.test.ts`); a connection the server ended connects again after a
 // pause, its tools kept meanwhile. A new transport starts over without the old tools. Read is everyone's, Edit
@@ -11,7 +11,7 @@
 // not connected. A reload while held connects again; `deleted` drops the stored transport, safe to repeat.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -28,7 +28,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { OneThing, piEnvDaemons, ServerRuntime } from "@earendil-works/p4/v1/server";
 import {
 	builtInPlugin,
 	ids,
@@ -219,6 +219,29 @@ describe("connecting", () => {
 		await eventually(
 			() => alive(pid),
 			(running) => !running,
+		);
+	});
+
+	it("starts the program through This device's host: under its pi-env daemon, not the server", async () => {
+		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
+		const ann = await k.person("Ann");
+		const file = join(dir, "parent");
+		const server = await makeAs(ann, stdio("--parent", file));
+		await statusOf(ann, server, is("connected"));
+		assert.notEqual(Number(await readFile(file, "utf8")), process.pid);
+	});
+
+	it("ends what the program started with it at the last holder, a child that ignores SIGTERM included", async () => {
+		const ann = await k.person("Ann");
+		const pids = join(dir, "pids");
+		await mkdir(pids);
+		const server = await makeAs(ann, stdio("--pids", pids, "--lingering"));
+		await statusOf(ann, server, is("connected"));
+		const started = (await readdir(pids)).map(Number);
+		assert.equal(started.length, 2, "the server and its child");
+		await eventually(
+			() => started.filter(alive),
+			(running) => running.length === 0,
 		);
 	});
 

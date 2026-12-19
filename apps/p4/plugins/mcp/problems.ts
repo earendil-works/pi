@@ -59,7 +59,8 @@ function messageOf(error: unknown, kind: McpTransport["kind"], errors: McpErrors
 	if (error instanceof McpTimeoutError) return messages.message("timedOut");
 	if (error instanceof McpConnectionClosedError) return messages.message(kind === "stdio" ? "exited" : "closed");
 	const code = codeOf(error) ?? codeOf(causeOf(error));
-	if (code === "ENOENT" || code === "EACCES") return messages.message("noProgram");
+	// Node's spawn, or pi-env's daemon (`spawn_error`: the program or the folder missing, or not to be run).
+	if (code === "ENOENT" || code === "EACCES" || code === "spawn_error") return messages.message("noProgram");
 	// pi-env's daemon on the machine can't start `pi-env http`: an older one.
 	if (code === "not_supported") return messages.message("machineHttpUnsupported");
 	if (code !== undefined && UNREACHABLE.has(code)) return messages.message("unreachable");

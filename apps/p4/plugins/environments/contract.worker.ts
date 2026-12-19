@@ -7,36 +7,8 @@
 import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
-import type { MachineFetch, MachineId } from "./contract.ts";
+import type { MachineFetch, MachineId, MachineProcess, MachineProcessOptions } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
-
-/**
- * A program to start with plain pipes (one speaking a protocol on stdin and stdout, an MCP server): its program and
- * arguments, run directly without a shell (on Windows a batch file such as `npx.cmd` needs `cmd.exe /c`), variables
- * added to the machine's environment variables (`env`), and where its output goes, raw bytes in order. pi-env's
- * `openProcess` options without the folder, so a kind passes them on as they are.
- */
-export type MachineProcessOptions = {
-	readonly argv: readonly string[];
-	readonly env?: Readonly<Record<string, string>>;
-	readonly onStdout: (bytes: Uint8Array) => void;
-	readonly onStderr?: (bytes: Uint8Array) => void;
-};
-
-/**
- * A program running on a machine (pi-mcp's `McpPipe`, pi-env's `RemoteProcess`). When it exits, whatever it started
- * in its process group is killed with it, so a wrapper such as `npx` that exits leaves nothing running.
- */
-export type MachineProcess = {
-	/** Writes to its stdin, in order; dropped once stdin is closed or the program ended. */
-	write(data: Uint8Array | string): void;
-	/** Closes its stdin after what was written before. */
-	closeStdin(): void;
-	/** Kills it and its process group. */
-	close(): void;
-	/** Its exit code; rejects when it was lost (its machine's connection closed) and after `close()`. */
-	readonly exited: Promise<number>;
-};
 
 /**
  * A machine kind's native side on a session's worker, for its machine `machine` held by the session's agent with Work

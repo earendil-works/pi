@@ -59,8 +59,8 @@ import { serveHarnessParts } from "../../../test/harness-parts.ts";
 import { talked } from "../../../test/program.ts";
 import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
 import { BY, workerObjects } from "../../../test/things/kind-server.ts";
-import { MachineV1, ThisDevice } from "../contract.ts";
-import { MachineEnvs, MachineFetches, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
+import { type MachineProcessOptions, MachineV1, ThisDevice } from "../contract.ts";
+import { MachineEnvs, MachineFetches, MachineProcesses } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
 
 /** The environments plugin's root. */
