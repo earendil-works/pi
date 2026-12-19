@@ -9,13 +9,13 @@
 // set the query and keep the menu open; a page's own chips go in the order their callers are drawn, a press on one
 // taking it and those after it away, the last first; a handler's page from a key opens the menu on it, untitled; mod+K
 // pressed again, Escape and Back close it whole; a view that draws its handlers after the menu opened fills its rows
-// in; a typed query ranks the commands by the best match of their title and search terms plus their priority; Go to
-// lists what a mention type's source finds with `purpose: "open"`, a side pane's left out, a late answer dropped, a
-// failed search said in its place, and a row found for an earlier query stays while its source still searches,
-// disabled: Enter and a press on it open nothing; a command that failed (picked, from a key, or throwing at once) shows
-// as a notice its × or time closes; the key log logs a press once switched on from the menu, and nothing of a key
-// pressed in a password or one-time-code field. Keys inside the list (arrows, Enter) are the browser test's
-// (`menu.test.ts`). jsdom names no platform: `mod` is Ctrl here.
+// in; a typed query ranks the commands by their best score of title and search terms, a title's match before a term's,
+// then by priority; Go to lists what a mention type's source finds with `purpose: "open"`, a side pane's left out, a
+// late answer dropped, a failed search said in its place, and a row found for an earlier query stays while its source
+// still searches, disabled: Enter and a press on it open nothing; a command that failed (picked, from a key, or
+// throwing at once) shows as a notice its × or time closes; the key log logs a press once switched on from the menu,
+// and nothing of a key pressed in a password or one-time-code field. Keys inside the list (arrows, Enter) are the
+// browser test's (`menu.test.ts`). jsdom names no platform: `mod` is Ctrl here.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -649,7 +649,7 @@ describe("the command menu", () => {
 		assert.equal(at.history.index, before);
 	});
 
-	it("ranks a typed query by its best match of title and search terms plus the priority", async () => {
+	it("ranks a typed query by its best score, a title's match before a search term's, then by priority", async () => {
 		const at = await started();
 		at.render(
 			<>
@@ -660,14 +660,14 @@ describe("the command menu", () => {
 		await waitFor(() => assert.ok(document.querySelector('[data-pane="a"]') !== null, "the panes drawn"));
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.type(field(), "widget");
-		// A prefix (80) passes every priority; the three matching as a word (60) by priority: 2, then 1, then none.
+		// A prefix (80) above every priority; the three titles matching as a word (60) by priority: 2, then 1, then none.
 		await waitFor(() =>
 			assert.deepEqual(rows().slice(0, 4), ["Widget settings", "New widget", "Swap widget…", "Rename widget"]),
 		);
 		await at.user.clear(field());
 		await at.user.type(field(), "change");
-		// Swap widget… by its search term, a prefix as Change color's title (80): its priority puts it first.
-		await waitFor(() => assert.deepEqual(rows().slice(0, 2), ["Swap widget…", "Change color"]));
+		// Both prefixes (80): Change color's title before Swap widget…'s search term, whatever their priorities.
+		await waitFor(() => assert.deepEqual(rows().slice(0, 2), ["Change color", "Swap widget…"]));
 		await at.user.click(await row("Swap widget…"));
 		await waitFor(() => assert.deepEqual(ran, [SwapWidget.id]));
 	});

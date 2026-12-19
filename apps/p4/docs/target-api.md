@@ -9671,7 +9671,7 @@ useCommand(NewTerminal, () => create.run((ctx) => terminals.create({ at: workspa
 
 | Name (`/v1/web`) | What |
 |---|---|
-| `Command<A>` | `{ id, title, searchTerms?, priority?, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `searchTerms` search terms Cmd+K also finds it by, a word or a phrase, messages too (Switch session… by "Change session"); `priority` an integer added to its match score in Cmd+K, 1 to 9 (negative lowers it): it orders the commands a query matches as well without passing a better match, as `rankLabel`'s steps are 10 or more apart but for letters merely in order (New session and Switch session… have 1); `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, platform? }`, `platform` `"mac"` or `"other"` for a key of one kind of device only, `"other"` every device but a Mac); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
+| `Command<A>` | `{ id, title, searchTerms?, priority?, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `searchTerms` search terms Cmd+K also finds it by, a word or a phrase, messages too (Switch session… by "Change session"); `priority` an integer (none 0, negative lowers it) ordering it among the commands a query matches as well, never above a better match (New session and Switch session… have 1); `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, platform? }`, `platform` `"mac"` or `"other"` for a key of one kind of device only, `"other"` every device but a Mac); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
 | `command(self, command)` | declares a command (a contract's constant) from a web facet into the base's `Commands`, a default key that doesn't parse reported |
 | `useCommand(command, handler)` | runs `handler(args)` for the command while the component is mounted, in its nearest scope; `undefined`: no handler now (the reader can't, nothing to act on). One insert at mount, one delete at unmount (a handler something still holds then, the menu's list, runs nothing); the handler is kept in a ref, so a re-render registers nothing. It answers `CommandResult`: nothing, any promise (watched, not awaited: a rejection or a page action's failed `Result` shows as the command menu's notice, `CommandMenu.failed`; any other value is dropped), or `{ page }`, which the command menu opens on (a command that asks first) |
 | `useKeyMatch(command)` | for a widget listening for a command's keys itself (the composer's Send, Queue and Stop: their meaning depends on its state): whether a press is one of the command's one-step keys now. The widget calls `preventDefault()` on it; the dispatcher then leaves it |
@@ -9823,10 +9823,11 @@ scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again when
 where the focus was as it opened (a press on its button counts the element focused before the press), the nearest
 handler of each, the page level's last, less the menu's own command and those whose args the schema doesn't let be left
 out (the menu has none to give), each with its first key and a ⋯ with "Change keys…" (the editor on that command, once
-the menu closed). Typing ranks them by the best `rankLabel` of the title and the search terms, plus the priority, then
-by title ("session" lists New session and Switch session… first of the session commands, all matching it as a word).
-Then "Go to" lists what the mention types' sources (`purpose: "open"`) find at the address's workspace (Global without
-one), ranked and grouped as the composer's `@` list (both on the mentions plugin's `useReportedList`,
+the menu closed). Typing ranks them by the best `rankLabel` of the title and the search terms (each score its own
+category, which nothing after it crosses), at the same score a title's match before a search term's, then by priority,
+then by title ("session" lists New session and Switch session… first of the session commands, all matching it as a
+word). Then "Go to" lists what the mention types' sources (`purpose: "open"`) find at the address's workspace (Global
+without one), ranked and grouped as the composer's `@` list (both on the mentions plugin's `useReportedList`,
 `/v1/web/mentions`), a late answer dropped, a stale item (found for an earlier query, its source still searching) a
 disabled row that opens nothing, a failed search said in its group's place, an item opening a session's side pane left
 out (the menu has none). A pick closes the menu's sheet and, once that close landed, gives the focus back to where it

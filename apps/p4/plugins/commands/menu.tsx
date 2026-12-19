@@ -4,16 +4,16 @@
 // commands handled on the walk from where the focus was when the menu opened (`commandsAt` beneath the menu's own
 // overlay: the nearest handler of each, the page level's last), read again whenever the page's scopes change, so a menu
 // opened before the app drew its views fills in; each with its keys; typing ranks them by the best `rankLabel` of their
-// titles and search terms plus their priority (`Command.priority`, so it orders equal matches), then lists "Go to"
-// below them (`go-to.tsx`). A command whose keys hand it args is left out unless it takes none (its schema takes
-// `undefined`): the menu has no args to give. A page a handler answered draws its choices with `CommandGroup` and
-// `CommandItem` and reads the query with `useCommandMenuQuery`, sets it with `useCommandMenuInput` (a continue: a
-// folder's path to list its subfolders) and adds chips of its own with `useCommandMenuChip`. The field starts with a
-// chip per page of the stack (its title, the row picked to open it), then the top page's own chips; Backspace in the
-// empty field takes the last chip away (the page's last own, else the page: up one), a chip's press takes it and those
-// after it away, and Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the menu whole (one
-// sheet). Each command's ⋯ has "Change keys…": the person's settings at Keyboard shortcuts, showing that command
-// (`openKeysFor`).
+// titles and search terms, a title's match before a term's and then their priority (`Command.priority`) at an equal
+// score, then lists "Go to" below them (`go-to.tsx`). A command whose keys hand it args is left out unless it takes
+// none (its schema takes `undefined`): the menu has no args to give. A page a handler answered draws its choices with
+// `CommandGroup` and `CommandItem` and reads the query with `useCommandMenuQuery`, sets it with `useCommandMenuInput`
+// (a continue: a folder's path to list its subfolders) and adds chips of its own with `useCommandMenuChip`. The field
+// starts with a chip per page of the stack (its title, the row picked to open it), then the top page's own chips;
+// Backspace in the empty field takes the last chip away (the page's last own, else the page: up one), a chip's press
+// takes it and those after it away, and Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the
+// menu whole (one sheet). Each command's ⋯ has "Change keys…": the person's settings at Keyboard shortcuts, showing
+// that command (`openKeysFor`).
 
 import { Chip, IconButton, SearchDialog } from "@earendil-works/elanor-react";
 import { checkValue, type MessageData, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -280,16 +280,16 @@ function FieldChip(props: {
 /** The menu's popup element, where a row's ⋯ menu draws. */
 const PopupElement = createContext<HTMLElement | null>(null);
 
-/**
- * A command the root page offers: where it is handled, its declaration, its title as written for the reader, its score
- * for the query (its match and its priority).
- */
+/** A command the root page offers: where it is handled, its declaration, its title for the reader, its match. */
 type Offered = {
 	readonly handled: HandledCommand;
 	readonly declaration: Command<unknown>;
 	readonly title: string;
-	readonly score: number;
+	readonly match: Match;
 };
+
+/** How a command matches the query: its best `rankLabel` score (0: none), and whether its title or a term has it. */
+type Match = { readonly score: number; readonly by: "title" | "term" };
 
 /** The root page: the commands handled where the menu opened, ranked by the query; Go to once one is typed. */
 function RootPage(props: { readonly focused: Element | null; readonly beneath: Scope; readonly query: string }) {
@@ -307,11 +307,10 @@ function RootPage(props: { readonly focused: Element | null; readonly beneath: S
 			if (declaration === undefined || declaration.id === OpenMenu.id || !takesNoArgs(declaration)) continue;
 			const title = text(declaration.title);
 			const match = bestMatch(query, title, declaration.searchTerms ?? NO_TERMS, text);
-			// The priority orders matches; it never makes one.
-			if (match > 0) found.push({ handled: each, declaration, title, score: match + (declaration.priority ?? 0) });
+			if (match.score > 0) found.push({ handled: each, declaration, title, match });
 		}
 		// An empty query keeps the walk's order (the nearest scope's first); a typed one ranks.
-		return query.trim() === "" ? found : found.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+		return query.trim() === "" ? found : found.sort(byRank);
 	}, [handled, declared, query, text]);
 	const commands =
 		offered.length === 0 ? null : (
@@ -325,16 +324,33 @@ function RootPage(props: { readonly focused: Element | null; readonly beneath: S
 	return <GoToPart commands={commands} found={offered.length > 0} query={query} />;
 }
 
-/** How well `query` matches a command: the best `rankLabel` of its title and search terms (read by `text`), 0: none. */
+/** How well `query` matches a command: the best `rankLabel` of its title and search terms (read by `text`). */
 function bestMatch(
 	query: string,
 	title: string,
 	terms: readonly MessageData[],
 	text: (message: MessageData) => string,
-): number {
-	let best = rankLabel(query, title);
-	for (const term of terms) best = Math.max(best, rankLabel(query, text(term)));
+): Match {
+	let best: Match = { score: rankLabel(query, title), by: "title" };
+	// Strictly better only: on a tie the title's match counts.
+	for (const term of terms) {
+		const score = rankLabel(query, text(term));
+		if (score > best.score) best = { score, by: "term" };
+	}
 	return best;
+}
+
+/**
+ * Orders two commands for a typed query: the higher score first (each score its own category, which nothing below
+ * crosses), then a title's match before a search term's, then the higher priority, then by title.
+ */
+function byRank(a: Offered, b: Offered): number {
+	return (
+		b.match.score - a.match.score ||
+		Number(a.match.by === "term") - Number(b.match.by === "term") ||
+		(b.declaration.priority ?? 0) - (a.declaration.priority ?? 0) ||
+		a.title.localeCompare(b.title)
+	);
 }
 
 const NO_TERMS: readonly MessageData[] = [];

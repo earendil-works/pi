@@ -37,9 +37,9 @@ export type Command<A = undefined> = {
 	/** Words or phrases Cmd+K also finds it by, messages of its plugin's: Switch session… by "Change session". */
 	readonly searchTerms?: readonly MessageData[];
 	/**
-	 * Added to its match score in Cmd+K (`rankLabel`'s scale, its steps 10 or more apart): a small integer, 1 to 9 (a
-	 * negative one lowers it), orders it among the commands a query matches as well without passing a better match, but
-	 * for letters merely in order (1 to 20). None: 0. New session and Switch session… have 1.
+	 * Orders it in Cmd+K among the commands a query matches as well (the same score, both by title or both by search
+	 * term): higher first, never above a better match. Any integer, none 0, a negative one lowering it. New session and
+	 * Switch session… have 1.
 	 */
 	readonly priority?: number;
 	readonly icon?: ComponentType;
