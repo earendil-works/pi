@@ -29,9 +29,9 @@ their own entries and tool cards.
   and things they name as chips. Between two answers, a run of the agent's work is one line that rolls through its
   steps while it works and then sums them up ("used web_fetch 3 times", its step count and time); pressing it shows
   the run in the Steps view (on a phone a sheet, dragged down to close). What a turn's calls made (files written, pictures) shows after the answer. Markers show
-  where the context was compacted, handed off or begun anew, and where a run stopped. In a session with tabs,
-  **View summary** or **View note** opens what the agent received in a read-only tab. Press it again to return to
-  that tab. A picture opens in a viewer.
+  where the context was compacted, handed off or begun anew, and where a run stopped. Pressing a
+  **Context compacted** or **Context handed off** marker shows what the agent received, as pressing a run shows its
+  steps: in a read-only tab (press it again to return to that tab), on a phone a sheet. A picture opens in a viewer.
   Earlier messages load as you scroll up. When you open a search result or an older run in Steps, use **Load earlier
   messages** to go further back. A failed load offers **Retry**.
 - **Detail level** (Answers only, Standard, With thinking, Every step): set in your own settings or with Detail

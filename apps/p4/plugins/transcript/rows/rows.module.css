@@ -94,28 +94,49 @@
 	white-space: nowrap;
 }
 
-/* Below one line's room in the transcript, put View below the label. Elanor's rules and dot otherwise
- * crowd out the words at large text sizes. A running marker with Cancel keeps Elanor's layout. */
-@container (inline-size < 20rem) {
-	.marker:has(> .viewContext) {
-		flex-direction: column;
-		gap: var(--semantic-dimension-space-gap-x-small);
-		text-align: center;
-	}
+/* A settled context marker's words as its button (`marker-row.tsx`): Elanor's Label, quiet until hovered, its chevron
+ * after the words saying it opens elsewhere, as a run's line's does. */
+.markerPress {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	transition: color var(--semantic-transition-feedback);
+}
 
-	.marker:has(> .viewContext)::before,
-	.marker:has(> .viewContext)::after,
-	.viewContext::before {
+.markerPress:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.markerPress:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.markerPress > svg.markerChevron {
+	margin-inline: var(--semantic-dimension-space-gap-x-small) 0;
+}
+
+/* Below one line's room in the transcript (a narrow phone, large text), the button drops Elanor's rules and wraps its
+ * words instead of cutting them short. */
+@container (inline-size < 20rem) {
+	.marker:has(> .markerPress)::before,
+	.marker:has(> .markerPress)::after {
 		content: none;
 	}
 
-	.marker:has(> .viewContext) > .markerLabel {
-		white-space: normal;
-		overflow-wrap: anywhere;
+	.marker:has(> .markerPress) {
+		justify-content: center;
+		text-align: center;
 	}
 
-	.viewContext {
-		margin-inline-start: 0;
+	.marker > .markerPress {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 }
 

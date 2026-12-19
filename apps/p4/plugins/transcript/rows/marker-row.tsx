@@ -3,7 +3,9 @@
 // entry's row, keyed alike), so its end is announced. While it runs, a reader with Stop has its one control,
 // "· Cancel" (Max's Marker spec): the compaction cancelled, its marker goes with nothing in its place, and the focus it
 // had goes back to the composer (Elanor's Marker leaves that to us); one that ends while Cancel is pressed shows
-// "Context compacted" as any other.
+// "Context compacted" as any other. A settled compaction's or handoff's marker is a button where its text can open (a
+// phone's sheet, a session's tab: `useOpenContext`), as a run's line opens its steps: its words and a chevron, never the
+// text itself in the transcript. The live marker and the committed one keep one Root, so the end is still announced.
 
 import { Marker } from "@earendil-works/elanor-react";
 import type { PersonId } from "@earendil-works/p4/v1";
@@ -11,6 +13,7 @@ import { conversationKey } from "@earendil-works/p4/v1/harness";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	type Access,
+	ChevronRightIcon,
 	CompressIcon,
 	MoveUpIcon,
 	RestartAltIcon,
@@ -20,11 +23,10 @@ import {
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useRef } from "react";
-import { NotePane, SummaryPane } from "../context-route.ts";
-import { useSessionSide } from "../contract.web.ts";
 import { conversationDraft, useDraftStore } from "../draft.ts";
 import { messages } from "../messages.ts";
 import type { AnyRow, MarkerKind } from "../rows.ts";
+import { useOpenContext } from "../steps-sheet.tsx";
 import { useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
 
@@ -39,9 +41,19 @@ const ICONS: Record<MarkerKind, ComponentType> = {
 /** A live or committed marker. Only the label is announced when a compaction finishes. */
 export function MarkerRow({ row }: { readonly row: Extract<AnyRow, { kind: "marker" | "compacting" }> }) {
 	const { t } = useMessages(messages);
+	const openContext = useOpenContext();
 	const active = row.kind === "compacting";
 	const marks = active ? "compacted" : row.marks;
 	const Icon = ICONS[marks];
+	const view = active ? undefined : row.view;
+	const press =
+		view === undefined || openContext === undefined || row.kind !== "marker"
+			? undefined
+			: () =>
+					openContext(
+						{ conversation: conversationKey(row.entry.conversationId), entry: row.entry.id },
+						view === "summary" ? "pi.compaction" : "pi.reset",
+					);
 	// Cancel keyed by its task: a later task in this same marker (keyed by the row before it) gets a Cancel of its own,
 	// whose press is never `busy` from the earlier task's call still out.
 	return (
@@ -51,31 +63,25 @@ export function MarkerRow({ row }: { readonly row: Extract<AnyRow, { kind: "mark
 			placement={marks === "stopped" ? "start" : "center"}
 			active={active}
 		>
-			<Marker.Label className={styles.markerLabel}>
+			<Marker.Label
+				render={
+					press === undefined || row.kind !== "marker" ? undefined : (
+						<button
+							type="button"
+							className={styles.markerPress}
+							data-transcript-view-context={row.entry.id}
+							aria-label={t(view === "summary" ? "viewSummaryLabel" : "viewNoteLabel")}
+							onClick={press}
+						/>
+					)
+				}
+			>
 				<Icon />
 				{active ? t("compacting") : t(marks)}
+				{press === undefined ? null : <ChevronRightIcon className={styles.markerChevron} />}
 			</Marker.Label>
-			{active ? <CancelCompaction key={row.task} task={row.task} /> : <ViewContext row={row} />}
+			{active ? <CancelCompaction key={row.task} task={row.task} /> : null}
 		</Marker.Root>
-	);
-}
-
-/** A separate action, never the note itself. Hosts without a session area have nowhere to open it. */
-function ViewContext({ row }: { readonly row: Extract<AnyRow, { kind: "marker" }> }) {
-	const { t } = useMessages(messages);
-	const side = useSessionSide();
-	const { view, entry } = row;
-	if (side === undefined || view === undefined) return null;
-	const pane = view === "summary" ? SummaryPane : NotePane;
-	return (
-		<Marker.Action
-			className={styles.viewContext}
-			data-transcript-view-context={entry.id}
-			aria-label={view === "summary" ? t("viewSummaryLabel") : undefined}
-			onClick={() => side.open(pane, { conversation: conversationKey(entry.conversationId), entry: entry.id })}
-		>
-			{view === "summary" ? t("viewSummary") : t("viewNote")}
-		</Marker.Action>
 	);
 }
 

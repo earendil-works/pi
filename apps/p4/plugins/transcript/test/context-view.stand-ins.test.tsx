@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { CompactionEntry, BACKGROUND_CONTEXT as context, ResetEntry } from "@earendil-works/p4/v1";
 import { AgentConversation, type EntriesQuery } from "@earendil-works/p4/v1/sessions";
-import { DESKTOP, ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { ROOT_CONVERSATION_ID as MAIN } from "@earendil-works/p4/v1/worker";
-import { waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
 import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { contextRoute } from "../context-route.ts";
@@ -20,6 +20,9 @@ import { transcriptWorld } from "./transcript-stand-ins.tsx";
 const SUMMARY =
 	"The conversation history before this point was compacted into the following summary:\n\n<summary>\n**Keep the tests.**\n</summary>";
 const NOTE = "Next: fix the build.\n\n![an image](https://example.org/photo.jpg)";
+// A marker's words are its button; its name says what it opens.
+const SUMMARY_BUTTON = "Context compacted, view summary";
+const NOTE_BUTTON = "Context handed off, view note";
 
 it("opens the committed text the transcript holds without a read, reuses its tab, and keeps others open", async () => {
 	const conversations = await conversationStandIn(DEPLOY_FIX, context, ["read"]);
@@ -71,8 +74,8 @@ it("opens the committed text the transcript holds without a read, reuses its tab
 			context,
 		);
 		const { screen, user } = page;
-		const viewNote = await screen.findByRole("button", { name: "View note" });
-		const summaries = screen.getAllByRole("button", { name: "View summary" });
+		const viewNote = await screen.findByRole("button", { name: NOTE_BUTTON });
+		const summaries = screen.getAllByRole("button", { name: SUMMARY_BUTTON });
 		assert.equal(summaries.length, 2);
 		assert.equal(document.querySelectorAll("[data-transcript-marker=reset]").length, 2);
 		assert.ok(document.querySelector("[data-transcript-marker=reset] button") === null);
@@ -111,9 +114,58 @@ it("opens the committed text the transcript holds without a read, reuses its tab
 		await conversations.probe.compaction({ step: "start" }, context);
 		await screen.findByText("Compacting context…");
 		assert.ok(document.querySelector("[data-transcript-marker=stopped] button") === null);
-		assert.equal(screen.getAllByRole("button", { name: "View summary" }).length, 2);
+		assert.equal(screen.getAllByRole("button", { name: SUMMARY_BUTTON }).length, 2);
 		await conversations.probe.compaction({ step: "end" }, context);
-		await waitFor(() => assert.equal(screen.getAllByRole("button", { name: "View summary" }).length, 3));
+		await waitFor(() => assert.equal(screen.getAllByRole("button", { name: SUMMARY_BUTTON }).length, 3));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page?.close(context);
+		await conversations.close(context);
+	}
+});
+
+it("on a phone, a marker's press opens its text in a sheet, as a run's line opens its steps", async () => {
+	const conversations = await conversationStandIn(DEPLOY_FIX, context, ["read"]);
+	let page: PageStandIns | undefined;
+	try {
+		await conversations.harness.commit(async (tx) => {
+			await tx.appendEntry(CompactionEntry, MAIN, {
+				data: { reason: "manual" },
+				model: [{ role: "user", timestamp: 1, content: [{ type: "text", text: SUMMARY }] }],
+			});
+			await tx.appendEntry(ResetEntry, MAIN, {
+				head: "self",
+				model: [{ role: "user", timestamp: 2, content: NOTE }],
+			});
+		}, context);
+		const reads: unknown[] = [];
+		page = await codingStandIns(
+			{
+				address: at([PI, P3, DEPLOY_FIX]),
+				viewport: PHONE,
+				builtIns: ["subagents"],
+				conversations: [conversations],
+				serve: [sessionModels()],
+				answers: async (call) => {
+					if (call.contract === AgentConversation.name && call.method === "entries") reads.push(call.args);
+					return null;
+				},
+			},
+			context,
+		);
+		const { screen, user } = page;
+		const before = page.history.url;
+		await user.click(await screen.findByRole("button", { name: SUMMARY_BUTTON }));
+		const sheet = await screen.findByRole("dialog", { name: "Compaction summary" });
+		await waitFor(() => assert.equal(sheet.querySelector("article")?.textContent, "Keep the tests."));
+		assert.ok(!page.history.url.includes("/~side/"), "a sheet, not a tab");
+		assert.ok(page.history.url.startsWith(before));
+		await user.click(within(sheet).getByRole("button", { name: "Close" }));
+		await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+		await user.click(screen.getByRole("button", { name: NOTE_BUTTON }));
+		const note = await screen.findByRole("dialog", { name: "Handoff note" });
+		await waitFor(() => assert.match(note.querySelector("article")?.textContent ?? "", /fix the build/));
+		assert.deepEqual(reads, [], "the sheet takes the entries the transcript holds");
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page?.close(context);

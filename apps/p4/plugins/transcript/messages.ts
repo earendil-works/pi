@@ -66,9 +66,9 @@ export const messages = transcriptPlugin.messages({
 		note: "Note",
 		compacted: "Context compacted",
 		handoff: "Context handed off",
-		viewSummary: "View summary",
-		viewSummaryLabel: "View summary",
-		viewNote: "View note",
+		// A settled compaction's or handoff's marker as a button: its words, then what it opens.
+		viewSummaryLabel: "Context compacted, view summary",
+		viewNoteLabel: "Context handed off, view note",
 		compactionSummary: "Compaction summary",
 		handoffNote: "Handoff note",
 		summaryTab: (entry: number) => `Summary #${entry}`,
