@@ -1,8 +1,17 @@
 // The onboarding plugin on the server: the owners' progress (`OnboardingStore`) and the calling owner's onboarding
 // (`Onboarding`, owner-only). A track's session is made at the owner's first press that needs it (`open`), not at the
-// plugin's start, so a Pi whose owners never take the tour gets none.
+// plugin's start, so a Pi whose owners never take the tour gets none. An owner's onboarding begins (`startedAt`) the
+// first time it is held: Show me around's chip or tile asks for it.
 
-import { type Ctx, defineFacet, type P4Principal, type PersonId, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Ctx,
+	defineFacet,
+	epochNow,
+	type P4Principal,
+	type PersonId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { admitOwner, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { Onboarding } from "./contract.ts";
@@ -21,6 +30,10 @@ export default defineFacet((host) => {
 			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 			const store = self.get(OnboardingStore, {});
 			const rows = self.liveQuery(store.progress.ofPerson, { person }, { first: TRACKS });
+			const started = self.liveQuery(store.started.ofPerson, { person }, { first: 1 });
+			// The first hold begins the person's onboarding; any later one finds the row and writes nothing. A failed
+			// write leaves `startedAt` null (Show me around stays) until the next hold tries again.
+			store.start({ person, at: epochNow() }, BACKGROUND_CONTEXT).catch(() => {});
 			// One `open` at a time per track (this object is the person's, shared by every tab and device): two shown at
 			// once would each find no session and make one. A rejection doesn't hold up the next.
 			const opening = new Map<Track, Promise<unknown>>();
@@ -37,6 +50,7 @@ export default defineFacet((host) => {
 			};
 			return {
 				tracks: self.derive([rows], ([{ rows: tracks }]) => tracks),
+				startedAt: self.derive([started], ([{ rows }]) => rows[0]?.at ?? null),
 				open: ({ track }, ctx) => oneAtATime(track, () => open(person, track, ctx)),
 				reach: ({ track, step }, ctx) => store.reach({ person, track, step }, ctx),
 				finish: ({ track }, ctx) => store.finish({ person, track }, ctx),

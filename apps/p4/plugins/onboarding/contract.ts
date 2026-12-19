@@ -1,7 +1,18 @@
 // The onboarding plugin's contract (`@earendil-works/p4/v1/onboarding`): its app's name, the tracks and steps, and the
 // owner's onboarding (`Onboarding`), and its messages for the German catalog. Data only: every facet imports it.
 
-import { arr, bool, method, nullable, obj, oneOf, Server, type Static, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	EpochMs,
+	method,
+	nullable,
+	obj,
+	oneOf,
+	Server,
+	type Static,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { onboardingPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -52,18 +63,21 @@ export type TrackProgress = Static<typeof TrackProgress>;
 
 /**
  * The calling owner's onboarding, owners only: their progress per track (`tracks`, one entry per track they began,
- * theirs alone). `open` makes the track's session in Global on its
+ * theirs alone) and when their onboarding began (`startedAt`: the first time it was held, stamped by the server then;
+ * `null` only until that lands). Show me around is offered while no track is finished and for 48 hours from
+ * `startedAt` (`showsAround`). `open` makes the track's session in Global on its
  * first call, and again once it was archived or removed, and answers it; `reach` records the step reached; `finish`
  * that the track's end was reached.
  */
 export const Onboarding = onboardingPlugin.remote("tracks", {
 	// 2: the craft track and the steps share (as a step), project, instructions and plugins gone. 3: restart gone.
-	version: 3,
+	// 4: `startedAt`.
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.
 	admission: obj({}),
-	state: { tracks: arr(TrackProgress) },
+	state: { tracks: arr(TrackProgress), startedAt: nullable(EpochMs) },
 	methods: {
 		open: method(obj({ track: Track }), WorkspaceId),
 		reach: method(obj({ track: Track, step: TourStep })),
