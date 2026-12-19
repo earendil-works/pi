@@ -1,13 +1,14 @@
 // The act right after a provider connected in the first run (`ConnectedAct`), before Session defaults: Global's model
-// providers as rows (the one just connected, and any added since: its mark, its name, how many models it offers); Add
+// providers as rows in the order they came (the one just connected on top, any added since under it: its mark, its
+// name, how many models it offers); Add
 // more providers (All model providers' add sheet over the act, only for whoever may make one) and Continue on to
 // Session defaults.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ModelProviderV5 } from "@earendil-works/p4/v1/providers";
 import { AddThing, useMessages } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import styles from "./defaults-act.module.css";
 import { useMakesProviders } from "./defaults-act.tsx";
 import type { GlobalThing } from "./global-things.ts";
@@ -30,10 +31,11 @@ export function ConnectedAct({
 	const { t } = useMessages(messages);
 	const maker = useMakesProviders(pi);
 	const [adding, setAdding] = useState(false);
+	const shown = useArrivalOrder(providers);
 	return (
 		<>
 			<div className={rows.rows} data-home-connected="">
-				<ProviderList pi={pi} providers={providers} />
+				<ProviderList pi={pi} providers={shown} />
 			</div>
 			<div className={styles.actions}>
 				{maker ? (
@@ -55,4 +57,12 @@ export function ConnectedAct({
 			) : null}
 		</>
 	);
+}
+
+/** `providers` in the order they first showed here (Pi's list has its own order): the newest last. */
+function useArrivalOrder(providers: readonly GlobalThing[]): readonly GlobalThing[] {
+	const seen = useRef<ThingId[]>([]);
+	for (const provider of providers) if (!seen.current.includes(provider.thing)) seen.current.push(provider.thing);
+	const at = (provider: GlobalThing) => seen.current.indexOf(provider.thing);
+	return providers.toSorted((a, b) => at(a) - at(b));
 }
