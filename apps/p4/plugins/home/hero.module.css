@@ -28,7 +28,7 @@
 	grid-template-columns: auto auto;
 	column-gap: calc(var(--s) * 1.25);
 	/* A clear gap between the lockup and its tagline: the token at Home's size, in step with a smaller unit's lockup. */
-	row-gap: min(var(--semantic-dimension-space-gap-xx-large), calc(var(--s) * 2.4));
+	row-gap: min(2 * var(--semantic-dimension-space-gap-x-large), calc(var(--s) * 3.2));
 	align-items: start;
 }
 
