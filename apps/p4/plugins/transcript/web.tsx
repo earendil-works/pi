@@ -129,7 +129,9 @@ export default defineFacet((host, self) => {
 			tabName: (props) => <ContextTabName {...props} title="summaryTab" />,
 			title: messages.message("compactionSummary"),
 			icon: CompressIcon,
-			component: (props: SidePartProps<ContextSpot | undefined>) => <ContextView {...props} kind="pi.compaction" />,
+			component: (props: SidePartProps<ContextSpot | undefined>) => (
+				<ContextView {...props} kind="pi.compaction" models={models} />
+			),
 			route: contextRoute,
 			opens: "open",
 			tabs: "each",
@@ -139,7 +141,9 @@ export default defineFacet((host, self) => {
 			tabName: (props) => <ContextTabName {...props} title="handoffTab" />,
 			title: messages.message("handoffNote"),
 			icon: MoveUpIcon,
-			component: (props: SidePartProps<ContextSpot | undefined>) => <ContextView {...props} kind="pi.reset" />,
+			component: (props: SidePartProps<ContextSpot | undefined>) => (
+				<ContextView {...props} kind="pi.reset" models={models} />
+			),
 			route: contextRoute,
 			opens: "open",
 			tabs: "each",

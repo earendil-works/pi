@@ -1,4 +1,5 @@
-// A committed context marker opens its own read-only tab in the coding app, by conversation and entry.
+// A committed context marker opens its own read-only tab in the coding app, by conversation and entry, from the entries
+// the transcript holds; only an entry no model holds is read, just that one.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -12,13 +13,15 @@ import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "..
 import { conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { contextRoute } from "../context-route.ts";
 import { ContextView } from "../context-view.tsx";
+import { ConversationModels } from "../conversation-model.ts";
+import { FRAMES } from "../live-store.ts";
 import { transcriptWorld } from "./transcript-stand-ins.tsx";
 
 const SUMMARY =
 	"The conversation history before this point was compacted into the following summary:\n\n<summary>\n**Keep the tests.**\n</summary>";
 const NOTE = "Next: fix the build.\n\n![an image](https://example.org/photo.jpg)";
 
-it("opens just the committed text, reuses its tab, and keeps other summaries and notes open", async () => {
+it("opens the committed text the transcript holds without a read, reuses its tab, and keeps others open", async () => {
 	const conversations = await conversationStandIn(DEPLOY_FIX, context, ["read"]);
 	let page: PageStandIns | undefined;
 	try {
@@ -82,9 +85,8 @@ it("opens just the committed text, reuses its tab, and keeps other summaries and
 		assert.equal(article.textContent, "Keep the tests.");
 		assert.ok(article.querySelector("strong"));
 		assert.ok(page.history.url.includes(`/~side/pi.transcript.summary/${ROOT_CONVERSATION}/${summary}`));
-		// StrictMode replays mount effects. Every read must ask for the single entry the person opened.
-		assert.ok(reads.length > 0);
-		for (const query of reads) assert.deepEqual(query, { minEntry: summary, maxEntry: summary, limit: 1 });
+		// The transcript holds the entry: the tab takes it from there and asks the worker for nothing.
+		assert.deepEqual(reads, []);
 		await user.click(viewNote);
 		const handoff = await screen.findByRole("article", { name: "Handoff note" });
 		assert.ok(page.history.url.includes(`/~side/pi.transcript.note/${ROOT_CONVERSATION}/${note}`));
@@ -104,6 +106,7 @@ it("opens just the committed text, reuses its tab, and keeps other summaries and
 		for (const title of [`Summary #${summary}`, `Summary #${overflow}`, `Handoff #${note}`]) {
 			await screen.findByRole("tab", { name: title });
 		}
+		assert.deepEqual(reads, [], "no tab read an entry the transcript holds");
 		await conversations.probe.stopped({ text: "" }, context);
 		await conversations.probe.compaction({ step: "start" }, context);
 		await screen.findByText("Compacting context…");
@@ -132,7 +135,7 @@ it("rejects malformed or ambiguous entry addresses", () => {
 	}
 });
 
-it("retries a failed read and never shows a missing, mismatched or empty entry", async () => {
+it("reads an entry no model holds, retries a failed read, never shows a missing, mismatched or empty entry", async () => {
 	let offline = true;
 	let first = true;
 	const note = { kind: "pi.reset", conversationId: MAIN, model: [{ role: "user", timestamp: 1, content: "A note." }] };
@@ -167,10 +170,13 @@ it("retries a failed read and never shows a missing, mismatched or empty entry",
 		context,
 	);
 	const { page } = world;
+	// Models no transcript fills: every entry is one no model holds.
+	const models = new ConversationModels(FRAMES);
 	const show = (entry: number, session = DEPLOY_FIX) =>
 		page.render(
 			<ContextView
 				kind="pi.reset"
+				models={models}
 				session={session}
 				conversation={ROOT_CONVERSATION}
 				route={{
