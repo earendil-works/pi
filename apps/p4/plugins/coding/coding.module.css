@@ -256,6 +256,11 @@
 	padding: var(--semantic-dimension-space-padding-x-large);
 }
 
+/* A hosted start uses the transcript column's side padding, like the app's own start screen. */
+.inset:has(.startPlace) {
+	padding-inline: 0;
+}
+
 /* The window's title row's room at the top of a screen or the rail, as tall as the row the chrome publishes (none
  * where it draws its own bar): empty, and the window drags from it (`--app-region`, the host bridge's stand-in for CSS
  * `app-region`, inherited: on this element alone, never on the screen around its content). */

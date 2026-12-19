@@ -12,7 +12,8 @@
 // `start-handover.stand-ins.test.tsx`.
 // Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
 // and the footer's), the first-login card on the field's edges; on a desktop the field's middle about 40% down the
-// screen, on a phone the block at the top, the question still as the block grows.
+// screen, on a phone the block at the top, the question still as the block grows. A hosted start has the same column
+// and no divider under the shared title row.
 // Placed by another app through its token, the session handed to its `onStarted`: page stand-ins
 // (`start-composer.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -433,6 +434,10 @@ describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
+			const titleEdge = () =>
+				browser.evaluate<string>(
+					`getComputedStyle(document.querySelector("[data-coding-app] > main [data-coding-title-row]")).borderBlockEndWidth`,
+				);
 			for (const viewport of [DESKTOP, MID_DESKTOP, NARROW_DESKTOP, PHONE_WIDE_DESKTOP, PHONE]) {
 				const width = `${viewport.width}px`;
 				await browser.size(viewport);
@@ -445,6 +450,7 @@ describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
 				await stillScreen(browser);
 				const start = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
 				assert.deepEqual(placeOf(start), session, width);
+				assert.equal(await titleEdge(), "0px", `${width}: no divider above the start screen`);
 				await browser.type(FIELD, "Tidy the build");
 				await browser.click(SEND);
 				await browser.wait(`document.querySelector("[data-coding-start-login]") !== null`);
@@ -459,15 +465,11 @@ describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
 				if (viewport.phone)
 					assert.ok((start.belowTop ?? 0) < 120, `${width}: the block at the top, ${start.belowTop}`);
 				else assert.ok(Math.abs(middle - 0.4) < 0.03, `${width}: the field's middle 40% down, ${middle}`);
-				// A project's own view places the token in the app's inset under its header: the same column once the
-				// column is at its cap and centred.
-				if (viewport === DESKTOP) {
-					await w.page.open(w.at([w.pi, w.p3]));
-					await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-					await stillScreen(browser);
-					const project = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
-					assert.deepEqual(placeOf(project), session, `${width}: a project's view`);
-				}
+				await w.page.open(w.at([w.pi, w.p3]));
+				await stillScreen(browser);
+				const project = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
+				assert.deepEqual(placeOf(project), session, `${width}: a project's view`);
+				assert.equal(await titleEdge(), "0px", `${width}: no divider above a hosted start`);
 			}
 		} finally {
 			await w.close();

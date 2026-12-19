@@ -212,9 +212,8 @@ export type StartComposerProps = {
  * works, the first-login ask, and the composer whose first message makes the session there (its files held until
  * then, uploaded into that session). Layout for the placing view: it brings its own column, the conversation's
  * (`TranscriptColumn`), so it fills its place's width (a place sized to its content gives it none) and its composer
- * stands where a session's does when its place is as wide as a session's view and adds no side inset of its own (the
- * coding app's start screen; a project's view in the app keeps the app's inset under its header, 16px in at each side
- * in a narrow view).
+ * stands where a session's does when its place is as wide as a session's view and adds no side inset of its own.
+ * The coding app leaves the full width to the start layout both directly and in a hosted view.
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
 
