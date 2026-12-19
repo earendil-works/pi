@@ -172,6 +172,27 @@ describe("the session's models on the page", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("a new reader can leave with one provider ready and another loading, without showing a partial list or warning", async () => {
+		const list = {
+			listed: standInRows("listed", Listed, listedOf([anthropic])),
+			complete: standInValue<boolean>(true),
+			open: standInValue<boolean>(true),
+		};
+		page = await pageStandIns({ serve: [served(list)], facets: PROVIDERS_FACET }, context);
+		page.render(<Rows workspace={pi} />);
+		await page.screen.findByText(`Work Anthropic:${anthropic}`);
+		page.frames.gate(openai);
+		list.listed.set(listedOf([anthropic, openai]));
+		await waitFor(() => assert.ok(page!.frames.held().length));
+		// A second reader (a press, cancelled before the click) has never shown this list.
+		page.render(<Rows key="press" workspace={pi} />);
+		await page.screen.findByText("loading");
+		page.render(<p>Cancelled</p>);
+		await page.screen.findByText("Cancelled");
+		page.frames.release();
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("keeps the rows shown while a provider joining loads, and adds it once its hold is ready", async () => {
 		const list = {
 			listed: standInRows("listed", Listed, listedOf([anthropic])),

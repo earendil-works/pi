@@ -5,6 +5,7 @@ import { type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/p4/
 import { AgentConversation, ConversationChoice, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { type AppProps, useHeld, useLinks, useLocate, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { useRoute } from "@earendil-works/p4/v1/web/kit";
+import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useMainConversation, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { createContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CodingRoute, codingRoute, MAIN } from "./app-route.ts";
@@ -96,7 +97,7 @@ const INERT: ViewRoute<CodingRoute> = { value: MAIN, inner: [], go: () => {}, re
 
 const NO_READ = [] as const;
 
-/** Only the shared holds that decide the rows and writable field. Presence and read marks belong to the frame. */
+/** Share the incoming frame's reads. Presence and read marks belong to the frame. */
 function SessionReads({
 	session,
 	report,
@@ -106,6 +107,9 @@ function SessionReads({
 }) {
 	const main = useMainConversation(session);
 	const agent = useSessionAgent(session, NO_READ);
+	// Enter has no SessionPress, and a short press can end before the provider list answers.
+	// Follow the list to its models here, but never wait for them.
+	useSessionModels(session, "own");
 	const params = main.kind === "ready" ? { session, conversation: main.main } : undefined;
 	const feed = useHeld(AgentConversation, params, NO_READ);
 	const choice = useHeld(ConversationChoice, params, NO_READ);

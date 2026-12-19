@@ -302,9 +302,7 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 				BACKGROUND_CONTEXT,
 			);
 			await start(w, DESKTOP);
-			const { x, y, width, height } = await b.box(row(loose));
-			const click = { x: x + width / 2, y: y + height / 2, button: "left", clickCount: 1 };
-			await b.call("Input.dispatchMouseEvent", { ...click, type: "mousePressed", buttons: 1 });
+			const click = await pressLoose(w);
 			await admitPress(w, "except-agent");
 			// Locate already answered on the press. The click must still wait on the field, but never indefinitely.
 			await b.call("Emulation.setVirtualTimePolicy", { policy: "pause" });
@@ -327,6 +325,177 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 		}
 	});
 
+	it("cancels a press cleanly while only the shared provider's models are ready", async () => {
+		const w = await codingWorld(DESKTOP);
+		const { page, loose } = w;
+		const b = page.browser;
+		try {
+			const by = await owner(page.server, BACKGROUND_CONTEXT);
+			await testModelProvider(page.server, { workspace: w.pi, by }, BACKGROUND_CONTEXT);
+			const provider = await testModelProvider(
+				page.server,
+				{ workspace: loose, by, name: "Destination" },
+				BACKGROUND_CONTEXT,
+			);
+			await start(w, DESKTOP);
+			await b.wait(`document.querySelector('[data-composer-state-action]')`);
+			await gateFrames(page, "pi.providers.model-provider-models");
+			await pressLoose(w);
+			await gatedFrames(page);
+			const [rows] = await heldFrames(page);
+			assert.ok(rows?.kind === "hold" && rows.params.includes(provider));
+			await b.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: 1, y: 1, button: "left", clickCount: 1 });
+			await b.evaluate(PAINTED);
+			await at(page, w.at([w.pi, w.p3, w.deployFix]));
+			assert.deepEqual(b.errors, []);
+		} finally {
+			await releaseFrames(page);
+			await w.close();
+		}
+	});
+
+	it("shows the field before the deadline even with the destination provider's models outstanding", async () => {
+		const w = await codingWorld(DESKTOP);
+		const { page, loose } = w;
+		const b = page.browser;
+		try {
+			const by = await owner(page.server, BACKGROUND_CONTEXT);
+			await start(w, DESKTOP);
+			const click = await pressLoose(w);
+			await admitPress(w);
+			// A provider joins during the press, after the field's own reads have all answered.
+			await gateFrames(page, "pi.providers.model-provider-models");
+			const provider = await testModelProvider(page.server, { workspace: loose, by }, BACKGROUND_CONTEXT);
+			await gatedFrames(page);
+			const [rows] = await heldFrames(page);
+			assert.ok(rows?.kind === "hold" && rows.params.includes(provider));
+			await b.call("Emulation.setVirtualTimePolicy", { policy: "pause" });
+			await b.call("Input.dispatchMouseEvent", { ...click, type: "mouseReleased" });
+			await b.wait(`document.querySelector("[data-coding-session='${loose}'] [data-message]")?.isContentEditable`);
+			assert.equal(await b.text("[data-composer-state]"), "");
+			await releaseFrames(page);
+			await b.wait(`document.querySelector('[data-composer-state-action]')`);
+			assert.equal(await b.text("[data-composer-state-action]"), "Choose model");
+			assert.deepEqual(b.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await releaseFrames(page);
+			await w.close();
+		}
+	});
+
+	for (const input of ["Enter", "touch", "press with a different provider"]) {
+		it(`opens with the provider's warning and picker on ${input}`, async () => {
+			const viewport = input === "touch" ? PHONE : DESKTOP;
+			const w = await codingWorld(viewport);
+			const { page, loose } = w;
+			const b = page.browser;
+			try {
+				const by = await owner(page.server, BACKGROUND_CONTEXT);
+				const different = input === "press with a different provider";
+				await testModelProvider(page.server, { workspace: different ? w.p3 : w.pi, by }, BACKGROUND_CONTEXT);
+				const provider = different
+					? await testModelProvider(page.server, { workspace: loose, by, name: "Destination" }, BACKGROUND_CONTEXT)
+					: undefined;
+				await start(w, viewport);
+				await b.wait(`document.querySelector('[data-composer-state-action]')`);
+				await b.evaluate(`(() => {
+					window.first = new Promise(done => {
+						const watch = new MutationObserver(() => {
+							const dock = document.querySelector("[data-coding-session='${loose}'] [data-main-foot]");
+							// A deadline placeholder is not the field. Measure the first actual composer.
+							if (!dock?.querySelector('[data-message]')) return;
+							watch.disconnect();
+							const read = () => ({
+								height: Math.round(dock.getBoundingClientRect().height),
+								warning: dock.querySelector('[data-composer-state]')?.textContent.includes('No model is chosen'),
+								action: dock.querySelector('[data-composer-state-action]')?.textContent,
+								picker: dock.querySelector('[data-composer-footer] [data-providers-model-trigger]')?.checkVisibility()
+							});
+							const mount = read();
+							requestAnimationFrame(() => done([mount, read()]));
+						});
+						watch.observe(document.body, { childList: true, subtree: true });
+					});
+				})()`);
+				if (provider !== undefined) {
+					const click = await pressLoose(w);
+					await admitPress(w, "all", provider);
+					await gateFrames(page, "");
+					await b.call("Input.dispatchMouseEvent", { ...click, type: "mouseReleased" });
+				} else {
+					if (input === "Enter") {
+						// Neither focus nor a modified click should start a switch here.
+						await b.evaluate(`(() => {
+							const link = document.querySelector("${row(loose)}");
+							link.focus();
+							document.addEventListener('click', e => e.preventDefault(), { once: true });
+							link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+						})()`);
+						await b.evaluate(PAINTED);
+						assert.deepEqual(await heldFrames(page), []);
+						await b.enter();
+					} else await touch(b, row(loose));
+					await gatedFrames(page);
+					const held = (await heldFrames(page)).filter((f) => f.kind === "hold");
+					const models = held.find(
+						(f) => f.contract === "pi.providers.session-models" && f.params.includes(loose),
+					);
+					assert.ok(models, "the model list starts alongside Locate");
+					assert.ok(
+						held.some(
+							(f) =>
+								f.contract === "pi.things.things-list" &&
+								f.params.includes("pi.sessions.agent") &&
+								f.params.includes(loose),
+						),
+						"the agent list starts alongside Locate",
+					);
+					// The field cannot appear until the agent answers. Let the model list bind first.
+					await recordReplies(b);
+					await b.evaluate('window.releaseGate(); window.gate.match = "pi.sessions.agent"');
+					await waitForReplies(b, new Set([models.id]));
+					await releaseFrames(page);
+				}
+				const first = await b.evaluate("window.first");
+				await releaseFrames(page);
+				await b.wait(`document.querySelector('[data-coding-here="0"][data-coding-here-granted="0"]')`);
+				await b.wait(`document.querySelector('[data-composer-state-action]')`);
+				const final = {
+					height: Math.round((await b.box("[data-main-foot]")).height),
+					warning: true,
+					action: "Choose model",
+					picker: true,
+				};
+				assert.deepEqual(first, [final, final]);
+				const holds = await sentHolds(page);
+				assert.equal(
+					holds.filter(
+						(f) =>
+							f.contract === "pi.things.things-list" &&
+							f.params.includes(loose) &&
+							f.params.includes("pi.sessions.agent"),
+					).length,
+					1,
+					"the field reuses the activated session's agent list",
+				);
+				assert.equal(
+					holds.filter((f) => f.contract === "pi.providers.session-models" && f.params.includes(loose)).length,
+					1,
+				);
+				assert.equal(
+					holds.filter((f) => f.contract === "pi.providers.model-provider-models").length,
+					different ? 2 : 1,
+				);
+				assert.deepEqual(b.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await releaseFrames(page);
+				await w.close();
+			}
+		});
+	}
+
 	it("shows the answer, writable field, warning, picker and Share from the first switch after reload", async () => {
 		const w = await codingWorld(DESKTOP, "dark", "owner", ["test/plugins/transcript-answer"]);
 		const { page, loose } = w;
@@ -345,9 +514,7 @@ describe("feedback before a session switch resolves", { skip: BROWSER_SKIP }, ()
 			);
 			await start(w, DESKTOP);
 			await b.wait(`document.querySelector('[data-composer-state-action]')`);
-			const { x, y, width, height } = await b.box(row(loose));
-			const click = { x: x + width / 2, y: y + height / 2, button: "left", clickCount: 1 };
-			await b.call("Input.dispatchMouseEvent", { ...click, type: "mousePressed", buttons: 1 });
+			const click = await pressLoose(w);
 			const pressed = await admitPress(w);
 			// Nothing asked for after the click can rescue the first paint.
 			await gateFrames(page, "");
@@ -625,17 +792,20 @@ async function afterLocate(w: CodingWorld) {
 	await checkWait(b, "Opening Loose ends…");
 }
 
+/** Hold the mouse down on the destination until the test releases it. */
+async function pressLoose({ page, loose }: CodingWorld) {
+	const b = page.browser;
+	const { x, y, width, height } = await b.box(row(loose));
+	const click = { x: x + width / 2, y: y + height / 2, button: "left", clickCount: 1 };
+	await b.call("Input.dispatchMouseEvent", { ...click, type: "mousePressed", buttons: 1 });
+	return click;
+}
+
 /** Wait for the press's holds to bind, optionally leaving just the agent behind the gate. */
-async function admitPress({ page, loose }: CodingWorld, admit: "all" | "except-agent" = "all") {
+async function admitPress({ page, loose }: CodingWorld, admit: "all" | "except-agent" = "all", provider?: string) {
 	const b = page.browser;
 	await gatedFrames(page);
-	await b.evaluate(`(() => {
-		window.replies = [];
-		const socket = window.gate.held[0][0];
-		const receive = e => window.replies.push(Array.from(new Uint8Array(e.data)));
-		socket.addEventListener('message', receive);
-		window.stopRecording = () => socket.removeEventListener('message', receive);
-	})()`);
+	await recordReplies(b);
 	if (admit === "all") await releaseFrames(page);
 	else await b.evaluate('window.releaseGate(); window.gate.match = "pi.sessions.agent"');
 	const holds = await eventually(
@@ -659,13 +829,38 @@ async function admitPress({ page, loose }: CodingWorld, admit: "all" | "except-a
 		"only the pressed session's first reads, never presence",
 	);
 	const pending = new Set(holds.filter((f) => admit === "all" || f.contract !== "pi.sessions.agent").map((f) => f.id));
+	if (provider !== undefined) {
+		const rows = await eventually(
+			async () =>
+				(await sentHolds(page)).find(
+					(f) => f.contract === "pi.providers.model-provider-models" && f.params.includes(provider),
+				),
+			(hold) => hold !== undefined,
+		);
+		assert.ok(rows);
+		pending.add(rows.id);
+	}
+	await waitForReplies(b, pending);
+	return holds;
+}
+
+async function recordReplies(b: Browser) {
+	await b.evaluate(`(() => {
+		window.replies = [];
+		const socket = window.gate.held[0][0];
+		const receive = e => window.replies.push(Array.from(new Uint8Array(e.data)));
+		socket.addEventListener('message', receive);
+		window.stopRecording = () => socket.removeEventListener('message', receive);
+	})()`);
+}
+
+async function waitForReplies(b: Browser, pending: Set<number>) {
 	while (pending.size > 0) {
 		await b.wait("window.replies.length");
 		const reply = binaryCodec.decode(new Uint8Array(await b.evaluate<number[]>("window.replies.shift()")));
 		if (reply.kind === "bound") for (const { hold } of reply.holds) pending.delete(hold);
 	}
 	await b.evaluate("window.stopRecording()");
-	return holds;
 }
 
 async function touch(b: Browser, selector: string, end: "touchEnd" | "touchCancel" = "touchEnd") {

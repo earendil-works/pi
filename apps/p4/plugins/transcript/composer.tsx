@@ -238,6 +238,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const report = attaching && !holding ? reported : undefined;
 	const attach = report?.kind === "attach" ? report : undefined;
 	const attachable = holding ? attachParts.length > 0 : attach !== undefined;
+	const attachLoading = report?.kind === "loading" && attachParts.length > 0;
 	const onAttach = useCallback(
 		(files: File[], details: ComposerAttachDetails<MessageChip>) => {
 			const chips = holding ? uploads.hold(files) : attach === undefined ? [] : uploads.attach(files, attach);
@@ -326,7 +327,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					onKeyDown={onPromptKey}
 					placeholder={placeholder ?? t("placeholder")}
 				/>
-				<Composer.Controls className={styles.controls}>
+				<Composer.Controls className={styles.controls} data-attach-loading={attachLoading ? "" : undefined}>
 					{attachable ? (
 						<Composer.Attach
 							aria-label={t("attach")}
@@ -347,7 +348,20 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls, placeholder, attachable, menu, onPromptKey, chatOn, chatToggle],
+		[
+			t,
+			stoppable,
+			stop,
+			where,
+			controls,
+			placeholder,
+			attachable,
+			attachLoading,
+			menu,
+			onPromptKey,
+			chatOn,
+			chatToggle,
+		],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const { location } = props;

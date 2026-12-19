@@ -1,13 +1,15 @@
 // The coding plugin's look for session rows in the rail (its `CodingRailRows` entry, target §20).
 
-import { sessionOf, Workspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import { sessionOf, ThingsList, Workspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AgentConversation,
+	AgentKind,
 	ROOT_MAIN,
 	type SessionSummary,
 	messages as sessionsMessages,
 } from "@earendil-works/p4/v1/sessions";
 import { type PreHold, useMessages } from "@earendil-works/p4/v1/web";
+import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { markOf, reasonOf, TimeAgo, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { preHoldSessionComposer } from "@earendil-works/p4/v1/web/transcript";
 import { useLayoutEffect } from "react";
@@ -55,6 +57,8 @@ export function preholdSession(row: RailRow, preHold: PreHold): void {
 	const session = sessionOf(row.workspace);
 	preHold(Workspace, { workspace: row.workspace }, ROW_FACTS);
 	preHold(AgentConversation, { session, conversation: main }, NO_READ);
+	// Enter has no SessionPress. Start useSessionAgent's list with Locate for either input.
+	preHold(ThingsList, { workspace: session, kind: AgentKind.name, from: "" }, ["list"]);
 	preHoldSessionComposer(preHold, session, main);
 }
 
@@ -64,7 +68,7 @@ const ROW_FACTS = ["activity"] as const;
 /** The conversation and agent held for their grants, reading no member. */
 const NO_READ = [] as const;
 
-/** Start the frame's agent lookup (its list, then the thing) only while the person presses this session. */
+/** Follow the agent and provider lists to their second reads while the person presses this session. */
 export function SessionPress({
 	workspace,
 	pointer,
@@ -75,6 +79,7 @@ export function SessionPress({
 	readonly setPointer: (pointer: number | undefined) => void;
 }) {
 	useSessionAgent(sessionOf(workspace), NO_READ);
+	useSessionModels(workspace, "own");
 	useLayoutEffect(() => {
 		// Release can land outside the link. Listen without capturing the pointer: the link still drags a mention.
 		const press = new window.AbortController();

@@ -269,6 +269,33 @@ describe("the conversation's model", () => {
 		stop();
 	});
 
+	it("reopens with current rows and live slices together, keeping an unchanged view", async () => {
+		const { ref, state } = feed(2);
+		state.value = view(1, 1, { "pi.live": { run: { taskId: 1 } } });
+		// No frame flush: the first render of the rows must already have the new busy state.
+		const model = new ConversationModel(ref, () => () => {});
+		const stop = model.follow(actionOverlap);
+		await settle();
+		stop();
+		const seen: [number, boolean][] = [];
+		const unsubscribe = model.subscribe(() => seen.push([model.items().length, model.live.get("busy")]));
+		assert.equal(model.state(), "ready", "unchanged history can mount immediately");
+		const again = model.follow(actionOverlap);
+		await settle();
+		assert.equal(seen.length, 0, "an unchanged view needs no update");
+		again();
+		state.value = view(1, 2);
+		assert.equal(model.state(), "waiting", "do not start reveals from stale history");
+		const close = model.follow(actionOverlap);
+		assert.equal(model.state(), "ready");
+		assert.equal(model.items().length, 2);
+		assert.equal(model.live.get("busy"), false);
+		await settle();
+		assert.deepEqual(seen, [[2, false]], "one consistent snapshot");
+		unsubscribe();
+		close();
+	});
+
 	it("takes a newer watch value even after a synchronous first view", async () => {
 		const { ref, state } = feed(2);
 		state.value = view(1, 2);
@@ -810,6 +837,24 @@ describe("the conversation's model, when a load fails", () => {
 			close();
 		});
 	}
+
+	it("waits for the watch on return when Read was lost while away", async (t) => {
+		const { ref, state } = feed(1);
+		state.value = view(1, 1);
+		const model = new ConversationModel(ref, now);
+		const stop = model.follow(actionOverlap);
+		await settle();
+		stop();
+		t.mock.getter(ref.view, "value", () => {
+			throw forbidden("lost Read");
+		});
+		assert.equal(model.state(), "waiting", "no old rows before the first follower commits");
+		const close = model.follow(actionOverlap);
+		assert.equal(model.state(), "waiting", "a denied snapshot is not the previous view");
+		await settle();
+		assert.equal(model.state(), "ready", "the watch confirmed access");
+		close();
+	});
 
 	it("never reuses the admitted view after losing Read, even when regranted the same object", async () => {
 		const { ref, state, fail } = feed(2);

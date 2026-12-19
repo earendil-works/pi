@@ -164,6 +164,13 @@ const RowLine = memo(function RowLine({
 					className={styles.link}
 					href={href}
 					onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
+					// Keyboard and assistive activation click the link without a pointer press.
+					onClick={(event) => {
+						events.onClick?.(event);
+						if (event.detail !== 0 || event.defaultPrevented || event.button !== 0) return;
+						if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+						press();
+					}}
 					// The primary button's or a touch's press: the click that follows opens the row.
 					onPointerDown={(event) => {
 						events.onPointerDown?.(event);

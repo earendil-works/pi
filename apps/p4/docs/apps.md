@@ -340,10 +340,11 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   names what the main area shows: a workspace or a thing at the place where it appears. Each row reads its own
   answers, so a click or a fold renders only the rows whose answers changed.
 
-  A press holds ahead; it isn't yet a move. Only the session under the primary press starts the frame's agent
-  lookup (the list, then the agent for its grants; `SessionPress`). Release, cancellation, a drag or losing the
-  window's focus ends that hold. The frame reuses the page's lingering references and still checks its own grants.
-  A press never holds presence: only showing a session counts as being there.
+  A press holds ahead; it isn't yet a move. Only the session under the primary press follows the agent and
+  provider lists to the agent's grants and the providers' models (`SessionPress`). Release, cancellation, a drag
+  or losing the window's focus ends those reads. Activating a link with Enter starts the same first reads as a
+  pointer press; moving focus alone starts none. The frame reuses the page's lingering references and still
+  checks its own grants. A press never holds presence: only showing a session counts as being there.
 
   Once the address names another workspace and the page's `Locate` still waits, the coding app dims the main area.
   The destination row keeps its hover background, even when the phone drawer reopens. It stays clickable and isn't
@@ -358,8 +359,11 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
 
   On a switch between two main session screens under one rail root, `Locate` can answer a frame before the
   conversation. Keep the outgoing screen until the new main conversation's feed answers and, with Send, its agent
-  and model choice answer. `SessionReads` shares just those holds with the frame. It draws nothing and neither
-  joins the session nor marks it read. The page host decides the address as usual; the kept screen cannot write it.
+  and model choice answer. `SessionReads` shares these holds with the frame. It follows the provider list to
+  the models for the picker and its notice even when a short press ended before the list answered. On Enter
+  there is no `SessionPress`: `SessionReads` alone follows the lists to the agent and the models before the
+  switch. Neither rows nor field wait for those models. It draws nothing and neither joins the session nor marks it read.
+  The page host decides the address as usual; the kept screen cannot write it.
   A fully held switch needs no opening announcement. A switch to a side tab or an exact message, a first open and a
   session placed by another app don't wait this way.
 
@@ -482,7 +486,7 @@ starts with the requested workspace and role, even if you previously picked a br
   session frame, ⌘K offers the same action as **Pin session** or **Unpin session**, even with the sidebar
   collapsed or the phone drawer closed. A `SessionFrame` placed by another app offers neither.
 - **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions?, prehold? }` (the first in
-  plugin order wins a kind). `prehold(row, preHold)` runs on a press of a row's link, before its click: what the
+  plugin order wins a kind). `prehold(row, preHold)` runs on a pointer press or keyboard activation of a link: what the
   screen it opens holds first, asked for while the page still locates the address (the rail holds the row's `Locate`
   itself, `preHoldLocate`); the session kind's holds the session's workspace with its row facts and its main
   conversation. The first rows can arrive in one round trip. On a quick switch they can wait for the writable

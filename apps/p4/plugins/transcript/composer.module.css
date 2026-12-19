@@ -283,6 +283,13 @@
 	margin-inline-end: 0;
 }
 
+/* Keep Chat still while Attach loads: the width of Elanor's default-density IconButton, with the row's own gap.
+ * If no part can attach, Chat takes the first place. */
+.controls[data-attach-loading]:has(> .chatToggle)::before {
+	content: "";
+	flex: 0 0 var(--semantic-dimension-size-medium);
+}
+
 .chatToggle {
 	--chat-toggle-edge: transparent;
 

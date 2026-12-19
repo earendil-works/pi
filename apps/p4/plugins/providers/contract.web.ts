@@ -271,21 +271,24 @@ function useRows(
 	const listed = list?.listed.rows ?? NONE;
 	const params = useMemo(() => listed.map(({ provider }) => ({ provider })), [listed]);
 	const holds = useHeldEach(ModelProviderModels, params, MODELS);
-	const complete = list?.complete === true;
-	const settled = holds.every((hold) => hold.kind !== "loading");
-	// The session models whose rows were answered once: a later load leaves out the provider it loads.
-	const [answered, setAnswered] = useState<object | undefined>(undefined);
-	if (complete && settled && answered !== of) setAnswered(of);
-	const shown = (complete && settled) || answered === of;
-	return useMemo(() => {
-		if (!shown) return undefined;
+	// Take each ready provider's rows as it answers. The first list waits for all of them, but its reader (a
+	// cancelled press, for example) may leave before the last answer.
+	const { rows, settled } = useMemo(() => {
 		const rows: ProviderRows[] = [];
+		let settled = true;
 		for (const [at, { provider, name }] of listed.entries()) {
 			const hold = holds[at];
+			if (hold?.kind === "loading") settled = false;
 			if (hold?.kind !== "ready") continue;
 			const { providerName, models } = hold.held.data;
 			rows.push({ provider, name, providerName, models: models.rows });
 		}
-		return rows;
-	}, [shown, listed, holds]);
+		return { rows, settled };
+	}, [listed, holds]);
+	const complete = list?.complete === true;
+	// The session models whose rows were answered once: a later load leaves out the provider it loads.
+	const [answered, setAnswered] = useState<object | undefined>(undefined);
+	if (complete && settled && answered !== of) setAnswered(of);
+	const shown = (complete && settled) || answered === of;
+	return shown ? rows : undefined;
 }

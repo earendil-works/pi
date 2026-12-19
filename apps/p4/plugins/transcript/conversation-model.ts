@@ -37,8 +37,9 @@ type FeedWatch = {
 };
 
 /**
- * What the model has: waiting for a view (also after losing Read), a conversation that isn't there, a failed watch or value
- * (until a value comes again, or it is followed again: Retry, the next first follower), or the conversation.
+ * What the model has: waiting for a view (on first open, after losing Read or on return to a view that changed
+ * while nobody followed), a conversation that isn't there, a failed watch or value (until a value comes again,
+ * or it is followed again: Retry, the next first follower), or the conversation.
  */
 export type ModelState = "waiting" | "missing" | "failed" | "ready";
 
@@ -99,8 +100,17 @@ export class ConversationModel {
 		return this.#ledger;
 	}
 
-	/** Whether the first view arrived, and whether it said the conversation isn't there (a key of no conversation). */
+	/** Whether the view is ready to show, including on return when an older view can no longer open the rows. */
 	state(): ModelState {
+		// While nobody followed, the page's reference could move on. Don't initialize the rows' reveals from an
+		// older view. The first follower takes the new view (or handles a read error) in its layout effect.
+		if (this.#followers === 0 && this.#state === "ready") {
+			try {
+				if (this.feed.view.value !== this.#view) return "waiting";
+			} catch {
+				return "waiting";
+			}
+		}
 		return this.#state;
 	}
 
@@ -254,7 +264,7 @@ export class ConversationModel {
 		if (this.#state === "failed") {
 			this.#state = "waiting";
 			this.#notify();
-		} else if (this.#state === "waiting" && this.#view === undefined) this.#firstView();
+		} else if (this.#state === "ready" || (this.#state === "waiting" && this.#view === undefined)) this.#firstView();
 		const abort = new AbortController();
 		const watch: { abort: AbortController; handle: FeedWatch | undefined } = { abort, handle: undefined };
 		this.#watch = watch;
@@ -282,16 +292,20 @@ export class ConversationModel {
 		});
 	}
 
-	/** Take the first admitted view in the follower's layout effect. Leave absence and recovery to the watch. */
+	/** Take the admitted view on opening or return. Leave absence and recovery after lost Read to the watch. */
 	#firstView(): void {
 		let value: unknown;
 		try {
 			value = this.feed.view.value;
 		} catch (error) {
 			// The grant can change before the follower commits, or the member may have no value yet.
-			if (!isChordError(error, "not_ready") && !isChordError(error, "forbidden")) this.#fail(error);
+			if (isChordError(error, "not_ready") || isChordError(error, "forbidden")) this.#state = "waiting";
+			else this.#fail(error);
 			return;
 		}
+		if (value === this.#view) return;
+		// A changed view opens like the first: settle its live slices before publishing its rows.
+		this.#state = "waiting";
 		if (value !== null) this.#merge(value);
 	}
 

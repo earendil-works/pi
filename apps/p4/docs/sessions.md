@@ -299,8 +299,10 @@ by that author, the renderer drawing its body (`rows/entry-row.tsx`, `DrawnBody`
 **On a rail press**, Coding holds the feed ahead. It provides its copy of the `AgentConversation` contract around
 its session frame (`ConversationContract`): each plugin otherwise has its own page reference (`page.md`, “Holds”).
 The transcript, steps and composer each hold the named conversation and check Read. The first follower of their
-shared model takes an already available view before paint, with its live slices. The watch still starts and takes
-its opening value unless it is the very same view. No view or grant passes through the context.
+shared model takes an already available view before paint, with its live slices. On return, if the held view changed
+while nobody followed it, the rows open on that view: an answer completed while away shows whole, and Stop reflects
+whether the agent is still running. The watch still starts and takes its opening value unless it is the very same
+view. No view or grant passes through the context.
 
 **While the conversation loads** (`transcript-view.tsx`, `Loading`), one named progress bar fills the list's space
 above the dock through the hold, its first view and an initial message reveal. As in Max's
@@ -621,7 +623,9 @@ choice, not the session's: two people may be in different modes at once.
   switches it: Anna talking to Pi alone stays in direct mode when Ben joins, and Ben starts in chat mode. A subagent's
   composer has none.
 - **The composer**: a switch right after Attach (pressed while on), Mod+Shift+Enter (`pi.transcript.chat-mode`) in the
-  field; while on, the field says "Message the people here… @Pi asks Pi". Send and Enter go as the mode says; Send
+  field. While a registered part is finding out whether it can attach, the composer leaves room before Chat for Attach.
+  This keeps Chat still when Attach arrives. If no part can attach, Chat takes the first place.
+  While on, the field says "Message the people here… @Pi asks Pi". Send and Enter go as the mode says; Send
   other (Mod+Enter, `pi.transcript.send-other`) and Send's menu ("Send to Pi", "Send to people") the other way. The
   composer's `send(parts, how, ctx)` gets `how: SendHow`, `{ whenBusy, to }`.
 - **The send** (`AgentConversation.submit`'s `to`, `SendTo`; left out: `agent`): `people` writes a chat message, a
