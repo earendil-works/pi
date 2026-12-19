@@ -2,15 +2,16 @@
 // plugin's and the sessions plugin's real page facets, the holder in a command scope of its own: Set current model as
 // default applies only while a holder shows a choice (`MakeDefaultCommand`), its page's one pick writing that choice
 // into the nearest session defaults (`setFields`, the model alone); none of them is offered where the reader may write
-// no defaults; Set default model… (`PlaceDefaultsCommands`) lists the models new sessions there may use (the
-// providers' `ModelChoices`, a stand-in here: its own tests are the providers plugin's) with the defaults' model as
-// the current one, a pick writing it. At Global (the page hold's handlers, no holder's) the defaults' thing is held by
-// Pi's id, never by `""` (a kind reads a thing's workspace as an id: the location's write placed it at `""` and was
-// refused), and Set default model…'s page reads the defaults by the handler's keys, holding none of them anew. The page
-// names the place whose defaults it changes in a chip, the nearest defaults' at first; Backspace takes it away and
-// lists the places whose defaults the reader may write (any, by name or path), where it starts for a reader without
-// Edit on the nearest ones; a pick at a place without its own makes them there, starting from the values in effect
-// there. The platform is Windows here, so `mod` is Ctrl.
+// no defaults; Set default model… (`PlaceDefaultsCommands`) lists the models new sessions there may use (the providers'
+// `ModelChoices`, a stand-in here: its own tests are the providers plugin's) with the defaults' model as the current
+// one, a pick writing it; Set default thinking level… offers the levels of the defaults' model (the providers'
+// `ThinkingChoices`, a stand-in too), a pick writing the model with that level. At Global (the page hold's handlers, no
+// holder's) the defaults' thing is held by Pi's id, never by `""` (a kind reads a thing's workspace as an id: the
+// location's write placed it at `""` and was refused), and Set default model…'s page reads the defaults by the
+// handler's keys, holding none of them anew. The page names the place whose defaults it changes in a chip, the nearest
+// defaults' at first; Backspace takes it away and lists the places whose defaults the reader may write (any, by name or
+// path), where it starts for a reader without Edit on the nearest ones; a pick at a place without its own makes them
+// there, starting from the values in effect there. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -27,7 +28,12 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { CommandScope, componentOf } from "@earendil-works/p4/v1/web";
 import { CommandItem } from "@earendil-works/p4/v1/web/commands";
-import { ModelChoices, type ModelChoicesProps } from "@earendil-works/p4/v1/web/providers";
+import {
+	ModelChoices,
+	type ModelChoicesProps,
+	ThinkingChoices,
+	type ThinkingChoicesProps,
+} from "@earendil-works/p4/v1/web/providers";
 import { waitFor } from "@testing-library/dom";
 import {
 	menuClosed,
@@ -80,6 +86,13 @@ function OneChoice({ value, onPick }: ModelChoicesProps) {
 	);
 }
 
+/** The thinking levels' stand-in: one level, max, on the value's model, titled by the model and level shown. */
+function OneLevel({ value, onPick }: ThinkingChoicesProps) {
+	return value === null ? null : (
+		<CommandItem onPick={() => onPick({ ...value, thinking: "max" })} title={`${value.model} · max`} />
+	);
+}
+
 /** A holder showing `value` at Pi, with Pi's defaults' commands, in a command scope of its own with a button to focus. */
 function Holder({ value }: { readonly value: ModelChoice | null }) {
 	return (
@@ -102,7 +115,7 @@ function opened(ticks: readonly string[] = ["read", "edit"]): Promise<PageStandI
 				things: [{ thing: DEFAULTS, kind: SessionDefaultsKind.name, name: "Defaults", ticks }],
 			},
 			builtIns: ["commands", "sessions", "mentions", "transcript", "things", "preferences"],
-			components: [componentOf(ModelChoices, OneChoice)],
+			components: [componentOf(ModelChoices, OneChoice), componentOf(ThinkingChoices, OneLevel)],
 			serve: [
 				piKeysStandIn(),
 				MODELS,
@@ -155,7 +168,7 @@ async function openedAtProject(
 				],
 			},
 			builtIns: ["commands", "sessions", "mentions", "transcript", "things", "preferences"],
-			components: [componentOf(ModelChoices, OneChoice)],
+			components: [componentOf(ModelChoices, OneChoice), componentOf(ThinkingChoices, OneLevel)],
 			serve: [
 				piKeysStandIn(),
 				MODELS,
@@ -269,7 +282,12 @@ describe("the commands on the session defaults", () => {
 		page = await opened(["read"]);
 		page.render(<Holder value={SONNET} />);
 		await openMenu(page, "Restore session…");
-		for (const title of ["Set current model as default", "Set default model…", "Change default location…"])
+		for (const title of [
+			"Set current model as default",
+			"Set default model…",
+			"Set default thinking level…",
+			"Change default location…",
+		])
 			assert.ok(!rows().includes(title), rows().join(", "));
 	});
 
@@ -282,6 +300,18 @@ describe("the commands on the session defaults", () => {
 		await pick(page, "sonnet");
 		await waitFor(menuClosed);
 		await waitFor(() => assert.deepEqual(written(page!), [{ thing: DEFAULTS, args: { model: SONNET } }]));
+	});
+
+	it("Set default thinking level… offers the levels of the defaults' model, a pick writing the model with it", async () => {
+		page = await opened();
+		page.render(<Holder value={null} />);
+		await openMenu(page, "Set default thinking level…");
+		await pick(page, "Set default thinking level…");
+		await pick(page, "haiku · max");
+		await waitFor(menuClosed);
+		await waitFor(() =>
+			assert.deepEqual(written(page!), [{ thing: DEFAULTS, args: { model: { ...HAIKU, thinking: "max" } } }]),
+		);
 	});
 
 	it("Set default model… names the nearest defaults' place in a chip; Backspace lists every place to write", async () => {

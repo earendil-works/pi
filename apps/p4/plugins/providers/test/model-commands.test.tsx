@@ -4,7 +4,8 @@
 // their provider's name while the query has words, and hands a pick of another model to the holder with its thinking
 // level kept; Thinking level… shows only while the model reasons, the current level checked; of two holders on a page
 // the one around the focus (its command scope) gets the pick; "model" typed lists Change model… first of the commands
-// it matches as well, and Thinking level… by its search term. The platform is Windows here, so `mod` is Ctrl.
+// it matches as well, and Thinking level… by its search term; `ThinkingChoices` on another page says so for a model
+// that doesn't reason, and for no model. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,7 +17,7 @@ import { type Command, CommandScope, command, useCommand } from "@earendil-works
 import { waitFor } from "@testing-library/dom";
 import { menuClosed, pickRow as pick, piKeysStandIn, menuRows as rows } from "../../../test/command-menu-rows.ts";
 import type { ModelId, ModelInfo, ProviderId, ProviderRows } from "../contract.ts";
-import { ModelCommands } from "../contract.web.ts";
+import { ModelCommands, ThinkingChoices } from "../contract.web.ts";
 
 const [anthropic, openai] = [ids.thing("anthropic"), ids.thing("openai")] as ProviderId[];
 
@@ -57,13 +58,17 @@ function Holder({ name, value }: { readonly name: string; readonly value: ModelC
 }
 
 const acme = plugin("acme.models");
-const acmeMessages = acme.messages({ en: { add: "Add model…" } });
+const acmeMessages = acme.messages({ en: { add: "Add model…", levels: "Levels" } });
 
 /** A test plugin's command matching "model" as well as Change model… does. */
 const AddModel: Command = { id: acme.id("add"), title: acmeMessages.message("add") };
 
+/** A test plugin's command answering a page of `ThinkingChoices`, as another plugin's would. */
+const Levels: Command = { id: acme.id("levels"), title: acmeMessages.message("levels") };
+
 const acmeFacet = defineFacet((_host, self) => {
 	command(self, AddModel);
+	command(self, Levels);
 	self.contribute(Translations, acmeMessages.translations);
 });
 
@@ -71,6 +76,12 @@ const acmeFacet = defineFacet((_host, self) => {
 function AddingHolder() {
 	useCommand(AddModel, () => {});
 	return <Holder name="a" value={SONNET} />;
+}
+
+/** A holder answering Levels with the thinking levels of `value`, in a command scope of its own. */
+function LevelsHolder({ value }: { readonly value: ModelChoice | null }) {
+	useCommand(Levels, () => ({ page: <ThinkingChoices models={ROWS} onPick={() => {}} value={value} /> }));
+	return <button data-holder="levels" type="button" />;
 }
 
 function opened(): Promise<PageStandIns> {
@@ -203,6 +214,21 @@ describe("the model commands", () => {
 				shown.join(", "),
 			);
 		});
+	});
+
+	it("say on another plugin's page of the levels that a model doesn't reason, or that there is none", async () => {
+		page = await opened();
+		page.render(<LevelsHolder value={HAIKU} />);
+		await openMenu(page, "levels");
+		await pick(page, "Levels");
+		await waitFor(() => assert.deepEqual(groups(), ["This model has no thinking levels."]));
+		assert.deepEqual(rows(), []);
+		await page.user.keyboard("{Escape}");
+		await waitFor(menuClosed);
+		page.render(<LevelsHolder value={null} />);
+		await openMenu(page, "levels");
+		await pick(page, "Levels");
+		await waitFor(() => assert.deepEqual(groups(), ["No model chosen yet."]));
 	});
 
 	it("hand a pick to the holder around the focus, of two", async () => {

@@ -152,6 +152,23 @@ export type ModelChoicesProps = {
  */
 export const ModelChoices = providersWeb.component<ModelChoicesProps>("model-choices");
 
+/**
+ * What `ThinkingChoices` takes: the models (`undefined` while they load), the choice whose thinking level to change,
+ * and what a pick of another level does (the choice with that level), answering as a menu pick does.
+ */
+export type ThinkingChoicesProps = {
+	readonly models: readonly ProviderRows[] | undefined;
+	readonly value: ModelChoice | null;
+	readonly onPick: (choice: ModelChoice) => CommandResult;
+};
+
+/**
+ * The thinking levels as a command menu page's choices (a `CommandGroup` of `CommandItem`s, filtered by the menu's
+ * query), the choice's level checked; while the choice's model doesn't reason, or there is no choice, a group saying so
+ * and no choice.
+ */
+export const ThinkingChoices = providersWeb.component<ThinkingChoicesProps>("thinking-choices");
+
 /** What `ModelsRow` takes: a model provider's models (its `models` list's rows) and its provider's name. */
 export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly providerName: string };
 

@@ -2,21 +2,24 @@
 // written as `defaults-write.ts` says (the nearest at or above a place, only the field changed) and handled only where
 // the reader may write them. Set current model as default: the holder of a model choice renders `MakeDefaultCommand`
 // (`MakeDefaultCommandView`; a session's composer, the start screen) while it shows one, a page with that choice as its
-// one pick, written into the defaults at its place. Set default model… and Change default location…: a view showing a
-// place renders `PlaceDefaultsCommands` (`DefaultsCommandsView`; the session's commands at a session, so those above
-// it, and the plugin's page hold at Global, where no session view has the focus). Their page names the place whose
-// defaults it changes in a chip, at first the nearest defaults' place; Backspace takes the chip away and lists every
-// place whose defaults the reader may write, Global first, any other found by name or path, a pick of one its chip
-// again (its own defaults, else new ones made there from the values in effect: `useDefaultsIn`). A reader who can't
-// write the nearest defaults gets them too while some place's are theirs to write, the page starting on the places.
-// Below the chip: the models new sessions there may use, as the model picker lists them (`ModelChoices`), the
-// defaults' one checked, a pick keeping their thinking level; or the location page (`location-page.tsx`) over the
-// defaults' location, its machine chip after the place's. No default keys.
+// one pick, written into the defaults at its place. Set default model…, Set default thinking level… and Change default
+// location…: a view showing a place renders `PlaceDefaultsCommands` (`DefaultsCommandsView`; the session's commands at
+// a session, so those above it, and the plugin's page hold at Global, where no session view has the focus). Their page
+// names the place whose defaults it changes in a chip, at first the nearest defaults' place; Backspace takes the chip
+// away and lists every place whose defaults the reader may write, Global first, any other found by name or path, a pick
+// of one its chip again (its own defaults, else new ones made there from the values in effect: `useDefaultsIn`). A
+// reader who can't write the nearest defaults gets them too while some place's are theirs to write, the page starting
+// on the places. Below the chip: the models new sessions there may use, as the model picker lists them
+// (`ModelChoices`), the defaults' one checked, a pick keeping their thinking level; the thinking levels of the
+// defaults' model (`ThinkingChoices`, the levels the composer's picker offers for it), its level checked, a pick
+// keeping the model; or the location page (`location-page.tsx`) over the defaults' location, its machine chip after the
+// place's. No default keys.
 
 import { type FacetSelf, type KindName, PI_WORKSPACE, Pi, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
+	AutoAwesomeIcon,
 	CheckIcon,
 	type Command,
 	command,
@@ -35,7 +38,7 @@ import {
 	useCommandMenuInput,
 	useCommandMenuQuery,
 } from "@earendil-works/p4/v1/web/commands";
-import { ModelChoices, useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import { ModelChoices, ThinkingChoices, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useMemo, useState } from "react";
 import { SessionDefaultsKind } from "./contract.ts";
 import type { MakeDefaultCommandProps } from "./contract.web.ts";
@@ -59,6 +62,13 @@ export const DefaultModel: Command = {
 	icon: SmartToyIcon,
 };
 
+/** Set default thinking level…: a page of the thinking levels of the defaults' model. */
+export const DefaultThinking: Command = {
+	id: sessionsPlugin.id("default-thinking"),
+	title: messages.message("defaultThinking"),
+	icon: AutoAwesomeIcon,
+};
+
 /** Change default location…: the machines, then a machine's folders, for the defaults' location. */
 export const DefaultLocation: Command = {
 	id: sessionsPlugin.id("default-location"),
@@ -70,6 +80,7 @@ export const DefaultLocation: Command = {
 export function defaultsCommands(self: FacetSelf): void {
 	command(self, MakeDefault);
 	command(self, DefaultModel);
+	command(self, DefaultThinking);
 	command(self, DefaultLocation);
 }
 
@@ -146,7 +157,7 @@ function ElsewhereHandlers({ place, listed }: { readonly place: WorkspaceId; rea
 /** Where a page starts that can't write the nearest defaults: the places, the nearest defaults' place checked. */
 const FROM_PLACES: Target = { kind: "choosing", current: undefined };
 
-/** Set default model… and Change default location… at `place`, their page starting on `start`. */
+/** Set default model…, Set default thinking level… and Change default location… at `place`, from `start`. */
 function Handlers({
 	place,
 	listed,
@@ -159,14 +170,20 @@ function Handlers({
 	useCommand(DefaultModel, () => ({
 		page: <DefaultsPage edits="model" listed={listed} place={place} start={start} />,
 	}));
+	useCommand(DefaultThinking, () => ({
+		page: <DefaultsPage edits="thinking" listed={listed} place={place} start={start} />,
+	}));
 	useCommand(DefaultLocation, () => ({
 		page: <DefaultsPage edits="location" listed={listed} place={place} start={start} />,
 	}));
 	return null;
 }
 
-/** What a defaults page changes: the model (Set default model…) or the location (Change default location…). */
-type Edits = "model" | "location";
+/**
+ * What a defaults page changes: the model (Set default model…), its thinking level (Set default thinking level…) or the
+ * location (Change default location…).
+ */
+type Edits = "model" | "thinking" | "location";
 
 /**
  * Where a defaults page writes: the nearest defaults through the handler's write, those at a place the reader picked,
@@ -244,8 +261,9 @@ function PickedDefaults({ edits, place }: { readonly edits: Edits; readonly plac
 
 /**
  * What `edits` names over `defaults`: the models new sessions at `models` may use, as the model picker lists them
- * (`ModelChoices`), the defaults' one checked, a pick keeping their thinking level; or the location page
- * (`location-page.tsx`) over the defaults' location at `place`.
+ * (`ModelChoices`), the defaults' one checked, a pick keeping their thinking level; the thinking levels of the defaults'
+ * model there (`ThinkingChoices`), a pick keeping the model; or the location page (`location-page.tsx`) over the
+ * defaults' location at `place`.
  */
 function Editing({
 	edits,
@@ -262,9 +280,11 @@ function Editing({
 	if (nearest.kind !== "ready" || write === undefined) return null;
 	switch (edits) {
 		case "model":
+		case "thinking":
 			return (
 				<ModelPicks
 					at={models}
+					edits={edits}
 					onPick={(choice) => write({ model: choice })}
 					value={nearest.defaults?.model ?? null}
 				/>
@@ -283,19 +303,28 @@ function Editing({
 	}
 }
 
-/** The models new sessions at `at` may use, `value` checked. */
+/**
+ * The models new sessions at `at` may use, or the thinking levels of `value`'s model there (as `edits` says), `value`
+ * checked.
+ */
 function ModelPicks({
 	at,
+	edits,
 	value,
 	onPick,
 }: {
 	readonly at: WorkspaceId;
+	readonly edits: "model" | "thinking";
 	readonly value: ModelChoice | null;
 	readonly onPick: (choice: ModelChoice) => ReturnType<Write>;
 }) {
 	const offered = useSessionModels(at, "new");
 	if (offered.kind !== "ready") return null;
-	return <ModelChoices models={offered.rows} onPick={onPick} value={value} />;
+	return edits === "model" ? (
+		<ModelChoices models={offered.rows} onPick={onPick} value={value} />
+	) : (
+		<ThinkingChoices models={offered.rows} onPick={onPick} value={value} />
+	);
 }
 
 /**
