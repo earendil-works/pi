@@ -6,10 +6,11 @@ Node 26.3.1 or newer. In a fresh worktree, after `npm ci --ignore-scripts`, run 
 the root: pi-ai's generated model data is gitignored, and the checks and tests need it. Some tests need `npm run
 build`. Which of these a change runs before it lands: [process.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md) "Check".
 
-Tests of This device and Files need this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`): on your own
-machine `npm run build:daemon` in `packages/env` (cargo); elsewhere prebuilt only, never cargo: `PI_ROAM_PI_ENV_DAEMONS`
-set to a directory laid out as pi-env's `bin/` (the published pi-env's `bin/` at the version Pi Roam pins); set, it is
-the only place looked at. A test that needs one and finds none fails, saying so; no test builds one. A change to This
+Tests of This device, Files, terminals and MCP use this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`).
+On your own machine run `npm run build:daemon` in `packages/env` to reuse a matching build or compile one with Cargo.
+Elsewhere use a prebuilt daemon matching the checkout. The pinned npm release can lag protocol changes in the checkout.
+When set, `PI_ROAM_PI_ENV_DAEMONS` points to a directory laid out as pi-env's `bin/` and overrides the local build.
+A test that needs a daemon and finds none fails, saying so. No test builds one. A change to This
 device or Files runs the environments and Files suites a second time with `PI_ROAM_LOCAL_PI_ENV=1`: This device then
 goes wholly through the daemon, the path remote machines take. On Windows every test of This device needs the daemon:
 its commands go through it there, and a start without one is refused. A test that pins a mode sets the variable around
@@ -393,8 +394,9 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   editing a web-only plugin: holding the owner's Plugins view won't build it, and only a built script can be marked
   changed (`plugins/control/test/plugins-e2e.test.ts`). For startup or extra core facets `starting` (`test/support.ts`)
   takes the same options last: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
-- **Wait on the event** (rules 2 and 3). `await e.reload("radius")` edits, waits for the watcher's mark and applies
-  once. Don't apply in a loop. Answer held calls so close needn't wait for them to drain. Wake a sync (`syncNow`)
+- **Wait on the effect** (rules 2 and 3). `await e.reload("radius")` writes the edit and applies it once. Apply
+  checks the saved files even if the filesystem drops the notification. Only wait for a dirty mark when testing
+  the watcher itself. Answer held calls so close needn't wait for them to drain. Wake a sync (`syncNow`)
   unless testing the interval itself. Then hand it in at construction: `MachineSync` gets `passMs: PASS_MS` (a minute)
   on the server, `passMs: SHORT_PASS_MS` in `plugins/radius/test/sync.test.ts`, "the wait between passes". Wait for
   the machine the second pass makes and check it came no sooner. For a process use a test entry, not an environment
@@ -766,8 +768,8 @@ direction and the phone's real drawer), at the one width its browser-only step n
   apply: `plugins/search/test/server-install.test.ts`; `kindE2E(["backup"], ctx)` does it for the folders it names).
   Copy only what the case edits: the other built-ins then load from the checkout, whose builds the run's facet cache
   serves (a copy builds every time, every part of every plugin in it). `testServer({ builtIn })` on a copy of the whole
-  `plugins/` is for a case that needs the built-in root itself to change. Edit, wait for its dirty mark in
-  `server.plugins`, `apply(ctx)`, check each step's `failed` (`plugins/control/test/plugins-e2e.test.ts`).
+  `plugins/` is for a case that needs the built-in root itself to change. Finish writing the edit, call
+  `apply(ctx)` once and check each step's `failed` (`plugins/control/test/plugins-e2e.test.ts`).
 
 ## Hot swap
 

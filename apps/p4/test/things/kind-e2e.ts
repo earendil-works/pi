@@ -8,19 +8,9 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-	type Context,
-	type Host,
-	type KindName,
-	type P4Principal,
-	type Party,
-	type Role,
-	type ThingId,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import type { Context, Host, KindName, P4Principal, Party, Role, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ApplyResult, RolloutResult } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, type TestServerOptions, testServer, within } from "@earendil-works/p4/v1/testing";
+import { type TestServer, type TestServerOptions, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { BY, type Person } from "./kind-server.ts";
@@ -102,11 +92,7 @@ export async function kindE2E(
 			// A new export each time: a second one of the same name would not build.
 			edits += 1;
 			await writeFile(file, `${await readFile(file, "utf8")}\nexport const RELOADED_${edits} = ${edits};\n`);
-			await until(
-				t.plugins,
-				(marks) => marks.dirty.includes(ids.pluginPath(folder)),
-				within("the watcher's marks", context),
-			);
+			// Apply scans the files again, so a missed filesystem event can't block the reload.
 			return t.apply(context);
 		},
 		close: async () => {
