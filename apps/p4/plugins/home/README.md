@@ -31,8 +31,8 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
   them only their props' types, the tile's (`HomeTile`, `PixelGlyph`), no code to copy. The onboarding draws Home's
   look through it.
 - **Its parts for other plugins** (`HomeParts`, `homePart` in the same contract): the tile beside Coding (`tile`:
-  drawing nothing, it tells Home the tile's title, pixel icon and address; it asks for a model provider as Coding
-  does). Home names no plugin that contributes one; the onboarding adds Show me around through it.
+  drawing nothing, it tells Home the tile's title, pixel icon and address; lit from the start, it opens its address
+  when pressed, needing no model provider). Home names no plugin that contributes one; the onboarding adds Show me around through it.
 
 ## For people
 
@@ -41,12 +41,13 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
 - **On a new Pi:** the intro plays once (a click or a key skips it; with reduced motion it shows its last frame),
   building the lockup in the middle of the screen; the finished lockup then moves up to the top of the first run, whose
   parts come in: the two tiles, Coding asking for a model provider, the provider choice beside Global's things (on a
-  phone a drawer; either tile reopens it), "Moving from another Pi? Restore it from a backup" at the
-  foot. Show me around (the onboarding's tile, the owner's) asks instead when pressed, then opens the tour's coding track. Without
+  phone a drawer; Coding's tile reopens it), "Moving from another Pi? Restore it from a backup" at the
+  foot. Show me around (the onboarding's tile, the owner's) is lit from the start and opens the tour's coding track when
+  pressed, whose first step is adding a provider. Without
   the onboarding plugin Coding stands alone. Not every provider needs a card: All model providers lists
   every kind. A provider with several ways to sign in (its browser, an API key) opens them inside its card when
   pressed: pick one, or press the card again (or Escape) to fold them (opening another provider folds them too); one with a single way starts it at once. Once a
-  provider is there, pick the model new sessions start with and Continue to the app you asked from. On a phone,
+  provider is there, pick the model new sessions start with and Continue into Coding. On a phone,
   Session defaults below the map reopens that choice.
 - **Coming back:** "Welcome, <name>", the two tiles where they were (Coding, Show me around), and Models. On a
   desktop Models is beside the tiles. On a phone, press Models below the tiles to open it. Session defaults and
