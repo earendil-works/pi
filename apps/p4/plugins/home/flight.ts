@@ -8,7 +8,7 @@
 
 import type { KindName } from "@earendil-works/p4/v1";
 import styles from "./flight.module.css";
-import { EASE_IN_OUT, M, reducedMotion, sink } from "./motion.ts";
+import { EASE_IN_OUT, EASE_OUT, M, reducedMotion, sink } from "./motion.ts";
 import { type MarkShape, markShapeOf } from "./provider-mark.tsx";
 import type { SquareSize } from "./thing-square.tsx";
 
@@ -180,16 +180,33 @@ function shellAt(box: Box): HTMLElement {
 }
 
 /**
+ * How an app opens: the first run's calm grow (its first opening, a rare moment), or the returning Home's quick one (an
+ * opening a person makes every day: fast out, so the app is there in a quarter second).
+ */
+export type Opening = "calm" | "quick";
+
+/** Each opening's grow, the icon's fade inside it, and the surface's fade once the app is drawn under it. */
+const OPENINGS: Readonly<
+	Record<Opening, { readonly grow: number; readonly easing: string; readonly glyph: number; readonly fade: number }>
+> = {
+	calm: { grow: M.grow, easing: EASE_IN_OUT, glyph: 300, fade: 300 },
+	quick: { grow: M.growQuick, easing: EASE_OUT, glyph: 150, fade: 200 },
+};
+
+/**
  * The page growing out of `tile` over `view` (the app's area): a surface clipped to the tile, its lit icon copied in
- * place and fading, the clip widening to the whole view while `home` sinks. Resolves once grown, with the surface;
- * `fade` then sinks it away (once the app is drawn under it). Aborting takes the surface away and restores Home.
+ * place and fading, the clip widening to the whole view while `home` sinks, as `opening` times it. Resolves once grown,
+ * with the surface; `fade` then sinks it away (once the app is drawn under it). Aborting takes the surface away and
+ * restores Home.
  */
 export async function growFrom(
 	tile: Element,
 	view: Box,
 	home: Element,
+	opening: Opening,
 	signal?: AbortSignal,
 ): Promise<{ readonly fade: () => void }> {
+	const timing = OPENINGS[opening];
 	const from = tile.getBoundingClientRect();
 	const surface = document.createElement("div");
 	surface.className = styles.grow;
@@ -208,7 +225,11 @@ export async function growFrom(
 		copy.append(paintedCopy(glyph));
 		surface.append(copy);
 		if (!reducedMotion())
-			copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: 250, fill: "forwards" });
+			copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+				duration: timing.glyph,
+				delay: timing.grow - timing.glyph - 50,
+				fill: "forwards",
+			});
 	}
 	document.body.append(surface);
 	signal?.addEventListener(
@@ -219,9 +240,9 @@ export async function growFrom(
 		},
 		{ once: true },
 	);
-	const fade = () => void sink(surface, 300).then(() => surface.remove());
+	const fade = () => void sink(surface, timing.fade).then(() => surface.remove());
 	if (reducedMotion()) return { fade };
-	void sink(home, M.homeOut, signal);
+	void sink(home, Math.min(M.homeOut, timing.grow), signal);
 	// Clipped to the tile's own corners (its radius token), so the surface starts as the tile.
 	const corner = getComputedStyle(tile).borderTopLeftRadius;
 	const inset = `inset(${from.top - view.top}px ${view.left + view.width - from.right}px ${view.top + view.height - from.bottom}px ${from.left - view.left}px round ${corner})`;

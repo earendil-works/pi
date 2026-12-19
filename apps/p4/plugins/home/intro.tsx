@@ -25,13 +25,16 @@ import {
 } from "./intro-blocks.ts";
 import { EASE_OUT, easeInOut, M, reducedMotion } from "./motion.ts";
 
-/** The intro over Home's `view` (the hero inside it); `onDone` once it ended (played, skipped, or no hero came). */
+/**
+ * The intro over Home's `view` (the hero inside it); `onDone` once it ended (played, or no hero came; `skipped`: the
+ * person cut it short).
+ */
 export function RoamIntro({
 	view,
 	onDone,
 }: {
 	readonly view: RefObject<HTMLElement | null>;
-	readonly onDone: () => void;
+	readonly onDone: (skipped: boolean) => void;
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const done = useRef(onDone);
@@ -41,7 +44,7 @@ export function RoamIntro({
 		const ctx = element?.getContext("2d");
 		const root = view.current;
 		if (element === null || ctx === null || ctx === undefined || root === null) {
-			done.current();
+			done.current(false);
 			return;
 		}
 		const scene: Scene = { root, canvas: element, ctx };
@@ -52,18 +55,18 @@ export function RoamIntro({
 		function tick(now: number) {
 			start ??= now;
 			if (plan.at(now - start)) frame = requestAnimationFrame(tick);
-			else end();
+			else end(false);
 		}
-		function end() {
+		function end(skipped: boolean) {
 			if (ended) return;
 			ended = true;
 			cancelAnimationFrame(frame);
 			plan.finish();
-			done.current();
+			done.current(skipped);
 		}
 		const skip = (event: Event) => {
 			event.preventDefault();
-			end();
+			end(true);
 		};
 		const key = (event: KeyboardEvent) => {
 			if (event.key === "Tab" || event.metaKey || event.ctrlKey || event.altKey) return;

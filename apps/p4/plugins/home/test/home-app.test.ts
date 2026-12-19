@@ -125,6 +125,9 @@ function boxes(selectors: readonly string[]): string {
 /** A page expression: whether home's stage has no arrival running (a loop or a hover's transition aside). */
 const STILL = `[...document.querySelectorAll("[data-stage]")].every((part) => part.getAnimations({ subtree: true }).every((animation) => animation instanceof CSSTransition || !Number.isFinite(Number(animation.effect.getComputedTiming().endTime))))`;
 
+/** A page expression: when the last arrival running in Home ends, in ms from now (a loop or a transition aside). */
+const LAST_ARRIVAL = `Math.max(0, ...document.querySelector("[data-home-app]").getAnimations({ subtree: true }).filter((animation) => !(animation instanceof CSSTransition) && Number.isFinite(Number(animation.effect.getComputedTiming().endTime))).map((animation) => Number(animation.effect.getComputedTiming().endTime) - Number(animation.currentTime ?? 0)))`;
+
 /** Presses the button whose text is `text`, as a page script. */
 function press(text: string): string {
 	return `[...document.querySelectorAll("button")].find((button) => button.textContent === ${JSON.stringify(text)}).click()`;
@@ -323,6 +326,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(seen(tile("coding"))), false, "home waits");
 				await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
 				await browser.wait(`!${present("[data-home-intro]")} && ${shown(tile("coding"))}`);
+				// Cut short, the entrance is brisk: every arrival in Home ends within a second, not beat by beat.
+				assert.ok((await browser.evaluate<number>(LAST_ARRIVAL)) < 1000, "the parts come in together after a skip");
 				// The whole lockup at once: the hero's symbol and its four letters.
 				assert.equal(await browser.evaluate(seen(HERO_SYMBOL)), true, "the hero's symbol");
 				assert.equal(await browser.evaluate(seen(LAST_LETTER)), true, "the hero's M");
@@ -364,6 +369,19 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`!${present("[data-home-intro]")}`);
 					// The hero whole (with reduced motion its wordmark's fade may still run), then the entrance.
 					assert.equal(await browser.evaluate(seen(HERO_SYMBOL)), true, "the hero's symbol");
+					// A key while the parts come in one after another brings them in at once.
+					if (motion === "no-preference") {
+						// The apps rise more than two seconds after the intro: a frame for the entrance's listener first.
+						await browser.evaluate("new Promise((done) => setTimeout(done, 100))");
+						await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "a" }))`);
+						assert.equal(
+							await browser.evaluate(
+								`getComputedStyle(document.querySelector(${JSON.stringify(tile("coding"))})).opacity`,
+							),
+							"1",
+							"a key hurries the entrance",
+						);
+					}
 					await browser.wait(seen(LAST_LETTER));
 					await browser.wait(seen(tile("tile")));
 					await browser.reload();

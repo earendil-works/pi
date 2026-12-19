@@ -120,7 +120,7 @@ function useCarded(step: TourStep): boolean {
 	const turned = stage.arrived.has("carded") || isPlaced(stage, "places");
 	useEffect(() => {
 		if (step !== "places" || turned) return;
-		const timer = setTimeout(() => morph(() => arrive("carded")), CARD_MS);
+		const timer = setTimeout(() => morph(() => arrive("carded"), "place"), CARD_MS);
 		return () => clearTimeout(timer);
 	}, [step, turned, arrive]);
 	return TOUR_STEPS.indexOf(step) > TOUR_STEPS.indexOf("places") || (step === "places" && turned);

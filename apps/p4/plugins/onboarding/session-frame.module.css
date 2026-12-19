@@ -1,7 +1,7 @@
 /* The session's frame in Global's box (session-frame.tsx), as the reference's: its label as Home's group labels,
  * then one row, the copies of Global's things a run of squares Global's size on the left, what lives in the session
  * (its widget, its agent) squares of the same size on the right, their names above them, as the reference's session blocks; a phone stacks them.
- * A frame rises in as the reference's (opacity and a small rise, 1000 ms, Home's ease-out); with reduced motion a
+ * A frame rises in as the reference's (opacity and a small rise, 600 ms, Home's ease-out); with reduced motion a
  * 160 ms fade. Elanor's tokens, the frame's edge the box's information blue as the reference's session frame. */
 
 .session {

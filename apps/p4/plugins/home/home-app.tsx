@@ -28,7 +28,7 @@ export function HomeAppView(_props: AppProps) {
 	return (
 		<div className={styles.app}>
 			<div className={styles.view} data-home-view={intro.kind} inert={playing} ref={view}>
-				<HomeView entrance={ENTRANCES[intro.kind]} />
+				<HomeView entrance={intro.kind === "played" && intro.skipped ? "brisk" : ENTRANCES[intro.kind]} />
 			</div>
 			{playing ? <RoamIntro onDone={intro.done} view={view} /> : null}
 		</div>
@@ -87,8 +87,8 @@ const NO_THINGS: readonly GlobalThing[] = [];
  */
 type Intro =
 	| { readonly kind: "deciding" }
-	| { readonly kind: "play"; readonly done: () => void }
-	| { readonly kind: "played" }
+	| { readonly kind: "play"; readonly done: (skipped: boolean) => void }
+	| { readonly kind: "played"; readonly skipped: boolean }
 	| { readonly kind: "skip" };
 
 const SKIP: Intro = { kind: "skip" };
@@ -103,7 +103,8 @@ const IntroSeen = homeWeb.pageSlot("intro-seen", { initial: false, stored: { ver
  */
 function useIntro(): Intro {
 	const [seen, setSeen] = usePageSlot(IntroSeen);
-	const [played, setPlayed] = useState(false);
+	// Ended here: `cut` once the person cut it short.
+	const [played, setPlayed] = useState<"whole" | "cut">();
 	// Decided once: a provider removed while Home shows doesn't start the intro over it.
 	const [skipped, setSkipped] = useState(false);
 	// The stored record comes in only once the page knows its person: until then `seen` is `initial` (page.md, page
@@ -115,7 +116,7 @@ function useIntro(): Intro {
 	const pending = useFirstUse(
 		!owner || seen || played || skipped || info?.present !== true ? undefined : info.workspace,
 	);
-	if (played) return { kind: "played" };
+	if (played !== undefined) return { kind: "played", skipped: played === "cut" };
 	if (skipped) return SKIP;
 	if (me === undefined) return { kind: "deciding" };
 	if (!owner || (held.kind === "ready" && info !== undefined && !info.present) || seen || pending === false) {
@@ -125,9 +126,9 @@ function useIntro(): Intro {
 	if (pending === undefined) return { kind: "deciding" };
 	return {
 		kind: "play",
-		done: () => {
+		done: (skipped) => {
 			setSeen(true);
-			setPlayed(true);
+			setPlayed(skipped ? "cut" : "whole");
 		},
 	};
 }
