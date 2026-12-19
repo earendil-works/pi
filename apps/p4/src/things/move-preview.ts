@@ -1,11 +1,13 @@
 // `MovePreview` served (target §8, the move dialog's report), over one source object per move and caller.
 // It reads the whole report from the store (`ThingsStore.moveReport`) at its start and again at each pulse of the
 // World's for the move. The contributions tell no changes of their own, so they are read again with the rest: the
-// report is never a mix of two moments. Admitted for a caller holding Move at the parent and Share in the moved
-// workspace (live), refused in words while no read can change the move's structure: the moved workspace's kind not
-// registered, or, for a caller with Move at the destination, a destination holding no workspaces (a leaf, or of a kind
-// no plugin registers now: reached by Up).
-// The store's read runs under the move's own check, which refuses the rest of what the move would refuse.
+// report is never a mix of two moments. Admitted for a caller holding Move at the parent and at the destination and
+// Share in the moved workspace (live), refused in words what the World tells already: no Move at the destination, a
+// destination that is the moved workspace or below it, the moved workspace's kind not registered, a destination
+// holding no workspaces (a leaf, or of a kind no plugin registers now: reached by Up). A refusal is the admission's,
+// as a denial answers a hold at once: a first read the store refuses fails the source, which its holders wait out as a
+// dependency's failure until their deadline. The store's read runs under the move's own check, which refuses the rest
+// (a race of the tree's writes, a workspace not right below the parent named).
 
 import {
 	type Admission,
@@ -95,10 +97,12 @@ const HOLDS_NONE: Admission<never> = deny(
 
 /**
  * `MovePreview`'s admission: the caller holds Move at the parent and Share in the moved workspace (their answers
- * there, through `Gives`: the move's own check), live, so nothing is told of a workspace they may not move; refused
- * in words while the moved workspace's kind is not registered, or, for a caller with Move at the destination too (the
- * store's check tells its permission first, so the structure only to them), while the destination holds no
- * workspaces: the move's own check would refuse it until a plugin registers the kind again, not a read to wait on.
+ * there, through `Gives`: the move's own check), live, so nothing is told of a workspace they may not move; then, as
+ * the store's check tells its permission before the structure, refused in words without Move at the destination, and
+ * for a caller with it while the destination is the moved workspace or below it (the moved one is among the places
+ * above it they are present in: they hold Share there), the moved workspace's kind is not registered, or the
+ * destination holds no workspaces: the move's own check would refuse each until the tree or the kinds change, not a
+ * read to wait on.
  */
 function admitMover(
 	{
@@ -110,6 +114,12 @@ function admitMover(
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const key = callerKey(principal);
+	// One value each for this hold, so an unchanged refusal re-admits nobody.
+	const noMoveAtTo = deny(`things: no Move in ${to}`, messages.message("mayNotMoveWorkspace"));
+	const intoItself = deny(
+		`things: ${workspace} can't move into itself or below it`,
+		messages.message("moveIntoItself"),
+	);
 	const atParent = self.get(Gives, { workspace: parent, callerKey: key }).answers;
 	const atMoved = self.get(Gives, { workspace, callerKey: key }).answers;
 	const atTo = self.get(Gives, { workspace: to, callerKey: key }).answers;
@@ -120,10 +130,13 @@ function admitMover(
 		([parentAnswers, movedAnswers, toAnswers, kindNow, toKindNow, kinds]) => {
 			if (parentAnswers[parent]?.ticks.includes("move") !== true) return DENIED;
 			if (movedAnswers[workspace]?.ticks.includes("share") !== true) return DENIED;
+			const atDestination = toAnswers[to];
+			if (atDestination?.ticks.includes("move") !== true) return noMoveAtTo;
+			if (to === workspace || atDestination.above?.includes(workspace) === true) return intoItself;
 			// No line: the store's check refuses it as the move would.
 			if (kindNow !== null && !kinds.has(kindNow)) return UNREGISTERED;
 			const holds = toKindNow === null || kinds.get(toKindNow)?.value.leaf === false;
-			return holds || toAnswers[to]?.ticks.includes("move") !== true ? MOVER : HOLDS_NONE;
+			return holds ? MOVER : HOLDS_NONE;
 		},
 	);
 }

@@ -130,7 +130,10 @@ wouldn't. It reads three World answers (`move-report.ts`: what the workspace's a
 stops being present; named where the caller may see them, else counted), takes one snapshot of the subtree at its turn
 (`subtreeOf`, `thing-references.ts`) in which each plugin's `ThingReferences` contribution counts its stored
 choices naming a lost thing, and flags archived lines below with one index seek (`tree.archivedBelow`,
-`archivedLeftOut`). A failed contribution fails the report.
+`archivedLeftOut`). A failed contribution fails the report. `MovePreview`'s admission refuses in words what the World
+already tells of the move's check (no Move at either end, no Share in the workspace, a destination at or below it, a
+kind not registered, a destination holding no workspaces): a denial answers a hold at once, while a first read the
+store refuses fails `MovePreview`'s source, which a holder waits out as a dependency's failure until its deadline.
 
 **The World** (`world.ts`, one per store attempt, owned by the store object):
 

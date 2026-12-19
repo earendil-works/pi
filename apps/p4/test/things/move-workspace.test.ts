@@ -6,7 +6,9 @@
 // place; a removal under way below it still sweeps everything (by parent); a racing archive and move end in one of
 // the two orders, never in between. Its report, read under the same check, names what is lost where the caller may see
 // it, counts the rest (a thing of a kind stacking nearest the destination replaces with its own is no loss), counts
-// the group uses and every contribution's stored choices, and says when archived sessions are left out.
+// the group uses and every contribution's stored choices, and says when archived sessions are left out. The held
+// preview's refusals the World tells already (no Move at either end, into itself or below it, a kind gone) are its
+// admission's, answered at once.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -1289,6 +1291,38 @@ describe("the move's preview, held", () => {
 		);
 	});
 
+	// A refusal the store's first read made failed the preview's source, which the hold waited out as a dependency's
+	// failure until the getter's deadline (60 s), then `unavailable` ("waiting for …"); the admission's is `forbidden`.
+	it("is refused in words at once into itself or below it, and without Move at the destination", async () => {
+		const owner = await store.machineOwner({}, context);
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		const below = await make(moved, "Below");
+		const refusedAtOnce = (pattern: RegExp) => (error: unknown) =>
+			isChordError(error) && error.code === "forbidden" && pattern.test(error.message);
+		for (const to of [moved, below])
+			await assert.rejects(
+				holdingPreview(owner.person, { parent: a, workspace: moved, to }, async () => {}),
+				refusedAtOnce(/can't move into itself or below it/),
+				"into itself or below it: the admission's refusal",
+			);
+		await store.setRole(
+			{ workspace: a, party: { kind: "person", person: ada }, role: "admin", source: BY, by: BY },
+			context,
+		);
+		await store.setRole(
+			{ workspace: b, party: { kind: "person", person: ada }, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		await assert.rejects(
+			holdingPreview(ada, { parent: a, workspace: moved, to: b }, async () => {}),
+			refusedAtOnce(/no Move in/),
+			"no Move at the destination: the admission's refusal",
+		);
+	});
+
 	// M2b review (Astra must 4): the move's check refuses every destination while the moved workspace's kind is gone; a
 	// first read refused is a start retried, which the page shows as loading, so the refusal is the admission's.
 	it("is refused in words while the moved workspace's kind is not registered, admitted once it is back", async () => {
@@ -1353,7 +1387,7 @@ describe("the move's preview, held", () => {
 		// structure.
 		await assert.rejects(
 			holdingPreview(ada, params, async () => {}),
-			(error: unknown) => isChordError(error) && /no Move in/.test(error.message),
+			(error: unknown) => isChordError(error) && error.code === "forbidden" && /no Move in/.test(error.message),
 			"no Move at U: refused as the move would be, not for U's structure",
 		);
 		await w.reload("test-gone-kind", context, gone);
