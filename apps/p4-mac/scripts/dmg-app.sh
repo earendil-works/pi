@@ -1,7 +1,7 @@
 #!/bin/bash
-# Copies the app (`Pi Roam.app`, or `Pi.app` before the rename) out of an update channel's DMG to <dest>, through a
-# mount of its own, in up to 3 tries: on CI's runner a mount can go away while it is read (an earlier unmount still
-# running), so a DMG's app is read only through this copy, which then fails and is made again.
+# Copies the app out of an update channel's DMG to <dest>: `Pi Roam.app`, or `Pi.app`, which the channel's oldest builds
+# hold. Through a mount of its own, in up to 3 tries: on CI's runner a mount can go away while it is read (an unmount
+# still running), so a DMG's app is read only through this copy, which then fails and is made again.
 #
 #   ./scripts/dmg-app.sh <dmg> <dest>
 set -euo pipefail
