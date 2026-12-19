@@ -5,6 +5,7 @@
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	RowList,
@@ -72,6 +73,7 @@ function MakeForm({ onState, start }: Props & { readonly start: Fields }) {
 			onBudget={(maxOutputTokens) => setFields({ ...fields, maxOutputTokens })}
 			onManage={(on) => setFields({ ...fields, disabled: on ? [] : [MANAGE] })}
 			onSwitch={(enabled) => setFields({ ...fields, enabled })}
+			row={CheckRow}
 		/>
 	);
 }
@@ -114,18 +116,20 @@ function CodemodeRows({
 	onSwitch,
 	onBudget,
 	onManage,
+	row: Row = SwitchRow,
 }: {
 	readonly fields: Fields;
 	readonly onSwitch: ((on: boolean) => void) | undefined;
 	readonly onBudget: ((budget: number) => void) | undefined;
 	readonly onManage: ((on: boolean) => void) | undefined;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<>
 			<RowNote>{t("codemodeNote")}</RowNote>
 			<RowList data={{ "data-codemode-rows": "" }}>
-				<SwitchRow
+				<Row
 					checked={fields.enabled}
 					data={{ "data-codemode-switch": "" }}
 					description={t("codemodeSwitchLine")}
@@ -141,7 +145,7 @@ function CodemodeRows({
 					presets={BUDGETS}
 					value={fields.maxOutputTokens}
 				/>
-				<ManageRow off={fields.disabled} onSwitch={onManage} />
+				<ManageRow row={Row} off={fields.disabled} onSwitch={onManage} />
 			</RowList>
 		</>
 	);
