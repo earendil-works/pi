@@ -501,6 +501,21 @@
 	overflow: auto;
 }
 
+/* Settings and Inbox meet the title row even when only the list is open. A separate bar draws its own divider. */
+.titleRow:has(+ .inset > .splitScreen) {
+	border-block-end: min(var(--title-row-block-size, 0px), var(--semantic-dimension-border-width-default)) solid
+		var(--semantic-color-border-secondary);
+}
+
+/* Keep the vertical padding inside each pane so its content scrolls right up to the divider. */
+.inset:has(> .splitScreen) {
+	padding-block: 0;
+}
+
+.splitScreen > * {
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
 /* Settings and Inbox keep both panes scrollable on a desktop. The rail can leave the app too narrow for both. */
 .inset:has(> [data-coding-split]) {
 	container: coding-split / inline-size;

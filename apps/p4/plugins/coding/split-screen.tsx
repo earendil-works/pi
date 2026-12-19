@@ -8,7 +8,11 @@ import styles from "./coding.module.css";
 export function SplitScreen({ children, detail, ...props }: ComponentProps<"div"> & { readonly detail?: ReactNode }) {
 	const narrow = useNarrowViewport();
 	return (
-		<div {...props} className={styles.screen} data-coding-split={detail && !narrow ? "" : undefined}>
+		<div
+			{...props}
+			className={`${styles.screen} ${styles.splitScreen}`}
+			data-coding-split={detail && !narrow ? "" : undefined}
+		>
 			{children}
 			{detail}
 		</div>
