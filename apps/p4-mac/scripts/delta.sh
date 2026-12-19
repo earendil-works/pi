@@ -31,9 +31,11 @@ work="$6"
 [ ! -e "$work" ] || fail "$work exists"
 mkdir -p "$work"
 trap 'rm -rf "$work"' EXIT
+name="$(basename "$delta")"
+took() { echo "delta: $name: $1 after $SECONDS s"; }
 old_app="$work/before/Pi Roam.app"
 "$scripts/dmg-app.sh" "$old_dmg" "$old_app"
-name="$(basename "$delta")"
+took "the old app copied"
 
 if [ "$command" = make ]; then
 	[ ! -e "$delta" ] || fail "$delta exists"
@@ -42,6 +44,7 @@ if [ "$command" = make ]; then
 	[[ "$framework" =~ ^[0-9]+$ ]] && [ "$framework" -ge 2041 ] ||
 		fail "$old_dmg's Sparkle.framework is ${framework:-not found}, not 2041 or newer: generate_appcast makes its delta"
 	"$bin/BinaryDelta" create --version 4 "$old_app" "$new_app" "$delta" >/dev/null || fail "BinaryDelta made no $name"
+	took "made"
 fi
 
 # diff -r compares no modes.
@@ -52,5 +55,9 @@ mkdir -p "$(dirname "$applied")"
 "$bin/BinaryDelta" apply "$old_app" "$applied" "$delta" >/dev/null || fail "$name does not apply to $old_dmg"
 diff -r --no-dereference "$new_app" "$applied" >"$work/diff" ||
 	fail "$name applied to $old_dmg is not the new app: $(head -5 "$work/diff")"
+took "applied and compared"
 diff <(modes "$new_app") <(modes "$applied") >"$work/diff" ||
 	fail "$name applied to $old_dmg gives other file modes: $(head -5 "$work/diff")"
+took "modes compared"
+rm -rf "$work"
+took "removed its copies"

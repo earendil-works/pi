@@ -59,6 +59,7 @@ fail() {
 	echo "appcast: $*" >&2
 	exit 1
 }
+took() { echo "appcast: $1 after $SECONDS s"; }
 sparkle_key="${SPARKLE_PRIVATE_KEY:-}"
 unset SPARKLE_PRIVATE_KEY
 # An environment that had a variable of this name would hand the key to every program run here.
@@ -128,6 +129,7 @@ read_feed() { /usr/bin/python3 -I scripts/appcast-feed.py "$1" >"$2" || fail "$1
 # 1. The new app.
 new_app="$work/new/Pi Roam.app"
 ./scripts/dmg-app.sh "$dmg" "$new_app"
+took "the new app copied"
 info="$new_app/Contents/Info.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" || fail "$dmg holds no app with a version"
 [[ "$version" =~ ^[0-9]{12}$ ]] || fail "the app's version $version is no commit minute (scripts/build-version.sh)"
@@ -173,12 +175,13 @@ while IFS=$'\t' read -r old url length signature; do
 	check_signed "$archives/$file" "$length" "$signature"
 done <"$work/old"
 cp "$dmg" "$archives/$name"
+took "the channel's builds downloaded"
 
 # 3. The deltas, under the names generate_appcast gives them.
 make_delta() {
 	local old="$1" file="$2" delta="$archives/Pi Roam$version-$1.delta" said
 	if said="$(./scripts/delta.sh make "$bin" "$archives/$file" "$new_app" "$delta" "$work/make-$old" 2>&1)"; then
-		echo "$old" >"$work/made-$old"
+		echo "$said" >"$work/made-$old"
 	else
 		rm -f "$delta"
 		echo "$said" >"$work/failed-$old"
@@ -197,20 +200,25 @@ wait
 : >"$work/made"
 while IFS=$'\t' read -r old _; do
 	if [ -f "$work/made-$old" ]; then
+		cat "$work/made-$old"
 		echo "$old" >>"$work/made"
 	else
 		echo "appcast: no delta from $old made before generate_appcast: $(cat "$work/failed-$old")"
 	fi
 done <"$work/old"
+took "the deltas made"
 # Unmounts of the old DMGs may still be running, and generate_appcast mounts them again.
 ./scripts/settle-images.sh "$work"
+took "their images detached"
 
 # Then the feed; generate_appcast's cache in a home of this run's own.
 mkdir "$work/home"
 CFFIXED_USER_HOME="$work/home" keyed generate_appcast --download-url-prefix "$prefix" \
 	--maximum-versions "$versions" --maximum-deltas "$versions" "$archives" || fail "generate_appcast failed"
+took "generate_appcast done"
 # Its unmounts of the DMGs it mounted may still be running: the deltas' checks mount some of the same DMGs.
 ./scripts/settle-images.sh "$work"
+took "its images detached"
 # Its deltas are named after the new app, `Pi Roam<new>-<old>.delta`, their URLs with the space as %20: dl takes no
 # space in a name. Renamed, their URLs with them, and the feed signed again.
 for delta in "$archives/Pi Roam$version-"*.delta; do
@@ -219,6 +227,8 @@ for delta in "$archives/Pi Roam$version-"*.delta; do
 done
 sed -i '' "s|/Pi%20Roam$version-|/Pi-Roam$version-|g" "$archives/$feed_name"
 keyed sign_update -- "$archives/$feed_name" >/dev/null || fail "the feed cannot be signed again"
+
+took "the feed signed again"
 
 # 4. What it made.
 made="$archives/$feed_name"
@@ -259,5 +269,8 @@ while IFS=$'\t' read -r _ _ url length signature from; do
 done <"$work/deltas"
 echo "$feed_name" >>"$out/upload"
 
+took "its output checked"
 mv "$out" "$target"
 cat "$target/summary.md"
+rm -rf "$work"
+took "its work folder removed"
