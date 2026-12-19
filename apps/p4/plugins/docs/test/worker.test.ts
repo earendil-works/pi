@@ -1,11 +1,13 @@
 // The docs plugin on a session's worker (`worker.ts`), run by a real session's agents on a faux model (`testHarness`)
 // against a real server: every request carries the `identity` section, once in the conversation's system entries
-// since its text is fixed; code mode lists the `pi__docs__tools` namespace and `api("pi__docs__tools")` gives its instructions; scripts
-// list the docs and read Pi Roam's overview, an outline and a section by its key, a part of a long doc whole under the
-// script answer's limit, the API reference's outline in one page; a plugin's topic of 5,000 headings pages its outline,
-// each page whole under the script answer's limit, the keys of all pages joined h1 to h5000 with no gap or repeat; an
-// unknown doc is refused naming where the ids are. A first start with no family folder (its shared plugin root absent)
-// lists all the same.
+// since its text is fixed, with Pi Roam's code while the agents hold Work on This device (the environments plugin's
+// worker facet beside the docs' holds it): This device hidden in the session, once the worker's holding lost it, the
+// next request's entry gives the section without the code; shown again, with it; code mode lists the `pi__docs__tools`
+// namespace and `api("pi__docs__tools")` gives its instructions; scripts list the docs and read Pi Roam's overview, an
+// outline and a section by its key, a part of a long doc whole under the script answer's limit, the API reference's
+// outline in one page; a plugin's topic of 5,000 headings pages its outline, each page whole under the script answer's
+// limit, the keys of all pages joined h1 to h5000 with no gap or repeat; an unknown doc is refused naming where the ids
+// are. A first start with no family folder (its shared plugin root absent) lists all the same.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -14,22 +16,33 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { OneThing } from "@earendil-works/p4/v1/server";
 import {
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
 	testHarness,
 	testServer,
+	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxText, fauxToolCall, PI_ROAM_CODE } from "@earendil-works/p4/v1/worker";
+import { HeldThings, type Holding } from "@earendil-works/p4/v1/worker/harness";
 import { harnessBuiltIns } from "../../../test/support.ts";
 import { PART_CHARS } from "../doc-text.ts";
 import { DOCS_INSTRUCTIONS } from "../docs-tools.ts";
-import { IDENTITY_TEXT } from "../identity-section.ts";
+import { codeText, IDENTITY_TEXT } from "../identity-section.ts";
 
 /** The docs plugin's folder: its worker facet is the session's. */
 const DOCS = fileURLToPath(new URL("../", import.meta.url));
+
+/** The environments plugin's folder: its worker facet registers This device, so the holding holds it. */
+const ENVIRONMENTS = fileURLToPath(new URL("../../environments/", import.meta.url));
+
+/** The section as a request carries it while the agents hold Work on This device. */
+const IDENTITY = `<identity>\n${IDENTITY_TEXT}\n\n${codeText(PI_ROAM_CODE)}\n</identity>`;
 
 /** A doc of p4's `docs/`. */
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
@@ -64,7 +77,7 @@ before(async () => {
 		{ plugins: [TEST_MODEL_PROVIDER, plugin], leaveOut: harnessBuiltIns("docs"), sharedRoot },
 		context,
 	);
-	h = await testHarness(t, { plugins: [DOCS] }, context);
+	h = await testHarness(t, { plugins: [DOCS, ENVIRONMENTS] }, context);
 });
 
 after(async () => {
@@ -103,7 +116,7 @@ describe("the agents' identity and docs", () => {
 		h.respond([fauxAssistantMessage([fauxText("hi")]), fauxAssistantMessage([fauxText("again")])]);
 		await h.ask("who are you?", context);
 		await h.ask("and now?", context);
-		assert.equal(h.sections().get("identity"), `<identity>\n${IDENTITY_TEXT}\n</identity>`);
+		assert.equal(h.sections().get("identity"), IDENTITY);
 		assert.match(h.sections().get("codemode")!, /\bpi__docs__tools\b.*Pi Roam's documentation/);
 		const root = await (await h.harness(context)).durable.root(context);
 		const entries = (await root.entries({ order: "ascending" }, 100, undefined, context)).items;
@@ -113,6 +126,34 @@ describe("the agents' identity and docs", () => {
 				(model?.[0] as { sections?: Record<string, string | null> } | undefined)?.sections?.identity !== undefined,
 		);
 		assert.equal(identities.length, 1, "the identity section's text is fixed: one entry adds it");
+	});
+
+	it("names Pi Roam's code only while the agents hold Work on This device", async () => {
+		const device = await t.host.root(
+			async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+			context,
+		);
+		const store = await thingsStore(t.host, context);
+		const show = (shown: boolean) =>
+			store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: device }, shown }, context);
+		const held = await h.host.registry(HeldThings, context);
+		const working = (holding: Holding | undefined | null) =>
+			[...(holding?.things.values() ?? [])].some((things) =>
+				things.some(({ kind, granted }) => kind === ThisDevice.name && granted.has("work")),
+			);
+		await show(false);
+		try {
+			await until(held, (holding) => !working(holding), within("This device gone from the holding", context));
+			h.respond([fauxAssistantMessage([fauxText("hidden")])]);
+			await h.ask("and without it?", context);
+			assert.equal(h.sections().get("identity"), `<identity>\n${IDENTITY_TEXT}\n</identity>`);
+		} finally {
+			await show(true);
+		}
+		await until(held, working, within("This device held with Work again", context));
+		h.respond([fauxAssistantMessage([fauxText("shown")])]);
+		await h.ask("and with it?", context);
+		assert.equal(h.sections().get("identity"), IDENTITY);
 	});
 
 	it("explains the namespace on demand, its instructions within code mode's 400 characters", async () => {

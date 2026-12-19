@@ -71,8 +71,27 @@ export const PluginDocs = obj({
 /** A plugin as the docs list it (see `PluginDocs`). */
 export type PluginDocs = Static<typeof PluginDocs>;
 
-/** The docs: Pi Roam's own (`pi:<topic>`), in their reading order; then every chosen plugin's, by name. */
-export const DocsList = obj({ base: arr(DocRow), plugins: arr(PluginDocs) });
+/**
+ * Where Pi Roam's code is on the server's machine (`PI_ROAM_CODE`, `/v1/server`), each a folder's full path: p4's
+ * package folder, the built-in plugins and the API (`src/api`, `src/web`) as source, the type declarations of Chord,
+ * Durable and pi-ai, and Chord's docs.
+ */
+export const CodeRoot = obj({
+	root: str(),
+	plugins: str(),
+	api: str(),
+	web: str(),
+	chord: str(),
+	chordDocs: str(),
+	durable: str(),
+	ai: str(),
+});
+
+/**
+ * The docs: Pi Roam's own (`pi:<topic>`), in their reading order; then every chosen plugin's, by name; and where Pi
+ * Roam's code is (`root`, only for agents with Work on This device).
+ */
+export const DocsList = obj({ base: arr(DocRow), plugins: arr(PluginDocs), root: opt(CodeRoot) });
 
 /** The docs listing (see `DocsList`). */
 export type DocsList = Static<typeof DocsList>;

@@ -2,7 +2,7 @@
 // plugin's README (its name) and `docs/<topic>.md` (`<name>:<topic>`), on or off, from the last judged discovery's
 // rows. Nothing is kept: a doc edited, added or removed shows at the next call, no apply needed. A doc is read only by
 // an id the finding resolves, never by a path the caller gives; every file goes through the base's plugin-file reader.
-// Paths go only to agents with Work on This device.
+// Paths, and where Pi Roam's code is, go only to agents with Work on This device.
 
 import {
 	ChordError,
@@ -18,6 +18,7 @@ import type { PluginEntryState } from "@earendil-works/p4/v1/control";
 import {
 	type FileStat,
 	listPluginTopics,
+	PI_ROAM_CODE,
 	type PluginFile,
 	type PluginLocation,
 	type PluginRows,
@@ -43,7 +44,7 @@ export type FoundPlugins = { readonly rows: PluginRows; stateOf(row: PluginRow):
 
 /**
  * Lists the docs: the base's in their reading order, then every chosen plugin whose name starts with `prefix` (all
- * without), by name. `work`: paths shown.
+ * without), by name. `work`: paths shown, and where Pi Roam's code is.
  */
 export async function listDocs(
 	plugins: FoundPlugins,
@@ -63,7 +64,7 @@ export async function listDocs(
 		context.abortSignal?.throwIfAborted();
 		listed.push(await pluginDocs(plugins, chosen, work, context));
 	}
-	return { base, plugins: listed };
+	return { base, plugins: listed, ...(work ? { root: PI_ROAM_CODE } : {}) };
 }
 
 /** A doc found: its id, whether it is read whole, how to stat and read it, and its title and summary. */

@@ -6,9 +6,11 @@ outline).
 
 ## What it adds
 
-- **The `identity` section**: one short, fixed section in every request of every conversation: what the agent is, where
-  it runs, and that the docs answer questions about Pi Roam (start with `pi:pi-roam`). The rest costs nothing until it
-  is read.
+- **The `identity` section**: one short section in every request of every conversation: what the agent is, where it
+  runs, and that the docs answer questions about Pi Roam (start with `pi:pi-roam`); while the agents hold Work on This
+  device, also where Pi Roam's code is on this machine (the built-in plugins and the API as source, the `.d.ts` of
+  Chord, Durable and pi-ai, Chord's docs). Its text changes only with those, so the provider's prompt cache keeps it.
+  The rest costs nothing until it is read.
 - **The docs tools** (namespace `pi__docs__tools`, behind code mode): given through the docs tools thing in effect (`pi.docs.tools`,
   one of the agent tools, seeded in Pi), one switch per tool and `manage` (the kind's own tools). Code mode lists the namespace in one line; `api("pi__docs__tools")`
   explains it.
@@ -20,7 +22,9 @@ outline).
 
 - `pi__docs__tools__list({ prefix? })`: the docs with their titles, summaries and sizes: Pi Roam's own first, in their reading
   order, then each plugin's (its title, description and state on the Plugins page, on or off, and its README and
-  topics). `prefix` lists only the plugins whose name starts with it. Answers `{ base, plugins }`.
+  topics). `prefix` lists only the plugins whose name starts with it. Answers `{ base, plugins, root? }`: `root`
+  says where Pi Roam's code is, each a full path (`root` its package folder, `plugins`, `api` and `web` the source of
+  the built-in plugins and the API, `chord`, `durable` and `ai` their type declarations, `chordDocs` Chord's docs).
 - `pi__docs__tools__read({ doc, section?, part?, outline?, page? })`: one doc whole, a section of it (a key from the outline,
   `h0` (the text before the first heading), `h1`, ..., or a heading's exact text), a part of either (`part`: the n-th of `parts` pieces of at most 30,000
   characters, which joined are the text exactly), or its outline (`outline: true`: the headings with their keys and
@@ -55,7 +59,10 @@ them, none inside code. A README row takes its plugin manifest's title and descr
 ## Rules
 
 - Any session's agents may read the docs; nobody else holds the docs object.
-- A file's path on This device is listed only for a session whose agents hold Work there, asked at each call.
+- A file's path on This device, and where Pi Roam's code is, are listed only for a session whose agents hold Work
+  there, asked at each call; the `identity` section names the code only while the worker's holding gives This device
+  with Work. The folders are the server's own (`PI_ROAM_CODE`, `/v1/server` and `/v1/worker`): resolved once at its
+  start from its package folder, each dependency as Node resolves it from there.
 - Every doc is read at each call, nothing cached: a doc edited, added or removed shows at the next call, no apply
   needed. A doc is read only by an id the listing resolves, never by a path the caller gives. A whole doc is read
   within the plugin-file reader's 1 MiB bound; a section-only doc is answered a section at a time.

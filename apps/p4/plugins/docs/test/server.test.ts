@@ -2,18 +2,18 @@
 // their reading order, each with its title, summary and size, then every chosen plugin by name with its manifest's
 // title and description and its Plugins page state (a plugin edited and not applied: changed), its README (the
 // manifest's words) and its `docs/` topics; `prefix` narrows the plugins. A person and the server are refused. Paths
-// and folders on This device go only to a session whose agents hold Work there, asked at each call (This device hidden
-// in the session: none). A topic that can't be read is a row saying why (a link out of the folder, a FIFO, not UTF-8, a
-// folder), and the rest is listed; a 2 MB topic is listed by its head, a character cut at the head's end dropped;
-// repeated lists keep no descriptor open. A README added or removed shows at the next call, no apply. Of one name in
-// both owner roots, the Pi's own copy is listed and read. A plugin switched off is listed off, its docs still read;
-// switched on again, loaded; one failing only on a session's worker, failed. The pending states (off but not removed
-// yet, on but not delivered yet) are `entryState`'s own (`plugins/control/test/plugin-states.test.ts`): a list passes
-// it the same five values the Plugins page reads, and a real server holds neither state on demand. A read or an outline
-// of one plugin's topic locates only that plugin's folder, walks no rows and reads none of the Plugins page's state. A
-// list stops on Stop between plugins. A near id is suggested only for a doc that is there. A section-only doc is
-// refused whole and read by section; a topic is read only while its plugin's `docs/` lists it; an unknown id is refused
-// naming a near one; an outline answers the headings.
+// and folders on This device, and where Pi Roam's code is (`root`), go only to a session whose agents hold Work there,
+// asked at each call (This device hidden in the session: none). A topic that can't be read is a row saying why (a
+// link out of the folder, a FIFO, not UTF-8, a folder), and the rest is listed; a 2 MB topic is listed by its head, a
+// character cut at the head's end dropped; repeated lists keep no descriptor open. A README added or removed shows at
+// the next call, no apply. Of one name in both owner roots, the Pi's own copy is listed and read. A plugin switched off
+// is listed off, its docs still read; switched on again, loaded; one failing only on a session's worker, failed. The
+// pending states (off but not removed yet, on but not delivered yet) are `entryState`'s own
+// (`plugins/control/test/plugin-states.test.ts`): a list passes it the same five values the Plugins page reads, and a
+// real server holds neither state on demand. A read or an outline of one plugin's topic locates only that plugin's
+// folder, walks no rows and reads none of the Plugins page's state. A list stops on Stop between plugins. A near id is
+// suggested only for a doc that is there. A section-only doc is refused whole and read by section; a topic is read only
+// while its plugin's `docs/` lists it; an unknown id is refused naming a near one; an outline answers the headings.
 //
 // One server for the file: each case reads its own plugin's docs or the shipped ones; the one that edits a plugin edits
 // only its own (`edited`), whose state no other case reads.
@@ -36,7 +36,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { OneThing, ServerRuntime, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+import { OneThing, PI_ROAM_CODE, ServerRuntime, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
 import {
 	ids,
 	person,
@@ -448,9 +448,10 @@ describe("pi.docs.docs", () => {
 			);
 	});
 
-	it("shows paths only while the session's agents hold Work on This device, asked at each call", async () => {
+	it("shows paths and Pi Roam's code only while the session's agents hold Work on This device, asked at each call", async () => {
 		const withWork = await list();
 		assert.ok(paths(withWork)[0]!.endsWith("docs/pi-roam.md"));
+		assert.deepEqual(withWork.root, PI_ROAM_CODE);
 		const probed = pluginOf(withWork, "test.docs-probe");
 		assert.equal(probed.folder, probe);
 		const guide = docOf(probed, "test.docs-probe:guide");
@@ -459,7 +460,8 @@ describe("pi.docs.docs", () => {
 		assert.ok(whole.path?.endsWith("docs/pi-roam.md"));
 		await showDevice(false);
 		try {
-			assert.deepEqual(paths(await list()), []);
+			const without = await list();
+			assert.deepEqual([paths(without), without.root], [[], undefined]);
 			assert.equal((await read({ doc: "pi:pi-roam" })).path, undefined);
 		} finally {
 			await showDevice(true);

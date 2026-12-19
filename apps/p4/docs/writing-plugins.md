@@ -152,7 +152,20 @@ so the plugin installs, checks and tests as after a publish. Never link `node_mo
 checkout's `tsconfig.json` by an absolute path: that works on one machine only and tests against sources nobody else
 has.
 
-## 11. Pitfalls
+## 11. Where Pi Roam's code is
+
+The docs say how; the code shows it. Pi Roam's package folder on the machine (a checkout's `apps/p4`, or
+`node_modules/@earendil-works/p4` in an install) holds the built-in plugins as source in `plugins/` (the model kind is
+`plugins/markdown-documents/`) and the API plugins import (`@earendil-works/p4/v1*`) as source in `src/api/` and
+`src/web/`. Chord, Durable and pi-ai are its dependencies, found from that folder as Node finds them (beside it in an
+install's `node_modules`, the workspace's `packages/` in a checkout): their type declarations are each package's
+`dist/` (`.d.ts`), and Chord's docs its `docs/` (`plugin-authoring.md`, `design.md`).
+
+You need not look for them: an agent whose session holds Work on This device is told the folders in its prompt, and
+the docs tool's list answers them as `root` (`pi__docs__tools__list({})`: `{ root, plugins, api, web, chord,
+chordDocs, durable, ai }`, each a full path).
+
+## 12. Pitfalls
 
 - An owner's sign-in link is single use: open a new one for each browser.
 - `pi.` and `earendil.` names are refused outside Pi Roam's shipped plugins: a copied built-in needs a name of your own.

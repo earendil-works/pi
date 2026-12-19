@@ -385,10 +385,13 @@ said to each other since the agent last heard, `OpenHarness.submit`'s `chat`; `s
 tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
 its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). The docs plugin's `identity`
 section (`plugins/docs/identity-section.ts`, also always installed) tells it what it is (Pi, the agent of Pi Roam, in
-its owner's Pi) and to read the docs before guessing about Pi Roam; its text is fixed, about 110 tokens. A key is unique in the part and
-`instructions` is reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's
-(`tag: false`) is any non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's
-section reads the request's environment:
+its owner's Pi) and to read the docs before guessing about Pi Roam, about 110 tokens; while the agents hold Work on
+This device (the holding's This device, as published) also where Pi Roam's code is on this machine (`PI_ROAM_CODE`, the
+same folders in the server and the worker), about 140 to 200 tokens more, most of them the paths. Its text changes only
+with the docs tools' switch and that Work, so it is one system entry for the conversation, read from the provider's
+cache after. A key is unique in the part and `instructions` is reserved; a tagged section's key matches
+`^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's (`tag: false`) is any non-empty text (the AGENTS.md files'
+sections are keyed by the file's path). The machine part's section reads the request's environment:
 
 ```ts
 // environments/worker.ts (whereSection)
@@ -549,7 +552,8 @@ heading of its level; `part` the n-th of `parts` pieces of at most 30,000 charac
 (a script's answer is cut past 40,000 characters, so return a part or what you searched out, not a whole doc);
 `outline: true` the headings with their keys and sizes, by `page`. `pi:target-api`, `pi:things` and `pi:sessions` are
 read by section only, their title's key answering only their introduction. Paths of the files come only to a session
-whose agents hold Work on This device.
+whose agents hold Work on This device, and so does the list's `root`: where Pi Roam's code is (`{ root, plugins, api,
+web, chord, chordDocs, durable, ai }`, each a full path).
 
 ```ts
 const outline = await tools.pi__docs__tools__read({ doc: "pi:recipes", outline: true });

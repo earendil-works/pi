@@ -1,7 +1,9 @@
 // The docs plugin's switch reaches the prompt (`worker.ts`), end to end on a test server with a real session worker
 // routed by its runner and a faux model provider: the conversation's first request carries the `identity` section; the
 // docs plugin switched off (`ServerRuntime.plugins.change`, as the Plugins page's switch), the next request's system
-// entry removes it; switched on again, one entry adds it back. Read from the session's main conversation as its owner.
+// entry removes it; switched on again, one entry adds it back. Its line naming Pi Roam's code follows the agents' Work on
+// This device: This device hidden in the session, the next request's entry gives the section without it; shown again,
+// with it. Read from the session's main conversation as its owner.
 //
 // One server, one session: the cases run in order on the same conversation, each switch's effect read on the next
 // request.
@@ -18,9 +20,11 @@ import {
 	ThingsList,
 	until,
 	uuidv7,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
@@ -34,17 +38,19 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
-import { IDENTITY_TEXT } from "../identity-section.ts";
+import { PI_ROAM_CODE } from "@earendil-works/p4/v1/worker";
+import { codeText, IDENTITY_TEXT } from "../identity-section.ts";
 
 let t: TestServer;
 let owner: PagePerson;
 let session: SessionId;
+let workspace: WorkspaceId;
 
 before(async () => {
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	const pi = (await thingsStore(t.host, context)).pi;
-	const script = ["One.", "Two.", "Three."];
+	const script = ["One.", "Two.", "Three.", "Four.", "Five."];
 	const provider = await testModelProvider(t, { workspace: pi, by: owner, script, name: "Main" }, context);
 	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 	session = await t.host.root(async (ctx) => {
@@ -54,6 +60,7 @@ before(async () => {
 			{ workspace: pi, name: "Docs", input: { model }, by: { kind: "person", person: owner.person } },
 			ctx,
 		);
+		workspace = made.workspace;
 		return sessionOf(made.workspace);
 	}, context);
 });
@@ -112,8 +119,21 @@ async function switchDocs(on: boolean): Promise<void> {
 	assert.equal(answer.kind, "delivered", JSON.stringify(answer));
 }
 
-/** The section as the conversation's system entry carries it. */
-const IDENTITY = `<identity>\n${IDENTITY_TEXT}\n</identity>`;
+/** Shows or hides This device in the session: hidden, the session's agents hold no Work on it. */
+async function showDevice(shown: boolean): Promise<void> {
+	const store = await thingsStore(t.host, context);
+	const device = await t.host.root(
+		async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+		context,
+	);
+	await store.setSwitch({ workspace, item: { kind: "thing", thing: device }, shown }, context);
+}
+
+/** The section as the conversation's system entry carries it, the agents holding Work on This device. */
+const IDENTITY = `<identity>\n${IDENTITY_TEXT}\n\n${codeText(PI_ROAM_CODE)}\n</identity>`;
+
+/** The section without Pi Roam's code, the agents holding no Work on This device. */
+const NO_CODE = `<identity>\n${IDENTITY_TEXT}\n</identity>`;
 
 describe("the docs plugin's switch", () => {
 	it("removes the identity section from the next request when off, and adds it back once when on", async () => {
@@ -126,5 +146,14 @@ describe("the docs plugin's switch", () => {
 			[IDENTITY, null, IDENTITY],
 			"on: one entry adds it back",
 		);
+	});
+});
+
+describe("This device's Work", () => {
+	it("takes Pi Roam's code out of the section while the agents hold no Work there, and puts it back", async () => {
+		await showDevice(false);
+		assert.deepEqual(identityChanges(await ask("four", "Four.")).slice(3), [NO_CODE], "hidden: without the code");
+		await showDevice(true);
+		assert.deepEqual(identityChanges(await ask("five", "Five.")).slice(3), [NO_CODE, IDENTITY], "shown: with it");
 	});
 });

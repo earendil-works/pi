@@ -1,0 +1,74 @@
+// Where Pi Roam's code is on this machine (`src/pi-roam-code.ts`): in this checkout, p4's folder with its plugins and
+// API as source, and Chord's, Durable's and pi-ai's type declarations through the workspace links to their packages'
+// own folders, Chord's docs beside them; in an installed build's layout (p4 and its dependencies side by side in one
+// `node_modules`), each package found as Node finds it from p4's folder, its types' folder its manifest's.
+
+import assert from "node:assert/strict";
+import { existsSync, realpathSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { PI_ROAM_CODE, piRoamCodeAt } from "../src/pi-roam-code.ts";
+
+/** This checkout's `apps/p4`, and its repository. */
+const P4 = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
+const REPOSITORY = join(P4, "..", "..");
+
+describe("Pi Roam's code", () => {
+	it("is this checkout's p4 folder, and its dependencies' own packages through the workspace links", () => {
+		assert.deepEqual(PI_ROAM_CODE, {
+			root: P4,
+			plugins: join(P4, "plugins"),
+			api: join(P4, "src", "api"),
+			web: join(P4, "src", "web"),
+			chord: join(REPOSITORY, "packages", "chord", "dist"),
+			chordDocs: join(REPOSITORY, "packages", "chord", "docs"),
+			durable: join(REPOSITORY, "packages", "durable", "dist"),
+			ai: join(REPOSITORY, "packages", "ai", "dist"),
+		});
+		for (const folder of [PI_ROAM_CODE.plugins, PI_ROAM_CODE.api, PI_ROAM_CODE.web, PI_ROAM_CODE.chordDocs])
+			assert.ok(existsSync(folder), folder);
+	});
+
+	describe("in an installed build", () => {
+		let install: string;
+
+		before(async () => {
+			install = realpathSync(await mkdtemp(join(tmpdir(), "p4-code-")));
+			const scope = join(install, "node_modules", "@earendil-works");
+			await mkdir(join(scope, "p4"), { recursive: true });
+			await writeFile(join(scope, "p4", "package.json"), JSON.stringify({ name: "@earendil-works/p4" }));
+			for (const [name, types] of [
+				["chord", "./dist/index.d.ts"],
+				["pi-durable", "./dist/index.d.ts"],
+				["pi-ai", "./types/index.d.ts"],
+			] as const) {
+				await mkdir(join(scope, name), { recursive: true });
+				const exports = { ".": { types, import: "./dist/index.js" } };
+				await writeFile(
+					join(scope, name, "package.json"),
+					JSON.stringify({ name: `@earendil-works/${name}`, type: "module", types, exports }),
+				);
+			}
+		});
+
+		after(() => rm(install, { recursive: true, force: true }));
+
+		it("finds each package beside p4 in its `node_modules`, its types where its manifest names them", () => {
+			const scope = join(install, "node_modules", "@earendil-works");
+			const p4 = join(scope, "p4");
+			assert.deepEqual(piRoamCodeAt(p4), {
+				root: p4,
+				plugins: join(p4, "plugins"),
+				api: join(p4, "src", "api"),
+				web: join(p4, "src", "web"),
+				chord: join(scope, "chord", "dist"),
+				chordDocs: join(scope, "chord", "docs"),
+				durable: join(scope, "pi-durable", "dist"),
+				ai: join(scope, "pi-ai", "types"),
+			});
+		});
+	});
+});

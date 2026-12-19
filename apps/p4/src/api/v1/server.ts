@@ -210,6 +210,9 @@ export { completeStaged, type FailedStart, stagedDir, unmarkStaged } from "../..
 export { placedFolder } from "../../placed-folder.ts";
 // The plugins' rows as server code looks them up (`ServerRuntime.plugins.rows()`), and which folder each kind runs.
 export type { AppliedFolder, AppliedIdentity, NameScope, PluginRows };
+// Where Pi Roam's code is on this machine (the built-in plugins, the API, Chord's, Durable's and pi-ai's types), for
+// the docs plugin.
+export { PI_ROAM_CODE, type PiRoamCode } from "../../pi-roam-code.ts";
 // The one reader of a plugin's own files (its README, CHANGELOG and `docs/` topics), at a location `rows()` gives.
 export {
 	type FileStat,

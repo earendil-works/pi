@@ -126,7 +126,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### A plugin in its own repository (outside Pi Roam's checkout, shared on npm)
-- **Docs:** `writing-plugins.md` (about 3k), then the row above for what the plugin does; core where it sends you.
+- **Docs:** `writing-plugins.md` (about 3.6k), then the row above for what the plugin does; core where it sends you.
 - **Recipes:** "I want the smallest plugin: a counter" (the starter `pi-roam plugin new` writes, renamed).
 - **Source:** `docs/recipes/rc-counter/`; `config/` (the tsconfig and Biome bases); `src/api/v1/testing-register.ts`
   (the tests' hook); `examples/hello` (the scaffold's output, `npm run examples:write`).
@@ -191,7 +191,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `apps.md` | 8.4k | apps, the frame, settings, switching apps |
 | `ui-extension-points.md` | 4.5k | every page-side token a plugin replaces, registry it adds to and hook it reads, by area, with recipes |
 | `recipes.md` | 44k | task-first checked code, by heading |
-| `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
+| `writing-plugins.md` | 3.6k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
 | `radius-sharing.md` | 6.7k | sharing a Pi through Radius: links at its Radius address, Radius accounts, the access report |
