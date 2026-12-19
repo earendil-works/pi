@@ -12,7 +12,10 @@ import { createPlugins, HostExports } from "../../../src/node/plugins/index.ts";
 import { expectCollected } from "../../support.ts";
 import { tempRoot, writeFiles, writePackage, writePlugin } from "./support.ts";
 
-/** The reads esbuild made: the builds with a metafile and an entry (a facet build has no metafile). */
+/**
+ * The reads esbuild made: the builds with a metafile and an entry and without the import rules' plugin (a facet
+ * build's).
+ */
 const reads = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock("../../../src/node/esbuild.ts", async (importOriginal) => {
@@ -20,7 +23,8 @@ vi.mock("../../../src/node/esbuild.ts", async (importOriginal) => {
 	return {
 		...original,
 		esbuildBuild: (options: Parameters<typeof original.esbuildBuild>[0]) => {
-			if (options.metafile === true && options.entryPoints !== undefined) reads.count++;
+			const facet = options.plugins?.some(({ name }) => name === "chord-plugin-imports") === true;
+			if (options.metafile === true && options.entryPoints !== undefined && !facet) reads.count++;
 			return original.esbuildBuild(options);
 		},
 	};

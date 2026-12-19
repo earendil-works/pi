@@ -6118,3 +6118,26 @@ and "A watch waits through a first failure" (natives).
 - **Measured** (on a loaded machine): declaring the providers' 44 built-in kinds took 51-58 ms warm, now 13-21 ms.
 - (Tests: `fingerprint.test.ts`, "of an older version, read after later versions were declared, are the ones the
   version has declared alone"; `snapshot.test.ts`, "one walk per schema object".)
+
+## A facet's imports checked after its build, from its metafile (2026-12-19; the owner: "if this is not risky and keeps our correctness, implement it")
+
+- **Problem:** the import rules checked every import while esbuild resolved it: their `onResolve` asked esbuild to
+  resolve the import again (`build.resolve`), so each import of a plugin's own, copied and package files cost three
+  messages between esbuild's process and the server's one JavaScript thread. A server start's 41 facet builds made
+  2,350 of them, all queued on that thread: the builds took about 650 ms where esbuild alone takes about 210 ms
+  (measured on a copy of a live Pi's plugins). Hashing the inputs, the `realpath`s and the watcher's first scan cost
+  10-20 ms each.
+- **Rule:** a facet is built first with its imports checked after the build: the rules still decide every import as
+  before (host packages, the API and its published files, builtins, refusals), but the plugin's own files, copied
+  files and packages esbuild resolves itself, and the rules check what it resolved them to from the build's metafile,
+  in the order they were resolved, as they checked them during a build. A build they cannot vouch for that way is made
+  again with every import checked as esbuild resolves it (as before), and that build's result is the facet's: a rule
+  broken (so errors keep their files, lines and texts), an import whose selected path is not its real path (a link on
+  its way: that build records the links), a module of no file, esbuild's own failure. A failed or linked facet costs
+  two builds.
+- **Measured** (release, a copy of a live Pi's data, 4 runs each): the server's 41 facet builds end at about 710 ms
+  instead of 920 ms (gated by the read of the host API's names until about 465 ms); the server listens after about
+  1,220 ms instead of 1,440 ms; the first page answers after 1.42 s instead of 1.87 s. Checking after costs about
+  20 ms of the thread over the 41 builds. Every server, worker and web facet of p4 built both ways gave the same
+  script, digest, inputs, copies, install tops and links.
+- (Tests: `build-checks.test.ts`.)

@@ -16,7 +16,15 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readlink, realpath } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { BuildFailure, Plugin as EsbuildPlugin, ImportKind, Loader, Message, OnLoadResult } from "esbuild";
+import type {
+	BuildFailure,
+	Plugin as EsbuildPlugin,
+	ImportKind,
+	Loader,
+	Message,
+	Metafile,
+	OnLoadResult,
+} from "esbuild";
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { MAX_LINK_HOPS } from "../files/file-targets.ts";
@@ -159,7 +167,39 @@ export async function buildFacet(
 		if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
 		return failed([`${named}: the facet file is gone`]);
 	}
-	const rules = new ImportRules(plugin, kind, entry, options);
+	// esbuild resolves the plugin's imports itself and the rules check them from its metafile afterwards; a build they
+	// cannot vouch for that way (a rule broken, a link on an import's way, esbuild's own failure) is made again with
+	// every import checked as esbuild resolves it, and that build's result and errors are the build's.
+	return (
+		(await buildOnce(plugin, kind, named, entry, options, "after", context)) ??
+		// Checked during, a build always answers (its facet or its errors).
+		(await buildOnce(plugin, kind, named, entry, options, "during", context))!
+	);
+}
+
+/**
+ * When a build checks its imports: `during`, each as esbuild resolves it (the plugin asks esbuild to resolve it, a
+ * round trip per import); `after`, from the build's metafile once esbuild resolved them itself.
+ */
+type Checks = "during" | "after";
+
+/**
+ * One build of `plugin`'s facet of `kind` (`named`, its real file `entry`), its imports checked as `checks` says: the
+ * facet or its errors; `undefined` when checked `after` and the build cannot be vouched for that way.
+ */
+async function buildOnce(
+	plugin: Plugin,
+	kind: string,
+	named: string,
+	entry: string,
+	options: BuildOptions,
+	checks: Checks,
+	context: Context,
+): Promise<BuiltFacet | undefined> {
+	context.abortSignal?.throwIfAborted();
+	const failed = (errors: readonly string[]): BuiltFacet | undefined =>
+		checks === "after" ? undefined : { kind: "failed", plugin: plugin.name, facet: kind, errors };
+	const rules = new ImportRules(plugin, kind, entry, options, checks);
 	const wrongEntry = rules.checkEntry(named, entry);
 	if (wrongEntry !== undefined) return failed([wrongEntry]);
 	if (named !== entry) await rules.noteEntryLinks(named);
@@ -197,9 +237,11 @@ export async function buildFacet(
 			// facet when it does not answer; `vm.Script` has no loader for a real one.
 			supported: { "dynamic-import": false },
 			logLevel: "silent",
-			// esbuild answers the path its resolution selected, links and all (`chosen.ts` linking to `first.js`): the
-			// import rules record the links on it and hand esbuild every file by its real path, as it would resolve them.
+			// esbuild answers the path its resolution selected, links and all (`chosen.ts` linking to `first.js`). Checked
+			// during the build, the import rules record the links on it and hand esbuild every file by its real path, as it
+			// would resolve them; checked after, a selected path that is not its real path makes the build again.
 			preserveSymlinks: true,
+			metafile: checks === "after",
 			plugins: [rules.plugin],
 		});
 	} catch (error) {
@@ -207,6 +249,7 @@ export async function buildFacet(
 			((error as BuildFailure).errors ?? [{ text: String(error) }]).map((each) => describe(plugin, each)),
 		);
 	}
+	if (checks === "after" && !(await rules.checkAfter(result.metafile!))) return undefined;
 	// Never written: esbuild hands the outputs back.
 	const files = result.outputFiles!;
 	const script = files.find((file) => file.path.endsWith(".js"))!;
@@ -294,6 +337,17 @@ type Resolution =
 	| { readonly kind: "dependency"; readonly of: string }
 	| { readonly kind: "path"; readonly path: string; readonly asset: boolean }
 	| { readonly kind: "error"; readonly text: string };
+
+/**
+ * An import esbuild resolves itself in a build checked after (`Checks`): where it was written (its importer's real
+ * path), what it says, its kind, and what the rules made of it before esbuild resolved it.
+ */
+type AfterImport = {
+	readonly importer: string;
+	readonly specifier: string;
+	readonly kind: ImportKind;
+	readonly resolved: Extract<Resolution, { readonly kind: "package" | "dependency" | "path" }>;
+};
 
 /**
  * A `package.json` a bare import is checked against: its file, the packages in its `dependencies`, and the
@@ -393,12 +447,17 @@ class ImportRules {
 	readonly #ownersByPackage = new Map<string, Owner>();
 	/** The repositories of the plugins of its root lying outside the root's real path (linked into it). */
 	readonly #linked: readonly string[];
+	/** When the build checks its imports. */
+	readonly #checks: Checks;
+	/** Checked after: the imports esbuild resolves itself, in the order they were resolved. */
+	readonly #after: AfterImport[] = [];
 
-	constructor(own: Plugin, kind: string, entry: string, options: BuildOptions) {
+	constructor(own: Plugin, kind: string, entry: string, options: BuildOptions, checks: Checks) {
 		this.#own = own;
 		this.#kind = kind;
 		this.#entry = entry;
 		this.#options = options;
+		this.#checks = checks;
 		this.#hostPackages = new Set(options.hostPackages);
 		for (const specifier of options.hostPackages) {
 			const name = packageName(specifier);
@@ -426,6 +485,17 @@ class ImportRules {
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
 					if (resolved.kind === "external") return this.#external(args.path, args.kind);
 					if (resolved.kind === "api-file") return this.#publishedFile(args.path, resolved);
+					// Checked after: esbuild resolves it itself (no round trip back here), its result is checked from the
+					// metafile (`checkAfter`). An asset, or an import from a module of no file, is resolved here as when
+					// checked during.
+					if (
+						this.#checks === "after" &&
+						args.namespace === "file" &&
+						(resolved.kind !== "path" || !resolved.asset)
+					) {
+						this.#after.push({ importer, specifier: args.path, kind: args.kind, resolved });
+						return undefined;
+					}
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
 						kind: args.kind,
 						importer,
@@ -485,7 +555,10 @@ class ImportRules {
 						return { contents: this.#scoped.get(args.path) ?? "", loader: "css", resolveDir };
 					}
 					if (args.namespace !== "file") return undefined;
-					if (this.#place(args.path).kind === "package") return undefined;
+					// A package's file loads as esbuild decides; checked after, nothing is admitted yet during the build, and
+					// a package's file is neither the plugin's nor its root's (one that is no package's fails `checkAfter`).
+					const place = this.#place(args.path).kind;
+					if (place === "package" || place === "outside") return undefined;
 					const asset = args.pluginData === ASSET;
 					// A source file of an extension `LOADERS` doesn't name (`.txt`) takes esbuild's own loader for it, read
 					// here all the same: every file the build reads is an input (handed to esbuild unread, an edit of it
@@ -568,6 +641,55 @@ class ImportRules {
 			}
 		}
 		return [...errors];
+	}
+
+	/**
+	 * Checks the imports esbuild resolved itself in a build checked after, from the build's `metafile`, as a build
+	 * checked during checks each once esbuild resolved it (in the order they were resolved: a package file's admissions
+	 * before its imports'): whether every one passes and no import's way went through a link (its selected path is its
+	 * real path: esbuild built the file by the path a build checked during hands it). When one does not, the build is
+	 * made again checked during, whose errors name each import where it is written and which records the links.
+	 */
+	async checkAfter(metafile: Metafile): Promise<boolean> {
+		const dir = this.#own.dir;
+		for (const each of this.#after) {
+			const input = metafile.inputs[relative(dir, each.importer).split(sep).join("/")];
+			const found = input?.imports.find(
+				({ kind, original, path }) => kind === each.kind && (original ?? path) === each.specifier,
+			);
+			// A module of no file (a package's `browser` field disabling one): its checks are a build checked during's.
+			if (found === undefined || found.external === true || found.path.startsWith("(")) return false;
+			const path = resolve(dir, found.path);
+			if ((await this.#real(path).catch(() => undefined)) !== path) return false;
+			if (!this.#passes(each, path)) return false;
+		}
+		return true;
+	}
+
+	/** Whether `each`, resolved by esbuild to the real file `path`, passes the rules (see `checkAfter`). */
+	#passes({ resolved, specifier }: AfterImport, path: string): boolean {
+		if (resolved.kind === "package") {
+			if (!resolved.within.modules.some((modules) => inside(modules, path))) return false;
+			this.#admit(path, [resolved.within]);
+			return true;
+		}
+		if (resolved.kind === "dependency") {
+			const imports = this.#dependencies.get(resolved.of) ?? new Map<string, string>();
+			imports.set(path, specifier);
+			this.#dependencies.set(resolved.of, imports);
+			this.#admit(path, this.#admitted.get(resolved.of) ?? []);
+			return true;
+		}
+		if (this.#options.platform === "node" && BROWSER_ONLY.has(extname(path))) return false;
+		return this.#checkFile(path, specifier) === undefined;
+	}
+
+	/**
+	 * Whether `importer` is a package's file: one a dependency check admitted; checked after, when nothing is admitted
+	 * during the build, one neither the plugin's nor its root's (one that is no package's fails `checkAfter`).
+	 */
+	#fromPackage(importer: string): boolean {
+		return this.#checks === "during" ? this.#admitted.has(importer) : this.#place(importer).kind === "outside";
 	}
 
 	/** Adds `admitted` to the package file `file`'s admissions; whether any was new. */
@@ -700,7 +822,7 @@ class ImportRules {
 			if (browser) return { kind: "path", path: specifier.slice(0, -"?url".length), asset: true };
 			return { kind: "error", text: `"${specifier}": assets by URL are for browser builds (${PLUGIN_FILE_HINT})` };
 		}
-		if (this.#admitted.has(importer)) return { kind: "dependency", of: importer };
+		if (this.#fromPackage(importer)) return { kind: "dependency", of: importer };
 		// A stylesheet's `url()` names an asset of the plugin (served under `publicPath`).
 		const asset = kind === "url-token" && browser;
 		if (specifier.startsWith(".") || isAbsolute(specifier)) return { kind: "path", path: specifier, asset };

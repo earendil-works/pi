@@ -31,9 +31,10 @@ import { expectCollected } from "../../support.ts";
 import { KINDS, tempRoot, writePackage, writePlugin } from "./support.ts";
 
 /**
- * The esbuild version the cache reads (the real one unless a case sets another), the facet builds esbuild made (CSS
- * modules' own builds and the reads of the host packages' names, with a metafile, aside), and a gate a case may hold
- * them at.
+ * The esbuild version the cache reads (the real one unless a case sets another), the facet builds esbuild made (each
+ * facet's first build, its imports checked after it, with the import rules' plugin; its second, checked during, when
+ * those checks could not vouch for it, CSS modules' own builds and the reads of the host packages' names aside), and a
+ * gate a case may hold them at.
  */
 const esbuild = vi.hoisted(() => ({
 	version: undefined as string | undefined,
@@ -75,7 +76,10 @@ vi.mock("esbuild", async (importOriginal) => {
 			return esbuild.version ?? original.version;
 		},
 		build: async (options: Esbuild.BuildOptions) => {
-			if (options.entryPoints !== undefined && options.metafile !== true) {
+			if (
+				options.metafile === true &&
+				options.plugins?.some(({ name }) => name === "chord-plugin-imports") === true
+			) {
 				esbuild.builds++;
 				await esbuild.gate;
 			}
