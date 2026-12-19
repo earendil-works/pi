@@ -3,7 +3,7 @@
  * depth (its lead, its name with the app it opens in, its end; a session's no lead, its status mark or time at its end),
  * highlighted across the rail's whole width while hovered or selected, its content indented one icon and its gap per
  * level (`--rail-depth`, rail-sections.tsx), so what opens below a place starts under its name, the menus and dialogs.
- * No lines inside the rail: indentation alone says what is below what. Elanor's tokens only. */
+ * No lines between tree rows: indentation alone says what is below what. Elanor's tokens only. */
 
 .rail {
 	/* The rows' inset from the sidebar's or the drawer's edges (coding.module.css `--rail-inset`), inside the scroller. */
@@ -87,7 +87,18 @@
 @media (width < 48rem) {
 	/* Center the last button over the wider row menus. */
 	.actions {
+		position: relative;
 		margin-inline-end: var(--semantic-dimension-space-gap-small);
+	}
+
+	/* Span both rail insets and the actions' end margin without moving New. */
+	.actions::after {
+		content: "";
+		position: absolute;
+		inset-block-start: calc(100% + var(--semantic-dimension-space-padding-small));
+		inset-inline-start: calc(-1 * var(--rail-inset));
+		inset-inline-end: calc(-1 * var(--rail-inset) - var(--semantic-dimension-space-gap-small));
+		border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	}
 
 	.controls > [data-icon-button] {

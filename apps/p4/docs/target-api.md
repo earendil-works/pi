@@ -7513,7 +7513,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   words), as a fixed thing's starts with saying so. A level nests one icon and its gap (28 px), so a place's rows line
   up under its name. At the root, session names, place icons and the Pinned and Global labels start 22 px from the
   rail's edge: 8 px for Elanor's sidebar inset and 14 px for the row's padding. A row's end (the mark, the time or
-  ⋯'s glyph) sits 16 px from the other edge. The foot's controls use the same columns. No lines divide the rail.
+  ⋯'s glyph) sits 16 px from the other edge. The foot's controls use the same columns. A thin line spans the
+  phone drawer below the header buttons. No lines separate the tree rows.
   The "Inherited" and "Disabled" folds and every row below them are a step quieter than a row living here (a local
   mix of Elanor's secondary text toward the canvas, still
   4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
