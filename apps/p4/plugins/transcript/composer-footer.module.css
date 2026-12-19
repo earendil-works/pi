@@ -1,5 +1,5 @@
-/* Elanor keeps a narrow footer on one line. Wrap between the pickers and the location with its figures instead
- * of squeezing the model's name out of the row. */
+/* The session composer's footer row (composer-footer.tsx). Elanor keeps a narrow footer on one line: wrap between the
+ * pickers and the location with its figures instead of squeezing the model's name out of the row. */
 [data-composer-footer]:has(> .details) {
 	flex-wrap: wrap;
 }

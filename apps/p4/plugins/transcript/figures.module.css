@@ -7,7 +7,7 @@
  */
 
 /*
- * At the footer's end with the location (`session-composer.module.css`): `flex: none` keeps the figures whole.
+ * At the footer's end with the location (`composer-footer.module.css`): `flex: none` keeps the figures whole.
  * Tertiary text with tabular figures, which hold still as they change, on the pickers' baseline. A figure's fill
  * reaches `--figure-reach` past its text, so two texts are twice that apart (16px), and the last text ends on the
  * column's edge: Elanor's footer box ends a small control's padding (8px) past it, the reach and the margin making

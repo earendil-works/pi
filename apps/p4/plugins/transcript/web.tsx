@@ -21,6 +21,7 @@ import { codemodeWords } from "./codemode-card.ts";
 import { InColumn } from "./column.tsx";
 import { compactCompletion } from "./compact-completion.tsx";
 import { MessageComposer } from "./composer.tsx";
+import { ComposerFooterImpl } from "./composer-footer.tsx";
 import { composerKeys } from "./composer-keys.ts";
 import { composerParts } from "./composer-parts.ts";
 import { type ContextSpot, contextRoute, NotePane, SummaryPane } from "./context-route.ts";
@@ -29,6 +30,7 @@ import { SessionView } from "./contract.ts";
 import {
 	AttachDrop,
 	Composer,
+	ComposerFooterView,
 	ComposerParts,
 	type EntryRendererEntry,
 	EntryRenderers,
@@ -97,6 +99,7 @@ export default defineFacet((host, self) => {
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
+		componentOf(ComposerFooterView, ComposerFooterImpl),
 		componentOf(TranscriptColumn, InColumn),
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),

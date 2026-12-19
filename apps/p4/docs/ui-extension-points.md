@@ -106,6 +106,7 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
 
 | Name | What | Kind |
 | --- | --- | --- |
+| `ComposerFooterView { pickers, location, figures, BuiltIn }` | the session composer's footer row: the model pickers, where the conversation works (the computer icon), the figures; `<BuiltIn {...props} location={null} />` drops the icon | token |
 | `Transcript`, `SessionComposer`, `Composer`, `AttachDrop`, `TranscriptColumn`, `TranscriptDock`, `WorkingMark`, `SenderLine`, `PathChip`, `ThingItem`, `MessageMention`, `SessionCommands` | the transcript's parts, each swapped alone | token |
 | `entryRenderer(self, Entry, Render)` (`EntryRenderers`) | how another plugin's entry kind draws in a transcript | registry |
 | `toolCard(self, tool, card)` (`ToolCards`) | a tool call's card | registry |

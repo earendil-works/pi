@@ -104,6 +104,26 @@ export type SessionComposerHandle = ComposerHandle & {
 export const SessionComposer = transcriptWeb.component<SessionComposerProps>("session-composer");
 
 /**
+ * What the session composer's footer row shows, each part its own element: `pickers` (the model and thinking pickers,
+ * or the choice as text for a reader who may not change it), `location` (where the conversation works: the sessions
+ * plugin's `SessionLocation` as a computer icon, a press moving it for a holder of Configure), `figures` (the context's
+ * use and the conversation's cost), and `BuiltIn`, the built-in row, for a replacement to fall back on.
+ */
+export type ComposerFooterViewProps = {
+	readonly pickers: ReactNode;
+	readonly location: ReactNode;
+	readonly figures: ReactNode;
+	readonly BuiltIn: ComponentType<ComposerFooterViewProps>;
+};
+
+/**
+ * The session composer's footer row (the built-in: the pickers at its start, the location and the figures at its end).
+ * A replacement draws the parts it wants where it wants them, or renders `BuiltIn` with a part left out
+ * (`<BuiltIn {...props} location={null} />`).
+ */
+export const ComposerFooterView = transcriptWeb.component<ComposerFooterViewProps>("composer-footer-view");
+
+/**
  * What the composer is placed with. Layout for the placing view: the composer fills its place, its field's frame on
  * the place's edges, as Elanor's composer lines up with the content around it. `--transcript-composer-hang: 1`
  * (inherited) on a place with room at its sides hangs the field out of it by its text inset (Elanor's `--composer-hang`
