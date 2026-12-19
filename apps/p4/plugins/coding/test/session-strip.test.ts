@@ -1,6 +1,6 @@
 // A session's area on a phone (`session-strip.tsx`; target §20 "The session frame"), from documents made in Deploy fix and
-// the cards of `test/plugins/coding-side`, in a browser: tabs scroll between pinned Chat and the two
-// opening buttons. Chat and the start composer use the column's inset alone; another view (a document) fills the area
+// the cards of `test/plugins/coding-side`, in a browser: tabs scroll between pinned Chat and the
+// "+" button. Chat and the start composer use the column's inset alone; another view (a document) fills the area
 // to its edges, the strip right above it.
 // At 320 px a clipped tab never leaves a stray close button next to Chat. The shown tab and a new
 // unseen one scroll into view, and the transcript hides while a view shows. A double tap never closes a newly selected
@@ -32,9 +32,13 @@ import { BY } from "../../../test/things/kind-server.ts";
 
 /** Wait for the sheet itself to finish sliding in: its items can be hit before they reach their final positions. */
 async function recall(w: CodingWorld, thing: ThingId, frame = ""): Promise<void> {
-	await press(w, `${frame} [data-coding-recall]`);
-	await w.page.browser.settled("[role=dialog]:has([data-coding-recall-menu])");
-	await press(w, `[data-coding-recall-item='${thing}']`);
+	await press(w, `${frame} [data-coding-add]`);
+	const { browser } = w.page;
+	await browser.settled("[role=dialog]:has([data-coding-things-here])");
+	await press(w, "[data-coding-things-here]");
+	const item = `[data-coding-add-thing='${thing}']`;
+	await browser.settled(item);
+	await press(w, item);
 }
 
 /** The transcript's pane id. */
@@ -103,7 +107,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps × reachable with both actions in a frame sharing the phone with another frame", async () => {
+	it("keeps × and + reachable in a frame sharing the phone with another frame", async () => {
 		const w = await codingWorld(PHONE, "light", "owner", ["test/plugins/coding-frame-probe"]);
 		try {
 			await w.store((store, ctx) =>
@@ -121,7 +125,6 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			const close = `${frame} [data-coding-chip-close]`;
 			await browser.settled(close);
 			assert.equal(await visible(w.page, `${frame} [data-coding-add]`), true);
-			assert.equal(await visible(w.page, `${frame} [data-coding-recall]`), true);
 			await browser.click(close);
 			await browser.wait(`document.querySelector("${frame} [data-coding-chip='${CHAT}'][data-active]") !== null`);
 			noErrors(w);
@@ -130,7 +133,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps many views readable between Chat and the opening buttons, scrolling the shown and unseen tabs into view", async () => {
+	it("keeps many views readable between Chat and +, scrolling the shown and unseen tabs into view", async () => {
 		const { w, deployFix } = await areaWorld(PHONE);
 		try {
 			const { page } = w;
@@ -179,7 +182,6 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				assert.ok(Math.abs(tab - expected) < 1, `tabs fit their labels: ${tab} px, expected ${expected}`);
 			assert.equal(await page.browser.evaluate(inView(thingPane(things[7]!))), true, "the shown tab is in view");
 			assert.equal(await page.browser.evaluate(inView(CHAT)), true, "Chat pinned");
-			assert.equal(await visible(page, "[data-coding-strip] [data-coding-recall]"), true, "Layers pinned");
 			assert.equal(await visible(page, "[data-coding-strip] [data-coding-add]"), true, "the + pinned");
 			assert.equal(await visible(page, "[data-coding-area] [data-composer]"), false, "the transcript hidden");
 			// A narrower viewport still fits the whole tab and its close button alongside the pinned controls.
@@ -193,7 +195,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				assert.equal(height, 36, selector);
 				assert.ok(width > 0, `${selector} has room beside the controls`);
 			}
-			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]", "[data-coding-recall]"]) {
+			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]"]) {
 				const { width, height } = await page.browser.box(selector);
 				assert.deepEqual([width, height], [24, 24], selector);
 			}

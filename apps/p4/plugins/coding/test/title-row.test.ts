@@ -109,7 +109,7 @@ function drawn(w: CodingWorld): Promise<Drawn> {
 		const bands = [...root.querySelectorAll("[data-pane-tabs][data-top-band]")].map((band) => {
 			const box = band.getBoundingClientRect();
 			const group = band.parentElement.getBoundingClientRect();
-			const controls = [...band.querySelectorAll("[data-coding-add], [data-coding-recall], [data-pane-more], [data-pane-group-menu]")];
+			const controls = [...band.querySelectorAll("[data-coding-add], [data-pane-more], [data-pane-group-menu]")];
 			const controlsRight = Math.max(...controls.map(child => child.getBoundingClientRect().right));
 			const tabs = [...band.querySelectorAll("[data-pane-tab]")].map((tab) => { const own = tab.getBoundingClientRect(); return { top: own.top, bottom: own.bottom }; });
 			return { top: box.top, bottom: box.bottom, tabs, groupTop: group.top, groupLeft: group.left, groupRight: group.right, controlsRight };
@@ -209,7 +209,7 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 		}
 	});
 
-	it("keeps the bands down and Layers reachable by scrolling a group narrower than its controls", async () => {
+	it("keeps the bands down and Things here reachable by scrolling a group narrower than its controls", async () => {
 		const { w, things } = await world(3);
 		try {
 			const tree: Node = {
@@ -221,15 +221,15 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 			const { browser } = w.page;
 			await browser.size({ ...VIEWPORT, width: 900 });
 			await show(w, things.slice(0, 2), tree, "g-0000000000000001", undefined);
-			const recall = "[data-coding-recall='g-0000000000000001']";
-			await browser.wait(`document.querySelector("${recall}") !== null`);
+			const add = "[data-coding-add='g-0000000000000001']";
+			await browser.wait(`document.querySelector("${add}") !== null`);
 			const seen = await drawn(w);
 			assert.equal(seen.place, "down");
 			const band = seen.bands[0]!;
 			assert.equal(band.top, seen.row.bottom);
 			assert.ok(band.groupRight - band.groupLeft < 64, "the split at its narrow end");
 			// A scripted click scrolls even an overflow:hidden ancestor. Use a real wheel and hit test first.
-			const button = await browser.box(recall);
+			const button = await browser.box(add);
 			const x = (band.groupLeft + band.groupRight) / 2;
 			const y = button.y + button.height / 2;
 			await browser.call("Input.dispatchMouseEvent", {
@@ -240,13 +240,19 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 				deltaY: 0,
 			});
 			await browser.wait(`(() => {
-				const button = document.querySelector("${recall}");
+				const button = document.querySelector("${add}");
 				const box = button.getBoundingClientRect();
 				return box.left >= ${band.groupLeft} && box.right <= ${band.groupRight}
 					&& button.contains(document.elementFromPoint(box.left + box.width / 2, ${y}));
 			})()`);
-			await browser.click(recall);
-			await browser.wait(`document.querySelector("[data-coding-recall-item='${things[2]}']") !== null`);
+			await browser.click(add);
+			await browser.wait(`document.querySelector("[data-coding-things-here]") !== null`);
+			await browser.click("[data-coding-things-here]");
+			await browser.wait(`document.querySelector("[data-coding-add-thing='${things[2]}']") !== null`);
+			// The first two are already open. Select an inactive one without adding another tab.
+			await browser.click(`[data-coding-add-thing='${things[0]}']:has([data-coding-open-thing])`);
+			await browser.wait(`document.querySelector("[data-coding-area='${thingPane(things[0]!)}']") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelectorAll("[data-pane-tab]").length`), 3);
 			noErrors(w);
 		} finally {
 			await w.close();

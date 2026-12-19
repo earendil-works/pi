@@ -5,6 +5,7 @@
 // phone's width (400 px) and a desktop's (1300 px); a guest not let in on a document made in another session sees
 // "Showed something", "Not available" and no Open (one run, a desktop's). The card's rows live and settled, Things · N
 // and Settings' fixed parts on page stand-ins: `session-things.stand-ins.test.tsx` (ERNDL-1768).
+// In Things here open things keep their icon and get a trailing checkmark. Long names fit on one line at both widths.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,7 +13,9 @@ import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, owner as machineOwner, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { address, thingPane } from "../../../test/coding-area.ts";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { press } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 
@@ -50,6 +53,65 @@ function shown(
 
 for (const { name, viewport } of LOOKS) {
 	describe(`open on a session's page at ${name} px`, { skip: BROWSER_SKIP }, () => {
+		it("keeps the kind icon and fits a trailing checkmark after long names in Things here", async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				const title = `Release-${"abcdefghij".repeat(18)}`;
+				const long = await madeDocument(w, w.deployFix, title);
+				const short = await madeDocument(w, w.deployFix, "Plan");
+				await w.page.open(address([w.pi, w.p3, w.deployFix], ["~thing", long]));
+				await browser.settled(`[data-coding-view='${thingPane(long)}']`);
+				await press(w, "[data-coding-add]");
+				if (viewport.phone) {
+					await browser.settled("[role=dialog]:has([data-coding-things-here])");
+					assert.equal((await browser.box("[data-coding-things-here]")).height, 48, "a phone choice row");
+				}
+				await press(w, "[data-coding-things-here]");
+				const row = `[data-coding-add-thing='${long}']`;
+				await browser.settled(row);
+				const menu = await browser.box("[data-coding-add-menu]");
+				if (!viewport.phone) assert.ok(menu.width < viewport.width / 2, "the menu stays compact");
+				const item = await browser.box(row);
+				if (viewport.phone) assert.equal(item.height, 48, "the same target inside Things here");
+				const other = `[data-coding-add-thing='${short}']`;
+				const closed = await browser.box(other);
+				assert.equal(item.height, closed.height);
+				const look = (selector: string, name: string) =>
+					browser.evaluate<{
+						label: { weight: string; color: string; start: number };
+						trailing: boolean;
+					}>(`(() => {
+						const row = document.querySelector("${selector}");
+						const label = [...row.querySelectorAll("span")].findLast(el => el.textContent === ${JSON.stringify(name)});
+						const text = getComputedStyle(label);
+						const box = label.getBoundingClientRect();
+						const check = row.querySelector("[data-coding-open-thing]")?.getBoundingClientRect();
+						return {
+							label: { weight: text.fontWeight, color: text.color, start: box.x },
+							trailing: !!check && check.width > 0 && check.left >= box.right && check.right <= row.getBoundingClientRect().right,
+						};
+					})()`);
+				const openLook = await look(row, title);
+				const closedLook = await look(other, "Plan");
+				assert.deepEqual(openLook.label, closedLook.label, "same label position and styling");
+				assert.ok(openLook.trailing && !closedLook.trailing, "only the open name has a trailing checkmark");
+				assert.ok(
+					await browser.evaluate(
+						`document.querySelector("${row} svg").isEqualNode(document.querySelector("${other} svg"))`,
+					),
+					"both documents keep their leading icon",
+				);
+				const icon = await browser.box(`${row} svg`);
+				const otherIcon = await browser.box(`${other} svg`);
+				assert.equal(icon.x, otherIcon.x);
+				assert.equal(icon.y - item.y, otherIcon.y - closed.y);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		it("shows a guest of the session a thing coming down from above, and Open shows it in the session's area", async () => {
 			const w = await codingWorld(viewport, "light", "guest", [ANSWER]);
 			try {

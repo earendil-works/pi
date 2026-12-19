@@ -248,7 +248,7 @@ export const CodingScreenTitle = codingWeb.component<CodingScreenTitleProps>("sc
 
 /**
  * A session's tabs on a phone, above the view shown (the built-in: the transcript pinned, the other views scrolling, a
- * "+" adding a view and the layers button bringing back a thing), over the area's tabs (`SessionTabs`, the same model
+ * "+" for side entries and Things here), over the area's tabs (`SessionTabs`, the same model
  * `useSessionTabs` gives anywhere in the area). A replacement may draw nothing here and the tabs elsewhere: Back from
  * any view returns to the transcript. The built-in tab is an Elanor `Tabs.Tab`: the area holds the strip in
  * `Tabs.Root`, its value the shown pane.

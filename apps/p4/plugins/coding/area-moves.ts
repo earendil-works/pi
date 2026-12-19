@@ -63,7 +63,7 @@ export type AreaMoves = {
 	readonly side: SessionSide;
 	/** The side entries open in the area, by part (an entry with one tab leaves the "+" menu while open). */
 	readonly openParts: ReadonlySet<string>;
-	/** The things open in the area (one open leaves the "+" menu). */
+	/** The things open anywhere in the area, used by the "+" menu. */
 	readonly openThings: ReadonlySet<ThingId>;
 	/** What changes the area: one object for the hook's life. */
 	readonly act: AreaActions;

@@ -205,11 +205,12 @@ export const messages = codingPlugin.messages({
 		unseen: "New",
 		// The "+" adding a view to a session's area (`add-view.tsx`).
 		addView: "Add a view",
+		thingsHere: "Things here",
+		backToAddView: "Back to Add a view",
+		openInTab: "Already open in a tab",
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",
-		// The tip of the recall button beside a tab group's "+" (`recall-things.tsx`): the things it holds.
-		thingsNotShown: (count: number) => (count === 1 ? "1 thing not shown" : `${count} things not shown`),
 		// Who is in the session, its chip above the composer (`session-here.tsx`): the words, then its label naming the
 		// people here.
 		hereRest: (count: number) => `+ ${formatNumber(count)} others`,

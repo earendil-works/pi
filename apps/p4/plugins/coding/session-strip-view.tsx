@@ -1,27 +1,27 @@
 // The coding app's default `SessionStripView`: a session's tabs on a phone, the desktop grid read flat. Chat stays
-// pinned, the other tabs scroll between it and the area's two actions ("+" adding a view, the layers button bringing
-// back one of the session's things). Only the shown view has a close button. A plugin wanting no strip, or another,
+// pinned, the other tabs scroll between it and the "+" for side entries and Things here.
+// Only the shown view has a close button. A plugin wanting no strip, or another,
 // replaces this view (`componentOf(SessionStripView, MyStrip, { replaces: true })`) and draws the tabs from the same
 // model, there or elsewhere in the area (`useSessionTabs`).
 
 import { IconButton, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
 import type { PaneId } from "@earendil-works/p4/v1/web/layout";
-import { useLayoutEffect, useRef } from "react";
-import { AddViewPicker } from "./add-view.tsx";
+import { useContext, useLayoutEffect, useRef } from "react";
+import { ThingsHere } from "./add-view.tsx";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { RecallThingsPicker } from "./recall-things.tsx";
 import type { SessionTab, SessionTabs } from "./session-tabs.ts";
+import { StripPicker } from "./strip-picker.tsx";
 
 /** The strip over `tabs` (see the file's head): drawn while there is a view besides the transcript or one to add. */
 export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 	const { t } = useMessages(messages);
 	const [chat, ...views] = tabs.views;
 	const row = useTabScroll(views, tabs.shown, chat?.pane);
-	const { things } = tabs;
-	const recall = things.kind === "failed" || (things.kind === "ready" && things.rows.length > 0);
-	if (chat === undefined || (views.length === 0 && tabs.entries.length === 0 && !recall)) return null;
+	const things = useContext(ThingsHere);
+	const canAdd = tabs.entries.length > 0 || things !== undefined;
+	if (chat === undefined || (views.length === 0 && !canAdd)) return null;
 	const tab = (view: SessionTab) => (
 		<span
 			className={styles.stripTab}
@@ -73,8 +73,7 @@ export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 					{views.map(tab)}
 				</div>
 			</Tabs.List>
-			{tabs.entries.length > 0 ? <AddViewPicker entries={tabs.entries} onAdd={tabs.open} /> : null}
-			{recall ? <RecallThingsPicker things={things} onAdd={tabs.open} /> : null}
+			{canAdd ? <StripPicker entries={tabs.entries} things={things} onAdd={tabs.open} /> : null}
 		</div>
 	);
 }

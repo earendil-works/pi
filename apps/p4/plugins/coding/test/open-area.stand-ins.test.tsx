@@ -2,8 +2,8 @@
 // width and a desktop's, the session's conversation Durable's own (`test/conversation-stand-in.ts`): a script's `open`
 // for the reader, written as Durable writes it and shown as the tool shows it (`ShownThings`' event), opens every
 // thing it showed without the focus (no history move), whether the page saw its calls only ended or only in the
-// script's result; on a phone the flat list of unopened things opens a view, focused
-// (a step), and disappears until it closes. A placed frame still opens a row from its header without navigating.
+// script's result; on a phone the Things here page of the + sheet opens a view, focused
+// (a step), and stays available while it is open. A placed frame still opens a row from its header without navigating.
 // The open as the call ends, its unseen tab
 // or its pane shown at once, and the card's Open in a browser: `open-area.test.ts` (ERNDL-1768).
 import assert from "node:assert/strict";
@@ -149,27 +149,29 @@ for (const viewport of [PHONE, DESKTOP]) {
 		});
 
 		if (viewport.phone)
-			it("opens a thing directly from the phone's recall sheet, one step from Chat", async () => {
+			it("opens a thing from the phone's Things here list, one step from Chat", async () => {
 				const notes = cards(["Plan"]);
 				const page = await deployFix(viewport, notes, false);
 				const thing = notes[0]!.thing;
 				const start = page.history.index;
-				const recall = "[data-coding-recall]";
-				const item = `[data-coding-recall-menu] [data-coding-recall-item='${thing}']`;
-				await page.user.click(await present(recall));
-				await present(item);
+				const item = `[data-coding-add-thing='${thing}']`;
+				async function list() {
+					await page.user.click(await present("[data-coding-add]"));
+					await page.user.click(await present("[data-coding-things-here]"));
+					return present(item);
+				}
+				await list();
 				assert.equal(page.history.index, start + 1);
 				page.back();
 				await waitFor(() => assert.ok(document.querySelector(item) === null));
 				assert.equal(page.history.index, start);
-				await page.user.click(await present(recall));
-				await page.user.click(await present(item));
+				await page.user.click(await list());
 				await waitFor(() => assert.ok(page.history.url.includes(`/-/~thing/${thing}`), page.history.url));
 				await present(`[data-coding-view='thing:${thing}']`);
 				assert.equal(page.history.index, start + 1, "no sheet left behind");
-				assert.ok(document.querySelector(recall) === null, "nothing to recall");
+				await present("[data-coding-add]");
 				await page.user.click(await present(`[data-coding-chip-close='thing:${thing}']`));
-				await present(recall);
+				await present("[data-coding-add]");
 				await waitFor(() => assert.equal(page.history.index, start));
 				assert.equal(page.history.url, at([PI, P3, DEPLOY_FIX]));
 				assert.deepEqual(page.errors, []);

@@ -1,10 +1,10 @@
 // A session's area (target §20, "The session frame"): under the session's header, the transcript and every view opened
 // in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a desktop it
 // is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as tabs and
-// panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
-// (`add-view.tsx`) and a button bringing back one of the session's things there (`recall-things.tsx`); in the coding
-// app's own session screen the grid can use the title row when the chrome shares it. On a phone one view shows at a
-// time under the session's strip (`session-strip.tsx`), with the same two choices. The area's tabs as a model
+// panes the person drags, splits and resizes, each group's tabs ending in a "+" for side entries and the session's
+// things (`add-view.tsx`). In the coding app's own session screen the grid can use the title row when the chrome
+// shares it. On a phone one view shows at a time under the session's strip (`session-strip.tsx`), with the same
+// choices. The area's tabs as a model
 // (`session-tabs.ts`) reach everything it draws (`useSessionTabs`: the strip, the transcript's dock). A side entry
 // renders over its piece; a thing is shown where it lives where the reader is let in there, else seen from the session
 // (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view, else its Settings face), "Not
@@ -34,12 +34,11 @@ import {
 import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { type Pane, type PaneGroupId, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AddViewButton, addable } from "./add-view.tsx";
+import { AddViewButton, addable, ThingsHere } from "./add-view.tsx";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { RecallThingsButton, recallable } from "./recall-things.tsx";
 import type { SidePart } from "./session-parts.ts";
 import { SessionStrip } from "./session-strip.tsx";
 import { SessionTabsProvider, useSessionTabsOf } from "./session-tabs.ts";
@@ -49,8 +48,8 @@ import { useThingPlace } from "./thing-place.ts";
 
 /**
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
- * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things` its
- * recall buttons offer, and `transcript` the transcript with its composer. `extendIntoTitleBar` asks to use the
+ * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things`,
+ * and `transcript` the transcript with its composer. `extendIntoTitleBar` asks to use the
  * shared row; in native windows the grid stays below the bar.
  */
 export const SessionArea = memo(function SessionArea({
@@ -78,16 +77,15 @@ export const SessionArea = memo(function SessionArea({
 	const names = useReported<string>();
 	const kept = useReported<boolean>();
 	const offered = useMemo(() => addable(menu, moves.openParts), [menu, moves.openParts]);
-	const recalled = useMemo(() => recallable(things, moves.openThings), [things, moves.openThings]);
-	const groupEnd = useCallback(
-		(group: PaneGroupId) => (
-			<>
-				<AddViewButton entries={offered} group={group} onAdd={act.add} />
-				<RecallThingsButton group={group} onAdd={act.add} things={recalled} />
-			</>
-		),
-		[offered, recalled, act],
-	);
+	// Plugins get the things missing from tabs.views. The built-in "+" lists the whole inventory in session order.
+	const unopened = useMemo(() => {
+		if (things.kind !== "ready") return things;
+		return { kind: "ready" as const, rows: things.rows.filter((row) => !moves.openThings.has(row.thing)) };
+	}, [things, moves.openThings]);
+	const inventory = useMemo(() => {
+		if (things.kind === "loading" || (things.kind === "ready" && things.rows.length === 0)) return undefined;
+		return { ...things, open: moves.openThings };
+	}, [things, moves.openThings]);
 	// Each view with its entry (a side entry's; none for a thing), found once per change of the area: the panes, the
 	// tabs' model and the names use it.
 	const views = useMemo(
@@ -135,7 +133,11 @@ export const SessionArea = memo(function SessionArea({
 	);
 	const kinds = useMemo(() => new Map(views.map(({ pane, view }) => [pane, view.kind])), [views]);
 	const area = useRef<HTMLDivElement>(null);
-	const tabs = useSessionTabsOf(panes, grid.tree, focused, kinds, offered, recalled, act, area);
+	const tabs = useSessionTabsOf(panes, grid.tree, focused, kinds, offered, unopened, act, area);
+	const groupEnd = useCallback(
+		(group: PaneGroupId) => <AddViewButton entries={tabs.entries} group={group} onAdd={act.add} />,
+		[tabs.entries, act],
+	);
 	return (
 		<SessionTabsProvider value={tabs}>
 			<div className={styles.area} data-coding-area={focused} ref={area}>
@@ -154,20 +156,22 @@ export const SessionArea = memo(function SessionArea({
 						/>
 					);
 				})}
-				{moves.narrow ? (
-					<SessionStrip panes={panes} tabs={tabs} />
-				) : (
-					<PaneLayout
-						extendIntoTitleBar={extendIntoTitleBar}
-						focused={focused}
-						groupEnd={groupEnd}
-						onChange={act.arrange}
-						onClose={act.close}
-						onFocus={act.focus}
-						panes={panes}
-						tree={grid.tree}
-					/>
-				)}
+				<ThingsHere value={inventory}>
+					{moves.narrow ? (
+						<SessionStrip panes={panes} tabs={tabs} />
+					) : (
+						<PaneLayout
+							extendIntoTitleBar={extendIntoTitleBar}
+							focused={focused}
+							groupEnd={groupEnd}
+							onChange={act.arrange}
+							onClose={act.close}
+							onFocus={act.focus}
+							panes={panes}
+							tree={grid.tree}
+						/>
+					)}
+				</ThingsHere>
 			</div>
 		</SessionTabsProvider>
 	);

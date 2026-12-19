@@ -33,8 +33,8 @@ export type SessionTab = {
 export type SessionTabEntry = { readonly part: string; readonly title: string; readonly icon: ComponentType };
 
 /**
- * The session's things not open in its area (its management listing's, but its fixed ones), as the layers button
- * offers them: loading, ready with their rows, or why the listing failed.
+ * The session's things not already in `views`, excluding fixed parts. A replacement strip can list these
+ * alongside the open tabs without repeating a thing.
  */
 export type SessionTabThings =
 	| { readonly kind: "loading" }

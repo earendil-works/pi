@@ -1,25 +1,20 @@
-/* The phone strip's pickers: one list, only the rows scroll. Elanor's Drawer keeps its safe bottom inset. */
-.sheet {
-	display: flex;
-	flex-direction: column;
-	inline-size: 100%;
-	max-block-size: 75dvh;
-	border: none;
-	border-radius: 0;
-	padding-block-start: var(--semantic-dimension-space-padding-small);
+/* Match the Files parent-folder menu. Elanor truncates long labels. */
+.menu {
+	max-inline-size: min(calc(var(--semantic-dimension-size-max-width-popover) / 2), var(--available-width));
 }
 
+/* Leave space between the desktop menu's divider and the hover fills on either side. */
+.separator {
+	margin-block: var(--semantic-dimension-space-gap-x-small);
+}
+
+:is(.menu, .choices) .openCheck {
+	color: var(--semantic-color-icon-information);
+}
+
+/* As in Share, scroll long lists inside the sheet so its header stays in reach. */
 .choices {
+	max-block-size: min(60dvh, 36rem);
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-small));
-	padding: var(--semantic-dimension-space-padding-x-small);
-}
-
-.item {
-	justify-content: flex-start;
-	text-align: start;
-	inline-size: 100%;
-	white-space: normal;
-	overflow-wrap: anywhere;
 }

@@ -7435,8 +7435,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   if it also has no things.
 
   With things on, each level lists its things after its places, at the same indent. At Pi they appear under
-  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings, not in the rail. Layers offers the ones
-  not already open in its area.
+  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings and
+  under **Things here** in its area's "+" menu. The rail lists only the session itself.
 
   The rail groups things that live here by kind, as the place's Settings face does. The headless model gets the
   grouping from the page's `useKindGrouping()` through `useGrouping` on its level source. `groupRows` puts groups
@@ -7655,7 +7655,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   there lets them in, else seen from the session where its `Locate` does (a guest of the session, a thing from above;
   a hidden row never counts: it says what a Hide holder would get were it shown), by the view order as a tab
   resolves it (its kind's view, else its Settings face), "Not available", naming nothing, while the reader may not see
-  it, until closed (the agent's `open`, a card's Open, Layers, a placed frame's Things · N). `useSessionSide()` opens them (section 18).
+  it, until closed (the agent's `open`, a card's Open, Things here, a placed frame's Things · N). `useSessionSide()` opens them (section 18).
   - **Where a view opens:** a view open already stays where it is; a side entry the person picks from a pane's "+" menu
     opens from that pane by its placement: placed `below` (Terminals) in a pane split under it, which keeps 65 % of the
     height; placed `beside` (Files, the default) as a tab of the pane directly right of it, else in a pane split off to
@@ -7674,11 +7674,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     has its view's icon (the transcript's, a side entry's; none for a thing) and title. Right after each pane's tabs a
     "+" opens a menu of the side entries `opens: "menu"` (the Files pane, Terminals), each by its icon and title: an
     entry with one tab only while it isn't open anywhere in the area (a pick never closes one), one with a tab per piece
-    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step). Nothing to
-    offer, no "+". Beside the "+" a button (layers icon, its tip counting them: "2 things not shown") brings a thing
-    back: a menu of the things living in the session but its fixed parts (as Things · N lists them), each by its kind's
-    icon and name, while it isn't open in the area (a listing that failed says so there); a pick opens it beside that
-    pane, focused. Nothing to offer, no button. Closing the last view gives the
+    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step).
+    **Things here** at the end of the menu opens a second page listing the session's things except its fixed parts
+    (as Things · N lists them), each by its kind's icon and name. A checkmark at the end of the row marks a
+    thing open anywhere in the area. Opening or closing a tab leaves the list order unchanged.
+    A pick focuses its existing tab or opens it beside that pane. The back arrow returns to the first page.
+    The row stays hidden while the list loads or is empty. A failed listing shows the error on the second page.
+    Nothing to offer, no "+". Closing the last view gives the
     transcript the whole area. On desktop web and in the Radius shell the grid shares the window's top row
     (section 21, "The pane grid", `extendIntoTitleBar`): its top bands of tabs go up into the row only when every
     top group has room, else all stay down below an empty row. In native windows the grid
@@ -7686,11 +7688,11 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
     between panes.
   - **Phone:** no grid: one view full screen under a flat strip of tabs. Chat (the transcript) stays at the start,
-    "+" and Layers at the end. Each button offers the same choices as on desktop, directly in its own bottom sheet;
-    nothing to offer, no button. Back dismisses a sheet. Between them the open views scroll sideways, each with a
+    "+" at the end. It offers the same choices as on desktop in one bottom sheet, with **Things here** on its
+    second page. Back dismisses the sheet from either page. Between Chat and "+" the open views scroll sideways, each with a
     readable name and a dot while unseen. Only the shown view has a ×, and only while its whole tab is in sight.
     Changing views scrolls the new tab into view; a view opened unseen scrolls into view so its dot is seen.
-    No strip while there is only Chat and neither button. The transcript stays mounted while a view shows, and so does a thing's view declaring
+    No strip while there is only Chat and no "+". The transcript stays mounted while a view shows, and so does a thing's view declaring
     `keepMounted` (section 5) once it drew. The same stored area, read flat in the area's order.
   - **The tabs as a model** (`/v1/web/coding`): the area gives its tabs, at both widths, to everything it draws
     (`useSessionTabs()`, `undefined` outside an area: the phone's strip, the transcript and its dock, a `TitleBarItem`

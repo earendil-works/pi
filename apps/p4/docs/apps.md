@@ -226,8 +226,9 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   `~thing/<thing>/…`). In the coding app's own session screen the grid's top bands of tabs can go up into a shared
   row, all of them or none (`<PaneLayout extendIntoTitleBar />`); a session frame another app places never does.
   On a phone one view shows under a strip of tabs, Back from a view landing on Chat (target §20, "The session's area").
-  Chat stays pinned as the open views scroll; "+" and Layers offer the same choices as on desktop, each in its own
-  bottom sheet, only while it has something to offer. The area hands the grid its whole stored tree (a view whose
+  Chat stays pinned as the open views scroll. The "+" sheet offers the same choices as the desktop menu.
+  **Things here** lists the session's things and shows a trailing checkmark for those open in any pane.
+  A pick focuses the existing tab or opens a new one. The area hands the grid its whole stored tree (a view whose
   entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id (`arranged`,
   `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden, while
   another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order picked

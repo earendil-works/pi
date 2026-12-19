@@ -840,7 +840,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). A phone sheet only as tall as its content uses Elanor's `Drawer` with
   `Drawer.Backdrop`, never a fixed panel of its own. Use `useSheet` for Back and let the drawer handle outside presses,
-  swipes, Escape and focus (`plugins/coding/strip-picker.tsx`). For form fields wrap the portal in
+  swipes, Escape and focus (`plugins/things/row-sheet.tsx`). For form fields wrap the portal in
   `Drawer.VirtualKeyboardProvider` and keep the drawer above the keyboard (`plugins/home/act.tsx`).
 - **A question before an act**: a row's act asks in place, `ConfirmPopover {
   trigger, title, text, act, onConfirm, data? }`, a popover beside the row's act button (`trigger`) at its start, at
@@ -861,8 +861,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Elanor's `Dropdown` and `SearchableDropdown` keep their 32 px trigger and row heights.
 - The coding app's phone session strip matches the desktop tab height of 36 px by default.
   Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when
-  inactive, so a second tap cannot land on a neighbouring tab. Its ×, + and Layers buttons and the controls in
-  its two picker sheets keep Elanor's own sizes.
+  inactive, so a second tap cannot land on a neighbouring tab. Its × and + buttons keep Elanor's own sizes.
+  The + drawer uses the same `RowSheet` as New's ⋯ menu, with `RowList` and `ChoiceRow` on both pages.
+  On the second page, Back takes the place of the + icon beside the title.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own
