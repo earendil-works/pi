@@ -50,6 +50,7 @@ import {
 } from "react";
 import type { Pane, PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { PaneBand } from "./pane-band.tsx";
 import { SelectAllCommand } from "./pane-commands.tsx";
 import {
 	ACCEPTS,
@@ -64,7 +65,6 @@ import {
 	swallowClick,
 } from "./pane-drag.ts";
 import styles from "./pane-splits.module.css";
-import { TabBar } from "./tab-bar.tsx";
 import {
 	applyPaneEdit,
 	groupOf,
@@ -761,7 +761,7 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared; 
 			data-zoomed={group.paneGroup === shared.zoomed ? "" : undefined}
 			ref={section}
 		>
-			<TabBar
+			<PaneBand
 				end={shared.props.groupEnd?.(group.paneGroup)}
 				inUse={activePane}
 				focused={focused}

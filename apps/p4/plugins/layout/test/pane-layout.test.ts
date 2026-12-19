@@ -3,7 +3,8 @@
 // to a group's edge splits that group, in its own layout only; a group of one pane shows its one tab, which drags it
 // and takes a tab dropped on its band; a tab dragged out over the outer layout changes neither; a drag from outside a
 // layout is taken where the host accepts outside drops; an overflowing tab bar's "+n" menu lists the hidden tabs and
-// shows one picked, the pick one push in its click. The band: only the band of the group holding the focused pane reads
+// shows one picked, the pick one push in its click; a plugin's band (`PaneTabBar` replaced) drags its tabs as the
+// built-in's do. The band: only the band of the group holding the focused pane reads
 // its tab in use at full strength (and frames it), and a press on the tab in use of another group focuses
 // it (a push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in
 // the focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
@@ -51,10 +52,11 @@ async function nested(
 		page: OpenedPage,
 		made: { readonly pi: WorkspaceId; readonly A: WorkspaceId; readonly D: WorkspaceId },
 	) => Promise<void>,
+	plugins: readonly string[] = [],
 ) {
 	const page = await openPage(
 		{
-			plugins: ["test/plugins/test-app", "test/plugins/test-frame"],
+			plugins: ["test/plugins/test-app", "test/plugins/test-frame", ...plugins],
 			leaveOut: ["chrome"],
 			as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 			viewport: DESKTOP,
@@ -105,6 +107,35 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-group]").length === 2`);
 			assert.deepEqual(await groups(page), [2, 1]);
 		});
+	});
+
+	it("split a group by a tab of a plugin's band dragged to its edge, and join a tab dropped on that band", async () => {
+		await nested(
+			async (page) => {
+				const body = await page.browser.box("[data-items] [data-pane-body]");
+				await page.browser.drag(
+					"[data-items] [data-pane-tab='p2']",
+					body.x + body.width - 4,
+					body.y + body.height / 2,
+				);
+				await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-group]").length === 2`);
+				const band = await page.browser.box("[data-items] [data-test-my-band]:has([data-pane-tab='p1'])");
+				await page.browser.drag(
+					"[data-items] [data-pane-tab='p2']",
+					band.x + band.width - 8,
+					band.y + band.height / 2,
+				);
+				await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-group]").length === 1`);
+				assert.equal(
+					await page.browser.evaluate(
+						`document.querySelectorAll("[data-items] [data-test-my-band] [data-pane-tab]").length`,
+					),
+					2,
+					"two tabs in the plugin's one band",
+				);
+			},
+			["test/plugins/layout-band-replaced"],
+		);
 	});
 
 	it("give a group of one pane its one tab: it drags the pane, a tab dropped on its band joins the group", async () => {

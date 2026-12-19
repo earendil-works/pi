@@ -9,6 +9,9 @@ gives people its tabs, its drags and its keyboard commands.
 - **The pane layout** (`PaneLayout`, the component `pi.layout.panes`): a tree of splits and tab groups an app places
   its panes in, the app keeping the tree. The coding app's session area is one: the conversation and the views beside
   it.
+- **The band and its tabs as tokens** (`PaneTabBar`, `PaneTab`, `/v1/web/layout`): a plugin replaces either with its
+  own look for every pane layout on a desktop, over the model the layout gives (the tabs, the actions, the marks a drop
+  and the title row read), keeping the drags, drops and focus.
 - **The pane commands**: focus, move, split, close and zoom a pane, switch tabs, and Select all, in the command menu
   and on keys.
 

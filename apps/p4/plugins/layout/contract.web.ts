@@ -7,9 +7,11 @@
 // may accept (`startPaneDrag`), and what a host shows at a group's band's end (`groupEnd`: a "+" adding a view there).
 // A host keeps its tree where it wants it to last (a stored page slot of its own, read back with `parsePaneTree`).
 // Dragging and resizing are the component's; which panes close, and what the history does then, is the host's
-// (`onClose`).
+// (`onClose`). A group's band of tabs and each tab in it are tokens of their own (`PaneTabBar`, `PaneTab`), drawn over a
+// model the layout gives (`PaneTabBarProps`), so a plugin redraws the tabs of every pane layout and keeps its drags,
+// drops and title-row placement.
 
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactNode, PointerEvent as ReactPointerEvent, RefCallback } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
 import { layoutPlugin } from "./plugin.ts";
 import type { PaneEdge, PaneEdit, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
@@ -137,3 +139,75 @@ export type PaneLayoutProps = {
  * innermost.
  */
 export const PaneLayout = layoutPlugin.component<PaneLayoutProps>("panes");
+
+/**
+ * One tab of a group's band as the layout gives it: its pane (`pane`, `title`, `icon`, `unseen`, `closable` as the
+ * host's `Pane` says), whether it is its group's pending tab (`pending`: its title in italics until kept) and the tab in
+ * use (`active`: the one its group shows), and `mark`, spread on the tab's root element: a tab dragged over the band
+ * finds its place among the tabs by it.
+ */
+export type PaneTabModel = {
+	readonly pane: PaneId;
+	readonly title: string;
+	readonly icon: ComponentType | undefined;
+	readonly unseen: boolean;
+	readonly closable: boolean;
+	readonly pending: boolean;
+	readonly active: boolean;
+	readonly mark: { readonly "data-pane-tab": PaneId };
+};
+
+/**
+ * What a band's tabs do, each by pane: `show` (its pane shown and focused: a press on a tab, also the tab in use),
+ * `close` (asks the host to close the panes: only closable ones), `keep` (the group's pending tab kept: a double-click),
+ * `drag` (a tab's press of the primary button that may begin its drag: on its `onPointerDown`; a drag that moved
+ * swallows the click its release makes).
+ */
+export type PaneTabActions = {
+	readonly show: (pane: PaneId) => void;
+	readonly close: (panes: readonly PaneId[]) => void;
+	readonly keep: (pane: PaneId) => void;
+	readonly drag: (pane: PaneId, event: ReactPointerEvent) => void;
+};
+
+/**
+ * What a group's band of tabs gets from its layout: `band`, spread on the band's root element, the group's direct child
+ * (the layout finds the band by it: a press there focuses no pane, a tab dropped there joins the group, and a top band
+ * of a layout drawing in the window's top row is placed there by its ref, `data-top-band` set); the group's tabs with
+ * panes, in order; whether the layout's focused pane is in this group (`focused`); where a tab dragged over the band
+ * would drop (`insertBefore`: before that tab, `null` after the last, `undefined` no drag over it); what the host shows
+ * after the tabs (`end`: `PaneLayoutProps.groupEnd`'s); and the tabs' `actions`.
+ */
+export type PaneTabBarProps = {
+	readonly band: {
+		readonly "data-pane-tabs": "";
+		readonly "data-top-band": "" | undefined;
+		readonly ref: RefCallback<HTMLElement> | undefined;
+	};
+	readonly tabs: readonly PaneTabModel[];
+	readonly focused: boolean;
+	readonly insertBefore: PaneId | null | undefined;
+	readonly end: ReactNode;
+	readonly actions: PaneTabActions;
+};
+
+/** What one tab gets: its model, its place among the band's tabs (`index` in `tabs`, for a close menu) and the actions. */
+export type PaneTabProps = {
+	readonly tab: PaneTabModel;
+	readonly index: number;
+	readonly tabs: readonly PaneTabModel[];
+	readonly actions: PaneTabActions;
+};
+
+/**
+ * A group's band of tabs in every pane layout from 48rem (on a phone the layout draws chips): the built-in one draws
+ * Elanor's tabs as a code editor's view tabs, each through `PaneTab`, with the host's end, "+n" for the tabs out of
+ * sight and the band's ⋯ of close items. A replacement spreads `band` on its root and each tab's `mark` on the tab's.
+ */
+export const PaneTabBar = layoutPlugin.component<PaneTabBarProps>("tab-bar");
+
+/**
+ * One tab of the built-in band: its icon, title, unseen dot, × and context menu of close items; the built-in one is an
+ * Elanor `Tabs.Tab`, so a band drawing it holds it in Elanor's `Tabs.Root` and `Tabs.List`.
+ */
+export const PaneTab = layoutPlugin.component<PaneTabProps>("tab");

@@ -912,6 +912,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   reads only geometry (the window, the splits, the rail, the regions), never the tabs: adding a tab never moves the
   bands down. A pane's body takes the row's height away, so a grid or a screen nested in a pane never reads it
   (target §21, "The pane grid").
+  A group's band and its tabs are tokens over a model the grid gives (`PaneTabBar`, `PaneTab`, `/v1/web/layout`): a
+  replacement spreads the model's `band` on its root and each tab's `mark` on the tab's, and the drags, drops and title
+  row keep working (target-api §21, "The pane grid").
   A pane whose view keeps mounted (a kind's view declaring `keepMounted`) is handed with `keepMounted: true`: while
   another pane shows, the layout keeps its content where it is, hidden, instead of unmounting it (a hidden pane takes
   another class than the shown one, so the chrome's scroll keeping finds the shown pane's scrollers where it left them).

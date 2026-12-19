@@ -4,8 +4,10 @@
 // closable tab is to its right, and Close others closes the others through the host; a pane left alone has Close in its
 // menu only; a middle press on a closable tab closes it through the host. The band's ⋯ holds the close menu of the tab
 // in use, closing through the host. The host's end for a group (`groupEnd`) follows each group's tabs, before its ⋯; on
-// a phone the shown pane's group's follows the chips. In a browser (`pane-layout.test.ts`): the host's history on a
-// close, the drags, the focus marks and the forms by the viewport (ERNDL-1768).
+// a phone the shown pane's group's follows the chips. A plugin's `PaneTab` with `replaces` draws each tab inside the
+// built-in band, its × closing through the host; a plugin's `PaneTabBar` with `replaces` draws the band, marked as the
+// layout's (`band`, each tab's `mark`), the host's end in it. In a browser (`pane-layout.test.ts`): the host's history on
+// a close, the drags (a replaced band's tab among them), the focus marks and the forms by the viewport (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -22,6 +24,8 @@ import {
 } from "@earendil-works/p4/v1/web/layout";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import layoutBandReplaced from "../../../test/plugins/layout-band-replaced/web.tsx";
+import layoutTabReplaced from "../../../test/plugins/layout-tab-replaced/web.tsx";
 
 const p1 = "p1" as PaneId;
 const p2 = "p2" as PaneId;
@@ -201,5 +205,49 @@ describe("a group's end", () => {
 		assert.equal(document.querySelectorAll("[data-end]").length, 1, "one end after the chips");
 		assert.equal(shown?.dataset.end, groupOf(SPLIT, p2)!.paneGroup, "the shown pane's group's");
 		assert.deepEqual(page!.errors, []);
+	});
+});
+
+describe("a redesigned band", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("draws a plugin's PaneTab, replaced with replaces, in the built-in band; its × closes through the host", async () => {
+		page = await pageStandIns(
+			{
+				builtIns: ["layout"],
+				viewport: DESKTOP,
+				facets: [{ name: "layout-tab-replaced", facet: layoutTabReplaced }],
+			},
+			context,
+		);
+		const closes: PaneId[][] = [];
+		page.render(<Host closes={closes} />);
+		await drawn("[role='tablist'] [data-pane-tab='p2'][data-test-my-tab='']");
+		assert.equal(document.querySelector("[data-pane-tab='p1']")?.getAttribute("data-test-my-tab"), "active");
+		assert.ok(document.querySelector("[role='tab']") === null, "the built-in tabs replaced");
+		assert.ok(document.querySelector("[data-pane-tabs] [data-pane-group-menu]") !== null, "the built-in band's ⋯");
+		await page.user.click(await drawn("[data-test-my-close='p2']"));
+		await waitFor(() => assert.ok(document.querySelector("[data-pane-tab='p2']") === null, "p2 closed"));
+		assert.deepEqual(closes, [[p2]]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("draws a plugin's PaneTabBar, replaced with replaces, marked as the layout's, the host's end in it", async () => {
+		page = await pageStandIns(
+			{
+				builtIns: ["layout"],
+				viewport: DESKTOP,
+				facets: [{ name: "layout-band-replaced", facet: layoutBandReplaced }],
+			},
+			context,
+		);
+		page.render(<Split />);
+		const band = await drawn("[data-pane-group] > [data-pane-tabs][data-test-my-band]");
+		assert.equal(document.querySelectorAll("[data-test-my-band]").length, 2, "one band a group");
+		assert.ok(document.querySelector("[role='tablist']") === null, "the built-in band replaced");
+		assert.ok(band.querySelector("[data-pane-tab] + [data-test-my-close]") !== null, "each tab marked");
+		assert.equal(document.querySelectorAll("[data-test-my-band] [data-end]").length, 2, "each group's end");
+		assert.deepEqual(page.errors, []);
 	});
 });
