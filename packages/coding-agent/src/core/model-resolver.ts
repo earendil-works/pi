@@ -531,16 +531,6 @@ export interface InitialModelResult {
 	fallbackMessage: string | undefined;
 }
 
-/** Prefer provider registration order even if a credential filter is still pending. */
-async function firstAvailable(runtime: ModelRuntime) {
-	for (const provider of runtime.getProviders()) {
-		if (!runtime.hasConfiguredAuth(provider.id)) continue;
-		const [model] = await runtime.getAvailableForSelection(provider.id);
-		if (model) return model;
-	}
-	return undefined;
-}
-
 /**
  * Find the initial model to use based on priority:
  * 1. First model from scoped models (if not continuing/resuming)
@@ -581,11 +571,9 @@ export async function findInitialModel(options: {
 	}
 
 	// 2. Try saved default from settings if auth is configured.
-	if (defaultProvider && defaultModelId && modelRuntime.hasConfiguredAuth(defaultProvider)) {
-		const found = (await modelRuntime.getAvailableForSelection(defaultProvider)).find(
-			(entry) => entry.id === defaultModelId,
-		);
-		if (found) {
+	if (defaultProvider && defaultModelId) {
+		const found = modelRuntime.getModel(defaultProvider, defaultModelId);
+		if (found && modelRuntime.hasConfiguredAuth(found.provider)) {
 			model = found;
 			const perModel = modelThinkingLevels?.[`${defaultProvider}/${defaultModelId}`];
 			if (perModel) {
@@ -597,13 +585,23 @@ export async function findInitialModel(options: {
 		}
 	}
 
-	// 3. Try provider defaults before falling back to catalog order.
-	for (const provider of Object.keys(defaultModelPerProvider) as KnownProvider[]) {
-		if (!modelRuntime.hasConfiguredAuth(provider)) continue;
-		const models = await modelRuntime.getAvailableForSelection(provider);
-		model = models.find((entry) => entry.id === defaultModelPerProvider[provider]);
-		if (model) break;
+	// 3. Try first available model with valid API key
+	const availableModels = [...modelRuntime.getAvailableSnapshot()];
+
+	if (availableModels.length > 0) {
+		// Try to find a default model from known providers
+		for (const provider of Object.keys(defaultModelPerProvider) as KnownProvider[]) {
+			const defaultId = defaultModelPerProvider[provider];
+			const match = availableModels.find((m) => m.provider === provider && m.id === defaultId);
+			if (match) {
+				return { model: match, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
+			}
+		}
+
+		// If no default found, use first available
+		return { model: availableModels[0], thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
 	}
-	model ??= await firstAvailable(modelRuntime);
-	return { model, thinkingLevel, fallbackMessage: undefined };
+
+	// 4. No model found
+	return { model: undefined, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
 }
