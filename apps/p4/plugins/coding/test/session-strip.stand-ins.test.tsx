@@ -5,7 +5,7 @@
 // a pick shows its entry under the strip (Chat, then the entry with ×), the transcript hidden, a step, and Back returns
 // to Chat; between views is a replace, so Back from any view lands on Chat, the transcript still mounted. An entry's
 // `go` replaces on a phone. An agent's open adds a tab with a dot and switches nothing; a tap shows it and clears
-// the dot; × on the shown tab alone closes it in place and makes the thing available for recall. A thing's view
+// the dot. Closing the shown tab restores the previous view in place and lets the thing be recalled. A thing's view
 // with `keepMounted` stays mounted, hidden, while Chat shows. A plugin's `SessionStripView` with `replaces` drawing no
 // strip, but a title bar item and a drawer over the area's tabs (`test/plugins/coding-tabs-replaced`): the drawer lists
 // the views, the things not open and the entries; a pick of an entry or a thing shows it, taking the drawer's entry,
@@ -267,10 +267,14 @@ describe("a session's area on a phone, on stand-ins", () => {
 		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`, `side:${OTHER}`]);
 		assert.equal(document.querySelectorAll("[data-coding-chip-close]").length, 1);
 		await page.user.click(await present(`[data-coding-chip-close='side:${OTHER}']`));
-		await landed(address());
-		await gone("[data-coding-chip-close]");
+		await landed(address(["~side", NOTES]));
+		await present(`[data-coding-chip-close='side:${NOTES}']`);
 		await present("[data-coding-add]");
 		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`]);
+		page.back();
+		await landed(address());
+		await gone("[data-coding-chip-close]");
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("adds the agent's open as a tab with a dot, switching nothing; a tap shows it and the dot goes; × on it shows Chat in place", async () => {
