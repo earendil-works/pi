@@ -1,8 +1,9 @@
 // The agents' `move` and `preview-move` tools (`move-tool.ts`) on a real session's worker with a faux model, called
-// from scripts: a place (the places test plugin's workspace) moved from one place where the agents are Editors into
-// another, its report read first and answered again by the move (a document and a person that came only from the old
-// place); the agents' own session moved into a place, their work going on after it; a document a person made in their
-// session moved into a place. Each call's details carry the name read before the move. Refused: no Move in `to` (for a
+// from scripts, the agents Admin of what moves (a move needs Share on it, beside Move where it is and in `to`): a place
+// (the places test plugin's workspace) moved from one place where the agents are Editors into another, its report read
+// first and answered again by the move (a document and a person that came only from the old place); the agents' own
+// session moved into a place, their work going on after it; a document a person made at a place the agents are Admin
+// of moved into another. Each call's details carry the name read before the move. Refused: no Move in `to` (for a
 // workspace and a thing), no Move where it is, a `to` or a workspace they have no role in (one refusal, existing or
 // not), a thing they can't reach (one refusal, also one named with a place it doesn't live at), a move into itself (the
 // move's own check, through the report), and a call naming neither `workspace` nor `thing`. Mutation rules: `test/things/mutations.ts` (`MOVE`).
@@ -70,11 +71,11 @@ const place = (parent: WorkspaceId, name: string) =>
 	);
 
 /** Gives harness `harness`'s agents role `role` at `workspace`. */
-const give = (workspace: WorkspaceId, role: "editor" | "viewer", harness: TestHarness = h) =>
+const give = (workspace: WorkspaceId, role: "admin" | "editor" | "viewer", harness: TestHarness = h) =>
 	store.setRole({ workspace, party: agentsOf(harness), role, source: by(), by: by() }, context);
 
 /** A place right below Pi where the session's agents have role `role`. */
-async function placeWithAgents(name: string, role: "editor" | "viewer"): Promise<WorkspaceId> {
+async function placeWithAgents(name: string, role: "admin" | "editor" | "viewer"): Promise<WorkspaceId> {
 	const made = await place(pi, name);
 	await give(made, role);
 	return made;
@@ -115,6 +116,7 @@ describe("move from a script", () => {
 		const from = await placeWithAgents("From", "editor");
 		const into = await placeWithAgents("Into", "editor");
 		const moved = await place(from, "Moved");
+		await give(moved, "admin");
 		await ownersDocument(from, "Lost");
 		const bob = await person(t, { name: "Bob", in: [from] }, context);
 		const answers = await script(`
@@ -147,9 +149,11 @@ describe("move from a script", () => {
 		const own = await testHarness(t, { plugins: [TEST_PLACES] }, context);
 		try {
 			const project = await place(pi, "Project");
-			// Move at the session's parent (Pi) and in the place, as an Admin's agents would have.
+			// Move at the session's parent (Pi) and in the place, as an Admin's agents would have, and Admin of the
+			// session: a move changes who gets it, so its agents, Editors in it, may not move it.
 			await give(pi, "editor", own);
 			await give(project, "editor", own);
+			await give(own.workspace, "admin", own);
 			const moved = await script(
 				`return await tools.pi__things__workspace__move({ workspace: "${own.workspace}", to: "${project}" });`,
 				own,
@@ -166,9 +170,10 @@ describe("move from a script", () => {
 		}
 	});
 
-	it("moves a document a person made in the session into a place", async () => {
+	it("moves a document a person made at a place they are Admin of into another place", async () => {
 		const shelf = await placeWithAgents("Shelf", "editor");
-		const plan = await ownersDocument(h.workspace, "Plan");
+		const desk = await placeWithAgents("Desk", "admin");
+		const plan = await ownersDocument(desk, "Plan");
 		const answer = await script(
 			`return await tools.pi__things__workspace__move({ thing: "${plan}", to: "${shelf}" });`,
 		);
@@ -179,8 +184,9 @@ describe("move from a script", () => {
 	it("writes the moved thing's and place's names, read before, as the calls' details", async () => {
 		const shelf = await placeWithAgents("Cupboard", "editor");
 		const crate = await place(shelf, "Crate");
+		await give(crate, "admin");
 		const box = await placeWithAgents("Box", "editor");
-		const note = await ownersDocument(h.workspace, "Note");
+		const note = await ownersDocument(await placeWithAgents("Drawer", "admin"), "Note");
 		const extension = await thingsExtension(h.host, context);
 		const tool = extension.tools!.find(({ name }) => name === MOVE_TOOL)!;
 		const written: unknown[] = [];
@@ -203,6 +209,8 @@ describe("move from a script", () => {
 	it("refuses no Move in `to` or where it is, what it can't reach, a move into itself, and a call not naming one", async () => {
 		const outer = await placeWithAgents("Outer", "editor");
 		const mine = await place(outer, "Mine");
+		// Admin of Mine and what is below it, so the moves of them are refused for their other reasons alone.
+		await give(mine, "admin");
 		const inner = await place(mine, "Inner");
 		const viewed = await placeWithAgents("Viewed", "viewer");
 		const below = await place(viewed, "Below");
