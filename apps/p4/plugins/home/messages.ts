@@ -25,6 +25,7 @@ export const messages = homePlugin.messages({
 		addedTail: ". Every project and session below inherits it.",
 		notSignedIn: "Not signed in",
 		notSetUp: "Not set up",
+		onlyThisDevice: "Only on this device",
 		comingSoon: "Coming soon",
 		pickProvider: "Pick a model provider",
 		close: "Close",

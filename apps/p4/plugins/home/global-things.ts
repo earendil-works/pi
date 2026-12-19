@@ -3,16 +3,18 @@
 // kind's icon and whether it is in effect, and apart from them the model providers (the floor's slot, the strip's new
 // square). In effect is decided per kind Home knows: the Radius thing while the Pi is signed in to Radius (then with a
 // tick), the backup while it is on and has a target (off: coming soon, since backups can't be turned on yet; on
-// without a target: not set up); every other thing is in effect. Home's floor leaves out what
+// without a target: not set up), the public address while others reach the Pi somewhere: at a public origin (Radius's
+// remote access, on) or a host name of its own (else only on this device); every other thing is in effect. Home's floor leaves out what
 // stands for a model provider and what a provider's sign-in brings in besides it (`useFloorThings`).
 
-import { type IdOf, idOf, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type IdOf, idOf, type KindName, PublicOrigin, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { McpServerKind } from "@earendil-works/p4/v1/mcp";
 import { ModelProviderV5 } from "@earendil-works/p4/v1/providers";
+import { PublicAddressKind } from "@earendil-works/p4/v1/public-address";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
-import { useHeldEach, useKindIcon, useMessages, useThing, useThings } from "@earendil-works/p4/v1/web";
+import { useHeld, useHeldEach, useKindIcon, useMessages, useThing, useThings } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useMemo } from "react";
 import { messages } from "./messages.ts";
 
@@ -64,6 +66,12 @@ const ACCOUNT = ["account"] as const;
 /** What Home reads of the backup thing: whether it is on, and where it goes. */
 const BACKUP = ["enabled", "target"] as const;
 
+/** What Home reads of the public address: its own host names. */
+const HOSTS = ["hosts"] as const;
+
+/** What Home reads of the Pi's public origin. */
+const ORIGIN = ["origin"] as const;
+
 /** Global's things at Pi `pi`. */
 export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 	const { t } = useMessages(messages);
@@ -72,13 +80,20 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
 	const radiusId = rows?.map((row) => idOf(RadiusAccount, row)).find(Boolean);
 	const backupId = rows?.map((row) => idOf(BackupKind, row)).find(Boolean);
+	const addressId = rows?.map((row) => idOf(PublicAddressKind, row)).find(Boolean);
 	const radius = useThing(RadiusAccount, pi, radiusId, ACCOUNT);
 	const backup = useThing(BackupKind, pi, backupId, BACKUP);
+	const address = useThing(PublicAddressKind, pi, addressId, HOSTS);
+	const origin = useHeld(PublicOrigin, {}, ORIGIN);
 	const account = radius.kind === "ready" ? radius.held.data.account.status : undefined;
 	// Both read on every path (a member read and never used is warned of).
 	const backupEnabled = backup.kind === "ready" ? backup.held.data.enabled : undefined;
 	const backupTarget = backup.kind === "ready" ? backup.held.data.target : undefined;
 	const backupOff = backupEnabled === false ? t("comingSoon") : backupTarget === null ? t("notSetUp") : undefined;
+	// Both read on every path, as the backup's.
+	const hosts = address.kind === "ready" ? address.held.data.hosts.length : undefined;
+	const publicOrigin = origin.kind === "ready" ? origin.held.data.origin : undefined;
+	const addressOff = hosts === 0 && publicOrigin === null ? t("onlyThisDevice") : undefined;
 	return useMemo((): GlobalThings => {
 		if (listed.kind === "loading") return LOADING;
 		if (listed.kind === "unavailable") return UNAVAILABLE;
@@ -94,7 +109,9 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 					? t("notSignedIn")
 					: row.kind === BackupKind.name
 						? backupOff
-						: undefined;
+						: row.kind === PublicAddressKind.name
+							? addressOff
+							: undefined;
 			(provider ? providers : things).push({
 				thing: row.thing,
 				kind: row.kind,
@@ -106,7 +123,7 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 			});
 		}
 		return { kind: "ready", things: ordered(things), providers, radius: radiusId };
-	}, [listed, account, backupOff, iconOf, t, radiusId]);
+	}, [listed, account, backupOff, addressOff, iconOf, t, radiusId]);
 }
 
 const ON: ThingEffect = { kind: "on" };

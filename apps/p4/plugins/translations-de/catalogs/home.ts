@@ -26,6 +26,7 @@ export const catalog = {
 		addedTail: ". Jedes Projekt und jede Sitzung darunter erbt es.",
 		notSignedIn: "Nicht angemeldet",
 		notSetUp: "Nicht eingerichtet",
+		onlyThisDevice: "Nur auf diesem Gerät",
 		comingSoon: "Kommt bald",
 		pickProvider: "Wähle einen Modellanbieter",
 		close: "Schließen",
