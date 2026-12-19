@@ -55,6 +55,7 @@ export const catalog = {
 		sessionSettingsShare: "Freigeben",
 		sessionSettingsManage: "Verwalten",
 		inbox: "Posteingang",
+		openInbox: "Posteingang öffnen",
 		inboxSubtitle: "Anfragen aus deinen Arbeitsbereichen",
 		inboxCount: (count: string, single: boolean) =>
 			single ? `Posteingang, ${count} offene Anfrage` : `Posteingang, ${count} offene Anfragen`,

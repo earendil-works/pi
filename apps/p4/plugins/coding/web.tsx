@@ -40,7 +40,7 @@ import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
 import { RailFootViewImpl } from "./rail-foot-view.tsx";
-import { InboxSection } from "./rail-inbox.tsx";
+import { InboxSection, inboxCommand } from "./rail-inbox.tsx";
 import { railKeys } from "./rail-keys.ts";
 import { PinnedSection } from "./rail-pinned.tsx";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
@@ -112,6 +112,7 @@ export default defineFacet((host, self) => {
 	]);
 	codingCommands(self);
 	paneCommands(self);
+	inboxCommand(self);
 	railKeys(self);
 	pageHold(self, NewSessionHold);
 	self.contribute(Translations, messages.translations);
