@@ -12,6 +12,10 @@
 # that comes up empty, as on CI's runner, is copied from again; one that never mounts fails, said. What these
 # tests cannot reach, as generate_appcast makes none of them: a new feed whose signature fails, older items it changed
 # or dropped, a delta that applies but gives another app, duplicate deltas; the script checks them anyway.
+# Also scripts/deltas.sh, whose deltas appcast.sh publishes (CI's deltas job makes them before the publish): none for a
+# channel's first build; one from each newest build, published as made; a delta that cannot be made left to the
+# publish; one refused that was made from another DMG of its build, for another app, or changed since; one from a build
+# the feed no longer keeps not used, while the build that took its place gets one from generate_appcast.
 
 # The tests' throwaway key pair: the private seed and the public key.
 source Tests/sparkle-test-key.env
@@ -330,4 +334,114 @@ test_a_key_that_is_no_sparkle_key_is_refused_unsaid() {
 		! grep -qF -- "$not_key" <<<"$said" || fail "said the key: $said"
 		[ ! -e "$scratch/out" ] || fail "wrote its folder"
 	done
+}
+
+# scripts/deltas.sh on the DMG of minute $1's app for the channel as it is now, into $scratch/deltas-$1 (removed first),
+# as CI's deltas job runs it on the stapled app.
+deltas() {
+	rm -rf "$scratch/deltas-$1" "$scratch/app-$1"
+	scripts/dmg-app.sh "$scratch/$(dmg_name "$1")" "$scratch/app-$1/Pi Roam.app"
+	scripts/deltas.sh "$tools" "$scratch/app-$1/Pi Roam.app" "$feed" "$scratch/deltas-$1"
+}
+
+# appcast.sh as `appcast` runs it, given the deltas of minute $1 that `deltas` made.
+appcast_with_deltas() {
+	rm -rf "$scratch/out-$1"
+	SPARKLE_PRIVATE_KEY="$secret" scripts/appcast.sh "$tools" "$scratch/$(dmg_name "$1")" "$feed" "$current" \
+		"$scratch/out-$1" "$scratch/deltas-$1"
+}
+
+# Changes field $2 of the line for minute $3 in the deltas of minute $1 to $4.
+edit_deltas() {
+	awk -F '\t' -v OFS='\t' -v old="$(version "$3")" -v field="$2" -v value="$4" '$2 == old { $field = value } 1' \
+		"$scratch/deltas-$1/deltas.tsv" >"$scratch/deltas.tsv"
+	mv "$scratch/deltas.tsv" "$scratch/deltas-$1/deltas.tsv"
+}
+
+test_the_channels_first_build_gets_no_deltas_made_before() {
+	stand_in_channel
+	build 0
+	expect_success_saying "has no feed yet: no deltas" deltas 0
+	[ ! -s "$scratch/deltas-0/deltas.tsv" ] || fail "deltas.tsv: $(cat "$scratch/deltas-0/deltas.tsv")"
+	expect_success appcast_with_deltas 0 >/dev/null
+}
+
+test_deltas_made_before_are_published_as_made_each_applying_to_its_build() {
+	local minute name
+	channel_with 3
+	build 3
+	expect_success deltas 3 >/dev/null
+	[ "$(cut -f2 "$scratch/deltas-3/deltas.tsv" | tr '\n' ' ')" = "$(version 2) $(version 1) $(version 0) " ] ||
+		fail "deltas.tsv: $(cat "$scratch/deltas-3/deltas.tsv")"
+	# One made otherwise (another compression), which generate_appcast would not make so: published as made.
+	name="Pi-Roam$(version 3)-$(version 1).delta"
+	rm "$scratch/deltas-3/$name"
+	scripts/dmg-app.sh "$channel/files/Pi-$(version 1).dmg" "$scratch/old-1/Pi.app"
+	"$tools/BinaryDelta" create --version 4 --compression lzfse "$scratch/old-1/Pi.app" "$scratch/app-3/Pi Roam.app" \
+		"$scratch/deltas-3/$name" >/dev/null
+	edit_deltas 3 6 1 "$(shasum -a 256 "$scratch/deltas-3/$name" | cut -c1-64)"
+	expect_success appcast_with_deltas 3 >/dev/null
+	for minute in 2 1 0; do
+		name="Pi-Roam$(version 3)-$(version "$minute").delta"
+		cmp -s "$scratch/out-3/archives/$name" "$scratch/deltas-3/$name" || fail "$name is not the one made before"
+	done
+	publish "$scratch/out-3"
+}
+
+test_a_delta_made_from_another_dmg_of_a_build_is_refused() {
+	channel_with 2
+	build 2
+	expect_success deltas 2 >/dev/null
+	edit_deltas 2 3 0 "$(printf '0%.0s' {1..64})"
+	expect_failure "the delta from $(version 0) was made from another DMG of $(version 0) than the channel's" \
+		appcast_with_deltas 2
+}
+
+test_a_delta_made_for_another_app_is_refused() {
+	channel_with 2
+	build 2
+	expect_success deltas 2 >/dev/null
+	edit_deltas 2 4 1 "$(printf '0%.0s' {1..64})"
+	expect_failure "the delta from $(version 1) was made for another app than the DMG's" appcast_with_deltas 2
+}
+
+test_a_delta_changed_after_it_was_made_is_refused() {
+	channel_with 2
+	build 2
+	expect_success deltas 2 >/dev/null
+	printf 'x' >>"$scratch/deltas-2/Pi-Roam$(version 2)-$(version 0).delta"
+	expect_failure "Pi-Roam$(version 2)-$(version 0).delta is not the delta deltas.sh made" appcast_with_deltas 2
+}
+
+test_a_delta_from_a_build_the_feed_no_longer_keeps_is_not_used_and_a_newer_build_gets_one_all_the_same() {
+	local upload
+	channel_with 7
+	build 8
+	expect_success deltas 8 >/dev/null
+	# Another run publishes minute 7 meanwhile: the 7 newest are minutes 1 to 7 now.
+	build 7
+	expect_success appcast 7 >/dev/null
+	publish "$scratch/out-7"
+	expect_success_saying "the delta from $(version 0) is not used" appcast_with_deltas 8
+	upload="$(cat "$scratch/out-8/upload")"
+	grep -qx "Pi-Roam$(version 8)-$(version 7).delta" <<<"$upload" || fail "no delta from minute 7: $upload"
+	! grep -q -- "-$(version 0).delta" <<<"$upload" || fail "a delta from minute 0: $upload"
+}
+
+test_a_delta_that_cannot_be_made_before_is_left_to_the_publish() {
+	channel_with 1
+	app 1
+	# A plain file with a code signature, kept as extended attributes, which Sparkle's deltas refuse.
+	codesign --force --sign - "$app/Contents/Resources/build.txt" 2>/dev/null
+	sign_sparkle_app "$app"
+	dmg 1
+	expect_success_saying "none from $(version 0), left to the publish job" deltas 1
+	[ ! -s "$scratch/deltas-1/deltas.tsv" ] || fail "deltas.tsv: $(cat "$scratch/deltas-1/deltas.tsv")"
+	expect_failure "the new item's deltas start from not from each of $(version 0)" appcast_with_deltas 1
+}
+
+test_deltas_for_an_app_following_another_feed_are_refused() {
+	channel_with 1
+	build 1 26.2 "$public" "${feed%/*}/other.xml"
+	expect_failure "the app follows ${feed%/*}/other.xml, not $feed" deltas 1
 }
