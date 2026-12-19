@@ -105,15 +105,14 @@
 }
 
 /*
- * A neutral meter grey as the figures beside it, an Elanor gap: Elanor's neutral meter is a data-viz colour (its
- * warning and negative ones are the spec's own, `border-warning` and `border-negative`). The spec says
- * `border-primary`; the owner chose `fill-primary-neutral`, as Elanor's composer example has it. Set only on a neutral
- * meter (`figures.tsx`), as Elanor's meter documents a class on its indicator. Forced colours keep Elanor's system
- * colour.
+ * A meter not near full in the brand's blue, as the send button's fill (Elanor's primary): seen at a glance. Elanor's
+ * neutral meter is a data-viz colour (its warning and negative ones are the spec's own, `border-warning` and
+ * `border-negative`, kept). Set only on a neutral meter (`figures.tsx`), as Elanor's meter documents a class on its
+ * indicator. Forced colours keep Elanor's system colour.
  */
 @media not (forced-colors: active) {
 	.neutral {
-		background: var(--semantic-color-background-fill-primary-neutral);
+		background: var(--semantic-color-background-fill-primary);
 	}
 }
 
@@ -163,7 +162,11 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.section [data-part="used"],
+/* The context used in the brand's blue, as the footer's meter. */
+.section [data-part="used"] {
+	--part: var(--semantic-color-background-fill-primary);
+}
+
 .section [data-part="read"] {
 	--part: var(--part-read);
 }
