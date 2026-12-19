@@ -15,7 +15,6 @@ import {
 	deny,
 	epochOf,
 	type FacetHost,
-	forbidden,
 	invalid,
 	type P4Principal,
 	until,
@@ -25,7 +24,7 @@ import { type Conversation, LiveDoc } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { type ControlAnswer, SessionControl } from "./contract.ts";
-import { stopRunning } from "./stop.ts";
+import { stopRunning, workEnded } from "./stop.ts";
 
 /** Serves `SessionControl` on a session's worker `host`. */
 export function serveSessionControl(host: FacetHost<P4Principal>): void {
@@ -101,11 +100,6 @@ async function conversationOf(open: OpenHarness, key: ConversationKey, ctx: Cont
 /** Refuses a call once `open`'s harness is closing: the session's work ended, its Durable takes nothing more. */
 function refuseClosing(open: OpenHarness): void {
 	if (open.closing) throw workEnded();
-}
-
-/** The refusal of a call after the session's work ended. */
-function workEnded() {
-	return forbidden("sessions: this session's work ended");
 }
 
 const SERVER: Admission<Record<string, never>> = allow({});

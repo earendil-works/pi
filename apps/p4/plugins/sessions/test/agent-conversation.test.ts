@@ -12,7 +12,8 @@
 // is nothing to summarize, and with the error when its summary fails; one asked by hand at a time; a running compaction
 // cancelled (Stop): a background one or one asked by hand stops alone (the run going on to its answer, the `compact`
 // call answering, nothing stopped), a blocking one stops the run as a Stop does; one ended already, or a task that is
-// no compaction of the conversation, is left (a running run answers, nothing stopped).
+// no compaction of the conversation, is left (a running run answers, nothing stopped), also when it ended while the
+// Cancel waited for the parts (the next run goes on).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -27,6 +28,7 @@ import {
 	method,
 	obj,
 	type P4Principal,
+	plugin,
 	type RefState,
 	Session,
 	SessionId,
@@ -60,8 +62,10 @@ import {
 	holdingOf,
 	ModelProviderKind,
 	PROVIDER,
+	partFacet,
 	SETTINGS,
 } from "../../../test/harness-world.ts";
+import { eventually } from "../../../test/until.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
 import { digestText, MAX_DIGEST_MESSAGES } from "../chat.ts";
 import {
@@ -1003,6 +1007,106 @@ describe("cancelling a running compaction", () => {
 			assert.deepEqual(answerTexts(await viewWith(feed, 1, ctx)), ["one"], "the run answered");
 		});
 		run.resolve();
+	});
+
+	// A Cancel sees a blocking compaction, then waits for the parts past its compaction's end: it must stop nothing.
+	it("a Cancel waiting for the parts never stops the run after the compaction's own", async () => {
+		const Slow = plugin("test").thing("slow", { version: 1, ticks: {}, input: obj({}) });
+		const ready = Promise.withResolvers<void>();
+		const waiting = Promise.withResolvers<void>();
+		const summary = Promise.withResolvers<void>();
+		const summarizing = Promise.withResolvers<void>();
+		const fourth = Promise.withResolvers<void>();
+		const answeringFourth = Promise.withResolvers<void>();
+		let slow = false;
+		// Ready at once until `slow`: a change of settings then asks the part again, and it waits.
+		const part = partFacet("test.slow", Slow, () => ({
+			ready: async () => {
+				if (!slow) return;
+				waiting.resolve();
+				await ready.promise;
+			},
+		}));
+		await w.close(context);
+		w = await harnessWorld(context, {
+			session,
+			server: s.n.host,
+			facets: [CONVERSATIONS, part],
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Slow.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await w.harness(context);
+		await harness.ready(context);
+		const durable = harness.durable;
+		const ann = await s.n.person("Ann");
+		let turn = 0;
+		const respond = async (request: { readonly messages: readonly Message[] }) => {
+			const [first] = request.messages;
+			const prompt = first?.role === "system" && typeof first.content === "string" ? first.content : "";
+			if (prompt.startsWith("You are a context summarization assistant")) {
+				summarizing.resolve();
+				await summary.promise;
+				return fauxAssistantMessage("the summary");
+			}
+			turn++;
+			if (turn === 4) {
+				answeringFourth.resolve();
+				await fourth.promise;
+			}
+			return fauxAssistantMessage(`turn ${turn}`);
+		};
+		FAUX.setResponses(Array.from({ length: 10 }, () => respond));
+		try {
+			await feeding(ann, async (feed, ctx) => {
+				await twoTurns(feed, harness, ctx);
+				const root = await durable.root(ctx);
+				await root.configure(
+					{ compaction: { keepRecentTokens: 1, reserveTokens: 127_999, backgroundTokens: 0 } },
+					ctx,
+				);
+				await feed.submit({ parts: ["third"], whenBusy: "steer", requestId: "third" }, ctx);
+				await summarizing.promise;
+				const live = () => durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, ctx);
+				const before = (await live())!;
+				const compaction = before.compactions![0]!;
+				assert.ok(compaction.blocking, "the third run waits for its compaction");
+				const third = before.run!.inputs[0];
+				// Queued before the settings change, so its run starts without waiting for the parts.
+				await feed.submit({ parts: ["fourth"], whenBusy: "followUp", requestId: "fourth" }, ctx);
+				await root.configure({ compaction: null }, ctx);
+				slow = true;
+				w.settle({ ...SETTINGS });
+				let cancelled = false;
+				const cancelling = withTicks(feed, "stop")!
+					.cancelCompaction({ task: compaction.taskId }, ctx)
+					.finally(() => {
+						cancelled = true;
+					});
+				await waiting.promise;
+				// While the Cancel waits: the summary is done, the third run answers, the fourth starts.
+				summary.resolve();
+				await answeringFourth.promise;
+				const now = (await live())!;
+				assert.notEqual(now.run!.inputs[0], third, "the fourth run runs");
+				assert.equal(now.compactions, undefined, "no compaction listed");
+				ready.resolve();
+				// The Cancel returns, or (wrongly) marks the fourth run aborted and waits for its model.
+				await eventually(
+					async () => cancelled || (await durable.getTask(now.run!.taskId, ctx))?.abortRequested === true,
+					Boolean,
+				);
+				fourth.resolve();
+				await cancelling;
+				await durable.waitForIdle(ctx);
+				assert.equal(await stops(harness, ctx), 0, "no Stop for a compaction that ended");
+				assert.equal((await live())?.runFailure, undefined, "the following run answered");
+				assert.equal(answerTexts(await viewWith(feed, 1, ctx)).at(-1), "turn 4");
+			});
+		} finally {
+			ready.resolve();
+			summary.resolve();
+			fourth.resolve();
+		}
 	});
 });
 

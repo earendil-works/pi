@@ -7,7 +7,9 @@
 // tools nor thinking alone an answer, the run and the entries read together (also at a run's last step), a key of no
 // conversation refused. `stop`: an idle conversation left as it is, nothing counted; a run is stopped as a person's
 // Stop stops it (counted); a run that ends first is neither counted nor answered stopped; on a worker whose parts are
-// not ready yet, no other conversation's work runs before its tools are there (a person's Stop the same).
+// not ready yet, no other conversation's work runs before its tools are there; a person's Stop the same (the wait is
+// `stop.ts`'s, shared by every Stop: pinned here beside the world that makes a cold worker), and a person's Stop
+// cancelled as that wait ends starts nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -19,6 +21,7 @@ import {
 	obj,
 	type P4Principal,
 	plugin,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import { conversationKey, drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
 import { ids, refused } from "@earendil-works/p4/v1/testing";
@@ -333,6 +336,39 @@ describe("stop", () => {
 
 	it("waits for the parts for a person's Stop too (`stopConversation`)", (t) =>
 		coldWorkerStop(t, (opened, _control, ctx) => stopConversation(opened, SETTINGS.main, ctx)));
+
+	// The caller goes away just as the wait for the parts ends: the Stop must not go on in the background.
+	it("a person's Stop cancelled as the wait for the parts ends starts nothing", async (t: TestContext) => {
+		const harness = await world.harness(context);
+		const durable = harness.durable;
+		const call = withCancel(context);
+		const gate = gatedAnswer("done");
+		await harness.submit(SETTINGS.main, { author: SENDER, text: "start", requestId: "r" }, context);
+		await running(harness);
+		const ready = harness.ready.bind(harness);
+		const commits = t.mock.method(durable, "commit");
+		let atCancellation = -1;
+		t.mock.method(harness, "ready", (ctx: typeof context) => {
+			const wait = ready(ctx);
+			// Registered on the real wait first: the caller goes away after it ends, before the Stop goes on.
+			void wait.then(() => {
+				atCancellation = commits.mock.callCount();
+				call.cancel();
+			});
+			return wait;
+		});
+		try {
+			await assert.rejects(stopConversation(harness, SETTINGS.main, call.context));
+			assert.notEqual(atCancellation, -1, "cancelled as the wait ended");
+		} finally {
+			gate.resolve();
+		}
+		await durable.waitForIdle(context);
+		assert.equal(commits.mock.callCount() - atCancellation, 0, "no commit after the cancellation");
+		assert.equal(await stops(harness), 0);
+		const live = await durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context);
+		assert.equal(live?.runFailure, undefined, "the model answered");
+	});
 });
 
 /**

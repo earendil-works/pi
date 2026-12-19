@@ -44,6 +44,7 @@ import {
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { Observation, Observer } from "@earendil-works/pi-durable";
+import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Each p4 Stop is counted before its abort, with the run it stopped if one ran or failed. */
@@ -108,8 +109,9 @@ export async function observeReturns(
 /**
  * Stops conversation `conversation` of `open`'s session: counts the stop, aborts it (Durable's abort), and records the
  * people's queued messages it withdrew for their senders (`ReturnsDoc`). A drawn input (a widget's send) has no words to
- * take back and is kept through a Stop anyway (`inputDraft`). Once called, the stop runs to its end (or the harness's
- * close) also when `context` is cancelled: `context` bounds only the wait for it.
+ * take back and is kept through a Stop anyway (`inputDraft`). It waits for the harness's parts first (a cancellation
+ * then does nothing); from there it runs to its end (or the harness's close) also when `context` is cancelled:
+ * `context` bounds only the wait for it.
  */
 export function stopConversation(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<void> {
 	const id = conversationId(conversation);
@@ -125,9 +127,15 @@ export function stopConversation(open: OpenHarness, conversation: ConversationKe
 
 /**
  * `stopConversation` of a run under way only: decided in the commit that counts it, so a run that ended (or never
- * began) before it is neither counted nor aborted. Answers whether it stopped one.
+ * began) before it is neither counted nor aborted. With `blocking`, only while that compaction task is still listed
+ * as blocking the run (a Cancel of it that waited past its end stops no later run). Answers whether it stopped one.
  */
-export function stopRunning(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<boolean> {
+export function stopRunning(
+	open: OpenHarness,
+	conversation: ConversationKey,
+	context: Context,
+	blocking?: number,
+): Promise<boolean> {
 	const id = conversationId(conversation);
 	return toItsEnd(
 		open,
@@ -135,6 +143,8 @@ export function stopRunning(open: OpenHarness, conversation: ConversationKey, co
 			const counted = await open.durable.commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, id);
 				if (live.run === undefined) return false;
+				if (blocking !== undefined && !live.compactions?.some((one) => one.taskId === blocking && one.blocking))
+					return false;
 				await countStop(tx, id, live);
 				return true;
 			}, own);
@@ -153,12 +163,19 @@ export function stopRunning(open: OpenHarness, conversation: ConversationKey, co
 async function toItsEnd<T>(open: OpenHarness, work: (own: Context) => Promise<T>, context: Context): Promise<T> {
 	// Durable's abort resumes the whole harness (see the file's head). `ready` gives way at the session's end.
 	await open.ready(context);
-	if (open.closing) throw forbidden("sessions: this session's work ended");
+	// Cancelled while it waited (also as the wait gave way): no Stop starts.
+	context.abortSignal?.throwIfAborted();
+	if (open.closing) throw workEnded();
 	const stopping = work(BACKGROUND_CONTEXT);
 	stopping.catch((error: unknown) => {
 		if (context.abortSignal?.aborted === true) reportError("sessions: a stop", error, BACKGROUND_CONTEXT);
 	});
 	return awaitWithContext(stopping, context);
+}
+
+/** The refusal of a call after the session's work ended (archived or removed). */
+export function workEnded() {
+	return forbidden("sessions: this session's work ended", { message: messages.message("workEnded") });
 }
 
 /** Counts a Stop of conversation `id` in its `StopsDoc`, with the run it stops (`live`'s, read in `tx`). */

@@ -4,7 +4,8 @@
 // it), its value the script's result, archived and never reported; a subagent may not spawn, nor anyone one named main;
 // an empty allowlist leaves it code mode with send, answer and list alone; the main agent's own stop reports nothing; a
 // fork starts from the main agent's context before its turn; an anchor no registry row names is ended when the harness
-// opens.
+// opens; the archive follower gives way to the session's end while its Stop waits for the parts (its own world: it
+// drives the settings and the parts' readiness).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -13,7 +14,9 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type JsonValue,
+	obj,
 	type P4Principal,
+	plugin,
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
@@ -46,15 +49,26 @@ import {
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
-import { stopConversation } from "@earendil-works/p4/v1/worker/sessions";
+import { StopsDoc, stopConversation } from "@earendil-works/p4/v1/worker/sessions";
 import type { AssistantMessage, FauxResponseFactory } from "@earendil-works/pi-ai";
 import { InboxDoc } from "@earendil-works/pi-durable";
+import {
+	FAUX,
+	harnessWorld,
+	holdingOf,
+	ModelProviderKind,
+	PROVIDER,
+	partFacet,
+	SENDER,
+	SETTINGS,
+} from "../../../test/harness-world.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { migrateCarrier } from "../legacy.ts";
 import { type SubagentAction, subagentTool } from "../names.ts";
 import { Anchor, carrier, requestOf } from "../tasks.ts";
 import { subagentTools } from "../tool.ts";
+import subagentsFacet from "../worker.ts";
 
 /** The subagents plugin's folder: its worker facet is the session's. */
 const SUBAGENTS = fileURLToPath(new URL("../", import.meta.url));
@@ -1748,5 +1762,68 @@ describe("answer and list, read whole", () => {
 			null,
 			"an allowlist never set lists as null",
 		);
+	});
+});
+
+describe("the archive follower", () => {
+	// The archive's Stop waits for the parts; the session's work ending meanwhile is the end of its work, not a failure.
+	it("gives way to the session's end while its Stop waits for the parts, without a routine failure", async () => {
+		const Slow = plugin("test").thing("slow", { version: 1, ticks: {}, input: obj({}) });
+		const ready = Promise.withResolvers<void>();
+		const waiting = Promise.withResolvers<void>();
+		const model = Promise.withResolvers<void>();
+		const running = Promise.withResolvers<void>();
+		let slow = false;
+		const part = partFacet("test.slow", Slow, () => ({
+			ready: async () => {
+				if (!slow) return;
+				waiting.resolve();
+				await ready.promise;
+			},
+		}));
+		const world = await harnessWorld(context, {
+			settings: SETTINGS,
+			facets: [{ name: "pi.subagents", facet: subagentsFacet }, part],
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Slow.name]: [PROVIDER] }),
+		});
+		try {
+			const open = await world.harness(context);
+			await open.ready(context);
+			const durable = open.durable;
+			// An ownerless conversation: the follower decides from the settings map alone, no spawn needed.
+			const other = await durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+			const key = conversationKey(other.id);
+			FAUX.setResponses([
+				async () => {
+					running.resolve();
+					await model.promise;
+					return fauxAssistantMessage("done");
+				},
+			]);
+			await open.submit(key, { author: SENDER, text: "start", requestId: "r" }, context);
+			await running.promise;
+			// Archived, with a model of its own: the harness's settings follower has a real change to apply too.
+			slow = true;
+			world.settle({
+				...SETTINGS,
+				conversations: new Map([
+					[key, { name: "test", archived: true as const, model: { ...SETTINGS.model!, model: ids.model("m2") } }],
+				]),
+			});
+			await waiting.promise;
+			assert.equal((await durable.snapshot(StopsDoc, other.id, context))?.count ?? 0, 0, "the Stop waits");
+			world.settle({ ...SETTINGS, ended: true });
+			await eventually(() => open.closing, Boolean);
+			model.resolve();
+			await eventually(
+				() => world.closes(),
+				(count) => count === 1,
+			);
+			assert.deepEqual(world.errors, [], "no routine failure");
+		} finally {
+			ready.resolve();
+			model.resolve();
+			await world.close(context);
+		}
 	});
 });

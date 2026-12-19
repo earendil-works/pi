@@ -4,13 +4,14 @@
 // the kind's own tools (`agent-tools.ts`) are withheld too.
 // The anchor and carrier tasks are in every conversation, given the tools or not: pending carriers resume after a
 // restart and queued messages are delivered whatever happens to the subagent tools thing. An archived subagent's work
-// stops as a person's Stop does (counted, its conversation aborted), then what stays queued is withdrawn too, kept
-// inputs included: nobody places a put-away conversation's queue. Anchors no registry row
+// stops as a person's Stop does (counted, its conversation aborted; once the harness's parts are ready, and nothing
+// once the session's work ended meanwhile), then what stays queued is withdrawn too, kept inputs included: nobody
+// places a put-away conversation's queue. Anchors no registry row
 // names (a spawn cut off between its Durable conversation and A's row) are ended when the harness opens.
 
-import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
-import { conversationId, MANAGE } from "@earendil-works/p4/v1/harness";
-import { defineExtension, LiveDoc } from "@earendil-works/p4/v1/worker";
+import { type Context, contribute, defineFacet, isChordError, until, withTicks } from "@earendil-works/p4/v1";
+import { MANAGE } from "@earendil-works/p4/v1/harness";
+import { defineExtension } from "@earendil-works/p4/v1/worker";
 import {
 	againAll,
 	againWhen,
@@ -23,7 +24,7 @@ import {
 	type SessionSettings as Settings,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { emptyQueue, stopConversation } from "@earendil-works/p4/v1/worker/sessions";
+import { emptyQueue, stopRunning } from "@earendil-works/p4/v1/worker/sessions";
 import { agentTools } from "./agent-tools.ts";
 import { type SubagentToolsId, SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
@@ -76,17 +77,22 @@ export default defineFacet((host, self) => {
 		const stopped = new Set<string>();
 		const follow = async (open: OpenHarness | undefined, now: Settings | undefined | null, context: Context) => {
 			if (open === undefined || open.closing || now === undefined || now === null || !now.known) return;
-			for (const [key, own] of now.conversations) {
-				if (own.archived !== true) stopped.delete(key);
-				else if (!stopped.has(key)) {
-					stopped.add(key);
-					// Only a run under way is work to stop (an abort commits even with nothing to stop). What stays queued
-					// (another agent's message, which a Stop keeps) goes too: nobody places a put-away conversation's queue, and
-					// a carrier waiting on one settles.
-					if ((await open.durable.snapshot(LiveDoc, conversationId(key), context))?.run !== undefined)
-						await stopConversation(open, key, context);
-					await emptyQueue(open, key, context);
+			try {
+				for (const [key, own] of now.conversations) {
+					if (own.archived !== true) stopped.delete(key);
+					else if (!stopped.has(key)) {
+						stopped.add(key);
+						// Only a run under way is work to stop (decided where the Stop is counted). What stays queued (another
+						// agent's message, which a Stop keeps) goes too: nobody places a put-away conversation's queue, and a
+						// carrier waiting on one settles.
+						await stopRunning(open, key, context);
+						await emptyQueue(open, key, context);
+					}
 				}
+			} catch (error) {
+				// The session's work ended while a Stop waited for the parts: nothing is left to stop.
+				if (open.closing && isChordError(error, "forbidden")) return;
+				throw error;
 			}
 		};
 		self.on(settings, ({ value }, ctx) => follow(harness.value, value, ctx));
@@ -95,7 +101,7 @@ export default defineFacet((host, self) => {
 			stopped.clear();
 			await follow(value, settings.value, ctx);
 			const known = await until(settings, (now) => now !== undefined, ctx);
-			if (known?.known === true) await endOrphans(value, known, ctx);
+			if (known?.known === true && !value.closing) await endOrphans(value, known, ctx);
 		});
 	});
 });
