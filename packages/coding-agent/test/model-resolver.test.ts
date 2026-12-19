@@ -752,7 +752,10 @@ describe("default model selection", () => {
 		};
 
 		const registry = {
-			getAvailableSnapshot: () => [aiGatewayModel],
+			getAvailableForSelection: async () => [aiGatewayModel],
+			getProviders: () => [{ id: aiGatewayModel.provider }],
+			hasConfiguredAuth: (id: string) => id === "vercel-ai-gateway",
+			getProvider: () => undefined,
 		} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"];
 
 		const result = await findInitialModel({
@@ -789,7 +792,9 @@ describe("default model selection", () => {
 					? savedDeepSeekModel
 					: undefined,
 			hasConfiguredAuth: (provider: string) => provider === "spark-two",
-			getAvailableSnapshot: () => [localDeepSeekModel],
+			getAvailableForSelection: async () => [localDeepSeekModel],
+			getProviders: () => [{ id: localDeepSeekModel.provider }],
+			getProvider: () => undefined,
 		} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"];
 
 		const result = await findInitialModel({

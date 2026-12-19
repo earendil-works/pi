@@ -1,6 +1,7 @@
 import type { ApiKeyCredential, Credential, CredentialStore, Model, Provider } from "@earendil-works/pi-ai";
 import { describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
+import { findInitialModel } from "../src/core/model-resolver.ts";
 import { CredentialSynchronizationError, ModelRuntime } from "../src/core/model-runtime.ts";
 
 function model(provider: string): Model<"openai-completions"> {
@@ -169,6 +170,103 @@ describe("ModelRuntime credential synchronization", () => {
 		await expect(runtime.refresh({ allowNetwork: false, providers: ["target"] })).resolves.toMatchObject({
 			aborted: false,
 		});
+	});
+
+	it("selects an allowed model immediately after registration without a provider default", async () => {
+		const runtime = await ModelRuntime.create({
+			credentials: AuthStorage.inMemory({ custom: { type: "api_key", key: "limited" } }),
+			modelsPath: null,
+		});
+		const configured = runtime.hasConfiguredAuth.bind(runtime);
+		vi.spyOn(runtime, "hasConfiguredAuth").mockImplementation((id) => id === "custom" && configured(id));
+		runtime.registerNativeProvider({
+			...provider("custom"),
+			getModels: () => [{ ...model("custom"), id: "restricted" }, model("custom")],
+			filterModels: (models) => models.slice(1),
+		});
+		const result = await findInitialModel({ modelRuntime: runtime, scopedModels: [], isContinuing: false });
+		expect(result.model).toMatchObject({ provider: "custom", id: "dynamic" });
+	});
+
+	it("uses the target check while a later full availability pass is stalled", async () => {
+		const runtime = await ModelRuntime.create({
+			credentials: AuthStorage.inMemory({ target: { type: "api_key", key: "limited" } }),
+			modelsPath: null,
+		});
+		const unrelated = provider("unrelated");
+		const stalled = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const targetStarted = Promise.withResolvers<void>();
+		const targetReady = Promise.withResolvers<void>();
+		let block = false;
+		unrelated.auth.apiKey!.check = async () => {
+			if (block) {
+				stalled.resolve();
+				await release.promise;
+			}
+			return undefined;
+		};
+		runtime.registerNativeProvider(unrelated);
+		await runtime.refresh({ allowNetwork: false });
+		const configured = runtime.hasConfiguredAuth.bind(runtime);
+		vi.spyOn(runtime, "hasConfiguredAuth").mockImplementation((id) => id === "target" && configured(id));
+		const target = provider("target");
+		target.auth.apiKey!.check = async () => {
+			targetStarted.resolve();
+			await targetReady.promise;
+			return { type: "api_key", source: "stored" };
+		};
+		block = true;
+		runtime.registerNativeProvider({
+			...target,
+			getModels: () => [{ ...model("target"), id: "restricted" }, model("target")],
+			filterModels: (models) => models.slice(1),
+		});
+		try {
+			const selection = findInitialModel({ modelRuntime: runtime, scopedModels: [], isContinuing: false });
+			await targetStarted.promise;
+			const background = runtime.getAvailable();
+			await stalled.promise;
+			targetReady.resolve();
+			expect((await selection).model).toMatchObject({ provider: "target", id: "dynamic" });
+			expect(runtime.getAvailableSnapshot().some((entry) => entry.provider === "target")).toBe(false);
+			release.resolve();
+			await background;
+		} finally {
+			targetReady.resolve();
+			release.resolve();
+		}
+	});
+
+	it("never provisionally publishes models that require credential filtering", async () => {
+		const credentials = AuthStorage.inMemory({
+			restricted: { type: "api_key", key: "limited" },
+			other: { type: "api_key", key: "other" },
+		});
+		const runtime = await ModelRuntime.create({ credentials, modelsPath: null });
+		const visible = () =>
+			runtime
+				.getAvailableSnapshot()
+				.filter((m) => m.provider === "restricted")
+				.map((m) => m.id);
+		const restricted = {
+			...provider("restricted"),
+			getModels: () => [model("restricted"), { ...model("restricted"), id: "excluded" }],
+		};
+		runtime.registerNativeProvider({ ...restricted, filterModels: (models) => models.slice(0, 1) });
+		expect(visible()).not.toContain("excluded");
+		await runtime.refresh({ allowNetwork: false });
+		expect(visible()).toEqual(["dynamic"]);
+
+		runtime.registerNativeProvider(provider("other"));
+		expect(visible()).toEqual(["dynamic"]);
+		expect(runtime.getAvailableSnapshot().some((m) => m.provider === "other")).toBe(true);
+
+		// The previous provider's filter cannot authorize the replacement's models.
+		runtime.registerNativeProvider({ ...restricted, filterModels: (models) => models.slice(1) });
+		expect(visible()).not.toContain("dynamic");
+		await runtime.refresh({ allowNetwork: false });
+		expect(visible()).toEqual(["excluded"]);
 	});
 
 	it.each(["refresh", "cancel", "login"] as const)(

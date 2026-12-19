@@ -101,7 +101,6 @@ interface RegisteredVirtualModel {
 }
 
 interface ModelRuntimeSnapshot {
-	all: readonly Model<Api>[];
 	available: readonly Model<Api>[];
 	configuredProviders: ReadonlySet<string>;
 	storedProviders: ReadonlySet<string>;
@@ -186,12 +185,12 @@ export class ModelRuntime implements Models {
 	private readonly modelNetworkEnabled: boolean;
 	private config: ModelConfig;
 	private snapshot: ModelRuntimeSnapshot = {
-		all: [],
 		available: [],
 		configuredProviders: new Set(),
 		storedProviders: new Set(),
 		auth: new Map(),
 	};
+	private readonly pendingFilters = new Set<string>();
 	private availabilityRefreshSeq = 0;
 	private availabilityErrorSeq = 0;
 	private readonly providerAvailabilitySeq = new Map<string, number>();
@@ -337,13 +336,48 @@ export class ModelRuntime implements Models {
 		this.updateModelSnapshot();
 	}
 
-	private updateModelSnapshot(): void {
-		const all = [...this.models.getModels()];
-		this.snapshot = {
-			...this.snapshot,
-			all,
-			available: all.filter((model) => this.snapshot.configuredProviders.has(model.provider)),
-		};
+	/**
+	 * Registration is synchronous, credential checks are not. Unfiltered and virtual
+	 * models can follow provisional auth immediately. For a filtered catalog, keep
+	 * only previously approved IDs until the next check. A replacement provider
+	 * cannot inherit approvals from its predecessor, even for identical IDs.
+	 */
+	private updateModelSnapshot(replacedProvider?: string): void {
+		if (replacedProvider) {
+			// Checks that started before replacement cannot approve the new catalog.
+			++this.availabilityRefreshSeq;
+			const seq = this.providerAvailabilitySeq.get(replacedProvider);
+			if (seq !== undefined) this.providerAvailabilitySeq.set(replacedProvider, seq + 1);
+			if (this.models.getProvider(replacedProvider)?.filterModels) this.pendingFilters.add(replacedProvider);
+			else this.pendingFilters.delete(replacedProvider);
+		}
+		const all = this.models.getModels();
+		const approved = new Set<string>();
+		for (const model of this.snapshot.available) {
+			if (!isVirtualModel(model)) approved.add(`${model.provider}\0${model.id}`);
+		}
+		const available = all.filter((model) => {
+			if (!this.snapshot.configuredProviders.has(model.provider)) return false;
+			if (isVirtualModel(model) || !this.models.getProvider(model.provider)?.filterModels) return true;
+			return model.provider !== replacedProvider && approved.has(`${model.provider}\0${model.id}`);
+		});
+		this.snapshot = { ...this.snapshot, available };
+	}
+
+	/**
+	 * A full refresh can be waiting on an unrelated provider. For a newly registered
+	 * filter, read just this credential and use the result directly. Selection neither
+	 * publishes a snapshot nor depends on which background refresh publishes next.
+	 */
+	async getAvailableForSelection(providerId: string): Promise<readonly Model<Api>[]> {
+		if (this.pendingFilters.has(providerId)) {
+			try {
+				return await this.getAvailable(providerId, { signal: this.withLifetime(AbortSignal.timeout(5000)) });
+			} catch {
+				// Keep unverified physical models hidden if the credential check fails.
+			}
+		}
+		return this.snapshot.available.filter((model) => model.provider === providerId);
 	}
 
 	private async runAvailabilityRefresh(seq: number, errorSeq: number, signal: AbortSignal): Promise<void> {
@@ -367,8 +401,8 @@ export class ModelRuntime implements Models {
 				.filter((entry): entry is [string, AuthCheck] => entry[1] !== undefined)
 				.map(([providerId]) => providerId),
 		);
+		this.pendingFilters.clear();
 		this.snapshot = {
-			all: [...this.models.getModels()],
 			available: [...available],
 			configuredProviders,
 			storedProviders: new Set(credentials.map((entry) => entry.providerId)),
@@ -393,11 +427,9 @@ export class ModelRuntime implements Models {
 	}
 
 	/**
-	 * A configured credential may only allow part of a provider's catalog. Scoped refreshes
-	 * and credential changes must not call updateModelSnapshot(): it provisionally lists
-	 * every configured model, but only this provider's filters will be reapplied. Keep
-	 * the last filtered snapshot visible until this check succeeds, then merge just this
-	 * provider's results. A failed or cancelled check publishes nothing.
+	 * A scoped refresh must not republish unrelated providers. Keep the last filtered
+	 * snapshot visible until this check succeeds, then merge just this provider's
+	 * results. A failed or cancelled check publishes nothing.
 	 */
 	private async refreshProviderAvailability(providerId: string, signal: AbortSignal): Promise<void> {
 		// Invalidate any full availability pass that started before this credential change.
@@ -432,8 +464,8 @@ export class ModelRuntime implements Models {
 					model,
 				]),
 			);
+			this.pendingFilters.delete(providerId);
 			this.snapshot = {
-				all,
 				available: all.flatMap((model) => availableById.get(`${model.provider}\0${model.id}`) ?? []),
 				configuredProviders,
 				storedProviders,
@@ -967,12 +999,12 @@ export class ModelRuntime implements Models {
 		this.extensionProviders.delete(provider.id);
 		this.nativeExtensionProviders.set(provider.id, provider);
 		this.recomposeProvider(provider.id);
-		this.updateModelSnapshot();
 		this.markProvisionallyConfigured(
 			provider.id,
 			configuredRequestAuthStatus(this.config.getProvider(provider.id), undefined),
 			provider.auth.oauth && !provider.auth.apiKey ? "oauth" : "api_key",
 		);
+		this.updateModelSnapshot(provider.id);
 		void this.refresh({ allowNetwork: false });
 	}
 
@@ -991,12 +1023,7 @@ export class ModelRuntime implements Models {
 		const auth = new Map(this.snapshot.auth);
 		// Never clobber a real check result.
 		if (!auth.get(providerId)) auth.set(providerId, { type, source: "configured provider" });
-		this.snapshot = {
-			...this.snapshot,
-			auth,
-			configuredProviders,
-			available: this.snapshot.all.filter((model) => configuredProviders.has(model.provider)),
-		};
+		this.snapshot = { ...this.snapshot, auth, configuredProviders };
 	}
 
 	registerProvider(providerId: string, config: ProviderConfigInput): void {
@@ -1013,12 +1040,12 @@ export class ModelRuntime implements Models {
 		}
 		this.extensionProviders.set(providerId, effective);
 		this.recomposeProvider(providerId);
-		this.updateModelSnapshot();
 		this.markProvisionallyConfigured(
 			providerId,
 			configuredRequestAuthStatus(this.config.getProvider(providerId), effective),
 			effective.oauth && !effective.apiKey ? "oauth" : "api_key",
 		);
+		this.updateModelSnapshot(providerId);
 		void this.refresh({ allowNetwork: false });
 	}
 
@@ -1026,7 +1053,7 @@ export class ModelRuntime implements Models {
 		this.extensionProviders.delete(providerId);
 		this.nativeExtensionProviders.delete(providerId);
 		this.recomposeProvider(providerId);
-		this.updateModelSnapshot();
+		this.updateModelSnapshot(providerId);
 		void this.refresh({ allowNetwork: false });
 	}
 
