@@ -34,7 +34,7 @@ import {
 	StartPlaceProvider,
 	useRailModel,
 } from "./rail-data.tsx";
-import { RailFoot, type RailFootProps } from "./rail-foot.tsx";
+import { RailFoot, type RailFootFrame } from "./rail-foot.tsx";
 import { RailInboxProvider } from "./rail-inbox.tsx";
 import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
@@ -127,7 +127,7 @@ function Frame({
 	// The rail's things switch, toggled in the foot.
 	const { showThings, setShowThings } = model;
 	const foot = useCallback(
-		(frame: RailFootProps["frame"]) => (
+		(frame: RailFootFrame) => (
 			<RailFoot closeGlobal={closeGlobal} frame={frame} setShowThings={setShowThings} showThings={showThings} />
 		),
 		[closeGlobal, showThings, setShowThings],

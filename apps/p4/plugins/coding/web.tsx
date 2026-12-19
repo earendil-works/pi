@@ -25,6 +25,7 @@ import {
 	CodingRailActions,
 	CodingRailRows,
 	CodingRailSections,
+	RailFootView,
 	RailRowView,
 	RailView,
 	SessionFrame,
@@ -37,6 +38,7 @@ import { paneCommands } from "./pane-commands.tsx";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
+import { RailFootViewImpl } from "./rail-foot-view.tsx";
 import { InboxSection } from "./rail-inbox.tsx";
 import { railKeys } from "./rail-keys.ts";
 import { PinnedSection } from "./rail-pinned.tsx";
@@ -83,6 +85,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Components, [
 		componentOf(RailView, RailViewImpl),
 		componentOf(RailRowView, RailRowViewImpl),
+		componentOf(RailFootView, RailFootViewImpl),
 		componentOf(StartComposer, StartComposerImpl),
 		componentOf(SessionFrame, PlacedSessionFrame),
 		componentOf(SessionHere, SessionHereImpl),

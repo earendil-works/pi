@@ -1,0 +1,77 @@
+// The coding app's default `RailFootView` (target §20, "The rail"): the Pi mark, Collapse on desktop or the command
+// menu on a phone, the things switch and Settings, over the model the frame gathers (`rail-foot.tsx`). In the compact
+// rail, Settings sits above Expand. A plugin wanting another foot replaces this view (`componentOf(RailFootView,
+// MyFoot, { replaces: true })`).
+
+import { Sidebar, Stack } from "@earendil-works/elanor-react";
+import { DockToRightIcon, LayersIcon, PiMark, SettingsIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
+import styles from "./coding.module.css";
+import { messages } from "./messages.ts";
+import rail from "./rail.module.css";
+import type { RailFootModel } from "./rail-foot.tsx";
+import { RailIconButton } from "./rail-icon-button.tsx";
+
+/** The foot over `model` (see the file's head). */
+export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
+	const { t } = useMessages(messages);
+	const { frame, settings, things } = model;
+	const compact = frame.kind === "sidebar" && frame.collapsed;
+	const gear =
+		settings === undefined ? null : (
+			<RailIconButton
+				aria-pressed={settings.pressed}
+				data-coding-pi-settings={settings.pressed ? "on" : "off"}
+				label={t("settings")}
+				onClick={settings.toggle}
+				side={compact ? "inline-end" : "top"}
+			>
+				<SettingsIcon />
+			</RailIconButton>
+		);
+	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
+	return (
+		<Stack
+			align="center"
+			className={`${rail.controls} ${styles.railFoot}`}
+			data-coding-rail-foot=""
+			direction={compact ? "column" : "row"}
+			gap="small"
+		>
+			<span className={styles.footMark} data-coding-pi-mark="">
+				<PiMark size={20} />
+			</span>
+			{compact ? gear : null}
+			{frame.kind === "sidebar" ? <Collapse collapsed={compact} /> : <CommandMenuButton onPress={frame.close} />}
+			{compact ? null : (
+				<RailIconButton
+					aria-pressed={things.on}
+					data-coding-things-switch={things.on ? "on" : "off"}
+					label={t(things.on ? "hideThings" : "showThings")}
+					onClick={() => things.set(!things.on)}
+					side="top"
+				>
+					<LayersIcon />
+				</RailIconButton>
+			)}
+			{compact ? null : gear}
+		</Stack>
+	);
+}
+
+/** Keep the same trigger focused when the sidebar opens or closes. */
+function Collapse({ collapsed }: { readonly collapsed: boolean }) {
+	const { t } = useMessages(messages);
+	return (
+		<Sidebar.Trigger
+			aria-expanded={!collapsed}
+			aria-label={t(collapsed ? "expandRail" : "collapseRail")}
+			// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
+			aria-pressed={undefined}
+			className={styles.collapse}
+			data-coding-rail-collapse=""
+		>
+			<DockToRightIcon aria-hidden="true" />
+		</Sidebar.Trigger>
+	);
+}

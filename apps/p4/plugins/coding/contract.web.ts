@@ -1,8 +1,8 @@
 // The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19, §20).
-// Page-only: entries carry components. The rail's look is two component tokens that only render a headless model
-// (`rail-model.ts`), so every rule lives in the model; a plugin replaces one through `Components`, the first in plugin
-// order winning. The start composer, the session frame and its who-is-here chip are tokens too, so another app starts
-// and shows sessions the way the coding app does.
+// Page-only: entries carry components. The rail's look is component tokens that only render a model (the rail's
+// headless `rail-model.ts`, the foot's `rail-foot.tsx`), so every rule lives in the model; a plugin replaces one
+// through `Components`, the first declared replacement in plugin order winning. The start composer, the session frame
+// and its who-is-here chip are tokens too, so another app starts and shows sessions the way the coding app does.
 
 import type {
 	ChildPresence,
@@ -17,7 +17,10 @@ import type {
 import { type Links, type PreHold, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
+import type { RailFootModel } from "./rail-foot.tsx";
 import type { RailModel } from "./rail-model.ts";
+
+export type { RailFootFrame, RailFootModel } from "./rail-foot.tsx";
 
 export type {
 	HeldLevel,
@@ -169,6 +172,12 @@ export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail
 
 /** One rail row over the model. Pin and Unpin belong to the built-in row view, not a replacement's menu. */
 export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
+
+/**
+ * The rail's foot below the rail, the sidebar's or the phone drawer's, over its model (`RailFootModel`: where it is
+ * drawn, Pi's Settings, Inbox, the things switch); the built-in draws the Pi mark, Collapse, the things switch and ⚙.
+ */
+export const RailFootView = codingWeb.component<{ readonly model: RailFootModel }>("rail-foot-view");
 
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
 export type StartComposerProps = {

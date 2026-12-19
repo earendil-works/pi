@@ -426,6 +426,30 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   itself. Elanor and design tokens
   only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
   `useNarrowViewport()`.
+- **The foot** below the rail (the sidebar's, the phone drawer's) is a token too, `RailFootView { model }`
+  (`/v1/web/coding`), over a plain `RailFootModel` the frame gathers (`coding/rail-foot.tsx`): `frame` (the sidebar,
+  `collapsed`; or the drawer and its `close`), `settings` (Pi's Settings: `pressed` while Global settings show,
+  `toggle`; `undefined` for a reader not present at Pi) and `things` (the rail's things switch, `on` and `set`). The
+  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark, Collapse (Elanor's `Sidebar.Trigger`) on a desktop or the
+  command menu's button (`CommandMenuButton`, `/v1/web/commands`, pressed with the drawer's `close`) on a phone, the
+  things switch and ⚙, and in the collapsed sidebar ⚙ over Expand. A replacement draws what it wants of the model, those
+  two controls with it where it wants them:
+
+  ```tsx
+  self.contribute(Components, [componentOf(RailFootView, MyFoot, { replaces: true })]);
+  function MyFoot({ model: { frame, settings, things } }: { readonly model: RailFootModel }) {
+  	return (
+  		<div>
+  			{frame.kind === "sidebar" ? <Sidebar.Trigger>Collapse</Sidebar.Trigger> : <CommandMenuButton onPress={frame.close} />}
+  			<button aria-pressed={things.on} onClick={() => things.set(!things.on)} type="button">Things</button>
+  			{settings === undefined ? null : <button onClick={settings.toggle} type="button">Settings</button>}
+  		</div>
+  	);
+  }
+  ```
+
+  The phone's drawer still closes by its backdrop, a swipe and Back without the foot's `close`
+  (`test/plugins/coding-foot-replaced`).
 - **Fixtures:** `railFixtures` (`coding/fixtures/rail.ts`, the coding plugin's) are named states of the inputs
   (`freshPi`, `empty`, `emptyPlace`, `loading`, `denied`, `levelFailed`, `tree`, `pinned`, `manyRows`, `longNames`,
   `inert`, `things`, `overridden`, `sameNames`, `managedRow`, `keptRow`, `thingsLoading`, `pluginSection`,
@@ -535,7 +559,7 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   end the menu, apart from the other items because neither can be undone.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
-  { replaces: true })`).
+  { replaces: true })`), and its own foot `RailFootView` ("Built so the look can change").
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions
   as the coding app's start screen does, with `onStarted` getting the session its first message made while it still
   shows (left out, the session opens in its app; `test/plugins/coding-start-probe`). It is the session composer's
