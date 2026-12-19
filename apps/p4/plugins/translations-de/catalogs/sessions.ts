@@ -86,6 +86,7 @@ export const catalog = {
 		archiveSession: "Sitzung archivieren",
 		restoreSession: "Sitzung wiederherstellen…",
 		switchSession: "Sitzung wechseln…",
+		changeSession: "Sitzung ändern",
 		moveSession: "In Projekt verschieben…",
 		sessionsHere: "Sitzungen hier",
 		renameNamed: (name: string) => `Neuer Name für „${name}“`,

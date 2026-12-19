@@ -3,19 +3,19 @@
 // scope (a key pressed in it walks on to the page level, never into the view under it). The root page lists the
 // commands handled on the walk from where the focus was when the menu opened (`commandsAt` beneath the menu's own
 // overlay: the nearest handler of each, the page level's last), read again whenever the page's scopes change, so a menu
-// opened before the app drew its views fills in; each with its keys; typing ranks them by `rankLabel`, then lists "Go
-// to" below them (`go-to.tsx`). A command whose keys hand it args is left out unless it takes none (its schema takes `undefined`):
-// the menu has no args to give. A page a handler answered draws its choices with `CommandGroup` and `CommandItem` and
-// reads the query with `useCommandMenuQuery`, sets it with `useCommandMenuInput` (a continue: a folder's path to list
-// its subfolders) and adds chips of its own with `useCommandMenuChip`. The field starts with a chip per page of the
-// stack (its title, the row picked to open it), then the top page's own chips; Backspace in the empty field takes the
-// last chip away (the page's last own, else the page: up one), a chip's press takes it and those after it away, and
-// Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the menu whole (one sheet). Each command's ⋯ has
-// "Change keys…": the person's settings at Keyboard shortcuts, showing that command (`openKeysFor`).
+// opened before the app drew its views fills in; each with its keys; typing ranks them by their titles and keywords,
+// the prominent first at an equal match (`menu-rank.ts`), then lists "Go to" below them (`go-to.tsx`). A command whose
+// keys hand it args is left out unless it takes none (its schema takes `undefined`): the menu has no args to give. A
+// page a handler answered draws its choices with `CommandGroup` and `CommandItem` and reads the query with
+// `useCommandMenuQuery`, sets it with `useCommandMenuInput` (a continue: a folder's path to list its subfolders) and
+// adds chips of its own with `useCommandMenuChip`. The field starts with a chip per page of the stack (its title, the
+// row picked to open it), then the top page's own chips; Backspace in the empty field takes the last chip away (the
+// page's last own, else the page: up one), a chip's press takes it and those after it away, and Tab on a row that goes
+// on (`onContinue`) runs that. Escape and Back close the menu whole (one sheet). Each command's ⋯ has "Change keys…":
+// the person's settings at Keyboard shortcuts, showing that command (`openKeysFor`).
 
 import { Chip, IconButton, SearchDialog } from "@earendil-works/elanor-react";
 import { checkValue, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
-import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
 	type Command,
 	ErrorLine,
@@ -44,6 +44,7 @@ import { FirstKeyCaps } from "./key-caps.tsx";
 import { openKeysFor } from "./keys-section.tsx";
 import styles from "./menu.module.css";
 import { CommandGroupPart, MenuContext, type Menu as MenuPick, MenuRow, useMenu } from "./menu-parts.tsx";
+import { byCommandRank, commandMatch, type RankedCommand } from "./menu-rank.ts";
 import { messages } from "./messages.ts";
 import { MenuInput, type MenuInputValue, MenuQuery } from "./own.web.ts";
 
@@ -278,12 +279,10 @@ function FieldChip(props: {
 /** The menu's popup element, where a row's ⋯ menu draws. */
 const PopupElement = createContext<HTMLElement | null>(null);
 
-/** A command the root page offers: where it is handled, its declaration, its title as written for the reader. */
-type Offered = {
+/** A command the root page offers: where it is handled, its declaration, and how it ranks for the query. */
+type Offered = RankedCommand & {
 	readonly handled: HandledCommand;
 	readonly declaration: Command<unknown>;
-	readonly title: string;
-	readonly score: number;
 };
 
 /** The root page: the commands handled where the menu opened, ranked by the query; Go to once one is typed. */
@@ -301,11 +300,12 @@ function RootPage(props: { readonly focused: Element | null; readonly beneath: S
 			const declaration = declared?.get(each.command)?.value;
 			if (declaration === undefined || declaration.id === OpenMenu.id || !takesNoArgs(declaration)) continue;
 			const title = text(declaration.title);
-			const score = rankLabel(query, title);
-			if (score > 0) found.push({ handled: each, declaration, title, score });
+			const match = commandMatch(query, title, declaration.keywords?.map(text) ?? NO_KEYWORDS);
+			if (match.score > 0)
+				found.push({ handled: each, declaration, title, match, prominent: declaration.prominent === true });
 		}
 		// An empty query keeps the walk's order (the nearest scope's first); a typed one ranks.
-		return query.trim() === "" ? found : found.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+		return query.trim() === "" ? found : found.sort(byCommandRank);
 	}, [handled, declared, query, text]);
 	const commands =
 		offered.length === 0 ? null : (
@@ -318,6 +318,8 @@ function RootPage(props: { readonly focused: Element | null; readonly beneath: S
 	if (query.trim() === "") return commands;
 	return <GoToPart commands={commands} found={offered.length > 0} query={query} />;
 }
+
+const NO_KEYWORDS: readonly string[] = [];
 
 /** Whether the menu can run `declaration`: it takes no args, or its args may be left out. */
 function takesNoArgs(declaration: Command<unknown>): boolean {

@@ -99,6 +99,7 @@ export const messages = sessionsPlugin.messages({
 		archiveSession: "Archive session",
 		restoreSession: "Restore session…",
 		switchSession: "Switch session…",
+		changeSession: "Change session",
 		moveSession: "Move to project…",
 		sessionsHere: "Sessions here",
 		renameNamed: (name: string) => `New name for “${name}”`,
