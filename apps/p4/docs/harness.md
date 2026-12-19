@@ -49,7 +49,9 @@ from `/v1/harness`; `serveToolSwitches` from `/v1/server/harness`; `switchesPage
   its call.
 - **Shaping kinds** (what the agent is: coding tools' Durable tools, machines, model providers) give a part with
   `thingHarness(self, Kind, part)`, called with the things of the kind the agent holds. A kind may be both (coding
-  tools): one extension, the part's tools first.
+  tools): one extension, the part's tools first. A kind with no part of its own, held only through an interface's
+  part, may be registered by name with `lazyKindHarness(self, name, () => Kind)`: the kind is made when a thing of it
+  is first held (the providers' 44 built-in kinds, none of them made at a worker's start).
 - **Text that depends on things** (counts, names) is shaping: an acting kind tells every request only its namespace
   line (its `description`); its `instructions` reach the model on demand, through `api(kind)` and code mode's
   discovery, not in every request.

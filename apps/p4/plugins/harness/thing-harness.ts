@@ -73,6 +73,21 @@ export type ExactPart<P> = P &
 	Record<Exclude<P extends unknown ? keyof P : never, keyof HarnessPart>, never>;
 
 /**
+ * Registers the kind named `name` on this worker without a part, made by `kind` at its first read (a thing of it held
+ * through an interface): a plugin declaring many kinds (the providers' 44 built-in ones, 9 versions each) makes none at
+ * its worker's start.
+ */
+export function lazyKindHarness(self: FacetSelf, name: KindName, kind: () => AnyKind): void {
+	const entry: ThingHarness = {
+		kind: name,
+		get info() {
+			return kind().info;
+		},
+	};
+	collect(self, ThingHarnessParts, [entry]);
+}
+
+/**
  * Registers `Kind` on this worker and, with `part`, gives the agent what the things of the kind it holds give: `part`
  * is called with every held thing of the kind, nearest last (by depth, then id), and the session's objects, again
  * whenever that list, a grant or the objects change, and also with none.

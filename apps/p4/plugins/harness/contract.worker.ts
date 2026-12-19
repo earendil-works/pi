@@ -73,6 +73,7 @@ export {
 	InterfaceHarnessParts,
 	interfaceSlot,
 	type KindPart,
+	lazyKindHarness,
 	type ThingHarness,
 	ThingHarnessParts,
 	thingHarness,
