@@ -161,7 +161,7 @@ it("on a phone, a marker's press opens its text in a sheet, as a run's line open
 		assert.ok(!page.history.url.includes("/~side/"), "a sheet, not a tab");
 		assert.ok(page.history.url.startsWith(before));
 		await user.click(within(sheet).getByRole("button", { name: "Close" }));
-		await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+		await waitFor(() => assert.ok(screen.queryByRole("dialog") === null, "the sheet closed"));
 		await user.click(screen.getByRole("button", { name: NOTE_BUTTON }));
 		const note = await screen.findByRole("dialog", { name: "Handoff note" });
 		await waitFor(() => assert.match(note.querySelector("article")?.textContent ?? "", /fix the build/));
