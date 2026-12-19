@@ -1,6 +1,5 @@
-// What a Radius sign-in gives beside the models (`RadiusRows`), under the act: right after connecting ("Also with
-// Radius", what it is for, each thing to turn on) and on the returning Home ("Radius", whom the Pi is signed in as, the
-// organization alone where Radius names nobody, and each thing's state). Every row is real: opening this Pi from anywhere is the Radius thing's remote access, a switch (`setRemote`);
+// What a Radius sign-in gives beside the models (`RadiusRows`), under the returning Home's act: "Radius", whom the Pi is
+// signed in as (the organization alone where Radius names nobody), and each thing's state. Every row is real: opening this Pi from anywhere is the Radius thing's remote access, a switch (`setRemote`);
 // backups of this Pi are the backup thing's, on while it is on and goes to Radius, else coming soon (backups can't be
 // turned on yet);
 // machines are This device and the owner's machines at Radius, the row opening the Radius thing's settings.
@@ -27,9 +26,6 @@ import { Mark } from "./provider-mark.tsx";
 import styles from "./radius-rows.module.css";
 import rows from "./value-rows.module.css";
 
-/** Where the rows show: right after connecting, or on the returning Home. */
-export type RadiusRowsPlace = "connected" | "back";
-
 /** What the rows read of the Radius thing. */
 const RADIUS = ["account", "remote", "machines"] as const;
 
@@ -37,7 +33,7 @@ const RADIUS = ["account", "remote", "machines"] as const;
 const BACKUP = ["enabled", "target"] as const;
 
 /** The rows (see the file's head); nothing while the Pi is not signed in to Radius. */
-export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly place: RadiusRowsPlace }) {
+export function RadiusRows({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const machinesId = useId();
@@ -64,21 +60,17 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 	if (account.status !== "signedIn") return null;
 	const setRemote = radiusHeld.can.manage?.setRemote;
 	return (
-		<section aria-labelledby="home-radius-label" className={styles.group} data-home-radius={place}>
+		<section aria-labelledby="home-radius-label" className={styles.group} data-home-radius="">
 			<div className={styles.head}>
 				<span aria-hidden="true" className={styles.mark}>
 					<Mark kind={RadiusModels.name} name={t("radius")} />
 				</span>
 				<h3 className={styles.label} id="home-radius-label">
-					{place === "back" ? t("radius") : t("alsoWithRadius")}
+					{t("radius")}
 				</h3>
 			</div>
 			<p className={styles.why}>
-				{place === "connected"
-					? t("radiusWhy")
-					: account.user === null
-						? account.organization
-						: t("radiusAccount", account.user, account.organization)}
+				{account.user === null ? account.organization : t("radiusAccount", account.user, account.organization)}
 			</p>
 			<div className={rows.rows}>
 				<Row

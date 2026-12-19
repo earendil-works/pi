@@ -50,7 +50,6 @@ export const messages = homePlugin.messages({
 		sessionDefaults: "Session defaults",
 		global: "Global",
 		continue: "Continue",
-		alsoWithRadius: "Also with Radius",
 		radius: "Radius",
 		openAnywhere: "Open this Pi from anywhere",
 		backupsOfPi: "Backups of this Pi",
@@ -67,6 +66,7 @@ export const messages = homePlugin.messages({
 		noModels: "No models available",
 		modelsCount: (count: number) => (count === 1 ? "1 model" : `${count} models`),
 		addProvider: "Add provider",
+		addMoreProviders: "Add more providers",
 		backToModels: "Back to Models",
 	},
 });

@@ -9,7 +9,7 @@
 // a key or a press while the parts come in, brings them in together at once (`brisk`). A sign-in finished lands the
 // provider: its mark flies from its card into the slot (on a phone it appears there), Global's things light ring by
 // ring (those not in effect muted), the live wire runs to Coding and its icon lights; the act becomes Global's Session
-// defaults, with Continue into Coding. Pressing a lit app (or Continue) opens it, growing out of its tile. On phones
+// defaults, with Add more providers and Continue into Coding. Pressing a lit app (or Continue) opens it, growing out of its tile. On phones
 // the act is a drawer: Coding's tile reopens the choice, buttons reopen defaults or open the returning Home's Models.
 // Each moment is a script over the view (`useScript`), so a later one ends it. The tile beside Coding comes from
 // another plugin (`useHomeTile`): lit from the start and wired to nothing (it needs no provider: Show me around's tour
@@ -19,7 +19,7 @@ import { Button, Heading } from "@earendil-works/elanor-react";
 import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { type RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
+import type { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	AddIcon,
@@ -456,7 +456,6 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					defaults={defaults}
 					onShow={(act) => setView((was) => ({ ...was, act }))}
 					providers={providers}
-					signedInRadius={view.landed?.thing.kind === RadiusModels.name}
 				/>
 				{narrow || returning ? null : <LinkWire act={view.act} link={view.link} stageRef={parts.stage} />}
 			</div>
@@ -475,7 +474,6 @@ type FirstActProps = {
 	readonly pi: WorkspaceId;
 	readonly radius: IdOf<typeof RadiusAccount> | undefined;
 	readonly models: number | undefined;
-	readonly signedInRadius: boolean;
 	/** Session defaults' thing: its square flashes when a pick is saved. */
 	readonly defaults: GlobalThing | undefined;
 	readonly onSignedIn: (signedIn: SignedIn) => void;
@@ -520,7 +518,6 @@ function FirstAct(props: FirstActProps) {
 						onContinue={() => props.onOpen("coding")}
 						onSaved={() => flashSaved(props.defaults?.thing)}
 						pi={props.pi}
-						radius={props.signedInRadius ? <RadiusRows pi={props.pi} place="connected" /> : undefined}
 					/>
 				</Act>
 			);
@@ -538,7 +535,7 @@ function FirstAct(props: FirstActProps) {
 						pi={props.pi}
 						providers={props.providers}
 					/>
-					<RadiusRows pi={props.pi} place="back" />
+					<RadiusRows pi={props.pi} />
 				</Act>
 			);
 		case "modelsDefaults":

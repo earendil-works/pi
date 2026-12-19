@@ -51,7 +51,6 @@ export const catalog = {
 		sessionDefaults: "Sitzungsvorgaben",
 		global: "Global",
 		continue: "Weiter",
-		alsoWithRadius: "Außerdem mit Radius",
 		radius: "Radius",
 		openAnywhere: "Dieses Pi von überall öffnen",
 		backupsOfPi: "Sicherungen dieses Pi",
@@ -68,6 +67,7 @@ export const catalog = {
 		noModels: "Keine Modelle verfügbar",
 		modelsCount: (count: number) => (count === 1 ? "1 Modell" : `${count} Modelle`),
 		addProvider: "Anbieter hinzufügen",
+		addMoreProviders: "Weitere Anbieter hinzufügen",
 		backToModels: "Zurück zu Modelle",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
