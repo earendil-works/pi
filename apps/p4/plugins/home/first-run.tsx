@@ -8,9 +8,9 @@
 // another (`useEntrance`, `moments.enter`); without the intro they are there at once. Cutting the intro short, or
 // a key or a press while the parts come in, brings them in together at once (`brisk`). A sign-in finished lands the
 // provider: its mark flies from its card into the slot (on a phone it appears there), Global's things light ring by
-// ring (those not in effect muted), the live wire runs to Coding and its icon lights; the act becomes Global's Session
-// defaults, with Continue into Coding. Pressing a lit app (or Continue) opens it, growing out of its tile. On phones
-// the act is a drawer: Coding's tile reopens the choice, buttons reopen defaults or open the returning Home's Models.
+// ring (those not in effect muted), the live wire runs to Coding and its icon lights; the act becomes Connected (the
+// providers in Pi, Add more providers, Continue), whose Continue shows Global's Session defaults, with Continue into Coding. Pressing a lit app (or Continue) opens it, growing out of its tile. On phones
+// the act is a drawer: Coding's tile reopens the choice, buttons reopen the act or open the returning Home's Models.
 // Each moment is a script over the view (`useScript`), so a later one ends it. The tile beside Coding comes from
 // another plugin (`useHomeTile`): lit from the start and wired to nothing (it needs no provider: Show me around's tour
 // begins by adding one), it opens where that plugin says at any time.
@@ -19,7 +19,7 @@ import { Button, Heading } from "@earendil-works/elanor-react";
 import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { type RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
+import type { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	AddIcon,
@@ -40,6 +40,7 @@ import { Act, type ActDrawer, type ActHead, enterFromSide } from "./act.tsx";
 import { Mini } from "./act-mini.tsx";
 import { AppTile, PIXEL_GLYPHS, type TileState } from "./app-tile.tsx";
 import { Caption, type CaptionLine } from "./caption.tsx";
+import { ConnectedAct } from "./connected-act.tsx";
 import { DefaultsAct, DefaultsRows, type FirstApp } from "./defaults-act.tsx";
 import styles from "./first-run.module.css";
 import { boxOf, flightStart, flyMark, growFrom, landingBox, onScreen, scrollerOf } from "./flight.ts";
@@ -82,7 +83,7 @@ export type FirstRunProps = {
 type Phase = "choose" | "landing" | "connected" | "returning";
 
 /** The act beside the map (`models` and its Session defaults' rows: the returning Home's). */
-type ActKind = "choose" | "defaults" | "models" | "modelsDefaults";
+type ActKind = "choose" | "connected" | "defaults" | "models" | "modelsDefaults";
 
 /** The provider that landed in the slot, and how it came (flown in from its card, or appearing in place). */
 type Landed = { readonly thing: GlobalThing; readonly arrival: "flight" | "appear" };
@@ -212,6 +213,10 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			<Button className={styles.trigger} data-home-models="" hierarchy="secondary" iconStart={<KeyIcon />}>
 				{t("models")}
 			</Button>
+		) : view.phase === "connected" && view.act === "connected" ? (
+			<Button className={styles.trigger} data-home-open-connected="" hierarchy="secondary" iconStart={<KeyIcon />}>
+				{t("connected")}
+			</Button>
 		) : view.phase === "connected" ? (
 			<Button
 				className={styles.trigger}
@@ -298,7 +303,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					}
 				}
 				// The lock: the provider in the slot flashes once (on a phone after it appeared); the caption says what was
-				// added; on a desktop Session defaults comes in as the mark lands (not earlier: its entrance moves the page
+				// added; on a desktop Connected comes in as the mark lands (not earlier: its entrance moves the page
 				// under a mark in flight).
 				// Beside the script: a later moment (Continue pressed at once) ends it under the caption's step.
 				void swapCaption(step, { caption: "added" }).catch((error: unknown) => {
@@ -309,7 +314,11 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					receiving: false,
 					ask: undefined,
 				};
-				await step.relayout({ ...lock, act: "defaults", link: linkTo(defaults) }, parts.moving, 450);
+				await step.relayout(
+					{ ...lock, act: "connected", link: { kind: "thing", thing: provider.thing } },
+					parts.moving,
+					450,
+				);
 				ghost?.remove();
 				if (!flies) await step.wait(M.appear, "motion");
 				await step.wait(M.landBeat, "motion");
@@ -390,9 +399,9 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			? { kind: "slot", receiving: view.receiving }
 			: { kind: "provider", thing: view.landed.thing, arrival: view.landed.arrival };
 	const active = new Set<ThingId>();
-	if (view.act === "defaults" && view.landed !== undefined) {
+	if ((view.act === "connected" || view.act === "defaults") && view.landed !== undefined) {
 		active.add(view.landed.thing.thing);
-		if (defaults !== undefined) active.add(defaults.thing);
+		if (view.act === "defaults" && defaults !== undefined) active.add(defaults.thing);
 	}
 	const caption: CaptionLine | undefined =
 		view.caption === "adding"
@@ -455,8 +464,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					radius={radius}
 					defaults={defaults}
 					onShow={(act) => setView((was) => ({ ...was, act }))}
+					onConnectedContinue={() => setView((was) => ({ ...was, act: "defaults", link: linkTo(defaults) }))}
 					providers={providers}
-					signedInRadius={view.landed?.thing.kind === RadiusModels.name}
 				/>
 				{narrow || returning ? null : <LinkWire act={view.act} link={view.link} stageRef={parts.stage} />}
 			</div>
@@ -475,7 +484,6 @@ type FirstActProps = {
 	readonly pi: WorkspaceId;
 	readonly radius: IdOf<typeof RadiusAccount> | undefined;
 	readonly models: number | undefined;
-	readonly signedInRadius: boolean;
 	/** Session defaults' thing: its square flashes when a pick is saved. */
 	readonly defaults: GlobalThing | undefined;
 	readonly onSignedIn: (signedIn: SignedIn) => void;
@@ -485,6 +493,8 @@ type FirstActProps = {
 	readonly providers: readonly GlobalThing[];
 	/** Shows another of the returning Home's acts (Models, its Session defaults' rows). */
 	readonly onShow: (act: "models" | "modelsDefaults") => void;
+	/** Connected's Continue: Session defaults. */
+	readonly onConnectedContinue: () => void;
 };
 
 /** The act beside the map, for each of the first run's acts. */
@@ -507,6 +517,17 @@ function FirstAct(props: FirstActProps) {
 					/>
 				</Act>
 			);
+		case "connected":
+			return (
+				<Act
+					drawer={props.drawer}
+					head={head(<KeyIcon />, "info", t("connected"), t("global"))}
+					name="connected"
+					sheet="fit"
+				>
+					<ConnectedAct onContinue={props.onConnectedContinue} pi={props.pi} providers={props.providers} />
+				</Act>
+			);
 		case "defaults":
 			return (
 				<Act
@@ -520,7 +541,6 @@ function FirstAct(props: FirstActProps) {
 						onContinue={() => props.onOpen("coding")}
 						onSaved={() => flashSaved(props.defaults?.thing)}
 						pi={props.pi}
-						radius={props.signedInRadius ? <RadiusRows pi={props.pi} place="connected" /> : undefined}
 					/>
 				</Act>
 			);
@@ -538,7 +558,7 @@ function FirstAct(props: FirstActProps) {
 						pi={props.pi}
 						providers={props.providers}
 					/>
-					<RadiusRows pi={props.pi} place="back" />
+					<RadiusRows pi={props.pi} />
 				</Act>
 			);
 		case "modelsDefaults":

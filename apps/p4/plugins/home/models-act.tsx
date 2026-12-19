@@ -3,31 +3,16 @@
 // model providers), and Radius's rows under it while the Pi is signed in to Radius. Its rows are Home's value rows, the
 // provider choice's rows (value-rows.module.css).
 
-import { type ThingId, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ModelProviderV5, type ProviderRows } from "@earendil-works/p4/v1/providers";
-import {
-	AddThing,
-	ChevronRightIcon,
-	KeyIcon,
-	SettingsIcon,
-	useHeld,
-	useMessages,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+import { AddThing, ChevronRightIcon, KeyIcon, SettingsIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { firstOffered, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useId, useState } from "react";
-import { useChosenModel } from "./defaults-act.tsx";
+import { useChosenModel, useMakesProviders } from "./defaults-act.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
 import { Mark } from "./provider-mark.tsx";
 import rows from "./value-rows.module.css";
-
-/** What the workspace hold reads: nothing (its `present` is a call). */
-const NO_READ = [] as const;
-
-/** What Models reads of the kinds: which interface each implements. */
-const KINDS = ["kinds"] as const;
 
 /**
  * Models' rows (see the file's head): each provider with its mark and its models' count; Session defaults' model, opening
@@ -49,35 +34,13 @@ export function ModelsRows({
 	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const summaryId = useId();
 	const choice = useDefaultsModel(pi, defaults, models);
-	const held = useWorkspace(pi, NO_READ);
-	// Who may make a model provider in Pi (Present's makes, watched as the sessions' first-login ask does).
-	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
-	const view = useHeld(ThingKindsView, {}, KINDS);
-	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
-	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
+	const maker = useMakesProviders(pi);
 	const [adding, setAdding] = useState(false);
 
-	// A provider can be missing while it joins or if access is refused. Only an answered list can be empty.
-	const summary = (provider: ThingId) => {
-		if (offered.kind === "loading") return t("loadingModels");
-		const count = models?.find((row) => row.provider === provider)?.models.length;
-		if (count === undefined) return t("modelsUnavailable");
-		return count === 0 ? t("noModels") : t("modelsCount", count);
-	};
 	return (
 		<>
 			<div className={rows.rows}>
-				{providers.map((provider) => (
-					<div className={rows.row} data-home-provider={provider.thing} key={provider.thing}>
-						<span aria-hidden="true" className={rows.mark}>
-							<Mark kind={provider.kind} name={provider.name} />
-						</span>
-						<span className={rows.key}>
-							{provider.name}
-							<span className={rows.detail}>{summary(provider.thing)}</span>
-						</span>
-					</div>
-				))}
+				<ProviderList pi={pi} providers={providers} />
 				<button
 					aria-describedby={choice === undefined ? undefined : summaryId}
 					aria-label={t("sessionDefaults")}
@@ -119,6 +82,40 @@ export function ModelsRows({
 			) : null}
 		</>
 	);
+}
+
+/**
+ * A row for each of Global's model providers: its mark, its name and how many models it offers (in a value-rows list;
+ * also the first run's Connected act's).
+ */
+export function ProviderList({
+	pi,
+	providers,
+}: {
+	readonly pi: WorkspaceId;
+	readonly providers: readonly GlobalThing[];
+}) {
+	const { t } = useMessages(messages);
+	const offered = useSessionModels(pi, "new");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
+	// A provider can be missing while it joins or if access is refused. Only an answered list can be empty.
+	const summary = (provider: ThingId) => {
+		if (offered.kind === "loading") return t("loadingModels");
+		const count = models?.find((row) => row.provider === provider)?.models.length;
+		if (count === undefined) return t("modelsUnavailable");
+		return count === 0 ? t("noModels") : t("modelsCount", count);
+	};
+	return providers.map((provider) => (
+		<div className={rows.row} data-home-provider={provider.thing} key={provider.thing}>
+			<span aria-hidden="true" className={rows.mark}>
+				<Mark kind={provider.kind} name={provider.name} />
+			</span>
+			<span className={rows.key}>
+				{provider.name}
+				<span className={rows.detail}>{summary(provider.thing)}</span>
+			</span>
+		</div>
+	));
 }
 
 /** The model Session defaults give a new session (the first offered while none is chosen), with its name. */

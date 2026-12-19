@@ -1,16 +1,24 @@
 // The act once a provider landed (`DefaultsAct`): Global's Session defaults as settings rows (the model and its thinking
 // level, the providers' own picker), each pick saved at once (`setFields`, the defaults' square flashing as it saves);
-// Continue into Coding, the app that asked (the map's tiles open either app); and, signed in to Radius, what else Radius gives
-// (`RadiusRows`). While no model is chosen the rows show what a new session uses: the first one offered (as the
+// Continue into Coding, the app that asked (the map's tiles open either app). While no model is chosen the rows show what a new session uses: the first one offered (as the
 // coding app's start screen shows it), nothing written until the person picks.
 
 import { Button } from "@earendil-works/elanor-react";
-import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOf, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { ModelProviderV5 } from "@earendil-works/p4/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
-import { ErrorLine, RowList, useAction, useMessages, useThing } from "@earendil-works/p4/v1/web";
+import {
+	ErrorLine,
+	RowList,
+	useAction,
+	useHeld,
+	useMessages,
+	useThing,
+	useWatch,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
-import type { ReactNode } from "react";
 import styles from "./defaults-act.module.css";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
@@ -27,15 +35,13 @@ export type DefaultsActProps = {
 	readonly onContinue: () => void;
 	/** A pick saved (the square flashes). */
 	readonly onSaved: () => void;
-	/** Radius's rows under the actions, signed in to Radius; none: no rows. */
-	readonly radius?: ReactNode;
 };
 
 /** What the act reads of the Session defaults thing. */
 const DEFAULTS = ["defaults"] as const;
 
 /** The act (see the file's head). */
-export function DefaultsAct({ pi, defaults, onContinue, onSaved, radius }: DefaultsActProps) {
+export function DefaultsAct({ pi, defaults, onContinue, onSaved }: DefaultsActProps) {
 	const { t } = useMessages(messages);
 	return (
 		<>
@@ -45,7 +51,6 @@ export function DefaultsAct({ pi, defaults, onContinue, onSaved, radius }: Defau
 					{t("continue")}
 				</Button>
 			</div>
-			{radius}
 		</>
 	);
 }
@@ -96,4 +101,19 @@ export function DefaultsRows({
 export function useChosenModel(pi: WorkspaceId, defaults: GlobalThing | undefined): ModelChoice | null | undefined {
 	const hold = useThing(SessionDefaultsKind, pi, defaults && idOf(SessionDefaultsKind, defaults), DEFAULTS);
 	return hold.kind === "ready" ? hold.held.data.defaults.model : undefined;
+}
+
+/** What the workspace hold reads: nothing (its `present` is a call). */
+const NO_READ = [] as const;
+
+/** What the kinds view is read for: which interface each kind implements. */
+const KINDS = ["kinds"] as const;
+
+/** Whether the person may make a model provider in Pi (Present's makes, watched as the sessions' first-login ask does). */
+export function useMakesProviders(pi: WorkspaceId): boolean {
+	const held = useWorkspace(pi, NO_READ);
+	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
+	const view = useHeld(ThingKindsView, {}, KINDS);
+	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
+	return makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
 }

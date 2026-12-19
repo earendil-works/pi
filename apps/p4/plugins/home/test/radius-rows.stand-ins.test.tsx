@@ -94,7 +94,7 @@ describe("Home's Radius rows", () => {
 
 	it("turns opening this Pi from anywhere on and off with a switch, off at first", async () => {
 		page = await radiusPage();
-		page.render(<RadiusRows pi={pi} place="back" />);
+		page.render(<RadiusRows pi={pi} />);
 		await waitFor(() => assert.equal(checked(), "false", "off at first"));
 		await page.user.click(document.querySelector<HTMLElement>(SWITCH)!);
 		await waitFor(() => assert.equal(checked(), "true", "on"));
