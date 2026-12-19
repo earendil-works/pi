@@ -7,7 +7,8 @@
 // sentence could be read, then moves into its square in the box (the provider once its mark landed there). Next goes
 // on at once, but on the provider step: there it waits for a provider and a model, a Pi working with neither. The address with no track is the coding track's (Home is the way in); a track
 // with no step goes where its owner left it (its first step when new or finished), in place. Next and Back are history
-// steps; each step reached is recorded on the server.
+// steps; each step reached is recorded on the server. A thing or a place a step opens shows in a sheet over the tour
+// (`OpensInPlace`), its close or Back landing on the step.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -38,6 +39,7 @@ import { messages } from "./messages.ts";
 import { morph, useMorphed } from "./morph.ts";
 import styles from "./onboarding-app.module.css";
 import type { OnboardingPiece } from "./onboarding-route.ts";
+import { OpensInPlace } from "./opens-in-place.tsx";
 import { captionOf, STEP_COPY, sentenceOf } from "./step-copy.ts";
 import type { MapProps, Opening, StepProps, TourMoves } from "./step-props.ts";
 import { GlobalBox, SessionMap, STEP_VIEWS } from "./step-views.ts";
@@ -171,16 +173,18 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 	if (correction !== undefined || (piece.kind === "walk" && piece.step === undefined)) return null;
 	return (
 		<GlobalStage furthest={furthest} pi={pi}>
-			<TourPage
-				back={backOf(shown, route)}
-				bar={{ end }}
-				moves={moves}
-				open={(step) => route.go({ kind: "walk", track: walking, step })}
-				opening={opening}
-				pi={pi}
-				progress={stored}
-				shown={shown}
-			/>
+			<OpensInPlace>
+				<TourPage
+					back={backOf(shown, route)}
+					bar={{ end }}
+					moves={moves}
+					open={(step) => route.go({ kind: "walk", track: walking, step })}
+					opening={opening}
+					pi={pi}
+					progress={stored}
+					shown={shown}
+				/>
+			</OpensInPlace>
 		</GlobalStage>
 	);
 }
