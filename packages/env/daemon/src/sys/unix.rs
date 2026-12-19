@@ -1,6 +1,6 @@
 //! Linux, macOS and Android.
 
-use super::{CommandTransport, Input, Launch, OpenMode, ShellConfig, path_exists};
+use super::{Input, Launch, OpenMode};
 use crate::errors::Failure;
 use serde_json::{Map, Value};
 use std::ffi::{CString, OsStr};
@@ -263,46 +263,6 @@ pub fn resolve_program(
     _env: &Map<String, Value>,
 ) -> Result<String, Failure> {
     Ok(program.to_string())
-}
-
-fn which_bash() -> Option<String> {
-    let output = Command::new("which")
-        .arg("bash")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let first = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .lines()
-        .next()?
-        .to_string();
-    path_exists(&first).then_some(first)
-}
-
-/// Node's shell resolution: a configured shell must exist; otherwise `/bin/bash`, `which bash`, then `sh`.
-pub fn shell_config(shell_path: Option<&str>) -> Result<ShellConfig, Failure> {
-    let shell = |program: &str| ShellConfig {
-        program: program.into(),
-        args: vec!["-c".into()],
-        transport: CommandTransport::Argv,
-    };
-    if let Some(configured) = shell_path {
-        if path_exists(configured) {
-            return Ok(shell(configured));
-        }
-        return Err(Failure::new(
-            "shell_unavailable",
-            format!("Custom shell path not found: {configured}"),
-        ));
-    }
-    if path_exists("/bin/bash") {
-        return Ok(shell("/bin/bash"));
-    }
-    Ok(shell(&which_bash().unwrap_or_else(|| "sh".into())))
 }
 
 /// Arguments, environment and process setup as libuv applies them.

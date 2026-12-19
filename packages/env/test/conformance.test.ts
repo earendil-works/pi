@@ -7,7 +7,7 @@ import { Connection } from "../src/connection.ts";
 import { DaemonCommandsExecutionEnv } from "../src/daemon-commands.ts";
 import { LocalExecutionEnv } from "../src/list-files.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
-import { daemon } from "./daemon.ts";
+import { bashShell, daemon } from "./daemon.ts";
 
 const connection = new Connection({ command: [daemon] });
 afterAll(() => connection.close());
@@ -21,7 +21,15 @@ registerEnvConformance(
 	async (use) => {
 		const cwd = mkdtempSync(join(tmpdir(), "pi-env-conformance-"));
 		try {
-			await use(new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd, watch: { pollIntervalMs: 100 } }));
+			await use(
+				new RemoteExecutionEnv({
+					connection,
+					id: "pi-env:test",
+					cwd,
+					watch: { pollIntervalMs: 100 },
+					...bashShell,
+				}),
+			);
 		} finally {
 			// On Windows a killed command's processes can hold the directory for a moment.
 			rmSync(cwd, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
@@ -51,7 +59,7 @@ registerEnvConformance(
 	async (use) => {
 		const cwd = mkdtempSync(join(tmpdir(), "pi-env-local-commands-conformance-"));
 		try {
-			await use(new DaemonCommandsExecutionEnv({ connection, cwd, watch: { pollIntervalMs: 100 } }));
+			await use(new DaemonCommandsExecutionEnv({ connection, cwd, watch: { pollIntervalMs: 100 }, ...bashShell }));
 		} finally {
 			rmSync(cwd, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 		}

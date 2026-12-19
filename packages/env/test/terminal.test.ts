@@ -49,6 +49,9 @@ function collector(): {
 
 const windows = process.platform === "win32";
 
+/** What a terminal's shell is on Unix: `sh`, the default shell for a request whose `SHELL` names it. */
+const SH = { SHELL: "/bin/sh", PS1: "$ ", TERM: "xterm-256color" };
+
 describe("openTerminal", () => {
 	it.skipIf(windows)(
 		"runs a program in a terminal with input, resizing and its exit code",
@@ -57,8 +60,7 @@ describe("openTerminal", () => {
 			const output = collector();
 			const terminal = await openTerminal(connection, {
 				cwd,
-				argv: ["/bin/sh"],
-				env: { PS1: "$ ", TERM: "xterm-256color" },
+				env: SH,
 				cols: 80,
 				rows: 24,
 				onData: output.onData,
@@ -84,9 +86,8 @@ describe("openTerminal", () => {
 			const output = collector();
 			const terminal = await openTerminal(connection, {
 				cwd,
-				// Interactive, for job control: the shell puts each job in front of the terminal.
-				argv: ["/bin/sh", "-i"],
-				env: { PS1: "$ ", TERM: "xterm-256color" },
+				// Interactive on its terminal, for job control: the shell puts each job in front of the terminal.
+				env: SH,
 				cols: 80,
 				rows: 24,
 				onData: output.onData,
@@ -120,15 +121,11 @@ describe("openTerminal", () => {
 	it.skipIf(windows)("delivers raw bytes, not decoded text", async () => {
 		const { connection, cwd } = connect();
 		const output = collector();
-		const terminal = await openTerminal(connection, {
-			cwd,
-			argv: ["sh", "-c", "printf 'a\\377b'"],
-			cols: 80,
-			rows: 24,
-			onData: output.onData,
-		});
+		const terminal = await openTerminal(connection, { cwd, env: SH, cols: 80, rows: 24, onData: output.onData });
+		// The typed line echoes `\377` as text: only the program's output has the byte.
+		terminal.write("printf 'a\\377b'; exit\n");
 		expect(await terminal.exited).toBe(0);
-		expect([...output.bytes()]).toEqual([0x61, 0xff, 0x62]);
+		expect(output.bytes().includes(Buffer.from([0x61, 0xff, 0x62]))).toBe(true);
 	});
 
 	// A console's input is keyboard events, not a byte pipe: Windows has no `head -c` reading it raw.
@@ -136,13 +133,9 @@ describe("openTerminal", () => {
 		"keeps input in order",
 		async () => {
 			const { connection, cwd } = connect();
-			const terminal = await openTerminal(connection, {
-				cwd,
-				argv: ["sh", "-c", "head -c 40000 > input.txt"],
-				cols: 80,
-				rows: 24,
-				onData: () => {},
-			});
+			const terminal = await openTerminal(connection, { cwd, env: SH, cols: 80, rows: 24, onData: () => {} });
+			// The shell reads its line; `head` then reads what follows from the terminal.
+			terminal.write("exec head -c 40000 > input.txt\n");
 			let text = "";
 			for (let index = 0; index < 4000; index++) {
 				const piece = `${String(index).padStart(9, "0")}\n`;
@@ -157,13 +150,8 @@ describe("openTerminal", () => {
 
 	it("kills the program on close", async () => {
 		const { connection, cwd } = connect();
-		const terminal = await openTerminal(connection, {
-			cwd,
-			argv: windows ? ["ping", "-n", "100", "127.0.0.1"] : ["sleep", "100"],
-			cols: 80,
-			rows: 24,
-			onData: () => {},
-		});
+		const terminal = await openTerminal(connection, { cwd, env: SH, cols: 80, rows: 24, onData: () => {} });
+		terminal.write(windows ? "ping -n 100 127.0.0.1\r" : "sleep 100\n");
 		terminal.close();
 		await expect(terminal.exited).rejects.toMatchObject({ code: "aborted" });
 	});
@@ -185,9 +173,10 @@ describe("openTerminal", () => {
 		async () => {
 			const { connection, cwd } = connect();
 			const output = collector();
+			// The Command Prompt's profile id is its path.
 			const terminal = await openTerminal(connection, {
 				cwd,
-				argv: ["cmd.exe"],
+				profile: process.env.ComSpec ?? "C:\\Windows\\System32\\cmd.exe",
 				cols: 80,
 				rows: 24,
 				onData: output.onData,
@@ -213,19 +202,11 @@ describe("openTerminal", () => {
 			const { connection, cwd } = connect();
 			const output = collector();
 			const link = "\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\";
-			const terminal = await openTerminal(connection, {
-				cwd,
-				argv: [
-					"powershell.exe",
-					"-NoProfile",
-					"-NonInteractive",
-					"-Command",
-					'$e = [char]27; [Console]::Out.Write("$e]8;;https://example.com$e\\link$e]8;;$e\\`n")',
-				],
-				cols: 80,
-				rows: 24,
-				onData: output.onData,
-			});
+			// The machine's default terminal on Windows: a PowerShell, which the line is written in.
+			const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, onData: output.onData });
+			terminal.write(
+				'$e = [char]27; [Console]::Out.Write("$e]8;;https://example.com$e\\link$e]8;;$e\\`n"); exit 0\r',
+			);
 			expect(await terminal.exited).toBe(0);
 			expect(output.bytes().toString("latin1")).toContain(`${link}\r\n`);
 		},

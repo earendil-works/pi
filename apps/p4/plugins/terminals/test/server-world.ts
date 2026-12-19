@@ -22,7 +22,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
-import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { type MachineId, MachineProfiles, type TerminalProfile, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { type ApplyResult, OneThing, WebSocket } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -190,6 +190,31 @@ export function asAgents<T>(
 ): Promise<T> {
 	return w.server.host.root(async (ctx) => fn(await ctx.get(TerminalTools, { session: w.session }), ctx), context, {
 		principal: { kind: "worker", session: w.session },
+	});
+}
+
+/** Runs `fn` with `MachineProfiles` of This device as reached from `w`'s session, held as `who` on the server. */
+export function onProfiles<T>(
+	w: World,
+	who: P4Principal,
+	fn: (profiles: Reference<typeof MachineProfiles>, ctx: Ctx<P4Principal>) => Promise<T>,
+): Promise<T> {
+	return w.server.host.root(
+		async (ctx) => fn(await ctx.get(MachineProfiles, { workspace: w.session, machine: w.device }), ctx),
+		context,
+		{ principal: who },
+	);
+}
+
+/**
+ * This device's terminal profile of shell `name` (`sh`, `bash`), as its daemon lists it: named so, or so with its folder
+ * where two programs share the name.
+ */
+export async function profileOf(w: World, name: string): Promise<TerminalProfile | undefined> {
+	return onProfiles(w, w.owner, async (profiles, ctx) => {
+		const listed = await until(profiles.listed, (read) => read !== undefined, within("the profiles", ctx));
+		if (listed.kind !== "found") throw new Error(`no profiles: ${listed.details}`);
+		return listed.profiles.profiles.find((profile) => profile.name === name || profile.name.startsWith(`${name} (`));
 	});
 }
 

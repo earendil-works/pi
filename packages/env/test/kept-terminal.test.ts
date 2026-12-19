@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import {
 	type KeptTerminal,
 	listTerminals,
 	openTerminal,
+	type RemoteTerminal,
 	type TerminalOptions,
 } from "../src/terminal.ts";
 import { daemon } from "./daemon.ts";
@@ -62,16 +63,21 @@ function runtimeFolder(place: Place): string {
 	return join(place.tmpdir, name);
 }
 
-/** Node running `script`: the same program on every system. */
-function node(script: string): string[] {
-	return [process.execPath, "-e", script];
+/** The key that ends a line typed into a terminal's shell. */
+const ENTER = windows ? "\r" : "\n";
+
+/**
+ * Runs Node on `script` in `terminal`'s shell, the terminal ending with Node's exit code: the same program on every
+ * system. A terminal always starts a shell; the script is a file in `place`, so the typed line names no text it prints.
+ */
+function run(terminal: RemoteTerminal, place: Place, script: string): void {
+	const file = join(place.tmpdir, `script-${Math.random().toString(36).slice(2)}.js`);
+	writeFileSync(file, script);
+	const node = `"${process.execPath}" "${file}"`;
+	// cmd has no `exec`: its next line exits with Node's code once Node ended.
+	terminal.write(windows ? `${node}\rexit %errorlevel%\r` : `exec ${node}\n`);
 }
 
-/** A program that runs until it is killed. */
-const IDLE = node("setInterval(() => {}, 100_000)");
-/** An interactive shell, and the key that ends a line typed into it. */
-const SHELL = windows ? ["cmd.exe"] : ["/bin/sh"];
-const ENTER = windows ? "\r" : "\n";
 /** The exit code of a program killed by `ptyClose`: SIGKILL's, or what TerminateJobObject sets. */
 const KILLED = windows ? 1 : 137;
 
@@ -104,18 +110,16 @@ function collector(): {
 	};
 }
 
-function keptOptions(
-	place: Place,
-	scope: string,
-	argv: string[],
-	onData: TerminalOptions["onData"],
-	tag?: unknown,
-): TerminalOptions {
+/**
+ * A kept terminal's options in `place`: a shell taking commands (cmd on Windows, whose profile id is its path; `sh` as the
+ * default shell elsewhere).
+ */
+function keptOptions(place: Place, scope: string, onData: TerminalOptions["onData"], tag?: unknown): TerminalOptions {
 	place.scopes.add(scope);
 	return {
 		cwd: place.tmpdir,
-		argv,
-		env: { PS1: "$ ", TERM: "xterm-256color" },
+		...(windows ? { profile: process.env.ComSpec ?? "C:\\Windows\\System32\\cmd.exe" } : {}),
+		env: { PS1: "$ ", TERM: "xterm-256color", SHELL: "/bin/sh" },
 		cols: 80,
 		rows: 24,
 		keep: { scope, ...(tag === undefined ? {} : { tag }) },
@@ -146,15 +150,11 @@ describe("kept terminals", () => {
 		const place = newPlace();
 		const first = connectTo(place);
 		const output = collector();
-		const terminal = await openTerminal(
-			first,
-			keptOptions(
-				place,
-				"s",
-				node("console.log('first'); setTimeout(() => console.log('second'), 1000); setInterval(() => {}, 100_000)"),
-				output.onData,
-				{ name: "t1" },
-			),
+		const terminal = await openTerminal(first, keptOptions(place, "s", output.onData, { name: "t1" }));
+		run(
+			terminal,
+			place,
+			"console.log('first'); setTimeout(() => console.log('second'), 1000); setInterval(() => {}, 100_000)",
 		);
 		expect(terminal.kept).toMatch(/^[a-z2-7]{12}$/);
 		await output.waitFor("first");
@@ -209,17 +209,13 @@ describe("kept terminals", () => {
 		const size = 5_000_000;
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(
-				place,
-				"s",
-				node(`process.stdout.write("x".repeat(${size})); setInterval(() => {}, 100_000)`),
-				() => {},
-			),
+			keptOptions(place, "s", () => {}),
 		);
-		// A Windows console adds a few sequences of its own to the program's output.
+		run(terminal, place, `process.stdout.write("x".repeat(${size})); setInterval(() => {}, 100_000)`);
+		// The shell's prompt and echo come first; a Windows console adds a few sequences of its own.
 		const [listed] = await until(
 			() => listTerminals(connection, "s"),
-			(terminals) => (windows ? (terminals[0]?.end ?? 0) >= size : terminals[0]?.end === size),
+			(terminals) => (terminals[0]?.end ?? 0) >= size,
 		);
 		const end = listed!.end;
 		const kept = 4 * 1024 * 1024;
@@ -242,7 +238,7 @@ describe("kept terminals", () => {
 		const place = newPlace();
 		const connection = connectTo(place);
 		const opened = collector();
-		const terminal = await openTerminal(connection, keptOptions(place, "s", SHELL, opened.onData));
+		const terminal = await openTerminal(connection, keptOptions(place, "s", opened.onData));
 		const other = connectTo(place);
 		const attached = collector();
 		const attachment = await attachTerminal(other, { scope: "s", id: terminal.kept!, onData: attached.onData });
@@ -269,7 +265,7 @@ describe("kept terminals", () => {
 			const place = newPlace();
 			const connection = connectTo(place);
 			const output = collector();
-			const terminal = await openTerminal(connection, keptOptions(place, "s", ["/bin/sh", "-i"], output.onData));
+			const terminal = await openTerminal(connection, keptOptions(place, "s", output.onData));
 			terminal.write("echo READY\n");
 			await output.waitFor("READY");
 			expect(await terminal.foreground()).toEqual({ kind: "program" });
@@ -289,8 +285,9 @@ describe("kept terminals", () => {
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "s", node("console.log('bye'); process.exitCode = 7"), () => {}),
+			keptOptions(place, "s", () => {}),
 		);
+		run(terminal, place, "console.log('bye'); process.exitCode = 7");
 		expect(await terminal.exited).toBe(7);
 		await expect(terminal.foreground()).rejects.toMatchObject({ code: "EBADF" });
 		const [listed] = await listTerminals(connection, "s");
@@ -300,8 +297,7 @@ describe("kept terminals", () => {
 		const output = collector();
 		const attached = await attachTerminal(connection, { scope: "s", id: terminal.kept!, onData: output.onData });
 		expect(await attached.exited).toBe(7);
-		if (windows) expect(output.text()).toContain("bye\r\n");
-		else expect(output.text()).toBe("bye\r\n");
+		expect(output.text()).toContain("bye\r\n");
 
 		await closeTerminal(connection, "s", terminal.kept!);
 		expect(await listTerminals(connection, "s")).toEqual([]);
@@ -322,9 +318,9 @@ describe("kept terminals", () => {
 			"console.log('JOB=' + job.pid);",
 			"setInterval(() => {}, 100_000);",
 		].join(" ");
-		const argv = windows ? node(background) : ["/bin/sh", "-i"];
-		const terminal = await openTerminal(connection, keptOptions(place, "s", argv, output.onData));
-		if (!windows) terminal.write("sleep 100 & echo JOB=$!\n");
+		const terminal = await openTerminal(connection, keptOptions(place, "s", output.onData));
+		if (windows) run(terminal, place, background);
+		else terminal.write("sleep 100 & echo JOB=$!\n");
 		const job = await until(
 			async () => /JOB=(\d+)/.exec(output.text())?.[1],
 			(match) => match !== undefined,
@@ -351,7 +347,7 @@ describe("kept terminals", () => {
 		const open = (connection: Connection) =>
 			openTerminal(
 				connection,
-				keptOptions(place, "s", IDLE, () => {}),
+				keptOptions(place, "s", () => {}),
 			);
 		const active = await open(first);
 		const root = runtimeFolder(place);
@@ -369,7 +365,7 @@ describe("kept terminals", () => {
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "a", IDLE, () => {}),
+			keptOptions(place, "a", () => {}),
 		);
 		expect(await listTerminals(connection, "b")).toEqual([]);
 		expect((await listTerminals(connection, "a")).map((kept) => kept.id)).toEqual([terminal.kept]);
@@ -384,7 +380,7 @@ describe("kept terminals", () => {
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "s", IDLE, () => {}),
+			keptOptions(place, "s", () => {}),
 		);
 		const folder = runtimeFolder(place);
 		const [scopeFolder] = readdirSync(folder);
@@ -418,7 +414,7 @@ describe("kept terminals", () => {
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "s", IDLE, () => {}),
+			keptOptions(place, "s", () => {}),
 		);
 		const folder = runtimeFolder(place);
 		rmSync(folder, { recursive: true });
@@ -433,7 +429,7 @@ describe("kept terminals", () => {
 	it("fails to open in a missing directory, leaving nothing behind", async () => {
 		const place = newPlace();
 		const connection = connectTo(place);
-		const options = keptOptions(place, "s", node(""), () => {});
+		const options = keptOptions(place, "s", () => {});
 		await expect(openTerminal(connection, { ...options, cwd: join(place.tmpdir, "missing") })).rejects.toMatchObject({
 			code: "spawn_error",
 		});
@@ -452,7 +448,7 @@ describe("kept terminals", () => {
 			await expect(
 				openTerminal(
 					connection,
-					keptOptions(place, "s", ["true"], () => {}),
+					keptOptions(place, "s", () => {}),
 				),
 			).rejects.toMatchObject({
 				code: "EACCES",
@@ -465,7 +461,7 @@ describe("kept terminals", () => {
 			await expect(
 				openTerminal(
 					far,
-					keptOptions(long, "s", ["true"], () => {}),
+					keptOptions(long, "s", () => {}),
 				),
 			).rejects.toMatchObject({
 				code: "ENAMETOOLONG",

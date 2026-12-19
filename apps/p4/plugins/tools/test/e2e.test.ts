@@ -57,7 +57,12 @@ const DEVICE_HELD = {
 	depth: 1,
 	kind: ThisDevice.name,
 	implements: MachineV1.name,
-	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
+	ref: {
+		name: { value: "This device" },
+		shell: { value: null },
+		state: { value: { kind: "live" } },
+		granted: new Set(["work"]),
+	},
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 

@@ -11,13 +11,23 @@
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ids, refused, type TestServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, refused, type TestServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { TerminalTools } from "../own.ts";
-import { asAgents, closeServer, keptIn, leave, sessionOn, terminalsServer, type World } from "./server-world.ts";
+import {
+	asAgents,
+	closeServer,
+	keptIn,
+	leave,
+	onProfiles,
+	profileOf,
+	sessionOn,
+	terminalsServer,
+	type World,
+} from "./server-world.ts";
 
 let server: TestServer;
 let w: World;
@@ -88,6 +98,28 @@ describe("opening", () => {
 			windows.map(({ window, opener, location }) => ({ window, opener, location })),
 			[{ window: 1, opener: "agent", location: { machine: w.device, folder: w.dir } }],
 		);
+	});
+
+	it("opens the machine's shell for terminals, a login shell, not its shell for commands", async () => {
+		const bash = await profileOf(w, "bash");
+		const sh = await profileOf(w, "sh");
+		assert.ok(bash !== undefined && sh !== undefined, "This device lists bash and sh");
+		await onProfiles(w, w.owner, async (profiles, ctx) => {
+			await profiles.choose({ use: "terminals", profile: bash.id }, ctx);
+			await profiles.choose({ use: "commands", profile: sh.id }, ctx);
+		});
+		try {
+			const read = await open("open-bash", "echo ready-1 $0");
+			assert.match(read.output, /ready-1 -bash/);
+		} finally {
+			// One server for the file: the machine's shells go back to its daemon's defaults.
+			await onProfiles(w, w.owner, async (profiles, ctx) => {
+				const read = await until(profiles.listed, (value) => value !== undefined, within("the profiles", ctx));
+				assert.ok(read.kind === "found", JSON.stringify(read));
+				await profiles.choose({ use: "terminals", profile: read.profiles.interactive }, ctx);
+				await profiles.choose({ use: "commands", profile: read.profiles.execution }, ctx);
+			});
+		}
 	});
 
 	it("opens once per key: a rerun reads the terminal the first opened", async () => {

@@ -37,7 +37,10 @@ export { messages } from "./messages.ts";
 /**
  * Durable's coding tools (`createCodingTools()`) by name, in its order: the switches the page shows (a page can't load
  * Durable's tools) and every name `disabled` may hold. The worker offers Durable's own list; a test pins this one to
- * it.
+ * it. `bash` keeps its name on every machine, also where its commands run in another shell (PowerShell, cmd): the
+ * prompt says which (the environments plugin's `shellLine`), and the machine's daemon starts it. A name for any shell
+ * would rename the tool in `/v1/tools`, migrate the stored switches and keep a card for old `bash` calls: a decision
+ * for later.
  */
 export const CODING_TOOLS = ["read", "write", "edit", "bash"] as const;
 

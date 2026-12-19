@@ -41,14 +41,22 @@ export type MachineProcess = {
 /**
  * A machine kind's native side on a session's worker, for its machine `machine` held by the session's agent with Work
  * in `workspace` (where a kind's own server objects admit the agent): the execution environment at `location` on it,
- * a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
- * the machine unreachable), an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does, and
- * when the machine can't be reached), and its uploads folder (`MachineHost.uploads` on the server; rejects when the
- * machine can't be reached).
+ * its string commands run in the terminal profile whose id is `profile` (the machine's shell for commands; `undefined`
+ * where the machine can't list its shells: its daemon's default shell, and This device without a daemon runs them on
+ * Node in bash), a program started in `location`'s folder there (rejects when it can't start: the folder or the program
+ * missing, the machine unreachable), an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does,
+ * and when the machine can't be reached), and its uploads folder (`MachineHost.uploads` on the server; rejects when
+ * the machine can't be reached).
  */
 export type MachineEnvironment = {
 	readonly kind: KindName;
-	env(machine: MachineId, workspace: WorkspaceId, location: HarnessLocation, context: Context): Promise<ExecutionEnv>;
+	env(
+		machine: MachineId,
+		workspace: WorkspaceId,
+		location: HarnessLocation,
+		profile: string | undefined,
+		context: Context,
+	): Promise<ExecutionEnv>;
 	process(
 		machine: MachineId,
 		workspace: WorkspaceId,
@@ -72,8 +80,8 @@ export const MachineEnvs = environmentsPlugin.registry<
 	ReadonlyMap<KindName, MachineEnvironment>
 >(
 	"envs",
-	// An entry has `process`, `fetch` and `uploads`.
-	{ version: 4 },
+	// An entry has `process`, `fetch` and `uploads`; `env` takes the profile commands run in.
+	{ version: 5 },
 );
 
 /**

@@ -1,6 +1,7 @@
 // A harness on a test worker (testing.md, "What runs where: the tiers"): a host at a session's address with the worker's
 // principal, on a SQLite store in a file of its own, linked to a server as the session's worker (a sessions server of
-// its own, `sessions-server.ts`, with a real session made for it, unless the test gives a server and session), loaded
+// its own, `sessions-server.ts`, with a real session made for it and a stand-in of the environments plugin's
+// `MachineProfiles`, `profiles-server.ts`, unless the test gives a server and session), loaded
 // as a session's worker loads its plugins: a stand-in of the base's worker facet (`WorkerRuntime` with a real image
 // processor, `WorkerBusy`), the harness plugin's worker facet (built as a Pi builds it, unless a test passes it:
 // `harness`), a fixture that stands in for the sessions plugin (the holding, with the session's real objects held as
@@ -69,6 +70,7 @@ import type { Extension } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { workerRuntime } from "../src/worker.ts";
+import { profilesServer } from "./profiles-server.ts";
 import { agentThingOf, type SessionsServer, sessionsServer } from "./sessions-server.ts";
 
 const testNames = plugin("test");
@@ -199,7 +201,8 @@ export type WorldOptions = {
 	readonly telemetry?: TelemetryContext;
 	/**
 	 * A server host the worker links to, as its parent (the server's objects are reached over the link), and the session
-	 * there the worker is for; without them the world starts a sessions server of its own and a session in it.
+	 * there the worker is for; without them the world starts a sessions server of its own (its `MachineProfiles` a
+	 * stand-in naming no machine's shell, `profiles-server.ts`) and a session in it.
 	 */
 	readonly server?: Host<P4Principal>;
 	readonly session?: SessionId;
@@ -226,7 +229,8 @@ export const SETTINGS: KnownSettings = {
 
 /** Starts the harness on test worker `s1` with the fixture. */
 export async function harnessWorld(context: Context, options: WorldOptions = {}): Promise<HarnessWorld> {
-	const own = options.server === undefined ? await sessionsServer(context) : undefined;
+	// The machine part of a test's environments worker facet asks the server's `MachineProfiles`: a stand-in here.
+	const own = options.server === undefined ? await sessionsServer(context, [profilesServer()]) : undefined;
 	const server = options.server ?? own!.n.host;
 	const id = options.session ?? (await own!.session("Test"));
 	const dir = await mkdtemp(join(tmpdir(), "p4-harness-"));

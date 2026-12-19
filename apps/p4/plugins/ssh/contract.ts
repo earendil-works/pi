@@ -20,7 +20,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { MachineV1, MachineV2 } from "@earendil-works/p4/v1/environments";
 import { messages } from "./messages.ts";
 import { sshPlugin } from "./plugin.ts";
 
@@ -151,9 +151,12 @@ const SshHostV2 = SshHostV1.evolve(
  * An SSH host: a machine reached over SSH. Edit gives its address, its sign-in (as shown), its trusted host keys'
  * fingerprints (a list, by key type: a change of the host's other data sends none of it), the last problem connecting
  * to it, and `setAddress` and `setSignIn`. Version 3 made the fingerprints a list; version 2's holders are refused (a
- * page from before reloads).
+ * page from before reloads). The base of version 4.
  */
-export const SshHost = SshHostV2.evolve((e) => e.state("hostKey", listOf(KeyFacts)));
+const SshHostV3 = SshHostV2.evolve((e) => e.state("hostKey", listOf(KeyFacts)));
+
+/** An SSH host, version 4: implements the machine interface's version 2 (`shell`, its shell for commands). */
+export const SshHost = SshHostV3.evolve((e) => e, { implements: MachineV2 });
 
 /** An SSH host's id. */
 export type SshHostId = IdOf<typeof SshHost>;

@@ -472,6 +472,7 @@ describe("the entry points", () => {
 			"keptEntry",
 			"keyedThingId",
 			"listPluginTopics",
+			"listTerminalProfiles",
 			"listTerminals",
 			"listenForLoopbackSignIn",
 			"loadProvider",

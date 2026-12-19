@@ -7,7 +7,7 @@ import { getOrThrow, type ShellOutputInfo } from "@earendil-works/pi-durable/env
 import { afterAll, describe, expect, it } from "vitest";
 import { Connection, nodePlatform } from "../src/connection.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
-import { daemon } from "./daemon.ts";
+import { bashShell, daemon } from "./daemon.ts";
 
 const context = BACKGROUND_CONTEXT;
 const connections: Connection[] = [];
@@ -22,7 +22,7 @@ function environment(): { env: RemoteExecutionEnv; connection: Connection } {
 	dirs.push(cwd);
 	const connection = new Connection({ command: [daemon] });
 	connections.push(connection);
-	return { env: new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd }), connection };
+	return { env: new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd, ...bashShell }), connection };
 }
 
 describe("RemoteExecutionEnv", () => {

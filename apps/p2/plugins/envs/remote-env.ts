@@ -125,14 +125,16 @@ export function remoteSession(
 	options: Omit<EnvConnectOptions, "binary"> = {},
 ): RemoteSession {
 	const { connection, remote } = envConnection(directory, name, config, options);
-	const shellPath = config.type === "gondolin" ? undefined : config.shellPath;
+	// A configured shell is one of the machine's terminal profiles, named by its id (a shell's path: `/bin/zsh`, Git Bash's
+	// `C:\Program Files\Git\bin\bash.exe`); none: the machine's shell for commands.
+	const profile = config.type === "gondolin" ? undefined : config.shellPath;
 	const shellEnv = config.type === "gondolin" ? undefined : config.shellEnv;
 	const at = (directory: string) =>
 		new RemoteExecutionEnv({
 			connection,
 			id: envId(name, config),
 			cwd: directory,
-			...(shellPath === undefined ? {} : { shellPath }),
+			...(profile === undefined ? {} : { profile }),
 			...(shellEnv === undefined ? {} : { shellEnv }),
 		});
 	return { env: at(cwd), connection, remote, at };

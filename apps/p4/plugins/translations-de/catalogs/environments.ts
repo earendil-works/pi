@@ -21,5 +21,16 @@ export const catalog = {
 		notAFolder: (path: string) => `${path} ist eine Datei, kein Ordner.`,
 		folderUnreadable: (path: string, why: string) => `Der Ordner ${path} kann nicht gelesen werden: ${why}`,
 		scratchUnmade: (path: string, why: string) => `Der Scratch-Ordner ${path} kann nicht angelegt werden: ${why}`,
+		profilesUnreachable:
+			"Der Rechner ist gerade nicht erreichbar, daher können seine Shells nicht aufgelistet werden.",
+		noProfiles: "Dieser Rechner kann seine Shells nicht auflisten: sein pi-env ist zu alt, oder er hat keines.",
+		profilesHeading: "Shell für Befehle",
+		profilesNote: "Worin die Befehle der Agenten auf diesem Rechner laufen, in jeder Sitzung.",
+		terminalShellHeading: "Shell für Terminals",
+		terminalShellNote: "Was ein neues Terminal auf diesem Rechner öffnet, auch die Terminals der Agenten.",
+		profilesRefresh: "Shells aktualisieren",
+		profileMissing: "Auf dem Rechner gerade nicht gefunden",
+		noSuchShell:
+			"Dieser Rechner hat diese Shell gerade nicht. Shells aktualisieren, dann eine der gelisteten wählen.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

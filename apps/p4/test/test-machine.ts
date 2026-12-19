@@ -17,14 +17,22 @@ import {
 	str,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { type MachineFetch, type MachineId, MachineV1, plainFetch } from "@earendil-works/p4/v1/environments";
+import {
+	type MachineFetch,
+	type MachineId,
+	MachineV1,
+	MachineV2,
+	plainFetch,
+} from "@earendil-works/p4/v1/environments";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import {
 	type MachineConnection,
 	type MachineConnector,
 	type MachineHost,
 	MachineHosts,
+	type MachineTerminalProfiles,
 	machineGone,
+	machineShell,
 	machineStatus,
 } from "@earendil-works/p4/v1/server/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -36,7 +44,7 @@ const testNames = plugin("test");
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A box: a machine kind of another plugin, with its own Edit tick (Editor), made by people. */
-export const TestBox = testNames.thing("box", {
+const TestBoxV1 = testNames.thing("box", {
 	implements: MachineV1,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
@@ -44,6 +52,9 @@ export const TestBox = testNames.thing("box", {
 	ticks: { edit: { label: label("edit"), for: "people", gives: ["label"], atLeast: editor } },
 	input: obj({}),
 });
+
+/** A box, version 2: implements the machine interface's version 2 (`shell`). */
+export const TestBox = TestBoxV1.evolve((e) => e, { implements: MachineV2 });
 
 /**
  * The box plugin's server facet: a box is ready, its label constant; reached, its host places every folder as asked
@@ -53,7 +64,12 @@ export const BOXES: PluginFacet<P4Principal> = {
 	name: "test-boxes",
 	facet: defineFacet((host) => {
 		thingServer(host, TestBox, {
-			implement: () => ({ status: constant("ready" as const), label: () => constant("a box") }),
+			// No shell chosen: the environments plugin's choices may not be served beside this facet.
+			implement: () => ({
+				status: constant("ready" as const),
+				shell: constant(null),
+				label: () => constant("a box"),
+			}),
 		});
 		contribute(host, testNames.id("box-hosts"), (self) => {
 			self.contribute(
@@ -72,7 +88,11 @@ export const BOXES: PluginFacet<P4Principal> = {
  * its folders, spelled as asked: `canonicalPath` and `fileInfo`, what `placedFolder` reads); no other member of
  * `ExecutionEnv` is called. Its requests go through `fetch` (by default the plain fetch: a box is on this machine).
  */
-function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineHost {
+function boxHost(
+	machine: MachineId,
+	fetch: MachineFetch = plainFetch,
+	profiles?: MachineTerminalProfiles,
+): MachineHost {
 	const env = {
 		box: machine,
 		canonicalPath: async (path: string) => ({ ok: true, value: path }),
@@ -86,11 +106,12 @@ function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineH
 		platform: "posix",
 		uploads: BOX_UPLOADS,
 		fetch,
+		...(profiles === undefined ? {} : { profiles }),
 	};
 }
 
 /** What a box's environment is in these tests: a stand-in naming where it was asked for. */
-export type BoxEnv = { readonly box: string; readonly cwd: string };
+export type BoxEnv = { readonly box: string; readonly cwd: string; readonly profile?: string };
 
 /** A box's program: a stand-in that ran and ended at once. */
 const BOX_PROCESS = { write: () => {}, closeStdin: () => {}, close: () => {}, exited: Promise.resolve(0) };
@@ -107,8 +128,12 @@ export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<P4Principal> {
 				{
 					kind: TestBox.name,
 					// A stand-in: the machine part only hands it on, so no member of `ExecutionEnv` is ever called.
-					env: async (thing, _workspace, { folder }) =>
-						({ box: thing, cwd: folder }) as BoxEnv as unknown as ExecutionEnv,
+					env: async (thing, _workspace, { folder }, profile) =>
+						({
+							box: thing,
+							cwd: folder,
+							...(profile === undefined ? {} : { profile }),
+						}) as BoxEnv as unknown as ExecutionEnv,
 					process: async (thing, _workspace, { folder }) => {
 						starts.push({ box: thing, cwd: folder });
 						return BOX_PROCESS;
@@ -153,6 +178,8 @@ export class BoxConnects {
 	throwing = false;
 	/** Plugin code the connector runs at once in its next connect, before it answers a promise (then forgotten). */
 	atConnect: (() => void) | undefined;
+	/** The shells a box's host lists (`MachineHost.profiles`), for the connections made while it is set: none without. */
+	profiles: MachineTerminalProfiles | undefined;
 	/** The connector the box plugin contributes, while it is loaded. */
 	contributed: Writable<MachineConnector> | undefined;
 	#gate: PromiseWithResolvers<void> | undefined;
@@ -186,11 +213,15 @@ export class BoxConnects {
 		const failing = this.failing;
 		await this.#gate?.promise;
 		if (failing) throw new Error("test: the box can't be reached");
-		const host = boxHost(machine, (input, init) => {
-			const url = new URL(input instanceof Request ? input.url : input);
-			this.fetched.push(`${init?.method ?? "GET"} ${url.pathname}`);
-			return plainFetch(input, init);
-		});
+		const host = boxHost(
+			machine,
+			(input, init) => {
+				const url = new URL(input instanceof Request ? input.url : input);
+				this.fetched.push(`${init?.method ?? "GET"} ${url.pathname}`);
+				return plainFetch(input, init);
+			},
+			this.profiles,
+		);
 		const connection: BoxConnection = { machine, host, closes: 0 };
 		this.made.push(connection);
 		return {
@@ -211,7 +242,11 @@ export function connectedBoxes(boxes: BoxConnects): PluginFacet<P4Principal> {
 		name: "test-boxes",
 		facet: defineFacet((host) => {
 			thingServer(host, TestBox, {
-				implement: ({ thing, self }) => ({ status: machineStatus(self, thing), label: () => constant("a box") }),
+				implement: ({ thing, self }) => ({
+					status: machineStatus(self, thing),
+					shell: machineShell(self, thing),
+					label: () => constant("a box"),
+				}),
 				deleted: (machine, ctx) => machineGone(machine, ctx),
 			});
 			contribute(host, testNames.id("box-hosts"), (self) => {

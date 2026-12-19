@@ -6,7 +6,7 @@
 
 import { type FacetHost, ordered, type P4Principal, type Static, sortedSplices } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { machineGone, machineStatus, reconnectMachine } from "@earendil-works/p4/v1/server/environments";
+import { machineGone, machineShell, machineStatus, reconnectMachine } from "@earendil-works/p4/v1/server/environments";
 import { SshAccess } from "./access.ts";
 import { KeyFacts, type SignInView, SshHost, SshHostId } from "./contract.ts";
 import { fingerprintOf } from "./fingerprint.ts";
@@ -60,6 +60,7 @@ export function serveSshHost(host: FacetHost<P4Principal>): void {
 			const person = caller.kind === "person" ? caller.person : undefined;
 			return {
 				status: machineStatus(self, thing),
+				shell: machineShell(self, thing),
 				address: () => self.derive([value], ([stored]) => stored.address),
 				signIn: () => self.derive([value], ([stored]) => viewOf(stored.signIn)),
 				// Read whole: a host has one key per type.

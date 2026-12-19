@@ -40,8 +40,8 @@ export default defineFacet((host, self) => {
 			{
 				kind: SshHost.name,
 				// The machine part asks a kind's entry only for machines of its kind.
-				env: (machine, workspace, location, context) =>
-					connections.value.env(machine as SshHostId, workspace, location, context),
+				env: (machine, workspace, location, profile, context) =>
+					connections.value.env(machine as SshHostId, workspace, location, profile, context),
 				process: (machine, workspace, location, options, context) =>
 					connections.value.process(machine as SshHostId, workspace, location, options, context),
 				fetch: (machine, workspace, input, init, context) =>

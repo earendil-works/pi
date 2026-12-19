@@ -22,8 +22,11 @@ export type PaneControls = {
 	readonly machines: MachineRows | undefined;
 	/** Whether an action is under way: New and the lines' buttons wait. */
 	readonly pending: boolean;
-	/** Opens a new terminal at `at` and shows it (a step). */
-	readonly open: (at: TerminalPlace) => void;
+	/**
+	 * Opens a new terminal at `at` and shows it (a step): in the shell whose profile id is `profile`, else the machine's
+	 * shell for terminals.
+	 */
+	readonly open: (at: TerminalPlace, profile?: string) => void;
 	/** Shows `terminal` (a step). */
 	readonly show: (terminal: TerminalId) => void;
 	/** Kills `row`'s terminal (removes it once ended); answers busy first while a job runs in it. */
@@ -89,20 +92,21 @@ export function usePaneControls(setup: PaneSetup): {
 	}, [route.value]);
 	const controls = useMemo((): PaneControls => {
 		// A new terminal at `at`, sized to the pane and in the page's light or dark: its id.
-		const openNew = async (at: TerminalPlace, ctx: Context) => {
+		const openNew = async (at: TerminalPlace, ctx: Context, profile?: string) => {
 			const box = body.current;
 			const size = box === null ? DEFAULT_SIZE : cellsFor(box);
 			const scheme = box === null ? {} : { scheme: schemeOf(box) };
-			return (await terminals.open({ at, size, ...scheme }, ctx)).terminal;
+			const shell = profile === undefined ? {} : { profile };
+			return (await terminals.open({ at, size, ...scheme, ...shell }, ctx)).terminal;
 		};
 		return {
 			session,
 			where,
 			machines,
 			pending,
-			open: async (at) => {
+			open: async (at, profile) => {
 				const from = visit.current;
-				const opened = await run((ctx) => openNew(at, ctx));
+				const opened = await run((ctx) => openNew(at, ctx, profile));
 				if (opened.kind === "done" && from !== undefined && visit.current === from) route.go(opened.value);
 			},
 			show: (terminal) => route.go(terminal),

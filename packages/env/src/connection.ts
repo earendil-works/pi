@@ -566,7 +566,12 @@ function spawnTransport(
 ): Transport {
 	const [program, ...args] = command;
 	if (program === undefined) throw new RemoteError({ code: "spawn_error", message: "No daemon command" });
-	const child = spawn(program, [...args, "serve", "--token", token], { stdio: ["pipe", "pipe", "pipe"] });
+	// Without a console of its own a caller (a detached process, a GUI app) would get a console window for the daemon on
+	// Windows: `windowsHide` starts it without one.
+	const child = spawn(program, [...args, "serve", "--token", token], {
+		stdio: ["pipe", "pipe", "pipe"],
+		windowsHide: true,
+	});
 	child.once("error", (error) =>
 		events.end(
 			ready()

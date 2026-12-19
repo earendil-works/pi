@@ -20,7 +20,7 @@ import {
 	sortedSplices,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type MachineId, MachineProfiles } from "@earendil-works/p4/v1/environments";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
@@ -104,7 +104,7 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 			return {
 				terminals: self.list("terminals", [[store.terminals.ofSession, { session }]]).value,
 				screens: self.list("screens", self.get(ScreenRows, { session }).rows).value,
-				open: async ({ at, name, size, scheme }, ctx) => {
+				open: async ({ at, name, size, scheme, profile }, ctx) => {
 					const host = liveHost(running.value);
 					// The rule before the machine is reached for its home: no one learns of a machine they may not use.
 					await checkUse(things, session, at.machine, caller, ctx);
@@ -112,6 +112,14 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 						machine: at.machine,
 						folder: at.folder ?? (await host.homeOf(session, at.machine, ctx)),
 					};
+					// No shell named: the machine's shell for terminals (none where it can't say: the daemon's default).
+					const shell =
+						profile ??
+						(
+							await (
+								await ctx.get(MachineProfiles, { workspace: session, machine: at.machine })
+							).terminal({}, ctx)
+						)?.id;
 					const opened = await host.open({
 						session,
 						location,
@@ -119,6 +127,7 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 						opener: caller,
 						...size,
 						scheme: scheme ?? "dark",
+						profile: shell,
 					});
 					return { terminal: opened.row.terminal };
 				},

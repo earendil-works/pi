@@ -12,10 +12,13 @@
 // where an environment the part gave runs: on This device held with Work, through another kind's entry for its things,
 // and refuses an environment the part did not give and one whose machine lost Work since; its fetcher
 // (`MachineFetches`) sends a request from where such an environment runs, under the same rules. This device's modes on
-// the worker: Node without a daemon (no `listFiles`, programs on Node), Node with the daemon's `listFiles`, and wholly
-// the daemon under `PI_ROAM_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker; with a daemon,
-// programs start through it, and every mode's programs end with the worker. On Windows This device never runs on Node
-// (a start without a daemon is refused, `local-mode.ts`), so the cases of the mode without one run elsewhere.
+// the worker: Node without a daemon (no `listFiles`, programs on Node), Node's files with the daemon's commands and
+// `listFiles`, and wholly the daemon under `PI_ROAM_LOCAL_PI_ENV=1`, every folder on one connection, closed with the
+// worker; with a daemon, programs start through it, and every mode's programs end with the worker. On Windows This
+// device never runs on Node (a start without a daemon is refused, `local-mode.ts`), so the cases of the mode without
+// one run elsewhere. A machine's commands run in its shell for commands, which the prompt names: its reference's
+// (`shell`), else the one the server answers (`MachineProfiles.execution`, a stand-in here), asked at every
+// environment while the reference has none, nothing named where the server answers none.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -39,6 +42,7 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, type TestedPlugin, testPlugin, within } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationId,
+	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -56,10 +60,11 @@ import {
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
 import { serveHarnessParts } from "../../../test/harness-parts.ts";
+import { profilesServer } from "../../../test/profiles-server.ts";
 import { talked } from "../../../test/program.ts";
 import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
 import { BY, workerObjects } from "../../../test/things/kind-server.ts";
-import { MachineV1, ThisDevice } from "../contract.ts";
+import { MachineV1, type TerminalProfile, ThisDevice } from "../contract.ts";
 import { MachineEnvs, MachineFetches, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
 
@@ -86,7 +91,21 @@ let s1: WorkspaceId;
 let device: ThingId;
 const workers: TestedPlugin<P4Principal>[] = [];
 
+/**
+ * What the server's `MachineProfiles` answers the worker, for every machine: `execution` answers `shell` (none by
+ * default, as for a machine that can't list its shells), counted in `asked`.
+ */
+const served: { shell: TerminalProfile | null; asked: number } = { shell: null, asked: 0 };
+
+/** The stand-in server the worker is linked to: `MachineProfiles` as `served` says. */
+const PROFILES = profilesServer(() => {
+	served.asked++;
+	return served.shell;
+});
+
 beforeEach(async () => {
+	served.shell = null;
+	served.asked = 0;
 	n = await kindServer({ name: "pi.environments", root: ROOT, server: environmentsServer }, ThisDevice, context, [
 		BOXES,
 	]);
@@ -109,13 +128,17 @@ async function oneThing(except = ""): Promise<ThingId> {
 
 /**
  * The environments plugin's worker facet on s1's worker, with `stubs` beside the harness plugin's registries and its
- * `SessionHarness` (`harness`: none open by default, as before it opens).
+ * `SessionHarness` (`harness`: none open by default, as before it opens), linked to the stand-in server.
  */
 async function worker(
 	stubs: readonly PluginFacet<P4Principal>[] = [],
 	harness: PluginFacet<P4Principal> = harnessAt(undefined),
 ): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [harness, ...stubs] }, context);
+	const built = await testPlugin(
+		ROOT,
+		{ kind: "worker", session: S1, stubs: [harness, ...stubs], server: [PROFILES] },
+		context,
+	);
 	workers.push(built);
 	return built;
 }
@@ -203,6 +226,30 @@ function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Princip
 
 /** At `folder` on `machine`. */
 const at = (machine: ThingId, folder: string): HarnessLocation => ({ machine, folder: ids.folder(folder) });
+
+/** A box held with Work, as a stand-in reference: its `shell`, and its `state` (live by default). */
+function heldBox(shell: TerminalProfile | null, state: "loading" | "live" = "live") {
+	return {
+		thing: ids.thing("box", MachineV1),
+		workspace: ids.workspace("s1"),
+		depth: 0,
+		kind: TestBox.name,
+		implements: MachineV1.name,
+		granted: new Set(["work"]),
+		ref: {
+			name: { value: "box" },
+			shell: { value: shell },
+			state: { value: { kind: state } },
+			granted: new Set(["work"]),
+		},
+	};
+}
+
+/** PowerShell 7, a box's shell. */
+const PWSH: TerminalProfile = { id: "C:\\pwsh.exe", name: "PowerShell", language: "pwsh" };
+
+/** The prompt's line for a box at `/srv` whose commands run in PowerShell 7. */
+const PWSH_LINE = "Tools run on box, in /srv. The bash tool runs commands in PowerShell: write them in PowerShell 7.";
 
 /** Starts programs where `env` runs, through `built`'s starter. */
 async function starting(built: TestedPlugin<P4Principal>, env: ExecutionEnv | undefined, ctx: Ctx<P4Principal>) {
@@ -306,6 +353,32 @@ describe("the environment", () => {
 		);
 	});
 
+	it("hands the machine's shell to its environment and names it, read from its reference: the server not asked", async () => {
+		const part = await machinePartOf(await worker([BOX_ENVS]));
+		// The machine part reads no object of the session.
+		const given = part([heldBox(PWSH)] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
+		const env = await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal((env as unknown as BoxEnv).profile, PWSH.id);
+		assert.equal(await rendered(given, 1, env), PWSH_LINE);
+		assert.equal(served.asked, 0);
+	});
+
+	it("asks the server for the machine's shell at every environment while its reference has none", async () => {
+		const part = await machinePartOf(await worker([BOX_ENVS]));
+		const given = part([heldBox(null)] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
+		served.shell = PWSH;
+		const env = await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal((env as unknown as BoxEnv).profile, PWSH.id, "commands run in the shell the server answered");
+		assert.equal(await rendered(given, 1, env), PWSH_LINE);
+		await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal(served.asked, 2, "asked again: the worker keeps nothing of an answer");
+		// A machine that can't list its shells: its daemon's default, named nowhere.
+		served.shell = null;
+		const plain = await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal((plain as unknown as BoxEnv).profile, undefined);
+		assert.equal(await rendered(given, 1, plain), "Tools run on box, in /srv.");
+	});
+
 	// Astra, round 1 (`astra-grant.case.ts`): the current grant was never consulted at the call.
 	it("checks the reference's current Work for every environment it gives", async () => {
 		const part = await machinePartOf(await worker([BOX_ENVS]));
@@ -321,6 +394,7 @@ describe("the environment", () => {
 			// A reference counting reads of its current grant.
 			ref: {
 				name: { value: "box" },
+				shell: { value: null },
 				state: { value: { kind: "live" } },
 				get granted() {
 					checks++;
@@ -476,15 +550,7 @@ describe("where tools run", () => {
 	it("keeps the line shown last while the conversation's machine still loads (a cold worker): no line dropped", async () => {
 		const box = ids.thing("box", MachineV1);
 		const part = await machinePartOf(await worker([BOX_ENVS], harnessAt(at(box, "/srv"))));
-		const held = (state: "loading" | "live") => ({
-			thing: box,
-			workspace: ids.workspace("s1"),
-			depth: 0,
-			kind: TestBox.name,
-			implements: MachineV1.name,
-			granted: new Set(["work"]),
-			ref: { name: { value: "box" }, state: { value: { kind: state } }, granted: new Set(["work"]) },
-		});
+		const held = (state: "loading" | "live") => heldBox(null, state);
 		const shown = { machine: "<machine>\nTools run on box, in /srv.\n</machine>" };
 		// The machine part reads no object of the session.
 		const loading = part([held("loading")] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
@@ -582,14 +648,14 @@ describe("This device's modes on the worker", () => {
 		await assert.rejects(program.exited, /lost with its machine.s programs/);
 	});
 
-	it("is Node with the daemon's listFiles without the flag: commands run in the worker's own process, programs through the daemon", async () => {
+	it("is Node with the daemon's listFiles without the flag: commands and programs run through the daemon", async () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
-			assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the worker");
-			assert.equal(await parentOf(env, ctx), process.pid);
+			assert.ok(env instanceof DaemonCommandsExecutionEnv, "Node's files with the daemon's commands on the worker");
+			assert.notEqual(await parentOf(env, ctx), process.pid, "a command runs under the daemon");
 			assert.ok((await env.listFiles!("/tmp", { maxEntries: 1 }, ctx)).ok, "listed through the daemon");
 			assert.notEqual(await programParent(built, env, ctx), process.pid, "a program starts through the daemon");
 		});

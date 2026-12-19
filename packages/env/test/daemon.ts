@@ -11,3 +11,13 @@ export const daemon =
 if (!existsSync(daemon)) {
 	throw new Error(`Build the daemon first: npm run build:daemon in packages/env (missing ${daemon})`);
 }
+
+/**
+ * What tests of bash semantics pass as `profile`: on Windows Git Bash, whose profile id is its path (string commands
+ * without a profile run in the machine's shell for commands there, a PowerShell); elsewhere nothing, the default being
+ * bash already.
+ */
+export const bashShell: { profile?: string } =
+	process.platform === "win32"
+		? { profile: `${process.env.ProgramFiles ?? "C:\\Program Files"}\\Git\\bin\\bash.exe` }
+		: {};

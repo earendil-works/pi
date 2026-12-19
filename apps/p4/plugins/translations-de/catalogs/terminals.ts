@@ -22,6 +22,7 @@ export const catalog = {
 		resizeList: "Größe der Terminalliste ändern",
 		newTerminalAt: (where: string) => `Neues Terminal: ${where}`,
 		newTerminalOn: "Neues Terminal auf…",
+		newShell: "Neues Terminal mit",
 		opensAt: (where: string) => `Öffnet auf ${where}`,
 		newElsewhere: "Auf einem anderen Rechner…",
 		machineFolder: (machine: string, folder: string) => `${machine} · ${folder}`,

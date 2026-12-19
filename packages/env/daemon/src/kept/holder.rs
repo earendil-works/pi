@@ -155,7 +155,7 @@ fn start(
         .as_str()
         .ok_or_else(|| Failure::new("EINVAL", "keep needs scope"))?
         .to_string();
-    let request = PtyRequest::from_json(&json)?;
+    let request = PtyRequest::for_holder(&json)?;
     if !std::path::Path::new(&request.cwd).exists() {
         return Err(Failure::new(
             "spawn_error",

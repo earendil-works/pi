@@ -10,7 +10,7 @@ export {
 	type Transport,
 	type TransportEvents,
 } from "./connection.ts";
-export { DaemonCommandsExecutionEnv } from "./daemon-commands.ts";
+export { DaemonCommandsExecutionEnv, type DaemonCommandsExecutionEnvOptions } from "./daemon-commands.ts";
 export { type ConnectionFetch, connectionFetch, type MachineHttp, type OpenHttpOptions, openHttp } from "./http.ts";
 export { LocalExecutionEnv, type LocalExecutionEnvOptions } from "./list-files.ts";
 export { type EnvPaths, envPathsOn, type PiFolders, piFoldersOn, remoteToolsDir, remoteUploadsDir } from "./paths.ts";
@@ -48,4 +48,9 @@ export {
 	type TerminalKeep,
 	type TerminalOptions,
 } from "./terminal.ts";
+export {
+	listTerminalProfiles,
+	type TerminalProfile,
+	type TerminalProfiles,
+} from "./terminal-profiles.ts";
 export { RemoteWatcher, type RemoteWatchOptions } from "./watch.ts";

@@ -201,7 +201,7 @@ The contracts' names (each described in its section):
 | chrome |  |  |  | `AppTiles`, `freeWithin`, `HostKeepsSignIn`, `HostNeedsSeparateBar`, `messages`, `PersonInitial`, `PluginsApp`, `RowSpan`, `Theme`, `TitleBarEntry`, `TitleBarItem`, `TitleBarTitle`, `TitleBarView`, `TitleBarViewProps`, `TitleRow`, `useChrome`, `useTitleRow`, `useTitleRowRegion`, `widestFree` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `CodingScreenShows`, `CodingScreenTitle`, `CodingScreenTitleProps`, `DrawerSwipe`, `RailFootFrame`, `RailFootModel`, `RailFootView`, `RailModel`, `RailOpenItem`, `RailRow`, `RailRowView`, `RailView`, `SessionStripView`, `SessionTab`, `SessionTabEntry`, `SessionTabPick`, `SessionTabs`, `SessionTabThings`, `useDrawerSwipe`, `useSessionTabs` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
-| environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
+| environments | `MachineFetch`, `MachineId`, `MachineProfiles`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `MachineV2`, `messages`, `plainFetch`, `ProfilesRead`, `ShellUse`, `TerminalProfile`, `TerminalProfileId`, `TerminalProfiles`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineShell`, `machineStatus`, `MachineTerminalProfiles`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf`, `terminalProfiles` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
 | harness | `AgentToolsV1`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageRow`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
@@ -2492,7 +2492,30 @@ contract, checked in the types and again at runtime, in the declaration and in e
   fetch, a machine reached through pi-env sending them through `pi-env http` on its connection, one program per
   connection opened at the first request and again after it ended or a request was refused as lost
   (pi-env's `connectionFetch`; an older daemon refuses them `not_supported`)) by the kind of the server's answer there (the backup's folder target, Files and Terminals use it; a host's
-  `terminals`, `KeptTerminals`, are the machine's kept terminals, absent where it has no pi-env daemon).
+  `terminals`, `KeptTerminals`, are the machine's kept terminals, and `profiles`, `MachineTerminalProfiles`, its
+  terminal profiles (the shells its daemon looked up as it started: pi-env's `terminalProfiles`), both absent where it
+  has no pi-env daemon). Every machine kind implements `MachineV2` (`MachineV1` plus state `shell`: the profile its
+  agents' commands run in, `null` only before the machine's shells were first read, read by the session's worker from
+  the reference it holds, without a server call; `machineShell(self, thing)` gives a kind's facet that state).
+  `MachineProfiles { workspace, machine }` (`/v1/environments`) is a machine's profiles for a person with Use, the
+  agents with Work and server code: `listed` (the daemon's list, told again once the daemon's lookup is complete, a
+  failure as a value; `refresh` has the daemon look again), `chosen` (`{ commands, terminals }`: the machine's shell
+  for commands, the same as `shell`, and its shell for terminals, what a terminal opens with no shell named, people's
+  New and the agents' `terminal__open` alike; each one per machine for every session: the daemon's `execution` and
+  `interactive`, saved by the first read of the machine's list, whoever reads it, which no later read replaces; people
+  choose others with `choose { use: "commands" | "terminals", profile: id }`, an id the machine lists, kept with the
+  daemon's own name and language; `null` each before that first read; gone with the machine through `machineGone`),
+  and `execution()` and `terminal()` (one of them now, reading the list first while none is saved; `null` where the
+  machine can't list its shells). A shell saved that the machine no longer has stays saved: what runs in it fails
+  (`shell_unavailable`) until a person picks another. The shell a person's New opens is theirs, on the page: the one
+  they last picked in "New terminal with" on that machine, kept per person and device (the terminals plugin's page
+  slot `last-shells`), else the machine's shell for terminals. Each machine's list is one object on the server
+  (`MachineShells`, internal), so a refresh reaches every view of it. While a machine's reference has no `shell`, the
+  worker asks `execution()` as the session's worker, which reads the list and so saves both shells. The coding tool
+  that runs commands keeps its name, `bash`, on every machine: the prompt's machine section names the shell and its
+  language (`shellLine`), and a name for any shell is left for later (a `/v1/tools` rename). A profile is
+  `{ id, name, language }` (names unique on the machine): Pi Roam names one by its id; which program it is and how it
+  starts are the daemon's alone.
   Server code that has only a `ctx` (a workspace kind's `making`) reads a
   machine's home with `machineHome(workspace, machine, ctx)` (the keeper's object `MachineKeeper` answers it through
   the same reach; `null` when it is no machine there), makes a new scratch folder with `machineScratch(workspace,
@@ -2500,22 +2523,27 @@ contract, checked in the types and again at runtime, in the declaration and in e
   one already there taken as it is), and places a typed location with `placedLocation(workspace,
   location, ctx)` (below). A host is valid until the keeper drops its connection (a
   closed pi-env connection never works again): reach again for each use, never keep one. This device's files
-  are Node's (the daemon's file calls copy Node's, a round trip slower): `LocalExecutionEnv`, with `listFiles`, file
-  search, programs and kept terminals through this machine's pi-env daemon where `piEnvDaemons` finds one, else
-  `NodeExecutionEnv` without it. On Windows its commands go through the daemon too (`DaemonCommandsExecutionEnv`: a job object per
-  command ends all it started, which Node can't there), so Windows needs a daemon. With
-  `PI_ROAM_LOCAL_PI_ENV=1` it runs wholly through the daemon (`RemoteExecutionEnv`, on the server and on the worker, so
-  tests run the remote machines' path anywhere). A mode that needs a daemon and has none throws in the environments
-  plugin's setup, so the server refuses to start (`local-mode.ts` has the modes' table). The providers plugin
+  are Node's (the daemon's file calls copy Node's, a round trip slower). Where `piEnvDaemons` finds this machine's
+  pi-env daemon, its commands, `listFiles`, file search, programs and kept terminals go through it
+  (`DaemonCommandsExecutionEnv`), so its commands run in its terminal profiles as every machine's do and, on Windows,
+  in a job object per command (which ends all a command started; Node can't there); else `NodeExecutionEnv`, commands
+  in bash on Node. Windows needs a daemon. With `PI_ROAM_LOCAL_PI_ENV=1` it runs wholly through the daemon
+  (`RemoteExecutionEnv`, on the server and on the worker, so tests run the remote machines' path anywhere). A mode that
+  needs a daemon and has none throws in the environments plugin's setup, so the server refuses to start
+  (`local-mode.ts` has the modes' table). The providers plugin
   similarly has per-kind sign-in and model code. Secrets resolves Pi's primary `VaultV1` thing through its kind's
   server-only `VaultBackends` contribution. Installing a vault does not select it (section 15). Native handles and
   secrets never enter the remote interface. An uninstalled kind's contribution goes with its plugin, so the lookup
   answers none, as the hold does.
 - **Worker native code too:** `MachineEnvs` (`pi.environments.envs`, `/v1/worker/environments`) holds each machine
   kind's `{ kind,
-  env(thing, workspace, location, ctx), process(thing, workspace, location, options, ctx), fetch(thing, workspace,
-  input, init, ctx) }` (`workspace`: where the
-  agent holds the machine, so a kind's own server objects can admit it there), contributed by its worker facet; the
+  env(thing, workspace, location, profile, ctx), process(thing, workspace, location, options, ctx), fetch(thing,
+  workspace, input, init, ctx) }` (`workspace`: where the
+  agent holds the machine, so a kind's own server objects can admit it there; `profile`: the id of the terminal profile
+  its string commands run in, the machine's shell for commands as the part read it from the machine's held reference
+  (`MachineV2`'s `shell`) or, with none saved yet, from `MachineProfiles.execution`; `undefined` where the machine
+  can't list its shells, for the daemon's default shell; how a profile starts is the daemon's alone, never Pi
+  Roam's), contributed by its worker facet; the
   owner's interface-wide part asks the entry of a held machine's kind for `env` (offered while the published grant has
   Work; the machine's reference, live with Work, decides at the call). While This device's own entry is absent during
   a reload, its lookup waits for the entry or the call's cancellation, then checks the live grant again before use.
@@ -7165,7 +7193,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `MachineConnections` (`pi.environments.connections`) | the environments plugin's keeper alone (`MachineKeep`: a machine's kept host, its status), read through `reachMachine` by the backup's folder target, Files and Terminals, and through `machineStatus` by machine kinds (new) | |
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first (its choice stores the folder placed, so a link to it and the folder are one place), one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not in the backup plugin's contract yet: a `contract.server.ts` exports it with its first other contributor) | kept |
 | server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`browser`, `vault`, `sign-ins`, `machines`), its record's schema (checked once by the backup plugin; `restoreCarryOver` types both halves by it), `exported` (on the new Pi before the restore is staged, under its cancellation; a throw refuses the restore), `refreshed` (optional: read again once the pull is done, for a record the pull can make stale) `apply` (on the restored Pi after the restart, matching what was restored first; idempotent) and an optional `finish` (`CarryOverFinish`: a `checkpoint` with no secret, written for every finishing record once all applied, then `run` from it, again after a throw or a crash); the owner's browser sign-ins, then the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
-| web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part, a place registry's entries `{ slot: "end", part, component }` in plugin order (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
+| web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part, a place registry's entries `{ slot: "end", part, component }` in plugin order (`MachineSettingsExtras` draws them; the environments plugin's own shells for commands and for terminals, the terminals plugin's running terminals) | new |
 | server | `PublicAddresses` (`pi.things.public-addresses`, `/v1/server`) | where others reach this Pi and where its invite links start (`PublicAddress`: `{ origin, joinUrl }`), at most one contribution (a second is reported): the Radius plugin's while remote access is on (new) | |
 | server | `RelayedIdentities` (`pi.sign-in.relayed-identities`, the sign-in plugin's, `/v1/server/sign-in`) | a relay's identities: who stands behind a request it verified, its sign-in route, where a page signed out leaves to, and `joined` (section 10) (new) | |
 | server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_pi-roam/sign-in/<name>/` (new) | |

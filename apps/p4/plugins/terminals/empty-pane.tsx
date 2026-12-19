@@ -5,13 +5,14 @@
 import { Button, EmptyState } from "@earendil-works/elanor-react";
 import { AddIcon, Menu, TerminalIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
-import { MachineItems, openHere } from "./new-terminal.tsx";
+import { MachineItems, useNewHere } from "./new-terminal.tsx";
 import styles from "./pane.module.css";
 import { otherMachines, type PaneControls } from "./pane-controls.ts";
 
 /** The empty pane (see the file's head). */
 export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 	const { t } = useMessages(messages);
+	const opens = useNewHere(controls);
 	const narrow = useNarrowViewport();
 	const others = otherMachines(controls);
 	const popup = usePopup();
@@ -42,7 +43,7 @@ export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 									disabled={controls.where.kind === "loading"}
 									hierarchy="primary"
 									iconStart={<AddIcon />}
-									onClick={() => openHere(controls)}
+									onClick={opens.here}
 									pending={controls.pending}
 								>
 									{t("newTerminal")}

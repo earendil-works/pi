@@ -45,15 +45,25 @@ export class HostConnections {
 		this.#connecting = connecting;
 	}
 
-	/** The environment at `location` on SSH host `machine`, held in `workspace`, on the host's current connection. */
+	/**
+	 * The environment at `location` on SSH host `machine`, held in `workspace`, on the host's current connection, its
+	 * string commands in terminal profile `profile` (`undefined`: the daemon's default shell).
+	 */
 	async env(
 		machine: SshHostId,
 		workspace: WorkspaceId,
 		location: HarnessLocation,
+		profile: string | undefined,
 		context: Context,
 	): Promise<ExecutionEnv> {
 		const { connection } = await this.#connected(machine, workspace, context);
-		return new this.#connecting.RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: location.folder });
+		const cwd = location.folder;
+		return new this.#connecting.RemoteExecutionEnv({
+			connection,
+			id: filesOf(machine),
+			cwd,
+			...(profile === undefined ? {} : { profile }),
+		});
 	}
 
 	/** A program started at `location` on SSH host `machine`, held in `workspace`, on the host's current connection. */

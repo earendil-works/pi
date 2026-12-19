@@ -18,6 +18,7 @@ import {
 	keptTerminals,
 	type MachineConnection,
 	type MachineConnector,
+	terminalProfiles,
 } from "@earendil-works/p4/v1/server/environments";
 import type { SshAccess } from "./access.ts";
 import { SshHost, type SshHostId } from "./contract.ts";
@@ -71,7 +72,16 @@ async function connectHost(
 	const terminals = keptTerminals(connection);
 	const http = connectionFetch(connection);
 	return {
-		host: { env, hidden: [], platform, home, uploads, terminals, fetch: http.fetch },
+		host: {
+			env,
+			hidden: [],
+			platform,
+			home,
+			uploads,
+			terminals,
+			profiles: terminalProfiles(connection),
+			fetch: http.fetch,
+		},
 		close: () => {
 			http.close();
 			connection.close();

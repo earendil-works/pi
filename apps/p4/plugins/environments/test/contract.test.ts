@@ -1,5 +1,5 @@
 // The machines' declarations (`contract.ts`, target §7): the interface `pi.environments.machine` has a
-// plain status and two ticks giving no member, Use for people and Work for agents, with Everyone's Use and the Agents'
+// plain status and, from version 2, a plain shell for commands, and two ticks giving no member, Use for people and Work for agents, with Everyone's Use and the Agents'
 // Work as default ticks and nothing for a share's guests; This device implements it with no tick and no data of its
 // own, made only by its plugin as its one thing in Pi; another plugin's machine kind adds its own tick beside the
 // interface's. The machine picker's list and the keeper change their declaration only with their version.
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { memberNames, ticksOf } from "@earendil-works/p4/v1";
 import { TestBox } from "../../../test/test-machine.ts";
-import { Machines, MachineV1, ThisDevice } from "../contract.ts";
+import { Machines, MachineV1, MachineV2, ThisDevice } from "../contract.ts";
 import { MachineKeeper } from "../own.server.ts";
 
 /** A contract's ticks: name, label key, audience as the kind records it, what it gives (sorted). */
@@ -24,14 +24,14 @@ const rungsOf = (
 	Object.fromEntries(Object.entries(atLeast).map(([tick, { people, agents }]) => [tick, [people.rung, agents.rung]]));
 
 describe("the machine interface", () => {
-	it("declares a plain status, Read and Use for people (Use gives Read) and Work for agents, none giving a member", () => {
+	it("declares a plain status and shell, Read and Use for people (Use gives Read) and Work for agents, none giving a member", () => {
 		assert.equal(MachineV1.name, "pi.environments.machine");
 		assert.deepEqual(ticks(ThisDevice), [
 			["read", "tickRead", "people", []],
 			["use", "tickUse", "people", ["read"]],
 			["work", "tickWork", "agents", []],
 		]);
-		assert.deepEqual([...memberNames(ThisDevice.contract).state].sort(), ["name", "status"]);
+		assert.deepEqual([...memberNames(ThisDevice.contract).state].sort(), ["name", "shell", "status"]);
 	});
 
 	it("gives Read to people from Viewer, Use from Participant and Work to agents from Viewer (ERNDL-1534)", () => {
@@ -45,7 +45,7 @@ describe("the machine interface", () => {
 
 describe("This device", () => {
 	it("implements the interface with no tick or member of its own", () => {
-		assert.equal(ThisDevice.info.interface, MachineV1);
+		assert.equal(ThisDevice.info.interface, MachineV2);
 		assert.deepEqual(memberNames(ThisDevice.contract).methods, []);
 	});
 

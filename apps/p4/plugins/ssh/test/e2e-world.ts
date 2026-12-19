@@ -126,6 +126,7 @@ export async function e2eWorld(): Promise<E2eWorld> {
 				box,
 				workspace,
 				{ machine: box, folder: ids.folder(folder) },
+				undefined,
 				withChordHost(h.host, context),
 			),
 		workerProgram: async (box, folder, options) =>
