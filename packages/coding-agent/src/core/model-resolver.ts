@@ -531,6 +531,24 @@ export interface InitialModelResult {
 	fallbackMessage: string | undefined;
 }
 
+/** A recommendation may name a model the credential doesn't allow. Try the built-in default next. */
+export function findProviderDefault(
+	runtime: ModelRuntime,
+	provider: string,
+	models: readonly Model<Api>[],
+): Model<Api> | undefined {
+	let recommended: string | undefined;
+	try {
+		recommended = runtime.getProvider(provider)?.getDefaultModelId?.();
+	} catch {
+		// Treat a failed recommendation like an absent one.
+	}
+	return (
+		models.find((model) => model.id === recommended) ??
+		models.find((model) => model.id === defaultModelPerProvider[provider as KnownProvider])
+	);
+}
+
 /**
  * Find the initial model to use based on priority:
  * 1. First model from scoped models (if not continuing/resuming)
@@ -585,23 +603,15 @@ export async function findInitialModel(options: {
 		}
 	}
 
-	// 3. Try first available model with valid API key
-	const availableModels = [...modelRuntime.getAvailableSnapshot()];
-
-	if (availableModels.length > 0) {
-		// Try to find a default model from known providers
-		for (const provider of Object.keys(defaultModelPerProvider) as KnownProvider[]) {
-			const defaultId = defaultModelPerProvider[provider];
-			const match = availableModels.find((m) => m.provider === provider && m.id === defaultId);
-			if (match) {
-				return { model: match, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
-			}
-		}
-
-		// If no default found, use first available
-		return { model: availableModels[0], thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
+	// Preserve built-in priority, then consider custom providers in catalog order.
+	const available = modelRuntime.getAvailableSnapshot();
+	const byProvider = Map.groupBy(available, (entry) => entry.provider);
+	const providers = new Set([...Object.keys(defaultModelPerProvider), ...byProvider.keys()]);
+	for (const id of providers) {
+		const models = byProvider.get(id);
+		if (!models) continue;
+		model = findProviderDefault(modelRuntime, id, models);
+		if (model) break;
 	}
-
-	// 4. No model found
-	return { model: undefined, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
+	return { model: model ?? available[0], thinkingLevel, fallbackMessage: undefined };
 }

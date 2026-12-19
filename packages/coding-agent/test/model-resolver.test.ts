@@ -18,7 +18,7 @@ import {
 } from "../src/core/model-resolver.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
-import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
+import { createInMemoryModelRegistry, createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
 import { createTestResourceLoader } from "./utilities.ts";
 
 // Mock models for testing
@@ -737,6 +737,144 @@ describe("default model selection", () => {
 		expect(defaultModelPerProvider["qwen-token-plan-individual-cn"]).toBe("qwen3.8-max");
 	});
 
+	async function gatewayRuntime(credentials: AuthStorage) {
+		const runtime = getModelRuntime(await createInMemoryModelRegistry(credentials));
+		// Ignore other providers configured by the developer's environment.
+		const snapshot = runtime.getAvailableSnapshot.bind(runtime);
+		vi.spyOn(runtime, "getAvailableSnapshot").mockImplementation(() =>
+			snapshot().filter((entry) => entry.provider === "gateway"),
+		);
+		return runtime;
+	}
+
+	test("keeps Copilot available when registration rebuilds a recommendation overlay", async () => {
+		const id = "github-copilot";
+		const recommended = getBuiltinModels(id).find((model) => model.id !== defaultModelPerProvider[id])!;
+		const credentials = AuthStorage.inMemory();
+		await credentials.modify(id, async () => ({
+			type: "oauth",
+			access: "test-token",
+			refresh: "test-refresh",
+			expires: Date.now() + 60_000,
+			availableModelIds: [recommended.id],
+		}));
+		const runtime = getModelRuntime(await createInMemoryModelRegistry(credentials));
+		const snapshot = runtime.getAvailableSnapshot.bind(runtime);
+		vi.spyOn(runtime, "getAvailableSnapshot").mockImplementation(() =>
+			snapshot().filter((model) => model.provider === id),
+		);
+		const refresh = vi.spyOn(runtime, "refresh");
+		runtime.registerProvider(id, { getDefaultModelId: () => recommended.id });
+		const overlay = runtime.getProvider(id);
+		const registration = refresh.mock.results[0].value;
+		// If selection rechecks credentials, let registration recompose the provider first.
+		const getAvailable = runtime.getAvailable.bind(runtime);
+		const availability = vi.spyOn(runtime, "getAvailable").mockImplementation(async (...args) => {
+			await registration;
+			return getAvailable(...args);
+		});
+		const result = await findInitialModel({ modelRuntime: runtime, scopedModels: [], isContinuing: false });
+		await registration;
+		expect(runtime.getProvider(id)).not.toBe(overlay);
+		expect(result.model?.id).toBe(recommended.id);
+		expect(availability).not.toHaveBeenCalled();
+		await runtime.dispose();
+	});
+
+	test.each(["restricted", "allowed"])(
+		"checks the %s recommendation against the credential-filtered snapshot",
+		async (recommended) => {
+			const credentials = AuthStorage.inMemory({ gateway: { type: "api_key", key: "limited" } });
+			const runtime = await gatewayRuntime(credentials);
+			const models = ["first", "restricted", "allowed"].map((id) => ({ ...mockModels[0], provider: "gateway", id }));
+			runtime.registerNativeProvider({
+				...runtime.getProvider("openai")!,
+				id: "gateway",
+				getModels: () => models,
+				refreshModels: undefined,
+				getDefaultModelId: () => recommended,
+				filterModels: (catalog, credential) =>
+					credential?.type === "api_key" && credential.key === "limited"
+						? catalog.filter((model) => model.id !== "restricted")
+						: catalog,
+			});
+			await runtime.refresh({ allowNetwork: false });
+			const result = await findInitialModel({ modelRuntime: runtime, scopedModels: [], isContinuing: false });
+			expect(result.model?.id).toBe(recommended === "restricted" ? "first" : "allowed");
+			await runtime.dispose();
+		},
+	);
+
+	test.each([
+		{ recommended: "account", expected: "account" },
+		{ recommended: "missing", expected: defaultModelPerProvider.openai },
+		{ recommended: undefined, expected: defaultModelPerProvider.openai },
+	])(
+		"prefers an available recommendation over the built-in default: $recommended",
+		async ({ recommended, expected }) => {
+			const models = ["first", defaultModelPerProvider.openai!, "account"].map((id) => ({
+				...mockModels[0],
+				provider: "openai",
+				id,
+			}));
+			const modelRuntime = {
+				getAvailableSnapshot: () => models,
+				getProvider: () => ({ getDefaultModelId: () => recommended }),
+			} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"];
+			const result = await findInitialModel({ modelRuntime, scopedModels: [], isContinuing: false });
+			expect(result.model?.id).toBe(expected);
+			expect(result.fallbackMessage).toBeUndefined();
+		},
+	);
+
+	test.each([true, false])("silently ignores a throwing getter (built-in available: %s)", async (builtin) => {
+		const provider = {
+			id: "openai",
+			getDefaultModelId: () => {
+				throw new Error("private provider details");
+			},
+		};
+		const fallback = {
+			...mockModels[0],
+			provider: provider.id,
+			id: builtin ? defaultModelPerProvider.openai! : "usable",
+		};
+		const modelRuntime = {
+			getAvailableSnapshot: () => (builtin ? [{ ...fallback, id: "first" }, fallback] : [fallback]),
+			getProvider: (id: string) => (id === provider.id ? provider : undefined),
+		} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"];
+		const result = await findInitialModel({ modelRuntime, scopedModels: [], isContinuing: false });
+		expect(result.model).toBe(fallback);
+		expect(result.fallbackMessage).toBeUndefined();
+	});
+
+	test("uses a custom extension’s current recommendation without refreshing its catalog", async () => {
+		const runtime = await gatewayRuntime(AuthStorage.inMemory());
+		let recommended = "second";
+		runtime.registerProvider("gateway", {
+			api: "openai-completions",
+			baseUrl: "https://gateway.example/v1",
+			apiKey: "test-key",
+			models: ["first", "second"].map((id) => ({
+				...mockModels[0],
+				id,
+				provider: "gateway",
+				api: "openai-completions" as const,
+			})),
+			getDefaultModelId: () => recommended,
+		});
+		await runtime.refresh({ allowNetwork: false });
+		const refresh = vi.spyOn(runtime, "refresh");
+		const options = { modelRuntime: runtime, scopedModels: [], isContinuing: false };
+		expect((await findInitialModel(options)).model?.id).toBe("second");
+		const saved = await findInitialModel({ ...options, defaultProvider: "gateway", defaultModelId: "first" });
+		expect(saved.model?.id).toBe("first");
+		recommended = "unavailable";
+		expect((await findInitialModel(options)).model?.id).toBe("first");
+		expect(refresh).not.toHaveBeenCalled();
+		await runtime.dispose();
+	});
+
 	test("findInitialModel selects ai-gateway default when available", async () => {
 		const aiGatewayModel: Model<"anthropic-messages"> = {
 			id: "anthropic/claude-opus-4-6",
@@ -753,6 +891,7 @@ describe("default model selection", () => {
 
 		const registry = {
 			getAvailableSnapshot: () => [aiGatewayModel],
+			getProvider: () => undefined,
 		} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"];
 
 		const result = await findInitialModel({
@@ -790,6 +929,7 @@ describe("default model selection", () => {
 					: undefined,
 			hasConfiguredAuth: (provider: string) => provider === "spark-two",
 			getAvailableSnapshot: () => [localDeepSeekModel],
+			getProvider: () => undefined,
 		} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"];
 
 		const result = await findInitialModel({

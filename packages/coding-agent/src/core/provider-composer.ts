@@ -141,6 +141,7 @@ export interface ProviderConfigInput {
 	oauth?: ExtensionOAuthConfig;
 	models?: ProviderModelConfig[];
 	refreshModels?(context: RefreshModelsContext): Promise<ProviderModelConfig[]>;
+	getDefaultModelId?(): string | undefined;
 }
 
 /** Whether and how a provider has auth. `configured: false` with `source: "stored"` is a stored credential that does not resolve. */
@@ -809,6 +810,18 @@ export function composeModelProvider(
 		auth: { ...(apiKey ? { apiKey } : {}), ...(oauth ? { oauth } : {}) },
 		getModels: () => getAllModels().filter((model) => isModelType(model, "chat")),
 		getAllModels,
+		getDefaultModelId:
+			extension?.getDefaultModelId || base?.getDefaultModelId
+				? () => {
+						try {
+							const id = extension?.getDefaultModelId?.();
+							if (id !== undefined) return id;
+						} catch {
+							// A failed extension must not hide the base provider's recommendation.
+						}
+						return base?.getDefaultModelId?.();
+					}
+				: undefined,
 		// Extension hooks read context.credential, so they need the default credential refresh.
 		refreshModelsAuth:
 			extension?.refreshModels || extension?.oauth?.modifyModels ? undefined : base?.refreshModelsAuth,

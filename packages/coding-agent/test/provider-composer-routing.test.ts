@@ -12,7 +12,9 @@ import {
 } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
+import { ModelConfig } from "../src/core/model-config.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
+import { composeModelProvider } from "../src/core/provider-composer.ts";
 
 /** A chat implementation that records the models it streams and answers at once. */
 function recordingStreams(calls: string[]): ProviderStreams {
@@ -71,6 +73,22 @@ describe("provider composer chat routing", () => {
 			allowModelNetwork: false,
 		});
 	}
+
+	it("keeps the base recommendation when the extension getter throws", async () => {
+		const base = createProvider({
+			id: "native",
+			auth,
+			models: [],
+			api: { "openai-completions": recordingStreams([]) },
+			getDefaultModelId: () => "account",
+		});
+		const provider = composeModelProvider(base.id, base, await ModelConfig.load(undefined), {
+			getDefaultModelId() {
+				throw new Error("extension failed");
+			},
+		});
+		expect(provider.getDefaultModelId?.()).toBe("account");
+	});
 
 	it("uses the base provider for a chat api it lists, also before it has a model on it", async () => {
 		// llama.cpp starts with no models; its own client must still serve a models.json model on its api.

@@ -107,6 +107,7 @@ import { createCompactionSummaryMessage, createCustomMessage } from "../../core/
 import {
 	defaultModelPerProvider,
 	findExactModelReferenceMatch,
+	findProviderDefault,
 	resolveModelScopeFromModels,
 } from "../../core/model-resolver.ts";
 import { CredentialSynchronizationError } from "../../core/model-runtime.ts";
@@ -135,6 +136,7 @@ import { withBuiltInRenderers } from "../../core/tools/renderers/index.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "../../core/trust-manager.ts";
 import { getUsageCostBreakdown } from "../../core/usage-totals.ts";
+import { getBranchSelection } from "../../core/virtual-models.ts";
 import { addMcpServerConfig } from "../../extensions/mcp/config.ts";
 import { getChangelogPath, getNewEntries, normalizeChangelogLinks, parseChangelog } from "../../utils/changelog.ts";
 import { copyToClipboard, readClipboardFilePaths, readClipboardText } from "../../utils/clipboard.ts";
@@ -6472,14 +6474,18 @@ export class InteractiveMode {
 		const session = this.session;
 		// Matches LLAMA_PROVIDER_ID from extensions/llama/provider.ts; kept inline to avoid coupling interactive mode to the built-in extension.
 		const isLlamaCpp = providerId === "llama.cpp";
-		// Dynamic catalogs may be empty until the first authenticated network refresh.
+		// The bundled catalog cannot tell us which model this account recommends.
+		const provider = session.modelRuntime.getProvider(providerId);
+		const accountDefault = !!provider?.getDefaultModelId;
+		const defaultModelId = hasDefaultModelProvider(providerId) ? defaultModelPerProvider[providerId] : undefined;
 		const deferSelection =
 			isUnknownModel(previousModel) &&
 			(isLlamaCpp ||
-				(hasDefaultModelProvider(providerId) &&
+				(accountDefault && provider.refreshModels !== undefined) ||
+				(defaultModelId !== undefined &&
 					!session.modelRuntime
 						.getAvailableSnapshot()
-						.some((model) => model.provider === providerId && model.id === defaultModelPerProvider[providerId])));
+						.some((model) => model.provider === providerId && model.id === defaultModelId)));
 		const finishAuthentication = async () => {
 			let selectedModel: Model<any> | undefined;
 			let selectionStatus: string | undefined;
@@ -6491,21 +6497,29 @@ export class InteractiveMode {
 					const guidance = llamaCppPostLoginGuidance(actionLabel, providerModels.length);
 					selectionStatus = guidance.status;
 					selectionError = guidance.error;
-				} else if (!hasDefaultModelProvider(providerId)) {
+				} else if (!defaultModelId && !accountDefault) {
 					selectionError = `${actionLabel}, but no default model is configured for provider "${providerId}". Use /model to select a model.`;
 				} else if (providerModels.length === 0) {
 					selectionError = `${actionLabel}, but no models are available for that provider. Use /model to select a model.`;
 				} else {
-					const defaultModelId = defaultModelPerProvider[providerId];
-					// Radius catalogs vary by account; prefer balanced, then use catalog order.
-					selectedModel =
-						providerModels.find((model) => model.id === defaultModelId) ??
-						(providerId === "radius" ? providerModels[0] : undefined);
+					if (accountDefault) {
+						const previous = getBranchSelection(session.sessionManager.getBranch(), (provider, id) =>
+							session.modelRuntime.getModel(provider, id),
+						);
+						const find = (provider: string | undefined, id: string | undefined) =>
+							provider === providerId ? providerModels.find((model) => model.id === id) : undefined;
+						selectedModel =
+							find(previous?.provider, previous?.modelId) ??
+							find(session.settingsManager.getDefaultProvider(), session.settingsManager.getDefaultModel());
+					}
+					selectedModel ??= findProviderDefault(session.modelRuntime, providerId, providerModels);
+					if (!selectedModel && (accountDefault || providerId === "radius")) selectedModel = providerModels[0];
 					if (!selectedModel) {
 						selectionError = `${actionLabel}, but its default model "${defaultModelId}" is not available. Use /model to select a model.`;
 					} else {
 						try {
-							await this.session.setModel(selectedModel, { persist: true });
+							// An account recommendation isn't a user preference.
+							await this.session.setModel(selectedModel, { persist: !accountDefault });
 						} catch (error: unknown) {
 							selectedModel = undefined;
 							const errorMessage = error instanceof Error ? error.message : String(error);

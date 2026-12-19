@@ -318,6 +318,21 @@ describe("Models runtime", () => {
 		expect(second.errors.get("flaky")?.message).toBe("fetch failed");
 	});
 
+	it("forwards getDefaultModelId through createProvider", () => {
+		const provider = createProvider({
+			id: "custom",
+			auth: { apiKey: envKeyAuth("key") },
+			models: [testModel("custom", "model-a"), testModel("custom", "model-b")],
+			getDefaultModelId: () => "model-b",
+			api: {
+				stream: () => new AssistantMessageEventStream(),
+				streamSimple: () => new AssistantMessageEventStream(),
+			},
+		});
+
+		expect(provider.getDefaultModelId?.()).toBe("model-b");
+	});
+
 	it("restricts refresh work to selected providers", async () => {
 		const calls: string[] = [];
 		const models = createModels();
