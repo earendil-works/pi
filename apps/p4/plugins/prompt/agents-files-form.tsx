@@ -6,6 +6,7 @@
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	RowList,
@@ -60,7 +61,7 @@ function MakeForm({ onState, start, prefill }: Props & { readonly start: AgentsF
 	return (
 		<div data-agents-files-make="">
 			<RowNote>{t("agentsFilesNote")}</RowNote>
-			<Switches onTurn={(switch_, on) => setShown({ ...shown, [switch_]: on })} values={shown} />
+			<Switches onTurn={(switch_, on) => setShown({ ...shown, [switch_]: on })} values={shown} row={CheckRow} />
 		</div>
 	);
 }
@@ -161,16 +162,18 @@ function Switches({
 	values,
 	onTurn,
 	disabled = false,
+	row: Row = SwitchRow,
 }: {
 	readonly values: AgentsFilesSwitches;
 	readonly onTurn: ((name: keyof AgentsFilesSwitches, on: boolean) => void) | undefined;
 	readonly disabled?: boolean;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<RowList>
 			{FILE_SWITCHES.map((name) => (
-				<SwitchRow
+				<Row
 					checked={values[name]}
 					data={{ "data-agents-files-switch": name }}
 					disabled={disabled}

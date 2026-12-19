@@ -120,6 +120,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector('[data-agents-files-switch="${name}"]')?.getAttribute("aria-checked")`;
 			// The form draws its switches once it read the values above.
 			await w.page.browser.wait(`document.querySelector("[data-agents-files-make]") !== null`);
+			await w.shows('[data-agents-files-switch="machineGlobal"][role="checkbox"]');
 			assert.deepEqual(
 				[
 					await w.page.browser.evaluate(on("serverGlobal")),
