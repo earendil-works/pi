@@ -34,7 +34,6 @@ import {
 	SessionStripView,
 	StartComposer,
 } from "./contract.web.ts";
-import { FirstSendsHold } from "./first-sends.tsx";
 import { messages } from "./messages.ts";
 import { paneCommands } from "./pane-commands.tsx";
 import { codingPlugin } from "./plugin.ts";
@@ -115,7 +114,5 @@ export default defineFacet((host, self) => {
 	paneCommands(self);
 	railKeys(self);
 	pageHold(self, NewSessionHold);
-	// The start screen's first messages, sent by the page: the person may leave the screen while they go.
-	pageHold(self, FirstSendsHold);
 	self.contribute(Translations, messages.translations);
 });

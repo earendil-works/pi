@@ -12,7 +12,6 @@
 import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { Pi, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
-import type { Location } from "@earendil-works/p4/v1/harness";
 import type { LocationChoice, LocationChoiceOrNull } from "@earendil-works/p4/v1/sessions";
 import { CloseIcon, FolderIcon, useMessages, useNames, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
@@ -25,13 +24,11 @@ import { PlacePicker } from "./place-picker.tsx";
 
 /**
  * Where the session works, as the sentence shows it: the place's default (its Defaults' choice, none picked or the pick
- * the same), a pick of the person's, or a failed first message's kept session's location (read only: the retry goes
- * there).
+ * the same), or a pick of the person's.
  */
 export type StartLocation =
 	| { readonly kind: "default"; readonly value: LocationChoiceOrNull }
-	| { readonly kind: "picked"; readonly value: LocationChoiceOrNull; readonly preset: LocationChoiceOrNull }
-	| { readonly kind: "kept"; readonly value: Location | null };
+	| { readonly kind: "picked"; readonly value: LocationChoiceOrNull; readonly preset: LocationChoiceOrNull };
 
 /** How the sentence changes where the session works. */
 export type StartPicks = {
@@ -83,14 +80,12 @@ export function StartWhere({
 		);
 	// Where's page offers a folder instead of a project, at the rail's root, while the location can be picked.
 	const folder =
-		location === undefined || location.kind === "kept"
-			? undefined
-			: { workspace: root, value: location.value, onChange: picks.onFolder };
+		location === undefined ? undefined : { workspace: root, value: location.value, onChange: picks.onFolder };
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	// A place known and not Global: a project (or another place), its own folder offered first as the way back.
 	const project = info !== undefined && info.kind !== Pi.name;
 	const preset =
-		!project || location === undefined || location.kind === "kept"
+		!project || location === undefined
 			? undefined
 			: {
 					title: messages.message("projectFolder", names.place(info.kind, info.name)),
@@ -99,7 +94,7 @@ export function StartWhere({
 				};
 	// Change location… in the command menu: the location page as the folder's own picker opens it.
 	const command =
-		location === undefined || location.kind === "kept" ? null : (
+		location === undefined ? null : (
 			<LocationCommand
 				kind="start"
 				onChange={picks.onLocation}
@@ -140,7 +135,7 @@ export function StartWhere({
 
 /** A scratch folder's machine (`null`: This device), the one `location` chooses; none for a folder or nothing yet. */
 function scratchOf(location: StartLocation | undefined): MachineId | null | undefined {
-	if (location === undefined || location.kind === "kept") return undefined;
+	if (location === undefined) return undefined;
 	const choice = location.value;
 	if (choice === null) return null;
 	return choice.kind === "scratch" ? choice.machine : undefined;
@@ -150,17 +145,13 @@ function scratchOf(location: StartLocation | undefined): MachineId | null | unde
 function labelOf(location: StartLocation | undefined, scratch: MachineId | null | undefined, where: WorkspaceId) {
 	if (scratch !== undefined) return <WithoutProject machine={scratch} workspace={where} />;
 	if (location === undefined) return "";
-	return location.kind === "kept" ? (
-		<LocationPicker look="phrase" value={location.value} workspace={where} />
-	) : (
-		<LocationPicker look="phrase" takes="choice" value={location.value} workspace={where} />
-	);
+	return <LocationPicker look="phrase" takes="choice" value={location.value} workspace={where} />;
 }
 
 /**
  * The location at a project: nothing while it loads; its default, a quiet "Change folder" opening the location page
- * (the commands plugin off: nothing to open, nothing shown); a pick, "in <folder>", its pill; a kept session's, its
- * words read only. The location page offers `preset`, the project's own folder, first.
+ * (the commands plugin off: nothing to open, nothing shown); a pick, "in <folder>", its pill. The location page offers
+ * `preset`, the project's own folder, first.
  */
 function ProjectLocation({
 	where,
@@ -202,12 +193,6 @@ function ProjectLocation({
 						value={location.value}
 						workspace={where}
 					/>
-				</InFolder>
-			);
-		case "kept":
-			return (
-				<InFolder>
-					<LocationPicker look="phrase" value={location.value} workspace={where} />
 				</InFolder>
 			);
 	}

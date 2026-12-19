@@ -39,6 +39,15 @@ export function EdgeRow() {
 	}
 }
 
+/**
+ * The top edge of a conversation not held yet whose start is known (a new session's, its first message on its way): as
+ * the held list's edge will say it.
+ */
+export function StartEdge() {
+	const { t } = useMessages(messages);
+	return <Edge text={t("start")} value="start" />;
+}
+
 /** Manual history loading, at the edge and in the steps view of an older run. */
 export function LoadEarlier({ onClick }: { readonly onClick: () => void }) {
 	const { t } = useMessages(messages);

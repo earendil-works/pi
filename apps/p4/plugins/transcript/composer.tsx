@@ -4,8 +4,9 @@
 // written since. A send holding uploads under way leaves the field at once and goes once they landed; one holding a
 // failed upload sends nothing. The draft is per person and draft key; a reload of the plugin or the page keeps it.
 // A press on a control above the field (a notice's, the placing view's header's) keeps the focus in the text (a phone's
-// keyboard stays up). Outside a session (a new-session screen), files are held as pending chips until a send, which
-// uploads them where the session it makes writes (`FilesAtSend`); a send waiting on its files says so above the field.
+// keyboard stays up). Outside a session (a new-session screen), files are held as pending chips until a send; its host
+// hands the send over to the session it made (`HandOver`), and the page sends it there from then on
+// (`handed-sends.tsx`), its held files uploaded into that session; a send waiting on its files says so above the field.
 
 import {
 	Composer,
@@ -17,7 +18,15 @@ import {
 import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { useAction, useKeyMatch, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import {
+	useAction,
+	useHost,
+	useKeyMatch,
+	useMe,
+	useMessages,
+	useMessageText,
+	useRegistry,
+} from "@earendil-works/p4/v1/web";
 import { MentionTypes, pastedMentionParts } from "@earendil-works/p4/v1/web/mentions";
 import {
 	type KeyboardEvent,
@@ -54,9 +63,15 @@ import {
 import styles from "./composer.module.css";
 import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
 import { ChatMode, Queue, Send, SendOther, Stop } from "./composer-keys.ts";
-import { type ComposerChat, type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
+import {
+	type ComposerChat,
+	type ComposerPart,
+	ComposerParts,
+	type ComposerProps,
+	type HandOver,
+} from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
-import { useFilesAtSend } from "./files-at-send.tsx";
+import { handOver } from "./handed-sends.tsx";
 import { useKeyboardUp } from "./keyboard.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
@@ -66,7 +81,7 @@ import { SendMenu } from "./send-menu.tsx";
 import { MessageSuggestions, type TriggerNamed } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
-import { type AttachPartNow, type DraftUploads, useDraftUploads } from "./uploads.ts";
+import { type AttachPartNow, type Deferred, type DraftUploads, useDraftUploads } from "./uploads.ts";
 
 /** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below", "suggestions", "attach"];
@@ -112,9 +127,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			if (result.kind === "failed") store.failed(result.error);
 		});
 	}, [store]);
-	// Where the sends holding files upload them: the `attach` parts at each one's session, rendered by the page until it
-	// settles, so a send goes on when the composer goes.
-	const filesAt = useFilesAtSend();
+	// Where a send outside a session goes on once its host handed it over: the page, so it goes on when the composer goes.
+	const host = useHost();
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
 	// How a send goes while Send's menu or a key submits it (`sendAs`); else a press of Send steers, to whom chat mode
@@ -152,10 +166,36 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					if (result.kind === "failed") store.refused(sent, result.error, sendNumber);
 				});
 			};
+			// Outside a session: once its host handed it over to the session it made, the page sends it there; until then a
+			// refusal puts it back here, its held files held again.
+			const sendOutside = (files: Deferred | undefined) => {
+				const { props, overlap } = latest.current;
+				let handed = false;
+				const over: HandOver = (session) => {
+					if (handed) return;
+					handed = true;
+					handOver(
+						{ person: props.person, session, message, how, files, source: store, sent: sendNumber },
+						host,
+						t("handedNotSent"),
+					);
+				};
+				void overlap((ctx) => props.send(parts, how, ctx, over)).then((result) => {
+					if (handed) return;
+					// Answered without a handover: its host sent it itself, and its held files are let go.
+					if (result.kind !== "failed") {
+						files?.handOver();
+						return;
+					}
+					files?.back();
+					store.refused(message, result.error, sendNumber);
+				});
+			};
 			latest.current.props.notice?.onClose();
 			switch (sending.kind) {
 				case "ready":
-					send(message, parts);
+					if (latest.current.props.where.session === undefined) sendOutside(undefined);
+					else send(message, parts);
 					return;
 				case "waiting":
 					// Sent once its files landed; one failing puts it back where it was sent, its failed chip saying so
@@ -164,23 +204,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 						landed === undefined ? store.returned(message, sendNumber) : send(landed, toParts(landed)),
 					);
 					return;
-				case "deferred": {
-					// The send uploads its held files where it goes; any failure puts the message back, files held again.
-					const deferred = sending.files;
-					const { props, overlap } = latest.current;
-					const files = filesAt(deferred, t("filesNotUploaded"));
-					void overlap((ctx) => props.send(parts, how, ctx, files)).then((result) => {
-						files.end();
-						if (result.kind !== "failed") return deferred.settle("sent");
-						deferred.settle("back");
-						// Its files said why on their chips and notice; any other refusal is the send's.
-						if (files.failed()) store.returned(message, sendNumber);
-						else store.refused(message, result.error, sendNumber);
-					});
-				}
+				case "deferred":
+					// Its held files go over with it into the session its host made.
+					sendOutside(sending.files);
 			}
 		},
-		[store, uploads, touch, t, filesAt],
+		[store, uploads, touch, t, host],
 	);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all. `to` left out: to whom chat mode says.
 	const sendAs = useCallback((whenBusy: WhenBusy, to?: SendTo) => {
@@ -245,13 +274,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		},
 		[attach, holding, uploads],
 	);
-	// The failures' Retry: held files go again with a send of the draft; else every failed upload again, through the
-	// part it went through (its current code); one whose part loads stays as it was; one whose part left, or another
-	// plugin's in its place, retries nothing and says so.
-	const retry = useCallback(() => {
-		if (holding) actions.current?.submit();
-		else uploads.retry(report?.now ?? NOWHERE, t("retryGone"));
-	}, [holding, uploads, report, t]);
+	// The failures' Retry: every failed upload again, through the part it went through (its current code); one whose
+	// part loads stays as it was; one whose part left, or another plugin's in its place, retries nothing and says so.
+	// Held files never fail here: they upload in the session their send was handed over to.
+	const retry = useCallback(() => uploads.retry(report?.now ?? NOWHERE, t("retryGone")), [uploads, report, t]);
 	useImperativeHandle(
 		props.ref,
 		() => ({

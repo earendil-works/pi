@@ -164,6 +164,8 @@ export type TailRow =
 	/** The answer being written; `alone`: it stands where the run's line waited, that line's key. */
 	| { readonly kind: "streaming"; readonly key: string; readonly alone: string | undefined }
 	| { readonly kind: "queued"; readonly key: string; readonly item: number }
+	/** The reader's message handed into the conversation, on its way (`handed-sends.tsx`): its send's id. */
+	| { readonly kind: "handed"; readonly key: string; readonly id: string }
 	/** A compaction running: its Durable task, which its Cancel names. */
 	| { readonly kind: "compacting"; readonly key: string; readonly task: number }
 	| { readonly kind: "run-failed"; readonly key: string }

@@ -535,15 +535,22 @@ first visible row's next two rows are kept as fallbacks, for a row that leaves (
   one holding an upload the code before a plugin reload started sends nothing and says to wait or remove it; while a
   send waits on its files, an information notice above the field says so with how far they went. Outside a session (the
   coding app's start screen; the composer takes every slot there too), files are held instead (`DraftUploads.hold`):
-  pending chips with their name and size, nothing uploaded while the place or location may change; a send holding them
-  gives the host's `send` its fourth argument, `files` (`FilesAtSend`), whose `upload(where, ctx)` the host calls once
-  it made the session: the page renders the `attach` parts at that session (`files-at-send.tsx`, a page hold, so the
-  send goes on when the composer goes: the person may leave the start screen), uploads the files
-  there (the first failure answers at once, a later attempt or the context's end cancels one) and answers the parts with
-  them as mentions; any failure of the send puts the message back with the files held again (a failed one negative), and
-  the failures' Retry sends again. A failed upload or held file the code before a plugin reload had says to attach it
-  again (no Retry: that code never had the file); a held-files send under way when the transcript plugin's code is replaced
-  comes back with those words, its upload aborted. The notices and the waiting line are read from the draft's data by the
+  pending chips with their name and size, nothing uploaded while the place or location may change. Every send there
+  gives the host's `send` a fourth argument, `handOver` (`HandOver`): the host makes the session and hands the message
+  over to it, and from then on the page sends it (`handed-sends.tsx`, a page hold, so the send goes on when the
+  composer goes), whatever shows; a refusal before the handover puts the message back with its files held again. A
+  handed send waits for the session's main conversation (the session's own hold, from the server), then belongs to
+  that conversation's draft: its held files go over into that draft's uploads (`Deferred.handOver`,
+  `DraftUploads.adopt`) and upload through the `attach` parts the page renders at the session while its worker starts,
+  their progress, failures and Retry that draft's; the message shows in that conversation's transcript while on its
+  way (a `handed` tail row, faded, "Uploading files…" then "Sending…"; while the conversation still loads, in the
+  list's own layout under the start's edge), and is submitted once its files landed and the conversation is held with
+  Send; a failure puts it back into that conversation's draft with why (back into the composer it came from while the
+  main conversation isn't known: the session gone, its hold failed). The session's composer sends what the person
+  writes meanwhile once every message handed into its conversation settled (`handedOut`): the two never race for the
+  worker. A failed upload or held file the code before a plugin reload had says to attach it again (no Retry: that code
+  never had the file); a handed send under way when the transcript plugin's code is replaced comes back not sent, once
+  its files settled (into the start screen's draft with those words while they were still held there). The notices and the waiting line are read from the draft's data by the
   running code, against its own jobs. Upload chips are never stored (`draft.ts`: while a draft holds one, the draft as
   the composer holds it is page state beside the stored words), so a page load drops them.
 - `TranscriptColumn`: the conversation's column (`column.tsx`, `column.module.css`, Max's Transcript spec, "Column"),

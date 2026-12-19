@@ -6,10 +6,10 @@
 // session (never "A session can't be started here"). The session it opens shows selected in the rail, every level of its
 // path open, also one the person had folded. Page audit round 2: with no Defaults the person reads but Private
 // ones there, the session is Private (the page never sends "shared"); a place the person can't reach, and a session
-// (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; a message
-// whose start screen closes once its session is made still goes, nothing given back; a host moving the token to another
-// place starts it afresh. A failed first message sent again goes into the session its first try made:
-// `start-retry.test.ts`.
+// (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; the session
+// opens at once, the message shown in it on its way, and still goes when the person left it, nothing given back; a
+// host moving the token to another place starts it afresh. The handover on page stand-ins:
+// `start-handover.stand-ins.test.tsx`.
 // Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
 // and the footer's), the first-login card on the field's edges; on a desktop the field's middle about 40% down the
 // screen, on a phone the block at the top, the question still as the block grows.
@@ -124,8 +124,9 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 		});
 
 		// Page audit round 2 (coding C1): the first message's send lived only while the start screen showed; leaving it
-		// first lost the message (the field had emptied, the send never settled). Now the page sends it.
-		it(`sends a message whose start screen closed before it went (${width})`, async () => {
+		// first lost the message (the field had emptied, the send never settled). Now the page sends it, and the session
+		// opens at once: leaving that too still sends it.
+		it(`opens the session at once and sends the message, also when the person left it before it went (${width})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
@@ -135,17 +136,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 					context,
 				);
 				await recordFrames(w.page);
-				// Global settings from the rail's foot (on a phone, in its drawer) and Back: the history entry ahead is a
-				// screen whose holds linger, so going Forward to it later reads nothing before it draws.
 				await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				if (viewport.phone) {
-					await browser.click("[data-coding-rail-open]");
-					await browser.settled("[data-coding-drawer]");
-				}
-				await browser.click('[data-coding-pi-settings="off"]');
-				await browser.wait(`document.querySelector("[data-coding-place-settings]") !== null`);
-				await browser.back();
 				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
 				await stillScreen(browser);
 				const before = await children(w, w.p3);
@@ -153,22 +144,23 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Sent while away")`,
 				);
-				// The new session's conversation is never held while the screen shows: its send waits.
+				// The new session's conversation is never held while the person is there: its send waits.
 				await gateFrames(w.page, "agent-conversation");
 				await browser.click(SEND);
 				const made = await eventually(
 					() => children(w, w.p3),
 					(rows) => rows.length === before.length + 1,
 				).then((rows) => rows.find((session) => !before.includes(session))!);
+				// The session opens before its conversation answers, the message shown on its way.
+				await browser.wait(
+					`document.querySelector("[data-coding-session='${made}']")?.textContent.includes("Sent while away") === true`,
+				);
 				await gatedFrames(w.page);
-				// Forward to Global settings closes the start screen; the send goes on there.
-				await browser.forward();
-				await browser.wait(`document.querySelector("[data-coding-start-composer]") === null`);
-				await releaseFrames(w.page);
-				assert.ok(await inputArrived(w, sessionOf(made)), "the message sent");
-				// Back on the start screen: nothing given back, nothing said.
+				// Back to the start screen: the send goes on.
 				await browser.back();
 				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await releaseFrames(w.page);
+				assert.ok(await inputArrived(w, sessionOf(made)), "the message sent");
 				await stillScreen(browser);
 				assert.equal(
 					await browser.evaluate<boolean>(

@@ -33,6 +33,7 @@ import {
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
 import { type Standalone, standaloneTools } from "./cards.ts";
+import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
@@ -40,10 +41,12 @@ import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSes
 import { useConversationHold } from "./conversation-hold.ts";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 import { type Detail, DetailLevel } from "./detail.ts";
+import { type HandedShown, useHandedSends } from "./handed-sends.tsx";
 import { WaitingLines } from "./in-place.ts";
 import { useKnownMentions } from "./known-mentions.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";
 import type { KeptHeights } from "./list/heights.ts";
+import listStyles from "./list/virtual-list.module.css";
 import { VirtualList } from "./list/virtual-list.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
@@ -54,6 +57,8 @@ import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
+import { StartEdge } from "./rows/edge-row.tsx";
+import { HandedRow } from "./rows/handed-row.tsx";
 import { RowView } from "./rows/row-view.tsx";
 import {
 	type AnyRow,
@@ -89,10 +94,12 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 	// Its steps' code (a script, a read file, an edit) then colors on its first paint.
 	useWarmCodeColors();
 	const hold = useConversationHold(props.parts.models, props.session, props.conversation);
+	// The reader's messages handed into it on their way (a new session's first one): shown while it loads too.
+	const handed = useHandedSends(props.session, props.conversation);
 	switch (hold.kind) {
-		// No conversation yet holds nothing: the loading rows.
+		// No conversation yet holds nothing: the loading rows, or the messages on their way into it.
 		case "loading":
-			return <Loading />;
+			return handed.length === 0 ? <Loading /> : <HandedWhileLoading handed={handed} />;
 		case "unavailable":
 			if (props.revealEntry !== undefined) return <MessageUnavailable />;
 			return (
@@ -105,7 +112,15 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 		case "failed":
 			return <Failed error={hold.error} />;
 		case "ready":
-			return <HeldConversation {...props} conversation={hold.conversation} model={hold.model} feed={hold.feed} />;
+			return (
+				<HeldConversation
+					{...props}
+					conversation={hold.conversation}
+					model={hold.model}
+					feed={hold.feed}
+					handed={handed}
+				/>
+			);
 	}
 }
 
@@ -115,6 +130,7 @@ type HeldProps = TranscriptProps & {
 	readonly parts: TranscriptParts;
 	readonly feed: Held<typeof AgentConversation>;
 	readonly model: ConversationModel;
+	readonly handed: readonly HandedShown[];
 };
 
 type RevealVisit = {
@@ -204,7 +220,7 @@ function HeldConversation(props: HeldProps) {
 	const withdraw = useMemo(() => taker && ((item: number, ctx: Context) => taker({ item }, ctx)), [taker]);
 	switch (state) {
 		case "waiting":
-			return <Loading />;
+			return props.handed.length === 0 ? <Loading /> : <HandedWhileLoading handed={props.handed} />;
 		case "missing":
 			if (props.revealEntry !== undefined) return <MessageUnavailable />;
 			return (
@@ -301,6 +317,35 @@ function Loading() {
 	);
 }
 
+/**
+ * The reader's messages handed into a conversation still loading (a new session's: nothing before them), in place of
+ * the loading rows: laid out as the list will draw them once the conversation is held (its scroller, column and rows,
+ * the start's edge first), so nothing moves when it takes over.
+ */
+function HandedWhileLoading({ handed }: { readonly handed: readonly HandedShown[] }) {
+	return (
+		<div className={`${listStyles.list} ${column.host}`} data-transcript-handed="">
+			<div className={listStyles.scroller}>
+				<div className={`${listStyles.content} ${column.column}`}>
+					<div className={listStyles.row}>
+						<StartEdge />
+					</div>
+					{handed.map((each) => (
+						<div className={listStyles.row} key={each.id}>
+							<HandedRow id={each.id} />
+						</div>
+					))}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/** Handed send `shown`'s row in the list, keyed by its send. */
+function handedRow(shown: HandedShown): TailRow {
+	return { kind: "handed", key: `h:${shown.id}`, id: shown.id };
+}
+
 /** A held conversation's rows in the list, with the feed's `withdraw` (with Send). */
 function Conversation(
 	props: HeldProps & {
@@ -367,13 +412,14 @@ function Conversation(
 	const index = goingIndex(committed);
 	const line = committed[index]!;
 	const current = useMemo(() => goingRow(line, busy, answering && detail !== 1), [line, busy, answering, detail]);
-	const rows = useMemo<readonly AnyRow[]>(
-		() =>
+	const { handed } = props;
+	const rows = useMemo<readonly AnyRow[]>(() => {
+		const shown =
 			tail.length === 0 && current === line
 				? committed
-				: [...committed.slice(0, index), current, ...committed.slice(index + 1), ...tail],
-		[committed, index, line, current, tail],
-	);
+				: [...committed.slice(0, index), current, ...committed.slice(index + 1), ...tail];
+		return handed.length === 0 ? shown : [...shown, ...handed.map(handedRow)];
+	}, [committed, index, line, current, tail, handed]);
 	// The host's callbacks, read when used (an answer shown, a press): a new function each render of the host re-renders
 	// no row. Written after each commit: a render React drops never reaches them.
 	const host = useRef(props);

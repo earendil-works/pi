@@ -12,8 +12,9 @@ import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/env
 import { AgentKind, ConversationInfo, ConversationSetting, type SendPart } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
-import { Composer, type FilesAtSend, type SendHow } from "@earendil-works/p4/v1/web/transcript";
+import { Composer, type HandOver, type SendHow } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
+import { conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { mentionsStandIns, SESSION, SESSION_PLACE, TEAM } from "../../../test/mentions-stand-ins.ts";
 import type { FakeFiles } from "./files-stand-in.ts";
 
@@ -40,12 +41,12 @@ const ROWS: readonly ConversationInfo[] = [
 ];
 
 /**
- * A send the case answers: its parts, its held files (the start screen's: the case uploads them where it says), and how
- * to settle it.
+ * A send the case answers: its parts, its handover (the start screen's: the case hands it over to the session it
+ * says), and how to settle it.
  */
 export type Sent = {
 	readonly parts: readonly SendPart[];
-	readonly files: FilesAtSend | undefined;
+	readonly handOver: HandOver | undefined;
 	readonly answer: (refused: boolean) => void;
 };
 
@@ -57,11 +58,15 @@ export type ComposerAt =
 	| { readonly kind: "session"; readonly folder: string }
 	| { readonly kind: "start"; readonly folder: string | null };
 
-/** A case's page: its composer, every send it made, in order, and `move`: the session's agents work at `folder` now. */
+/**
+ * A case's page: its composer, every send it made, in order, `move`: the session's agents work at `folder` now, and
+ * `close`: closes what the page's stand-ins hold beside it (after the page closed).
+ */
 export type FilesComposer = {
 	readonly page: PageStandIns;
 	readonly sent: Sent[];
 	readonly move: (folder: string) => void;
+	readonly close: (context: Context) => Promise<void>;
 };
 
 /** Opens the composer `at` over `files` at `viewport`; `opened` gets the page at once (the case's teardown). */
@@ -77,6 +82,8 @@ export async function filesComposer(
 	const location = at.folder === null ? null : { machine: MACHINE, folder: ids.folder(at.folder) };
 	// The agent thing's location as the page holds it (one object: one person, one thing), once it is held.
 	let move = (_folder: string) => {};
+	// The start screen's send goes on into the session it made: its conversation, held with Send (closed with the page).
+	const conversation = at.kind === "start" ? await conversationStandIn(SESSION, context) : undefined;
 	const page = await mentionsStandIns(
 		viewport,
 		context,
@@ -89,6 +96,7 @@ export async function filesComposer(
 			],
 			sessionThings: [{ thing: AGENT, kind: AgentKind.name, name: "Agents", ticks: ["read"] }],
 			serve: [
+				...(conversation === undefined ? [] : [conversation.standIn]),
 				files,
 				conversations,
 				settings,
@@ -117,9 +125,13 @@ export async function filesComposer(
 	);
 	opened(page);
 	const sent: Sent[] = [];
-	const send = (parts: readonly SendPart[], _how: SendHow, _context: Context, files?: FilesAtSend) =>
+	const send = (parts: readonly SendPart[], _how: SendHow, _context: Context, handOver?: HandOver) =>
 		new Promise<null>((resolve, reject) =>
-			sent.push({ parts, files, answer: (refused) => (refused ? reject(new Error("refused")) : resolve(null)) }),
+			sent.push({
+				parts,
+				handOver,
+				answer: (refused) => (refused ? reject(new Error("refused")) : resolve(null)),
+			}),
 		);
 	page.render(
 		at.kind === "session" ? (
@@ -133,7 +145,14 @@ export async function filesComposer(
 		),
 	);
 	await page.screen.findByRole("textbox", { name: "Message" });
-	return { page, sent, move: (folder) => move(folder) };
+	return {
+		page,
+		sent,
+		move: (folder) => move(folder),
+		close: async (ctx) => {
+			await conversation?.close(ctx);
+		},
+	};
 }
 
 /** The composer's field. */

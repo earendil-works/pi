@@ -38,6 +38,7 @@ const BASE: Readonly<Record<string, number>> = {
 	marker: 32,
 	failed: 56,
 	queued: 48,
+	handed: 48,
 	compacting: 32,
 	"run-failed": 56,
 };

@@ -1,7 +1,7 @@
 // A file attached on the start screen, before any session (`attach.tsx` with the composer's held files), on page
 // stand-ins (`composer-stand-ins.tsx`: the start screen's composer in Team over This device's files): the composer
 // shows Attach, and a picked file uploads nothing before the send; at the send, the files go to the session it made
-// (the case plays the start screen: `files.upload` for the session Deploy fix), into that session's uploads on the
+// (the case plays the start screen: the send handed over to the session Deploy fix), into that session's uploads on the
 // machine it works on: the location chosen, or This device's home for `null`. The upload's bytes, the chip landing
 // and the first message reaching the model are the browser's (`plugins/transcript/test/attach.test.ts`,
 // `plugins/coding/test/start-attach.test.ts`).
@@ -12,21 +12,25 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { SESSION, SESSION_PLACE } from "../../../test/mentions-stand-ins.ts";
+import { SESSION } from "../../../test/mentions-stand-ins.ts";
 import { Files } from "../contract.ts";
-import { type FilesComposer, filesComposer, MACHINE, MAIN } from "./composer-stand-ins.tsx";
+import { type FilesComposer, filesComposer, MACHINE } from "./composer-stand-ins.tsx";
 import { FakeFiles } from "./files-stand-in.ts";
 
 let page: PageStandIns | undefined;
+let composer: FilesComposer | undefined;
 
 afterEach(async () => {
 	const opened = page;
+	const beside = composer;
 	page = undefined;
+	composer = undefined;
 	if (opened === undefined) return;
 	try {
 		assert.deepEqual(opened.errors, []);
 	} finally {
 		await opened.close(context);
+		await beside?.close(context);
 	}
 });
 
@@ -36,19 +40,22 @@ afterEach(async () => {
  */
 async function start(viewport: typeof DESKTOP, folder: string | null): Promise<FilesComposer> {
 	const files = new FakeFiles("/home/anna", { "/w/a.txt": { kind: "file", text: "a" } });
-	return filesComposer(viewport, files, { kind: "start", folder }, context, (each) => {
+	composer = await filesComposer(viewport, files, { kind: "start", folder }, context, (each) => {
 		page = each;
 	});
+	return composer;
 }
 
-/** Presses Send, and plays the start screen: its files upload for the session it made (they fail to land here). */
+/**
+ * Presses Send, and plays the start screen: the send handed over to the session it made, its files upload there (they
+ * fail to land here).
+ */
 async function sendInto(opened: FilesComposer): Promise<void> {
 	await opened.page.user.click(document.querySelector<HTMLElement>("[data-composer-send]")!);
-	await waitFor(() => assert.ok(opened.sent[0]?.files !== undefined, "the send holds the files"));
-	await opened.sent[0]!.files!.upload(
-		{ workspace: SESSION_PLACE, session: SESSION, conversation: MAIN },
-		context,
-	).catch(() => {});
+	await waitFor(() => assert.ok(opened.sent[0]?.handOver !== undefined, "the send can be handed over"));
+	opened.sent[0]!.handOver!(SESSION);
+	opened.sent[0]!.answer(false);
+	await waitFor(() => assert.ok(attaches(opened.page).length > 0, "uploading in the session"));
 }
 
 /** The `Files.attach` calls the page made: where each went and the name it asked for. */

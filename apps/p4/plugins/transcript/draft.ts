@@ -34,6 +34,11 @@ export type DraftStore = {
 	/** After a send: empties the draft and clears the failure; answers the send's number, for `refused`. */
 	readonly sent: () => number;
 	/**
+	 * A send of another composer handed into this draft (a new-session screen's first message): answers its number
+	 * among this draft's sends, for `refused` and `returned`, the draft left as it is.
+	 */
+	readonly handedIn: () => number;
+	/**
 	 * A send refused for `reason`: puts `message` back before the current draft, on a line of its own, among the
 	 * refused sends still whole at its start in the order they were sent (`send`: the number `sent` answered).
 	 */
@@ -81,7 +86,7 @@ export function useDraftStore(person: PersonId | undefined, draft: string): Draf
 }
 
 /** `person`'s draft `draft` on `host` (see `DraftStore`): one store per draft and running code. */
-function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
+export function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
 	// A person's id (a UUID) holds no `:`; the draft's key, the placing view's text, comes last.
 	const part = `${person}:${draft}`;
 	const words = slotOf(host, DraftWords, part);
@@ -205,6 +210,11 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 		sent: () => {
 			const sends = current().sends + 1;
 			write(EMPTY, { failure: undefined, restored: [], sends });
+			return sends;
+		},
+		handedIn: () => {
+			const sends = state.read().sends + 1;
+			change({ sends });
 			return sends;
 		},
 		refused: (message, reason, send) => {

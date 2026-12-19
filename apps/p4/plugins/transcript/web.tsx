@@ -60,7 +60,7 @@ import { ConversationModels } from "./conversation-model.ts";
 import { DetailLevel } from "./detail.ts";
 import { DetailPicker } from "./detail-picker.tsx";
 import { TranscriptDockView } from "./dock.tsx";
-import { FilesAtSendHold } from "./files-at-send.tsx";
+import { HandedSendsHold } from "./handed-sends.tsx";
 import { RowEstimator } from "./list/estimate.ts";
 import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
@@ -161,8 +161,8 @@ export default defineFacet((host, self) => {
 	menuCommands(self);
 	compactCompletion(self);
 	pageHold(self, DetailCommandHold);
-	// Held files a send outside a session uploads, rendered by the page: the send goes on when its composer goes.
-	pageHold(self, FilesAtSendHold);
+	// The sends handed over to the sessions they made, sent by the page: a send goes on when its composer goes.
+	pageHold(self, HandedSendsHold);
 	preferenceView(self, {
 		preference: DetailLevel,
 		title: messages.message("detail"),

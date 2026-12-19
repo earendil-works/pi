@@ -1,8 +1,8 @@
 // The composer's `attach` parts (`ComposerParts`, target §18): each part's component rendered while the composer shows.
 // The composer attaches with the first part, in plugin order, that reports how; with none it takes no files. A failed
 // upload's Retry asks the part it went through how it attaches now (`PartsReport.now`).
-// They are rendered too where a send outside a session uploads its files (`FilesAtSend`); a part reports `none` with
-// why where nothing attaches, so such a send fails rather than waits.
+// They are rendered too where a send handed over to a session uploads its held files (`handed-sends.tsx`); a part
+// reports `none` with why where nothing attaches, so such a send comes back rather than waits.
 
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { useMessages, useRegistry } from "@earendil-works/p4/v1/web";

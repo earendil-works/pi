@@ -9,6 +9,7 @@ import { AnswerRow } from "./answer-row.tsx";
 import { CallRow } from "./call-row.tsx";
 import { EdgeRow, GapRow } from "./edge-row.tsx";
 import { EntryRow } from "./entry-row.tsx";
+import { HandedRow } from "./handed-row.tsx";
 import { FailedRow, QueuedRow, RunFailedRow } from "./live-rows.tsx";
 import { MarkerRow } from "./marker-row.tsx";
 import { LiveNestedRow, NestedRow } from "./nested-row.tsx";
@@ -66,6 +67,8 @@ export const RowView = memo(function RowView({
 			return <FailedRow entry={row.entry} />;
 		case "queued":
 			return <QueuedRow item={row.item} />;
+		case "handed":
+			return <HandedRow id={row.id} />;
 		case "run-failed":
 			return <RunFailedRow />;
 	}

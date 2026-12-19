@@ -209,7 +209,9 @@ export const catalog = {
 				? "Wird gesendet, sobald die Datei hochgeladen ist"
 				: `Wird gesendet, sobald ${files} Dateien hochgeladen sind`,
 		attachNothing: "hier nimmt nichts Dateien an",
-		filesNotUploaded: "Die Dateien wurden nicht hochgeladen.",
+		handedUploading: "Dateien werden hochgeladen…",
+		handedSending: "Wird gesendet…",
+		handedNotSent: "Die Sitzung wurde erstellt, aber diese Nachricht konnte nicht an sie gesendet werden.",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`

@@ -1,14 +1,15 @@
-// Held files across a plugin apply of the transcript plugin (`transcript/uploads.ts`, `files-at-send.tsx`), in a
-// browser: a held or failed file from before says at once, by its name, to attach it again, with no Retry; a send under
-// way, its upload out, waiting for its part's report, or not yet asked for (the apply came between Send and the
-// upload), comes back with those words, its upload aborted, never waiting on and never with an internal error; a
-// closed notice hides only the files it named. In a session, an upload whose chip was removed after the apply stays
+// Held files across a plugin apply of the transcript plugin (`transcript/uploads.ts`, `handed-sends.tsx`), in a
+// browser: a held file from before, or one whose upload failed in the session the send made, says at once, by its
+// name, to attach it again, with no Retry; a send under way, its upload out in its session, comes back into that
+// session's composer once its file landed, said not sent; one whose files wait for their part's report comes back into
+// the start screen's composer with the reattach words, never with an internal error; a closed notice hides only the
+// files it named. In a session, an upload whose chip was removed after the apply stays
 // gone when the old code's try answers late (a progress, a failure), a send of words between or not, and its file is
 // let go once that try lands.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -17,6 +18,9 @@ import type { CodingWorld } from "../../../test/coding-world.ts";
 import { pasteFiles, plainFile, uploadsIn } from "../../../test/page-uploads.ts";
 import { manifestOf } from "../../../test/support.ts";
 import { apply, BLOCK, chip, count, FIELD, LATER_PART, q, SEND, shot, startWorld } from "./start-attach-world.ts";
+
+/** The session's composer's field, where a send's failure comes back once it is handed over. */
+const SESSION_FIELD = "[data-coding-session] [data-composer] [data-message]";
 
 describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 	for (const failed of [false, true])
@@ -30,13 +34,15 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 				await browser.type(FIELD, "reload me ");
 				await pasteFiles(browser, FIELD, [plainFile("lost.txt", "sample")]);
 				await browser.wait(`${count(chip("pending"))} === 1`);
+				// A failed file is the session's: the send went on there, and its failure came back into its composer.
+				const field = failed ? SESSION_FIELD : FIELD;
 				if (failed) {
 					await browser.click(SEND);
-					await browser.wait(`${count(chip("failed"))} === 1`);
+					await browser.wait(`${count(`${field} [data-chip-kind="upload"][data-upload="failed"]`)} === 1`);
 				}
 				await apply(w, dir);
-				await browser.wait(`${q(FIELD)}?.textContent.includes("lost.txt") === true`);
-				await browser.settled(FIELD);
+				await browser.wait(`${q(field)}?.textContent.includes("lost.txt") === true`);
+				await browser.settled(field);
 				// Said at once, before any send: the file can never go.
 				await browser.wait(
 					`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
@@ -49,7 +55,7 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-	it("gives a send under way back with the reattach words when a plugin apply replaces the composer", async () => {
+	it("gives a send under way back into its session once its file landed when a plugin apply replaces the senders", async () => {
 		const dir = join(await mkdtemp(join(tmpdir(), "p4-start-apply-")), "transcript");
 		await cp("plugins/transcript", dir, { recursive: true });
 		const w = await startWorld(DESKTOP, { shipped: [dir], leaveOut: ["transcript"] });
@@ -62,12 +68,12 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 			await browser.click(SEND);
 			await browser.wait("window.heldUploads.length === 1");
 			await apply(w, dir);
-			await browser.wait(`${q(FIELD)}?.textContent.includes("apply me") === true`);
+			await browser.evaluate("window.releaseUploads()");
+			await browser.wait(`${q(SESSION_FIELD)}?.textContent.includes("apply me") === true`);
 			await browser.wait(
-				`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
+				`${q("[data-coding-session] [data-composer]")}?.textContent.includes("couldn't be sent") === true`,
 			);
-			await browser.wait("window.heldUploads[0].request.p4Aborted === true");
-			assert.equal(await browser.evaluate<boolean>(`${q("[data-upload-retry]")} === null`), true, "no Retry");
+			await browser.wait(`${q(`${SESSION_FIELD} [data-mention-type="pi.files.file"]`)} !== null`);
 			assert.equal(await browser.evaluate<boolean>(`${q("[data-upload-waiting]")} === null`), true, "no wait left");
 			assert.deepEqual(browser.errors, []);
 		} finally {
@@ -94,6 +100,8 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 			await browser.click(SEND);
 			await browser.wait("window.laterParts === 1");
 			await apply(w, dir);
+			// Its files still the start screen's: back there.
+			await browser.back();
 			await browser.wait(`${q(FIELD)}?.textContent.includes("apply me") === true`);
 			await browser.wait(
 				`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
@@ -147,43 +155,6 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 			await rm(dirname(dir), { recursive: true, force: true });
-		}
-	});
-
-	it("gives a send back after a plugin apply that came between Send and its upload, never left waiting", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-start-apply-"));
-		const dir = join(root, "transcript");
-		await cp("plugins/transcript", dir, { recursive: true });
-		// A copy of the coding plugin whose first send pauses right before it asks for the upload, until the page says.
-		const coding = join(root, "coding");
-		await cp("plugins/coding", coding, { recursive: true });
-		const start = join(coding, "first-sends.tsx");
-		const at = "const parts =\n\t\t\t\tpayload.files === undefined";
-		const source = await readFile(start, "utf8");
-		assert.ok(source.includes(at), "the pause's place in the copy");
-		await writeFile(start, source.replace(at, `await new Promise((go) => { window.goUpload = go; });\n${at}`));
-		const w = await startWorld(DESKTOP, { shipped: [dir, coding], leaveOut: ["transcript", "coding"] });
-		const { browser } = w.page;
-		try {
-			await uploadsIn(browser, "hold");
-			await browser.type(FIELD, "apply me ");
-			await pasteFiles(browser, FIELD, [plainFile("lost.txt", "sample")]);
-			await browser.wait(`${count(chip("pending"))} === 1`);
-			await browser.click(SEND);
-			await browser.wait("window.goUpload !== undefined");
-			await apply(w, dir);
-			await browser.wait(`${q(FIELD)} !== null`);
-			await browser.evaluate("window.goUpload()");
-			await browser.wait(`${q(FIELD)}?.textContent.includes("apply me") === true`);
-			await browser.wait(
-				`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
-			);
-			await browser.wait(`${q("[data-upload-waiting]")} === null`);
-			assert.equal(await browser.evaluate<number>("window.uploadCount"), 0, "nothing uploaded");
-			assert.deepEqual(browser.errors, []);
-		} finally {
-			await w.close();
-			await rm(root, { recursive: true, force: true });
 		}
 	});
 });

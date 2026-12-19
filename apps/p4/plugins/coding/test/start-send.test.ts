@@ -1,25 +1,22 @@
-// The start screen's first send holding files, once its session is made, is the page's (`first-sends.tsx`), in a
-// browser: leaving while the session is made still uploads the files there and sends the message, nothing given back
-// and nothing opened; leaving while the message is out lets its answer decide (sent, nothing given back, the closed
-// screen opening nothing); a session removed while its files upload is replaced by a fresh one, also after a failed
-// retry; a text send overtaking a file send leaves the file send to go on into its own session. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The start screen's first send holding files, handed over to its session once made (`start-composer.tsx`, the
+// transcript's `handed-sends.tsx`), in a browser: leaving while the session is made still uploads the files there and
+// sends the message, nothing given back and nothing opened; once made, the session opens at once, the message shown in
+// its transcript while its files upload, and sent once they landed; a failed upload puts the message back into the
+// session's composer, its Retry that composer's; a message the session's composer sends while the first one's files
+// upload goes after it. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { SessionId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { gatedFrames, gateFrames, heldFrames, releaseFrames } from "../../../test/page-tools.ts";
+import { gatedFrames, gateFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { uploadsIn } from "../../../test/page-uploads.ts";
 import { eventually } from "../../../test/until.ts";
 import {
-	BLOCK,
 	children,
 	chip,
 	count,
 	FIELD,
 	inputArrived,
-	leaveAndReturn,
 	madeSince,
 	q,
 	SEND,
@@ -29,7 +26,15 @@ import {
 	uploaded,
 } from "./start-attach-world.ts";
 
-describe("a first send holding files, sent by the page once its session is made", { skip: BROWSER_SKIP }, () => {
+/** The session shown, its composer's field, Send and the messages in its transcript. */
+const SESSION = "[data-coding-session]";
+const SESSION_FIELD = `${SESSION} [data-composer] [data-message]`;
+const SESSION_SEND = `${SESSION} [data-composer] [data-composer-send]`;
+const USER = `${SESSION} [data-transcript-user]`;
+/** The message on its way (a handed send's row), not yet in the conversation. */
+const HANDED = `${SESSION} [data-transcript-handed-row]`;
+
+describe("a first send holding files, handed over to its session once made", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 
@@ -65,11 +70,6 @@ describe("a first send holding files, sent by the page once its session is made"
 				await browser.wait(`${q(FIELD)} !== null && ${q(SHOWN)} !== null`);
 				await browser.settled(FIELD);
 				assert.equal(await browser.evaluate<number>(count(chip("pending"))), 0, "the message not given back");
-				assert.equal(
-					await browser.evaluate<boolean>(`${q(BLOCK)}.textContent.includes("couldn't be sent")`),
-					false,
-					"no failure said",
-				);
 				await w.page.open(w.at([w.pi, w.p3, session]));
 				await browser.wait(`${count(SENT)} === 1`);
 				assert.deepEqual(await children(w, w.p3), [...before, session], "one session");
@@ -79,39 +79,23 @@ describe("a first send holding files, sent by the page once its session is made"
 			}
 		});
 
-		it(`leaves a message already out to its answer when the screen closes: sent, nothing given back (${form})`, async () => {
+		it(`opens the session at once, the message on its way in it while its file uploads (${form})`, async () => {
 			const w = await startedDraft(viewport);
 			try {
 				const { browser } = w.page;
 				const before = await children(w, w.p3);
 				await uploadsIn(browser, "hold");
 				await browser.click(SEND);
+				// Shown in the session before its file landed: the start screen gone, the message said to upload.
+				await browser.wait(`${q(SESSION)}?.textContent.includes("Uploading files…") === true`);
+				await browser.wait(`${q(SESSION)}.textContent.includes("send me")`);
+				assert.equal(await browser.evaluate<boolean>(`${q(FIELD)} === null`), true, "the start screen gone");
 				await browser.wait("window.heldUploads.length === 1");
 				const session = await madeSince(w, before);
-				await gateFrames(w.page, "");
 				await browser.evaluate("window.releaseUploads()");
-				// The submit is out: its call held back.
-				await eventually(
-					() => heldFrames(w.page),
-					(frames) => frames.some((frame) => frame.kind === "call"),
-				);
-				const path = await browser.evaluate<string>("location.pathname + location.search");
-				await leaveAndReturn(w);
-				await releaseFrames(w.page);
-				await eventually(
-					() => uploaded(w, session),
-					({ names }) => names.length === 1,
-				);
-				await browser.wait(`${q("[data-upload-waiting]")} === null`);
-				await browser.settled(FIELD);
-				assert.equal(await browser.evaluate<number>(count(chip("pending"))), 0, "the message not given back");
-				assert.equal(
-					await browser.evaluate<string>("location.pathname + location.search"),
-					path,
-					"the closed screen opens nothing",
-				);
-				await w.page.open(w.at([w.pi, w.p3, session]));
 				await browser.wait(`${count(SENT)} === 1`);
+				await browser.wait(`${q(SESSION)}.textContent.includes("Uploading files…") === false`);
+				assert.equal((await uploaded(w, session)).names.length, 1, "into the session made");
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
@@ -119,40 +103,34 @@ describe("a first send holding files, sent by the page once its session is made"
 		});
 	}
 
-	it("makes a fresh session when the one its files upload to is removed, and again after a failed retry", async () => {
+	it("puts the message back into the session's composer when its upload fails, its Retry and Send there", async () => {
 		const w = await startedDraft(DESKTOP);
 		try {
 			const { browser } = w.page;
 			const before = await children(w, w.p3);
-			await uploadsIn(browser, "hold");
+			await uploadsIn(browser, "fail");
 			await browser.click(SEND);
-			await browser.wait("window.heldUploads.length === 1");
-			const first = await madeSince(w, before);
-			await w.store((store, ctx) => store.removeWorkspace({ workspace: first }, ctx));
-			await browser.wait(`${q("[data-upload-waiting]")} === null && ${count(chip("pending"))} === 1`);
-			await browser.click(SEND);
-			await browser.wait("window.heldUploads.length === 2");
-			await browser.evaluate(`window.heldUploads[1].request.onerror(new ProgressEvent("error"))`);
-			await browser.wait(`${count(chip("failed"))} === 1`);
-			const retried = await madeSince(w, before);
-			await browser.click("[data-upload-retry]");
-			await browser.wait("window.heldUploads.length === 3");
-			await w.store((store, ctx) => store.removeWorkspace({ workspace: retried }, ctx));
-			const fresh = await eventually(
-				() => children(w, w.p3),
-				(rows) => rows.some((each) => !before.includes(each) && each !== retried),
-			).then((rows) => rows.find((each) => !before.includes(each) && each !== retried) as SessionId);
-			await browser.wait("window.heldUploads.length === 4");
-			await browser.evaluate("window.releaseUploads()");
+			const failed = `${SESSION_FIELD} [data-chip-kind="upload"][data-upload="failed"]`;
+			await browser.wait(`${count(failed)} === 1`);
+			await browser.wait(`${q(SESSION_FIELD)}.textContent.includes("send me")`);
+			await browser.wait(
+				`${q(`${SESSION} [data-upload-failed]`)}?.textContent.includes("keep.txt didn't upload") === true`,
+			);
+			const session = await madeSince(w, before);
+			await browser.evaluate(`window.uploadMode = "pass"`);
+			await browser.click(`${SESSION} [data-upload-retry]`);
+			await browser.wait(`${count(`${SESSION_FIELD} [data-chip-kind="upload"]`)} === 0`);
+			await browser.click(SESSION_SEND);
 			await browser.wait(`${count(SENT)} === 1`);
-			assert.deepEqual((await uploaded(w, fresh)).names.length, 1, "the file in the fresh session");
+			assert.equal((await uploaded(w, session)).names.length, 1, "landed in the session made");
+			assert.deepEqual(await children(w, w.p3), [...before, session], "no second session");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("lets a file send overtaken by a text send go on into its own session", async () => {
+	it("sends a message of the session's composer after the first one, whose file still uploads", async () => {
 		const w = await startedDraft(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -161,21 +139,26 @@ describe("a first send holding files, sent by the page once its session is made"
 			await browser.click(SEND);
 			await browser.wait("window.heldUploads.length === 1");
 			const session = await madeSince(w, before);
-			await browser.type(FIELD, "overtakes");
-			await browser.click(SEND);
-			await browser.wait(
-				`${q("[data-coding-session] [data-transcript-user]")}?.textContent.includes("overtakes") === true`,
+			await browser.wait(`${q(SESSION_FIELD)} !== null`);
+			await browser.settled(SESSION_FIELD);
+			await browser.type(SESSION_FIELD, "and this too");
+			await browser.click(SESSION_SEND);
+			await browser.settled(SESSION_FIELD);
+			// Only the first one shows, on its way: the second waits for it in the page.
+			assert.equal(
+				await browser.evaluate<number>(count(USER)),
+				1,
+				"nothing sent while the first one's file uploads",
 			);
-			const after = await children(w, w.p3);
-			// The text send's session shows; the file send goes on into its own.
+			assert.equal(await browser.evaluate<number>(count(HANDED)), 1, "the first one on its way");
 			await browser.evaluate("window.releaseUploads()");
-			assert.ok(await inputArrived(w, session), "the file send's message sent");
-			assert.equal((await uploaded(w, session)).names.length, 1, "into the session its first try made");
-			await browser.back();
-			await browser.wait(`${q(FIELD)} !== null && ${q(SHOWN)} !== null`);
-			await browser.settled(FIELD);
-			assert.equal(await browser.evaluate<number>(count(chip("pending"))), 0, "nothing given back");
-			assert.deepEqual(await children(w, w.p3), after, "no other session");
+			await browser.wait(`${count(USER)} === 2 && ${count(HANDED)} === 0`);
+			const said = await browser.evaluate<string[]>(
+				`[...document.querySelectorAll(${JSON.stringify(USER)})].map((each) => each.textContent)`,
+			);
+			assert.match(said[0]!, /send me/, "the first one first");
+			assert.match(said[1]!, /and this too/);
+			assert.ok(await inputArrived(w, session));
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

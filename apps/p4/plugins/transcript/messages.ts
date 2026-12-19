@@ -242,7 +242,13 @@ export const messages = transcriptPlugin.messages({
 			files === 1 ? "Sending once the file has uploaded" : `Sending once ${files} files have uploaded`,
 		/** Why a send's files didn't upload where it went: nothing there takes files, or one failed. */
 		attachNothing: "nothing here takes files",
-		filesNotUploaded: "The files didn't upload.",
+		/**
+		 * A new session's first message on its way, in its transcript (`handed-sends.tsx`): its files uploading, then sent;
+		 * and why it came back unsent.
+		 */
+		handedUploading: "Uploading files…",
+		handedSending: "Sending…",
+		handedNotSent: "The session was made, but this message couldn't be sent to it.",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
