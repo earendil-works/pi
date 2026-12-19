@@ -1,22 +1,27 @@
-// Schema snapshots: one schema-aware walk checks an app schema against Chord's vocabulary and produces a
-// Chord-owned copy and its normal form (the fingerprint input).
+// Schema snapshots: an app schema as Chord reads it, checked against Chord's vocabulary by one schema-aware walk that
+// also produces its normal form (the fingerprint input). The walk runs at the snapshot's first read, not at its
+// declaration: a facet declares every contract of the files it imports (its own copies), and binds a few of them.
 
 import type { JsonSchema } from "@earendil-works/pi-schema";
 import { isJsonValue, type JsonValue } from "../json.ts";
 import { Followed } from "./schema.ts";
 
 /**
- * A Chord-owned copy of an app schema, its normal form, and whether it has a `bytes()` leaf (values crossing a link
- * then carry raw byte segments); immutable by convention.
+ * An app schema (plain data, immutable by convention: never copied), its normal form, and whether it has a `bytes()`
+ * leaf (values crossing a link then carry raw byte segments). Its first read of any of them checks the schema: one
+ * outside the vocabulary throws an Error naming its path at every read.
  */
 export type Snapshot = { readonly schema: JsonSchema; readonly normal: JsonValue; readonly bytes: boolean };
 
-/** Snapshot of a state, result or params schema. Throws an Error naming `path` for anything outside the vocabulary. */
+/** Snapshot of a state, result or params schema (see `Snapshot`: checked at its first read). */
 export function snapshotSchema(source: unknown, path: string): Snapshot {
 	return snapshotOf(source, path, "open");
 }
 
-/** Snapshot of a method's arguments: every object schema inside must also be closed (records allowed). */
+/**
+ * Snapshot of a method's arguments: every object schema inside must also be closed (records allowed), checked at its
+ * first read.
+ */
 export function snapshotArguments(source: unknown, path: string): Snapshot {
 	return snapshotOf(source, path, "closed");
 }
@@ -25,24 +30,60 @@ export function snapshotArguments(source: unknown, path: string): Snapshot {
 type Objects = "open" | "closed";
 
 /**
- * `source`'s snapshot, walked once per schema object and rule: a schema is plain data, immutable by convention, and one
- * object is snapshotted again and again (a member every later version carries, an interface's members replayed into
- * each kind implementing it). Only a walk that passed is kept: a refused schema throws naming its path each time.
+ * `source`'s snapshot, one per schema object and rule: a schema is plain data, immutable by convention, and one object
+ * is snapshotted again and again (a member every later version carries, an interface's members replayed into each kind
+ * implementing it). A boolean schema (or what is no schema) is read at once.
  */
 function snapshotOf(source: unknown, path: string, objects: Objects): Snapshot {
-	if (typeof source !== "object" || source === null) return walk(source, path, objects, new Set());
+	if (typeof source !== "object" || source === null) {
+		const { normal, bytes } = walk(source, path, objects, new Set());
+		return { schema: source as JsonSchema, normal, bytes };
+	}
 	const kept = snapshots[objects].get(source);
 	if (kept !== undefined) return kept;
-	const snapshot = walk(source, path, objects, new Set());
+	const snapshot = new Unread(source, path, objects);
 	snapshots[objects].set(source, snapshot);
 	return snapshot;
 }
 
-/** The snapshots of app schema objects by the rule they were walked under, each gone with its schema object. */
+/** The snapshots of app schema objects by their rule, each gone with its schema object. */
 const snapshots: Readonly<Record<Objects, WeakMap<object, Snapshot>>> = { open: new WeakMap(), closed: new WeakMap() };
 
-/** A copied keyword value, its normal form, and whether a schema inside it is a bytes leaf. */
-type Copy = { readonly schema: unknown; readonly normal: JsonValue; readonly bytes: boolean };
+/** A schema's normal form and whether it has a `bytes()` leaf: what its walk gives. */
+type Walked = { readonly normal: JsonValue; readonly bytes: boolean };
+
+/** A snapshot whose walk runs at its first read; only a walk that passed is kept (a refused one throws each read). */
+class Unread implements Snapshot {
+	readonly #source: object;
+	readonly #path: string;
+	readonly #objects: Objects;
+	#walked: Walked | undefined;
+
+	constructor(source: object, path: string, objects: Objects) {
+		this.#source = source;
+		this.#path = path;
+		this.#objects = objects;
+	}
+
+	get schema(): JsonSchema {
+		this.#walk();
+		// The app's schema itself: checked, never copied.
+		return this.#source as JsonSchema;
+	}
+
+	get normal(): JsonValue {
+		return this.#walk().normal;
+	}
+
+	get bytes(): boolean {
+		return this.#walk().bytes;
+	}
+
+	#walk(): Walked {
+		this.#walked ??= walk(this.#source, this.#path, this.#objects, new Set());
+		return this.#walked;
+	}
+}
 
 /** Every supported keyword, grouped by how its value is walked. */
 const KEYWORD_GROUPS = {
@@ -71,8 +112,8 @@ const TYPES = new Set(["null", "boolean", "number", "integer", "string", "array"
 
 const BYTES_KEYWORDS = new Set(["type", "minLength", "maxLength"]);
 
-function walk(source: unknown, path: string, objects: Objects, ancestors: Set<object>): Snapshot {
-	if (typeof source === "boolean") return { schema: source, normal: source, bytes: false };
+function walk(source: unknown, path: string, objects: Objects, ancestors: Set<object>): Walked {
+	if (typeof source === "boolean") return { normal: source, bytes: false };
 	if (source instanceof Followed) {
 		throw new Error(`${path}: listOf and whileFollowed mark a state member, not a schema elsewhere`);
 	}
@@ -80,7 +121,6 @@ function walk(source: unknown, path: string, objects: Objects, ancestors: Set<ob
 	if (ancestors.has(source)) throw new Error(`${path}: cyclic schema; use $defs and $ref for recursion`);
 	const isBytes = source.type === "bytes";
 	ancestors.add(source);
-	const schema: [string, unknown][] = [];
 	const normal: [string, JsonValue][] = [];
 	let bytes = isBytes;
 	for (const [key, value] of ownEntries(source, path)) {
@@ -88,22 +128,20 @@ function walk(source: unknown, path: string, objects: Objects, ancestors: Set<ob
 		if (keyword === undefined || (isBytes && keyword !== "annotation" && !BYTES_KEYWORDS.has(key))) {
 			throw new Error(`${path}: unsupported keyword "${key}"`);
 		}
-		const copy = walkKeyword(keyword, value, `${path}.${key}`, objects, ancestors);
-		bytes ||= copy.bytes;
-		schema.push([key, copy.schema]);
+		const walked = walkKeyword(keyword, value, `${path}.${key}`, objects, ancestors);
+		bytes ||= walked.bytes;
 		// Annotations are dropped on schema nodes only; inside data they are ordinary keys.
-		if (keyword !== "annotation") normal.push([key, copy.normal]);
+		if (keyword !== "annotation") normal.push([key, walked.normal]);
 	}
 	ancestors.delete(source);
-	const node = Object.fromEntries(schema);
-	if (objects === "closed" && isOpenObject(node)) {
+	if (objects === "closed" && isOpenObject(source)) {
 		throw new Error(`${path}: argument objects must be closed (additionalProperties: false)`);
 	}
-	if (isBytes) checkBytesBounds(node, path);
-	return { schema: node, normal: Object.fromEntries(normal), bytes };
+	if (isBytes) checkBytesBounds(source, path);
+	return { normal: Object.fromEntries(normal), bytes };
 }
 
-function walkKeyword(keyword: Keyword, value: unknown, path: string, objects: Objects, ancestors: Set<object>): Copy {
+function walkKeyword(keyword: Keyword, value: unknown, path: string, objects: Objects, ancestors: Set<object>): Walked {
 	switch (keyword) {
 		case "schema":
 			return walk(value, path, objects, ancestors);
@@ -119,7 +157,6 @@ function walkKeyword(keyword: Keyword, value: unknown, path: string, objects: Ob
 				([key, item]) => [key, walk(item, `${path}.${key}`, objects, ancestors)] as const,
 			);
 			return {
-				schema: Object.fromEntries(entries.map(([key, item]) => [key, item.schema])),
 				normal: Object.fromEntries(entries.map(([key, item]) => [key, item.normal])),
 				bytes: entries.some(([, item]) => item.bytes),
 			};
@@ -128,19 +165,19 @@ function walkKeyword(keyword: Keyword, value: unknown, path: string, objects: Ob
 			if (typeof value !== "string" || !TYPES.has(value)) {
 				throw new Error(`${path}: unsupported type ${JSON.stringify(value)}`);
 			}
-			return { schema: value, normal: value, bytes: false };
+			return { normal: value, bytes: false };
 		case "required": {
 			if (!Array.isArray(value) || !value.every((name) => typeof name === "string")) {
 				throw new Error(`${path}: expected an array of strings`);
 			}
 			const names = [...value].sort();
-			return { schema: names, normal: names, bytes: false };
+			return { normal: names, bytes: false };
 		}
 		case "enum": {
 			const values = data(value, path).normal;
 			if (!Array.isArray(values)) throw new Error(`${path}: expected an array`);
 			const sorted = [...values].sort((a, b) => compare(JSON.stringify(a), JSON.stringify(b)));
-			return { schema: sorted, normal: sorted, bytes: false };
+			return { normal: sorted, bytes: false };
 		}
 		case "data":
 		case "annotation":
@@ -148,21 +185,19 @@ function walkKeyword(keyword: Keyword, value: unknown, path: string, objects: Ob
 	}
 }
 
-function walkList(value: unknown, path: string, objects: Objects, ancestors: Set<object>): Copy {
+function walkList(value: unknown, path: string, objects: Objects, ancestors: Set<object>): Walked {
 	if (!Array.isArray(value)) throw new Error(`${path}: expected an array of schemas`);
 	const items = Array.from(value, (item, index) => walk(item, `${path}[${index}]`, objects, ancestors));
 	return {
-		schema: items.map((item) => item.schema),
 		normal: items.map((item) => item.normal),
 		bytes: items.some((item) => item.bytes),
 	};
 }
 
-/** A JSON value as a copy with sorted keys; the same copy serves as snapshot and normal form. */
-function data(value: unknown, path: string): Copy {
+/** A JSON value's normal form: a copy with sorted keys. */
+function data(value: unknown, path: string): Walked {
 	if (!isJsonValue(value)) throw new Error(`${path}: expected JSON data (finite numbers, plain objects and arrays)`);
-	const copy = sortedCopy(value);
-	return { schema: copy, normal: copy, bytes: false };
+	return { normal: sortedCopy(value), bytes: false };
 }
 
 function sortedCopy(value: JsonValue): JsonValue {

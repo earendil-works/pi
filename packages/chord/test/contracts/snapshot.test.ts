@@ -1,11 +1,16 @@
-// Tests of schema snapshots: the vocabulary, closed arguments, copies and their normal forms, bytes leaves, one walk
-// per schema object.
+// Tests of schema snapshots: the vocabulary and closed arguments, checked at a snapshot's first read; the app's schema
+// itself (never copied) and its normal form; bytes leaves; one snapshot per schema object.
 
 import { compile } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import { arr, bytes, int, map, obj, opt, str, union } from "../../src/contracts/schema.ts";
 import { snapshotArguments, snapshotSchema } from "../../src/contracts/snapshot.ts";
 import { expectCollected } from "../support.ts";
+
+/** Reads `snapshot` (its first read walks it): what a contract's fingerprint, a binding or a value's check does. */
+function read(snapshot: { readonly normal: unknown }): unknown {
+	return snapshot.normal;
+}
 
 describe("vocabulary", () => {
 	it("accepts primitives, arrays, tuples, objects, records, unions, intersections, $defs/$ref, constraints", () => {
@@ -33,7 +38,7 @@ describe("vocabulary", () => {
 			bytes({ max: 4 }),
 			map(bytes()),
 		];
-		for (const schema of schemas) expect(() => snapshotSchema(schema, "s")).not.toThrow();
+		for (const schema of schemas) expect(() => read(snapshotSchema(schema, "s"))).not.toThrow();
 	});
 
 	it.each([
@@ -67,80 +72,82 @@ describe("vocabulary", () => {
 		["foreign prototype", new (class Schema {})(), "s: expected a schema"],
 		["array as schema", [], "s: expected a schema"],
 	])("refuses %s", (_name, schema, message) => {
-		expect(() => snapshotSchema(schema, "s")).toThrow(message);
+		expect(() => read(snapshotSchema(schema, "s"))).toThrow(message);
 	});
 
 	it("refuses symbol keys, accessors and cycles, naming the path", () => {
-		expect(() => snapshotSchema({ type: "string", [Symbol("x")]: 1 }, "s")).toThrow(
+		expect(() => read(snapshotSchema({ type: "string", [Symbol("x")]: 1 }, "s"))).toThrow(
 			"s: symbol keys are not supported",
 		);
 		const accessor = Object.defineProperty({ type: "object" }, "properties", { get: () => ({}), enumerable: true });
-		expect(() => snapshotSchema(accessor, "s")).toThrow("s.properties: accessors are not supported");
+		expect(() => read(snapshotSchema(accessor, "s"))).toThrow("s.properties: accessors are not supported");
 		const cyclic: { type: string; items?: object } = { type: "array" };
 		cyclic.items = cyclic;
-		expect(() => snapshotSchema(cyclic, "s")).toThrow("s.items: cyclic schema");
-		expect(() => snapshotSchema({ type: "object", properties: { a: { type: 1 } } }, "s")).toThrow(
+		expect(() => read(snapshotSchema(cyclic, "s"))).toThrow("s.items: cyclic schema");
+		expect(() => read(snapshotSchema({ type: "object", properties: { a: { type: 1 } } }, "s"))).toThrow(
 			"s.properties.a.type: unsupported type 1",
 		);
 	});
 
 	it("allows a schema object shared by two places (not a cycle)", () => {
 		const shared = str();
-		expect(() => snapshotSchema(obj({ a: shared, b: shared }), "s")).not.toThrow();
+		expect(() => read(snapshotSchema(obj({ a: shared, b: shared }), "s"))).not.toThrow();
 	});
 });
 
 describe("closed arguments", () => {
 	it("requires every object, nested ones included, to be closed", () => {
-		expect(() => snapshotArguments(obj({ a: obj({ b: str() }) }), "m.args")).not.toThrow();
+		expect(() => read(snapshotArguments(obj({ a: obj({ b: str() }) }), "m.args"))).not.toThrow();
 		const open = (properties: object) => ({ type: "object", properties });
-		expect(() => snapshotArguments(obj({ a: open({ b: str() }) }), "m.args")).toThrow(
+		expect(() => read(snapshotArguments(obj({ a: open({ b: str() }) }), "m.args"))).toThrow(
 			"m.args.properties.a: argument objects must be closed (additionalProperties: false)",
 		);
-		expect(() => snapshotArguments(open({}), "m.args")).toThrow("m.args: argument objects must be closed");
-		expect(() => snapshotArguments(obj({ list: arr(open({})) }), "m.args")).toThrow(
+		expect(() => read(snapshotArguments(open({}), "m.args"))).toThrow("m.args: argument objects must be closed");
+		expect(() => read(snapshotArguments(obj({ list: arr(open({})) }), "m.args"))).toThrow(
 			"m.args.properties.list.items: argument objects must be closed",
 		);
-		expect(() => snapshotArguments({ type: "object" }, "m.args")).toThrow("argument objects must be closed");
+		expect(() => read(snapshotArguments({ type: "object" }, "m.args"))).toThrow("argument objects must be closed");
 	});
 
 	it("accepts a raw closed object schema and records", () => {
 		const closed = { type: "object", properties: { a: str() }, additionalProperties: false };
-		expect(() => snapshotArguments(closed, "m")).not.toThrow();
-		expect(() => snapshotArguments(obj({ tags: map(str()) }), "m")).not.toThrow();
+		expect(() => read(snapshotArguments(closed, "m"))).not.toThrow();
+		expect(() => read(snapshotArguments(obj({ tags: map(str()) }), "m"))).not.toThrow();
 	});
 
 	it("checks objects inside $defs, unions and tuples", () => {
 		const open = { type: "object", properties: { a: str() } };
-		expect(() => snapshotArguments(union([open, str()]), "m")).toThrow("m.anyOf[0]: argument objects");
-		expect(() => snapshotArguments({ type: "array", items: [open] }, "m")).toThrow("m.items[0]: argument objects");
-		expect(() => snapshotArguments({ $defs: { A: open }, $ref: "A" }, "m")).toThrow("m.$defs.A: argument objects");
+		expect(() => read(snapshotArguments(union([open, str()]), "m"))).toThrow("m.anyOf[0]: argument objects");
+		expect(() => read(snapshotArguments({ type: "array", items: [open] }, "m"))).toThrow(
+			"m.items[0]: argument objects",
+		);
+		expect(() => read(snapshotArguments({ $defs: { A: open }, $ref: "A" }, "m"))).toThrow(
+			"m.$defs.A: argument objects",
+		);
 	});
 
 	it("does not apply to state or results", () => {
-		expect(() => snapshotSchema({ type: "object", properties: { a: str() } }, "state")).not.toThrow();
+		expect(() => read(snapshotSchema({ type: "object", properties: { a: str() } }, "state"))).not.toThrow();
 	});
 });
 
 describe("snapshots", () => {
-	it("are copies, independent of later changes to the app's schema objects", () => {
-		const app = obj({ text: str(), tags: arr(str()) }) as { properties: { text: object }; required: string[] };
+	it("are the app's schema itself, never copied (plain data, immutable by convention)", () => {
+		const app = obj({ text: str(), tags: arr(str()) });
 		const { schema } = snapshotSchema(app, "s");
-		(app.properties.text as { minLength?: number }).minLength = 5;
-		app.required.push("x");
-		expect(schema).not.toBe(app);
+		expect(schema).toBe(app);
 		expect(compile(schema).check({ text: "", tags: [] })).toBe(true);
 	});
 
-	it("copy data values (defaults, consts)", () => {
-		const fallback = { a: [1] };
-		const { schema } = snapshotSchema({ type: "object", default: fallback, additionalProperties: false }, "s");
-		fallback.a.push(2);
-		const copied = (schema as { default: { a: number[] } }).default;
-		expect(copied).toEqual({ a: [1] });
+	it("are checked at their first read of the schema, the normal form or the bytes mark, and at each read after", () => {
+		for (const field of ["schema", "normal", "bytes"] as const) {
+			const snapshot = snapshotSchema({ not: {} }, "s");
+			expect(() => snapshot[field]).toThrow('s: unsupported keyword "not"');
+			expect(() => snapshot[field]).toThrow('s: unsupported keyword "not"');
+		}
 	});
 
-	it("copy a bytes leaf as data: the compiled check comes from its keywords", () => {
+	it("check a bytes leaf by its keywords: the compiled check comes from them", () => {
 		const { schema } = snapshotSchema(bytes({ max: 2 }), "s");
 		expect(schema).toEqual({ type: "bytes", maxLength: 2 });
 		expect(compile(schema).check(new Uint8Array(2))).toBe(true);
@@ -152,8 +159,8 @@ describe("snapshots", () => {
 	});
 
 	it("refuse a bytes marker with other keywords or bad bounds", () => {
-		expect(() => snapshotSchema({ type: "bytes", items: {} }, "s")).toThrow('s: unsupported keyword "items"');
-		expect(() => snapshotSchema({ type: "bytes", maxLength: -1 }, "s")).toThrow(
+		expect(() => read(snapshotSchema({ type: "bytes", items: {} }, "s"))).toThrow('s: unsupported keyword "items"');
+		expect(() => read(snapshotSchema({ type: "bytes", maxLength: -1 }, "s"))).toThrow(
 			"s: bytes bounds must be non-negative integers",
 		);
 	});
@@ -207,10 +214,10 @@ describe("one walk per schema object", () => {
 		expect(snapshotSchema(obj({ text: str() }), "e")).not.toBe(open);
 	});
 
-	it("keeps no refusal: a schema outside the vocabulary throws naming its path each time", () => {
+	it("keeps no refusal: a schema outside the vocabulary throws at every read, naming its first snapshot's path", () => {
 		const open = { type: "object", properties: {} };
-		expect(() => snapshotArguments(open, "first")).toThrow("first: argument objects must be closed");
-		expect(() => snapshotArguments(open, "second")).toThrow("second: argument objects must be closed");
+		expect(() => read(snapshotArguments(open, "first"))).toThrow("first: argument objects must be closed");
+		expect(() => read(snapshotArguments(open, "second"))).toThrow("first: argument objects must be closed");
 		expect(snapshotSchema(open, "state").normal).toEqual({ properties: {}, type: "object" });
 	});
 

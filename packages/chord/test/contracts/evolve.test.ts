@@ -164,13 +164,14 @@ describe("edits", () => {
 	});
 
 	it("checks every edit: closed arguments and the vocabulary", () => {
-		expect(() => evolve(NotesV1, (e) => e.args("add", { type: "object", properties: { text: str() } }))).toThrow(
-			"notes v2.methods.add.args: argument objects must be closed",
-		);
-		expect(() => evolve(InfoV1, (e) => e.addMethod("m", { type: "object", properties: {} }, nul()))).toThrow(
-			"info v2.members.m.args: argument objects must be closed",
-		);
-		expect(() => evolve(NotesV1, (e) => e.state("count", { not: {} } as never))).toThrow(
+		// Each checked at the first read of the version (its fingerprint), not at the edit.
+		expect(
+			() => evolve(NotesV1, (e) => e.args("add", { type: "object", properties: { text: str() } })).fingerprint,
+		).toThrow("notes v2.methods.add.args: argument objects must be closed");
+		expect(
+			() => evolve(InfoV1, (e) => e.addMethod("m", { type: "object", properties: {} }, nul())).fingerprint,
+		).toThrow("info v2.members.m.args: argument objects must be closed");
+		expect(() => evolve(NotesV1, (e) => e.state("count", { not: {} } as never)).fingerprint).toThrow(
 			'notes v2.state.count: unsupported keyword "not"',
 		);
 		expect(() => evolve(NotesV1, (e) => e.state("count", { type: "object", properties: {} }))).not.toThrow();

@@ -252,7 +252,7 @@ export function readTick(value: unknown, path: string): DeclaredTick {
 
 const NO_NAMES: readonly string[] = [];
 
-/** A remote declaration's members as Chord-owned snapshots, and which state members are followed. */
+/** A remote declaration's members as snapshots, and which state members are followed. */
 function readRemoteMembers(
 	declaration: { readonly state?: unknown; readonly methods?: unknown; readonly events?: unknown },
 	name: string,
@@ -305,7 +305,7 @@ function unfollowed(value: unknown, member: string, followed: Set<string>): unkn
 }
 
 /**
- * An admission schema as Chord-owned data, with its fingerprint. Declaration policy: JSON only (no `bytes()` leaf), an
+ * An admission schema as a snapshot, with its fingerprint. Declaration policy: JSON only (no `bytes()` leaf), an
  * object whose fields are the admitted data (`granted` is Chord's, slice 15 §1.2).
  */
 export function admissionData(schema: unknown, path: string): AdmissionData {
@@ -385,10 +385,22 @@ export function keyedSnapshot(schema: unknown, key: KindShape | undefined, path:
 	const snapshot = snapshotSchema(schema, path);
 	if (key === undefined) return snapshot;
 	kindParams(key);
-	return { ...snapshot, key };
+	// Read through: the snapshot's walk runs at its first read.
+	return {
+		get schema() {
+			return snapshot.schema;
+		},
+		get normal() {
+			return snapshot.normal;
+		},
+		get bytes() {
+			return snapshot.bytes;
+		},
+		key,
+	};
 }
 
-/** A `queries` member as Chord-owned snapshots: its items' schema, and each named query's arguments, closed. */
+/** A `queries` member as snapshots: its items' schema, and each named query's arguments, closed. */
 function readQueries(member: QueriesMember, path: string): QueriesData {
 	const args = entriesOf(member.args, `${path}.args`).map(
 		([query, schema]) => [query, queryArguments(schema, `${path}.args.${query}`)] as const,
@@ -407,7 +419,7 @@ export function queryArguments(schema: unknown, path: string): Snapshot {
 	return snapshot;
 }
 
-/** One method declaration as Chord-owned snapshots; its arguments must be closed. */
+/** One method declaration as snapshots; its arguments must be closed (checked at their first read). */
 export function readMethod(method: Method, path: string): MethodData {
 	return {
 		args: snapshotArguments(method.args, `${path}.args`),

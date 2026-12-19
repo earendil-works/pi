@@ -44,8 +44,8 @@ const hostAddress = () => Server();
 
 /** Declares through an untyped door, as a JavaScript caller would. */
 const untyped = {
-	remote: remote as (name: unknown, declaration: unknown) => unknown,
-	local: local as (name: unknown, declaration: unknown) => unknown,
+	remote: remote as (name: unknown, declaration: unknown) => { readonly fingerprint: string },
+	local: local as (name: unknown, declaration: unknown) => { readonly fingerprint: string },
 };
 
 describe("declaration checks", () => {
@@ -141,48 +141,47 @@ describe("declaration checks", () => {
 			{ version: 1, params: {}, hostAddress, state: { s: method() } },
 			"n.state.s: a method belongs in methods",
 		],
-		[
-			"bad state schema",
-			"n",
-			{ version: 1, params: {}, hostAddress, state: { s: { not: {} } } },
-			'n.state.s: unsupported keyword "not"',
-		],
+	])("remote refuses %s", (_case, name, declaration, message) => {
+		expect(() => untyped.remote(name, declaration)).toThrow(message);
+	});
+
+	// A schema is checked at its snapshot's first read (its contract's fingerprint, a binding, a value's check), not at
+	// its declaration: a facet declares every contract of the files it imports and binds a few.
+	it.each([
+		["bad state schema", { state: { s: { not: {} } } }, 'n.state.s: unsupported keyword "not"'],
 		[
 			"open arguments",
-			"n",
-			{
-				version: 1,
-				params: {},
-				hostAddress,
-				methods: { m: method({ type: "object", properties: {} }) },
-			},
+			{ methods: { m: method({ type: "object", properties: {} }) } },
 			"n.methods.m.args: argument objects must be closed",
 		],
 		[
 			"bad result",
-			"n",
-			{ version: 1, params: {}, hostAddress, methods: { m: method(undefined, { not: {} }) } },
+			{ methods: { m: method(undefined, { not: {} }) } },
 			'n.methods.m.result: unsupported keyword "not"',
 		],
-	])("remote refuses %s", (_case, name, declaration, message) => {
-		expect(() => untyped.remote(name, declaration)).toThrow(message);
+	])("remote refuses %s at its first read", (_case, members, message) => {
+		const declared = untyped.remote("n", { version: 1, params: {}, hostAddress, ...members });
+		expect(() => declared.fingerprint).toThrow(message);
+		expect(() => declared.fingerprint).toThrow(message);
 	});
 
 	it.each([
 		["unknown key", { version: 1, params: {}, members: {}, variants: {} }, 'i: unknown key "variants"'],
 		["a host address", { version: 1, params: {}, members: {}, hostAddress }, 'i: unknown key "hostAddress"'],
-		[
-			"bad member schema",
-			{ version: 1, params: {}, members: { s: { not: {} } } },
-			'i.members.s: unsupported keyword "not"',
-		],
-		[
-			"open arguments",
-			{ version: 1, params: {}, members: { m: method({ type: "object", properties: {} }) } },
-			"i.members.m.args: argument objects must be closed",
-		],
 	])("local refuses %s", (_case, declaration, message) => {
 		expect(() => untyped.local("i", declaration)).toThrow(message);
+	});
+
+	it.each([
+		["bad member schema", { s: { not: {} } }, 'i.members.s: unsupported keyword "not"'],
+		[
+			"open arguments",
+			{ m: method({ type: "object", properties: {} }) },
+			"i.members.m.args: argument objects must be closed",
+		],
+	])("local refuses %s at its first read", (_case, members, message) => {
+		const declared = untyped.local("i", { version: 1, params: {}, members });
+		expect(() => declared.fingerprint).toThrow(message);
 	});
 
 	it("refuse a remote declaration without a host address at the type level", () => {
@@ -827,24 +826,29 @@ describe("followed members (ERNDL-1242: listOf, whileFollowed)", () => {
 		expect(() =>
 			untyped.remote("app.board", { version: 1, params: {}, hostAddress, events: { e: listOf(Note) } }),
 		).toThrow(`app.board.events.e: ${followed}`);
-		expect(() =>
-			untyped.remote("app.board", {
-				version: 1,
-				params: {},
-				hostAddress,
-				methods: { m: method(whileFollowed(Note) as never) },
-			}),
+		// A method's schemas, a schema inside a state member and a keyed member's are checked at their first read.
+		expect(
+			() =>
+				untyped.remote("app.board", {
+					version: 1,
+					params: {},
+					hostAddress,
+					methods: { m: method(whileFollowed(Note) as never) },
+				}).fingerprint,
 		).toThrow(`app.board.methods.m.args: ${followed}`);
-		expect(() =>
-			untyped.remote("app.board", {
-				version: 1,
-				params: {},
-				hostAddress,
-				state: { nested: obj({ list: listOf(Note) as never }) },
-			}),
+		expect(
+			() =>
+				untyped.remote("app.board", {
+					version: 1,
+					params: {},
+					hostAddress,
+					state: { nested: obj({ list: listOf(Note) as never }) },
+				}).fingerprint,
 		).toThrow(`app.board.state.nested.properties.list: ${followed}`);
-		expect(() =>
-			untyped.local("app.store", { version: 1, params: {}, members: { k: keyed(whileFollowed(Note) as never) } }),
+		expect(
+			() =>
+				untyped.local("app.store", { version: 1, params: {}, members: { k: keyed(whileFollowed(Note) as never) } })
+					.fingerprint,
 		).toThrow(`app.store.members.k: ${followed}`);
 	});
 });

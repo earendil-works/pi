@@ -22,10 +22,10 @@ const Keyed = defineDocument("app.keyed", {
 const args = obj({ command: str() });
 
 describe("defineJob", () => {
-	it("keeps its name, version, Chord's copies of its schemas, its state and concurrency", () => {
+	it("keeps its name, version, its schemas (the app's, never copied), its state and concurrency", () => {
 		const Shell = defineJob("app.shell", { version: 2, args, result: int(), state: Progress, concurrency: 1 });
 		expect(Shell).toMatchObject({ name: "app.shell", version: 2, state: Progress, concurrency: 1, accepts: {} });
-		expect(Shell.args.schema).not.toBe(args);
+		expect(Shell.args.schema).toBe(args);
 		expectTypeOf(Shell).toEqualTypeOf<JobDefinition<{ command: string }, number, { output: string }>>();
 		const Plain = defineJob("app.plain", { version: 1, args, result: str() });
 		expectTypeOf(Plain).toEqualTypeOf<JobDefinition<{ command: string }, string, undefined>>();

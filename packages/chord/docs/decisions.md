@@ -6175,3 +6175,21 @@ and "A watch waits through a first failure" (natives).
   of 730 ms, the server listens after about 1,100 ms instead of 1,510 ms. The names are the same as the read's (436 of
   `/v1`, 318 of `/v1/server`, compared).
 - (Tests: `host-exports.test.ts`, "bundles nothing for a Node host package this process loaded".)
+
+## A schema is checked at its first read and never copied (2026-12-19; the owner said yes)
+
+- **Problem:** declaring a contract walked every schema at once: it checked the vocabulary (and closed argument
+  objects), built the normal form and copied the schema into a Chord-owned object. A facet declares every contract of
+  the files it imports (its own copies of them) and binds few: a p4 server start made 5,203 snapshots and read 2,784
+  of them, a session worker made 2,551 and read about 915. The copy guarded against an app changing a schema object
+  after declaring it, which nothing does and Chord's own rule already rules out (same-host values are plain data,
+  immutable by convention, never copied to enforce it).
+- **Rule:** a snapshot holds the app's schema object itself; its walk (the vocabulary, closed arguments, the normal
+  form, the `bytes()` mark) runs at its first read of the schema, the normal form or the mark: the version's
+  fingerprint, a binding, a value's check. A schema outside the vocabulary throws then, naming the path of the
+  snapshot's first declaration, at every read; one in a contract nothing reads is never reported. Declaration policies
+  that read the mark at declaration (an admission's, an event's, a query's arguments: JSON only) still walk there.
+- **Measured** (p4's sources, a copy of a live Pi's data): walks skipped 46% on the server, about 64% in a worker;
+  at about 15 µs per walk (the earlier profile) about 35 ms per server start and 25 ms per worker start.
+- (Tests: `snapshot.test.ts`, "are checked at their first read…", "are the app's schema itself, never copied";
+  `declare.test.ts`, "refuses … at its first read".)
