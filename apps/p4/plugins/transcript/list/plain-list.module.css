@@ -1,7 +1,7 @@
 /*
- * The transcript's virtual list (Max's Transcript spec): a scroller filling its pane, its content the conversation's
- * column, the fade at the top (rows that scroll up fade out below it), and
- * the actions over the lower edge: the to-end button, which fades and scales in and out. Elanor's tokens only.
+ * The transcript's list (`plain-list.tsx`, Max's Transcript spec): a scroller filling its pane, its content the
+ * conversation's column, the fade at the top (rows that scroll up fade out below it), and the actions over the lower
+ * edge: the to-end button, which fades and scales in and out. Elanor's tokens only.
  */
 
 .list {
@@ -15,8 +15,8 @@
 /*
  * Positioned, so it contains its rows' absolute elements (the visually hidden ", " of a call row): with `.list` as their
  * containing block, those in rows below the scroller's edge stretched the pane's own scroller, which then scrolled the
- * whole conversation, composer and all, up off its place. No browser anchoring: the list keeps the reader's row itself
- * (`virtual-list.tsx`).
+ * whole conversation, composer and all, up off its place. The browser's anchoring keeps the reader's row where rows
+ * above it change (`plain-list.tsx`).
  */
 .scroller {
 	position: relative;
@@ -24,7 +24,7 @@
 	min-block-size: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	overflow-anchor: none;
+	overflow-anchor: auto;
 }
 
 /*
@@ -35,8 +35,48 @@
 	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
 }
 
+/*
+ * A row is laid out whole as it is drawn; from the next frame on (`data-seen`, the list's) it is neither laid out nor
+ * painted while off screen (`content-visibility: auto`), at the height the browser remembered from that first layout
+ * (`auto`; the 0 is never used). Skipped, it contains its paint, so its box spans the column's padding: what it hangs
+ * past its text (a run line's fill) stays inside it.
+ */
 .row {
+	contain-intrinsic-block-size: auto 0px;
+	margin-inline: calc(-1 * var(--transcript-column-padding, 0px));
 	padding-block: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--transcript-column-padding, 0px);
+}
+
+.row[data-seen] {
+	content-visibility: auto;
+}
+
+/*
+ * The top edge is never the row the browser keeps in place: it stays first as an earlier page arrives below it, and a
+ * reader kept by it would stay at the top of each new page, which asks for the next one.
+ */
+.row[data-row-key="edge"] {
+	overflow-anchor: none;
+}
+
+/*
+ * Nor the row right after the edge or a gap: its key follows the row before it (a run's row, `afterKey` in `rows.ts`),
+ * so as an earlier page arrives there it is drawn anew, and the browser keeps no row whose element went.
+ */
+.row[data-row-key="edge"] + .row,
+.row[data-row-key^="gap:"] + .row {
+	overflow-anchor: none;
+}
+
+/*
+ * Without the browser's anchoring (Safari before 27) no row is skipped: its Safari may leave a row skipped once blank
+ * as it comes into view again (WebKit bug 321501).
+ */
+@supports not (overflow-anchor: auto) {
+	.row[data-seen] {
+		content-visibility: visible;
+	}
 }
 
 /* A requested streaming anchor lets the page put the committed row back by its measured top. */
@@ -98,7 +138,7 @@
 }
 
 /* A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. */
-.row[data-reveal-entry]:not(:has([data-reveal-border])) {
+.row[data-reveal-entry]:not(:has([data-reveal-border])) > * {
 	border-radius: var(--semantic-dimension-radius-small);
 	outline: 1px solid var(--semantic-color-focus-halo);
 	outline-offset: 3px;

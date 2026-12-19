@@ -3311,10 +3311,10 @@ view mounted again:
   above it measure, not the pixel position.
 - A scroller that places itself as it mounts (follows its end, jumps to the chosen row) checks
   `element.dataset.restoring` first: while it is set, the chrome is putting it back, and a scroll then is the reader's
-  place (`"end"`: to its end) (`plugins/transcript/list/virtual-list.tsx`, `puttingBack`).
+  place (`"end"`: to its end) (`plugins/transcript/list/plain-list.tsx`, `puttingBack`).
 - A list that loads its rows in pages answers `data-scroll-wanted="<key>"` on its scroller: it loads until that row is
   in, then sets `data-scroll-wanted-at` to the row's top in its content, and the chrome places it
-  (`virtual-list.tsx`, `seek`; [`page.md`](page.md) "A list keeps its reader's row").
+  (`plain-list.tsx`, `seek`; [`page.md`](page.md) "A list keeps its reader's row").
 
 Test it in the browser: scroll, step away (`navigate` or a link), `browser.back()`, then read the scroller's
 `scrollTop` at every frame (`plugins/chrome/test/entry-scrollers.test.ts`).

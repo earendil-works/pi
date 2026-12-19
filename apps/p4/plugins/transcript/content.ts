@@ -1,4 +1,4 @@
-// A message's content as rows draw it, and what the list's estimate reads of a row.
+// A message's content as rows draw it.
 
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import {

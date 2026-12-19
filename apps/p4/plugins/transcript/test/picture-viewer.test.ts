@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { gateFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { loadAll } from "../../../test/transcript-page.ts";
 
 /** The probe plugin: its page shows a session's conversation. */
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
@@ -61,9 +62,12 @@ async function pictures(viewport: Viewport) {
 		writer((probe) =>
 			probe.say({ from: { kind: "person", person: page.as.person, name: page.as.name }, text, images }, context),
 		);
-	await page.open(`/probe?session=${session}&composer=0`);
-	await w.shows("[data-transcript-scroller]");
-	return { w, say, writer };
+	const open = async () => {
+		await page.open(`/probe?session=${session}&composer=0`);
+		await w.shows("[data-transcript-scroller]");
+	};
+	await open();
+	return { w, say, writer, open };
 }
 
 /** Presses → in the viewer. */
@@ -112,25 +116,34 @@ for (const viewport of [PHONE, DESKTOP]) {
 
 		// Astra must 3: the list letting the opener's row go released the open viewer's URLs.
 		it("keeps the open viewer's pictures while the list lets their row go, and releases them once it closes", async () => {
-			const { w, say, writer } = await pictures(viewport);
+			const { w, say, writer, open } = await pictures(viewport);
 			const { page } = w;
 			try {
+				// The message, then more rows after it than the list keeps drawn at its end (`KEEP_ROWS` in
+				// `list/plain-list.tsx`), the page opened anew on them.
 				await say("five", 5);
+				await writer((probe) =>
+					probe.seed(
+						{ from: { kind: "person", person: page.as.person, name: page.as.name }, count: 2000 },
+						context,
+					),
+				);
+				await open();
+				await loadAll(page.browser);
+				await page.browser.evaluate(`document.querySelector(${JSON.stringify(CELL)}).scrollIntoView()`);
 				await page.browser.wait(`document.querySelectorAll(${JSON.stringify(CELL)}).length === 4`);
 				const src = await page.browser.evaluate<string>(`document.querySelector('${CELL} img').src`);
 				await page.browser.click(CELL);
 				await page.browser.wait(SHOWN);
 				const released = () => page.browser.evaluate<boolean>(`window.revoked.includes(${JSON.stringify(src)})`);
-				await writer(async (probe) => {
-					for (let index = 0; index < 40; index++)
-						await probe.say({ text: `paragraph ${index} ${"many words ".repeat(65)}` }, context);
-				});
-				// The list at its end, far below the message: its row let go.
-				await page.browser.wait(`(() => {
+				// The reader back at the end (the viewer covers the list: a wheel turn down and a scroll by script), at rest
+				// there: the oldest rows leave, the message's among them.
+				await page.browser.evaluate(`(() => {
 					const scroller = document.querySelector("[data-transcript-scroller]");
+					scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
 					scroller.scrollTop = scroller.scrollHeight;
-					return document.querySelector(${JSON.stringify(CELL)}) === null;
 				})()`);
+				await page.browser.wait(`document.querySelector(${JSON.stringify(CELL)}) === null`);
 				assert.equal(await page.browser.evaluate(SHOWN), true, "the viewer still open");
 				assert.equal(await released(), false, "its picture's URL kept");
 				await page.browser.back();

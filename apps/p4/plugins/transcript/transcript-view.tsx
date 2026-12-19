@@ -8,7 +8,6 @@ import { type Context, reportError, type SessionId, type TableItem, withAbortSig
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
-	type AssistantMessage,
 	ErrorLine,
 	type Held,
 	useAction,
@@ -36,7 +35,6 @@ import { type Standalone, standaloneTools } from "./cards.ts";
 import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
-import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
 import { useConversationHold } from "./conversation-hold.ts";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
@@ -44,10 +42,8 @@ import { type Detail, DetailLevel } from "./detail.ts";
 import { type HandedShown, useHandedSends } from "./handed-sends.tsx";
 import { WaitingLines } from "./in-place.ts";
 import { useKnownMentions } from "./known-mentions.ts";
-import type { Estimable, RowEstimator } from "./list/estimate.ts";
-import type { KeptHeights } from "./list/heights.ts";
-import listStyles from "./list/virtual-list.module.css";
-import { VirtualList } from "./list/virtual-list.tsx";
+import listStyles from "./list/plain-list.module.css";
+import { PlainList } from "./list/plain-list.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { copyWithMentions } from "./mention-copy.ts";
@@ -80,11 +76,9 @@ import { StepsSheet } from "./steps-sheet.tsx";
 import styles from "./transcript.module.css";
 import { TranscriptContext, type TranscriptShared, useSliceSubscribe } from "./transcript-context.ts";
 
-/** What the page facet gives every transcript: the models of the held feeds, the kept heights, the estimator. */
+/** What the page facet gives every transcript: the models of the held feeds and the visits' reveals. */
 export type TranscriptParts = {
 	readonly models: ConversationModels;
-	readonly heights: KeptHeights;
-	readonly estimator: RowEstimator;
 	readonly visits: Map<string, RevealVisit>;
 };
 
@@ -364,7 +358,6 @@ function Conversation(
 	if (request !== undefined && !addressed) setAddressed(true);
 	const deferEarlier = addressed || request !== undefined;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
-	const more = useSyncExternalStore(model.subscribe, () => model.earlier() !== "start");
 	const sparse = useSyncExternalStore(model.subscribe, () => model.loadGapsManually());
 	const loadGapsManually = deferEarlier || sparse;
 	const cards = useRegistry(ToolCards);
@@ -476,32 +469,6 @@ function Conversation(
 	const mentions = useKnownMentions(session, conversation, items);
 	// One per shown conversation: `Conversation` is keyed by it.
 	const [paths] = useState(() => new PathMentions());
-	const shownAs = `${session}/${conversation}`;
-	const heights = useMemo(() => parts.heights.of(shownAs), [parts.heights, shownAs]);
-	// Shown once committed: a render React drops keeps nothing and drops no other conversation's heights.
-	useLayoutEffect(() => parts.heights.shown(shownAs, heights), [parts.heights, shownAs, heights]);
-	const { estimator } = parts;
-	// Each row's estimable, made once per row object (rows are kept while unchanged): a layout after each commit asks
-	// for every row not measured yet, and would read their texts again. A streaming or queued row's text changes under
-	// one object: made anew each time.
-	const estimables = useMemo(() => new WeakMap<AnyRow, Estimable>(), []);
-	const estimableOf = useCallback(
-		(row: AnyRow) => {
-			if (row.kind === "streaming" || row.kind === "queued") return estimable(row, model);
-			let known = estimables.get(row);
-			if (known === undefined) {
-				known = estimable(row, model);
-				estimables.set(row, known);
-			}
-			return known;
-		},
-		[estimables, model],
-	);
-	const estimate = useCallback((row: AnyRow) => estimator.estimate(estimableOf(row)), [estimator, estimableOf]);
-	const measured = useCallback(
-		(row: AnyRow, height: number) => estimator.learn(estimableOf(row), height),
-		[estimator, estimableOf],
-	);
 	const renderRow = useCallback((row: AnyRow, visit: object | undefined) => <RowView row={row} expand={visit} />, []);
 	const { overlap } = useAction(props.feed);
 	const onEarlier = useCallback(() => model.loadEarlier(overlap), [model, overlap]);
@@ -536,24 +503,20 @@ function Conversation(
 									onCopy={copyWithMentions}
 								>
 									{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
-									<VirtualList
+									<PlainList
 										rows={rows}
-										heights={heights}
-										estimate={estimate}
-										measured={measured}
 										renderRow={renderRow}
 										anchorOf={scrollAnchor}
 										anchorAliasOf={scrollAnchorAlias}
 										restoreAnchor={restoreAnchor}
 										reveal={reveal}
 										deferEarlier={deferEarlier}
+										earlier={committed[0]?.kind === "edge" && committed[0].more}
 										onEarlier={onEarlier}
-										more={more}
 										toEndLabel={t("toEnd")}
 										scrollerRef={(element) => {
 											scroller.current = element;
 											shown.root(element);
-											if (element !== null) estimator.resize(columnText(element));
 										}}
 									/>
 								</section>
@@ -664,44 +627,4 @@ function useTail(
 		previous.current = rows;
 		return rows;
 	});
-}
-
-/** What the estimator reads of `row`: its kind, its text's length, its images. */
-function estimable(row: AnyRow, model: ConversationModel): Estimable {
-	switch (row.kind) {
-		case "user": {
-			const { content } = saidOf(row.entry, row.entry.model?.[0]?.content);
-			return { kind: row.kind, chars: textOf(content).length, images: imagesOf(content) };
-		}
-		case "entry": {
-			const content = contentOf(row.entry);
-			return { kind: row.kind, chars: textOf(content).length, images: imagesOf(content) };
-		}
-		case "answer":
-			return { kind: row.kind, chars: answerOf(row.entry.model![0] as AssistantMessage).text.length, images: [] };
-		case "streaming": {
-			// Its text so far, as an answer's: the estimator learns from each frame's height, which grows with the text
-			// (its thinking is its run's line).
-			const partial = model.live.get("answer");
-			const chars = partial === undefined ? 0 : answerOf(partial as unknown as AssistantMessage).text.length;
-			return { kind: row.kind, chars, images: [] };
-		}
-		case "queued": {
-			const input = model.live.get("queued").find((each) => each.id === row.item);
-			return { kind: row.kind, chars: textOf(saidOf(input?.entry, input?.content).content).length, images: [] };
-		}
-		default:
-			return { kind: row.kind, chars: 0, images: [] };
-	}
-}
-
-/**
- * The width of the text in `scroller`'s column (the rows' content box, `column.module.css`: capped, with its keylines'
- * padding), what the estimator lays a row's text out in; the scroller's own while the column isn't there.
- */
-function columnText(scroller: HTMLElement): number {
-	const column = scroller.querySelector<HTMLElement>("[data-selectable]");
-	if (column === null) return scroller.clientWidth;
-	const style = getComputedStyle(column);
-	return column.clientWidth - Number.parseFloat(style.paddingInlineStart) - Number.parseFloat(style.paddingInlineEnd);
 }

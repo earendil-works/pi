@@ -1,4 +1,4 @@
-// The transcript's virtual list (`list/virtual-list.tsx`) on page stand-ins: what only its life shows. A scroll places
+// The transcript's list (`list/plain-list.tsx`) on page stand-ins: what only its life shows. A scroll places
 // the rows at once, queueing no frame, so a frame the browser holds back (a suspended frame queue) keeps nothing of the
 // list once it unmounted: not its props, nor what they close over (after an apply of plugins, the code of the
 // generation it was rendered by). Scrolling, geometry and paint stay in the browser: `transcript-view.test.ts`.
@@ -10,7 +10,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { collected } from "../../../test/until.ts";
-import { VirtualList } from "../list/virtual-list.tsx";
+import { PlainList } from "../list/plain-list.tsx";
 
 const pi = ids.workspace("pi");
 const anna = ids.person("anna");
@@ -50,7 +50,7 @@ function heldFrames(run: () => void): { readonly held: ReadonlyMap<number, Frame
 	};
 }
 
-describe("the transcript's virtual list", () => {
+describe("the transcript's list", () => {
 	let page: PageStandIns | undefined;
 	let restore: (() => void) | undefined;
 
@@ -71,20 +71,17 @@ describe("the transcript's virtual list", () => {
 		page = standIns;
 		// What the list's props close over: a retired generation's code, in the transcript.
 		const kept = (() => {
-			const generation = { estimate: 40 };
+			const generation = { label: "Scroll to the end" };
 			standIns.render(
-				<VirtualList<Row>
+				<PlainList<Row>
 					rows={NO_ROWS}
-					heights={new Map()}
-					estimate={() => generation.estimate}
-					measured={() => {}}
-					renderRow={() => null}
+					renderRow={() => (generation.label === "" ? null : null)}
 					anchorOf={(row) => row.key}
 					anchorAliasOf={() => undefined}
 					restoreAnchor={() => false}
 					deferEarlier={false}
+					earlier={false}
 					onEarlier={() => {}}
-					more={false}
 					toEndLabel="Scroll to the end"
 				/>,
 			);

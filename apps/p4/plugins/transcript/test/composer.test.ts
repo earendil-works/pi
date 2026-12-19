@@ -700,10 +700,6 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await b.wait(`document.querySelector("[data-message]").innerText.includes("second follow-up")`);
 				await frames(b, 6);
 				const after = await b.evaluate<number>(LAST_ROW_GAP);
-				const spacer = await b.evaluate<number>(
-					`document.querySelector('[data-transcript-spacer="bottom"]').offsetHeight`,
-				);
-				assert.ok(spacer <= 1, `no room held below the rows: the bottom spacer is ${spacer} px`);
 				assert.ok(
 					Math.abs(after - before) <= 1,
 					`the last row ends where it did before the queue: ${after} px above the list's end, was ${before} px`,

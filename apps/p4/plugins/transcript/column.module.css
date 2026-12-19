@@ -1,6 +1,6 @@
 /*
  * The conversation's column (Max's Transcript spec, "Column"; `column.tsx`, the `TranscriptColumn` token): the
- * container of the transcript's rows (`list/virtual-list.tsx`), of its loading, denial and failure lines
+ * container of the transcript's rows (`list/plain-list.tsx`), of its loading, denial and failure lines
  * (`transcript-view.tsx`), of the dock below the list (`dock.tsx`) and of what other plugins stand in it (the coding
  * app's start composer). Their texts stand on its two keylines, the inner edges of its padding. Elanor's tokens only.
  */

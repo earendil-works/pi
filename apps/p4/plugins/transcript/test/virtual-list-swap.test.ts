@@ -1,4 +1,4 @@
-// The transcript's scroll over applies of a plugin that gives a tool card (`list/virtual-list.tsx`; hot swap): the
+// The transcript's scroll over applies of a plugin that gives a tool card (`list/plain-list.tsx`; hot swap): the
 // owner's plugin `swap-card` gives the card of tool `swap_card`, one generation token per apply. Deploy fix's
 // transcript is scrolled once (a real scroll) while any frame asked for is held back, as a suspended frame queue holds
 // it (cancelling it still works): the list places its rows at once and asks for none. The plugin is applied three more

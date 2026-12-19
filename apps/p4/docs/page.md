@@ -655,7 +655,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - **Select all takes a pane's region** (`data-selectable`): Cmd+A (Ctrl+A) outside a field selects the focused pane's
   selectable content alone, never the whole page, through the layout's Select all (`pi.layout.select-all`, target
   §21). A view marks the element holding what Select all should take with `data-selectable` (the transcript's rows,
-  `list/virtual-list.tsx`, the rows drawn; a document's version; a file viewer's text), the one region of its content a
+  `list/plain-list.tsx`, the rows drawn; a document's version; a file viewer's text), the one region of its content a
   person would copy whole, its selection opted in as above. Each pane handles the command in its own scope while it
   holds a region (`SelectAllCommand`, `plugins/layout/pane-commands.tsx`), taking the region around the focus, else its
   first (a pane's body takes the focus from a press on nothing focusable); in a pane without one, and in a field, the
@@ -824,10 +824,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then; one that follows its end itself (a transcript) marks itself `data-follows-end`, and is only told so for a frame (`data-restoring="end"`): it owns its position and puts itself there, unless a message it reveals for this visit takes the place (followed by the chrome as its content grows, a running turn would keep it restoring). A
   scroller in a sheet or a popup (a portal outside the main area) is not kept: Back closes it.
 - **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
-  again (a virtual list's rows, estimated until drawn; rows loaded anew) carry `data-scroll-anchor="<a key stable for
+  again (a list's rows drawn anew, or loaded anew) carry `data-scroll-anchor="<a key stable for
   the row>"`. The chrome keeps the rows the scroller showed with their offsets, and on Back puts the first of them drawn
   at its offset again, however the rows above it measure now. A list that places itself must do two more things (the
-  transcript's list, `plugins/transcript/list/virtual-list.tsx`, does both). First, yield while the chrome puts it back:
+  transcript's list, `plugins/transcript/list/plain-list.tsx`, does both). First, yield while the chrome puts it back:
   the scroller carries `data-restoring` meanwhile (`"end"` while it goes to its end, which such a list follows anyway);
   otherwise it neither follows its end nor keeps its rows in place by hand, and a scroll then is the reader's place, not
   one to undo. Second, bring in the row it is put back by: while none of the rows is drawn, the scroller carries

@@ -1,6 +1,6 @@
 // The transcript plugin's web facet: the components behind its contract's tokens (`/v1/web/transcript`).
 // What its parts share for the page's life lives here, in the facet (a reload of the plugin starts it over): the
-// models of the held conversations, the measured heights of the 8 conversations shown last, the rows' estimator.
+// models of the held conversations and the visits' reveals.
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -61,8 +61,6 @@ import { DetailLevel } from "./detail.ts";
 import { DetailPicker } from "./detail-picker.tsx";
 import { TranscriptDockView } from "./dock.tsx";
 import { HandedSendsHold } from "./handed-sends.tsx";
-import { RowEstimator } from "./list/estimate.ts";
-import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
 import { MessageMentionPart } from "./mention-chip.tsx";
 import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
@@ -93,8 +91,6 @@ export default defineFacet((host, self) => {
 	const models = new ConversationModels(FRAMES);
 	const parts: TranscriptParts = {
 		models,
-		heights: new KeptHeights(),
-		estimator: new RowEstimator(),
 		visits: new Map(),
 	};
 	self.contribute(Components, [

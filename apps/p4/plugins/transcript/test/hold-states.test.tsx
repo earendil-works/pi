@@ -25,8 +25,6 @@ import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import type { StepsSpot } from "../contract.web.ts";
 import { ConversationModels } from "../conversation-model.ts";
-import { RowEstimator } from "../list/estimate.ts";
-import { KeptHeights } from "../list/heights.ts";
 import { FRAMES } from "../live-store.ts";
 import { messages } from "../messages.ts";
 import { SessionComposerView } from "../session-composer.tsx";
@@ -82,8 +80,6 @@ async function closeChecked(page: PageStandIns | undefined): Promise<void> {
 /** The transcript's parts, as its page facet makes them. */
 const transcriptParts = () => ({
 	models: new ConversationModels(FRAMES),
-	heights: new KeptHeights(),
-	estimator: new RowEstimator(),
 	visits: new Map(),
 });
 

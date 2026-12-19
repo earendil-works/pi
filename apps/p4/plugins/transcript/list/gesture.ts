@@ -1,8 +1,9 @@
-// Whether the reader moves the list right now (p2's `scroll-gesture.ts`): a finger or the mouse is down on it, or the
+// The reader's input on the list (`listenToReader`) and whether the reader moves the list right now (p2's
+// `scroll-gesture.ts`): a finger or the mouse is down on it, or the
 // scroll it started (a fling's momentum, a wheel's or a key's smooth scroll) still runs. Meanwhile the list writes no
 // scroll position: iOS ignores a write under a finger and stops a fling's momentum on one, Safari's next scroll step
 // undoes it (its scrolling thread goes on from the position it had: the rows jump by the write and back), and a write
-// cancels a wheel's smooth scroll. Corrections wait (`virtual-list.tsx`) until the scroll settles.
+// cancels a wheel's smooth scroll. Writes wait (`plain-list.tsx`) until the scroll settles.
 //
 // After the input ends a tail stays open while scroll events come: momentum sends scroll events but no touch events,
 // so each one opens the tail again, which closes `SETTLE_MS` after the last one. The slow end of a fling can move less
@@ -122,4 +123,112 @@ export class ScrollGesture {
 		else if (this.#tail?.kind === "frames") this.#tail.cancel();
 		this.#tail = undefined;
 	}
+}
+
+/** What the list does at the reader's input (`listenToReader`). */
+export type ReaderInput = {
+	/** A wheel, a press, a key or a finger down: the reader takes the list. */
+	readonly started: () => void;
+	/** A wheel turn or a finger's move: the reader moves the list. */
+	readonly moved: () => void;
+	/** The reader moves the list up, away from its end: heard before the scroll it makes. */
+	readonly up: () => void;
+	/** A finger or the mouse lifted. */
+	readonly lifted: () => void;
+};
+
+/**
+ * Hears the reader's input on `element` for `gesture` and tells `on` (passive listeners: scrolling never waits on
+ * them); the returned function stops. A touch alone doesn't move the list up (a tap on a button at the end); a finger
+ * moving down does.
+ */
+export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on: ReaderInput): () => void {
+	let touchY = 0;
+	// The element a finger went down on: a row leaving the DOM under the finger takes the finger's events with it, the
+	// lift too (it no longer reaches the list), so the lift is heard there as well.
+	let touched: EventTarget | null = null;
+	const untouch = () => {
+		touched?.removeEventListener("touchend", lifted);
+		touched?.removeEventListener("touchcancel", lifted);
+		touched = null;
+	};
+	function lifted(): void {
+		untouch();
+		gesture.lift();
+		on.lifted();
+	}
+	const listeners: [string, (event: Event) => void][] = [
+		[
+			"wheel",
+			(event) => {
+				gesture.wheel();
+				on.started();
+				on.moved();
+				if ((event as WheelEvent).deltaY < 0) on.up();
+			},
+		],
+		[
+			"pointerdown",
+			(event) => {
+				// Touches go by their touch events: a scrolling touch cancels its pointer.
+				if ((event as PointerEvent).pointerType === "touch") return;
+				gesture.press();
+				on.started();
+			},
+		],
+		[
+			"keydown",
+			() => {
+				gesture.wheel();
+				on.started();
+			},
+		],
+		[
+			"touchstart",
+			(event) => {
+				gesture.press();
+				touchY = fingerY(event) ?? 0;
+				untouch();
+				touched = event.target;
+				if (touched !== element) {
+					touched?.addEventListener("touchend", lifted, { passive: true });
+					touched?.addEventListener("touchcancel", lifted, { passive: true });
+				}
+				on.started();
+			},
+		],
+		[
+			"touchmove",
+			(event) => {
+				on.moved();
+				const y = fingerY(event);
+				if (y !== undefined && y > touchY + 4) on.up();
+			},
+		],
+		["touchend", lifted],
+		["touchcancel", lifted],
+		["contextmenu", lifted],
+	];
+	for (const [type, listener] of listeners) element.addEventListener(type, listener, { passive: true });
+	// The mouse can be released outside the list (dragging its scroll bar, a selection dragged past its edge), or its
+	// release never come (a context menu opened, the window left mid-press).
+	const released = (event: Event) => {
+		if ((event as PointerEvent).pointerType !== "touch") lifted();
+	};
+	window.addEventListener("pointerup", released, { passive: true });
+	window.addEventListener("pointercancel", released, { passive: true });
+	window.addEventListener("blur", lifted, { passive: true });
+	return () => {
+		untouch();
+		for (const [type, listener] of listeners) element.removeEventListener(type, listener);
+		window.removeEventListener("pointerup", released);
+		window.removeEventListener("pointercancel", released);
+		window.removeEventListener("blur", lifted);
+	};
+}
+
+/** The first finger's height of a touch event; none for an event without fingers (a synthetic one carries none). */
+function fingerY(event: Event): number | undefined {
+	// Feature detection: an event dispatched as a plain `Event` has no `touches`.
+	return "touches" in event ? (event as TouchEvent).touches[0]?.clientY : undefined;
 }

@@ -13,7 +13,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { CODEMODE_TOOL, type Standalone } from "../cards.ts";
 import type { NestedCall } from "../contract.web.ts";
-import { Layout } from "../list/layout.ts";
+import { RowIndex } from "../list/row-index.ts";
 import { RowCache } from "../row-cache.ts";
 import {
 	afterKey,
@@ -126,22 +126,21 @@ describe("committed rows", () => {
 		const calls = new CallCache();
 		const layout = (items: TranscriptItem[]) => {
 			const drawn = committedRows(items, rows, calls, NONE, NO_RESULTS, 1);
-			return new Layout(
-				drawn.map(scrollAnchor),
-				new Map(),
-				() => 10,
-				(index) => scrollAnchorAlias(drawn[index]!),
+			return new RowIndex(
+				drawn,
+				(at) => scrollAnchor(drawn[at]!),
+				(at) => scrollAnchorAlias(drawn[at]!),
 			);
 		};
 		const id = `entry:${held.entry.id}`;
 		const streaming: TailRow = { kind: "streaming", key: answerKey({ timestamp: 700 }), alone: undefined };
 		const saved = scrollAnchor(streaming);
 		const afterCommit = layout([held]);
-		assert.ok(afterCommit.indexOf(id) !== undefined);
-		assert.equal(afterCommit.indexOf(saved), afterCommit.indexOf(id), "the streaming anchor names the committed row");
+		assert.ok(afterCommit.of(id) !== undefined);
+		assert.equal(afterCommit.of(saved), afterCommit.of(id), "the streaming anchor names the committed row");
 		const afterPaging = layout([older, held]);
-		assert.ok(afterPaging.indexOf(id) !== undefined, "the committed anchor still resolves after paging");
-		assert.equal(afterPaging.indexOf(saved), undefined, "a shared timestamp cannot select either committed answer");
+		assert.ok(afterPaging.of(id) !== undefined, "the committed anchor still resolves after paging");
+		assert.equal(afterPaging.of(saved), undefined, "a shared timestamp cannot select either committed answer");
 	});
 
 	it("shows the exact answer's text when it would be grouped under Steps", () => {

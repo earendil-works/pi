@@ -54,10 +54,9 @@ const GAPS = `(() => {
 })()`;
 
 /**
- * The list below its last row once the run is over: the blank between it and the scroller's end, the bottom spacer,
- * and whether at the end.
+ * The list below its last row once the run is over: the blank between it and the scroller's end, and whether at the end.
  */
-type Below = { readonly gap: number; readonly spacer: number; readonly atEnd: boolean };
+type Below = { readonly gap: number; readonly atEnd: boolean };
 
 const BELOW = `(() => {
 	const s = document.querySelector("[data-transcript-scroller]");
@@ -65,7 +64,6 @@ const BELOW = `(() => {
 	const top = s.getBoundingClientRect().top - s.scrollTop;
 	return {
 		gap: Math.round(s.scrollHeight - (last.getBoundingClientRect().bottom - top)),
-		spacer: document.querySelector('[data-transcript-spacer="bottom"]').offsetHeight,
 		atEnd: s.scrollHeight - s.clientHeight - s.scrollTop <= 4,
 	};
 })()`;
@@ -138,9 +136,9 @@ describe("a long run on a phone", { skip: BROWSER_SKIP }, () => {
 		return w.page.browser.evaluate<Below>(BELOW);
 	}
 
-	/** Asserts no blank below the last row: no spacer, the scroller ending at the row (its padding aside). */
+	/** Asserts no blank below the last row: the scroller ending at the row (its padding aside). */
 	function noBlank(below: Below): void {
-		assert.ok(below.gap <= 8 && below.spacer === 0, `blank below the last row: ${JSON.stringify(below)}`);
+		assert.ok(below.gap <= 8, `blank below the last row: ${JSON.stringify(below)}`);
 		assert.equal(below.atEnd, true);
 	}
 
