@@ -2,7 +2,7 @@
 // place's Settings, code mode's Settings part and make step, and the places and things tools' page.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { CodeIcon, FolderIcon, interfaceHeading, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { CheckRow, CodeIcon, FolderIcon, interfaceHeading, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { AgentToolsV1 } from "./agent-tools-interface.ts";
 import { ARCHIVE_CARD, ARCHIVE_TOOL, RESTORE_CARD, RESTORE_TOOL } from "./archive-card.ts";
@@ -35,6 +35,7 @@ export default defineFacet((_host, self) => {
 		hiddenLine: messages.message("codemodeHidden"),
 	});
 	switchesPage(self, PlacesToolsKind, {
+		makeRow: CheckRow,
 		title: messages.message("placesTitle"),
 		icon: FolderIcon,
 		switches: PLACES_SWITCHES,
