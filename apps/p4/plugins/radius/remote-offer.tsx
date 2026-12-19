@@ -1,9 +1,11 @@
 // The Radius plugin's offer of a public address (`PublicAddressSetup`): under an invite link that works only on this
-// device, an owner's row opening Global → Radius, where remote access is turned on (after a sign-in, when the Pi has
-// none). Nothing for anyone else, or while Pi or its Radius thing loads.
+// device, an owner's link opening Global → Radius, where remote access is turned on (after a sign-in, when the Pi has
+// none): a link, not a row, as the sheet centres the made link's block. Nothing for anyone else, or while Pi or its
+// Radius thing loads.
 
+import { Link } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ActionRow, RowList, useLinks, useMe, useMessages, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useLinks, useMe, useMessages, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
 import { RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SETTINGS } from "./own.ts";
@@ -18,7 +20,7 @@ export function RemoteOffer() {
 	return pi === undefined ? null : <InPi pi={pi} />;
 }
 
-/** The offer's row once Pi `pi` lists its Radius thing. */
+/** The offer's link once Pi `pi` lists its Radius thing. */
 function InPi({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
@@ -29,13 +31,9 @@ function InPi({ pi }: { readonly pi: WorkspaceId }) {
 			: undefined;
 	if (thing === undefined) return null;
 	return (
-		<RowList>
-			<ActionRow
-				data={{ "data-radius-remote-offer": "" }}
-				href={links.href({ kind: "thing", workspace: pi, thing }, SETTINGS)}
-				label={t("turnOnRemote")}
-			/>
-		</RowList>
+		<Link data-radius-remote-offer="" href={links.href({ kind: "thing", workspace: pi, thing }, SETTINGS)}>
+			{t("turnOnRemote")}
+		</Link>
 	);
 }
 
