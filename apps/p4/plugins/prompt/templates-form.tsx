@@ -4,6 +4,7 @@
 
 import { Stack } from "@earendil-works/elanor-react";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	RowList,
@@ -32,7 +33,7 @@ const LOOK: SwitchesLook = {
 
 /** The make form (`SwitchesMake`). */
 export function TemplatesMake(props: MakeProps<TemplatesSwitches>) {
-	return <SwitchesMake {...props} kind={TemplatesKind} look={LOOK} />;
+	return <SwitchesMake {...props} kind={TemplatesKind} look={LOOK} row={CheckRow} />;
 }
 
 /**
