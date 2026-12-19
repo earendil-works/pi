@@ -48,7 +48,8 @@ const DRAWER = "[data-phone-navigation]";
 const RAIL = "[data-coding-rail-open]";
 const INBOX = "[data-coding-inbox-entry]";
 const LEFT = "[data-coding-drawer-kept]";
-const TOUR = "/?app=pi.onboarding.app";
+/** An app with a Close link in its title bar and no rail (`test/plugins/bar-hold`). */
+const CLOSE_APP = "/?app=p4-test-bar-hold.close";
 const element = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
 const center = (box: { top: number; height: number }) => box.top + box.height / 2;
 
@@ -436,10 +437,10 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(browser.errors, []);
 		});
 
-		it("uses the empty rail slot for Tour's More without stealing taps from the page", async () => {
+		it("uses the empty rail slot for an app's More without stealing taps from the page", async () => {
 			const { browser } = pi;
 			const { inFrame } = shell;
-			await pending(TOUR);
+			await pending(CLOSE_APP);
 			const more = "[data-title-bar-more]:not([hidden])";
 			await wait(`${element(MENU)} && ${element(more)} && ${element("[data-plugins-chip]")}`);
 			for (const dir of ["ltr", "rtl"]) {
@@ -455,7 +456,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 				);
 			}
 			await click(more);
-			await wait(element("[data-title-bar-panel] [data-tour-close]"));
+			await wait(element("[data-title-bar-panel] [data-bar-close]"));
 			await back();
 			await wait(`!${element("[data-title-bar-panel]")}`);
 
@@ -485,7 +486,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 					const { top, bottom } = bar.getBoundingClientRect();
 					const controls = [...bar.querySelectorAll("a, button")].filter(button => button.offsetWidth);
 					return {
-						close: controls.some(button => button.matches("[data-tour-close]")),
+						close: controls.some(button => button.matches("[data-bar-close]")),
 						more: controls.some(button => button.matches("[data-title-bar-more]")),
 						escaped: controls.filter(button => {
 							const r = button.getBoundingClientRect();
@@ -506,8 +507,8 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 		it("keeps both statuses clear of the host and account when the page disconnects", async () => {
 			const { server, browser } = pi;
 			const { inFrame } = shell;
-			await pending(TOUR);
-			await wait(element("[data-tour-close]"));
+			await pending(CLOSE_APP);
+			await wait(element("[data-bar-close]"));
 			await inFrame('document.documentElement.dir = "rtl"');
 			assert.deepEqual(browser.errors, []);
 			await server.stop(context);
