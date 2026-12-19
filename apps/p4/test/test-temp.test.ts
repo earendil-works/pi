@@ -373,10 +373,13 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 			return started;
 		};
 		try {
-			// Its owner is gone: a pid no process has.
+			// Use a pid that has exited. macOS ps rejects an out-of-range pid, leaving the owner's status unknown.
+			const owner = spawnSync(process.execPath, ["--version"], { timeout: 15_000 });
+			assert.ifError(owner.error);
+			assert.equal(owner.status, 0);
 			const stale = join(root, "run-old");
 			mkdirSync(stale);
-			writeFileSync(join(stale, "owner"), "999999999 1\n");
+			writeFileSync(join(stale, "owner"), `${owner.pid} 1\n`);
 			const seen = join(base, "seen");
 			const staleCopy = await copy(stale, seen);
 			// A live run (this test is its owner), however old, whose name begins as the stale one's.
@@ -828,6 +831,12 @@ describe("macOS's ps answers", () => {
 
 	it("a silent ps -p that lists none says the owner is gone", () => {
 		const answer = `(args) => ({ status: args.includes("-p") ? 1 : 0, stdout: "", stderr: "" })`;
+		assert.equal(kept(LIVE, answer), false);
+	});
+
+	it("another user's negative uid in the ps listing still lets a stale run be removed", () => {
+		const row = "-2 4321 1 4321 ?? S Mon Dec  1 10:00:00 2025 /usr/bin/example";
+		const answer = `(args) => args.includes("-p") ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: "${row}\\n", stderr: "" }`;
 		assert.equal(kept(LIVE, answer), false);
 	});
 

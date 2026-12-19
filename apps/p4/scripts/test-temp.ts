@@ -480,9 +480,9 @@ const PS: ProcessTable = {
 		if (lines === undefined) throw new Error("ps failed");
 		for (const line of lines) {
 			if (line.trim() === "") continue;
-			// lstart is five words in the C locale: "Mon Dec  1 10:00:00 2025".
+			// macOS can print a signed uid (nobody is -2). lstart is five words in the C locale: "Mon Dec  1 10:00:00 2025".
 			const match =
-				/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)(?:\s+(.*))?$/.exec(
+				/^\s*(-?\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)(?:\s+(.*))?$/.exec(
 					line,
 				);
 			// A line it can't read: the listing can't be told.
