@@ -1,7 +1,8 @@
 /* The first run's hero (hero.tsx): the Pi ROAM lockup on its unit `--lock` (set by the first run's column,
  * first-run.module.css: 1.25rem on a desktop, as large as a phone's column allows; or by the hero's `unit`; else
  * 1.25rem, narrower where the view is), the symbol's 4 x 4 cells beside the wordmark, the tagline
- * under both (its size and start set by the fit). The wordmark's height and lift are the lettering's own proportions
+ * a clear gap under both (its size and start set by the fit). The intro builds this same box, gap and all, so the
+ * handover has nothing to jump. The wordmark's height and lift are the lettering's own proportions
  * (591.4 and 14.5 units for the symbol's 560). Elanor's tokens, the logo's among them. */
 
 .hero {
@@ -26,7 +27,8 @@
 	display: grid;
 	grid-template-columns: auto auto;
 	column-gap: calc(var(--s) * 1.25);
-	row-gap: calc(var(--s) * 0.7);
+	/* A clear gap between the lockup and its tagline: the token at Home's size, in step with a smaller unit's lockup. */
+	row-gap: min(2 * var(--semantic-dimension-space-gap-x-large), calc(var(--s) * 3.2));
 	align-items: start;
 }
 
