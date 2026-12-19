@@ -421,6 +421,7 @@ describe("the entry points", () => {
 			"SessionAccess",
 			"SessionDeliveries",
 			"Spent",
+			"StdioTransport",
 			"StreamableHttpTransport",
 			"ThingBlocks",
 			"ThingCleanups",
