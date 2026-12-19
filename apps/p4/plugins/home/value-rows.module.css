@@ -1,6 +1,6 @@
 /* Home's value rows (radius-rows.tsx, models-act.tsx, provider-choice.tsx): a list under a rule, each at least 3rem,
  * its mark in a 1.75rem square, its detail below the title or a short status at the end. Only a button takes the
- * ghost fill: the whole row for navigation, just the control beside a provider's name. */
+ * ghost fill: the whole row for navigation. */
 
 .rows {
 	display: flex;
@@ -57,8 +57,7 @@ button.row:enabled:active {
 }
 
 /* Leave room for the name even when a translated status or action needs a second line. */
-.value,
-.disconnect {
+.value {
 	flex: none;
 	max-inline-size: 45%;
 	overflow-wrap: anywhere;
@@ -107,21 +106,6 @@ button.row:focus-visible {
 .value {
 	text-align: end;
 	font-weight: 500;
-}
-
-.disconnect {
-	white-space: normal;
-	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
-	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
-	min-block-size: var(--semantic-dimension-size-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-@media (hover: hover) {
-	.disconnect:hover {
-		color: var(--semantic-color-text-primary);
-	}
 }
 
 /* A row's mark or icon at its start (a provider's mark, Session defaults', a Radius row's icon), in the choice's

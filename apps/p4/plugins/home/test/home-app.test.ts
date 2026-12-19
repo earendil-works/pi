@@ -9,7 +9,7 @@
 // provider with several ways to sign in grows its card to hold them, Escape, its press or another's opening folding
 // them, a running sign-in left alone; one with a single way starts it); a provider coming in lands in the slot, the
 // act becomes Session defaults and the app lights; Continue opens it, and Back is the returning Home: Models on demand
-// on a phone (dismissed by tap, swipe or Back), the provider listed with Disconnect, which asks first. No intro once a
+// on a phone (dismissed by tap, swipe or Back), the provider listed without Disconnect. No intro once a
 // provider is in Pi or without the providers plugin; a member gets the returning Home without Add provider. Back during
 // Continue keeps the first run visible.
 // Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -194,25 +194,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				assert.equal((await browser.history()).index, start);
 			};
 			await open();
-			await browser.wait(seen("[data-home-provider] button"));
-			assert.equal(
-				await browser.evaluate('document.querySelector("[data-home-provider] button").ariaLabel'),
-				`Disconnect ${name}`,
-			);
-			const disconnect = await browser.box("[data-home-provider] button");
-			assert.ok(disconnect.height >= 48, "Disconnect has a full touch target");
-			assert.ok(disconnect.x + disconnect.width <= PHONE.width, "a long provider name leaves Disconnect in reach");
-			await browser.click("[data-home-provider] button");
-			await browser.settled("[data-things-confirm]");
-			assert.ok(
-				await browser.evaluate(`(() => {
-					const title = document.querySelector("[data-things-confirm] h2");
-					return title.scrollWidth <= title.clientWidth;
-				})()`),
-				"the confirmation shows the whole provider name",
-			);
-			await browser.click("[data-things-confirm-cancel]");
-			await browser.settled(drawer);
+			await browser.wait(seen("[data-home-provider]"));
+			assert.equal(await browser.evaluate(present("[data-home-provider] button")), false, "no Disconnect");
 			// A real tap where the Coding tile sits must dismiss, not open Coding.
 			const box = await browser.box(tile("coding"));
 			const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -407,7 +390,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`opens with Coding asking for a model provider beside the floor, lands one, opens the app; the returning Home lists it with Disconnect (${form})`, async () => {
+		it(`opens with Coding asking for a model provider beside the floor, lands one, opens the app; the returning Home lists it without Disconnect (${form})`, async () => {
 			const { page, pi } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
@@ -506,15 +489,13 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.evaluate(`(() => {
 						const provider = document.querySelector("[data-home-provider]");
 						const count = [...provider.querySelectorAll("span")].find(el => el.textContent === "2 models");
-						const action = provider.querySelector("button");
 						const defaults = document.querySelector("[data-home-defaults-row]");
 						const summary = document.getElementById(defaults.getAttribute("aria-describedby"));
 						return [count, summary].every(detail => detail.offsetTop > detail.parentElement.offsetTop &&
 							detail.clientWidth >= detail.scrollWidth && detail.clientHeight >= detail.scrollHeight) &&
-							summary.textContent === "faux-1 · medium" && action.textContent === "Disconnect" &&
-							getComputedStyle(action).color === getComputedStyle(count).color;
+							summary.textContent === "faux-1 · medium" && provider.querySelector("button") === null;
 					})()`),
-					"Disconnect stays a neutral text button alongside the provider details",
+					"the provider details fit under their labels, and no Disconnect",
 				);
 				assert.equal(await browser.text("[data-home-add-provider]"), "Add provider");
 				await browser.screenshot(join(SHOTS, `home-back-${form}.png`));
@@ -522,10 +503,6 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present(`[data-home-back] ${tile("tile")}[data-state="lit"]`));
 				assert.equal(await browser.evaluate(present("[data-home-welcome] [data-onboarding-show-around]")), false);
 				await checkRowHover(page, "[data-home-add-provider]", viewport);
-				await browser.click("[data-home-provider] button");
-				await browser.settled("[data-things-confirm]");
-				await browser.click("[data-things-confirm-go]");
-				await browser.wait(`!${present("[data-home-provider]")}`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
