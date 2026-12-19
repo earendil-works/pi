@@ -289,8 +289,10 @@
 	animation: card-rise 400ms var(--ease) 150ms both;
 }
 
-/* A step's rows (defaults, tools, agents, skills) at the rows' width. */
+/* A step's rows (defaults, tools, agents, skills) at the rows' width, centred: the rows' own stretch would set them at
+ * the card's start. */
 .card [data-tour-rows] {
+	align-self: center;
 	inline-size: var(--tour-rows);
 }
 
