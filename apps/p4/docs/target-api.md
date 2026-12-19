@@ -7725,14 +7725,15 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     press inside a view a replace (the focus moved in place; where the entry below shows the area so focused already the
     page goes back to it), a press on a control inside a view (a link, a button, a file's row: a card that opens a
     thing, a file) that control's act alone, an open's step the only one, so Back returns to what was shown; an entry's
-    `replace` and closing a view (its ×, its menu) replace (the focus to its neighbour, else the
-    transcript); the agent's open, drags, splits and resizes move no history. On a phone, from the transcript to a view
+    `replace` and closing a view (its ×, its menu) replace (the focus back to the tab of its pane the person focused
+    last, else, its pane gone, to the view they focused last, the transcript among them; a tab never focused: its
+    neighbour); the agent's open, drags, splits and resizes move no history. On a phone, from the transcript to a view
     or back is a step, from one view to another a replace (an entry's `go` too), so Back from any view lands on Chat; ×
-    on the shown chip replaces with Chat.
+    on the shown chip replaces with the view shown before it (Chat too), so Back from there still lands on Chat.
   - **Stored per person, device, session and conversation** (the coding plugin's stored page slot `pi.coding.area`,
     its part `<session>` for the main conversation's and `<session>:<conversation>` for a subagent's): the tree, each
-    view with its last piece, the pane that last took a view, the unseen views; going to a subagent and back shows each
-    one's layout again. A session met archived or gone for the reader drops the shown area's record (the part's
+    view with its last piece, the pane that last took a view, the unseen views, the views in the order last focused;
+    going to a subagent and back shows each one's layout again. A session met archived or gone for the reader drops the shown area's record (the part's
     `remove`); a session never met again, and a subagent's area not shown then, keep theirs until the slot store evicts
     them (least recently used first, on a full storage).
 - **The frame writes the read mark:** the transcript reports the newest answer it has shown through `onShown`, and the
@@ -8682,7 +8683,7 @@ address, desktop and phone alike:
 | open a thing beside the transcript (it takes the focus) | a step |
 | a view of a session's area in the coding app: open or focus it, an entry's `go` | a desktop's step (a press inside it: a replace); on a phone a step from or to the transcript, a replace between two views (section 20, "The session's area") |
 | the agent's open of a view in a session's area (`focus: false`) | nothing |
-| close a view of a session's area | a replace (the focus to its neighbour, else the transcript; on a phone the transcript) |
+| close a view of a session's area | a replace (the focus back to the tab of its pane focused last, else the view focused last; on a phone the view shown before it) |
 | close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
 | write what draws into an address lacking it (`?app=` or `?view=`), fall back from a malformed piece | no step: replaced (`redirect`; at that address already, it writes nothing) |
 | pick an app from Switch app or a tile (`?app=`), or Home | a step; moves from there stay in that app until one reaches a workspace opening with another |

@@ -6,8 +6,8 @@
 // above's "Edit where it lives" links to its Settings in the coding app at its place, one step, clicked as soon as the
 // face shows (the link keeps its element while the face's lines settle; its click is the base listener's:
 // test/follow-links.test.ts); a thing opened from Settings stays in Settings in the coding app below a place opening
-// with another app; a session's side view added from a "+" menu and closed by its ×, or a view's × on a phone, leaves
-// no entry to Back through. The flows across documents, a real removal and archive under the page in a browser:
+// with another app; a session's side view added from a "+" menu and closed by its ×, or a view's × on a phone (which
+// shows the view shown before it), leaves no entry to Back through. The flows across documents, a real removal and archive under the page in a browser:
 // `back-stack.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -64,11 +64,11 @@ const CARDS = {
 };
 
 describe("the coding app's back stack", () => {
-	it("a phone's × on the shown view shows Chat, not the view beside it, in place", async () => {
-		const session = at([PI, P3, DEPLOY_FIX]);
+	it("a phone's × on the shown view shows the view shown before it, not Chat, in place", async () => {
+		const plan = pathTo([PI, P3, DEPLOY_FIX], `/-/~thing/${card}?app=${CodingApp}`);
 		page = await codingStandIns(
 			{
-				address: pathTo([PI, P3, DEPLOY_FIX], `/-/~thing/${card}?app=${CodingApp}`),
+				address: plan,
 				viewport: PHONE,
 				...CARDS,
 				thingsInDeployFix: [{ thing: card, kind: CardKind.name, name: "Plan", ticks: ["use"] }],
@@ -81,7 +81,7 @@ describe("the coding app's back stack", () => {
 		await waitFor(() => assert.ok(page!.history.url.includes("/-/~side/"), page!.history.url));
 		assert.equal(page.history.index, before, "a replace");
 		await page.user.click(await present("[data-coding-chip-close^='side:']"));
-		await landed(session);
+		await waitFor(() => assert.ok(page!.history.url.includes(`/-/~thing/${card}`), "the plan again, not Chat"));
 		assert.equal(page.history.index, before, "in place");
 		assert.deepEqual(page.errors, []);
 	});

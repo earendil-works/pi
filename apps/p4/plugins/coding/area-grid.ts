@@ -2,9 +2,10 @@
 // the layout plugin's grid, holding the transcript (`TRANSCRIPT`, never closed) and the views the person or the agent
 // opened (a side entry of `SessionParts`, one view each but a view per piece for an entry with a tab per piece, a thing
 // by its id), each view's last piece, the group that last took a view other than the transcript (`lastThing`), the
-// views new to the person (`unseen`); which tab of a group is pending (a preview the next pending open there takes the
-// place of, until the person keeps it) is the tree's (`PaneGroup.pending`). A session's area shows its main
-// conversation's transcript; it is stored per person, device and session (the stored page slot `Areas`, a part per
+// views new to the person (`unseen`), the panes in the order the person last focused them (`recent`, the most recent
+// first: where the focus goes back to when the focused view closes); which tab of a group is pending (a preview the
+// next pending open there takes the place of, until the person keeps it) is the tree's (`PaneGroup.pending`). A
+// session's area shows its main conversation's transcript; it is stored per person, device and session (the stored page slot `Areas`, a part per
 // session) and read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
 // group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed
 // `grouped` (an open file) with its entry's other tabs, else in a group split off right beside the transcript's; every
@@ -12,8 +13,8 @@
 // that group instead: `below` in a group split under it, any other beside it (a tab of the group right of it, else a
 // group split off to its right). Where the person moves a view afterwards is kept. Plain data and pure functions:
 // where a view opens (`openView`, the placement rule), what the layout's edit changes (`arranged`, applied to the whole
-// stored tree, views whose entry the registry lacks included), what a close leaves (`closeViews`), what the address's
-// focused view makes of the grid (`withFocused`).
+// stored tree, views whose entry the registry lacks included), what a close leaves and where the focus goes back to
+// (`closeViews`), what the address's focused view makes of the grid (`withFocused`).
 
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
@@ -50,13 +51,16 @@ export type AreaView =
 
 /**
  * A session's area: the pane tree, each view by its pane id, the group that last took a view other than the transcript
- * (`null`: none yet, or it went), and the views not shown to the person since they opened (by pane id).
+ * (`null`: none yet, or it went), the views not shown to the person since they opened (by pane id), and the panes of
+ * the tree the address focused, the most recent first (a pane once, the transcript among them; one never focused, as an
+ * agent's open leaves it, not at all).
  */
 export type AreaGrid = {
 	readonly tree: PaneNode;
 	readonly views: Readonly<Record<PaneId, AreaView>>;
 	readonly lastThing: PaneGroupId | null;
 	readonly unseen: readonly PaneId[];
+	readonly recent: readonly PaneId[];
 };
 
 /** How a view opens: as its group's pending tab, or kept (a pending one so opened is kept). */
@@ -74,6 +78,7 @@ export const FRESH_AREA: AreaGrid = {
 	views: {},
 	lastThing: null,
 	unseen: [],
+	recent: [],
 };
 
 /** The transcript's share of the area when the first view splits off to its right. */
@@ -81,9 +86,10 @@ export const TRANSCRIPT_SHARE = 0.6;
 
 /**
  * The person's session areas on this device, a part per session (its id), read back by
- * `parseAreaGrid`: what a session shows before anything opened in it is `FRESH_AREA`. Version 1: a side entry's `tabs`
- * and a group's pending tab in the tree read back as their defaults where a record lacks them, and code that can't
- * name them drops only those (a file's tab, the pending mark); a new version would drop every person's layout instead.
+ * `parseAreaGrid`: what a session shows before anything opened in it is `FRESH_AREA`. Version 1: a side entry's `tabs`,
+ * a group's pending tab in the tree and the panes focused last read back as their defaults where a record lacks them,
+ * and code that can't name them drops only those (a file's tab, the pending mark, the order); a new version would drop
+ * every person's layout instead.
  */
 export const Areas = codingWeb.pageSlot("area", {
 	initial: FRESH_AREA,
@@ -147,6 +153,7 @@ export function openView(
 			tree,
 			views: Object.fromEntries(kept),
 			unseen: unseen.filter((each) => each !== replaced),
+			recent: grid.recent.filter((each) => each !== replaced),
 			lastThing: beside ? into.paneGroup : grid.lastThing,
 		};
 	}
@@ -328,8 +335,11 @@ export function arranged(grid: AreaGrid, edit: PaneEdit): AreaGrid {
 }
 
 /**
- * `grid` without the views `closed` (the transcript is never closed), and where the focus goes from `focused` (see the
- * layout's `closePanes`; the transcript when nothing else is left).
+ * `grid` without the views `closed` (the transcript is never closed), and where the focus goes from `focused`: nowhere
+ * while `focused` stays; else to the tab of its group the person focused last, else (its group gone too) to the pane
+ * they focused last, else as the layout's `closePanes` says, else to the transcript. Every group whose tab in use
+ * closed shows its tab focused last (where none of its tabs was focused, the layout's pick: its neighbour). Where one
+ * view shows at a time (a phone), the pane focused last of what is left is `recent`'s first.
  */
 export function closeViews(
 	grid: AreaGrid,
@@ -338,34 +348,66 @@ export function closeViews(
 ): { readonly grid: AreaGrid; readonly focus: PaneId } {
 	const gone = new Set(closed.filter((pane) => pane !== TRANSCRIPT));
 	const next = closePanes(grid.tree, [...gone], focused);
+	const recent = grid.recent.filter((pane) => !gone.has(pane));
+	const tree = withLastActive(grid.tree, next.tree, gone, recent);
 	const views = Object.fromEntries(viewEntries(grid).filter(([pane]) => !gone.has(pane)));
-	const lastThing = groupsOf(next.tree).some((group) => group.paneGroup === grid.lastThing) ? grid.lastThing : null;
+	const lastThing = groupsOf(tree).some((group) => group.paneGroup === grid.lastThing) ? grid.lastThing : null;
 	const unseen = grid.unseen.filter((pane) => !gone.has(pane));
-	return { grid: { ...grid, tree: next.tree, views, lastThing, unseen }, focus: next.focus ?? TRANSCRIPT };
+	const group = groupOf(grid.tree, focused)?.paneGroup;
+	const inGroup = groupsOf(tree).find((each) => each.paneGroup === group)?.active ?? undefined;
+	const focus = gone.has(focused) ? (inGroup ?? recent[0] ?? next.focus ?? TRANSCRIPT) : focused;
+	return { grid: { ...grid, tree, views, lastThing, unseen, recent }, focus };
+}
+
+/**
+ * `tree` (`before` without the panes `gone`) with each group whose tab in use went showing its tab first in `recent`
+ * (the panes left, the one focused last first); a group with none of its tabs there keeps the layout's pick.
+ */
+function withLastActive(
+	before: PaneNode,
+	tree: PaneNode,
+	gone: ReadonlySet<PaneId>,
+	recent: readonly PaneId[],
+): PaneNode {
+	return groupsOf(before).reduce((next, group) => {
+		if (group.active === null || !gone.has(group.active)) return next;
+		const last = recent.find((pane) => group.tabs.includes(pane));
+		return last === undefined ? next : activatePane(next, last);
+	}, tree);
 }
 
 /** What the address focuses in a session's area: the transcript, or a view. */
 export type AreaFocus = { readonly kind: "transcript" } | { readonly kind: "view"; readonly view: AreaView };
 
 /**
- * `grid` with the address's focus in it: the transcript, active in its group, or a view, active in its group, shown (no
- * longer unseen), its piece the address's (a view not open opens by the placement rule, at `placement`, left out:
- * `beside`). `grid` itself when nothing changes, so the stored grid is written only on a change.
+ * `grid` with the address's focus in it, first in `recent`: the transcript, active in its group, or a view, active in
+ * its group, shown (no longer unseen), its piece the address's (a view not open opens by the placement rule, at
+ * `placement`, left out: `beside`). `grid` itself when nothing changes, so the stored grid is written only on a change.
  */
 export function withFocused(grid: AreaGrid, focus: AreaFocus, placement?: SidePlacement): AreaGrid {
 	if (focus.kind === "transcript") {
 		const group = groupOf(grid.tree, TRANSCRIPT);
-		if (group?.active === TRANSCRIPT) return grid;
-		return { ...grid, tree: activatePane(grid.tree, TRANSCRIPT) };
+		if (group?.active === TRANSCRIPT && grid.recent[0] === TRANSCRIPT) return grid;
+		const tree = group?.active === TRANSCRIPT ? grid.tree : activatePane(grid.tree, TRANSCRIPT);
+		return { ...grid, tree, recent: focusedFirst(grid.recent, TRANSCRIPT) };
 	}
 	const focused = focus.view;
 	const pane = paneOfView(focused);
 	const group = groupOf(grid.tree, pane);
 	const kept = grid.views[pane];
-	if (group?.active === pane && kept !== undefined && sameView(kept, focused) && !grid.unseen.includes(pane))
-		return grid;
+	const shown = group?.active === pane && kept !== undefined && sameView(kept, focused);
+	if (shown && !grid.unseen.includes(pane) && grid.recent[0] === pane) return grid;
 	const opened = openView(grid, focused, { focus: true, focusedGroup: undefined, placement });
-	return { ...opened, unseen: opened.unseen.filter((each) => each !== pane) };
+	return {
+		...opened,
+		unseen: opened.unseen.filter((each) => each !== pane),
+		recent: focusedFirst(opened.recent, pane),
+	};
+}
+
+/** `recent` with `pane` first, once. */
+function focusedFirst(recent: readonly PaneId[], pane: PaneId): readonly PaneId[] {
+	return [pane, ...recent.filter((each) => each !== pane)];
 }
 
 /** `grid` with `pane` shown to the person (no longer unseen); `grid` itself when it wasn't. */
@@ -403,11 +445,12 @@ export function samePiece(a: readonly string[], b: readonly string[]): boolean {
 /**
  * A stored area read back (a trust boundary: storage holds whatever any version wrote): its tree, which must hold the
  * transcript, and each view whose key is its own pane id with a value of the right shape; only views both name are
- * kept, and a last group or an unseen view only where it still is. `undefined`: no area (the fresh one is shown).
+ * kept, and a last group, an unseen view or a pane focused before only where it still is. `undefined`: no area (the
+ * fresh one is shown).
  */
 export function parseAreaGrid(value: unknown): AreaGrid | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { tree, views, lastThing, unseen } = value as Record<string, unknown>;
+	const { tree, views, lastThing, unseen, recent } = value as Record<string, unknown>;
 	const parsed = parsePaneTree(tree);
 	if (parsed === undefined || typeof views !== "object" || views === null) return undefined;
 	const read: Record<PaneId, AreaView> = {};
@@ -426,6 +469,8 @@ export function parseAreaGrid(value: unknown): AreaGrid | undefined {
 		lastThing:
 			typeof lastThing === "string" && groups.has(lastThing as PaneGroupId) ? (lastThing as PaneGroupId) : null,
 		unseen: Array.isArray(unseen) ? unseen.filter((pane): pane is PaneId => panes.has(pane)) : [],
+		// Each pane once: a record another version wrote may name one twice.
+		recent: Array.isArray(recent) ? [...new Set(recent.filter((pane): pane is PaneId => panes.has(pane)))] : [],
 	};
 }
 
