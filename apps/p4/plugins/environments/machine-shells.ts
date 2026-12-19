@@ -1,7 +1,9 @@
 // One machine's terminal profiles on the server (`MachineShells { machine, kind }`): the one source every reader of the
 // machine's shells follows (each workspace's Settings, each session's New menu), so a refresh reaches them all. Read from
 // the machine's daemon, which looks them up as it starts: what file checks find at once, then (`complete`) what programs
-// it starts find; the list is told again when that comes. Nothing is cached here: the daemon keeps the list.
+// it starts find; the list is told again when that comes. Nothing is cached here: the daemon keeps the list. Each list
+// read saves the daemon's defaults as the machine's shells where none is saved yet (`ShellChoices.saveDefaults`), so
+// the first read of a machine's shells, whoever reads them, sets them.
 
 import {
 	bool,
@@ -15,6 +17,7 @@ import {
 	method,
 	obj,
 	type P4Principal,
+	type Reference,
 	type RegistryValue,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
@@ -22,6 +25,7 @@ import { MachineConnections, type MachineKeep } from "./contract.server.ts";
 import { MachineId, type ProfilesRead, ProfilesRead as ProfilesReadSchema, TerminalProfiles } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
+import { ShellChoices } from "./shell-choices.ts";
 
 /**
  * A machine's shells, by the machine and its kind (the keeper reaches a machine through its kind's connector): `listed`
@@ -41,7 +45,12 @@ export const MachineShells = environmentsPlugin.local("machine-shells", {
 /** Serves `MachineShells` on `host`. */
 export function serveMachineShells(host: FacetHost<P4Principal>): void {
 	host.serve(MachineShells, ({ machine, kind }, self) => {
-		const reach: Reach = { machine, kind, keep: self.registry(MachineConnections) };
+		const reach: Reach = {
+			machine,
+			kind,
+			keep: self.registry(MachineConnections),
+			choices: self.get(ShellChoices, {}),
+		};
 		// A refresh's read: a new one, after the daemon looked again.
 		const asked = self.writable(0);
 		return {
@@ -76,11 +85,12 @@ export function serveMachineShells(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** What a read reaches the machine through: the machine, its kind and the keeper. */
+/** What a read goes through: the machine, its kind and the keeper that reach it, and the shells its defaults go to. */
 type Reach = {
 	readonly machine: MachineId;
 	readonly kind: KindName;
 	readonly keep: RegistryValue<MachineKeep>;
+	readonly choices: Reference<typeof ShellChoices>;
 };
 
 /** The machine's shells as `listed` follows them (`complete`: once the lookup is complete): found, or why not. */
@@ -98,9 +108,12 @@ async function readOf(reach: Reach, complete: boolean, context: Context): Promis
 	}
 }
 
-/** The machine's shells from its daemon; refused in words when it can't be reached or lists none (no daemon, an old one). */
+/**
+ * The machine's shells from its daemon, its defaults saved as the machine's shells where none is saved yet; refused in
+ * words when it can't be reached or lists none (no daemon, an old one).
+ */
 async function listed(
-	{ machine, kind, keep }: Reach,
+	{ machine, kind, keep, choices }: Reach,
 	options: { readonly refresh?: boolean; readonly complete?: boolean },
 	context: Context,
 ): Promise<TerminalProfiles> {
@@ -112,8 +125,9 @@ async function listed(
 		throw refusal(machine, "profilesUnreachable", error);
 	}
 	if (host?.profiles === undefined) throw refusal(machine, "noProfiles", undefined);
+	let profiles: TerminalProfiles;
 	try {
-		return await host.profiles({ ...options, signal: context.abortSignal });
+		profiles = await host.profiles({ ...options, signal: context.abortSignal });
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
 		// pi-env's error (a trust boundary: the machine's answer): only a daemon without profiles lists none; any other
@@ -121,6 +135,12 @@ async function listed(
 		const old = typeof error === "object" && error !== null && "code" in error && error.code === "not_supported";
 		throw refusal(machine, old ? "noProfiles" : "profilesUnreachable", error);
 	}
+	const rowOf = (id: string) => profiles.profiles.find((profile) => profile.id === id);
+	const [commands, terminals] = [rowOf(profiles.execution), rowOf(profiles.interactive)];
+	// The machine's answer (wire input): pi-env's protocol lists the defaults among the profiles.
+	if (commands !== undefined && terminals !== undefined)
+		await choices.saveDefaults({ machine, commands, terminals }, context);
+	return profiles;
 }
 
 /** The refusal of a machine whose shells can't be listed now, in the words of message `key`. */

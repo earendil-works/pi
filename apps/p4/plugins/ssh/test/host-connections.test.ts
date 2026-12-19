@@ -62,7 +62,6 @@ function connectingWith(next: () => Promise<SshTarget>): {
 			// A stand-in: the program is only handed back, never used.
 			return {} as MachineProcess;
 		}) as unknown as typeof openProcess,
-		listTerminalProfiles: () => Promise.reject(new Error("test: no shells here")),
 		connectionFetch: (connection) => {
 			const entry: Opened = { connection, sent: [], closes: 0 };
 			opened.push(entry);

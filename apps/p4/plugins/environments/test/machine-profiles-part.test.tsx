@@ -1,9 +1,9 @@
 // A machine's shells in its Settings on page stand-ins (`machine-profiles-part.tsx`), the machine's `MachineProfiles`
-// served by the test. Pins, for the shell for commands: the machine's default comes first, named by the profile it is,
-// and is checked while nothing is chosen; picking a profile sends it and checks it; the default undoes the pick; a
-// profile chosen that the machine no longer lists still shows, checked, so the person sees why; read only, nothing is
-// picked; a list that failed says why, with Look again, which asks the machine again. The shell for terminals is a
-// choice of its own: its default is the machine's default for terminals, and a pick there is sent for terminals.
+// served by the test. Pins, for the shell for commands: every shell listed has one row, its language shown where its
+// name doesn't say it, the shell saved checked; picking a profile sends it and checks it; a shell saved that the
+// machine no longer lists still shows, checked, so the person sees why; read only, nothing is picked; a list that
+// failed says why, with Refresh shells, which asks the machine again. The shell for terminals is a choice of its own: a
+// pick there is sent for terminals only.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -38,17 +38,26 @@ const profile = (name: string): TerminalProfile => ({
 
 const BASH = profile("bash");
 const ZSH = profile("zsh");
-const LISTED: TerminalProfiles = { profiles: [BASH, ZSH], execution: BASH.id, interactive: ZSH.id, complete: true };
+const PWSH: TerminalProfile = { id: "/bin/pwsh", name: "PowerShell", language: "pwsh" };
+const LISTED: TerminalProfiles = {
+	profiles: [BASH, ZSH, PWSH],
+	execution: BASH.id,
+	interactive: ZSH.id,
+	complete: true,
+};
 
-/** The machine's choices. */
+/** The machine's shells, as saved. */
 type Chosen = { readonly commands: TerminalProfile | null; readonly terminals: TerminalProfile | null };
 
-/** What the test's `MachineProfiles` keeps: the choices, the list, and the calls it got. */
+/** The daemon's defaults, saved by the first read of the list. */
+const DEFAULTS: Chosen = { commands: BASH, terminals: ZSH };
+
+/** What the test's `MachineProfiles` keeps: the shells saved, the list, and the calls it got. */
 type Served = {
 	readonly chosen: StandInValue<Chosen>;
 	readonly listed: StandInValue<ProfilesRead>;
-	readonly chosenCalls: (string | null)[];
-	readonly terminalCalls: (string | null)[];
+	readonly chosenCalls: string[];
+	readonly terminalCalls: string[];
 	refreshes: number;
 };
 
@@ -65,10 +74,10 @@ afterEach(async () => {
 	}
 });
 
-/** A page serving `MachineProfiles` with `chosen` (the shell for commands) and `listed` first; what it keeps. */
-async function open(chosen: TerminalProfile | null, listed: ProfilesRead): Promise<Served> {
+/** A page serving `MachineProfiles` with the shells `chosen` saved and `listed` first; what it keeps. */
+async function open(chosen: Chosen, listed: ProfilesRead): Promise<Served> {
 	const served: Served = {
-		chosen: standInValue<Chosen>({ commands: chosen, terminals: null }),
+		chosen: standInValue<Chosen>(chosen),
 		listed: standInValue<ProfilesRead>(listed),
 		chosenCalls: [],
 		terminalCalls: [],
@@ -86,7 +95,8 @@ async function open(chosen: TerminalProfile | null, listed: ProfilesRead): Promi
 						served.listed.set({ kind: "found", profiles: LISTED });
 						return null;
 					},
-					terminal: async () => null,
+					execution: async () => served.chosen.value.commands,
+					terminal: async () => served.chosen.value.terminals,
 					choose: async ({ use, profile }) => {
 						(use === "commands" ? served.chosenCalls : served.terminalCalls).push(profile);
 						const picked = LISTED.profiles.find((each) => each.id === profile) ?? null;
@@ -108,13 +118,13 @@ async function open(chosen: TerminalProfile | null, listed: ProfilesRead): Promi
 	return served;
 }
 
-/** The row of profile `id` (`""`: the machine's default) among the shells for `use`, once drawn. */
+/** The row of profile `id` among the shells for `use`, once drawn. */
 function rowOf(id: string, use: "commands" | "terminals" = "commands"): Promise<HTMLElement> {
 	return waitFor(() => {
 		const found = document.querySelector<HTMLElement>(
 			`[data-machine-shells-for="${use}"] [data-machine-profile="${id}"]`,
 		);
-		assert.ok(found !== null, `the row of ${id || "the default"}`);
+		assert.ok(found !== null, `the row of ${id}`);
 		return found;
 	});
 }
@@ -125,36 +135,40 @@ function checked(row: HTMLElement): boolean {
 }
 
 describe("a machine's shell for terminals", () => {
-	it("checks the machine's default for terminals, and a pick there is sent for terminals only", async () => {
-		const served = await open(null, { kind: "found", profiles: LISTED });
+	it("checks the shell saved for terminals, and a pick there is sent for terminals only", async () => {
+		const served = await open(DEFAULTS, { kind: "found", profiles: LISTED });
 		page!.render(<MachineProfilesPart machine={machine} readOnly={false} workspace={pi} />);
-		const fallback = await rowOf("", "terminals");
-		assert.match(fallback.textContent ?? "", /The machine's default \(zsh\)/);
+		await waitFor(async () => assert.ok(checked(await rowOf(ZSH.id, "terminals"))));
 		await page!.user.click(await rowOf(BASH.id, "terminals"));
 		await waitFor(() => assert.deepEqual(served.terminalCalls, [BASH.id]));
 		await waitFor(async () => assert.ok(checked(await rowOf(BASH.id, "terminals"))));
 		assert.deepEqual(served.chosenCalls, [], "the shell for commands untouched");
-		assert.ok(checked(await rowOf("", "commands")));
+		assert.ok(checked(await rowOf(BASH.id, "commands")));
 	});
 });
 
 describe("a machine's shell for commands", () => {
-	it("checks the machine's default, named by its profile, until a pick, which the default undoes", async () => {
-		const served = await open(null, { kind: "found", profiles: LISTED });
+	it("lists every shell once, the one saved checked, and a pick sends it and checks it", async () => {
+		const served = await open(DEFAULTS, { kind: "found", profiles: LISTED });
 		page!.render(<MachineProfilesPart machine={machine} readOnly={false} workspace={pi} />);
-		const fallback = await rowOf("");
-		assert.match(fallback.textContent ?? "", /The machine's default \(bash\)/);
-		await waitFor(() => assert.ok(checked(fallback)));
+		await waitFor(async () => assert.ok(checked(await rowOf(BASH.id))));
+		const rows = document.querySelectorAll('[data-machine-shells-for="commands"] [data-machine-profile]');
+		assert.deepEqual(
+			[...rows].map((row) => row.getAttribute("data-machine-profile")),
+			LISTED.profiles.map((each) => each.id),
+		);
+		// Its language where its name doesn't say it: bash is bash, PowerShell is written in pwsh.
+		assert.equal((await rowOf(BASH.id)).textContent?.match(/bash/g)?.length, 1);
+		assert.match((await rowOf(PWSH.id)).textContent ?? "", /PowerShell.*pwsh/);
 		await page!.user.click(await rowOf(ZSH.id));
 		await waitFor(() => assert.deepEqual(served.chosenCalls, [ZSH.id]));
 		await waitFor(async () => assert.ok(checked(await rowOf(ZSH.id))));
-		await page!.user.click(await rowOf(""));
-		await waitFor(() => assert.deepEqual(served.chosenCalls, [ZSH.id, null]));
+		assert.ok(!checked(await rowOf(BASH.id)));
 	});
 
-	it("shows a profile chosen that the machine no longer lists, checked", async () => {
+	it("shows a shell saved that the machine no longer lists, checked", async () => {
 		const gone = profile("fish");
-		await open(gone, { kind: "found", profiles: LISTED });
+		await open({ ...DEFAULTS, commands: gone }, { kind: "found", profiles: LISTED });
 		page!.render(<MachineProfilesPart machine={machine} readOnly={false} workspace={pi} />);
 		const missing = await waitFor(() => {
 			const found = document.querySelector<HTMLElement>(`[data-machine-profile-missing="${gone.id}"]`);
@@ -165,15 +179,18 @@ describe("a machine's shell for commands", () => {
 	});
 
 	it("picks nothing read only", async () => {
-		const served = await open(null, { kind: "found", profiles: LISTED });
+		const served = await open(DEFAULTS, { kind: "found", profiles: LISTED });
 		page!.render(<MachineProfilesPart machine={machine} readOnly={true} workspace={pi} />);
 		await page!.user.click(await rowOf(ZSH.id));
-		await rowOf(BASH.id);
+		await waitFor(async () => assert.ok(checked(await rowOf(BASH.id))));
 		assert.deepEqual(served.chosenCalls, []);
 	});
 
-	it("says why a list failed, and Look again asks the machine again", async () => {
-		const served = await open(null, { kind: "failed", details: "the machine is away" });
+	it("says why a list failed, and Refresh shells asks the machine again", async () => {
+		const served = await open(
+			{ commands: null, terminals: null },
+			{ kind: "failed", details: "the machine is away" },
+		);
 		page!.render(<MachineProfilesPart machine={machine} readOnly={false} workspace={pi} />);
 		const again = await waitFor(() => {
 			assert.match(document.body.textContent ?? "", /the machine is away/);

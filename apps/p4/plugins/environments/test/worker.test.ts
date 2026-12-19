@@ -13,10 +13,12 @@
 // and refuses an environment the part did not give and one whose machine lost Work since; its fetcher
 // (`MachineFetches`) sends a request from where such an environment runs, under the same rules. This device's modes on
 // the worker: Node without a daemon (no `listFiles`, programs on Node), Node's files with the daemon's commands and
-// `listFiles`, and wholly
-// the daemon under `PI_ROAM_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker; with a daemon,
-// programs start through it, and every mode's programs end with the worker. On Windows This device never runs on Node
-// (a start without a daemon is refused, `local-mode.ts`), so the cases of the mode without one run elsewhere.
+// `listFiles`, and wholly the daemon under `PI_ROAM_LOCAL_PI_ENV=1`, every folder on one connection, closed with the
+// worker; with a daemon, programs start through it, and every mode's programs end with the worker. On Windows This
+// device never runs on Node (a start without a daemon is refused, `local-mode.ts`), so the cases of the mode without
+// one run elsewhere. A machine's commands run in its shell for commands, which the prompt names: its reference's
+// (`shell`), else the one the server answers (`MachineProfiles.execution`, a stand-in here), asked at every
+// environment while the reference has none, nothing named where the server answers none.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -58,10 +60,11 @@ import {
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
 import { serveHarnessParts } from "../../../test/harness-parts.ts";
+import { profilesServer } from "../../../test/profiles-server.ts";
 import { talked } from "../../../test/program.ts";
 import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
 import { BY, workerObjects } from "../../../test/things/kind-server.ts";
-import { MachineV1, ThisDevice } from "../contract.ts";
+import { MachineV1, type TerminalProfile, ThisDevice } from "../contract.ts";
 import { MachineEnvs, MachineFetches, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
 
@@ -88,7 +91,21 @@ let s1: WorkspaceId;
 let device: ThingId;
 const workers: TestedPlugin<P4Principal>[] = [];
 
+/**
+ * What the server's `MachineProfiles` answers the worker, for every machine: `execution` answers `shell` (none by
+ * default, as for a machine that can't list its shells), counted in `asked`.
+ */
+const served: { shell: TerminalProfile | null; asked: number } = { shell: null, asked: 0 };
+
+/** The stand-in server the worker is linked to: `MachineProfiles` as `served` says. */
+const PROFILES = profilesServer(() => {
+	served.asked++;
+	return served.shell;
+});
+
 beforeEach(async () => {
+	served.shell = null;
+	served.asked = 0;
 	n = await kindServer({ name: "pi.environments", root: ROOT, server: environmentsServer }, ThisDevice, context, [
 		BOXES,
 	]);
@@ -111,13 +128,17 @@ async function oneThing(except = ""): Promise<ThingId> {
 
 /**
  * The environments plugin's worker facet on s1's worker, with `stubs` beside the harness plugin's registries and its
- * `SessionHarness` (`harness`: none open by default, as before it opens).
+ * `SessionHarness` (`harness`: none open by default, as before it opens), linked to the stand-in server.
  */
 async function worker(
 	stubs: readonly PluginFacet<P4Principal>[] = [],
 	harness: PluginFacet<P4Principal> = harnessAt(undefined),
 ): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [harness, ...stubs] }, context);
+	const built = await testPlugin(
+		ROOT,
+		{ kind: "worker", session: S1, stubs: [harness, ...stubs], server: [PROFILES] },
+		context,
+	);
 	workers.push(built);
 	return built;
 }
@@ -206,6 +227,30 @@ function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Princip
 /** At `folder` on `machine`. */
 const at = (machine: ThingId, folder: string): HarnessLocation => ({ machine, folder: ids.folder(folder) });
 
+/** A box held with Work, as a stand-in reference: its `shell`, and its `state` (live by default). */
+function heldBox(shell: TerminalProfile | null, state: "loading" | "live" = "live") {
+	return {
+		thing: ids.thing("box", MachineV1),
+		workspace: ids.workspace("s1"),
+		depth: 0,
+		kind: TestBox.name,
+		implements: MachineV1.name,
+		granted: new Set(["work"]),
+		ref: {
+			name: { value: "box" },
+			shell: { value: shell },
+			state: { value: { kind: state } },
+			granted: new Set(["work"]),
+		},
+	};
+}
+
+/** PowerShell 7, a box's shell. */
+const PWSH: TerminalProfile = { id: "C:\\pwsh.exe", name: "PowerShell", language: "pwsh" };
+
+/** The prompt's line for a box at `/srv` whose commands run in PowerShell 7. */
+const PWSH_LINE = "Tools run on box, in /srv. The bash tool runs commands in PowerShell: write them in PowerShell 7.";
+
 /** Starts programs where `env` runs, through `built`'s starter. */
 async function starting(built: TestedPlugin<P4Principal>, env: ExecutionEnv | undefined, ctx: Ctx<P4Principal>) {
 	assert.ok(env !== undefined, "an environment to start in");
@@ -235,7 +280,6 @@ describe("the worker facet", () => {
 						process: () => Promise.reject(new Error("test: the duplicate starts nothing")),
 						fetch: () => Promise.reject(new Error("test: the duplicate sends nothing")),
 						uploads: () => Promise.reject(new Error("test: the duplicate has no uploads")),
-						shells: () => Promise.reject(new Error("test: the duplicate lists no shells")),
 					},
 				]);
 			}),
@@ -309,31 +353,30 @@ describe("the environment", () => {
 		);
 	});
 
-	it("hands the machine's chosen shell to its environment and names it, read from the reference, never asked", async () => {
+	it("hands the machine's shell to its environment and names it, read from its reference: the server not asked", async () => {
 		const part = await machinePartOf(await worker([BOX_ENVS]));
-		const pwsh = { id: "C:\\pwsh.exe", name: "PowerShell", language: "pwsh" };
-		const box = {
-			thing: ids.thing("box", MachineV1),
-			workspace: ids.workspace("s1"),
-			depth: 0,
-			kind: TestBox.name,
-			implements: MachineV1.name,
-			granted: new Set(["work"]),
-			ref: {
-				name: { value: "box" },
-				shell: { value: pwsh },
-				state: { value: { kind: "live" } },
-				granted: new Set(["work"]),
-			},
-		};
 		// The machine part reads no object of the session.
-		const given = part([box] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
+		const given = part([heldBox(PWSH)] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
 		const env = await given.env!(at(ids.thing("box"), "/srv"), context);
-		assert.equal((env as unknown as BoxEnv).profile, pwsh.id);
-		assert.equal(
-			await rendered(given, 1, env),
-			"Tools run on box, in /srv. The bash tool runs commands in PowerShell: write them in PowerShell 7.",
-		);
+		assert.equal((env as unknown as BoxEnv).profile, PWSH.id);
+		assert.equal(await rendered(given, 1, env), PWSH_LINE);
+		assert.equal(served.asked, 0);
+	});
+
+	it("asks the server for the machine's shell at every environment while its reference has none", async () => {
+		const part = await machinePartOf(await worker([BOX_ENVS]));
+		const given = part([heldBox(null)] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
+		served.shell = PWSH;
+		const env = await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal((env as unknown as BoxEnv).profile, PWSH.id, "commands run in the shell the server answered");
+		assert.equal(await rendered(given, 1, env), PWSH_LINE);
+		await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal(served.asked, 2, "asked again: the worker keeps nothing of an answer");
+		// A machine that can't list its shells: its daemon's default, named nowhere.
+		served.shell = null;
+		const plain = await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal((plain as unknown as BoxEnv).profile, undefined);
+		assert.equal(await rendered(given, 1, plain), "Tools run on box, in /srv.");
 	});
 
 	// Astra, round 1 (`astra-grant.case.ts`): the current grant was never consulted at the call.
@@ -480,10 +523,7 @@ describe("where tools run", () => {
 		await giving(await worker([BOX_ENVS]), holdings, async (part, ctx) => {
 			const local = await part.env!(at(device, "/home/leo"), ctx);
 			const remote = await part.env!(at(buildBox, "/srv"), ctx);
-			assert.match(
-				(await rendered(part, 1, local)) ?? "",
-				/^Tools run on This device, in \/home\/leo\. The bash tool runs commands in .+: write them in .+\.$/,
-			);
+			assert.equal(await rendered(part, 1, local), "Tools run on This device, in /home/leo.");
 			assert.equal(await rendered(part, 2, remote), "Tools run on build-box, in /srv.");
 		});
 	});
@@ -503,27 +543,14 @@ describe("where tools run", () => {
 		await giving(await worker([BOX_ENVS]), holdings, async (part, ctx) => {
 			const requestEnv = await part.env!(locations.get(1)!, ctx);
 			locations.set(1, at(buildBox, "/remote-project"));
-			assert.match((await rendered(part, 1, requestEnv)) ?? "", /^Tools run on This device, in \/local-project\. /);
+			assert.equal(await rendered(part, 1, requestEnv), "Tools run on This device, in /local-project.");
 		});
 	});
 
 	it("keeps the line shown last while the conversation's machine still loads (a cold worker): no line dropped", async () => {
 		const box = ids.thing("box", MachineV1);
 		const part = await machinePartOf(await worker([BOX_ENVS], harnessAt(at(box, "/srv"))));
-		const held = (state: "loading" | "live") => ({
-			thing: box,
-			workspace: ids.workspace("s1"),
-			depth: 0,
-			kind: TestBox.name,
-			implements: MachineV1.name,
-			granted: new Set(["work"]),
-			ref: {
-				name: { value: "box" },
-				shell: { value: null },
-				state: { value: { kind: state } },
-				granted: new Set(["work"]),
-			},
-		});
+		const held = (state: "loading" | "live") => heldBox(null, state);
 		const shown = { machine: "<machine>\nTools run on box, in /srv.\n</machine>" };
 		// The machine part reads no object of the session.
 		const loading = part([held("loading")] as unknown as Parameters<typeof part>[0], {} as SessionObjects);

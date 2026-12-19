@@ -11,11 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+// The server's: the worker lists no shells (it reads the machine's shell for commands from the server).
+import { listTerminalProfiles } from "@earendil-works/p4/v1/server";
 import {
 	Connection,
 	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
-	listTerminalProfiles,
 	NodeExecutionEnv,
 	openProcess,
 	piEnvDaemons,

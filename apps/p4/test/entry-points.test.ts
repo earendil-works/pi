@@ -585,7 +585,6 @@ describe("the entry points", () => {
 			"hold",
 			"imageLimits",
 			"isMcpServerOverride",
-			"listTerminalProfiles",
 			"loadProvider",
 			"mcpNamespace",
 			"mcpServerSummary",

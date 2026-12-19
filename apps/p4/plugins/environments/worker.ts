@@ -7,6 +7,10 @@
 // While the machine the conversation works on is held but its reference still loads (a cold worker's first request),
 // the prompt keeps the line the model read last, never "no machine" and then the real line: a section changed back and
 // forth costs the prompt cache. A location on a machine not held has no environment, and nothing falls back.
+//
+// A machine's commands run in its shell for commands, which its reference has (`MachineV2`'s `shell`). While none is
+// saved (no one read the machine's list of shells yet) the server is asked (`MachineProfiles.execution`): it reads the
+// list, which saves the machine's shells, so the next environment finds its shell on the reference.
 
 import {
 	type ComposeContext,
@@ -28,12 +32,12 @@ import {
 	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	envPathsOn,
-	listTerminalProfiles,
 	NodeExecutionEnv,
 	openProcess,
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import {
 	type HarnessLocation,
@@ -43,7 +47,14 @@ import {
 	shownText,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { type MachineFetch, MachineV2, plainFetch, type TerminalProfile, ThisDevice } from "./contract.ts";
+import {
+	type MachineFetch,
+	MachineProfiles,
+	MachineV2,
+	plainFetch,
+	type TerminalProfile,
+	ThisDevice,
+} from "./contract.ts";
 import {
 	type MachineEnvironment,
 	MachineEnvs,
@@ -90,13 +101,6 @@ export default defineFacet((host, self) => {
 				process: (_thing, _workspace, { folder }, options) => envs.value.process(folder, options),
 				// The worker runs on This device: its requests already leave from it.
 				fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
-				// The worker's own daemon connection, where the mode has one.
-				shells: async (_thing, _workspace, context) => {
-					const { connection } = envs.value;
-					return connection === undefined
-						? undefined
-						: listTerminalProfiles(connection, { signal: context.abortSignal });
-				},
 				// This device's own environment places the uploads, below the home its environments resolve `~` to.
 				uploads: async (_thing, _workspace, context) => {
 					const home = await envs.value.at(ROOT).absolutePath("~", context);
@@ -111,6 +115,13 @@ export default defineFacet((host, self) => {
 	contribute(host, environmentsPlugin.id("machine-part"), (part) => {
 		const envs = part.registry(MachineEnvs);
 		const harness = part.registry(SessionHarness);
+		const runtime = part.registry(WorkerRuntime);
+		// Asked as the session's worker, whatever context the environment is asked with.
+		const serverShell: ServerShell = (held, context) =>
+			runtime.value.host.root(async (ctx) => {
+				const profiles = await ctx.get(MachineProfiles, { workspace: held.workspace, machine: held.thing });
+				return profiles.execution({}, ctx);
+			}, context);
 		// Where a conversation works now: none before the harness is open.
 		const locationOf = async (conversation: ConversationId, context: Context) =>
 			harness.value?.location(conversationKey(conversation), context);
@@ -118,7 +129,7 @@ export default defineFacet((host, self) => {
 		// prompt names the machine of the request's own environment (Durable resolves it before the sections), never a
 		// location read again; a program starts where an environment runs.
 		const given = new WeakMap<ExecutionEnv, Given>();
-		thingHarness(part, MachineV2, (things) => machinePart(things, envs, given, locationOf));
+		thingHarness(part, MachineV2, (things) => machinePart(things, envs, given, locationOf, serverShell));
 		part.contribute(MachineProcesses, {
 			start: async (env, options, context) => {
 				const at = given.get(env);
@@ -157,7 +168,7 @@ const ROOT = "/";
 type Given = {
 	readonly machine: string;
 	/** The shell its string commands run in, for the prompt; `null` where the machine can't say. */
-	shell(context: Context): Promise<TerminalProfile | null>;
+	readonly shell: TerminalProfile | null;
 	start(options: MachineProcessOptions, context: Context): Promise<MachineProcess>;
 	fetch(input: Parameters<MachineFetch>[0], init: RequestInit | undefined, context: Context): Promise<Response>;
 	uploads(context: Context): Promise<string>;
@@ -167,17 +178,24 @@ type Given = {
 type Entries = RegistryValue<ReadonlyMap<KindName, MachineEnvironment>>;
 
 /**
+ * Held machine `held`'s shell for commands as the server has it (`MachineProfiles.execution`), saved as it answers;
+ * `null` where the machine can't list its shells.
+ */
+type ServerShell = (held: Machine, context: Context) => Promise<TerminalProfile | null>;
+
+/**
  * The part over `things`: the prompt section always (with no machine it says commands cannot run; `locationOf` tells
  * a machine still loading from none), and with a machine held, `env`. A held machine works for a location when its
  * grant as published has Work and its kind has an entry in `envs` (This device waits through a reload). Its reference
  * decides at the call (live, with Work now: a grant taken back since, or the reference withdrawn, gives none; a call
- * already running finishes).
+ * already running finishes). Its commands run in its reference's `shell`, else in the one `serverShell` answers.
  */
 function machinePart(
 	things: readonly Machine[],
 	envs: Entries,
 	given: WeakMap<ExecutionEnv, Given>,
 	locationOf: LocationOf,
+	serverShell: ServerShell,
 ): HarnessPart {
 	const working = (machine: ThingId) => things.find((held) => held.thing === machine && held.granted.has("work"));
 	const loading = async (conversation: ConversationId, context: Context) => {
@@ -201,12 +219,12 @@ function machinePart(
 				if (!worksNow(held)) return undefined;
 				entry = envs.value.get(held.kind);
 			}
-			// The machine's shell for commands, as its reference has it now: read here, never asked of the server.
-			const chosen = held.ref.shell.value;
-			const env = await entry.env(held.thing, held.workspace, location, chosen?.id, context);
+			// Asked of the server only while none is saved (the file's head).
+			const shell = held.ref.shell.value ?? (await serverShell(held, context));
+			const env = await entry.env(held.thing, held.workspace, location, shell?.id, context);
 			given.set(env, {
 				machine: held.ref.name.value,
-				shell: (context) => shellOf(held, envs, chosen, context),
+				shell,
 				start: (options, context) => startOn(held, envs, location, options, context),
 				fetch: (input, init, context) => fetchOn(held, envs, input, init, context),
 				uploads: (context) => uploadsOn(held, envs, context),
@@ -214,30 +232,6 @@ function machinePart(
 			return env;
 		},
 	};
-}
-
-/**
- * The shell held machine `held`'s commands run in: `chosen` (its reference's `shell` when the environment was made),
- * else its daemon's shell for commands, which a command without a profile runs in (`shells` of its kind's entry now,
- * the worker's own connection; the daemon answers from what it found as it started). `null` where the machine can't
- * say, or no longer lets the agents work there: the prompt then names no shell.
- */
-async function shellOf(
-	held: Machine,
-	envs: Entries,
-	chosen: TerminalProfile | null,
-	context: Context,
-): Promise<TerminalProfile | null> {
-	if (chosen !== null) return chosen;
-	const entry = envs.value.get(held.kind);
-	if (entry === undefined || !worksNow(held)) return null;
-	try {
-		const listed = await entry.shells(held.thing, held.workspace, context);
-		return listed?.profiles.find((profile) => profile.id === listed.execution) ?? null;
-	} catch {
-		context.abortSignal?.throwIfAborted();
-		return null;
-	}
 }
 
 /** Whether held machine `held` lets the agents work there now: its reference live, granting Work. */
@@ -315,8 +309,7 @@ function whereSection(
 			const at = given.get(env);
 			if (at === undefined) return undefined;
 			const where = `Tools run on ${at.machine}, in ${env.cwd}.`;
-			const shell = await at.shell(context);
-			return shell === null ? where : `${where} ${shellLine(shell)}`;
+			return at.shell === null ? where : `${where} ${shellLine(at.shell)}`;
 		},
 	};
 }

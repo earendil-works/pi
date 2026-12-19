@@ -1,7 +1,7 @@
 // A machine's shells in its Settings: the terminal profiles its daemon found, twice: its shell for commands (where the
-// agents' commands run) and its shell for terminals (what a new terminal opens, the agents' too), the one chosen for
-// each checked. A pick holds for every session on the machine; the machine's default is a choice of its own, so a pick
-// can be undone. Look again has the daemon look for shells anew (one installed since).
+// agents' commands run) and its shell for terminals (what a new terminal opens, the agents' too), each checked. Both
+// start as the daemon's defaults, saved by the first read of the list (this part's own, at the latest); a pick holds for
+// every session on the machine. Refresh shells has the daemon look for shells anew (one installed since).
 
 import { Button } from "@earendil-works/elanor-react";
 import {
@@ -51,17 +51,15 @@ export function MachineProfilesPart({ workspace, machine, readOnly }: MachineSet
 	const pick = (use: ShellUse) =>
 		readOnly
 			? undefined
-			: (profile: TerminalProfile | null) =>
-					void action.overlap((ctx) => choose({ use, profile: profile?.id ?? null }, ctx));
+			: (profile: TerminalProfile) => void action.overlap((ctx) => choose({ use, profile: profile.id }, ctx));
 	return (
 		<div data-machine-profiles="">
 			{listed.kind === "failed" ? (
-				// The list can't be read (an old daemon, the machine away); a choice can still go back to the default.
+				// The list can't be read (no daemon, the machine away): only the shells saved show, not said missing.
 				<ErrorLine text={listed.message === undefined ? listed.details : text(listed.message)} />
 			) : null}
 			<ShellChoice
 				chosen={chosen.commands}
-				defaultId={found?.execution}
 				found={found}
 				heading={t("profilesHeading")}
 				note={t("profilesNote")}
@@ -70,7 +68,6 @@ export function MachineProfilesPart({ workspace, machine, readOnly }: MachineSet
 			/>
 			<ShellChoice
 				chosen={chosen.terminals}
-				defaultId={found?.interactive}
 				found={found}
 				heading={t("terminalShellHeading")}
 				note={t("terminalShellNote")}
@@ -91,9 +88,8 @@ export function MachineProfilesPart({ workspace, machine, readOnly }: MachineSet
 }
 
 /**
- * One of a machine's shell choices: the machine's default (`defaultId`, named once the list is found), each shell
- * listed, and a chosen one the list lacks, said missing only once the machine's lookup is complete (uninstalled),
- * never while it still looks or can't be read.
+ * One of a machine's shell choices: each shell listed, the one saved checked, and a saved one the list lacks, said
+ * missing only once the machine's lookup is complete (uninstalled), never while it still looks or can't be read.
  */
 function ShellChoice({
 	use,
@@ -101,7 +97,6 @@ function ShellChoice({
 	note,
 	chosen,
 	found,
-	defaultId,
 	pick,
 }: {
 	readonly use: ShellUse;
@@ -109,36 +104,28 @@ function ShellChoice({
 	readonly note: string;
 	readonly chosen: TerminalProfile | null;
 	readonly found: TerminalProfiles | undefined;
-	readonly defaultId: string | undefined;
-	readonly pick: ((profile: TerminalProfile | null) => void) | undefined;
+	readonly pick: ((profile: TerminalProfile) => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const profiles = found?.profiles ?? [];
-	const fallback = profiles.find((profile) => profile.id === defaultId);
-	const choose = (profile: TerminalProfile | null) => (pick === undefined ? {} : { onChoose: () => pick(profile) });
 	return (
 		<div data-machine-shells-for={use}>
 			<RowHeading>{heading}</RowHeading>
 			<RowNote>{note}</RowNote>
 			<RowList>
-				<ChoiceRow
-					current={chosen === null}
-					data={{ "data-machine-profile": "" }}
-					end={chosen === null ? <CheckIcon /> : undefined}
-					Icon={TerminalIcon}
-					name={fallback === undefined ? t("profileDefault") : t("profileDefaultIs", fallback.name)}
-					{...choose(null)}
-				/>
 				{profiles.map((profile) => (
 					<ChoiceRow
 						current={chosen?.id === profile.id}
 						data={{ "data-machine-profile": profile.id }}
-						description={profile.language}
+						// Its language where its name doesn't say it already (`bash` is bash; `Git Bash` too).
+						{...(profile.name.toLowerCase().includes(profile.language.toLowerCase())
+							? {}
+							: { description: profile.language })}
 						end={chosen?.id === profile.id ? <CheckIcon /> : undefined}
 						Icon={TerminalIcon}
 						key={profile.id}
 						name={profile.name}
-						{...choose(profile)}
+						{...(pick === undefined ? {} : { onChoose: () => pick(profile) })}
 					/>
 				))}
 				{chosen === null || profiles.some((profile) => profile.id === chosen.id) ? null : (

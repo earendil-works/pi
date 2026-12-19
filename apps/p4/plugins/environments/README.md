@@ -31,10 +31,12 @@ machines), This device itself, and the machine rule that says who may use a mach
   requests and write uploads there (stdio MCP servers, `mcp.json` servers named by URL, generated images).
 - **Shell for commands and Shell for terminals** (a part of every machine's Settings): the machine's shells (terminal
   profiles) as its pi-env daemon lists them, twice: the one its agents' commands run in, and the one a terminal opens
-  when none is named (a person's New before they pick one, the agents' terminals), each checked, "Look again" to have
+  when none is named (a person's New before they pick one, the agents' terminals), each checked, "Refresh shells" to have
   the daemon look anew. On Windows: PowerShell, Command Prompt, Git Bash and each WSL distribution; elsewhere bash and
-  the person's own shell. Each one choice per machine for every session; none chosen: the daemon's defaults (for
-  commands bash, for terminals the user's shell; on Windows PowerShell for both).
+  the person's own shell. One of each per machine, for every session: the daemon's defaults (for commands bash, for
+  terminals the user's shell; on Windows PowerShell for both), saved the first time anything reads the machine's shells
+  (its Settings, a terminal, the agents' first request there), until a person picks another. A shell saved that the
+  machine no longer has fails what runs in it, and Settings marks it "Not found on the machine now".
 - **A machine's Settings** end with the parts other plugins add to every machine (the terminals plugin's list of the
   machine's terminals). This device's Settings show those and the shells.
 
@@ -72,7 +74,8 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
   offline.
 - **A machine's Settings → Shell for commands** picks the shell its agents' commands run in, **Shell for terminals** the
   one its terminals open (yours with New until you pick another in its menu, and the agents'), for every session
-  there; only people with Use choose them. The machine's default stays a choice of its own, so a pick can be undone.
+  there; only people with Use choose them. Both start as the machine's own defaults; after installing a shell, Refresh
+  shells lists it to pick.
 
 ## Rules
 
@@ -89,8 +92,9 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
 ## Configuration
 
 - `PI_ROAM_LOCAL_PI_ENV=1`: This device runs wholly through pi-env's daemon, as remote machines do (for tests). Without
-  a daemon the server refuses to start. Without the flag This device runs on Node, using the daemon only to list files
-  where one is found.
+  a daemon the server refuses to start. Without the flag This device's files are read and written on Node, and its
+  commands, file listings and programs go through the daemon where one is found (on Windows the server refuses to start
+  without one); with none (Linux, macOS) everything runs on Node, commands in bash.
 - `PI_ROAM_PI_ENV_DAEMONS`: a folder laid out as pi-env's `bin/`, the only place the daemons are found when set
   (`pi:testing`).
 

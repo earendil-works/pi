@@ -29,10 +29,8 @@ export const messages = environmentsPlugin.messages({
 		/** A machine's Settings: the shell its terminals open in when none is named. */
 		terminalShellHeading: "Shell for terminals",
 		terminalShellNote: "What a new terminal on this machine opens, also the agents' terminals.",
-		profilesRefresh: "Look again",
-		profileDefault: "The machine's default",
-		profileDefaultIs: (name: string) => `The machine's default (${name})`,
+		profilesRefresh: "Refresh shells",
 		profileMissing: "Not found on the machine now",
-		noSuchShell: "This machine has no such shell now. Look again, then pick one it lists.",
+		noSuchShell: "This machine has no such shell now. Refresh shells, then pick one it lists.",
 	},
 });

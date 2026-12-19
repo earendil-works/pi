@@ -80,6 +80,7 @@ async function open(profiles: readonly TerminalProfile[]): Promise<StandInValue<
 					chosen: standInValue({ commands: null, terminals: null }).watch(self),
 					listed: listed.watch(self),
 					refresh: async () => null,
+					execution: async () => null,
 					terminal: async () => null,
 					choose: async () => null,
 				}),

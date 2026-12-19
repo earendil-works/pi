@@ -30,6 +30,7 @@ import {
 	type MachineConnector,
 	type MachineHost,
 	MachineHosts,
+	type MachineTerminalProfiles,
 	machineGone,
 	machineShell,
 	machineStatus,
@@ -87,7 +88,11 @@ export const BOXES: PluginFacet<P4Principal> = {
  * its folders, spelled as asked: `canonicalPath` and `fileInfo`, what `placedFolder` reads); no other member of
  * `ExecutionEnv` is called. Its requests go through `fetch` (by default the plain fetch: a box is on this machine).
  */
-function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineHost {
+function boxHost(
+	machine: MachineId,
+	fetch: MachineFetch = plainFetch,
+	profiles?: MachineTerminalProfiles,
+): MachineHost {
 	const env = {
 		box: machine,
 		canonicalPath: async (path: string) => ({ ok: true, value: path }),
@@ -101,6 +106,7 @@ function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineH
 		platform: "posix",
 		uploads: BOX_UPLOADS,
 		fetch,
+		...(profiles === undefined ? {} : { profiles }),
 	};
 }
 
@@ -135,8 +141,6 @@ export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<P4Principal> {
 					// A box is on this machine: its requests are the plain fetch's.
 					fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
 					uploads: async () => BOX_UPLOADS,
-					// A box has no daemon: no shells' list.
-					shells: async () => undefined,
 				},
 			]);
 		}),
@@ -174,6 +178,8 @@ export class BoxConnects {
 	throwing = false;
 	/** Plugin code the connector runs at once in its next connect, before it answers a promise (then forgotten). */
 	atConnect: (() => void) | undefined;
+	/** The shells a box's host lists (`MachineHost.profiles`), for the connections made while it is set: none without. */
+	profiles: MachineTerminalProfiles | undefined;
 	/** The connector the box plugin contributes, while it is loaded. */
 	contributed: Writable<MachineConnector> | undefined;
 	#gate: PromiseWithResolvers<void> | undefined;
@@ -207,11 +213,15 @@ export class BoxConnects {
 		const failing = this.failing;
 		await this.#gate?.promise;
 		if (failing) throw new Error("test: the box can't be reached");
-		const host = boxHost(machine, (input, init) => {
-			const url = new URL(input instanceof Request ? input.url : input);
-			this.fetched.push(`${init?.method ?? "GET"} ${url.pathname}`);
-			return plainFetch(input, init);
-		});
+		const host = boxHost(
+			machine,
+			(input, init) => {
+				const url = new URL(input instanceof Request ? input.url : input);
+				this.fetched.push(`${init?.method ?? "GET"} ${url.pathname}`);
+				return plainFetch(input, init);
+			},
+			this.profiles,
+		);
 		const connection: BoxConnection = { machine, host, closes: 0 };
 		this.made.push(connection);
 		return {

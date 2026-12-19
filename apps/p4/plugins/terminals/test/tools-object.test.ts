@@ -11,9 +11,9 @@
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ids, refused, type TestServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, refused, type TestServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { TerminalTools } from "../own.ts";
@@ -112,10 +112,12 @@ describe("opening", () => {
 			const read = await open("open-bash", "echo ready-1 $0");
 			assert.match(read.output, /ready-1 -bash/);
 		} finally {
-			// One server for the file: the machine's choices go back to its defaults.
+			// One server for the file: the machine's shells go back to its daemon's defaults.
 			await onProfiles(w, w.owner, async (profiles, ctx) => {
-				await profiles.choose({ use: "terminals", profile: null }, ctx);
-				await profiles.choose({ use: "commands", profile: null }, ctx);
+				const read = await until(profiles.listed, (value) => value !== undefined, within("the profiles", ctx));
+				assert.ok(read.kind === "found", JSON.stringify(read));
+				await profiles.choose({ use: "terminals", profile: read.profiles.interactive }, ctx);
+				await profiles.choose({ use: "commands", profile: read.profiles.execution }, ctx);
 			});
 		}
 	});

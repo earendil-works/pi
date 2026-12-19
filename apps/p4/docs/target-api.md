@@ -2485,21 +2485,23 @@ contract, checked in the types and again at runtime, in the declaration and in e
   `terminals`, `KeptTerminals`, are the machine's kept terminals, and `profiles`, `MachineTerminalProfiles`, its
   terminal profiles (the shells its daemon looked up as it started: pi-env's `terminalProfiles`), both absent where it
   has no pi-env daemon). Every machine kind implements `MachineV2` (`MachineV1` plus state `shell`: the profile its
-  agents' commands run in where a person chose one, else `null`, read by the session's worker from the reference it
-  holds, without a server call; `machineShell(self, thing)` gives a kind's facet that state). `MachineProfiles
-  { workspace, machine }` (`/v1/environments`) is a machine's profiles for a person with Use, the agents with Work and
-  server code: `listed` (the daemon's list, read while followed and told again once the daemon's lookup is complete, a
+  agents' commands run in, `null` only before the machine's shells were first read, read by the session's worker from
+  the reference it holds, without a server call; `machineShell(self, thing)` gives a kind's facet that state).
+  `MachineProfiles { workspace, machine }` (`/v1/environments`) is a machine's profiles for a person with Use, the
+  agents with Work and server code: `listed` (the daemon's list, told again once the daemon's lookup is complete, a
   failure as a value; `refresh` has the daemon look again), `chosen` (`{ commands, terminals }`: the machine's shell
-  for commands, the same choice as `shell`, and its shell for terminals, what a terminal opens with no shell named,
-  people's New and the agents' `terminal__open` alike; each one per machine for every session, written by people only
-  with `choose { use: "commands" | "terminals", profile: id | null }`: an id the machine lists, kept with the daemon's
-  own name and language; gone with the machine through `machineGone`; `null` each: the daemon's `execution` and
-  `interactive`) and `terminal()` (the shell for terminals now, the chosen one else the default; `null` where the
-  machine can't say). The shell a person's New opens is theirs, on the page: the one they last picked in "New terminal with" on that
-  machine, kept per person and device (the terminals plugin's page slot `last-shells`), else the machine's shell for
-  terminals. Each machine's list is one object on the
-  server (`MachineShells`, internal), so a refresh reaches every view of it. Without a choice the worker names the
-  daemon's default, which `MachineEnvironment.shells` reads (`listTerminalProfiles` on its connection). The coding tool
+  for commands, the same as `shell`, and its shell for terminals, what a terminal opens with no shell named, people's
+  New and the agents' `terminal__open` alike; each one per machine for every session: the daemon's `execution` and
+  `interactive`, saved by the first read of the machine's list, whoever reads it, which no later read replaces; people
+  choose others with `choose { use: "commands" | "terminals", profile: id }`, an id the machine lists, kept with the
+  daemon's own name and language; `null` each before that first read; gone with the machine through `machineGone`),
+  and `execution()` and `terminal()` (one of them now, reading the list first while none is saved; `null` where the
+  machine can't list its shells). A shell saved that the machine no longer has stays saved: what runs in it fails
+  (`shell_unavailable`) until a person picks another. The shell a person's New opens is theirs, on the page: the one
+  they last picked in "New terminal with" on that machine, kept per person and device (the terminals plugin's page
+  slot `last-shells`), else the machine's shell for terminals. Each machine's list is one object on the server
+  (`MachineShells`, internal), so a refresh reaches every view of it. While a machine's reference has no `shell`, the
+  worker asks `execution()` as the session's worker, which reads the list and so saves both shells. The coding tool
   that runs commands keeps its name, `bash`, on every machine: the prompt's machine section names the shell and its
   language (`shellLine`), and a name for any shell is left for later (a `/v1/tools` rename). A profile is
   `{ id, name, language }` (names unique on the machine): Pi Roam names one by its id; which program it is and how it
@@ -2528,8 +2530,10 @@ contract, checked in the types and again at runtime, in the declaration and in e
   env(thing, workspace, location, profile, ctx), process(thing, workspace, location, options, ctx), fetch(thing,
   workspace, input, init, ctx) }` (`workspace`: where the
   agent holds the machine, so a kind's own server objects can admit it there; `profile`: the id of the terminal profile
-  its string commands run in, the machine's chosen shell for commands as the part read it from the machine's held
-  reference (`MachineV2`'s `shell`) for that environment, `undefined` for the daemon's default shell; how a profile starts is the daemon's alone, never Pi Roam's), contributed by its worker facet; the
+  its string commands run in, the machine's shell for commands as the part read it from the machine's held reference
+  (`MachineV2`'s `shell`) or, with none saved yet, from `MachineProfiles.execution`; `undefined` where the machine
+  can't list its shells, for the daemon's default shell; how a profile starts is the daemon's alone, never Pi
+  Roam's), contributed by its worker facet; the
   owner's interface-wide part asks the entry of a held machine's kind for `env` (offered while the published grant has
   Work; the machine's reference, live with Work, decides at the call). While This device's own entry is absent during
   a reload, its lookup waits for the entry or the call's cancellation, then checks the live grant again before use.

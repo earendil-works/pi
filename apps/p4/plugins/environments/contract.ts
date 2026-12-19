@@ -162,22 +162,23 @@ export const ProfilesRead = union([
 export type ProfilesRead = Static<typeof ProfilesRead>;
 
 /**
- * The machine interface, version 2: `shell`, the shell its commands run in, chosen for the machine in its Settings
- * (`null`: the machine's default, its daemon's shell for commands). Plain: everyone let in reads it, the agents too,
- * whose worker holds the machine and runs their commands there in it. Version 1's holders keep working without it.
+ * The machine interface, version 2: `shell`, the shell its commands run in: the machine's daemon's default, saved the
+ * first time its list of shells is read, or the one a person chose in its Settings since (`null` only before that read).
+ * Plain: everyone let in reads it, the agents too, whose worker holds the machine and runs their commands there in it.
+ * Version 1's holders keep working without it.
  */
 export const MachineV2 = evolveInterface(MachineV1, (e) => e.addState("shell", union([TerminalProfile, nul()])), {});
 
 /**
- * What a machine's chosen shell is for: the agents' commands (its shell for commands), or the terminals that open with
+ * What one of a machine's shells is for: the agents' commands (its shell for commands), or the terminals that open with
  * no shell named (its shell for terminals: New, the agents' `terminal__open`).
  */
 export const ShellUse = union([lit("commands"), lit("terminals")]);
 
-/** What a machine's chosen shell is for (see `ShellUse`). */
+/** What one of a machine's shells is for (see `ShellUse`). */
 export type ShellUse = Static<typeof ShellUse>;
 
-/** A machine's chosen shells, each `null` for the machine's default. */
+/** A machine's shells, each `null` before its list was first read. */
 const ChosenShells = obj({
 	commands: union([TerminalProfile, nul()]),
 	terminals: union([TerminalProfile, nul()]),
@@ -185,13 +186,14 @@ const ChosenShells = obj({
 
 /**
  * One machine's shells as reached from `workspace`, for a person with Use there (its Settings, the Terminals pane) and
- * the agents with Work (their terminals): the machine rule, live; admitted with the machine's kind. `listed` is the
- * machine's list (one source for every workspace: a refresh reaches them all), told again when the lookup completes;
- * `refresh` has the daemon look again; `chosen` the machine's shell for commands and its shell for terminals (`null`:
- * its default, the daemon's `execution` and `interactive`); `terminal` the shell a terminal opens in now with none
- * named (the chosen one, else the default; `null` where the machine can't list them); `choose`, for people, sets one of
- * them by its id (`null`: back to the default). The agents' worker reads the shell for commands from the machine itself
- * (`MachineV2`'s `shell`).
+ * the agents with Work (their terminals and commands): the machine rule, live; admitted with the machine's kind.
+ * `listed` is the machine's list (one source for every workspace: a refresh reaches them all), told again when the
+ * lookup completes; `refresh` has the daemon look again; `chosen` the machine's shell for commands and its shell for
+ * terminals: its daemon's defaults (`execution`, `interactive`), saved by the first read of its list, or what people
+ * chose since (each `null` before that read); `execution` and `terminal` answer one of them, reading the list first
+ * while none is saved (`null` where the machine can't list its shells); `choose`, for people, sets one of them by its
+ * id. The agents' worker reads the shell for commands from the machine itself (`MachineV2`'s `shell`), asking
+ * `execution` only while none is saved.
  */
 export const MachineProfiles = environmentsPlugin.remote("machine-profiles", {
 	version: 1,
@@ -201,8 +203,9 @@ export const MachineProfiles = environmentsPlugin.remote("machine-profiles", {
 	state: { chosen: ChosenShells, listed: whileFollowed(ProfilesRead) },
 	methods: {
 		refresh: method(obj({})),
+		execution: method(obj({}), union([TerminalProfile, nul()])),
 		terminal: method(obj({}), union([TerminalProfile, nul()])),
-		choose: method(obj({ use: ShellUse, profile: union([TerminalProfileId, nul()]) })),
+		choose: method(obj({ use: ShellUse, profile: TerminalProfileId })),
 	},
 });
 

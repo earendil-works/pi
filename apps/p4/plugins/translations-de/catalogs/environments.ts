@@ -28,10 +28,9 @@ export const catalog = {
 		profilesNote: "Worin die Befehle der Agenten auf diesem Rechner laufen, in jeder Sitzung.",
 		terminalShellHeading: "Shell für Terminals",
 		terminalShellNote: "Was ein neues Terminal auf diesem Rechner öffnet, auch die Terminals der Agenten.",
-		profilesRefresh: "Erneut suchen",
-		profileDefault: "Standard des Rechners",
-		profileDefaultIs: (name: string) => `Standard des Rechners (${name})`,
+		profilesRefresh: "Shells aktualisieren",
 		profileMissing: "Auf dem Rechner gerade nicht gefunden",
-		noSuchShell: "Dieser Rechner hat diese Shell gerade nicht. Erneut suchen, dann eine der gelisteten wählen.",
+		noSuchShell:
+			"Dieser Rechner hat diese Shell gerade nicht. Shells aktualisieren, dann eine der gelisteten wählen.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
