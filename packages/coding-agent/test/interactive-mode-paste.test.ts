@@ -70,6 +70,10 @@ describe("InteractiveMode keeps collapsed paste content when it moves a draft", 
 			editor,
 			editorContainer: new Container(),
 			extensionDialogs: [],
+			bindEditorHandlers: Reflect.get(InteractiveMode.prototype, "bindEditorHandlers") as (
+				this: { defaultEditor: CustomEditor },
+				editor: EditorComponent,
+			) => void,
 			disposeActiveSelector() {},
 		};
 		const setCustomEditorComponent = Reflect.get(InteractiveMode.prototype, "setCustomEditorComponent") as (
