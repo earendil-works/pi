@@ -14,7 +14,7 @@ It builds on Home and Home names none of it: it draws Home's look through Home's
 (`@earendil-works/p4/v1/web/home`: the squares, the hero and building logo, the provider choice, Global's things through
 `GlobalThingsOf` and the mark's flight through `MarkFlight`), which time their own motion, its own fades on Elanor's
 motion tokens (`motion.ts`), and adds to Home through `HomeParts`: Show me around as the tile beside Coding (a `tile`
-part, the owner's only, opening the coding track where the owner left off: on a new Pi it asks for a model provider
-first, as Coding does). Its own page contract (`@earendil-works/p4/v1/web/onboarding`) is the
+part, the owner's only, opening the coding track where the owner left off, at once: lit from the start, it needs no
+model provider, the track's first step adding one). Its own page contract (`@earendil-works/p4/v1/web/onboarding`) is the
 `ShowAround` chip; its contract (`@earendil-works/p4/v1/onboarding`) the app, the tracks and steps, the owner's
 progress (`Onboarding`) and its messages.

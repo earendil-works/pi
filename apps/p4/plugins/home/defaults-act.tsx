@@ -1,6 +1,6 @@
 // The act once a provider landed (`DefaultsAct`): Global's Session defaults as settings rows (the model and its thinking
 // level, the providers' own picker), each pick saved at once (`setFields`, the defaults' square flashing as it saves);
-// Continue into the app that asked (the map's tiles open either app); and, signed in to Radius, what else Radius gives
+// Continue into Coding, the app that asked (the map's tiles open either app); and, signed in to Radius, what else Radius gives
 // (`RadiusRows`). While no model is chosen the rows show what a new session uses: the first one offered (as the
 // coding app's start screen shows it), nothing written until the person picks.
 
@@ -23,9 +23,8 @@ export type DefaultsActProps = {
 	readonly pi: WorkspaceId;
 	/** Global's Session defaults thing (none: not listed, the rows wait). */
 	readonly defaults: GlobalThing | undefined;
-	/** The app that asked: Continue opens it. */
-	readonly origin: FirstApp;
-	readonly onContinue: (app: FirstApp) => void;
+	/** Continue: opens Coding, the app that asked. */
+	readonly onContinue: () => void;
 	/** A pick saved (the square flashes). */
 	readonly onSaved: () => void;
 	/** Radius's rows under the actions, signed in to Radius; none: no rows. */
@@ -36,13 +35,13 @@ export type DefaultsActProps = {
 const DEFAULTS = ["defaults"] as const;
 
 /** The act (see the file's head). */
-export function DefaultsAct({ pi, defaults, origin, onContinue, onSaved, radius }: DefaultsActProps) {
+export function DefaultsAct({ pi, defaults, onContinue, onSaved, radius }: DefaultsActProps) {
 	const { t } = useMessages(messages);
 	return (
 		<>
 			<DefaultsRows defaults={defaults} onSaved={onSaved} pi={pi} />
 			<div className={styles.actions}>
-				<Button className={styles.continue} hierarchy="primary" onClick={() => onContinue(origin)}>
+				<Button className={styles.continue} hierarchy="primary" onClick={onContinue}>
 					{t("continue")}
 				</Button>
 			</div>

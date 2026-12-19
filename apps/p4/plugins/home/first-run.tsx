@@ -1,18 +1,18 @@
 // The first run (`FirstRun`): a new Pi's Home until the person leaves it. It opens with the choice open, Coding asking:
 // the hero, then the map: the two apps (Coding and another plugin's tile, the onboarding's Show me around; Coding alone
 // without one), Global's things as a floor under them with the slot of
-// the thing being added and its caption, a dashed line from the asking app into the slot; beside the map the act, the
+// the thing being added and its caption, a dashed line from Coding into the slot; beside the map the act, the
 // provider choice (on a phone a sheet, risen once the map came in). While the intro plays, the hero
 // waits centred in the view (`useCentredHero`), so the intro builds the lockup there, as large as it stays; once it
 // handed over the tagline rises, then the finished lockup moves up into its place and the parts come in one after
-// another (`useEntrance`, `moments.enter`); without the intro they are there at once. Pressing the other app
-// makes it the asking one. A sign-in finished lands the provider: its mark flies from its card into the slot (on a
-// phone it appears there), Global's things light ring by ring (those not in effect muted), the live wire runs to the
-// app and its icon lights; the act becomes Global's Session defaults, with Continue into the app. Pressing a lit app
-// (or Continue) opens it, growing out of its tile. On phones the act
-// is a drawer: either tile reopens the choice, buttons reopen defaults or open the returning Home's Models.
+// another (`useEntrance`, `moments.enter`); without the intro they are there at once. A sign-in finished lands the
+// provider: its mark flies from its card into the slot (on a phone it appears there), Global's things light ring by
+// ring (those not in effect muted), the live wire runs to Coding and its icon lights; the act becomes Global's Session
+// defaults, with Continue into Coding. Pressing a lit app (or Continue) opens it, growing out of its tile. On phones
+// the act is a drawer: Coding's tile reopens the choice, buttons reopen defaults or open the returning Home's Models.
 // Each moment is a script over the view (`useScript`), so a later one ends it. The tile beside Coding comes from
-// another plugin (`useHomeTile`): it asks for a model provider as Coding does, then opens where that plugin says.
+// another plugin (`useHomeTile`): lit from the start and wired to nothing (it needs no provider: Show me around's tour
+// begins by adding one), it opens where that plugin says at any time.
 
 import { Button, Heading } from "@earendil-works/elanor-react";
 import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -88,7 +88,7 @@ type Landed = { readonly thing: GlobalThing; readonly arrival: "flight" | "appea
 /** Everything the first run draws (each script step patches it). */
 type View = {
 	readonly phase: Phase;
-	readonly origin: FirstApp;
+	/** Coding while it asks for a model provider (its dashed line into the slot). */
 	readonly ask: FirstApp | undefined;
 	readonly live: readonly FirstApp[];
 	readonly lit: readonly FirstApp[];
@@ -105,7 +105,6 @@ type View = {
 function start(): View {
 	return {
 		phase: "choose",
-		origin: "coding",
 		ask: undefined,
 		live: [],
 		lit: [],
@@ -155,8 +154,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	const [hot, setHot] = useState<ThingId>();
 	const script = useScript(setView);
 	const parts = useParts();
-	const live = useLive({ narrow, providers, origin: view.origin });
-	// The tile beside Coding, another plugin's (the onboarding's Show me around); none: Coding alone.
+	const live = useLive({ narrow, providers });
+	// The tile beside Coding, another plugin's (the onboarding's Show me around), lit and open at once; none: Coding alone.
 	const other = useHomeTile();
 	const tile = other.tile;
 	const apps: readonly FirstApp[] = tile === undefined ? CODING : APPS;
@@ -231,7 +230,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				if (view.phase !== "choose") return;
 				const beats = how === "now";
 				if (beats) await step.wait(ASK_AT, "motion");
-				await step.commit({ ask: live.origin.current });
+				await step.commit({ ask: "coding" });
 				if (!live.narrow.current) {
 					if (beats) await step.wait(ACT_AT - ASK_AT, "motion");
 					// The link waits for the act's arrival by itself (`LinkWire`).
@@ -247,14 +246,14 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				await step.commit({ link: SLOT_LINK });
 				if (live.narrow.current) openDrawer();
 			}),
-		/** A tile asks again, even if pressed before the choice's entrance finished. */
-		ask: (app: FirstApp) => {
+		/** Coding asks again, even if pressed before the choice's entrance finished. */
+		ask: () => {
 			if (!live.narrow.current) {
-				setView((was) => ({ ...was, origin: app, ask: app }));
+				setView((was) => ({ ...was, ask: "coding" }));
 				return;
 			}
 			script.stop();
-			setView((was) => ({ ...was, origin: app, ask: app, floor: "named", others: true, link: SLOT_LINK }));
+			setView((was) => ({ ...was, ask: "coding", floor: "named", others: true, link: SLOT_LINK }));
 			openDrawer();
 		},
 		land: (signedIn: SignedIn) =>
@@ -315,8 +314,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				await step.commit({ floor: "disclosed" });
 				await step.wait(disclosureLength(things), "motion");
 				await step.commit({ floor: "settled" });
-				const origin = view.origin;
-				await connect(step, origin);
+				await connect(step, "coding");
 				await step.commit({ phase: "connected" });
 				if (live.narrow.current) openDrawer();
 			}),
@@ -329,7 +327,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				const path = app === "tile" && tile !== undefined ? tile.path : homePath([], CodingApp);
 				const controller = new AbortController();
 				departure.current = controller;
-				await connect(step, app);
+				// The tile beside Coding needs no provider: no wire runs to it.
+				if (app === "coding") await connect(step, app);
 				step.check();
 				const grown = await growFrom(from, boxOf(scrollerOf(home)), home, controller.signal);
 				step.check();
@@ -370,18 +369,14 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	useOnEntrance(entrance, moments.enter);
 
 	const press = (app: FirstApp) => {
-		// The tile asks for a model provider as Coding does (what it opens works with a model), then opens.
-		if (view.phase === "choose") moments.ask(app);
+		// The tile beside Coding opens at once, whatever the phase (Show me around begins by adding a provider itself).
+		if (app === "tile") moments.open(app);
+		else if (view.phase === "choose") moments.ask();
 		else if (view.phase === "connected" || view.phase === "returning") moments.open(app);
 	};
 	const tileState = (app: FirstApp): TileState => {
-		if (view.lit.includes(app)) return "lit";
-		if (
-			view.ask === app ||
-			(view.phase === "landing" && view.origin === app) ||
-			(view.phase === "connected" && view.origin === app && !view.lit.includes(app))
-		)
-			return "asking";
+		if (app === "tile" || view.lit.includes(app)) return "lit";
+		if (view.ask === app || view.phase === "landing" || view.phase === "connected") return "asking";
 		return view.phase === "choose" ? "aside" : "rest";
 	};
 	const center: FloorCenter =
@@ -450,7 +445,6 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					models={models}
 					onOpen={moments.open}
 					onSignedIn={moments.land}
-					origin={view.origin}
 					pi={pi}
 					radius={radius}
 					defaults={defaults}
@@ -475,7 +469,6 @@ type FirstActProps = {
 	readonly pi: WorkspaceId;
 	readonly radius: IdOf<typeof RadiusAccount> | undefined;
 	readonly models: number | undefined;
-	readonly origin: FirstApp;
 	readonly signedInRadius: boolean;
 	/** Session defaults' thing: its square flashes when a pick is saved. */
 	readonly defaults: GlobalThing | undefined;
@@ -518,9 +511,8 @@ function FirstAct(props: FirstActProps) {
 				>
 					<DefaultsAct
 						defaults={props.defaults}
-						onContinue={props.onOpen}
+						onContinue={() => props.onOpen("coding")}
 						onSaved={() => flashSaved(props.defaults?.thing)}
-						origin={props.origin}
 						pi={props.pi}
 						radius={props.signedInRadius ? <RadiusRows pi={props.pi} place="connected" /> : undefined}
 					/>
@@ -638,19 +630,15 @@ function useParts() {
 type LiveProps = {
 	readonly narrow: boolean;
 	readonly providers: readonly GlobalThing[];
-	readonly origin: FirstApp;
 };
 
 /**
- * What the scripts read live (a script outlives the render it started in): whether the page is narrow, the app the
- * person last pressed (`origin`: the entrance asks for it, also when pressed meanwhile), and the provider that landed
- * once one is listed (Radius makes its models provider a moment after its sign-in).
+ * What the scripts read live (a script outlives the render it started in): whether the page is narrow, and the
+ * provider that landed once one is listed (Radius makes its models provider a moment after its sign-in).
  */
-function useLive({ narrow, providers, origin }: LiveProps) {
+function useLive({ narrow, providers }: LiveProps) {
 	const narrowRef = useRef(narrow);
 	narrowRef.current = narrow;
-	const originRef = useRef(origin);
-	originRef.current = origin;
 	const listed = useRef(providers);
 	const waiting = useRef<(() => void)[]>([]);
 	useEffect(() => {
@@ -662,7 +650,6 @@ function useLive({ narrow, providers, origin }: LiveProps) {
 	}, [providers]);
 	return {
 		narrow: narrowRef,
-		origin: originRef,
 		provider: async (step: Steps<View>): Promise<GlobalThing> => {
 			while (listed.current[0] === undefined) {
 				await new Promise<void>((resolve) => waiting.current.push(resolve));

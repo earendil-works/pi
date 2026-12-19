@@ -53,8 +53,8 @@ const COMPASS: PixelGlyph = {
 };
 
 /**
- * Show me around as Home's tile beside Coding (Home's `tile` part): the coding track where the owner left off; none
- * for anyone but an owner. Tells Home before the page paints, so the tile is there with the page.
+ * Show me around as Home's tile beside Coding (Home's `tile` part): the coding track where the owner left off, open
+ * at once (no model provider needed: the track's first step adds one); none for anyone but an owner. Tells Home before the page paints, so the tile is there with the page.
  */
 export function ShowAroundTile({ onTile }: HomeTileProps) {
 	const { t } = useMessages(messages);

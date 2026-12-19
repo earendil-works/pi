@@ -413,7 +413,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					0,
 					"no empty squares",
 				);
-				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="aside"]`)), true);
+				// Show me around needs no provider: lit from the start, no line into the slot.
+				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="lit"]`)), true);
 				await browser.wait(`document.querySelector('[data-act="choose"]')?.getAnimations().length === 0`);
 				await browser.screenshot(join(SHOTS, `home-choose-${form}.png`));
 				if (viewport.phone) {
@@ -687,8 +688,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`asks for a provider from Show me around, then opens the tour from Session defaults' Continue (${form})`, async () => {
-			const { page, pi } = await freshPi(viewport, "owner");
+		it(`opens the tour from Show me around at once, before a provider is in (${form})`, async () => {
+			const { page } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
 				await openHome(page);
@@ -702,21 +703,13 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.click("[data-act-sheet] [data-sheet-close]");
 					await browser.wait(`!${present("[data-act-sheet]")}`);
 				}
+				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="lit"]`)), true);
+				await browser.settled(tile("tile"));
 				await browser.click(tile("tile"));
+				// The tour's coding track (at its first step's piece), drawn by the onboarding app.
 				await browser.wait(
-					`${present(`${tile("tile")}[data-state="asking"]`)} && ${present("[data-home-providers]")}`,
+					`location.pathname.startsWith("/-/coding") && location.search === "?app=pi.onboarding.app" && ${present("[data-tour-frame]")}`,
 				);
-				assert.equal(await browser.evaluate("location.pathname"), "/", "it asks for a provider first");
-				// SAFETY: the page signed in as a person (`freshPi`).
-				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);
-				await browser.wait(present(`[data-act="defaults"]`));
-				// Continue is the act's only action (no way out to the other app under it); it opens the tour.
-				assert.equal(
-					await browser.evaluate(`document.querySelectorAll("[data-home-defaults] ~ div > button").length`),
-					1,
-				);
-				await browser.evaluate(press("Continue"));
-				await browser.wait(`location.pathname === "/-/coding" && location.search === "?app=pi.onboarding.app"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

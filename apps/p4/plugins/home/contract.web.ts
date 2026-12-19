@@ -89,7 +89,7 @@ export const MarkFlight = homeWeb.component<MarkFlightProps>("mark-flight");
 
 /**
  * Another plugin's tile beside Coding: its title in the reader's language, its icon on the brand's pixel grid (lit in
- * the logo's colours once a model provider is in), and the address it opens.
+ * the logo's colours from the start), and the address it opens.
  */
 export type HomeTile = { readonly title: string; readonly glyph: PixelGlyph; readonly path: string };
 
@@ -98,8 +98,8 @@ export type HomeTileProps = { readonly onTile: (tile: HomeTile | null) => void }
 
 /**
  * One plugin's part of Home, by the place it takes: the tile beside Coding (`tile`: drawing nothing, it tells Home its
- * tile through `onTile`; the first in plugin order counts), drawn as Coding's is: on a new Pi it asks for a model
- * provider first, then opens (Session defaults' Continue, when it asked).
+ * tile through `onTile`; the first in plugin order counts), drawn as Coding's is but needing no model provider: lit
+ * and opening its address when pressed, also on a new Pi before one is in.
  */
 export type HomePart = { readonly slot: "tile"; readonly part: string; readonly way: ComponentType<HomeTileProps> };
 
