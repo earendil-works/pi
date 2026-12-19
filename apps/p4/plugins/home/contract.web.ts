@@ -101,11 +101,16 @@ export type HomeTileProps = { readonly onTile: (tile: HomeTile | null) => void }
  * tile through `onTile`; the first in plugin order counts), drawn as Coding's is but needing no model provider: lit
  * and opening its address when pressed, also on a new Pi before one is in.
  */
-export type HomePart = { readonly slot: "tile"; readonly part: string; readonly way: ComponentType<HomeTileProps> };
+export type HomePart = {
+	readonly slot: "tile";
+	readonly part: string;
+	readonly component: ComponentType<HomeTileProps>;
+};
 
 /** Every plugin's parts of Home, by part name in plugin order (the first wins a name; a second is reported). */
+// 3: `component` (it was `way`).
 export const HomeParts = homePlugin.registry<readonly HomePart[], ReadonlyMap<string, TableItem<HomePart>>>("parts", {
-	version: 2,
+	version: 3,
 });
 
 /** Contributes `part` to Home. */

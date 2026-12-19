@@ -6,8 +6,8 @@ import { type ComponentType, type ReactNode, useMemo, useState } from "react";
 import { type HomePart, HomeParts, type HomeTile, type HomeTileProps } from "./contract.web.ts";
 
 /**
- * The tile beside Coding (`tile`: none while no part tells one) and the `tile` part telling it (`way`, drawing
- * nothing), which the caller places in its tree.
+ * The tile beside Coding (`tile`: none while no part tells one) and the `tile` part's component telling it (`way`,
+ * drawing nothing), which the caller places in its tree.
  */
 export type HomeTileWay = { readonly tile: HomeTile | undefined; readonly way: ReactNode };
 
@@ -22,8 +22,8 @@ export function useHomeTile(): HomeTileWay {
 
 const NO_TILE: HomeTileWay = { tile: undefined, way: null };
 
-/** The first `tile` part's way, in plugin order. */
+/** The first `tile` part's component, in plugin order. */
 function firstWay(parts: Iterable<{ readonly value: HomePart }>): ComponentType<HomeTileProps> | undefined {
-	for (const { value } of parts) if (value.slot === "tile") return value.way;
+	for (const { value } of parts) if (value.slot === "tile") return value.component;
 	return undefined;
 }

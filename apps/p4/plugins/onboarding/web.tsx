@@ -27,7 +27,7 @@ export default defineFacet((_host, self) => {
 		chrome: "app",
 	});
 	composerPart(self, { slot: "below", part: onboardingPlugin.id("show-around"), component: ShowAroundPart });
-	homePart(self, { slot: "tile", part: onboardingPlugin.id("show-around"), way: ShowAroundTile });
+	homePart(self, { slot: "tile", part: onboardingPlugin.id("show-around"), component: ShowAroundTile });
 	command(self, EndTour);
 	self.contribute(Components, [componentOf(ShowAround, ShowAroundChip)]);
 	self.contribute(Translations, messages.translations);
