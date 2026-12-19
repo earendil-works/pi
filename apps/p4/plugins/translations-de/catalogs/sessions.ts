@@ -84,6 +84,7 @@ export const catalog = {
 		modelAndFolderLine: "Womit neue Sitzungen hier beginnen. Bereits laufende Sitzungen behalten ihre Einstellungen.",
 		renameSession: "Sitzung umbenennen",
 		archiveSession: "Sitzung archivieren",
+		deleteSession: "Sitzung löschen…",
 		restoreSession: "Sitzung wiederherstellen…",
 		switchSession: "Sitzung wechseln…",
 		changeSession: "Sitzung ändern",

@@ -1,16 +1,16 @@
 // The sessions plugin's commands (target §21, "Commands and keys"). A view showing a session (the coding app's session
 // frame, the transcript's session view) renders `SessionPlaceCommands` (`SessionPlaceCommandsView`), which handles them
 // for that session in the view's scope, each only where the reader may do it (`usePlaceActs`): Rename session (its
-// Rename tick) and Archive session (its place's Move), each a page over a place (`place-pages.tsx`); Move to project…
-// (its place's Move and its own Share), the move dialog (`move-session.tsx`); and Switch session…, a page of the
-// sessions beside it (`sessions-here.ts`: its place's), newest activity first or ranked by the query while one is
-// typed, the session shown checked, a pick opening one, Cmd+K finding it by "Change session" too and listing it among
-// the first at an equal match (`searchTerms`, `priority` 1, as New session); and the commands on the session defaults
-// above it (`DefaultsCommandsView`: Set default model…, Change default location…). The page hold
-// (`SessionCommandsHold`) handles at the page level what needs no session: Restore session…, the archived sessions
-// below Global (a page over a place), and Switch session… and the defaults' commands at Global, where no session view
-// has the focus. One level only: sessions in other places are found from there, every session of the Pi a server search
-// (ERNDL-1634, planned). No default keys.
+// Rename tick), Archive session and Delete session… (its place's Move), each a page over a place (`place-pages.tsx`),
+// Delete session… asking first, as Delete project… does; Move to project… (its place's Move and its own Share), the
+// move dialog (`move-session.tsx`); and Switch session…, a page of the sessions beside it (`sessions-here.ts`: its
+// place's), newest activity first or ranked by the query while one is typed, the session shown checked, a pick opening
+// one, Cmd+K finding it by "Change session" too and listing it among the first at an equal match (`searchTerms`,
+// `priority` 1, as New session); and the commands on the session defaults above it (`DefaultsCommandsView`: Set default
+// model…, Change default location…). The page hold (`SessionCommandsHold`) handles at the page level what needs no
+// session: Restore session…, the archived sessions below Global (a page over a place), and Switch session… and the
+// defaults' commands at Global, where no session view has the focus. One level only: sessions in other places are found
+// from there, every session of the Pi a server search (ERNDL-1634, planned). No default keys.
 
 import { type FacetSelf, PI_WORKSPACE, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
@@ -20,6 +20,7 @@ import {
 	CheckIcon,
 	type Command,
 	command,
+	DeleteIcon,
 	EditIcon,
 	MoveUpIcon,
 	UnarchiveIcon,
@@ -52,6 +53,13 @@ export const ArchiveSession: Command = {
 	icon: ArchiveIcon,
 };
 
+/** Delete session…: a page of its one choice, then the confirm. */
+export const DeleteSession: Command = {
+	id: sessionsPlugin.id("delete"),
+	title: messages.message("deleteSession"),
+	icon: DeleteIcon,
+};
+
 /** Restore session…: a page of the archived sessions below Global. */
 export const RestoreSession: Command = {
 	id: sessionsPlugin.id("restore"),
@@ -77,7 +85,8 @@ export const MoveSession: Command = {
 
 /** Declares the sessions plugin's commands from its web facet. */
 export function sessionCommands(self: FacetSelf): void {
-	for (const each of [RenameSession, ArchiveSession, RestoreSession, SwitchSession, MoveSession]) command(self, each);
+	for (const each of [RenameSession, ArchiveSession, DeleteSession, RestoreSession, SwitchSession, MoveSession])
+		command(self, each);
 }
 
 /** `SessionPlaceCommands`' implementation: the handlers on `session` in the view showing it (see the file's head). */
@@ -91,6 +100,10 @@ export function SessionPlaceCommandsView({ session }: { readonly session: Sessio
 	useCommand(
 		ArchiveSession,
 		acts?.move ? () => ({ page: <PlacePage action="archive" place={acts.workspace} /> }) : undefined,
+	);
+	useCommand(
+		DeleteSession,
+		acts?.move ? () => ({ page: <PlacePage action="delete" place={acts.workspace} /> }) : undefined,
 	);
 	useCommand(MoveSession, acts?.moveTo ? () => move(acts) : undefined);
 	useCommand(

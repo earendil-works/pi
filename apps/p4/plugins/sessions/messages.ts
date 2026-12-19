@@ -97,6 +97,7 @@ export const messages = sessionsPlugin.messages({
 		// Move to project… (`move-session.tsx`).
 		renameSession: "Rename session",
 		archiveSession: "Archive session",
+		deleteSession: "Delete session…",
 		restoreSession: "Restore session…",
 		switchSession: "Switch session…",
 		changeSession: "Change session",

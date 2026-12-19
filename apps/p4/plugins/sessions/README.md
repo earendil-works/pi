@@ -85,9 +85,9 @@ await tools.pi__sessions__session__configure({ thinking: "high" });
 - A place's Settings has its Session defaults: model and thinking level, Folder, and "Shared with people here". Each
   row writes only its own field. Override here makes a place's own; Disable here makes new sessions there start from
   the built-in defaults.
-- The command menu: Rename session, Archive session, Restore session…, Switch session… (the sessions beside this one),
-  Move to project…, Change location…, Set current model as default, Set default model…, Change default location…. Each
-  shows only where you may do it; none has a default key.
+- The command menu: Rename session, Archive session, Delete session…, Restore session…, Switch session… (the sessions
+  beside this one), Move to project…, Change location…, Set current model as default, Set default model…, Change
+  default location…. Each shows only where you may do it; none has a default key.
 - Without a model provider, the first-login ask offers Sign in (to whoever may make a provider), or says an owner signs
   in.
 
