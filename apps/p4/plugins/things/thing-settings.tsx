@@ -125,7 +125,7 @@ function FaceRows({
 		>
 			{/* The way up, named from the face's path: nothing to wait for. */}
 			<div className={styles.part}>
-				<SettingsUp to={path.at(-1)} />
+				<SettingsUp target={{ kind: "thing", workspace, thing }} to={path.at(-1)} />
 			</div>
 			{titled === "host" ? (
 				row.letIn ? (
