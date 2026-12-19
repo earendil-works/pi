@@ -164,13 +164,17 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 	if (seen[walking] !== furthest) setSeen({ ...seen, [walking]: furthest });
 	const links = useLinks();
 	// End the tour: on the last step it opens the track's session in Coding, the track finished; before it, Home.
-	const end =
-		shown.step === "anywhere" && stored?.workspace
-			? {
-					href: links.href({ kind: "workspace", workspace: stored.workspace }, { kind: "app", app: CodingApp }),
-					onClick: moves.finish,
-				}
-			: undefined;
+	const session = shown.step === "anywhere" ? stored?.workspace : null;
+	const end = session
+		? {
+				href: links.href({ kind: "workspace", workspace: session }, { kind: "app", app: CodingApp }),
+				onClick: moves.finish,
+				leave: () => {
+					moves.finish();
+					links.open({ kind: "workspace", workspace: session }, { kind: "app", app: CodingApp });
+				},
+			}
+		: undefined;
 	if (correction !== undefined || (piece.kind === "walk" && piece.step === undefined)) return null;
 	return (
 		<GlobalStage furthest={furthest} pi={pi}>

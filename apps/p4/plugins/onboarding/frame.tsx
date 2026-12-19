@@ -160,13 +160,16 @@ export function TourNav({ next, waits, back }: TourNavProps) {
 
 /** What the tour's bar takes. */
 export type TourBarProps = {
-	/** Where End the tour goes instead of Home, and what its press does too (`undefined`: Home). */
-	readonly end: { readonly href: string; readonly onClick: () => void } | undefined;
+	/**
+	 * Where End the tour goes instead of Home, what its press does too, and its command's leaving once asked (`undefined`:
+	 * Home).
+	 */
+	readonly end: { readonly href: string; readonly onClick: () => void; readonly leave: () => void } | undefined;
 	/** Back and Next, drawn around the bar's presses, Back first and Next last (`null`: not in the bar). */
 	readonly nav: ReactNode;
 };
 
-/** End the tour, as a command: Escape asks first, then goes to Home (`TourBar`). */
+/** End the tour, as a command: Escape asks first, then goes where End the tour does (`TourBar`). */
 export const EndTour: Command = {
 	id: onboardingPlugin.id("end-tour"),
 	title: messages.message("endTour"),
@@ -177,7 +180,8 @@ export const EndTour: Command = {
  * The tour's bar, fixed at the window's bottom on its own ground, in the middle (the app hides the chrome's title bar):
  * End the tour, always there: to Home, or where `end` says; Back and Next around them on a screen wider than a phone.
  * A press on End the tour leaves at once; its command (`EndTour`, Escape) asks first, a key pressed by mistake losing
- * the place, and goes to Home. A sheet or popup open over the tour is a scope of its own, so its Escape stays its own.
+ * the place, and goes the same way. A sheet or popup open over the tour is a scope of its own, so its Escape stays
+ * its own.
  */
 export function TourBar({ end, nav }: TourBarProps) {
 	const { t } = useMessages(messages);
@@ -200,7 +204,8 @@ export function TourBar({ end, nav }: TourBarProps) {
 					onClose={() => {
 						setAsking(false);
 						if (leaving.current) {
-							navigate(home);
+							if (end === undefined) navigate(home);
+							else end.leave();
 						}
 					}}
 					onConfirm={async () => {
