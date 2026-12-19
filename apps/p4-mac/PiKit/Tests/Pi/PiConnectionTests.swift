@@ -43,15 +43,12 @@ import Testing
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let route = { (organization: String, server: String) in
 			Pi.Route.radius(
-				gateway: "https://radius.pi.dev", organization: organization, server: server, shared: false, via: folder
+				gateway: "https://radius.pi.dev", organization: organization, server: server, via: folder
 			)
 		}
 		let (connection, store) = route("org", server).connection()
 		let radius = try #require(connection as? RadiusConnection)
-		#expect(radius.channel.dataDirectory == folder && radius.server == server && !radius.shared)
-		let shared = Pi.Route.radius(
-			gateway: "https://radius.pi.dev", organization: "org", server: server, shared: true, via: folder)
-		#expect((shared.connection().connection as? RadiusConnection)?.shared == true, "a shared Pi's says so")
+		#expect(radius.channel.dataDirectory == folder && radius.server == server)
 		#expect(radius.gateway == "https://radius.pi.dev" && radius.organization == "org")
 		#expect((radius.cookies as? DataStoreCookies)?.id == store, "its view cookie goes into the Pi's own store")
 		#expect(store == piDataStoreID(gateway: "https://radius.pi.dev", organization: "org", server: server))

@@ -92,7 +92,7 @@ final class RadiusSource: PiSource {
 				(String(localized: "\(reported) · \(organizationName)", bundle: .module), true)
 			}
 		let route = Pi.Route.radius(
-			gateway: account.gateway, organization: organization, server: listed.server, shared: shared, via: via)
+			gateway: account.gateway, organization: organization, server: listed.server, via: via)
 		return Pi(
 			id: id, name: name, state: listed.state, routes: [route],
 			showable: listed.state != .running || listed.hostBridge, shared: shared)

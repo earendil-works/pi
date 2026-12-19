@@ -2,11 +2,11 @@
 // the Pi, starting, stopped with its command, not answering; gone once its source answered without it; nothing while
 // it runs, is unknown, or its source has not answered or failed; a Radius Pi's, its account signed out (with its Sign
 // In), offline, waiting for it while Radius does not know its status, not in the account once a source of Radius Pis
-// answered without it, else nothing, unless This Mac lists it. Each says its words, and Copy puts the stopped Pi's
-// command alone on the pasteboard. A named Pi's cover says where the app's start of it is once one was asked, else
-// what the directory says (before any start, and in a build that starts none). That the cover draws the line while
-// the window waits is checked by hand (SwiftUI's accessibility nodes answer nothing outside an assistive app) and by
-// the UI tests.
+// answered without it, else nothing, unless it is an own Pi of the account that This Mac's Pi registered as. Each says
+// its words, and Copy puts the stopped Pi's command alone on the pasteboard. A named Pi's cover says where the app's
+// start of it is once one was asked, else what the directory says (before any start, and in a build that starts none).
+// That the cover draws the line while the window waits is checked by hand (SwiftUI's accessibility nodes answer nothing
+// outside an assistive app) and by the UI tests.
 
 import AppKit
 import Testing
@@ -51,7 +51,7 @@ import Testing
 		#expect(NamedPiLine(dev, in: directory(.failed(why: "gone", [.standIn("default")]))) == nil, "no answer")
 	}
 
-	@Test func aRadiusPiIsOfflineItsAccountSignedOutOrNothingUnlessThisMacListsIt() {
+	@Test func aRadiusPiIsOfflineItsAccountSignedOutOrNothingUnlessThisMacsPiRegisteredAsIt() {
 		let id = Pi.ID.radius(
 			gateway: "https://radius.pi.dev", organization: "org", server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5")
 		let listed = Pi(id: id, name: "studio", state: .stopped, routes: [id.presumedRoute()])
@@ -88,7 +88,7 @@ import Testing
 		dev.radiusServer = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 		#expect(
 			NamedPiLine(id, in: directory(.loaded([dev, listed])))
-				== .stopped(name: "dev", command: "pi-roam --pi dev"), "This Mac lists it: its line")
+				== .stopped(name: "dev", command: "pi-roam --pi dev"), "This Mac's Pi registered as it: its line")
 	}
 
 	@Test func eachLineSaysItsWords() {

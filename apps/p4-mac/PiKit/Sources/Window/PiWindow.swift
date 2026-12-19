@@ -13,10 +13,10 @@
 // is given (same page: "If a window with a binding to the same value … already appears … the system brings the existing
 // window to the front"), and a Pi may have several windows. Switching the window's Pi changes `pi` only. The window
 // remembers, in memory, the last route it showed of each Pi: switching back loads it. A window whose Pi the directory
-// finds under another identity takes that one: a Radius Pi This Mac lists (PiDirectory.swift) is the local Pi, its
-// value rewritten to the local identity, which restoration then stores. It tells the app's open windows
-// (OpenWindows.swift) its value while it is open, and its Pi, its page and how the app's downloads stand for it to the
-// menu bar's commands while it is in front (`windowPi`, `windowPage`, `windowDownloads`).
+// finds under another identity takes that one: an own Pi of the account that This Mac's Pi registered as
+// (PiDirectory.swift) is the local Pi, its value rewritten to the local identity, which restoration then stores. It
+// tells the app's open windows (OpenWindows.swift) its value while it is open, and its Pi, its page and how the app's
+// downloads stand for it to the menu bar's commands while it is in front (`windowPi`, `windowPage`, `windowDownloads`).
 
 import SwiftUI
 
@@ -71,8 +71,9 @@ public struct PiWindow: View {
 			.pageReload(of: windowPage)
 			.windowDownloads(downloads, window: value.window)
 			.environment(\.openPi, windows.map { OpenPiAction(openWindow: openWindow, windows: $0) })
-			// A Pi known on this Mac and to Radius is this Mac's: a window on its Radius identity (restored, say) takes the
-			// local one, so its switcher, its start, its cover and its routes are those of a window opened on it.
+			// An own Pi of the account that This Mac's Pi registered as is This Mac's: a window on its Radius identity
+			// (restored, say) takes the local one, so its switcher, its start, its cover and its routes are those of a
+			// window opened on it.
 			.onChange(of: directory?.pi(value.pi)?.id, initial: true) { _, found in
 				if let found, found != value.pi { value.pi = found }
 			}

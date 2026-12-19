@@ -6,11 +6,12 @@
 // their own (PiMenuRow.swift). A source of an account that is signed out offers its sign-in instead ("Sign In to
 // Radius…": in the person's browser, BrowserSignIn.swift, no window of the app's). One whose account is not offered
 // Pis, or that cannot list where it asks (an older default Pi), is left out. Which menu it fills is a value of its own
-// (`Menu`). The Pis are the directory's of the source (`PiDirectory.pis(of:)`: a Radius Pi This Mac lists is This
-// Mac's); the Pis others share with the account follow its own in a section of their own, "Shared with you". A Pi the
-// app cannot show (a p2 Pi of the Radius account) is listed, disabled, with a line saying so. SwiftUI keeps the menu
-// AppKit draws in step with the directory, also while it is open: when it opens, the directory refreshes by itself (any
-// menu's tracking, PiDirectory.swift), and an answer that comes meanwhile shows in place.
+// (`Menu`). The Pis are the directory's of the source (`PiDirectory.pis(of:)`: an own Pi of the account that This
+// Mac's Pi registered as is This Mac's); the Pis others share with the account follow its own in a section of their
+// own, "Shared with you". A Pi the app cannot show (a p2 Pi of the Radius account) is listed, disabled, with a line
+// saying so. SwiftUI keeps the menu AppKit draws in step with the directory, also while it is open: when it opens, the
+// directory refreshes by itself (any menu's tracking, PiDirectory.swift), and an answer that comes meanwhile shows in
+// place.
 //
 // A pick either sets the window's Pi, through toggles that check the window's Pi (the switcher), or opens a Pi in a
 // window (the Dock). Either way a picked Pi of this Mac that does not run is started (LocalPis.swift, `picked`): its

@@ -6,21 +6,25 @@
 //   and the origin exchanges it, for a Pi offline too (Radius's `grantPiServer`, cortex's `exchangeGrant`), whose page
 //   would then fail to load and end at the window's fallback; so only a Pi the account lists `online` goes on (in its
 //   organization: a Pi shared with the account is in its own). Then a grant from Radius (`radius-open`, for the path
-//   `/`, which the app never loads: the grant is exchanged without it; for a shared Pi in its organization),
-//   exchanged for the origin's view cookie (ViewCookie.swift) put into the Pi's own data store; the grant's origin is
-//   the Pi's. A Pi offline or unknown, one the account does not list (another account signed in now, the Pi gone), and
-//   no grant (signed out of Radius, Pi not offered to the account, no such Pi, an older default Pi without the commands,
-//   the default Pi not running) or a refused exchange throw: the window waits for the Pi, as for a Pi of this Mac that
-//   does not answer, but backs off (`waiting`: each ask is two requests to Radius); its cover says what the directory
-//   knows of it (WindowCover.swift).
+//   `/`, which the app never loads: the grant is exchanged without it), exchanged for the origin's view cookie
+//   (ViewCookie.swift) put into the Pi's own data store; the grant's origin is the Pi's. Whether `radius-open` names
+//   the Pi's organization is the listing's word, not the window's: a Pi the account lists as its own opens without it,
+//   as older default Pis take none; any other (shared with the account) in its organization, from its identity, also
+//   for a window restored on it before the directory listed it, where `radius-open` without it would open the
+//   account's own Pi of that server id. A Pi offline or unknown, one the account does not list (another account signed
+//   in now, the Pi gone), and no grant (signed out of Radius, Pi not offered to the account, no such Pi, an older
+//   default Pi without the commands, the default Pi not running) or a refused exchange throw: the window waits for the
+//   Pi, as for a Pi of this Mac that does not answer, but backs off (`waiting`: each ask is two requests to Radius);
+//   its cover says what the directory knows of it (WindowCover.swift).
 // - `signInLink(for:)` (the effect `redeem`): p4's `radius` sign-in on the Pi's origin, `/_p4/sign-in/radius/`, whose
 //   post signs in whom Radius vouches for (the plugin's `remote-identities.ts`): the owner, or on a Pi shared with the
 //   account the person it is shared with, who has a role there (measured with a shared Pi, 2026-12: signed in);
 //   `PageSignIn.redeem` posts to it from `/_p4/signed-in` as to an owner link, and keeps the sign-in token it answers
 //   with.
-// - `keepUp()`, for the page's life: the view cookie renewed with a fresh grant every `ViewCookie.renewEvery`,
-//   `ViewCookie.retryAfter` after a failure, on the clock it is given (the continuous one: a renewal that fell due
-//   while the Mac slept runs as it wakes); the page is never reloaded.
+// - `keepUp()`, for the page's life: the view cookie renewed with a fresh grant (the Pi found in the account's listing
+//   first, for its organization) every `ViewCookie.renewEvery`, `ViewCookie.retryAfter` after a failure, on the clock
+//   it is given (the continuous one: a renewal that fell due while the Mac slept runs as it wakes); the page is never
+//   reloaded.
 // - `loss(at:from:)`: the origin sends a page whose view cookie expired to the gateway's `/pi/forward` (any host but the
 //   Pi's own, as p2-mac takes it): the window takes that navigation as the Pi lost, and signs in again through a new
 //   grant, at the route the forward names.
@@ -59,8 +63,6 @@ struct RadiusConnection: PiConnection, Sendable {
 	let organization: String
 	/// The Pi's Radius server id.
 	let server: String
-	/// Whether another person shares the Pi with the account: `radius-open` is told its organization.
-	let shared: Bool
 	/// The Pi's own data store's cookies.
 	let cookies: any ViewCookieJar
 	/// The clock the renewals wait on.
@@ -69,18 +71,16 @@ struct RadiusConnection: PiConnection, Sendable {
 	/// Each ask is two requests to Radius: from 5 seconds, doubling up to a minute, only while someone sees the window.
 	var waiting: PiWait { .backingOff(first: .seconds(5), cap: .seconds(60)) }
 
-	/// The connection to the Pi `server` in `organization` of the account at `gateway` (`shared`: one another person
-	/// shares with it), through the Pi whose command channel is `channel`, its view cookie going into `cookies`,
-	/// renewed on `clock`.
+	/// The connection to the Pi `server` in `organization` of the account at `gateway`, through the Pi whose command
+	/// channel is `channel`, its view cookie going into `cookies`, renewed on `clock`.
 	init(
-		channel: CommandChannel, gateway: String, organization: String, server: String, shared: Bool = false,
-		cookies: any ViewCookieJar, clock: any Clock<Duration> = ContinuousClock()
+		channel: CommandChannel, gateway: String, organization: String, server: String, cookies: any ViewCookieJar,
+		clock: any Clock<Duration> = ContinuousClock()
 	) {
 		self.channel = channel
 		self.gateway = gateway
 		self.organization = organization
 		self.server = server
-		self.shared = shared
 		self.cookies = cookies
 		self.clock = clock
 	}
@@ -88,8 +88,13 @@ struct RadiusConnection: PiConnection, Sendable {
 	/// A fresh grant for a Pi the account lists online, exchanged for the origin's view cookie, put into the Pi's
 	/// store: the grant's origin.
 	func origin() async throws -> URL {
-		try await checkOnline()
-		let grant = try await grant()
+		let listed = try await self.listed()
+		switch listed.state {
+		case .running: break
+		case .stopped: throw Refusal.offline
+		case .unknown, .starting, .notAnswering: throw Refusal.unknown
+		}
+		let grant = try await grant(for: listed)
 		let cookie = try await ViewCookie.exchange(grant)
 		await cookies.set(cookie)
 		// Checked by `radiusOpen`: the grant has an origin.
@@ -111,7 +116,7 @@ struct RadiusConnection: PiConnection, Sendable {
 		var wait = ViewCookie.renewEvery
 		while (try? await clock.sleep(for: wait)) != nil {
 			do {
-				await cookies.set(try await ViewCookie.exchange(try await grant()))
+				await cookies.set(try await ViewCookie.exchange(try await grant(for: try await listed())))
 				wait = ViewCookie.renewEvery
 			} catch {
 				Logger.radius.error(
@@ -129,8 +134,9 @@ struct RadiusConnection: PiConnection, Sendable {
 		return PiLoss(route: path?.value.flatMap { $0.hasPrefix("/") && PageRoute.isRoute($0) ? $0 : nil })
 	}
 
-	/// Throws unless the account lists the Pi online.
-	private func checkOnline() async throws {
+	/// The Pi as the account lists it (`radius-pis`), by its gateway, organization and server id; throws while the
+	/// account lists no such Pi.
+	private func listed() async throws -> RadiusPis.Listed {
 		switch try await channel.radiusPis() {
 		case .signedOut: throw Refusal.signedOut
 		case .notEnabled: throw Refusal.notEnabled
@@ -140,18 +146,20 @@ struct RadiusConnection: PiConnection, Sendable {
 					$0.server == server && $0.whose.organization(own: account.organization) == organization
 				})
 			else { throw Refusal.notListed }
-			switch pi.state {
-			case .running: break
-			case .stopped: throw Refusal.offline
-			case .unknown, .starting, .notAnswering: throw Refusal.unknown
-			}
+			return pi
 		}
 	}
 
-	/// A grant from Radius for the Pi's root, or why there is none.
-	private func grant() async throws -> URL {
-		// The account's own opens without its organization, as older Pis take none.
-		switch try await channel.radiusOpen(server: server, path: "/", organization: shared ? organization : nil) {
+	/// A grant from Radius for the root of the Pi as the account lists it, `listed`, or why there is none.
+	private func grant(for listed: RadiusPis.Listed) async throws -> URL {
+		// The account's own opens without its organization, as older Pis take none; any other in its organization: the
+		// default Pi opens the account's own by its server id without it.
+		let named: String? =
+			switch listed.whose {
+			case .own: nil
+			case .shared: organization
+			}
+		return switch try await channel.radiusOpen(server: server, path: "/", organization: named) {
 		case .grant(let url): url
 		case .signedOut: throw Refusal.signedOut
 		case .notEnabled: throw Refusal.notEnabled

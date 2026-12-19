@@ -1287,7 +1287,7 @@ extension OnScreen {
 			let server = UUID().uuidString.lowercased()
 			pi.answer("radius-pis", with: StandInRadiusOrigin.listing([(server, status)]))
 			let route = Pi.Route.radius(
-				gateway: "https://radius.example", organization: "org", server: server, shared: false,
+				gateway: "https://radius.example", organization: "org", server: server,
 				via: pi.dataDirectory)
 			var failure: (any Error)?
 			do {

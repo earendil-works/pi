@@ -523,22 +523,22 @@ Each window shows one Pi and can be switched to another in place:
   holds; Radius offline tells nothing (a Pi runs offline while its remote access is off). A Pi known both on This Mac
   and to Radius is the local Pi: one of the account's own Pis (in its organization, not shared with it) whose server id
   a This Mac Pi has merges into it, which keeps its name and its switch, its socket its first route and Radius its next,
-  so the Radius section holds only Pis of other machines (a stale id at worst shows a Pi twice until it runs again);
-  `pi(id)` of its Radius identity finds the local Pi. The server id alone is not enough: Radius keeps one unique only
-  within an organization, so a Pi shared with the account from another organization may have the id a This Mac Pi
-  registered as in the account's; a Pi makes a new id for any other gateway, organization or account (the Radius
-  plugin's `remote.ts`), so the account's own Pi with that id is the same registration. This Mac's listing does not
-  know the organization a Pi registered in (`radius-status` names the server id alone), so the link is made from
-  Radius's listing: a Pi shared with the account is never This Mac's own, also a This Mac Pi signed in to another
-  account that shares it with this one, which stays a Pi of its own, reached through that account. A window on the
-  local Pi's Radius identity (restored, say) takes the local one, its value rewritten, so it opens through the socket
-  and its switcher, start, cover and routes are those of the local Pi; until Radius lists that identity as the
-  account's own (a first restore before Radius answered), it waits as a Radius Pi. When the directory refreshes is an
-  explicit table (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then
+  so the account's own Pis in the Radius section are only other machines' (a stale id at worst shows a Pi twice until it
+  runs again); `pi(id)` of its Radius identity finds the local Pi. The server id alone is not enough: Radius keeps one
+  unique only within an organization, so a Pi shared with the account from another organization may have the id a This
+  Mac Pi registered as in the account's; a Pi makes a new id for any other gateway, organization or account (the Radius
+  plugin's `remote.ts`), so the account's own Pi with that id is the same registration. This Mac's listing does not know
+  the organization a Pi registered in (`radius-status` names the server id alone), so the link is made from Radius's
+  listing: a Pi shared with the account is never This Mac's own, also a This Mac Pi signed in to another account that
+  shares it with this one, which stays a Pi of its own, reached through Radius as a Pi shared with this account. A
+  window on the local Pi's Radius identity (restored, say) takes the local one, its value rewritten, so it opens through
+  the socket and its switcher, start, cover and routes are those of the local Pi; until Radius lists that identity as
+  the account's own (a first restore before Radius answered), it waits as a Radius Pi. When the directory refreshes is
+  an explicit table (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then
   every source at once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began
-  tracking), the Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a
-  window whose Pi stopped answering asks once per wait). One run per source at a time, a request meanwhile one more
-  after it; no timer.
+  tracking), the Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a window
+  whose Pi stopped answering asks once per wait). One run per source at a time, a request meanwhile one more after it;
+  no timer.
 - **The window** (`PiWindow.swift`): its value, the window's UUID and its Pi's identity, which SwiftUI restores at
   relaunch; the page of its Pi (`PiPage.swift`) made anew for each Pi it switches to, the page before dropped; the route
   it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in the bar. A
@@ -549,10 +549,12 @@ Each window shows one Pi and can be switched to another in place:
   account's sign-in (`RadiusConnection.swift`); the window's table is the one of a Pi of this Mac (`WindowState.swift`,
   unchanged). Its origin: first the account's Pis (`radius-pis`), as Radius mints a grant and the origin exchanges it
   for a Pi offline too (whose page would then fail and end at the fallback), so only a Pi the account lists `online`
-  goes on; then a grant (`radius-open`, for `/`: the app never loads the grant's path) exchanged, without its path and
-  as a tab's own load, for the origin's view cookie (`ViewCookie.swift`: an ephemeral session that keeps no cookie, 204
-  with `Set-Cookie`), which the app puts into the Pi's own data store, keyed by its gateway, organization and server id
-  (`PiDataStore.swift`); the grant's origin, https (http only on the loopback, for stand-ins), is the Pi's. Its sign-in:
+  goes on; then a grant (`radius-open`, for `/`: the app never loads the grant's path; in the Pi's organization unless
+  that listing says it is the account's own, which opens without, as older Pis take none, so also for a window restored
+  on a shared Pi before the directory listed it) exchanged, without its path and as a tab's own load, for the origin's
+  view cookie (`ViewCookie.swift`: an ephemeral session that keeps no cookie, 204 with `Set-Cookie`), which the app puts
+  into the Pi's own data store, keyed by its gateway, organization and server id (`PiDataStore.swift`); the grant's
+  origin, https (http only on the loopback, for stand-ins), is the Pi's. Its sign-in:
   Pi Roam's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
   (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi: the owner, or on a Pi shared with the account the
   person it is shared with, whom the Pi signs in by their Radius identity while they have a role there (checked live

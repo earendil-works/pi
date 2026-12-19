@@ -208,7 +208,7 @@ enum NamedPiLine: Equatable {
 	/// answered yet, or the last answers failed).
 	@MainActor init?(_ id: Pi.ID, in directory: PiDirectory) {
 		let found = directory.pi(id)
-		// A Radius Pi This Mac lists is found as This Mac's.
+		// An own Pi of the account that This Mac's Pi registered as is found as This Mac's.
 		if case .radius = found?.id ?? id {
 			self.init(radius: id, listed: found, in: directory)
 			return

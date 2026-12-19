@@ -60,7 +60,7 @@ import Testing
 		await source.refresh()
 		let route = { (server: String) in
 			Pi.Route.radius(
-				gateway: "https://radius.pi.dev", organization: "org", server: server, shared: false,
+				gateway: "https://radius.pi.dev", organization: "org", server: server,
 				via: pi.dataDirectory)
 		}
 		#expect(
@@ -94,7 +94,7 @@ import Testing
 		await source.refresh()
 		let shared = { (organization: String, server: String) in
 			Pi.Route.radius(
-				gateway: "https://radius.pi.dev", organization: organization, server: server, shared: true,
+				gateway: "https://radius.pi.dev", organization: organization, server: server,
 				via: pi.dataDirectory)
 		}
 		let saratoga = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org-2", server: Self.studio)

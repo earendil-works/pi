@@ -43,7 +43,7 @@ extension OnScreen {
 			#expect(directory.pis(of: second).map(\.name) == ["remote"], "in the section of its first source only")
 		}
 
-		@Test func aRadiusPiAnotherSourcesPiRegisteredAsIsThatPiItsIdentityFindingIt() throws {
+		@Test func anOwnPiOfTheAccountThatAnotherSourcesPiRegisteredAsIsThatPiItsIdentityFindingIt() throws {
 			let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 			let radius = { (server: String, name: String) in
 				let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
@@ -94,9 +94,10 @@ extension OnScreen {
 			let found = try #require(directory.pi(shared))
 			#expect(found.id == shared, "the shared Pi opens itself, not This Mac's")
 			#expect(found.routes == [shared.presumedRoute()])
-			// An identity the account does not list as its own (a window restored before Radius lists it) is no Pi of
-			// This Mac's, whatever its server id.
+			// Before Radius lists it (a window restored on it first), the local Pi's own Radius identity is no Pi of
+			// This Mac's yet, and the shared one none either.
 			account.listing = .loading
+			#expect(directory.pi(own) == nil)
 			#expect(directory.pi(shared) == nil)
 		}
 

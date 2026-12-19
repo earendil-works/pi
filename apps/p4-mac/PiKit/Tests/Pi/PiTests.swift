@@ -43,7 +43,7 @@ import Testing
 			Self.radius.presumedRoute(home: home)
 				== .radius(
 					gateway: "https://radius.pi.dev", organization: "org",
-					server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5", shared: false,
+					server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5",
 					via: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/default/")))
 	}
 

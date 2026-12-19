@@ -2,13 +2,14 @@
 // every menu it fills (the switcher, the Dock's): a section per source in the directory's order, its header the
 // source's title, then a line while it has no answer yet or its last refresh failed and its Pis by name, a separator
 // only between sources; in the switcher the window's Pi checked, in the Dock's none. A source's account signed out
-// offers its sign-in; one not offered Pis or unavailable is left out; a Radius Pi This Mac lists is This Mac's only;
-// the Pis shared with the account follow its own under "Shared with you"; a Pi the app cannot show is disabled, with
-// its line. The switcher shows each Pi's state dot, shown also where macOS hides menu items' images (macOS 27), its
-// words for accessibility; the Dock's shows no image, the state a line under the name while the Pi does not run (none
-// while it runs or its state is unknown; the can't-show line for a Pi the app cannot show), and the state's words for
-// accessibility in every case. A pick with ⌥ held, by its own event, opens a new window, without it where the menu
-// opens Pis. A pick of a stopped Pi of this Mac starts it, in every menu; a pick of a running one starts nothing.
+// offers its sign-in; one not offered Pis or unavailable is left out; an own Pi of the account that This Mac's Pi
+// registered as is This Mac's only; the Pis shared with the account follow its own under "Shared with you"; a Pi the
+// app cannot show is disabled, with its line. The switcher shows each Pi's state dot, shown also where macOS hides menu
+// items' images (macOS 27), its words for accessibility; the Dock's shows no image, the state a line under the name
+// while the Pi does not run (none while it runs or its state is unknown; the can't-show line for a Pi the app cannot
+// show), and the state's words for accessibility in every case. A pick with ⌥ held, by its own event, opens a new
+// window, without it where the menu opens Pis. A pick of a stopped Pi of this Mac starts it, in every menu; a pick of a
+// running one starts nothing.
 
 import AppKit
 import SwiftUI
@@ -103,7 +104,7 @@ import Testing
 		}
 	}
 
-	@Test func aRadiusPiThisMacListsIsThisMacsOnlyOneTheAppCannotShowIsDisabledWithItsLineSharedOnesUnderTheirOwn()
+	@Test func anOwnPiThisMacsPiRegisteredAsIsThisMacsOnlyOneTheAppCannotShowIsDisabledSharedOnesUnderTheirOwn()
 		async throws
 	{
 		let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"

@@ -66,11 +66,11 @@ extension Pi.Route {
 		case .socket(let dataDirectory):
 			let directory = piDataDirectory(dataDirectory)
 			return (CommandChannel(dataDirectory: directory), piDataStoreID(for: directory))
-		case .radius(let gateway, let organization, let server, let shared, let via):
+		case .radius(let gateway, let organization, let server, let via):
 			let storeID = piDataStoreID(gateway: gateway, organization: organization, server: server)
 			let channel = CommandChannel(dataDirectory: piDataDirectory(via))
 			let connection = RadiusConnection(
-				channel: channel, gateway: gateway, organization: organization, server: server, shared: shared,
+				channel: channel, gateway: gateway, organization: organization, server: server,
 				cookies: DataStoreCookies(id: storeID))
 			return (connection, storeID)
 		}
