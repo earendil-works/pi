@@ -270,6 +270,31 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-${look.name}-${look.scheme}.png`);
 			});
 
+			it("aligns the reader's and the answer's timestamps with matching colour and tabular digits", async () => {
+				const session = await w.session("Timestamps");
+				await w.writer(session, async (probe) => {
+					await probe.say({ from: w.reader, text: "Did the build pass?" }, context);
+					await probe.stream({ text: "Both builds pass now, locally and in CI.", deltas: 1 }, context);
+				});
+				await w.show(session);
+				const time = async (selector: string) => {
+					await w.shows(selector);
+					return read<{ right: number; color: string; digits: string }>(
+						w,
+						`(() => {
+							const stamp = document.querySelector(${JSON.stringify(selector)});
+							const style = getComputedStyle(stamp);
+							return { right: stamp.getBoundingClientRect().right, color: style.color, digits: style.fontVariantNumeric };
+						})()`,
+					);
+				};
+				const user = await time('[data-transcript-user="own"] time');
+				const answer = await time('[data-transcript-answer="final"] time');
+				await w.page.browser.screenshot(`${SHOTS}/timestamp-${look.name}-${look.scheme}.png`);
+				assert.equal(user.digits, "tabular-nums");
+				assert.deepEqual(answer, user);
+			});
+
 			// Ramiz's 0aadb2233 and c6fedb0e8 (p3), ERNDL-1485: who sent a message is the input entry's author.
 			// One run: the phone's is on page stand-ins (`transcript-view.stand-ins.test.tsx`); here the names by the real
 			// people list.

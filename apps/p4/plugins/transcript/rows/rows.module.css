@@ -164,9 +164,16 @@
 
 .saidText,
 .agentText,
-.saidTime {
+.saidTime,
+.answerTime {
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+/* Use the same muted colour as the session times in the coding rail. */
+.saidTime,
+.answerTime {
+	color: color-mix(in oklab, var(--semantic-color-text-secondary) 88%, var(--semantic-color-background-canvas));
 }
 
 /* Keeps the message's line breaks; the bubble sets the font and wraps long words. */
@@ -246,6 +253,8 @@
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-block-start: var(--semantic-dimension-space-padding-large);
+	/* Line up the time with Message.Info inside the reader's bubble. */
+	padding-inline-end: var(--semantic-dimension-space-padding-x-large);
 	color: var(--semantic-color-icon-secondary);
 }
 
@@ -266,11 +275,9 @@
 }
 
 .answerTime {
-	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
-	-webkit-user-select: text;
-	user-select: text;
 }
 
 /*
