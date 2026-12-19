@@ -284,8 +284,8 @@ function workspaces() {
 		name: agentTool(Workspace.name, "workspaces"),
 		description:
 			"Workspaces where you have a role, each with your role and its path from the root, a parent before its " +
-			"children; without `kind`, also their ancestors where you have none (`inert`). Each row's " +
-			"fields say what they mean.",
+			"children; without `kind`, also their ancestors where you have none (`inert`). Places where you have no " +
+			"role are not listed. Each row's fields say what they mean.",
 		parameters: obj({
 			under: opt(
 				described(WorkspaceId, "Only places at or below this one (a row's `workspace`); the root when left out."),

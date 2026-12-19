@@ -144,7 +144,9 @@ describe("the session make", () => {
 		const none = await place("Nothing");
 		assert.deepEqual(
 			await script(`return await tools.pi__sessions__session__make({ workspace: "${none}", name: "x" });`),
-			{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
+			{
+				error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+			},
 		);
 		const project = await place("Project", "editor");
 		const { session } = (await script(
@@ -417,7 +419,7 @@ describe("editing another session with edit", () => {
 		assert.deepEqual(
 			await edit(away.session, 'name: "x"'),
 			{
-				error: `Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them)`,
+				error: `Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
 			},
 			"no role there",
 		);
@@ -428,7 +430,7 @@ describe("editing another session with edit", () => {
 			[((await read(viewed.session)) as { name?: string }).name, (await read(away.session)).error],
 			[
 				"Viewed",
-				`Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them)`,
+				`Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
 			],
 			"read needs only Read there; no role there is refused",
 		);

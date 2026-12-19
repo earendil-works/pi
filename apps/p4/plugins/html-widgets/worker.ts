@@ -160,10 +160,10 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes a widget in your session, or in a place (${WORKSPACE_FROM}), its first version \`html\` (a whole ` +
-			`document). Read this namespace's instructions first (\`api("${agentKind(WidgetKind.name)}")\`): how its ` +
-			"script keeps saved, shared state (`pi.state`), sees who has it open (`pi.presence`) and sends you values " +
-			"(`pi.send`). " +
-			`Answers \`{ widget, version }\`. ${MAKER_NOTE}`,
+			"document). For a script that keeps saved, shared state (`pi.state`), sees who has it open (`pi.presence`) " +
+			`or sends you values (\`pi.send\`), read this namespace's instructions first (\`api("${agentKind(WidgetKind.name)}")\`). ` +
+			`Answers \`{ widget, version }\`. The person sees nothing until you show it: next, call ${OPEN}({ thing: widget }). ` +
+			MAKER_NOTE,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), html: WidgetHtml }),
 		structuredOutputSchema: obj({ widget: WidgetId, version: WidgetVersion }),
 		execute: async ({ workspace, name, html }, _api, context) => {

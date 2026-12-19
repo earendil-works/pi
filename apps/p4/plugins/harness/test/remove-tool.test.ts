@@ -175,7 +175,7 @@ describe("remove from a script", () => {
 		assert.equal(why.thingAbove, String(why.thingAway).replace(elsewhere, above));
 		assert.equal(
 			why.placeAway,
-			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them)`,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
 		);
 		assert.equal(why.placeGone, String(why.placeAway).replace(unseen, "w_nothing"));
 		assert.match(String(why.nothing), /give `thing`/);

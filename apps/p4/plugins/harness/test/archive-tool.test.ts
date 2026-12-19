@@ -155,7 +155,10 @@ describe("archive and restore from a script", () => {
 			new RegExp(`^you may not archive ${below}: your role where it lives gives no Move`),
 			"archiving without Move at the parent refused",
 		);
-		assert.equal(why.away, `${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them)`);
+		assert.equal(
+			why.away,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+		);
 		assert.equal(why.gone, String(why.away).replace(unseen, "w_nothing"));
 		assert.deepEqual([await archived(below), await archived(unseen)], [false, false]);
 	});

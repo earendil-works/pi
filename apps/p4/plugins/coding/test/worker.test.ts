@@ -95,7 +95,9 @@ describe("the project make", () => {
 			await script(
 				`return await tools.pi__coding__project__make({ workspace: "${none}", name: "x", folder: "/tmp/x" });`,
 			),
-			{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
+			{
+				error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+			},
 		);
 	});
 

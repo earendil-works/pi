@@ -246,7 +246,8 @@ const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Edit
  */
 export function noPlace(workspace: WorkspaceId): Error {
 	return forbidden(
-		`${workspace} is no place you have a role in (${agentTool(Workspace.name, "workspaces")} lists them)`,
+		`${workspace} is no place you have a role in (${agentTool(Workspace.name, "workspaces")} lists them; ` +
+			`${agentTool(Workspace.name, "ask_role")} asks for one)`,
 		{ message: messages.message("notReachable") },
 	);
 }

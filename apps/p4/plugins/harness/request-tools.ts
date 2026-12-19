@@ -72,8 +72,10 @@ function askRoleTool() {
 		name: agentTool(Workspace.name, "ask-role"),
 		description:
 			"Asks the Admins of a workspace above this session to set its agents' role there, even if they already hold " +
-			"that role or a higher one. Returns immediately; no authority changes until a person approves. A new or changed " +
-			"grant makes the session Private. A pending ask for the same workspace and role is reused.",
+			"that role or a higher one. The request is itself the question to them: a card they approve or decline, " +
+			"and no authority changes until they approve. Returns immediately; their answer comes to this conversation " +
+			"as a message: end your turn rather than waiting for it. A new or " +
+			"changed grant makes the session Private. A pending ask for the same workspace and role is reused.",
 		parameters: obj({
 			workspace: described(WorkspaceId, "An ancestor's `workspace` from `workspaces`, strictly above this session."),
 			role: described(Rung, "The role the session's agents should have there."),

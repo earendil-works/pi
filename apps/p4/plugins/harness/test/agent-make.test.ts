@@ -113,7 +113,9 @@ describe("makeAsAgents", () => {
 		const of = (place: string, text: string) => text.replace(place, "<w>");
 		assert.deepEqual(
 			[of("nowhere", texts[0]!), of(other, texts[1]!), of(project, texts[2]!)],
-			Array(3).fill("<w> is no place you have a role in (pi__things__workspace__workspaces lists them)"),
+			Array(3).fill(
+				"<w> is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)",
+			),
 		);
 	});
 
@@ -218,7 +220,8 @@ describe("inEffectAt", () => {
 			s1: "Pi's",
 			off: "Pi's",
 			quiet: undefined,
-			refused: "nowhere is no place you have a role in (pi__things__workspace__workspaces lists them)",
+			refused:
+				"nowhere is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)",
 		});
 		assert.ok(pis !== ps);
 	});
