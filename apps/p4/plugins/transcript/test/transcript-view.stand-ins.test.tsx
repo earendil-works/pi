@@ -4,7 +4,8 @@
 // missing conversation said; each message by its sender (the reader's at the end named You, anyone else's at the start
 // under its sender line, a subagent's and another agent's after a robot, the sender block never shown); another
 // plugin's message Someone's, committed and queued; one Queued note on each run of one sender queued the same way; a
-// finished answer an article of its own, its foot Copy, Quote, then its time; the loading skeleton of question bubbles
+// finished answer an article of its own, its foot Copy, Quote, then its time (a plugin's `AnswerFoot` the whole row,
+// drawn from the data and the copy piece); the loading skeleton of question bubbles
 // and answer lines; a quote as a short reference in plain text, the code after it the author's; the sender line of each
 // kind of sender; a failed answer a notice, never an alert; an empty conversation its start; a reference in another
 // block resolved on commit and on reopening; a compaction one marker breathing while it runs (its Cancel for a reader
@@ -22,6 +23,7 @@ import { ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { StandInAnswers } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import type { ConversationTick } from "../../../test/conversation-stand-in.ts";
+import answerFootReplaced from "../../../test/plugins/transcript-answer-foot-replaced/web.tsx";
 import type { ProbeWrites } from "../../../test/plugins/transcript-probe/writes.ts";
 import {
 	party,
@@ -408,6 +410,29 @@ describe("the transcript on page stand-ins", () => {
 		);
 		assert.match(time?.textContent ?? "", /^\d{2}:\d{2}$/);
 		assert.deepEqual(w!.page.errors, []);
+	});
+
+	it("draws a plugin's answer foot where it replaces AnswerFoot: the row its own, from the data and the copy piece", async () => {
+		w = await transcriptWorld(
+			{
+				sessions: [{ session: deploy, name: "Deploy fix" }],
+				query: `?session=${deploy}`,
+				facets: [{ name: "transcript-answer-foot-replaced", facet: answerFootReplaced }],
+			},
+			context,
+		);
+		await probe().stream({ text: "Both builds pass now.", deltas: 1 }, context);
+		w.show();
+		const foot = await present('[data-transcript-answer="final"] [data-test-my-foot]');
+		assert.equal(foot.dataset.testMarkdown, "Both builds pass now.");
+		assert.equal(foot.dataset.testQuotes, "yes", "the host quotes: the plugin may offer it");
+		assert.deepEqual(
+			[...foot.querySelectorAll("button, time")].map((e) => e.getAttribute("aria-label") ?? "time"),
+			["Copy answer", "time"],
+			"Copy, then the time, no Quote",
+		);
+		assert.ok(document.querySelector("[data-transcript-answer-foot]") === null, "the built-in foot replaced");
+		assert.deepEqual(w.page.errors, []);
 	});
 
 	it("while a conversation loads, a progress bar of question bubbles and answer lines", async () => {

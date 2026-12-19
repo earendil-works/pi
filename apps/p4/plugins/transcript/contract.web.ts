@@ -124,6 +124,33 @@ export type ComposerFooterViewProps = {
 export const ComposerFooterView = transcriptWeb.component<ComposerFooterViewProps>("composer-footer-view");
 
 /**
+ * What an answer's foot gets, the whole row under a finished answer: the data to draw it from (`answer`: its key and
+ * its Markdown as the agent wrote it, mentions in their written form, what Copy copies; `time`: when it was answered,
+ * `dateTime` for a `<time>` and `label` in the reader's words, `null` where an entry has none; `quote`: quotes it into
+ * the host's composer, `null` where the host offers no quoting; `arrived`: it was written in while it showed, so the
+ * built-in foot fades in after its last letter), the built-in pieces drawn from that data (`copy`, Elanor's copy button
+ * with its tooltip; `quoteButton`; `timeNode`), and `BuiltIn`, the built-in foot. The foot's element, its spacing
+ * from the text above and its layout are its own: nothing around it adds any.
+ */
+export type AnswerFootProps = {
+	readonly answer: { readonly key: string; readonly markdown: string };
+	readonly time: { readonly dateTime: string; readonly label: string } | null;
+	readonly quote: (() => void) | null;
+	readonly arrived: boolean;
+	readonly copy: ReactNode;
+	readonly quoteButton: ReactNode | null;
+	readonly timeNode: ReactNode | null;
+	readonly BuiltIn: ComponentType<AnswerFootProps>;
+};
+
+/**
+ * The row under a finished answer in every transcript (the built-in: Copy and Quote at its start, the time at its end,
+ * a large gap under the text, fading in after a written-in answer's last letter). A replacement draws the whole row:
+ * from the data, from the pieces, or `BuiltIn` with a piece left out (`<BuiltIn {...props} quoteButton={null} />`).
+ */
+export const AnswerFoot = transcriptWeb.component<AnswerFootProps>("answer-foot");
+
+/**
  * What the composer is placed with. Layout for the placing view: the composer fills its place, its field's frame on
  * the place's edges, as Elanor's composer lines up with the content around it. `--transcript-composer-hang: 1`
  * (inherited) on a place with room at its sides hangs the field out of it by its text inset (Elanor's `--composer-hang`

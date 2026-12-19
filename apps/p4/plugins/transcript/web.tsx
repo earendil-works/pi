@@ -28,6 +28,7 @@ import { type ContextSpot, contextRoute, NotePane, SummaryPane } from "./context
 import { ContextTabName, ContextView } from "./context-view.tsx";
 import { SessionView } from "./contract.ts";
 import {
+	AnswerFoot,
 	AttachDrop,
 	Composer,
 	ComposerFooterView,
@@ -68,6 +69,7 @@ import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { requestEntries } from "./request-entries.tsx";
+import { AnswerFootImpl } from "./rows/answer-foot.tsx";
 import { WorkingMarkView } from "./rows/working-mark.tsx";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionCommandsView } from "./session-commands.tsx";
@@ -100,6 +102,7 @@ export default defineFacet((host, self) => {
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
 		componentOf(ComposerFooterView, ComposerFooterImpl),
+		componentOf(AnswerFoot, AnswerFootImpl),
 		componentOf(TranscriptColumn, InColumn),
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),

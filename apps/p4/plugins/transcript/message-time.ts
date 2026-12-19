@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { messages } from "./messages.ts";
 
 /** When a message was sent, as shown (`label`: `Message.Root`'s `time`) and for machines (`dateTime`: ISO 8601). */
-type MessageTime = { readonly label: string; readonly dateTime: string };
+export type MessageTime = { readonly label: string; readonly dateTime: string };
 
 /**
  * Formats when a message was sent (milliseconds since the epoch), in the reader's language and time zone: the time of
