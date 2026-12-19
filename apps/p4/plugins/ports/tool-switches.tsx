@@ -7,6 +7,7 @@ import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	RowHeading,
@@ -66,7 +67,7 @@ function MakeForm({ onState, prefill, start }: Props & { readonly start: readonl
 	return (
 		<div data-ports-make>
 			<RowNote>{t("toolsNote")}</RowNote>
-			<Switches off={off} onSwitch={(name, on) => setOff(switched(off, name, on))} />
+			<Switches off={off} onSwitch={(name, on) => setOff(switched(off, name, on))} row={CheckRow} />
 		</div>
 	);
 }
@@ -109,9 +110,11 @@ function switched(off: readonly PortsSwitch[], tool: PortsSwitch, on: boolean): 
 function Switches({
 	off,
 	onSwitch,
+	row: Row = SwitchRow,
 }: {
 	readonly off: readonly PortsSwitch[];
 	readonly onSwitch: ((tool: PortsSwitch, on: boolean) => void) | undefined;
+	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -119,7 +122,7 @@ function Switches({
 			{PORTS_SWITCHES.map((tool) => {
 				const { label, line } = ROWS[tool];
 				return (
-					<SwitchRow
+					<Row
 						checked={!off.includes(tool)}
 						data={{ "data-switch": tool }}
 						description={line === undefined ? undefined : t(line)}
@@ -129,7 +132,7 @@ function Switches({
 					/>
 				);
 			})}
-			<ManageRow off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
+			<ManageRow row={Row} off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
 		</RowList>
 	);
 }

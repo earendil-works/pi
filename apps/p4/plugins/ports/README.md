@@ -51,8 +51,8 @@ can use. A closed forward shows **Closed** without links.
   "Anyone with the link" checkbox that applies when submitted.
 - **A session's Settings** lists only the forwards that session's agents opened.
 - Under **Agent tools** in the same part: a switch per tool ("List forwards", "Open forwards", "Close forwards") and
-  "Agents pick their own tools"; a flip switches its switch alone. Making one (Override here) starts from the switches
-  of the one it overrides.
+  "Agents pick their own tools"; a flip changes its own setting at once. Override here starts its checkboxes from the
+  switches of the one it overrides and submits the selection with Make.
 - Opening, making public and closing are an owner's only: the forwards go out under the owner's account. Others with
   Read see the list.
 
