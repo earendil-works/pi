@@ -193,8 +193,8 @@ const preferences: PluginFacet<P4Principal> = {
 			title: words.message("sound"),
 			component: ProbeControl,
 		});
-		profileRow(self, { name: "probe-account", component: ProbeAccountRow });
-		profileRow(self, { name: "probe-nothing", component: ProbeNothingRow });
+		profileRow(self, { slot: "profile", part: "x-me-probe.account", component: ProbeAccountRow });
+		profileRow(self, { slot: "profile", part: "x-me-probe.nothing", component: ProbeNothingRow });
 		preferenceSection(self, {
 			name: "probe",
 			title: words.message("section"),

@@ -1227,7 +1227,8 @@ Pinned 10, Places 50: each owner documents its numbers with the registry, so a p
 everywhere else entries come in plugin order. The place registries: `CodingRailSections` (`/v1/web/coding`: the rail's
 `header` and `body`), `SessionParts` (`/v1/web/transcript`: a session frame's `header`, a view of its area, `side`),
 `ComposerParts` (`/v1/web/transcript`: buttons at `controls`, `footer` and `below`, how files upload at `attach`;
-completions at `suggestions` with fields of their own instead of a `component`) and `HomeParts` (`/v1/web/home`: the `tile` beside Coding).
+completions at `suggestions` with fields of their own instead of a `component`) `HomeParts` (`/v1/web/home`: the `tile` beside Coding) and `ProfileRows` (`/v1/web/preferences`: a row of the
+person's `profile`).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);
@@ -1239,6 +1240,8 @@ A registry that describes a kind or an action rather than a place in a layout is
 keyed by what it describes, drawn wherever that shows: `CodingRailRows` (how a kind's rows look), `CodingRailActions`
 (an item of a row's menu), `PreferenceViews` (a preference's control), `ToolCards` (a tool call's card),
 `EntryRenderers` (an entry kind's look), `FileViewers` (how a file type shows), `MentionTypes` (what `@` names).
+Nor are registries whose entry's key is a piece of the address: `ModalRoutes` keeps its `id` (`?modal=<id>`) and
+`PreferenceSections` its `name` (`?modal=pi.chrome.me/<name>`, a section of the person's own modal route).
 
 **3. Declare in place.** A component rendered inside your own tree that shows in a shared place for exactly as long as
 it is mounted: `TitleBarItem` (a control in the title bar), `TitleBarTitle` (what the page shows, named in the bar). It

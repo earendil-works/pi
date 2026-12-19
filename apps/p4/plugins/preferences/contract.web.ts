@@ -84,15 +84,16 @@ export function preferenceSection(self: FacetSelf, entry: PreferenceSection): vo
 }
 
 /**
- * A row a plugin adds to the profile of the person's own modal route, after their name, role and groups (a linked
- * account): its `name`, one row per name, and its `component`, which draws the row with `ProfileValueRow` where it has
- * something to say of the person, else nothing.
+ * A row a plugin adds to the profile of the person's own modal route (`slot: "profile"`), after their name, role and
+ * groups (a linked account): its `part`, `<plugin>.<name>`, one row per part, and its `component`, which draws the row
+ * with `ProfileValueRow` where it has something to say of the person, else nothing.
  */
-export type ProfileRow = { readonly name: string; readonly component: ComponentType };
+export type ProfileRow = { readonly slot: "profile"; readonly part: string; readonly component: ComponentType };
 
-/** The rows plugins add to the profile of the person's own modal route, in plugin order, one per name. */
+/** The rows plugins add to the profile of the person's own modal route, in plugin order, one per part. */
+// 2: `slot` and `part` (it was `name`).
 export const ProfileRows = preferencesPlugin.registry<readonly ProfileRow[], readonly ProfileRow[]>("profile-rows", {
-	version: 1,
+	version: 2,
 });
 
 /** Adds a row to the profile of the person's own modal route. */

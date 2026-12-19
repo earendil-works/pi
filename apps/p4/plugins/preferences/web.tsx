@@ -35,7 +35,7 @@ export default defineFacet((host, self) => {
 	);
 	host.serve(
 		ProfileRows,
-		onePerKey<ProfileRow>(({ name }) => name),
+		onePerKey<ProfileRow>(({ part }) => part),
 	);
 });
 

@@ -54,8 +54,8 @@ export function Profile() {
 					label={t("groups")}
 					value={groups === undefined ? "" : groups.length === 0 ? t("noGroups") : groups.join(", ")}
 				/>
-				{added?.map(({ name, component: Row }) => (
-					<Row key={name} />
+				{added?.map(({ part, component: Row }) => (
+					<Row key={part} />
 				))}
 			</SettingRows>
 		</div>
