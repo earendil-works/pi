@@ -6,7 +6,7 @@
 // outright; outside an app no choice is written and the page resolves it in place; a target asked from a sheet takes
 // the sheet's entry; a denied target shows Not available at its arrival address, Back returning; `replace` moves the
 // same way with no history step; the Settings face goes in the drawing app's declared Settings piece, else the generic
-// face, a person's (none) naming no choice; the target's defaults (`default`) name no app. The links themselves and
+// face naming the app it came from (`?from=`), a person's (none) naming no choice; the target's defaults (`default`) name no app. The links themselves and
 // their arrival: `test/app-links.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -164,7 +164,8 @@ describe("the page's moves to a Settings face", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(HAS_APP);
 			await page.browser.type("[data-open-id]", A);
 			await page.browser.click("[data-open-settings]");
-			await at(page, pathTo([pi, A], "/settings"));
+			// The generic face names the app it came from, its top link going back there.
+			await at(page, pathTo([pi, A], "/settings?from=p4-test-app.app"));
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);
 			await page.browser.type("[data-open-id]", A);
