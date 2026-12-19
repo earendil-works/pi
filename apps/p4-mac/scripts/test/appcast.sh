@@ -31,13 +31,13 @@ stand_in_channel() {
 	current=none
 }
 
-# The app's name, and the name of minute $1's DMG: Pi Roam's, or with $before_rename set the ones a channel's builds had
-# before the rename, `Pi.app` in `Pi-<version>.dmg`.
+# The app's name, and the name of minute $1's DMG: Pi Roam's, or with $pi_app set those of the channel's oldest builds,
+# `Pi.app` in `Pi-<version>.dmg`.
 app_name() {
-	if [ -n "${before_rename:-}" ]; then echo Pi.app; else echo "Pi Roam.app"; fi
+	if [ -n "${pi_app:-}" ]; then echo Pi.app; else echo "Pi Roam.app"; fi
 }
 dmg_name() {
-	if [ -n "${before_rename:-}" ]; then echo "Pi-$(version "$1").dmg"; else echo "Pi-Roam-$(version "$1").dmg"; fi
+	if [ -n "${pi_app:-}" ]; then echo "Pi-$(version "$1").dmg"; else echo "Pi-Roam-$(version "$1").dmg"; fi
 }
 
 # Makes $scratch/stage-<version>/<app_name> of minute $1, for macOS $2 (26.2 by default), carrying the public key $3
@@ -100,19 +100,19 @@ publish() {
 	current="$(head -1 "$1/upload" | sed 's/^Pi-Roam-\(.*\)\.dmg$/\1/')"
 }
 
-# A channel with the builds of minutes 0 to $1 - 1, all from before the rename (Pi.app): the first published by
-# appcast.sh (Pi-Roam-<version>.dmg), the others by one run of generate_appcast over all of them (Pi-<version>.dmg, as
-# appcast.sh published them before the rename after each, in one run instead of one each).
+# A channel with the builds of minutes 0 to $1 - 1, all holding Pi.app as the channel's oldest builds do: the first
+# published by appcast.sh (Pi-Roam-<version>.dmg), the others by one run of generate_appcast over all of them
+# (Pi-<version>.dmg).
 channel_with() {
 	local minute said archives="$scratch/out-0/archives"
 	stand_in_channel
-	before_rename=1 build 0
-	before_rename=1 expect_success appcast 0 >/dev/null
+	pi_app=1 build 0
+	pi_app=1 expect_success appcast 0 >/dev/null
 	publish "$scratch/out-0"
 	[ "$1" -gt 1 ] || return 0
 	for ((minute = 1; minute < $1; minute++)); do
-		before_rename=1 build "$minute"
-		mv "$scratch/$(before_rename=1 dmg_name "$minute")" "$archives/"
+		pi_app=1 build "$minute"
+		mv "$scratch/$(pi_app=1 dmg_name "$minute")" "$archives/"
 	done
 	mkdir -p "$scratch/home"
 	said="$(printf '%s' "$secret" | CFFIXED_USER_HOME="$scratch/home" "$tools/generate_appcast" --ed-key-file - \
@@ -162,7 +162,7 @@ test_a_build_gets_a_delta_from_each_of_the_seven_newest_builds_and_the_feed_keep
 		"$(for minute in 0 1 2 3 4 5 6; do printf '%s ' "$(version "$minute")"; done)" ] || fail "deltas: $(listed)"
 }
 
-test_after_the_rename_a_build_gets_deltas_from_builds_of_both_names_named_as_dl_takes_them() {
+test_a_build_gets_deltas_from_builds_of_both_names_named_as_dl_takes_them() {
 	local file minute expected
 	channel_with 2
 	build 2
@@ -180,7 +180,7 @@ test_after_the_rename_a_build_gets_deltas_from_builds_of_both_names_named_as_dl_
 		[ -f "$channel/files/$file" ] || fail "the feed lists $file, which the channel does not hold"
 	done < <(listed | cut -f3 | sed "s|^${feed%/*}/files/||")
 	listed | cut -f3 | grep -q "/Pi-$(version 1).dmg$" ||
-		fail "the build from before the rename is not listed: $(listed)"
+		fail "the build holding Pi.app is not listed: $(listed)"
 }
 
 test_a_build_on_the_channel_that_changed_is_refused() {
@@ -279,13 +279,16 @@ test_a_build_whose_signature_does_not_hold_is_refused() {
 }
 
 test_a_build_breaking_a_rule_of_sparkles_deltas_is_refused() {
+	local said
 	channel_with 1
 	app 1
 	# A plain file with a code signature, kept as extended attributes, which Sparkle's deltas refuse.
 	codesign --force --sign - "$app/Contents/Resources/build.txt" 2>/dev/null
 	sign_sparkle_app "$app"
 	dmg 1
-	expect_failure "the new item's deltas start from not from each of $(version 0)" appcast 1
+	! said="$(appcast 1 2>&1)" || fail "succeeded: $said"
+	grep -qF "no delta from $(version 0) made before generate_appcast" <<<"$said" || fail "$said"
+	grep -qF "the new item's deltas start from not from each of $(version 0)" <<<"$said" || fail "$said"
 }
 
 # A `hdiutil` first on the PATH whose first $1 attaches answer success and mount nothing, as an attach answered with a

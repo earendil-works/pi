@@ -464,12 +464,14 @@ as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC toke
   macOS's builds as a branch of its own and make their deltas again: raising the deployment target needs its own change
   there); then Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the
   bundle), a delta from each of the 7 newest older builds and the signed feed, which keeps the 7 newest versions
-  (owner, 2026-12-08). It names a delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so
-  `appcast.sh` renames each `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It
-  checks what that made on its own: the signatures, the other items exactly as listed, each delta applied to its old
-  app gives the new app file for file, exactly one delta from each downloaded build. The sizes go to the job's summary.
-  A build is `Pi-Roam-<version>.dmg` on the channel; the builds from before the rename stay listed as
-  `Pi-<version>.dmg`, holding `Pi.app`, and get deltas to the renamed app as any older build;
+  (owner, 2026-12-08). `appcast.sh` makes the deltas first, 2 at a time (`scripts/delta.sh`), as `generate_appcast`
+  makes them one after another and takes any it finds made; one `appcast.sh` cannot make is left to it. It names a
+  delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so `appcast.sh` renames each
+  `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It checks what that made on its
+  own: the signatures, the other items exactly as listed, each delta applied to its old app gives the new app file for
+  file, exactly one delta from each downloaded build. The sizes go to the job's summary.
+  A build is `Pi-Roam-<version>.dmg` on the channel, holding `Pi Roam.app`; the channel's oldest builds are
+  `Pi-<version>.dmg`, holding `Pi.app`, and new builds get deltas from them as from any other;
 - `scripts/publish.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
   `earendil.com` zone's 100 MB; earendil-pkg's README, "Large files, in parts"), then the feed, which moves the channel
   (each request with its own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves
