@@ -15,7 +15,7 @@ const KIND = "pi.providers.github-copilot";
 const SIDEWAYS =
 	"document.querySelector('[data-things-make-step]').scrollWidth > document.querySelector('[data-things-make-step]').clientWidth || document.documentElement.scrollWidth > innerWidth";
 
-/** The flows probe's make step, its method `method` picked and started by its press. */
+/** The flows probe's make step, its method `method` started by its row's press. */
 async function pickMethod(w: PageWorld, method: string): Promise<void> {
 	const b = w.page.browser;
 	await w.probe("add");
@@ -32,8 +32,6 @@ async function pickMethod(w: PageWorld, method: string): Promise<void> {
 	await b.click(`[data-things-make="${KIND}"]`);
 	await w.shows(`[data-providers-method-item="${method}"]`);
 	await b.click(`[data-providers-method-item="${method}"]`);
-	await b.settled("[data-providers-start]");
-	await b.click("[data-providers-start]");
 }
 
 /** Pastes `code` as the flow's pasted code, under "Doesn't work?". */
@@ -71,7 +69,7 @@ describe("a sign-in's states", { skip: BROWSER_SKIP }, () => {
 				// The probe finishes with an empty credential: Auth accepts it but Providers must refuse it.
 				await w.shows("[data-things-make-step] [data-error-line]");
 				assert.equal(await b.text("[data-added]"), "");
-				await w.shows("[data-providers-start]");
+				await w.shows("[data-providers-method-item]");
 				await pick("device");
 				await w.shows("[data-providers-device-code]");
 				assert.equal(await b.text("[data-providers-device-code]"), "7F3A-K9QD");

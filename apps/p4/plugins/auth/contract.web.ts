@@ -31,9 +31,12 @@ export type SignInFormProps = {
 	readonly label?: string;
 	/**
 	 * How the press is drawn: a button (omitted; a form's or a card's one call to act, the methods as choice rows above
-	 * it), or a row among rows (a Settings part's: with several methods, pressing it shows them, each starting its own).
+	 * it), a row among rows (a Settings part's: with several methods, pressing it shows them, each starting its own), or
+	 * no press of its own (`choices`, a make step's: the methods as rows, each starting its own, a browser method's tab
+	 * opened in its press; one method asking nothing of a browser starts at once, its question, a key, shown straight
+	 * away).
 	 */
-	readonly press?: "button" | "row";
+	readonly press?: "button" | "row" | "choices";
 	/** The row press's icon. */
 	readonly Icon?: ComponentType;
 	/** A secondary action beside the press (below it on a phone), until the press. */
