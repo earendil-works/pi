@@ -1,6 +1,6 @@
 // How the coding app's registries compose (target §19, §20); pure, so it is one test.
-// Sections and actions sort by `order`, ties in plugin order; an id or kind two contributions name is reported and the
-// first in plugin order kept.
+// Sections and actions sort by `order`, ties in plugin order; a section's part, an action's id or a row look's kind two
+// contributions name is reported and the first in plugin order kept.
 
 import type { ComposeContext, KindName, RegistryTable } from "@earendil-works/p4/v1";
 import type { CodingRailRow, CodingRailSection, RailAction } from "./contract.web.ts";
@@ -10,7 +10,7 @@ export function composeSections(
 	table: RegistryTable<readonly CodingRailSection[]>,
 	{ report }: ComposeContext,
 ): readonly CodingRailSection[] {
-	return orderedById(table, report);
+	return ordered(table, (section) => section.part, report);
 }
 
 /** The rail's menu items on rows of any kind (see the file's head). */
@@ -18,7 +18,7 @@ export function composeActions(
 	table: RegistryTable<readonly RailAction[]>,
 	{ report }: ComposeContext,
 ): readonly RailAction[] {
-	return orderedById(table, report);
+	return ordered(table, (action) => action.id, report);
 }
 
 /** The row looks by kind (see the file's head). */
@@ -37,19 +37,21 @@ export function composeRows(
 }
 
 /**
- * Every contribution's entries in plugin order, a repeated id reported and dropped, then sorted by `order` (a stable
- * sort keeps plugin order among ties).
+ * Every contribution's entries in plugin order, a repeated name (`nameOf`) reported and dropped, then sorted by `order`
+ * (a stable sort keeps plugin order among ties).
  */
-function orderedById<T extends { readonly id: string; readonly order: number }>(
+function ordered<T extends { readonly order: number }>(
 	table: RegistryTable<readonly T[]>,
+	nameOf: (entry: T) => string,
 	report: ComposeContext["report"],
 ): readonly T[] {
-	const byId = new Map<string, { readonly entry: T; readonly plugin: string }>();
+	const byName = new Map<string, { readonly entry: T; readonly plugin: string }>();
 	for (const { value, plugin } of table)
 		for (const entry of value) {
-			const taken = byId.get(entry.id);
-			if (taken === undefined) byId.set(entry.id, { entry, plugin });
-			else report({ message: `"${entry.id}" is contributed twice`, plugins: [taken.plugin, plugin] });
+			const name = nameOf(entry);
+			const taken = byName.get(name);
+			if (taken === undefined) byName.set(name, { entry, plugin });
+			else report({ message: `"${name}" is contributed twice`, plugins: [taken.plugin, plugin] });
 		}
-	return [...byId.values()].map(({ entry }) => entry).sort((a, b) => a.order - b.order);
+	return [...byName.values()].map(({ entry }) => entry).sort((a, b) => a.order - b.order);
 }

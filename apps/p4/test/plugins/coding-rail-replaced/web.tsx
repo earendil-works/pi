@@ -14,8 +14,8 @@ export default defineFacet((_host, self) => {
 function MyRail({ model }: { readonly model: RailModel }) {
 	return (
 		<nav data-test-my-rail={model.root}>
-			{model.sections.map(({ id, section: Section }) => (
-				<section data-test-my-section={id} key={id}>
+			{model.sections.map(({ part, component: Section }) => (
+				<section data-test-my-section={part} key={part}>
 					<Section model={model} root={model.root} />
 				</section>
 			))}

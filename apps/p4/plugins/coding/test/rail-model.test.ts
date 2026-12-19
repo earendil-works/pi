@@ -319,8 +319,8 @@ describe("the rail model's things", () => {
 describe("the rail model's sections and switch", () => {
 	it("keeps the registry's order", () => {
 		assert.deepEqual(
-			modelOf("pluginSection").sections.map((section) => section.id),
-			["pi.coding.pinned-section", PROJECTS.id, "pi.coding.places"],
+			modelOf("pluginSection").sections.map((section) => section.part),
+			["pi.coding.pinned-section", PROJECTS.part, "pi.coding.places"],
 		);
 		assert.deepEqual(modelOf("noSections").sections, []);
 	});

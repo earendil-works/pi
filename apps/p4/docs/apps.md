@@ -579,16 +579,17 @@ starts with the requested workspace and role, even if you previously picked a br
 
 ### The rail's extension points
 
-`CodingRailSections` accepts header controls and groups. Both get `{ root, model }` and hold what they draw.
-The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
+`CodingRailSections` accepts header controls and groups, each an entry of a place registry
+([page.md](page.md), "Extending the page"): `{ slot, part, order, component }`, its `component` getting `{ root, model }`
+and holding what it draws. The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
 full ordered list in `model.sections`. The rail stays mounted even when the phone drawer closes.
 
-- **A header control** uses `{ id, slot: "header", order, section }`. Render an Elanor `IconButton` with
+- **A header control** uses `{ slot: "header", part, order, component }`. Render an Elanor `IconButton` with
   its default compact density and a localized `aria-label`. Search (`pi.coding.search`) has order 2 and Inbox
   (`pi.coding.inbox`) has order 4. Order 3 places your button between them. The rail supplies alignment and
   click and touch targets. Opening Search leaves **+ New** available until the reader enters a query. The Search
   trigger only draws in the default rail, which owns the field and the results.
-- **A group** uses `{ id, title?, order, section }`. The default slot is `"body"`, below **+ New**. Pinned
+- **A group** uses `{ slot: "body", part, order, component, title? }`, below **+ New**. Pinned
   (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
   `RailRowView` so they open and have the menu.
 

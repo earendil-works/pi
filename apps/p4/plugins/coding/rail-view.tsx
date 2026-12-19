@@ -17,13 +17,13 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const { root, sections } = model;
 	const header: ReactNode[] = [];
 	const body: ReactNode[] = [];
-	for (const { id, slot, title, section: Section } of sections) {
+	for (const { part, slot, title, component: Section } of sections) {
 		if (slot === "header") {
-			header.push(<Section key={id} model={model} root={root} />);
+			header.push(<Section key={part} model={model} root={root} />);
 			continue;
 		}
 		body.push(
-			<section className={styles.section} data-coding-section={id} key={id}>
+			<section className={styles.section} data-coding-section={part} key={part}>
 				{title === undefined ? null : (
 					<Heading className={styles.sectionTitle} level={3} size={6}>
 						{text(title)}

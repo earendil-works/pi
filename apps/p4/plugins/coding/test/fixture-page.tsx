@@ -52,7 +52,7 @@ function Rail({ fixture }: { readonly fixture: RailFixture }) {
 		const { inputs } = fixture;
 		const registered = {
 			...inputs,
-			sections: inputs.sections.map((one) => sections?.find((entry) => entry.id === one.id) ?? one),
+			sections: inputs.sections.map((one) => sections?.find((entry) => entry.part === one.part) ?? one),
 			rows: new Map([...inputs.rows].map(([kind, row]) => [kind, rows?.get(kind) ?? row])),
 		};
 		return railModelOf({ ...registered, menus: railMenusOf(registered) });

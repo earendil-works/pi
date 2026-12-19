@@ -1113,7 +1113,7 @@ closed (`Drawer.Portal keepMounted`, hidden and inert), so its holds, folds and 
 a drawer reopened or a navigation inside the app sends nothing. The example is the coding app's rail:
 `plugins/coding/app-frame.tsx` (the drawer kept mounted), `plugins/coding/rail-sections.tsx` (a component per open
 level, each holding that level) and `plugins/coding/rail-data.tsx` (what outlives the rail's components: which levels
-are open). A group of your own in the coding rail holds in its `section` the same way ([my own group in the coding
+are open). A group of your own in the coding rail holds in its `component` the same way ([my own group in the coding
 rail](#i-want-my-own-group-in-the-coding-rail)).
 
 - A tree holds what is open: a component per open level, holding it; a folded level draws from its parent's rows and
@@ -1361,9 +1361,9 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 ### I want my own group in the coding rail
 
-Contribute your group to `CodingRailSections` (`/v1/web/coding`). The rail draws groups by `order`. The coding
-plugin gives Pinned order 10 and Places (the tree) order 50. Set `order` to put your group above, between or below
-those two.
+Contribute your group to `CodingRailSections` (`/v1/web/coding`) at `slot: "body"`, named by its `part` and drawn by
+its `component`. The rail draws groups by `order`. The coding plugin gives Pinned order 10 and Places (the tree) order
+50. Set `order` to put your group above, between or below those two.
 
 The rail draws `title` above your group even when the group draws nothing. If your group can be empty, omit `title`
 and draw the label yourself, as Pinned does. Draw nothing while the group is empty.
@@ -1388,10 +1388,11 @@ function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly mo
 	}
 }
 export const TEAMS_SECTION: CodingRailSection = {
-	id: teamPlugin.id("teams"),
+	slot: "body",
+	part: teamPlugin.id("teams"),
 	title: messages.message("teams"),
 	order: 20,
-	section: TeamsSection,
+	component: TeamsSection,
 };
 // rc-team/web.tsx
 	self.contribute(CodingRailSections, [TEAMS_SECTION]);

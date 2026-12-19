@@ -717,10 +717,10 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 
 	{
-		rule: "4b a repeated id is reported and dropped",
+		rule: "4b a repeated name is reported and dropped",
 		file: `${C}/registries.ts`,
-		find: "if (taken === undefined) byId.set(entry.id, { entry, plugin });",
-		replace: "byId.set(entry.id, { entry, plugin });",
+		find: "if (taken === undefined) byName.set(name, { entry, plugin });",
+		replace: "byName.set(name, { entry, plugin });",
 		tests: [`${C}/test/registries.test.ts`],
 	},
 	{

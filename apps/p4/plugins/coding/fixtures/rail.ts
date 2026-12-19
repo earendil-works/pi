@@ -370,16 +370,17 @@ export const FIXTURE_GROUPING: KindGrouping = kindGrouping({
 
 /** The coding plugin's own sections, as its web facet contributes them (their components stand-ins). */
 export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [
-	{ id: "pi.coding.pinned-section", order: 10, section: Stub },
-	{ id: "pi.coding.places", order: 50, section: Stub },
+	{ slot: "body", part: "pi.coding.pinned-section", order: 10, component: Stub },
+	{ slot: "body", part: "pi.coding.places", order: 50, component: Stub },
 ];
 
 /** A plugin's section, Projects and sessions, before Places, under its own title. */
 export const PROJECTS: CodingRailSection = {
-	id: "acme.pins.projects",
+	slot: "body",
+	part: "acme.pins.projects",
 	title: messages.message("rail"),
 	order: 20,
-	section: Stub,
+	component: Stub,
 };
 
 /** The mention types on the fixtures' page: workspaces, sessions and documents (no other thing kind is mentionable). */

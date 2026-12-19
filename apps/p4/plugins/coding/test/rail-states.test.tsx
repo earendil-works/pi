@@ -68,7 +68,7 @@ async function rail(
 function modelOf(fixture: RailFixture, over: Partial<RailInputs> = {}) {
 	const inputs: RailInputs = {
 		...fixture.inputs,
-		sections: [{ id: "pi.coding.places", order: 50, section: PlacesSection }],
+		sections: [{ slot: "body", part: "pi.coding.places", order: 50, component: PlacesSection }],
 		...over,
 	};
 	return railModelOf({ ...inputs, menus: railMenusOf(inputs) });
@@ -84,9 +84,9 @@ describe("the rail's levels", () => {
 	it("keeps the focused Inbox beside Search as the root loads or fails", async () => {
 		page = await railPage(DESKTOP);
 		const sections: CodingRailSection[] = [
-			{ id: "pi.coding.search", slot: "header", order: 2, section: SearchSection },
-			{ id: "pi.coding.inbox", slot: "header", order: 4, section: InboxSection },
-			{ id: "pi.coding.places", order: 50, section: PlacesSection },
+			{ slot: "header", part: "pi.coding.search", order: 2, component: SearchSection },
+			{ slot: "header", part: "pi.coding.inbox", order: 4, component: InboxSection },
+			{ slot: "body", part: "pi.coding.places", order: 50, component: PlacesSection },
 		];
 		const fixture = railFixtures.freshPi();
 		const view = (source: LevelSource) => (

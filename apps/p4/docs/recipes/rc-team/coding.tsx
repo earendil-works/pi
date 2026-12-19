@@ -47,10 +47,11 @@ function TeamLine({ row }: { readonly row: RailRow }) {
 
 /** The group in the rail, after Pinned and before Places. */
 export const TEAMS_SECTION: CodingRailSection = {
-	id: teamPlugin.id("teams"),
+	slot: "body",
+	part: teamPlugin.id("teams"),
 	title: messages.message("teams"),
 	order: 20,
-	section: TeamsSection,
+	component: TeamsSection,
 };
 
 /** Team rows' look. */

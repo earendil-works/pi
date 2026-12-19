@@ -7198,7 +7198,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `MachineUploads` (`pi.environments.uploads`) | the machine part's one uploader: the uploads folder of the machine where an environment it gave runs, while its machine lets the agents work there (new) | |
 | worker | `HarnessSettings` (`pi.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); a field none sets is Pi Roam's (`steeringMode` and `followUpMode` `"all"`: every queued steer joins the run's next step together, every queued follow-up one next run, where Durable's default gives each a turn of its own), else Durable's; read at each use, so a change reaches the next decision without a commit (new) | |
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`deadline` and `active`, Durable's `wake()` live, which the reporter sends; `objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
-| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
+| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`, version 2: the rail's header controls and groups, `{ slot, part, order, component }`, by order within their slot, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated part or id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
 The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 17; its
 `modelCatalogOrigin` is where the server fetches live model catalogs: `PI_ROAM_MODEL_CATALOG`'s origin, else pi.dev;
@@ -7342,15 +7342,15 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   view (`useNarrowViewport()`). Named states of the models' inputs (`coding/fixtures/`) are the models' tests and render
   a view over one state at both widths with no Pi behind it (apps.md, "Built so the look can change").
 - **The coding app's own registries** (`coding/contract.web.ts`, `/v1/web/coding`, so any plugin contributes;
-  each facet one array, composed in plugin order; an id two contributions name, or a second look of one kind, is
-  reported and the first kept):
+  each facet one array, composed in plugin order; a section's part or an action's id two contributions name, or a
+  second look of one kind, is reported and the first kept):
 
   ```ts
-  /** Header controls or groups of rows, ordered within each slot. Groups default to the body. */
-  type CodingRailSection = { id: string; order: number;
-    section: ComponentType<{ root: WorkspaceId; model: RailModel }> } & (
+  /** A header control or a group of rows, ordered within its slot (a place registry's entry: page.md). */
+  type CodingRailSection = { part: string; order: number;
+    component: ComponentType<{ root: WorkspaceId; model: RailModel }> } & (
       | { slot: "header"; title?: never }
-      | { slot?: "body"; title?: MessageData }
+      | { slot: "body"; title?: MessageData }
     );
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
   type CodingRailRow = { kind: KindName; icon?: ComponentType<{ row: RailRow }>;
@@ -7366,7 +7366,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     | { kind: "workspace"; workspace; workspaceKind; name; path; presence: RowPresence; access: RowAccess | undefined }
     | { kind: "thing"; workspace; thing; thingKind; name; kindTitle?; from; letIn; fixed; hidden; path };
   export const CodingRailSections = codingPlugin.registry<readonly CodingRailSection[], readonly CodingRailSection[]>(
-    "rail-sections", { version: 1 });                                  // CodingRailRows, CodingRailActions alike
+    "rail-sections", { version: 2 });                    // CodingRailRows, CodingRailActions alike, at version 1
   ```
 
   Coding contributes Search (2) and Inbox (4) to the header, Pinned (10) and Places (50) to the body and

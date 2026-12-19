@@ -78,10 +78,10 @@ export default defineFacet((host, self) => {
 		extendIntoTitleBar: true,
 	});
 	self.contribute(CodingRailSections, [
-		{ id: codingPlugin.id("search"), slot: "header", order: 2, section: SearchSection },
-		{ id: codingPlugin.id("inbox"), slot: "header", order: 4, section: InboxSection },
-		{ id: codingPlugin.id("pinned-section"), order: 10, section: PinnedSection },
-		{ id: codingPlugin.id("places"), order: 50, section: PlacesSection },
+		{ slot: "header", part: codingPlugin.id("search"), order: 2, component: SearchSection },
+		{ slot: "header", part: codingPlugin.id("inbox"), order: 4, component: InboxSection },
+		{ slot: "body", part: codingPlugin.id("pinned-section"), order: 10, component: PinnedSection },
+		{ slot: "body", part: codingPlugin.id("places"), order: 50, component: PlacesSection },
 	]);
 	self.contribute(CodingRailRows, [
 		{ kind: SessionWorkspace.name, mark: SessionRowMark, line: SessionTime, prehold: preholdSession },

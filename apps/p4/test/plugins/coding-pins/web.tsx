@@ -13,8 +13,8 @@ import { useEffect } from "react";
 
 export default defineFacet((_host, self) => {
 	self.contribute(CodingRailSections, [
-		{ id: "p4-test-pins.root-sessions", order: 20, section: RootSessions },
-		{ id: "p4-test-pins.root-action", slot: "header", order: 3, section: RootAction },
+		{ slot: "body", part: "p4-test-pins.root-sessions", order: 20, component: RootSessions },
+		{ slot: "header", part: "p4-test-pins.root-action", order: 3, component: RootAction },
 	]);
 });
 

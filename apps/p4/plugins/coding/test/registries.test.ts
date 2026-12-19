@@ -1,5 +1,6 @@
 // How the coding app's registries compose (`registries.ts`): one array per facet, in Chord's plugin order; sections,
-// actions and settings sections by `order`, ties in plugin order, an id contributed twice reported and the first kept;
+// actions and settings sections by `order`, ties in plugin order, a section's part or an action's id contributed twice
+// reported and the first kept;
 // row looks a map by kind, the first in plugin order winning and a second reported.
 
 import assert from "node:assert/strict";
@@ -13,8 +14,8 @@ import { composeActions, composeRows, composeSections } from "../registries.ts";
 /** A stand-in component. */
 const Stub = () => null;
 
-/** A section `id` at `order`. */
-const section = (id: string, order: number): CodingRailSection => ({ id, order, section: Stub });
+/** A body section `part` at `order`. */
+const section = (part: string, order: number): CodingRailSection => ({ slot: "body", part, order, component: Stub });
 
 /** The table of `entries` by plugin, in that (plugin) order. */
 function table<T>(...entries: readonly (readonly [string, readonly T[]])[]) {
@@ -38,20 +39,20 @@ describe("the coding app's registries", () => {
 			context,
 		);
 		assert.deepEqual(
-			composed.map((one) => one.id),
+			composed.map((one) => one.part),
 			["pi.coding.pinned-section", "acme.pins.pinned", "acme.pins.late", "pi.coding.places"],
 		);
 		assert.deepEqual(reported, []);
 	});
 
-	it("reports an id contributed twice and keeps the first", () => {
+	it("reports a section's part contributed twice and keeps the first", () => {
 		const { reported, context } = reporting();
 		const composed = composeSections(
 			table(["a", [section("x.one", 10)]], ["b", [section("x.one", 5), section("x.two", 1)]]),
 			context,
 		);
 		assert.deepEqual(
-			composed.map((one) => [one.id, one.order]),
+			composed.map((one) => [one.part, one.order]),
 			[
 				["x.two", 1],
 				["x.one", 10],
