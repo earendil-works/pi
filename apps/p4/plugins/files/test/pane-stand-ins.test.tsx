@@ -272,14 +272,15 @@ describe("the Files pane on stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("goes up to the root, with no parent folders there", async () => {
+	it("goes up to the root, its line led by the full path's menu as in every folder", async () => {
 		await open();
 		page.render(<Frame start={{ part: "pane", view: undefined }} />);
 		await showing(DIR);
 		await page.user.click(document.querySelector<HTMLElement>('[data-files-crumb="/"]')!);
 		await showing("/");
 		assert.equal(document.querySelector('[aria-current="location"]')?.textContent, "/");
-		assert.ok(document.querySelector("[data-files-parents]") === null, "the root has no parent");
+		assert.ok(document.querySelector("[data-files-parents]") !== null, "the full path's menu leads");
+		assert.ok(document.querySelector("[data-files-crumb]") === null, "no parent shortcut at the root");
 		assert.deepEqual(went, [{ conversation: main, spot: { machine, path: "/" } }]);
 		assert.deepEqual(page.errors, []);
 	});
@@ -369,7 +370,7 @@ describe("the Files pane on stand-ins", () => {
 			await showing(DIR);
 			await lists("src");
 			assert.equal(document.querySelector('[data-files-crumb="/"]'), null, "no step above the folder");
-			assert.equal(document.querySelector("[data-files-parents]"), null, "no parent folders");
+			assert.equal(document.querySelector("[data-files-crumb]"), null, "no parent folder's shortcut");
 			assert.equal(document.querySelector("[data-files-upload-input]"), null, "no file picker");
 			assert.equal(document.querySelector(`[data-files-folder-menu="${DIR}/src"]`), null, "no row's menu");
 			await page.user.click(document.querySelector<HTMLElement>(`[data-files-folder-menu="${DIR}"]`)!);
@@ -400,7 +401,9 @@ describe("the Files pane on stand-ins", () => {
 			page.render(<Frame start={{ part: "pane", view: undefined }} />);
 			await showing("/home/anna", "This device's home");
 			assert.equal(document.querySelector('[aria-current="location"]')?.textContent, "~");
-			assert.ok(document.querySelector("[data-files-parents]") === null, "the trail starts at home");
+			// The home has a way up: its parents up to the root.
+			assert.ok(document.querySelector("[data-files-parents]") !== null, "the full path's menu");
+			assert.equal(document.querySelector("[data-files-crumb]")?.getAttribute("data-files-crumb"), "/home");
 			assert.deepEqual(
 				page.frames
 					.holds()

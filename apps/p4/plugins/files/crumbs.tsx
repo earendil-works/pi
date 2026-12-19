@@ -50,8 +50,9 @@ export function Crumbs({
 }
 
 /**
- * The pane's one-line path. The parent stays in the menu even when there's room for its shortcut. With `top` (a folder
- * holding `folder`: the farthest up the reader may go) neither offers a folder above it.
+ * The pane's one-line path. The parent stays in the menu even when there's room for its shortcut. Below the home the
+ * parents go on above `~` to the root, so the home has a way up too. With `top` (a folder holding `folder`: the
+ * farthest up the reader may go) neither offers a folder above it.
  */
 export function PaneCrumbs({
 	folder,
@@ -64,7 +65,7 @@ export function PaneCrumbs({
 	readonly top?: string | undefined;
 	readonly onGo: (folder: string) => void;
 }) {
-	const all = stepsOf(folder, home);
+	const all = [...stepsAbove(folder, home), ...stepsOf(folder, home)];
 	// The folder itself always shows: what the pane names, whatever the steps above it.
 	const steps =
 		top === undefined
@@ -75,11 +76,12 @@ export function PaneCrumbs({
 	return (
 		<nav aria-label={folder} className={styles.path} data-files-crumbs="">
 			<ol className={styles.trail}>
+				{/* The full path's menu always leads, at the root too: the line starts the same in every folder. */}
+				<li className={styles.trigger}>
+					<Parents folder={folder} parents={parents} onGo={onGo} />
+				</li>
 				{parent !== undefined && (
 					<>
-						<li className={styles.trigger}>
-							<Parents folder={folder} parents={parents} onGo={onGo} />
-						</li>
 						<li className={styles.parent}>
 							<Button
 								className={styles.up}
@@ -144,6 +146,20 @@ function Parents({
 			</Menu.Portal>
 		</Menu.Root>
 	);
+}
+
+/**
+ * The folders above home `home` (the root first, its own name each) when resolved folder `folder` is at or below it;
+ * none otherwise: the steps then start at the root already.
+ */
+function stepsAbove(folder: string, home: string): readonly Crumb[] {
+	const parts = pathParts(home);
+	if (parts === undefined || parts.names.length === 0 || pathBelow(home, folder) === undefined) return [];
+	// Each a prefix of a resolved full path: resolved too.
+	return parts.names.map((_, count) => ({
+		name: count === 0 ? parts.root : parts.names[count - 1]!,
+		path: pathOf({ ...parts, names: parts.names.slice(0, count) }),
+	}));
 }
 
 /** Each folder down to resolved folder `folder` with its name: from the home (`~`) below it, else from the root. */
