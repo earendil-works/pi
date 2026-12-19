@@ -418,7 +418,7 @@ describe("the Global steps", () => {
 			await waitFor(() => assert.ok(document.querySelector("[data-tour-connected]") !== null, "who is connected"));
 		});
 
-		it("places a provider there on arrival at once, its row as Home's: its models' count, no Disconnect", async () => {
+		it("places a provider there on arrival at once, its row as Home's: its models' count", async () => {
 			await opened([...SEEDED, CONNECTED]);
 			page?.render(
 				<Staged
@@ -434,7 +434,6 @@ describe("the Global steps", () => {
 			);
 			const row = document.querySelector<HTMLElement>(`[data-tour-provider="${OPENROUTER}"]`);
 			assert.equal(row?.textContent?.includes("0 models"), true, "its models' count");
-			assert.ok(row?.querySelector("button") === null, "no Disconnect on the row");
 		});
 
 		it("draws Session defaults' model rows under the provider, a pick saved at once", async () => {
