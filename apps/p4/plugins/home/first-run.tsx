@@ -2,15 +2,14 @@
 // the hero, then the map: the two apps (Coding and another plugin's tile, the onboarding's Show me around; Coding alone
 // without one), Global's things as a floor under them with the slot of
 // the thing being added and its caption, a dashed line from the asking app into the slot; beside the map the act, the
-// provider choice (on a phone a sheet, risen once the map came in); while the Pi is new, "Restore it from a backup"
-// at the page's foot (on a phone, while the choice's sheet is up, at the sheet's foot). While the intro plays, the hero
+// provider choice (on a phone a sheet, risen once the map came in). While the intro plays, the hero
 // waits centred in the view (`useCentredHero`), so the intro builds the lockup there, as large as it stays; once it
 // handed over the tagline rises, then the finished lockup moves up into its place and the parts come in one after
 // another (`useEntrance`, `moments.enter`); without the intro they are there at once. Pressing the other app
 // makes it the asking one. A sign-in finished lands the provider: its mark flies from its card into the slot (on a
 // phone it appears there), Global's things light ring by ring (those not in effect muted), the live wire runs to the
 // app and its icon lights; the act becomes Global's Session defaults, with Continue into the app. Pressing a lit app
-// (or Continue) opens it, growing out of its tile. Restore's Back returns to the act it replaced. On phones the act
+// (or Continue) opens it, growing out of its tile. On phones the act
 // is a drawer: either tile reopens the choice, buttons reopen defaults or open the returning Home's Models.
 // Each moment is a script over the view (`useScript`), so a later one ends it. The tile beside Coding comes from
 // another plugin (`useHomeTile`): it asks for a model provider as Coding does, then opens where that plugin says.
@@ -23,7 +22,6 @@ import { type RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	AddIcon,
-	CloudIcon,
 	homePath,
 	KeyIcon,
 	navigate,
@@ -34,7 +32,6 @@ import {
 	useNarrowViewport,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -74,17 +71,16 @@ export type FirstRunProps = {
 	readonly entrance: Entrance;
 	/**
 	 * `returning`: Home once a provider reaches new sessions, the same page as the connected state leaves it, drawn at
-	 * once: the hero's room with the welcome in it, the two tiles lit, the act Models; no floor, caption, lines or
-	 * restore offer.
+	 * once: the hero's room with the welcome in it, the two tiles lit, the act Models; no floor, caption, or lines.
 	 */
 	readonly mode?: "first" | "returning";
 };
 
 /** Where the first run is (`returning`: the returning Home's). */
-type Phase = "choose" | "landing" | "connected" | "restore" | "returning";
+type Phase = "choose" | "landing" | "connected" | "returning";
 
 /** The act beside the map (`models` and its Session defaults' rows: the returning Home's). */
-type ActKind = "choose" | "defaults" | "restore" | "models" | "modelsDefaults";
+type ActKind = "choose" | "defaults" | "models" | "modelsDefaults";
 
 /** The provider that landed in the slot, and how it came (flown in from its card, or appearing in place). */
 type Landed = { readonly thing: GlobalThing; readonly arrival: "flight" | "appear" };
@@ -139,8 +135,8 @@ const NAMED_KINDS: readonly string[] = [CodingToolsKind.name, "pi.sessions.defau
 /**
  * The entrance's beats after the intro handed over, in ms (`useEntrance`, `moments.enter`): the tagline's phrases rise
  * `M.phraseGap` apart under the centred lockup; a beat on the lockup whole; it moves up into its place
- * (`M.lockupMove`); then the apps one after another, the floor, the caption, the ask's line, the act and the restore
- * offer (on a phone, the floor's named things and a moment later the sheet). One thing starts moving at a time.
+ * (`M.lockupMove`); then the apps one after another, the floor, the caption, the ask's line and the act (on a phone,
+ * the floor's named things and a moment later the sheet). One thing starts moving at a time.
  */
 const MOVE_AT = 2 * M.phraseGap + M.rise + M.lockupHold;
 const TILES_AT = MOVE_AT + M.lockupMove - 150;
@@ -148,7 +144,6 @@ const FLOOR_AT = TILES_AT + 300;
 const CAPTION_AT = FLOOR_AT + 150;
 const ASK_AT = CAPTION_AT + 150;
 const ACT_AT = ASK_AT + 400;
-const OFFER_AT = ACT_AT + 500;
 
 /** The first run (see the file's head). */
 export function FirstRun({ pi, things, providers, radius, entrance, mode = "first" }: FirstRunProps) {
@@ -166,7 +161,6 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	const tile = other.tile;
 	const apps: readonly FirstApp[] = tile === undefined ? CODING : APPS;
 	const glyphOf = (app: FirstApp) => (app === "tile" && tile !== undefined ? tile.glyph : PIXEL_GLYPHS.coding);
-	const Restore = useComponent(RestoreBackup);
 	// The models are read once a provider is in Pi (how many it brought, Session defaults' rows), never before.
 	const offered = useSessionModels(providers.length > 0 ? pi : undefined, "new");
 	const models =
@@ -199,19 +193,12 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	useLayoutEffect(() => cancelDeparture, [cancelDeparture]);
 
 	const openDrawer = useCallback(() => {
-		openSheet("act", {
-			ended: () => {
-				cancelDeparture();
-				// Widening closes the drawer but keeps Restore in the desktop panel.
-				if (live.narrow.current) setView((was) => (was.phase === "restore" ? afterRestore(was, defaults) : was));
-			},
-		});
-	}, [openSheet, defaults, live.narrow, cancelDeparture]);
-	// Widening releases the history entry. Restore needs its drawer even when started on desktop before narrowing.
+		openSheet("act", { ended: cancelDeparture });
+	}, [openSheet, cancelDeparture]);
+	// Widening releases the history entry.
 	useEffect(() => {
 		if (!narrow) closeDrawer();
-		else if (view.phase === "restore") openDrawer();
-	}, [narrow, view.phase, openDrawer, closeDrawer]);
+	}, [narrow, closeDrawer]);
 
 	const drawer: ActDrawer = {
 		open: isOpen("act"),
@@ -270,18 +257,6 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			setView((was) => ({ ...was, origin: app, ask: app, floor: "named", others: true, link: SLOT_LINK }));
 			openDrawer();
 		},
-		restore: () =>
-			script.run(async (step) => {
-				if (!live.narrow.current) await sink(parts.act(), 200);
-				await step.relayout({ phase: "restore", act: "restore", link: undefined }, parts.moving, M.relayout);
-			}),
-		/** Restore's Back returns within the same drawer. Dismissing the drawer leaves the map. */
-		close: () =>
-			script.run(async (step) => {
-				if (!live.narrow.current) await sink(parts.act(), 200);
-				setHot(undefined);
-				await step.relayout(afterRestore(view, defaults), parts.moving, M.relayout);
-			}),
 		land: (signedIn: SignedIn) =>
 			script.run(async (step) => {
 				await step.commit({ phase: "landing" });
@@ -397,31 +372,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	const press = (app: FirstApp) => {
 		// The tile asks for a model provider as Coding does (what it opens works with a model), then opens.
 		if (view.phase === "choose") moments.ask(app);
-		else if (view.phase === "restore") moments.close();
 		else if (view.phase === "connected" || view.phase === "returning") moments.open(app);
 	};
-	const pressRestore = () => {
-		if (view.phase === "choose" || view.phase === "connected") {
-			cancelDeparture();
-			moments.restore();
-		}
-	};
-	// Only while a restore can replace the Pi: its owner's, before any session (the backup plugin decides).
-	const offer =
-		Restore === undefined ? null : (
-			<Restore
-				entry={
-					<p className={styles.offer} data-restore-offer="">
-						{t("restoreAsk")}{" "}
-						<Button className={styles.inline} hierarchy="tertiary" onClick={pressRestore}>
-							{t("restoreLink")}
-						</Button>
-					</p>
-				}
-			/>
-		);
-	// On a phone the choice's sheet covers the page's foot: the offer ends the sheet while it is up.
-	const offerInSheet = narrow && drawer.open && view.act === "choose";
 	const tileState = (app: FirstApp): TileState => {
 		if (view.lit.includes(app)) return "lit";
 		if (
@@ -496,8 +448,6 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					drawer={drawer}
 					kind={view.act}
 					models={models}
-					offer={offerInSheet ? offer : null}
-					onClose={moments.close}
 					onOpen={moments.open}
 					onSignedIn={moments.land}
 					origin={view.origin}
@@ -511,16 +461,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				/>
 				{narrow || returning ? null : <LinkWire act={view.act} link={view.link} stageRef={parts.stage} />}
 			</div>
-			{offerInSheet || returning ? null : offer}
 		</div>
 	);
-}
-
-/** Restore can replace the choice or, once a provider landed, Session defaults. */
-function afterRestore(view: View, defaults: GlobalThing | undefined): View {
-	return view.landed === undefined
-		? { ...view, phase: "choose", act: "choose", ask: view.origin, floor: "named", others: true, link: SLOT_LINK }
-		: { ...view, phase: "connected", act: "defaults", link: linkTo(defaults) };
 }
 
 /** The link to the thing the act is about: Session defaults' square. */
@@ -539,12 +481,8 @@ type FirstActProps = {
 	/** Session defaults' thing: its square flashes when a pick is saved. */
 	readonly defaults: GlobalThing | undefined;
 	readonly onSignedIn: (signedIn: SignedIn) => void;
-	/** The restore's Back. */
-	readonly onClose: () => void;
 	readonly drawer: ActDrawer;
 	readonly onOpen: (app: FirstApp) => void;
-	/** The restore offer, at the choice's foot (a phone's: the sheet covers the page's). */
-	readonly offer: ReactNode;
 	/** Global's model providers (Models lists them). */
 	readonly providers: readonly GlobalThing[];
 	/** The tile beside Coding's title (none: none is), Session defaults' way out beside Continue. */
@@ -556,7 +494,6 @@ type FirstActProps = {
 /** The act beside the map, for each of the first run's acts. */
 function FirstAct(props: FirstActProps) {
 	const { t } = useMessages(messages);
-	const Restore = useComponent(RestoreBackup);
 	switch (props.kind) {
 		case "choose":
 			return (
@@ -572,7 +509,6 @@ function FirstAct(props: FirstActProps) {
 						pi={props.pi}
 						radius={props.radius}
 					/>
-					{props.offer}
 				</Act>
 			);
 		case "defaults":
@@ -592,21 +528,6 @@ function FirstAct(props: FirstActProps) {
 						radius={props.signedInRadius ? <RadiusRows pi={props.pi} place="connected" /> : undefined}
 						tileTitle={props.tileTitle}
 					/>
-				</Act>
-			);
-		case "restore":
-			return (
-				<Act
-					drawer={props.drawer}
-					head={head(<CloudIcon />, "info", t("restoreTitle"), t("piIsNew"))}
-					name="restore"
-					onClose={props.onClose}
-					sheet="modal"
-				>
-					{Restore === undefined ? null : <Restore />}
-					<Button className={styles.quiet} hierarchy="tertiary" onClick={props.onClose}>
-						{t("back")}
-					</Button>
 				</Act>
 			);
 		case "models":
@@ -697,8 +618,6 @@ function useParts() {
 	const map = useRef<HTMLElement>(null);
 	return useMemo(() => {
 		const find = <E extends Element>(selector: string) => stage.current?.querySelector<E>(selector) ?? null;
-		// The offer is the page's or, on a phone while the choice's sheet is up, the sheet's.
-		const offer = () => document.querySelector<HTMLElement>("[data-restore-offer]");
 		return {
 			home,
 			hero,
@@ -713,9 +632,8 @@ function useParts() {
 			floor: () => find<HTMLElement>("[data-floor]"),
 			slot: () => find<HTMLElement>("[data-slot]"),
 			tile: (app: FirstApp) => find<HTMLElement>(`[data-app-tile="${app}"]`),
-			offer,
-			/** What a relayout moves: the hero, the map, the act and the restore offer. */
-			moving: () => [hero.current, map.current, find("[data-act-panel]"), offer()],
+			/** What a relayout moves: the hero, the map and the act. */
+			moving: () => [hero.current, map.current, find("[data-act-panel]")],
 		};
 	}, []);
 }
@@ -828,7 +746,7 @@ function useSettledStart(returning: boolean, parts: Parts): void {
 /**
  * Right after the intro, what was waiting hidden under it (`home.module.css`) comes in at its beat: the tagline's
  * phrases in reading order under the centred lockup, the lockup up into its place, then the apps one after another,
- * the floor, the caption's first line, the restore offer and (a desktop's) the act from the side; `moments.enter`
+ * the floor, the caption's first line and (a desktop's) the act from the side; `moments.enter`
  * draws the ask's line and names the floor's things at theirs. With reduced motion all of it fades in at once where it
  * lives. Without the intro, the hero is where it lives at once.
  */
@@ -853,7 +771,6 @@ function useEntrance(entrance: Entrance, parts: Parts): void {
 			void rise(parts.tile(app), { delay: TILES_AT + index * M.riseStagger });
 		void rise(parts.floor(), { delay: FLOOR_AT, y: 8 });
 		void rise(parts.caption(), { delay: CAPTION_AT, y: 6 });
-		void rise(parts.offer(), { delay: OFFER_AT, y: 4 });
 		const act = parts.act();
 		if (act === null) return;
 		// It came in from the side as it mounted, unseen under the intro: again, at its beat.

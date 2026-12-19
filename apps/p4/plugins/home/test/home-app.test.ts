@@ -4,14 +4,14 @@
 // its entrance brings in waiting), landing on the hero by itself or at once on a key, also with reduced motion, once per
 // person and device; then the owner's first run (`first-run.tsx`), the choice open at once: the hero and the two apps,
 // Coding asking with the floor of Global's things and the provider choice beside it (no × to fold it: on a phone the
-// sheet's × lowers it and the asking app raises it), the restore offer under it opening the restore's act, whose Back
-// returns to the choice (no provider's models read meanwhile; no Radius card without the Radius plugin; All model
-// providers opens the add dialog over the model provider kinds at Pi; a provider with several ways to sign in grows its
-// card to hold them, Escape, its press or another's opening folding them, a running sign-in left alone; one with a
-// single way starts it); a provider coming in lands in the slot, the act becomes Session defaults and the app lights;
-// Continue opens it, and Back is the returning Home: Models on demand on a phone (dismissed by tap, swipe or Back),
-// the provider listed with Disconnect, which asks first. No intro once a provider is in Pi or without the providers
-// plugin; a member gets the returning Home without Add provider. Back during Continue keeps the first run visible.
+// sheet's × lowers it and the asking app raises it), no restore offer (no provider's models read meanwhile; no Radius
+// card without the Radius plugin; All model providers opens the add dialog over the model provider kinds at Pi; a
+// provider with several ways to sign in grows its card to hold them, Escape, its press or another's opening folding
+// them, a running sign-in left alone; one with a single way starts it); a provider coming in lands in the slot, the
+// act becomes Session defaults and the app lights; Continue opens it, and Back is the returning Home: Models on demand
+// on a phone (dismissed by tap, swipe or Back), the provider listed with Disconnect, which asks first. No intro once a
+// provider is in Pi or without the providers plugin; a member gets the returning Home without Add provider. Back during
+// Continue keeps the first run visible.
 // Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -427,7 +427,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`opens with Coding asking for a model provider beside the floor, offers the restore, lands one, opens the app; the returning Home lists it with Disconnect (${form})`, async () => {
+		it(`opens with Coding asking for a model provider beside the floor, lands one, opens the app; the returning Home lists it with Disconnect (${form})`, async () => {
 			const { page, pi } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
@@ -451,7 +451,6 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					"no empty squares",
 				);
 				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="aside"]`)), true);
-				await browser.wait(present("[data-restore-offer] button"));
 				await browser.wait(`document.querySelector('[data-act="choose"]')?.getAnimations().length === 0`);
 				await browser.screenshot(join(SHOTS, `home-choose-${form}.png`));
 				if (viewport.phone) {
@@ -468,33 +467,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.escape();
 					assert.equal(await browser.evaluate(choice), true, "the choice stays");
 				}
-				// The restore offer (on a phone at the sheet's foot) opens the restore in the act; Back returns to the choice.
-				// On desktop the offer may still rise into place, where a press at its place would miss.
-				if (viewport.phone) {
-					await browser.settled("[data-act-sheet]");
-					await browser.click("[data-act-sheet] [data-restore-offer] button");
-				} else {
-					await browser.wait(present("[data-restore-offer] button"));
-					await browser.evaluate(`document.querySelector("[data-restore-offer] button").click()`);
-				}
-				await browser.wait(
-					`${present(`[data-act="restore"]`)} && ${present(`[data-home-app][data-phase="restore"]`)}`,
-				);
-				await browser.evaluate(press("Back"));
-				await browser.wait(`!${present(`[data-act="restore"]`)} && ${choice}`);
-				if (viewport.phone) {
-					await browser.click("[data-act-sheet] [data-restore-offer] button");
-					await browser.settled('[data-act-sheet][data-act="restore"]');
-					// Widening releases the history entry, but Restore stays open in the panel.
-					await browser.size(DESKTOP);
-					await browser.wait(`${seen('[data-act-panel][data-act="restore"]')} && !history.state.p4sheet`);
-					await browser.size(PHONE);
-					await browser.settled('[data-act-sheet][data-act="restore"]');
-					await browser.escape();
-					await browser.wait(`!${present("[data-act-sheet]")}`);
-					await browser.click(tile("coding"));
-					await browser.wait(choice);
-				}
+				// The first run offers no restore.
+				assert.equal(await browser.evaluate(present("[data-restore-offer]")), false, "no restore offer");
 				// No provider's models are read while none is in Pi.
 				const catalogs = (await sentHolds(page)).filter(
 					({ contract }) => contract === "pi.providers.model-provider-models",

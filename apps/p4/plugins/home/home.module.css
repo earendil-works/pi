@@ -1,7 +1,7 @@
 /* The home app (home-app.tsx): its view fills the app's area (the first run and the returning Home centre themselves
  * in it), the intro's canvas over it while the intro plays. Meanwhile the hero's symbol and its letters wait until the
  * intro hands them over (`data-intro-symbol`, `data-intro-letters`, intro.tsx), and what the first run's entrance
- * brings in (first-run.tsx `useEntrance`: the tagline's phrases, the map, the act, the restore offer) waits hidden:
+ * brings in (first-run.tsx `useEntrance`: the tagline's phrases, the map, the act) waits hidden:
  * `visibility`, not opacity, so no transition of their own (the map's opacity) runs over the entrance's animations once
  * they show. */
 
@@ -14,7 +14,7 @@
 	block-size: 100%;
 }
 
-.view[data-home-view="play"] :is([data-phrase], [data-map], [data-act-panel], [data-restore-offer]),
+.view[data-home-view="play"] :is([data-phrase], [data-map], [data-act-panel]),
 .view[data-home-view="play"]:not([data-intro-symbol]) [data-home-hero] [data-symbol],
 .view[data-home-view="play"] [data-home-hero] [data-wordmark] path {
 	visibility: hidden;

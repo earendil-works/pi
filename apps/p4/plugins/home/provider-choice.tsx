@@ -18,7 +18,6 @@ import {
 	AddThing,
 	CheckIcon,
 	ChevronRightIcon,
-	CloudIcon,
 	KeyIcon,
 	MemoryIcon,
 	PublicIcon,
@@ -217,10 +216,6 @@ function RadiusCard({
 							<span className={styles.point}>
 								<PublicIcon />
 								{t("pointRoaming")}
-							</span>
-							<span className={styles.point}>
-								<CloudIcon />
-								{t("pointBackups")}
 							</span>
 						</span>
 					}

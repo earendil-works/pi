@@ -5,8 +5,7 @@
 // it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps; a stuck one
 // says the Pi stays held, with no steps; a folder picked while the last look is out looks too; the old Pi's recovery
 // key's field is hidden until Show, Restore sends the key when typed (trimmed) and none when the field is empty, and
-// leaving the step forgets it. The browser twin
-// (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
+// leaving the step forgets it.
 
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
