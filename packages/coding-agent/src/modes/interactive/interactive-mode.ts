@@ -154,6 +154,7 @@ import { ArminComponent } from "./components/armin.ts";
 import { AssistantMessageComponent } from "./components/assistant-message.ts";
 import { BashExecutionComponent } from "./components/bash-execution.ts";
 import { BranchSummaryMessageComponent } from "./components/branch-summary-message.ts";
+import { CompactedHistoryNoticeComponent } from "./components/compacted-history-notice.ts";
 import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.ts";
 import { CustomEditor } from "./components/custom-editor.ts";
 import { CustomEntryComponent } from "./components/custom-entry.ts";
@@ -3728,7 +3729,10 @@ export class InteractiveMode {
 					const compactionIndex = branch.findIndex((entry) => entry.id === event.entry.id);
 					const entriesAfterCompaction = new Set(branch.slice(compactionIndex + 1).map((entry) => entry.id));
 					const retainedEntries = entries.slice(1);
-					this.renderSessionEntries(retainedEntries.filter((entry) => !entriesAfterCompaction.has(entry.id)));
+					this.renderKeptEntriesBelowNotice(
+						retainedEntries.filter((entry) => !entriesAfterCompaction.has(entry.id)),
+						event.entry.tokensBefore,
+					);
 					this.addMessageToChat(
 						createCompactionSummaryMessage(event.entry.summary, event.entry.tokensBefore, event.entry.timestamp),
 					);
@@ -3974,7 +3978,7 @@ export class InteractiveMode {
 					}
 					this.chatContainer.clear();
 					// The latest compaction is prepended for model context; append it below at its chronological position.
-					this.renderSessionEntries(entries.slice(1));
+					this.renderKeptEntriesBelowNotice(entries.slice(1), event.result.tokensBefore);
 					this.addMessageToChat(
 						createCompactionSummaryMessage(
 							event.result.summary,
@@ -4433,6 +4437,25 @@ export class InteractiveMode {
 		this.cacheWarmingNotice = { component, total, note: entry.note };
 		this.chatContainer.addChild(new Spacer(1));
 		this.chatContainer.addChild(component);
+	}
+
+	/**
+	 * Render the entries a live compaction kept, under a notice that earlier messages are gone.
+	 * The caller draws the summary below them, so without the notice the top of the chat would
+	 * not say history is missing. A full render needs no notice: the summary itself comes first.
+	 */
+	private renderKeptEntriesBelowNotice(entries: SessionEntry[], tokensBefore: number): void {
+		const spacer = new Spacer(1);
+		const notice = new CompactedHistoryNoticeComponent(tokensBefore, this.outputPad);
+		this.chatContainer.addChild(spacer);
+		this.chatContainer.addChild(notice);
+		this.renderSessionEntries(entries);
+		// Kept entries can render nothing (none kept, or only context edits): the summary then
+		// comes right after, and the notice would only repeat it.
+		if (this.chatContainer.children.at(-1) === notice) {
+			this.chatContainer.removeChild(spacer);
+			this.chatContainer.removeChild(notice);
+		}
 	}
 
 	/**
