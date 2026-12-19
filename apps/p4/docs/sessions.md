@@ -335,7 +335,10 @@ The transcript never prints the note or a compaction summary. In a session with 
 “View summary” on a completed compaction open the committed text in a read-only tab. Each tab names the original
 conversation and entry in its address, not the current main conversation or the tool call. Opening the same entry
 again focuses its tab. The title uses the entry id (unique across the session, not a count of summaries) to tell
-tabs apart without loading their contents. Opening the tab reads just that entry with the conversation's Read tick.
+tabs apart without loading their contents. The tab takes the text from the entries the transcript already holds (the
+page's model of that conversation), so opening it from its marker asks the worker for nothing; only an entry no model
+holds (a tab restored after a reload, one further back than the loaded pages) is read, just that entry, with the
+conversation's Read tick.
 A picture in a message or a call's result opens the transcript's picture viewer (Elanor's `ImageViewer`,
 `picture-viewer.tsx`; one per transcript and per steps view, outside the rows) as a sheet, so Back closes it; it steps
 through that message's or result's pictures, also those its grid counts instead of showing. A picture whose bytes
