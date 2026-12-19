@@ -27,6 +27,7 @@ import { RailView } from "./contract.web.ts";
 import { useInbox } from "./inbox-data.ts";
 import { InboxDeclines } from "./inbox-declines.tsx";
 import { InboxView } from "./inbox-view.tsx";
+import { RailThingsCommands } from "./pane-commands.tsx";
 import {
 	CanPinProvider,
 	RailPinsProvider,
@@ -142,6 +143,7 @@ function Frame({
 						<InboxDeclines inbox={inbox} />
 						<AppFrame drawer={drawer} foot={foot} rail={rail}>
 							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
+							<RailThingsCommands on={showThings} set={setShowThings} />
 							{routedInbox ? (
 								<Inset>
 									{person === undefined ? (
