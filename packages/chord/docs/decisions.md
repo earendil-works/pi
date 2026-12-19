@@ -6161,3 +6161,17 @@ and "A watch waits through a first failure" (natives).
   stays.
 - (Tests: `code-cache.test.ts`, its GC cases: a facet evaluated from kept code, its script, and a facet a runtime's
   reload replaced are collected.)
+
+## A Node host package the app's process loaded answers its own names (2026-12-19; the owner said yes)
+
+- **Problem:** reading a host package's names (decision "A plugin's import of a name its host package lacks fails the
+  build") bundles it. p4's `/v1/server` re-exports whole packages (Chord's HTTP, pi-ai, Durable): its read bundled
+  1,405 files into 8.9 MB, about 260 ms at every server start, and every server facet build waited for it (they ended
+  at about 710 ms; esbuild alone builds them in about 210 ms).
+- **Rule:** `HostExports` takes the Node host packages the app's process loaded, by specifier (`new
+  HostExports(resolution, loaded)`): a Node read of one of them answers its module namespace's names, bundling
+  nothing; it is the instance the hosts' `require` answers. Every other read bundles as before (a browser's always).
+- **Measured** (p4's sources, a copy of a live Pi's data, 3 runs): the server facet builds end at about 400 ms instead
+  of 730 ms, the server listens after about 1,100 ms instead of 1,510 ms. The names are the same as the read's (436 of
+  `/v1`, 318 of `/v1/server`, compared).
+- (Tests: `host-exports.test.ts`, "bundles nothing for a Node host package this process loaded".)

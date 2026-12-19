@@ -2,7 +2,8 @@
 // default, names through an `export *`, past a stylesheet and a `?url` asset it imports), resolved as the page's base
 // build resolves (the browser's `module` condition, the app's conditions, no tsconfig); none for CommonJS, for an
 // `export *` of CommonJS, and for a package that doesn't resolve; each package read once per platform, also by plugins
-// components sharing one owner; the reads going with their owner.
+// components sharing one owner; a Node host package the process loaded read from its namespace, bundling nothing; the
+// reads going with their owner.
 
 import { realpath } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import type * as Esbuild from "../../../src/node/esbuild.ts";
 import { createPlugins, HostExports } from "../../../src/node/plugins/index.ts";
 import { expectCollected } from "../../support.ts";
+import * as esmHost from "../fixtures/esm-host.ts";
 import { tempRoot, writeFiles, writePackage, writePlugin } from "./support.ts";
 
 /**
@@ -116,6 +118,16 @@ describe("reading a host package's names", () => {
 		expect(exports.names("esm", "browser")).toBe(first);
 		expect(exports.names("esm", "node")).not.toBe(first);
 		expect(await exports.names("esm", "node")).not.toBe(await first);
+	});
+
+	it("bundles nothing for a Node host package this process loaded: its namespace's names; a browser's is read", async () => {
+		const dir = await app();
+		const exports = new HostExports({ dir, conditions: [] }, { esm: esmHost });
+		const before = reads.count;
+		expect([...((await exports.names("esm", "node")) ?? [])].sort()).toEqual(Object.keys(esmHost).sort());
+		expect(reads.count - before).toBe(0);
+		expect([...((await exports.names("esm", "browser")) ?? [])].sort()).toEqual(["default", "one", "two"]);
+		expect(reads.count - before).toBe(1);
 	});
 
 	it("happens once for plugins components sharing one owner", async () => {

@@ -545,7 +545,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
 					...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
-					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS),
+					// The server's own API modules answer their names (bundling `/v1/server` to read them took about 260 ms).
+					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS, SERVER_MODULES),
 					// The facets' compiled code, the workers' too (their start names this folder).
 					codeCache: new CodeCache(join(dirs.cache, "v8")),
 					onError: (error) => options.onError({ kind: "plugins", error }),

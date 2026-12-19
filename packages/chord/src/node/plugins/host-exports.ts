@@ -5,7 +5,9 @@
 // its directory and the conditions its processes run with); the names are read there by bundling the package as the
 // page's base build resolves it (a browser adds `module`; no tsconfig), and esbuild's metafile lists an ES module's
 // exports. A package whose names are not all static (CommonJS such as React, or an `export *` reaching one) or that
-// does not bundle answers none: its imports stay unchecked. Each read is kept for the owner's life (a plugins
+// does not bundle answers none: its imports stay unchecked. A Node host package the app's process loaded itself (its
+// server's own instance, the one its hosts' `require` answers) answers its namespace's names, read nowhere: bundling an
+// API that re-exports whole packages reads all of them (p4's `/v1/server`: 1,405 files, about 260 ms at every start). Each read is kept for the owner's life (a plugins
 // component's, or one a test harness shares across its process's components): a first read's snapshot, as the base it
 // reads only changes with a restart.
 
@@ -21,12 +23,18 @@ export type HostResolution = { readonly dir: string; readonly conditions: readon
 /** The names of the host packages plugin builds import, each read once (see the file's head). */
 export class HostExports {
 	readonly #resolution: HostResolution;
+	/** The Node host packages this process loaded, by specifier: their module namespaces. */
+	readonly #loaded: Readonly<Record<string, object>>;
 	/** Each read, by platform and package. */
 	readonly #read = { node: new Map<string, Read>(), browser: new Map<string, Read>() };
 
-	/** Over the host packages as `resolution` says the app's hosts load them. */
-	constructor(resolution: HostResolution) {
+	/**
+	 * Over the host packages as `resolution` says the app's hosts load them; a Node host package in `loaded` (this
+	 * process's own instance of it, by specifier: an ES module's namespace) answers its namespace's names.
+	 */
+	constructor(resolution: HostResolution, loaded: Readonly<Record<string, object>> = {}) {
 		this.#resolution = resolution;
+		this.#loaded = loaded;
 	}
 
 	/** Where the names are read: what a build's outcome depends on besides its files (a build cache's key). */
@@ -39,7 +47,12 @@ export class HostExports {
 		const reads = this.#read[platform];
 		let read = reads.get(specifier);
 		if (read === undefined) {
-			read = readNames(specifier, platform, this.#resolution);
+			const loaded =
+				platform === "node" && Object.hasOwn(this.#loaded, specifier) ? this.#loaded[specifier] : undefined;
+			read =
+				loaded === undefined
+					? readNames(specifier, platform, this.#resolution)
+					: Promise.resolve(new Set(Object.keys(loaded)));
 			reads.set(specifier, read);
 		}
 		return read;
