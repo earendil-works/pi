@@ -505,6 +505,22 @@
 	white-space: nowrap;
 }
 
+/* A phone's drawer reads at the transcript's size beside it: names in the primary type, their end in the secondary
+ * (the desktop's sidebar keeps the compact pair above). The current row's weight still wins (`aria-current`). */
+@media (width < 48rem) {
+	.line .link,
+	.archiveFold,
+	.archivedText,
+	.inert {
+		font: var(--semantic-typography-ui-primary);
+	}
+
+	.meta {
+		font: var(--semantic-typography-ui-secondary);
+		font-variant-numeric: tabular-nums;
+	}
+}
+
 /* The words a mark shows in place of: out of the layout and out of sight, still read by assistive technology (the row
  * says how long ago it was active). A sibling rule, not `.cell:has(> .status:not(:empty))`: WebKit doesn't match that
  * again when the mark is drawn into a status already laid out (an idle row starting to work), so both showed. */
