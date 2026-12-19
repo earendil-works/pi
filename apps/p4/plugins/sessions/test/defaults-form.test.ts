@@ -3,7 +3,7 @@
 // the nearest defaults above (none in a quiet place: the kind's defaults), else from the empty ones (a thing it can't
 // read from the start); what it read of the one it overrides stays once the place goes quiet under the open sheet, and
 // is what Make stores. Pi's defaults keep new sessions from people above (`shared` false) and Team's
-// share them, so each start shows in the form's Shared switch and in what is made. Skipped without `P4_BROWSER_TESTS=1`
+// share them, so each start shows in the form's Shared checkbox and in what is made. Skipped without `P4_BROWSER_TESTS=1`
 // and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -35,6 +35,7 @@ async function made(
 ): Promise<{ readonly thing: string; readonly shared: boolean | undefined }> {
 	await w.probe("add-start", { start: DEFAULTS, ...params });
 	await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
+	await w.shows('[data-sessions-shared][role="checkbox"]');
 	const shown = await w.page.browser.evaluate<boolean>(
 		`document.querySelector("[data-sessions-shared]").hasAttribute("data-checked")`,
 	);

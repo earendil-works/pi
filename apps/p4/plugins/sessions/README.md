@@ -83,8 +83,8 @@ await tools.pi__sessions__session__configure({ thinking: "high" });
 - The session's header shows where it runs; with Configure a press is the folder picker, and a pick applies from the
   agents' next request or tool call.
 - A place's Settings has its Session defaults: model and thinking level, Folder, and "Shared with people here". Each
-  row writes only its own field. Override here makes a place's own; Disable here makes new sessions there start from
-  the built-in defaults.
+  row writes only its own field. Override here makes a place's own. Its sharing checkbox applies when the defaults
+  are submitted. Disable here makes new sessions there start from the built-in defaults.
 - The command menu: Rename session, Archive session, Delete session…, Restore session…, Switch session… (the sessions
   beside this one), Move to project…, Change location…, Set current model as default, Set default model…, Set default
   thinking level…, Change default location…. Each shows only where you may do it; none has a default key.

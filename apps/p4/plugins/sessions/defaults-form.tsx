@@ -4,6 +4,7 @@
 
 import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
@@ -102,6 +103,7 @@ function MakeForm({
 		<div data-sessions-defaults-source={source}>
 			<DefaultsRows
 				onChange={(changed) => setDefaults({ ...defaults, ...changed })}
+				row={CheckRow}
 				value={defaults}
 				workspace={workspace}
 			/>
@@ -150,11 +152,13 @@ function DefaultsRows({
 	value,
 	onChange,
 	disabled = false,
+	row: Row = SwitchRow,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly value: SessionDefaults;
 	readonly onChange: ((changed: Partial<SessionDefaults>) => void) | undefined;
 	readonly disabled?: boolean;
+	readonly row?: typeof CheckRow;
 }) {
 	const held = useSessionModels(workspace, "new");
 	const models = held.kind === "ready" ? held.rows : undefined;
@@ -182,7 +186,7 @@ function DefaultsRows({
 					}
 					label={t("folderRow")}
 				/>
-				<SwitchRow
+				<Row
 					checked={value.shared}
 					data={{ "data-sessions-shared": "" }}
 					disabled={disabled}
