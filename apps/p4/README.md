@@ -2,7 +2,7 @@
 
 One Pi per person: a server on your machine with a worker per session, and the command `pi-roam` that runs it, built on
 Chord and Durable, to the target API (`docs/target-api.md`). This is its base (the server, the session workers, the
-command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps are plugins too. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
+command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps are plugins too. Node 26.15.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
 Safari 26.2, Firefox 147 or newer), and says so in one without it.
 
 ## The command
@@ -243,7 +243,7 @@ German is offered automatically in the language preference by the built-in `tran
 contributes catalogs for other plugins to `Translations`, leaving their English catalogs untouched.
 `npm run check:translations` lists untranslated German keys in the built-in catalogs.
 
-From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
+From this directory, with Node 26.15.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
 (`docs/testing.md`); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
 start --pi <name>` runs a Pi from source under its supervisor (`server` in the foreground), the loop of
 `docs/developing.md`. A local release

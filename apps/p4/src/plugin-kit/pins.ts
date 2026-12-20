@@ -13,4 +13,4 @@ export const TOOL_PINS = {
 } as const;
 
 /** The Node the repository needs: p4's `engines.node`. */
-export const NODE_ENGINE = ">=26.3.1";
+export const NODE_ENGINE = ">=26.15.1";

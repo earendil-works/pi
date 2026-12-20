@@ -108,15 +108,15 @@ jobs:
           diff -r "$RUNNER_TEMP/hello" examples/hello
 
   # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
-  # test also runs on p4's floor (`engines.node`) and on the release's pinned Node (pi-roam-release.yml's NODE_VERSION),
-  # beside the current Node 26 above.
+  # test also runs on p4's floor (`engines.node`), which is also the release's pinned Node (pi-roam-release.yml's
+  # NODE_VERSION), beside the current Node 26 above. When the two part, list both.
   pi-roam-register-floor:
     name: pi-roam-register-floor (${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        node: [26.3.1, 26.13.1]
+        node: [26.15.1]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

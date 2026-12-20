@@ -29,10 +29,10 @@ endif
 build:
 	xcodebuild -scheme Pi -destination 'platform=macOS,arch=arm64' -derivedDataPath build/dd -quiet build
 
-# p4 needs Node 26.3.1 or newer and the checkout's dependencies; without them the Pi would never answer.
+# p4 needs Node 26.15.1 or newer and the checkout's dependencies; without them the Pi would never answer.
 checkout-ready:
-	@$(NODE) -e 'const [a,b,c]=process.versions.node.split(".").map(Number);process.exit(a>26||(a===26&&(b>3||(b===3&&c>=1)))?0:1)' \
-		|| { echo "p4 needs Node 26.3.1 or newer ($(NODE) is $$($(NODE) --version)); pass NODE=<path>"; exit 1; }
+	@$(NODE) -e 'const [a,b,c]=process.versions.node.split(".").map(Number);process.exit(a>26||(a===26&&(b>15||(b===15&&c>=1)))?0:1)' \
+		|| { echo "p4 needs Node 26.15.1 or newer ($(NODE) is $$($(NODE) --version)); pass NODE=<path>"; exit 1; }
 	@test -d "$(REPO_ROOT)/node_modules" || { echo "Run in $(REPO_ROOT): npm ci --ignore-scripts"; exit 1; }
 
 start: checkout-ready

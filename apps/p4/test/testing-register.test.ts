@@ -1,6 +1,6 @@
-// `/v1/testing/register` (src/api/v1/testing-register.ts) on the Node this suite runs on (CI: the floor 26.3.1 and the
-// release pin): child processes on a scratch project whose `node_modules` holds plugins shipped as source. An ESM `.ts`
-// or `.mts` there loads with the hook and fails without it; a thrown error's stack and a refused `enum` name the
+// `/v1/testing/register` (src/api/v1/testing-register.ts) on the Node this suite runs on (CI: the floor 26.15.1, the
+// release pin too): child processes on a scratch project whose `node_modules` holds plugins shipped as source. An ESM
+// `.ts` or `.mts` there loads with the hook and fails without it; a thrown error's stack and a refused `enum` name the
 // source file and line; CommonJS TypeScript and files outside `node_modules` are left to Node. Which files the hook
 // answered is seen by a probe hook registered after it (so it runs first and sees what the hook's `next` answered):
 // the hook answers `module`, Node's own loader `module-typescript`.

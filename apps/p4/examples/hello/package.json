@@ -6,7 +6,7 @@
 		"./contract": "./contract.ts"
 	},
 	"engines": {
-		"node": ">=26.3.1"
+		"node": ">=26.15.1"
 	},
 	"peerDependencies": {
 		"@earendil-works/p4": "^1.10.0"

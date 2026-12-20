@@ -13,7 +13,7 @@ you ◄── the page shows the change (tables kept; the session's run goes on)
 
 ## Setup, once
 
-Node 26.3.1 or newer, a checkout of the pi repository, its dependencies and builds (the root build: Durable imports
+Node 26.15.1 or newer, a checkout of the pi repository, its dependencies and builds (the root build: Durable imports
 pi-ai's built files; the pi-env daemon: This device's tools and Files run through it, testing.md "Commands"):
 
 ```sh

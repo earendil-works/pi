@@ -10,7 +10,7 @@ only.
 
 ## Build and run
 
-Start a Pi from this checkout (in `apps/p4`, with Node 26.3.1 or newer: `node --conditions=source
+Start a Pi from this checkout (in `apps/p4`, with Node 26.15.1 or newer: `node --conditions=source
 --disable-warning=ExperimentalWarning src/bin.ts`), then:
 
 ```sh
@@ -197,7 +197,7 @@ test plan ("Starting the Pi", below):
   pieces"), the Pi Roam piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the
   smoke test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
-  v26.13.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
+  v26.15.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
   piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and

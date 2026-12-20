@@ -2,7 +2,7 @@
 
 ## Commands
 
-Node 26.3.1 or newer. In a fresh worktree, after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at
+Node 26.15.1 or newer. In a fresh worktree, after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at
 the root: pi-ai's generated model data is gitignored, and the checks and tests need it. Some tests need `npm run
 build`. Which of these a change runs before it lands: [process.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md) "Check".
 
