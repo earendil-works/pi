@@ -111,8 +111,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const content = useRef<HTMLDivElement | null>(null);
 	const toEnd = useRef<HTMLButtonElement | null>(null);
 	const [, redraw] = useState(0);
-	// A reveal's next step: the commit after it steers again.
+	// A step the layout effect takes again without a change of rows (a reveal ready to steer, a pane shown again).
 	const [step, nextStep] = useState(0);
+	// The list's placing (`afterLayout`) as the last commit has it: a reveal steers again each frame through it, with no
+	// render of the list.
+	const again = useRef<() => void>(undefined);
 	// `away`: the list is off its end; `staying`: the to-end button stays after its glide arrived.
 	const [away, setAway] = useState(false);
 	const [staying, setStaying] = useState(false);
@@ -401,7 +404,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			s.steerFrame = requestAnimationFrame(() => {
 				s.steered += 1;
-				nextStep((n) => n + 1);
+				again.current?.();
 			});
 		},
 		[drawn, own, rowAt, write],
@@ -505,11 +508,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (element !== null) state.current.fresh.push(element);
 	}, []);
 
-	// After a commit that changed what it reads (the rows, the rows drawn, the reveal or its next step): the end followed,
+	// After a commit that changed what it reads (the rows, the rows drawn, the reveal or a step): the end followed,
 	// rows drawn or let go of, the chrome answered. Not after every commit: each reads the layout, which forces one. A
 	// row growing and the viewport's size come by the observer, the reader's scroll by its event.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: what the layout effect reads, by its change.
 	useLayoutEffect(() => {
+		again.current = afterLayout;
 		afterLayout();
 		markSeen();
 	}, [afterLayout, markSeen, index, from, start, edge, props.reveal, step]);
