@@ -2,7 +2,7 @@
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
 // one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public origin once
 // known, the page's own while it isn't, the drag never held back); a project's + with Session
-// opening the start screen there, Back returning; Search and Inbox above + New, no headings, each session once,
+// opening the start screen there, Back returning; + New first (Search and Inbox in the title bar), no headings, each session once,
 // sessions, places, Archive and things (on by the rail foot's things switch); + New opens the add sheet at once
 // (Recommended first), Back closes it; a place opening with another app: its icon labelled, a click on it leaves the
 // coding app for that app in one step, Back returns, a session below it stays in the coding app with no "Open in" in
@@ -128,7 +128,7 @@ describe("the rail", () => {
 /** On a phone, opens the rail's drawer with ☰ (a desktop's rail shows already). */
 async function openRail(on: PageStandIns, viewport: Viewport): Promise<void> {
 	if (!viewport.phone) return;
-	await on.user.click(await present("[data-coding-rail-open]"));
+	await on.user.click(await present("[data-coding-rail-toggle]"));
 	await present("[data-coding-drawer] [data-coding-rail]");
 }
 
@@ -171,7 +171,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws Search and Inbox above New, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws New first, Inbox and Search in the title bar, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -183,23 +183,22 @@ for (const viewport of [DESKTOP, PHONE]) {
 				context,
 			);
 			await present(`[data-coding-session='${LOOSE}']`);
+			// Inbox leads the title bar (after ☰ on a phone), Search at its end; icons alone.
+			const inbox = await present('[data-title-bar] [data-title-bar-slot="items"] [data-coding-inbox-entry]');
+			const search = await present('[data-title-bar] [data-title-bar-slot="end"] [data-command-menu-button]');
+			assert.equal(search.textContent, "");
+			assert.equal(inbox.textContent, "");
 			await openRail(page, viewport);
 			const rail = viewport.phone
 				? "[data-coding-drawer] [data-coding-rail]"
 				: "[data-coding-sidebar] [data-coding-rail]";
 			await present(`${rail} [data-coding-row='${P3}']`);
-			const toolbar = `${rail} [data-coding-rail-actions]`;
-			const search = await present(`${toolbar} [data-command-menu-button]`);
-			const inbox = await present(`${toolbar} [data-command-menu-button] + [data-coding-inbox-entry]`);
-			assert.equal(search.textContent, "");
-			assert.equal(inbox.textContent, "");
+			assert.ok(document.querySelector(`${rail} [data-coding-rail-actions] :is(button, a)`) === null, "no header");
 			const create = await present(`${rail} [data-coding-new]`);
 			const more = await present(`${rail} [data-coding-new] + [data-coding-new-more]`);
-			search.focus();
-			for (const next of [inbox, create, more]) {
-				await page.user.keyboard("{Tab}");
-				assert.ok(document.activeElement === next, "Tab follows the displayed order");
-			}
+			create.focus();
+			await page.user.keyboard("{Tab}");
+			assert.ok(document.activeElement === more, "Tab follows the displayed order");
 			const sections = document.querySelectorAll<HTMLElement>(
 				`${rail} [data-coding-browse] > [data-coding-section]`,
 			);
@@ -207,7 +206,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 				Array.from(sections, (section) => section.dataset.codingSection),
 				["pi.coding.pinned-section", "pi.coding.places"],
 			);
-			assert.equal(document.querySelectorAll(`${rail} [data-coding-inbox-entry]`).length, 1);
+			assert.equal(document.querySelectorAll("[data-coding-inbox-entry]").length, 1, "one Inbox");
+			assert.equal(document.querySelectorAll("[data-command-menu-button]").length, 1, "one Search");
 			await present(`${rail} [data-coding-level='${PI}'] > ul + [data-coding-archive] [data-coding-archive-fold]`);
 			assert.ok(document.querySelector(`${rail} [data-coding-search]`) === null);
 			assert.ok(document.querySelector(`${rail} [data-coding-pinned-label]`) === null, "no label without pins");
@@ -933,8 +933,7 @@ describe("a redesigned rail", () => {
 		);
 		const rail = `[data-test-my-rail='${PI}']`;
 		await present(`${rail} [data-coding-places] [data-coding-archive]`);
-		await present(`${rail} > [data-test-my-section="pi.coding.inbox"] > [data-coding-inbox-entry]`);
-		assert.equal(document.querySelectorAll(`${rail} [data-coding-inbox-entry]`).length, 1);
+		await present(`${rail} > [data-test-my-section="pi.coding.places"]`);
 		assert.ok(document.querySelector("[data-coding-rail]") === null, "the built-in rail replaced");
 		assert.deepEqual(page.errors, []);
 	});
@@ -957,13 +956,17 @@ for (const viewport of [DESKTOP, PHONE]) {
 			);
 			await openRail(page, viewport);
 			const header = "[data-coding-rail-actions]";
-			const search = await present(`${header} [data-command-menu-button]`);
+			const search = await present("[data-title-bar] [data-command-menu-button]");
 			const extra = `[data-test-root-action='${PI}']`;
-			const action = await present(`${header} [data-command-menu-button] + ${extra}`);
-			await present(`${header} ${extra} + [data-coding-inbox-entry]`);
+			const action = await present(`${header} > ${extra}`);
 			assert.equal(document.querySelectorAll(extra).length, 1, "no second copy among the groups");
 			await page.user.click(action);
 			await present("[data-coding-things-switch='on']");
+			// The phone's drawer covers the bar: Search is reached with it closed.
+			if (viewport.phone) {
+				await page.user.keyboard("{Escape}");
+				await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer]") === null, "drawer closed"));
+			}
 			await page.user.click(search);
 			await present("[data-command-menu] input");
 			assert.ok(document.querySelector(extra) === action, "search keeps header actions mounted");

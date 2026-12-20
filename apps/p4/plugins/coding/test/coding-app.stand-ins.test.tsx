@@ -124,19 +124,25 @@ for (const viewport of [DESKTOP, PHONE]) {
 	const form = viewport.phone ? "phone" : "desktop";
 
 	describe(`the coding app on stand-ins (${form})`, () => {
-		it(`the start screen draws nothing above its composer; the bar's one app item is ☰ on a phone, none on a desktop (${form})`, async () => {
+		it(`the start screen draws nothing above its composer; the bar's app items are the sidebar's toggle and Inbox, Search at its end (${form})`, async () => {
 			page = await codingStandIns({ address: `/?app=${CodingApp}`, viewport }, context);
 			await present("[data-coding-start] [data-coding-start-composer]");
 			const above = [...document.querySelectorAll("[data-coding-start] :is(button, h1, h2)")]
 				.filter((e) => !e.closest("[data-coding-start-composer]"))
 				.map((e) => e.outerHTML.slice(0, 60));
 			assert.deepEqual(above, [], "nothing above the composer");
-			// The bar's items (the chrome's own at its end aside): ☰ on a phone (⋯ hidden), nothing on a desktop.
-			await present('[data-title-bar] [data-title-bar-slot="end"]');
+			// The bar's items (the chrome's own at its end aside): the sidebar's toggle then Inbox (⋯ hidden).
+			await present('[data-title-bar] [data-title-bar-slot="items"] [data-coding-inbox-entry]');
 			const buttons = [
 				...document.querySelectorAll('[data-title-bar] [data-title-bar-slot="items"] :is(button, a):not([hidden])'),
-			].map((e) => (e.getAttribute("data-coding-rail-open") === null ? e.outerHTML.slice(0, 60) : "☰"));
-			assert.deepEqual(buttons, viewport.phone ? ["☰"] : [], "☰ leads the phone's bar");
+			].map((e) =>
+				e.hasAttribute("data-coding-rail-toggle")
+					? "toggle"
+					: e.hasAttribute("data-coding-inbox-entry")
+						? "Inbox"
+						: e.outerHTML.slice(0, 60),
+			);
+			assert.deepEqual(buttons, ["toggle", "Inbox"], "the toggle leads the bar, then Inbox");
 			assert.deepEqual(page.errors, []);
 		});
 
@@ -153,7 +159,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			page = await codingStandIns({ address: pathTo([PI]), viewport }, context);
 			await waitFor(() => assert.equal(page!.history.url, at([PI])));
 			// The rail rooted at Pi (on a phone in its drawer).
-			if (viewport.phone) await page.user.click(await present("[data-coding-rail-open]"));
+			if (viewport.phone) await page.user.click(await present("[data-coding-rail-toggle]"));
 			await present(`[data-coding-rail='${PI}']`);
 			await page.close(context);
 			page = await codingStandIns({ address: pathTo([PI, P3]), viewport }, context);

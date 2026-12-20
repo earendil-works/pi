@@ -295,7 +295,7 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 			const tree = group(1, [thingPane(things[0]!), TRANSCRIPT]);
 			await show(w, things, tree, "g-0000000000000001", { x: 0, y: 0, width: VIEWPORT.width - 80, height: 48 });
 			const { browser } = w.page;
-			await browser.click("[data-coding-rail-collapse]");
+			await browser.click("[data-coding-rail-toggle]");
 			await browser.wait('document.querySelector("[data-title-bar-title]") !== null');
 			for (const size of [125, 150, 200, 100]) {
 				await browser.evaluate(`void (document.documentElement.style.fontSize = "${size}%")`);

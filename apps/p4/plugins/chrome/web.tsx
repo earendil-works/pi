@@ -22,7 +22,7 @@ import {
 	AppTiles,
 	HostKeepsSignIn,
 	HostNeedsSeparateBar,
-	HostPhoneRail,
+	HostRegions,
 	MeModalRoute,
 	meRoute,
 	PersonInitial,
@@ -53,7 +53,7 @@ import { TitleBarViewImpl } from "./title-bar-view.tsx";
 export default defineFacet((host, self) => {
 	host.serve(HostKeepsSignIn, { compose: (table) => table.some((entry) => entry.value) });
 	host.serve(HostNeedsSeparateBar, { compose: (table) => table.some((entry) => entry.value) });
-	host.serve(HostPhoneRail, { compose: (table) => table[0]?.value ?? null });
+	host.serve(HostRegions, { compose: (table) => table[0]?.value ?? [] });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
 		componentOf(TitleBarItem, TitleBarItemPart),

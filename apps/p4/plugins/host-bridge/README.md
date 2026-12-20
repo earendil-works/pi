@@ -32,9 +32,8 @@ dragged out of Pi lands as the file. The app is told the theme you chose in your
   `hello`; a hidden page says `bye` and takes nothing until it is shown again.
 - A drag carries at most 100 files; each download address is single use, and a file gone or no longer the person's to
   use gives none.
-- On a phone, the Radius shell leaves room for Pi's sidebar button before the machine switcher. The page draws the
-  right menu and keeps both drawers below the shared bar. Only the layout crosses the bridge, not the menu actions
-  or counts.
+- The page's title bar is the same in every host: a host says only where its own controls are (`regions`) and the
+  bar's span (`titlebarArea`), and the bar lays its controls out clear of them. Only the layout crosses the bridge.
 - The wire format is versioned (version 1), and every host implements the spec in `spec/README.md`, its schemas and
   conformance cases beside it.
 

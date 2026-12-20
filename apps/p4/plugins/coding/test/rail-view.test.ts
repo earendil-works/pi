@@ -105,16 +105,16 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const start = w.at([w.pi, w.p3]);
 			await w.page.open(start);
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
 			const before = (await browser.history()).index;
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
 			assert.equal(await browser.evaluate(HERE), start);
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(
@@ -221,7 +221,7 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 			for (const viewport of [DESKTOP, PHONE]) {
 				if (viewport.phone) {
 					await browser.size(PHONE);
-					await browser.click("[data-coding-rail-open]");
+					await browser.click("[data-coding-rail-toggle]");
 					await browser.settled("[data-coding-drawer]");
 				}
 				await browser.wait(seen(time(w.deployFix)));
@@ -366,8 +366,8 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
-			await browser.click("[data-coding-rail-open]");
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a box read while it moves is elsewhere. The facts after: a working mark animates for good.
 			await browser.settled("[data-coding-drawer]");
 			await setFacts(w, idle);
@@ -519,8 +519,8 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 				w.store((store, ctx) => store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx));
 			await archive();
 			await w.page.open(w.at([w.pi]));
-			await browser.wait(shows("[data-coding-rail-open]"));
-			await browser.click("[data-coding-rail-open]");
+			await browser.wait(shows("[data-coding-rail-toggle]"));
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(shows("[data-coding-archive-fold]"));
@@ -914,8 +914,8 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi]));
 			// The rail is the drawer's on a phone.
-			await browser.wait(shows("[data-coding-rail-open]"));
-			await browser.click("[data-coding-rail-open]");
+			await browser.wait(shows("[data-coding-rail-toggle]"));
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			const line = `[data-coding-row='${w.loose}']`;
@@ -960,8 +960,8 @@ describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => 
 				const long = await place("Experiments with a rather long name for the rail");
 				const openRail = async () => {
 					if (!viewport.phone) return;
-					await browser.wait(shows("[data-coding-rail-open]"));
-					await browser.click("[data-coding-rail-open]");
+					await browser.wait(shows("[data-coding-rail-toggle]"));
+					await browser.click("[data-coding-rail-toggle]");
 					// The drawer slides in: a tap aimed while it moves lands elsewhere.
 					await browser.settled("[data-coding-drawer]");
 				};

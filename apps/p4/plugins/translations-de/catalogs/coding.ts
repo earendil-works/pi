@@ -45,7 +45,6 @@ export const catalog = {
 		next: "Weiter",
 		make: "Erstellen",
 		rail: "Projekte und Sitzungen",
-		openRail: "Projekte und Sitzungen",
 		collapseRail: "Seitenleiste einklappen",
 		expandRail: "Seitenleiste ausklappen",
 		resizeRail: "Größe der Seitenleiste ändern",
@@ -59,7 +58,6 @@ export const catalog = {
 		inboxSubtitle: "Anfragen aus deinen Arbeitsbereichen",
 		inboxCount: (count: string, single: boolean) =>
 			single ? `Posteingang, ${count} offene Anfrage` : `Posteingang, ${count} offene Anfragen`,
-		inboxBadgeOverflow: "99+",
 		inboxWaiting: "Warten auf mich",
 		inboxDecline: "Ablehnen",
 		inboxDeclining: "Anfrage wird abgelehnt…",

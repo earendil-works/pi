@@ -42,11 +42,10 @@ import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
 import { RailFootViewImpl } from "./rail-foot-view.tsx";
-import { InboxSection, inboxCommand } from "./rail-inbox.tsx";
+import { inboxCommand } from "./rail-inbox.tsx";
 import { railKeys } from "./rail-keys.ts";
 import { PinnedSection } from "./rail-pinned.tsx";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
-import { SearchSection } from "./rail-search.tsx";
 import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
@@ -79,8 +78,6 @@ export default defineFacet((host, self) => {
 		extendIntoTitleBar: true,
 	});
 	self.contribute(CodingRailSections, [
-		{ slot: "header", part: codingPlugin.id("search"), order: 2, component: SearchSection },
-		{ slot: "header", part: codingPlugin.id("inbox"), order: 4, component: InboxSection },
 		{ slot: "body", part: codingPlugin.id("pinned-section"), order: 10, component: PinnedSection },
 		{ slot: "body", part: codingPlugin.id("places"), order: 50, component: PlacesSection },
 	]);

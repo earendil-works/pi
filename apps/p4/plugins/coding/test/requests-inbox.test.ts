@@ -36,10 +36,10 @@ import { eventually } from "../../../test/until.ts";
 
 const ENTRY = "[data-coding-inbox-entry]";
 const BADGE = "[data-coding-inbox-badge]";
-const COLLAPSE = "[data-coding-rail-collapse]";
+const COLLAPSE = "[data-coding-rail-toggle]";
 const COUNT = "[data-coding-inbox-count]";
 const EMPTY = "[data-coding-inbox-empty]";
-const RAIL = "[data-coding-rail-open]";
+const RAIL = "[data-coding-rail-toggle]";
 const DRAWER = "[data-coding-drawer]";
 const DETAIL = "[data-coding-inbox-detail]";
 const PREVIOUS = "[data-coding-inbox-previous]";

@@ -1,6 +1,6 @@
 // The rail's views (`rail-view.tsx`, `rail-sections.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`) over its fixtures on
 // page stand-ins, with the things' real page facet (the rows' sheets) and the row token drawn by the test's own row
-// view, no Pi behind them: Inbox keeps focus while the root loads or fails; an open level refused says
+// view, no Pi behind them: a header control keeps focus while the root loads or fails; an open level refused says
 // "Not available" and one failed its words, never nothing; an open
 // place with nothing to show says so where its rows would start (with things on once its things are in and none),
 // one with rows and the root never; a fixed thing's menu starts with saying so (target §20); a plugin action answering
@@ -22,10 +22,8 @@ import { piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import { type CodingRailSection, type RailAction, RailRowView } from "../contract.web.ts";
 import { fixtureHref, RAIL, type RailFixture, railFixtures } from "../fixtures/rail.ts";
 import { messages } from "../messages.ts";
-import { InboxSection, RailInboxProvider } from "../rail-inbox.tsx";
 import { type LevelSource, type RailInputs, railMenusOf, railModelOf } from "../rail-model.ts";
 import { RailRowViewImpl } from "../rail-row-view.tsx";
-import { SearchSection } from "../rail-search.tsx";
 import { PlacesSection } from "../rail-sections.tsx";
 import { RailViewImpl } from "../rail-view.tsx";
 import { StartOpener } from "../start.tsx";
@@ -37,6 +35,15 @@ const TEXTS = defineFacet((_host, self) => {
 
 /** The row token drawn by this test's own row view (the test's module graph: its contexts are the test's). */
 const ROW_VIEW = [componentOf(RailRowView, RailRowViewImpl)];
+
+/** A plugin's control in the rail's header. */
+function HeaderAction() {
+	return (
+		<button data-test-header-action="" type="button">
+			Action
+		</button>
+	);
+}
 
 let page: PageStandIns | undefined;
 
@@ -88,32 +95,24 @@ const NO_THINGS: WholeHold<ManagedRow> = { kind: "ready", rows: [] };
 const below = (workspace: string) => document.querySelector(`[data-coding-item="${workspace}"]`)?.textContent ?? "";
 
 describe("the rail's levels", () => {
-	it("keeps the focused Inbox beside Search as the root loads or fails", async () => {
+	it("keeps a focused header control as the root loads or fails", async () => {
 		page = await railPage(DESKTOP);
 		const sections: CodingRailSection[] = [
-			{ slot: "header", part: "pi.coding.search", order: 2, component: SearchSection },
-			{ slot: "header", part: "pi.coding.inbox", order: 4, component: InboxSection },
+			{ slot: "header", part: "test.action", order: 3, component: HeaderAction },
 			{ slot: "body", part: "pi.coding.places", order: 50, component: PlacesSection },
 		];
 		const fixture = railFixtures.freshPi();
-		const view = (source: LevelSource) => (
-			<RailInboxProvider value={{ open: () => {}, count: 0, narrow: false, close: undefined }}>
-				<RailViewImpl model={modelOf(fixture, { sections, source })} />
-			</RailInboxProvider>
-		);
+		const view = (source: LevelSource) => <RailViewImpl model={modelOf(fixture, { sections, source })} />;
 		page.render(view(railFixtures.loading().inputs.source));
-		const inbox = await page.screen.findByRole("button", { name: /^Inbox/ });
-		inbox.focus();
+		const action = await page.screen.findByRole("button", { name: "Action" });
+		action.focus();
 		page.render(view(fixture.inputs.source));
 		await waitFor(() => assert.ok(document.querySelector(`[data-coding-row="${RAIL.loose}"]`) !== null));
-		assert.ok(document.querySelector("[data-coding-inbox-entry]") === inbox, "the same Inbox button");
-		assert.ok(document.activeElement === inbox, "Inbox keeps focus");
-		await page.user.keyboard("{Shift>}{Tab}{/Shift}");
-		assert.ok(document.activeElement?.matches("[data-command-menu-button]"), "Search precedes Inbox");
-		inbox.focus();
+		assert.ok(document.querySelector("[data-test-header-action]") === action, "the same button");
+		assert.ok(document.activeElement === action, "the button keeps focus");
 		page.render(view({ ...fixture.inputs.source, useLevel: () => ({ kind: "failed", error: "Root failed" }) }));
 		await page.screen.findByText("Root failed");
-		assert.ok(document.activeElement === inbox, "a failure notice leaves Inbox focused");
+		assert.ok(document.activeElement === action, "a failure notice leaves the button focused");
 		assert.deepEqual(page.errors, []);
 	});
 

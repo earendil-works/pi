@@ -133,8 +133,7 @@
 }
 
 @media (hover: hover) {
-	.top:hover,
-	.inboxRow:hover {
+	.top:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 }
@@ -426,7 +425,7 @@
 	white-space: nowrap;
 }
 
-/* Center each desktop ⋯ in the same column as Inbox, the Archive caret and Settings. */
+/* Center each desktop ⋯ in the same column as Search, the Archive caret and Settings. */
 .more {
 	flex: none;
 	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
@@ -583,54 +582,6 @@
 
 .newAction:focus-visible {
 	outline: none;
-}
-
-/* The shared phone menu keeps the count whole, wrapping it below Inbox if needed. */
-.menuInbox {
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-}
-
-.inboxRow {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-medium);
-	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-x-large);
-	padding-block: var(--semantic-dimension-space-control-padding-block-small);
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-ghost-neutral);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
-	text-align: start;
-	cursor: pointer;
-}
-
-.inboxRow:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
-}
-
-.inboxRow[aria-current="page"] {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-	font-weight: var(--semantic-font-weight-ui-selected);
-}
-
-.inboxRow > svg {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
-}
-
-.inboxText {
-	display: flex;
-	flex: 1;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0 var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
 }
 
 /* One line, ending in an ellipsis when longer than its room; the row's menu and Settings name it whole. */

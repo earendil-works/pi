@@ -37,8 +37,8 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await recordFrames(w.page);
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
-			await browser.click("[data-coding-rail-open]");
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row='${w.loose}']") !== null`);
@@ -49,7 +49,7 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-app]") !== null`), true);
 			await releaseFrames(w.page);
 			await browser.wait(`document.querySelector("[data-coding-session='${w.loose}']") !== null`);
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(
@@ -181,7 +181,7 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 			await browser.wait(
 				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-transcript]") !== null && document.querySelector("[data-coding-session='${w.deployFix}'] [data-composer]") !== null`,
 			);
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-fold='${alpha}']") !== null`);
@@ -207,7 +207,7 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 				"nothing inside the closed drawer takes the focus",
 			);
 			await browser.evaluate("void (window.sentFrames = [])");
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);

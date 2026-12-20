@@ -1,4 +1,5 @@
-// The rail's icon-only actions use the same accessible name and tooltip, unless the name also carries a count.
+// The coding app's icon-only actions (the rail's, Inbox in the title bar) use the same accessible name and tooltip,
+// unless the name also carries a count.
 
 import { IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
 import type { ReactNode } from "react";

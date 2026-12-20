@@ -43,11 +43,13 @@ its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test aga
   the area's width it stays put while a window resizes, so the page can follow a resize without new values: a host
   that gives it spares the page a restyle of every element on each frame.
 - `regions`: each host control's rectangle by id (where, never what), at most 16, the ids unique within a message.
-  In the Radius shell's shared phone bar, `pi-phone-switcher` leaves 40 CSS pixels immediately to its physical left:
-  the page's 32 px rail button and an 8 px gap. `titlebarArea` is the span between the switcher and `radius-link`.
-  A page takes the extra space only with a valid `linkBase`. A host not reserving it omits `pi-phone-switcher`.
-  On desktop the shell's controls (`radius-home`, `pi-switcher`, `home`) precede the usable span instead.
-  Use the reported height on both layouts, normally 48 px on phones and 44 px on desktop.
+  The page lays its title bar out clear of every region that lies over it, as it does of the titlebar area's edges:
+  a control that would overlap one moves past it, abutting it. A host that draws its controls inside the bar's row
+  (the Radius shell on a phone: its machine switcher and `radius-link`) gives the whole row as `titlebarArea` and its
+  controls as regions; the page's first control (an app's sidebar toggle) leads the row, so a host leaves room for a
+  48 px control and a gap before its own leading control if that is where it should go. On desktop the shell's
+  controls (`radius-home`, `pi-switcher`, `home`) precede the usable span instead. Use the reported height on both
+  layouts, normally 48 px on phones and 44 px on desktop.
 - `linkBase` (Radius only): where a link to the Pi's own page goes outside the page. The page takes it only as an
   absolute http(s) URL on the origin of the host's message, without a query or fragment. Its links' `href`s are under
   it, so Copy Link and a Ctrl or middle click open the host's page; a plain click on one moves the page in place, to

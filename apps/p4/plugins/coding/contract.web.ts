@@ -104,7 +104,7 @@ export type RailRow =
 export type CodingRailSection = {
 	/** Its name: `<plugin>.<name>` (`pi.coding.pinned-section`, `pi.coding.places`, `acme.boards.recent`). */
 	readonly part: string;
-	/** Within its slot: Search 2, Inbox 4 in the header, Pinned 10, Places 50 in the body. Ties in plugin order. */
+	/** Within its slot: Pinned 10, Places 50 in the body (the app puts nothing in the header). Ties in plugin order. */
 	readonly order: number;
 	/** Draws the part; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly component: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
@@ -178,12 +178,26 @@ export const CodingRailActions = codingPlugin.registry<readonly RailAction[], re
 const codingWeb = plugin("pi.coding");
 
 /**
- * The id of the coding app's title bar item opening the rail on a phone (☰, `TitleBarItem`'s `id`), for a
- * `TitleBarView` replacement that leaves it out or places it elsewhere. Without it the rail still opens by a swipe from
- * the screen's start edge; in a phone bar shared with the host the rail's button is the host's left slot instead
- * (`usePhoneNavigation`), no item.
+ * The id of the coding app's sidebar toggle, the title bar's first item (`TitleBarItem`'s `id`): on a phone it shows
+ * and hides the drawer, on a desktop it collapses the sidebar to the compact rail and expands it again. For a
+ * `TitleBarView` replacement that leaves it out or places it elsewhere: without it a phone's rail still opens by a swipe
+ * from the screen's start edge, and Show sidebar and Hide sidebar in Cmd+K toggle it at both widths.
  */
-export const RailOpenItem = "pi.coding.rail-open";
+export const RailToggleItem = "pi.coding.rail-toggle";
+
+/**
+ * The id of the coding app's Search title bar item (`TitleBarItem`'s `id`): the command menu's button, at the bar's end
+ * (`place: "end"`) before the chrome's statuses and account. For a `TitleBarView` replacement that leaves it out or
+ * places it elsewhere; Cmd+K still opens the menu.
+ */
+export const SearchItem = "pi.coding.search";
+
+/**
+ * The id of the coding app's Inbox title bar item (`TitleBarItem`'s `id`): an icon button with a dot while requests
+ * wait, at the bar's start after the sidebar's toggle, pressed while the Inbox shows. For a `TitleBarView` replacement
+ * that leaves it out or places it elsewhere; Cmd+K's Open inbox still opens the Inbox.
+ */
+export const InboxItem = "pi.coding.inbox";
 
 /** The rail: the sections its model gives, the switches, "+ New" at its root; desktop sidebar or phone drawer. */
 export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");

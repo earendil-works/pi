@@ -1,7 +1,8 @@
 // A phone browser shows the place before the heading on one line unless crowded and omits only the idle session icon.
 // A narrow shell bar keeps the heading and idle icon and hides the place. A plugin replacing
-// the bar's view and the title (`test/plugins/coding-phone-bar`, apps.md's example): on a phone at a session, no ☰
-// (`RailOpenItem` left out) and no account, the session's name over the machine and folder it works in; the rail still
+// the bar's view and the title (`test/plugins/coding-phone-bar`, apps.md's example): on a phone at a session, no app
+// items (`RailToggleItem`, `InboxItem`, `SearchItem` left out) and no account, the session's name over the machine and
+// folder it works in; the rail still
 // opens by its swipe.
 
 import assert from "node:assert/strict";
@@ -143,7 +144,13 @@ describe("a plugin's title bar and screen title on a phone", { skip: BROWSER_SKI
 			await browser.wait(
 				`/^This device · .*p3$/.test(document.querySelector("[data-title-bar-title]")?.textContent?.replace("Deploy fix", "") ?? "")`,
 			);
-			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-rail-open]") === null`), true);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-title-bar] :is([data-coding-rail-toggle], [data-coding-inbox-entry], [data-command-menu-button])") === null`,
+				),
+				true,
+				"no app items",
+			);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-account]") === null`), true);
 			const area = await browser.box("[data-coding-area]");
 			const y = area.y + area.height / 3;

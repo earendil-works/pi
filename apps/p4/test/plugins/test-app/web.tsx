@@ -278,8 +278,9 @@ const BAR_ITEMS = ["a", "b", "c", "d", "e", "f"] as const;
 
 /**
  * Wide items (`data-bar-item`, each a button marking itself `data-bar-pressed` when
- * pressed), one declared first but mounted only once `data-bar-add` is pressed (`late`), the last one deeper
- * (`f`), and one opening a popup of its own (`data-bar-popup`, `aria-haspopup`).
+ * pressed), one declared first but mounted only once `data-bar-add` is pressed (`late`), the last start one deeper
+ * (`f`), one opening a popup of its own (`data-bar-popup`, `aria-haspopup`), and one at the bar's end (`z`) with a
+ * menu entry of its own (its label "Zed", its pick marking it `data-bar-picked`).
  */
 function BarItems() {
 	const [late, setLate] = useState(false);
@@ -297,6 +298,7 @@ function BarItems() {
 			<div>
 				<BarItem name="f" />
 			</div>
+			<BarItem name="z" place="end" />
 			<button data-bar-add="" onClick={() => setLate(true)} type="button">
 				add
 			</button>
@@ -304,13 +306,18 @@ function BarItems() {
 	);
 }
 
-/** One wide item of `BarItems`, named `name`. */
-function BarItem({ name }: { readonly name: string }) {
+/** One wide item of `BarItems`, named `name`, at `place`; at the end with a menu entry of its own. */
+function BarItem({ name, place }: { readonly name: string; readonly place?: "end" }) {
 	const [pressed, setPressed] = useState(false);
+	const [picked, setPicked] = useState(false);
 	return (
-		<TitleBarItem>
+		<TitleBarItem
+			menu={place === "end" ? { label: "Zed", onSelect: () => setPicked(true) } : undefined}
+			place={place}
+		>
 			<button
 				data-bar-item={name}
+				data-bar-picked={picked ? "" : undefined}
 				data-bar-pressed={pressed ? "" : undefined}
 				onClick={() => setPressed(true)}
 				style={{ inlineSize: 200 }}

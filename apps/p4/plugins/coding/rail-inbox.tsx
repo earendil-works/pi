@@ -1,22 +1,21 @@
-// Inbox sits in the rail header or, in the shared phone bar, in the host's right menu. Cmd+K's Open inbox opens it as
-// they do, handled by the app's frame (`InboxCommand`) while the reader is a person and the Inbox isn't shown already.
+// Inbox is a title bar item at the bar's start (`InboxItem`), in every host and at every width. Cmd+K's Open inbox
+// opens it as it does, handled by the app's frame (`InboxCommand`) while the reader is a person and
+// the Inbox isn't shown already.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { type Command, command, InboxIcon, namedContext, useCommand, useMessages } from "@earendil-works/p4/v1/web";
-import { usePhoneNavigation, useSharedPhoneBar } from "@earendil-works/p4/v1/web/chrome";
-import { type ReactNode, useContext, useMemo } from "react";
-import { RailDisplay } from "./app-frame.tsx";
+import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
+import { useContext, useMemo } from "react";
 import shell from "./coding.module.css";
+import { InboxItem } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
-import styles from "./rail.module.css";
 import { RailIconButton } from "./rail-icon-button.tsx";
 
 type RailInboxEntry = {
 	readonly count: number | undefined;
 	readonly open: () => void;
 	readonly close: (() => void) | undefined;
-	readonly narrow: boolean;
 };
 
 const RailInbox = namedContext<RailInboxEntry | undefined>(codingPlugin.id("rail-inbox"), undefined);
@@ -41,7 +40,7 @@ export function InboxCommand() {
 	return null;
 }
 
-/** Both entries announce the exact count, including when the menu shows 99+ or the toolbar shows a dot. */
+/** Inbox's name, its label with the exact count (the button shows only a dot), and whether requests wait. */
 function useRailInbox() {
 	const inbox = useContext(RailInbox);
 	const { t, locale } = useMessages(messages);
@@ -53,67 +52,39 @@ function useRailInbox() {
 			...inbox,
 			name: t("inbox"),
 			label: number === undefined ? t("inbox") : t("inboxCount", number, count === 1),
-			badge: count !== undefined && count > 0 ? (count > 99 ? t("inboxBadgeOverflow") : number) : undefined,
+			waiting: count !== undefined && count > 0,
 		};
 	}, [inbox, locale, t]);
 }
 
-/** In the shared phone bar only, put the rail button before the host's switcher and Inbox in the menu. */
-export function SharedNavigation({ rail }: { readonly rail: ReactNode }) {
-	const inbox = useRailInbox();
-	const row = useMemo(() => inbox && <li className={styles.menuInbox}>{inboxRow(inbox)}</li>, [inbox]);
-	usePhoneNavigation({ rail, row, notice: inbox?.badge ? inbox.label : undefined });
-	return null;
-}
+/** Inbox in ⋯'s menu while folded: its icon, its button's name (with the count) and press. */
+const INBOX_ENTRY = { icon: InboxIcon };
 
-/** The toolbar's Inbox button and its dot disappear together when the sidebar collapses. */
-export function InboxSection() {
-	const display = useContext(RailDisplay);
+/**
+ * Inbox in the title bar, on a desktop whether the sidebar shows or not; pressed while the Inbox shows, a second press
+ * closes it.
+ */
+export function InboxTitleBarItem() {
 	const inbox = useRailInbox();
-	const shared = useSharedPhoneBar();
-	if (inbox === undefined || (inbox.narrow ? shared : display.kind === "hidden")) return null;
+	if (inbox === undefined) return null;
 	return (
-		<RailIconButton
-			aria-current={inbox.close ? "page" : undefined}
-			aria-label={inbox.label}
-			aria-pressed={inbox.close !== undefined}
-			data-coding-inbox-entry=""
-			label={inbox.name}
-			onClick={() => {
-				if (inbox.close === undefined) return inbox.open();
-				if (display.kind === "drawer") display.close();
-				inbox.close();
-			}}
-			side="bottom"
-		>
-			<InboxIcon />
-			{inbox.badge !== undefined ? (
-				<span aria-hidden="true" className={`${shell.unseen} ${shell.inboxDot}`} data-coding-inbox-badge="" />
-			) : null}
-		</RailIconButton>
-	);
-}
-
-/** A ChoiceRow truncates its end first. The shared menu keeps the count whole, even on another line. */
-function inboxRow(inbox: NonNullable<ReturnType<typeof useRailInbox>>) {
-	return (
-		<button
-			aria-current={inbox.close ? "page" : undefined}
-			aria-label={inbox.label}
-			className={styles.inboxRow}
-			data-coding-inbox-entry=""
-			onClick={inbox.open}
-			type="button"
-		>
-			<InboxIcon />
-			<span className={styles.inboxText}>
-				<span className={styles.name}>{inbox.name}</span>
-				{inbox.badge !== undefined ? (
-					<span aria-hidden="true" className={shell.inboxBadge} data-coding-inbox-badge={inbox.count}>
-						{inbox.badge}
-					</span>
+		<TitleBarItem id={InboxItem} menu={INBOX_ENTRY}>
+			<RailIconButton
+				aria-current={inbox.close ? "page" : undefined}
+				aria-label={inbox.label}
+				aria-pressed={inbox.close !== undefined}
+				className={shell.inboxButton}
+				data-coding-inbox-entry=""
+				hierarchy="tertiary"
+				label={inbox.name}
+				onClick={inbox.close ?? inbox.open}
+				side="bottom"
+			>
+				<InboxIcon />
+				{inbox.waiting ? (
+					<span aria-hidden="true" className={`${shell.unseen} ${shell.inboxDot}`} data-coding-inbox-badge="" />
 				) : null}
-			</span>
-		</button>
+			</RailIconButton>
+		</TitleBarItem>
 	);
 }

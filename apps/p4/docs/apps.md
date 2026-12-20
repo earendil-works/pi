@@ -138,14 +138,14 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
 - **Desktop and phone.** From 48rem the rail is a sidebar (Elanor's `Sidebar`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
-  sidebar's control (`Sidebar.Trigger`) in the rail's foot collapses it to a narrow rail and opens it
-  again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
-  Settings above Expand, each named in a tooltip. The list stays mounted while hidden to preserve its folds and
-  scroll position. The main area takes the extra space without animation or a history step. In the
-  expanded sidebar and phone drawer, Search and Inbox sit at the top right in the same columns as Things
-  and Settings. Header and footer controls use 20 px icons with matching 24 px hover and selected fills.
-  Desktop targets are 24 px wide with an 8 px gap. Phone targets are 48 px wide and touch. On desktop
-  their centers line up with the tabs. **+ New** sits 16 px below the toolbar with ⋯ directly under Inbox.
+  sidebar's toggle, the title bar's first item (`RailToggleItem`), collapses the sidebar to a narrow rail and expands
+  it again on a desktop, and shows and hides the drawer on a phone (its name says what it will do, its expanded state
+  says what is shown). Inbox follows it at the bar's start (`InboxItem`); Search sits at the bar's end
+  (`SearchItem`, `place: "end"`), before the account. The compact rail stacks Settings above the Pi mark, Settings
+  named in a tooltip. The list stays mounted while hidden to preserve its folds and scroll position. The main area
+  takes the extra space without animation or a history step. On a desktop the bar's controls match the rail foot's:
+  20 px icons with 24 px hover and selected fills; on a phone they are 48 px touch targets. **+ New** starts the
+  rail, ⋯ in the column of the rows' ⋯.
   Its "+" aligns with the root's rows and its label with a place's name. Like the other rows, **+ New**
   shows ⋯ on hover, on keyboard focus and while the menu is open. Escape restores keyboard focus.
   Clicking outside the menu leaves focus off ⋯. On phones and devices without hover, ⋯ stays visible.
@@ -168,26 +168,21 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   use the arrow keys to resize. Reopening restores that width, kept per person on the device (`coding/rail-width.ts`, a
   stored page slot set as a drag ends; a width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact
   rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
-  things switch: a window's width is the device's). A phone has no collapse: the drawer is already out of the way,
-  behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row). In the shared phone
-  bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
-  The button goes before the host's switcher.
-- **The rail's foot** (`coding/rail-foot.tsx`) keeps the Pi mark in its brand colours at the bottom left (Mario, 2026-12-20), a link to Home (`/`,
-  tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail.
+  things switch: a window's width is the device's). A phone has no collapse: the toggle shows the drawer or hides it
+  entirely. The toggle is the same title bar item in every host, the Radius shell's too.
+- **The rail's foot** (`coding/rail-foot.tsx`) keeps the Pi mark in its brand colours at the bottom left (Mario,
+  2026-12-20), a link to Home (`/`, tipped "Home"), Settings above it in the compact rail.
   Things and Settings sit at the right on an expanded desktop and in the
-  phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account
-  sits at the end of the bar.
+  phone drawer. The account sits at the end of the bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
-  tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
+  tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's toggle does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-- **Inbox** (`coding/rail-inbox.tsx`) sits beside Search even when the reader cannot create sessions.
-  In the phone bar shared with Radius, the right menu takes the Inbox row instead of the rail. Its menu
-  button shows a dot for waiting requests, and the row shows the count up to 99, then 99+.
-  A 6 px blue dot overlaps the icon's top right corner while requests are waiting. The button and dot disappear
-  together when the sidebar collapses. The frame's `useInbox(person)` keeps the count up to date. Screen readers
+- **Inbox** (`coding/rail-inbox.tsx`) sits in the title bar after the sidebar's toggle, also when the reader cannot
+  create sessions, in every host. A 6 px blue dot overlaps the icon's top right corner while requests are waiting, the sidebar collapsed or not. The
+  frame's `useInbox(person)` keeps the count up to date. Screen readers
   announce the exact count on Inbox, and **Waiting for me** shows it when at least one request is waiting.
-  Inbox opens in the main area at `~inbox`. The toolbar button stays pressed while Inbox is open.
+  Inbox opens in the main area at `~inbox`. The bar's button stays pressed while Inbox is open.
   A second press returns to the last ordinary screen, including the focused session tab, as Settings does.
   Inbox uses `TitledPage` from `/v1/web/things` for the Settings column
   and header. The page announces its name without moving focus to the title. Back returns to the previous
@@ -268,19 +263,18 @@ ways on), from ⌘K's Switch app (`pi.chrome.switch-app`: every listed app in pl
 over a whole-page view from the corner button's menu (Home, the apps, the drawing one ✓). Each keeps the current path
 with `?app=` (at home, `/?app=<app>`), whatever Opens with says there: this place in that app; moves from there stay in
 it until one reaches a workspace that opens with another app. Home is available from ⌘K, the corner button, and
-hosts such as the macOS app. In Radius, Home is beside the machine switcher on desktop and in Pi's right menu on
-phones. The Radius mark links to Radius itself. The app lists read only page-wide holds (`switcher.ts`), so they
+hosts such as the macOS app. In Radius, Home is beside the machine switcher on desktop and reached from the account
+on phones. The Radius mark links to Radius itself. The app lists read only page-wide holds (`switcher.ts`), so they
 cost a page no wave.
 
 ### The chrome around an app
 
 The chrome draws the window's one title bar above every app ([page.md "Phone and desktop"](page.md#phone-and-desktop)),
 holding its own items at the bar's end, the same for every app, never folded: the owner's Plugins link, a cloud icon
-while reconnecting or offline, and the account (the menu in the shared phone bar). The cloud reports the page's
+while reconnecting or offline, and the account. The cloud reports the page's
 connection, not the host's machine status. The bar names no app and no screen. An app may put
-a control there that must stay in reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a
-standalone phone), and name its screen with a `TitleBarTitle` where nothing else on screen does. The shared phone
-bar leaves out this title to make room for the host. The coding app gives a title only while its rail is
+a control there that must stay in reach while its main area changes, a `TitleBarItem` (the coding app: the sidebar's
+toggle and Inbox at the bar's start, Search at its end with `place: "end"`), and name its screen with a `TitleBarTitle` where nothing else on screen does. The coding app gives a title only while its rail is
 out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`, the `CodingScreenTitle` token,
 below): the session (its status mark, its
 name or a subagent's breadcrumb) or the focus (its kind's icon and name). The place it is in goes under the name,
@@ -288,10 +282,14 @@ except on a standalone phone where the two share a line, place first (`p4 / tabs
 bubble. No place at Global, where every path starts. Beside the expanded rail, which selects what shows, the bar
 names nothing. Settings faces, the start screen and the Plugins page
 name themselves in their content. The bar shows the items at its start in tree order (the app frame's first, then the
-screen's) and folds what doesn't fit into ⋯ from the end, the same rule at both widths.
+screen's), an end item (`place: "end"`) before the chrome's end pieces, and folds what doesn't fit into ⋯ one item at
+a time from its trailing end, the same rule at both widths: the first start item (the coding app's sidebar toggle)
+and the account never fold, ⋯ stands right before the account and lists the folded items in a menu under it by
+their `menu` entries (the coding app's Inbox and Search give their icons). In a desktop row the app shares,
+the start items sit at the row's left end, the title and the end items at its right.
 
 The bar's look is a token, `TitleBarView` (`/v1/web/chrome`, target §21 "The chrome"), over a model of the items
-(`{ id, node }` each: `TitleBarItem`'s `id`, and a node that shows the item where it is rendered), the title's place
+(`{ id, place, node }` each: `TitleBarItem`'s `id` and `place`, and a node that shows the item where it is rendered), the title's place
 and the chrome's end pieces (`plugins`, `connection`, `account`), with the built-in view as `BuiltIn`. A replacement
 moves or drops what it wants by id, any item from anywhere in the page (a session's frame among them):
 
@@ -300,14 +298,14 @@ self.contribute(Components, [componentOf(TitleBarView, MyBar, { replaces: true }
 function MyBar(model: TitleBarViewProps) {
 	const { BuiltIn } = model;
 	const tabs = model.items.find((item) => item.id === "me.tabs");
-	const items = model.items.filter((item) => item.id !== RailOpenItem && item !== tabs);
+	const items = model.items.filter((item) => item.id !== RailToggleItem && item !== tabs);
 	return <BuiltIn {...model} account={tabs?.node ?? null} items={items} />;
 }
 ```
 
-Without ☰ (`RailOpenItem`) a phone still opens the coding rail by a swipe toward the inline end across the main area
-(not within 48 px of the screen's start edge, the system's back gesture; `coding/drawer-swipe.ts`). In a phone bar shared
-with the host (the Radius shell) the rail's button is no item: the built-in view draws it in the host's left slot.
+Without the sidebar's toggle (`RailToggleItem`) a phone still opens the coding rail by a swipe toward the inline end
+across the main area (not within 48 px of the screen's start edge, the system's back gesture; `coding/drawer-swipe.ts`),
+and Cmd+K's Show sidebar and Hide sidebar work at both widths.
 
 What the coding app's title says is a token too, `CodingScreenTitle { shows, BuiltIn }` (`/v1/web/coding`): `shows` is
 the session (`{ kind: "session", session }`) or the focus (`{ kind: "focus", target }`), drawn while the rail is out of
@@ -315,16 +313,17 @@ view; a replacement renders a `TitleBarTitle` of its own, none, or `BuiltIn`. A 
 `useConversationLocation(session, undefined)` (`/v1/web/sessions`: `chosen`, its machine's id and its folder) and the
 machine's name from `useMachines(session)` (`/v1/web/environments`); `SessionLocation { session }` draws them in the
 folder picker's words instead (the picker itself for a holder of Configure). A phone bar with only the Plugins chip
-and the session's name over where it works (`test/plugins/coding-phone-bar`):
+(no app items) and the session's name over where it works (`test/plugins/coding-phone-bar`):
 
 ```tsx
 self.contribute(Components, [
 	componentOf(TitleBarView, PhoneBar, { replaces: true }),
 	componentOf(CodingScreenTitle, ScreenTitle, { replaces: true }),
 ]);
+const CODING_ITEMS = new Set([RailToggleItem, InboxItem, SearchItem]);
 function PhoneBar(model: TitleBarViewProps) {
 	const { BuiltIn } = model;
-	const items = model.items.filter((item) => item.id !== RailOpenItem);
+	const items = model.items.filter((item) => !CODING_ITEMS.has(item.id ?? ""));
 	return <BuiltIn {...model} account={null} connection={null} items={items} />;
 }
 function ScreenTitle({ shows, BuiltIn }: CodingScreenTitleProps) {
@@ -515,9 +514,9 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   (`/v1/web/coding`), over a plain `RailFootModel` the frame gathers (`coding/rail-foot.tsx`): `frame` (the sidebar,
   `collapsed`; or the drawer and its `close`), `settings` (Pi's Settings: `pressed` while Global settings show,
   `toggle`; `undefined` for a reader not present at Pi) and `things` (the rail's things switch, `on` and `set`). The
-  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark (a link to Home), Collapse (Elanor's `Sidebar.Trigger`) on a desktop,
-  the things switch and ⚙, and in the collapsed sidebar ⚙ over Expand. A replacement can choose which
-  controls to draw. Search already appears in the rail header.
+  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark (a link to Home), the things switch and ⚙, and in the
+  collapsed sidebar ⚙ over the mark; the sidebar's toggle is the title bar's. A replacement can choose which
+  controls to draw, a collapse control of its own among them (Elanor's `Sidebar.Trigger`).
 
   ```tsx
   self.contribute(Components, [componentOf(RailFootView, MyFoot, { replaces: true })]);
@@ -555,9 +554,9 @@ offers Rename. For a place that opens in another app, use the menu. On a phone, 
 Enter or leaving the field saves a changed name. Escape cancels. A refusal leaves the draft in the field and
 says why below it.
 
-### Searching sessions and messages from the rail
+### Searching sessions and messages from the title bar
 
-The magnifying glass in the sidebar or phone drawer opens the same menu as Cmd+K. The drawer closes first.
+The magnifying glass at the title bar's end opens the same menu as Cmd+K.
 The empty field shows commands for the active view. Typing ranks those commands alongside session titles and
 other destinations. Enter opens the best match, with commands winning ties against destinations. Arrow keys
 choose a different result. Commands keep their shortcuts and **⋯ → Change keys…** while filtering.
@@ -620,11 +619,10 @@ starts with the requested workspace and role, even if you previously picked a br
 and holding what it draws. The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
 full ordered list in `model.sections`. The rail stays mounted even when the phone drawer closes.
 
-- **A header control** uses `{ slot: "header", part, order, component }`. Render an Elanor `IconButton` with
-  its default compact density and a localized `aria-label`. Search (`pi.coding.search`) has order 2 and Inbox
-  (`pi.coding.inbox`) has order 4. Order 3 places your button between them. The rail supplies alignment and
-  click and touch targets. Search renders the commands plugin's `CommandMenuButton` with the phone drawer's
-  `close` as its `onPress`. Header contributions stay mounted while the menu is open.
+- **A header control** uses `{ slot: "header", part, order, component }`, above **+ New**. Render an Elanor
+  `IconButton` with its default compact density and a localized `aria-label`. The app puts none there itself (Search
+  and Inbox are title bar items), so the header shows only while a plugin contributes one. The rail supplies
+  alignment and click and touch targets. Header contributions stay mounted while the menu is open.
 - **A group** uses `{ slot: "body", part, order, component, title? }`, below **+ New**. Pinned
   (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
   `RailRowView` so they open and have the menu.

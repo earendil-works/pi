@@ -148,7 +148,7 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.text(tile), "Coding");
 				await page.open("/?app=pi.coding.app");
 				if (viewport.phone) {
-					await browser.click("[data-coding-rail-open]");
+					await browser.click("[data-coding-rail-toggle]");
 					// The drawer slides in: a tap aimed while it moves lands elsewhere.
 					await browser.settled("[data-coding-drawer]");
 				}

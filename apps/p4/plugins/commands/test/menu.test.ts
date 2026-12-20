@@ -243,9 +243,9 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		const { page: opening, session, checklist } = await opened(PHONE);
 		const { browser } = opening;
 		await opening.open(`/at/w/${session}?app=pi.coding.app`);
-		await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+		await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
 		const before = (await browser.history()).index;
-		await browser.click("[data-coding-rail-open]");
+		await browser.click("[data-coding-rail-toggle]");
 		// The drawer slides in: its button is clicked once the drawer stands still.
 		await browser.settled("[data-coding-drawer]");
 		const button = "[data-coding-drawer] [data-coding-rail-actions] [data-command-menu-button]";

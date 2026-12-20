@@ -9,8 +9,8 @@ import { useMemo } from "react";
 import { RailFootView } from "./contract.web.ts";
 
 /**
- * Where the foot is drawn: the desktop's sidebar, `collapsed` or not (a foot of its own collapses it with Elanor's
- * `Sidebar.Trigger`, as the built-in does); or the phone's drawer, which `close`s.
+ * Where the foot is drawn: the desktop's sidebar, `collapsed` or not (the title bar's toggle collapses it; a foot of its
+ * own may too, with Elanor's `Sidebar.Trigger`); or the phone's drawer, which `close`s.
  */
 export type RailFootFrame =
 	| { readonly kind: "sidebar"; readonly collapsed: boolean }

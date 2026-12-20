@@ -129,7 +129,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				await browser.screenshot(join(SHOTS, `access-here-${name}.png`));
 				// The rail: on a phone in its drawer.
 				if (phone) {
-					await browser.click("[data-coding-rail-open]");
+					await browser.click("[data-coding-rail-toggle]");
 					await browser.settled("[data-coding-drawer]");
 					await browser.wait(`document.querySelector('[data-coding-row="${w.p3}"]')?.checkVisibility() === true`);
 				}

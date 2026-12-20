@@ -1,6 +1,6 @@
 // The coding app's sidebar and side panel commands (target §21, "Commands and keys"), handled by the parts of the app
 // that hold what they change. Show sidebar and Hide sidebar by the app's frame (`SidebarCommands`): on a desktop the
-// sidebar's collapse, the one the collapse control writes (Show while collapsed, Hide while expanded); on a phone Show
+// sidebar's collapse, the one the title bar's toggle writes (Show while collapsed, Hide while expanded); on a phone Show
 // opens the drawer while it is closed (a pick in the command menu closes the menu before it runs, so the drawer's sheet
 // opens after the menu's closed and never closes with it). Show things and Hide things by the app's frame
 // (`RailThingsCommands`): the rail's things switch, the one its foot's button writes (Show while off, Hide while on),
@@ -11,15 +11,7 @@
 // default keys: Cmd+B and Ctrl+B are the browsers' bookmarks.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
-import {
-	CloseIcon,
-	type Command,
-	command,
-	DockToRightIcon,
-	LayersIcon,
-	MenuIcon,
-	useCommand,
-} from "@earendil-works/p4/v1/web";
+import { CloseIcon, type Command, command, DockToRightIcon, LayersIcon, useCommand } from "@earendil-works/p4/v1/web";
 import { groupsOf, type PaneId, panesOf } from "@earendil-works/p4/v1/web/layout";
 import { type RefObject, useEffect, useRef } from "react";
 import { TRANSCRIPT } from "./area-grid.ts";
@@ -31,7 +23,7 @@ import { codingPlugin } from "./plugin.ts";
 export const ShowSidebar: Command = {
 	id: codingPlugin.id("show-sidebar"),
 	title: messages.message("showSidebar"),
-	icon: MenuIcon,
+	icon: DockToRightIcon,
 };
 
 /** Hide sidebar: the desktop's sidebar collapsed. */

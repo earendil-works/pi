@@ -122,11 +122,10 @@ function Frame({
 	const me = useMe();
 	const person = me?.kind === "person" ? me.person : undefined;
 	const inbox = useInbox(person);
-	const narrow = useNarrowViewport();
 	const railInbox = useMemo(() => {
 		if (person === undefined) return undefined;
-		return { open: () => route.go(INBOX), close: closeInbox, count: inbox.count, narrow };
-	}, [closeInbox, inbox.count, narrow, person, route]);
+		return { open: () => route.go(INBOX), close: closeInbox, count: inbox.count };
+	}, [closeInbox, inbox.count, person, route]);
 	// The rail's things switch, toggled in the foot.
 	const { showThings, setShowThings } = model;
 	const foot = useCallback(

@@ -56,8 +56,8 @@ function at(w: CodingWorld, path: string): Promise<void> {
 /** Opens the rail's drawer on a phone (a desktop's rail shows already). */
 async function rail(w: CodingWorld, viewport: Viewport): Promise<void> {
 	if (!viewport.phone) return;
-	await w.page.browser.wait(shows("[data-coding-rail-open]"));
-	await w.page.browser.click("[data-coding-rail-open]");
+	await w.page.browser.wait(shows("[data-coding-rail-toggle]"));
+	await w.page.browser.click("[data-coding-rail-toggle]");
 	// The drawer slides in: a tap aimed while it moves lands elsewhere.
 	await w.page.browser.settled("[data-coding-drawer]");
 	await w.page.browser.wait(shows("[data-coding-drawer] [data-coding-rail]"));

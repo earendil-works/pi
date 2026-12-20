@@ -41,7 +41,7 @@ keep a shape keyed by what they describe, and those keyed by a piece of the addr
 `PreferenceSections`) keep that key.
 
 **Declare in place.** `TitleBarItem` and `TitleBarTitle`, rendered inside your own tree, show in the title bar for as
-long as they are mounted, with your context; `useChrome` and `usePhoneNavigation` work the same way.
+long as they are mounted, with your context; `useChrome` works the same way.
 
 Rules on all three: [page.md](page.md) (tokens, `Components`, the place registries' entry), [apps.md](apps.md) (the
 coding app's), target-api §18 (every component), §19 (registries).
@@ -56,8 +56,7 @@ coding app's), target-api §18 (every component), §19 (registries).
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
 | `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
 | `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
-| `usePhoneNavigation({ rail, row, notice })` | an app's controls in a phone bar shared with the host | hook |
-| `HostKeepsSignIn`, `HostPhoneRail`, `HostNeedsSeparateBar` | what the page's host says (the host bridge contributes them) | registry |
+| `HostKeepsSignIn`, `HostRegions`, `HostNeedsSeparateBar` | what the page's host says (the host bridge contributes them): it keeps the sign-in, where its controls lie over the page (the bar keeps clear of them), it needs a separate bar | registry |
 | `PageRoot` (`/v1/web/kit`) | the page's root, the chrome's frame: one plugin fills it | registry |
 
 Rules: [apps.md](apps.md) "The chrome around an app", [page.md](page.md) "Phone and desktop"; target-api §21 "The
@@ -82,13 +81,13 @@ Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
 | Name | What | Kind |
 | --- | --- | --- |
 | `RailView { model }`, `RailRowView { row, model }` | the rail and one row over the rail's headless model | token |
-| `RailFootView { model }` | the rail's foot: `frame` (the sidebar, `collapsed`: Elanor's `Sidebar.Trigger` collapses it; or the drawer with `close`), `settings`, `things` | token |
+| `RailFootView { model }` | the rail's foot: `frame` (the sidebar, `collapsed`: the title bar's toggle collapses it, a foot's own `Sidebar.Trigger` may too; or the drawer with `close`), `settings`, `things` | token |
 | `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a part of the rail at its `slot` (`"header"`: an icon button in its header; `"body"`: a group of rows); how a kind's rows look; a row menu's item | registry |
 | `CodingScreenTitle { shows, BuiltIn }` | the title in the bar while the rail is out of view: the session or the focus | token |
 | `SessionStripView { tabs }` | a session's tabs on a phone (the strip above the view) | token |
 | `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, area | hook |
 | `useDrawerSwipe({ side, within, enabled, open, onOpen })` | a drawer's swipe, the rail's mirrored for a drawer at the screen's end | hook |
-| `RailOpenItem` | the id of ☰, the rail's title bar item on a phone | constant |
+| `RailToggleItem`, `InboxItem`, `SearchItem` | the ids of the coding app's title bar items: the sidebar's toggle and Inbox at the bar's start, Search at its end | constant |
 | `StartComposer`, `SessionFrame`, `SessionHere` | the start screen's composer; a whole session for another app's pane; who is in a session | token |
 
 ```tsx
@@ -165,9 +164,10 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 
 ## Recipes
 
-### A phone's title bar: only the Plugins chip, no ☰, the session's name over where it works
+### A phone's title bar: only the Plugins chip, no app items, the session's name over where it works
 
-`TitleBarView` keeps the built-in bar without ☰ (by its id, `RailOpenItem`), the account and the connection;
+`TitleBarView` keeps the built-in bar without the coding app's items (by their ids, `RailToggleItem`, `InboxItem`,
+`SearchItem`), the account and the connection;
 `CodingScreenTitle` titles a session by its name with its machine and folder under it. The rail still opens by its
 swipe. Test plugin: `test/plugins/coding-phone-bar`.
 
@@ -175,7 +175,13 @@ swipe. Test plugin: `test/plugins/coding-phone-bar`.
 import { defineFacet, type SessionId } from "@earendil-works/p4/v1";
 import { Components, componentOf, useWorkspace } from "@earendil-works/p4/v1/web";
 import { TitleBarTitle, TitleBarView, type TitleBarViewProps } from "@earendil-works/p4/v1/web/chrome";
-import { CodingScreenTitle, type CodingScreenTitleProps, RailOpenItem } from "@earendil-works/p4/v1/web/coding";
+import {
+	CodingScreenTitle,
+	type CodingScreenTitleProps,
+	InboxItem,
+	RailToggleItem,
+	SearchItem,
+} from "@earendil-works/p4/v1/web/coding";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useConversationLocation } from "@earendil-works/p4/v1/web/sessions";
 
@@ -186,9 +192,11 @@ export default defineFacet((_host, self) => {
 	]);
 });
 
+const CODING_ITEMS = new Set([RailToggleItem, InboxItem, SearchItem]);
+
 function PhoneBar(model: TitleBarViewProps) {
 	const { BuiltIn } = model;
-	const items = model.items.filter((item) => item.id !== RailOpenItem);
+	const items = model.items.filter((item) => !CODING_ITEMS.has(item.id ?? ""));
 	return <BuiltIn {...model} account={null} connection={null} items={items} />;
 }
 

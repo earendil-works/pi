@@ -53,7 +53,7 @@ import { codingRoute } from "../app-route.ts";
 const START = at([PI, P3, DEPLOY_FIX]);
 const LIST = pathTo([PI, P3, DEPLOY_FIX], "/-/~inbox?app=pi.coding.app");
 const ENTRY = "[data-coding-inbox-entry]";
-const TOOLBAR_INBOX = `[data-coding-rail-actions] ${ENTRY}`;
+const BAR_INBOX = `[data-title-bar] ${ENTRY}`;
 const QUESTION = "Proceed?";
 const FIRST = requestId("first-request");
 const SECOND = requestId("second-request");
@@ -834,7 +834,6 @@ it("a fast device checks the deadline once and can still send when the server sa
 	};
 	page = await world.open(PHONE);
 	const shown = page;
-	await page.user.click(await present("[data-coding-rail-open]"));
 	const entry = await present(ENTRY);
 	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 1 request waiting"));
 	await page.user.click(entry);
@@ -934,13 +933,13 @@ it("advances after a write races settlement and drops a successful write after d
 	assert.deepEqual(shown.errors, []);
 });
 
-it("opens Inbox with Space and shows requests received while collapsed only on Inbox", async () => {
+it("opens Inbox with Space and keeps it, its count and dot in the bar while the sidebar is collapsed", async () => {
 	const world = fixture();
 	page = await world.open();
 	const shown = page;
 	const reads = () =>
 		shown.log.calls.filter(({ contract, method }) => contract === RequestInbox.name && method === "count").length;
-	const entry = await present(TOOLBAR_INBOX);
+	const entry = await present(BAR_INBOX);
 	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
 	const dot = "[data-coding-inbox-badge]";
 	assert.ok(entry.querySelector(dot) === null);
@@ -950,28 +949,27 @@ it("opens Inbox with Space and shows requests received while collapsed only on I
 	assert.equal(shown.history.url, LIST);
 	assert.equal(entry.getAttribute("aria-current"), "page");
 	assert.ok(document.querySelector("[data-sheet-frame]") === null);
-	const collapse = await present("[data-coding-rail-collapse]");
+	const toggle = await present("[data-coding-rail-toggle]");
 	const before = reads();
-	await page.user.click(collapse);
-	assert.ok(document.querySelector(ENTRY) === null);
-	assert.ok(collapse.querySelector(dot) === null);
+	await page.user.click(toggle);
+	await present("[data-coding-sidebar][data-collapsed]");
+	assert.ok(document.querySelector(BAR_INBOX) === entry, "the same Inbox, collapsed too");
+	assert.equal(toggle.getAttribute("aria-label"), "Expand sidebar");
 	world.behavior.count = () => 100;
 	world.changed([]);
 	await waitFor(() => assert.equal(document.querySelector("[data-coding-inbox-count]")?.textContent, "100"));
+	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 100 requests waiting"));
 	assert.equal(reads(), before + 1, "one count read for the revision, none for collapsing");
-	assert.equal(collapse.getAttribute("aria-label"), "Expand sidebar");
-	assert.equal(collapse.getAttribute("aria-description"), null);
-	assert.ok(document.querySelector(dot) === null);
-	await page.user.click(collapse);
-	const expanded = await present(TOOLBAR_INBOX);
-	await waitFor(() => assert.equal(expanded.getAttribute("aria-label"), "Inbox, 100 requests waiting"));
-	assert.equal(expanded.getAttribute("aria-current"), "page");
-	assert.equal(reads(), before + 1, "expanding reuses the latest count");
 	assert.equal(document.querySelectorAll(dot).length, 1);
-	assert.equal(expanded.querySelector(dot)?.textContent, "");
+	assert.equal(entry.querySelector(dot)?.textContent, "");
+	assert.ok(toggle.querySelector(dot) === null, "no dot on the toggle");
+	await page.user.click(toggle);
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-sidebar][data-collapsed]") === null));
+	assert.equal(entry.getAttribute("aria-current"), "page");
+	assert.equal(reads(), before + 1, "expanding reads no count");
 	world.behavior.count = () => 0;
 	world.changed([]);
-	await waitFor(() => assert.equal(expanded.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
+	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
 	assert.ok(document.querySelector(dot) === null);
 	assert.deepEqual(shown.errors, []);
 });
@@ -980,7 +978,7 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 	const world = fixture([question(FIRST)]);
 	page = await world.open(DESKTOP, START, { piMakes: [] });
 	const shown = page;
-	const entry = await present(TOOLBAR_INBOX);
+	const entry = await present(BAR_INBOX);
 	await present(`[data-coding-row="${P3}"]`);
 	assert.ok(document.querySelector("[data-coding-new]") === null);
 	const before = page.log.moves.length;
@@ -992,7 +990,7 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 	assert.ok(document.querySelector("[data-coding-session], [data-sheet-frame]") === null);
 	const title = page.screen.getByRole("heading", { name: "Inbox", level: 2 });
 	assert.ok(!title.hasAttribute("tabindex"));
-	assert.ok(document.activeElement === entry, "Opening Inbox keeps keyboard focus in the sidebar");
+	assert.ok(document.activeElement === entry, "Opening Inbox keeps keyboard focus on its button");
 	assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: LIST }]);
 	assert.equal(entry.getAttribute("aria-pressed"), "true");
 	await page.user.click(row);
@@ -1022,28 +1020,26 @@ it("returns to the session's focused side tab when Inbox is pressed again", asyn
 	const notes = pathTo([PI, P3, DEPLOY_FIX], "/-/~side/p4-test-coding-side.notes?app=pi.coding.app");
 	page = await fixture().open(DESKTOP, notes, { facets: [{ name: "coding-side", facet: codingSide }] });
 	await present("[data-side-entry='notes']");
-	await page.user.click(await present(`${TOOLBAR_INBOX}[aria-pressed="false"]`));
+	await page.user.click(await present(`${BAR_INBOX}[aria-pressed="false"]`));
 	await present("[data-coding-inbox]");
-	await page.user.click(await present(`${TOOLBAR_INBOX}[aria-pressed="true"]`));
+	await page.user.click(await present(`${BAR_INBOX}[aria-pressed="true"]`));
 	await present("[data-side-entry='notes']");
 	assert.equal(page.history.url, notes);
 	assert.deepEqual(page.errors, []);
 });
 
-it("takes the sidebar drawer's entry and opens a sheet over the phone Inbox", async () => {
+it("opens the phone Inbox from the bar in one push and a sheet over it", async () => {
 	const world = fixture([question(FIRST)]);
 	page = await world.open(PHONE);
 	const shown = page;
 	const before = page.log.moves.length;
-	await page.user.click(await present("[data-coding-rail-open]"));
-	await page.user.click(await present(`[data-coding-drawer] ${TOOLBAR_INBOX}`));
+	await page.user.click(await present(BAR_INBOX));
 	const row = await present(rowSelector(FIRST));
 	await page.user.click(row);
 	await present('[data-sheet-frame="drawer"] [data-coding-inbox-detail]');
 	assert.ok(shown.screen.queryByRole("button", { name: "Back to Inbox" }) === null);
 	assert.deepEqual(page.log.moves.slice(before), [
-		{ kind: "push", to: START },
-		{ kind: "replace", to: LIST },
+		{ kind: "push", to: LIST },
 		{ kind: "push", to: LIST },
 	]);
 	await page.screen.findByRole("button", { name: "Submit" });
@@ -1854,8 +1850,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 				const transcript = { agents, conversations: [conversations], builtIns: ["subagents"] };
 				const shown = await world.open(viewport, START, transcript);
 				page = shown;
-				if (viewport === PHONE) await shown.user.click(await present("[data-coding-rail-open]"));
-				await shown.user.click(await present(viewport === PHONE ? `[data-coding-drawer] ${ENTRY}` : ENTRY));
+				await shown.user.click(await present(ENTRY));
 				await shown.user.click(await present(rowSelector(FIRST)));
 				assert.equal(shown.history.url, LIST);
 				const link = await shown.screen.findByRole("link", { name: "Open conversation" });

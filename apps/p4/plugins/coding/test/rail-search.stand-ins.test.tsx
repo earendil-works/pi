@@ -1,34 +1,39 @@
-// The rail hosts the command menu independently of message search.
+// Search at the title bar's end hosts the command menu independently of message search.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { componentOf } from "@earendil-works/p4/v1/web";
+import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/p4/v1";
+import { Components, componentOf } from "@earendil-works/p4/v1/web";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { waitFor } from "@testing-library/dom";
 import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import { onPlatform } from "../../../test/platform.ts";
-import { SearchSection } from "../rail-search.tsx";
 
 onPlatform("Win32");
 
-it("places the menu button even when no plugin serves the menu opener", async () => {
-	const page = await pageStandIns(
-		{ components: [componentOf(CommandMenuButton, () => <span>Custom search</span>)] },
+it("places the menu button at the title bar's end even when no plugin serves the menu opener", async () => {
+	const custom = defineFacet((_host, self) => {
+		self.contribute(Components, [
+			componentOf(CommandMenuButton, () => <span data-test-search="">Custom search</span>),
+		]);
+	});
+	const page = await codingStandIns(
+		{ address: at([PI, LOOSE]), facets: [{ name: "custom-search", facet: custom }] },
 		context,
 	);
 	try {
-		page.render(<SearchSection />);
-		await page.screen.findByText("Custom search");
+		await waitFor(() =>
+			assert.ok(document.querySelector('[data-title-bar-slot="end"] [data-test-search]') !== null, "in the bar"),
+		);
+		assert.ok(document.querySelector("[data-coding-rail] [data-test-search]") === null, "not in the rail");
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);
 	}
 });
 
-it("without Search, the rail and keyboard still offer commands and sessions across projects", async () => {
+it("without Search, the title bar and keyboard still offer commands and sessions across projects", async () => {
 	const page = await codingStandIns(
 		{
 			address: at([PI, LOOSE]),

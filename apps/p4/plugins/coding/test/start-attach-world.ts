@@ -169,7 +169,7 @@ export async function startedDraft(viewport: Viewport): Promise<CodingWorld> {
 	const w = await startWorld(viewport);
 	const { browser } = w.page;
 	if (viewport.phone) {
-		await browser.click("[data-coding-rail-open]");
+		await browser.click("[data-coding-rail-toggle]");
 		await browser.settled("[data-coding-drawer]");
 	}
 	await browser.click('[data-coding-pi-settings="off"]');

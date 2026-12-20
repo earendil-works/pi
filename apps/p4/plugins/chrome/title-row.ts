@@ -1,6 +1,6 @@
 // The window's top row an app shares (`appView`'s `extendIntoTitleBar: true`), as what is drawn in it reads it
 // (target §21 "The chrome"). What is taken in the row is the union of its regions: the host's (everything outside the
-// titlebar area's span), the chrome's items at the row's right end, and what an app's shell adds (a control it puts in
+// titlebar area's span), the chrome's slots at the row's ends, and what an app's shell adds (a control it puts in
 // the row, `useTitleRowRegion`); the row's free space is the row less its regions. A region is an element whose box is
 // taken out, the bar's gap kept around it. The chrome's frame gives the row in that form only (`null` otherwise: a
 // phone, an app under a bar of the chrome's own, a failed view), through a named context, so every plugin's copy of the

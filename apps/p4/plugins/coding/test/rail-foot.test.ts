@@ -31,8 +31,8 @@ describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
 			// The session's Settings from its rail row's ⋯ in the drawer, once the session is drawn for good: its arrival
 			// closes a drawer opened before it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			await browser.settled("[data-coding-rail-open]");
-			await browser.click("[data-coding-rail-open]");
+			await browser.settled("[data-coding-rail-toggle]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: click its ⋯ once it stopped moving with its rail drawn.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-rail]") !== null`);
@@ -41,7 +41,7 @@ describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-action='pi.coding.settings']");
 			await browser.wait(`document.querySelector('${overview}') !== null`);
 			for (const pressed of [false, true]) {
-				await browser.click("[data-coding-rail-open]");
+				await browser.click("[data-coding-rail-toggle]");
 				await browser.settled("[data-coding-drawer]");
 				await browser.click(`${GEAR}[aria-pressed="${pressed}"]`);
 				if (!pressed)
@@ -63,7 +63,7 @@ describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi]));
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector(${JSON.stringify(GEAR)}) !== null`);

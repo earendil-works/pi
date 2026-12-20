@@ -10,7 +10,8 @@ import { LinkBase } from "@earendil-works/p4/v1/web";
 import {
 	HostKeepsSignIn,
 	HostNeedsSeparateBar,
-	HostPhoneRail,
+	type HostRegion,
+	HostRegions,
 	rememberedTheme,
 	Theme,
 } from "@earendil-works/p4/v1/web/chrome";
@@ -32,17 +33,18 @@ export default defineFacet((host) => {
 		self.contribute(HostKeepsSignIn, true);
 		// Only the native apps keep a separate title bar. The Radius shell keeps sign-in too, but shares the row.
 		if (appChannel() !== undefined) self.contribute(HostNeedsSeparateBar, true);
-		const rail = self.writable<number | null>(null);
-		self.contribute(HostPhoneRail, rail);
+		// The host's controls over the page: the title bar keeps its pieces clear of those over it.
+		const regions = self.writable<readonly HostRegion[]>([]);
+		self.contribute(HostRegions, regions);
 		// Started at once with the theme this browser saw last, not after the person's preference answers: the host
 		// holds its cover until `ready`, and the page draws before its connection is up. The preference follows.
 		const opened = self.open(
 			async () =>
 				new SignedInBridge(
 					transport,
-					(base, left) => {
+					(base, given) => {
 						linkBase.set(base);
-						rail.set(left);
+						regions.set(given);
 					},
 					rememberedTheme(),
 				),

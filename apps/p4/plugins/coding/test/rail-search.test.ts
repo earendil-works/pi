@@ -248,7 +248,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`${excerpt}?.textContent === ${JSON.stringify(message)}`);
 			await pick(browser, oldest, NEEDLE);
 			// With the rail collapsed the title bar names the session.
-			const collapse = "[data-coding-rail-collapse]";
+			const collapse = "[data-coding-rail-toggle]";
 			await browser.click(collapse);
 			await browser.wait('document.querySelector("[data-coding-title-mark]") !== null');
 			await asAgents(
@@ -501,7 +501,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			const drawer = "[data-coding-drawer]";
 			const drawerClosed = `document.querySelector("${drawer}") === null`;
 			const openDrawer = async () => {
-				await browser.click("[data-coding-rail-open]");
+				await browser.click("[data-coding-rail-toggle]");
 				await browser.settled(drawer);
 			};
 			await w.page.open(start);

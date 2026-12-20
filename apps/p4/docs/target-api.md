@@ -198,8 +198,8 @@ The contracts' names (each described in its section):
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowChoice`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing`, `SignInPress`, `SignInPressProps`, `SignInPressState` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
 | canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardText`, `BoardTextView`, `BoardView`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `ERASED_MAX`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_BYTES_MAX`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
-| chrome |  |  |  | `AppTiles`, `freeWithin`, `HostKeepsSignIn`, `HostNeedsSeparateBar`, `messages`, `PersonInitial`, `PluginsApp`, `RowSpan`, `Theme`, `TitleBarEntry`, `TitleBarItem`, `TitleBarTitle`, `TitleBarView`, `TitleBarViewProps`, `TitleRow`, `useChrome`, `useTitleRow`, `useTitleRowRegion`, `widestFree` |
-| coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `CodingScreenShows`, `CodingScreenTitle`, `CodingScreenTitleProps`, `DrawerSwipe`, `RailFootFrame`, `RailFootModel`, `RailFootView`, `RailModel`, `RailOpenItem`, `RailRow`, `RailRowView`, `RailView`, `SessionStripView`, `SessionTab`, `SessionTabEntry`, `SessionTabPick`, `SessionTabs`, `SessionTabThings`, `useDrawerSwipe`, `useSessionTabs` |
+| chrome |  |  |  | `AppTiles`, `freeWithin`, `HostKeepsSignIn`, `HostNeedsSeparateBar`, `messages`, `PersonInitial`, `PluginsApp`, `RowSpan`, `Theme`, `TitleBarEntry`, `TitleBarItem`, `TitleBarPlace`, `TitleBarTitle`, `TitleBarView`, `TitleBarViewProps`, `TitleRow`, `useChrome`, `useTitleRow`, `useTitleRowRegion`, `widestFree` |
+| coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `CodingScreenShows`, `CodingScreenTitle`, `CodingScreenTitleProps`, `DrawerSwipe`, `InboxItem`, `RailFootFrame`, `RailFootModel`, `RailFootView`, `RailModel`, `RailToggleItem`, `RailRow`, `RailRowView`, `RailView`, `SearchItem`, `SessionStripView`, `SessionTab`, `SessionTabEntry`, `SessionTabPick`, `SessionTabs`, `SessionTabThings`, `useDrawerSwipe`, `useSessionTabs` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
 | environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
@@ -6288,7 +6288,7 @@ order (section 2, "Names": by `PluginPath`, the folder path).
 | `PaneLayout` (`Components` token `pi.layout.panes`) | the pane grid every view uses: splits and tab groups on a wide viewport, chips on a phone; nests (section 21). Its band of tabs and each tab are tokens of their own, `PaneTabBar` and `PaneTab`, over the model the grid gives (section 21, "The pane grid"). The host hands its whole tree and its panes (`Pane`: `pane`, `title`, `icon?`, `closable`, `unseen?`, `header?`, `content`, `keepMounted?`), the grid hides what it isn't given, and every change comes back as an edit by ids (`onChange(edit: PaneEdit)`) the host applies to its whole tree with `applyPaneEdit`. A press on a control inside a pane (a link, a button, a select, a summary, a button-like or check input, an element with a control's role: `button`, `link`, `treeitem`, `tab`, `menuitem`, `option`, `checkbox`, `switch`, `radio`) is that control's act alone, its pane not focused first, so an open's step is the only one and Back returns to what was shown; a press elsewhere in the pane (its text, a field) focuses it. An open made by something else (a plain element with a click handler) keeps the press's focus: its replace comes first, and Back from what it opened skips the view shown before |
 | `HostedView { target, view?, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); without `view`, the one the view order picks in a tab, else the target's generic Settings face where the order ends there (a workspace's or a thing's); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
 | `PageView { page, current }` | the page host: draws the page it's given; a frame gives it what still draws, `useDrawnPage(usePageView())` (the chrome's frame calls them once, so it knows the view's `area` before it renders), with `current` required: `false` while that is a page only still drawn, `true` for the decided page (a frame drawing only that one, as a page test's, passes `current`) (its piece's replaces then leave the address alone, and it draws the page inside `<PageCurrent current>`, so each hosted route below asks its correction again once it turns current; a replacement of `PageView` does the same, its pieces' changes mapped to the address by `usePageStep(page, current)`, which pushes and replaces only while `current`; section 21, "While the next address loads") |
-| `TitleBarItem { id?, children }` | a control an app puts into the window's one title bar (`id`, `<plugin>.<name>`, names it for a `TitleBarView` replacement: the coding app's ☰ is `pi.coding.rail-open`, `RailOpenItem`), which the chrome draws at both widths, its own items (the statuses and the account) at the end (section 21, "The chrome"); the chrome names nothing itself; the built-in apps put only what must stay in reach there (the coding app's ☰ on a phone): an item renders where it is declared (it keeps its context) and shows at the row's start; the bar shows the items in tree order (an app frame's before its screen's, a part deeper in the screen after both) and, when they don't fit, folds them into ⋯ (a popover; a sheet on a phone) from the end: the deepest and last declared first, a folded item's own content shown there. One control per item: the item is what folds; controls that must stay together (a segmented control) share one and fold as one. No slot, order or priority: the same rule at both widths, the app giving the same items. A page hold's item (`pageHold`) shows on every page, after the app's and the screen's items, folding first. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items render nothing; with no bar (a whole-page view, the chrome hidden) neither |
+| `TitleBarItem { id?, place?, menu?, children }` | a control an app puts into the window's one title bar (`id`, `<plugin>.<name>`, names it for a `TitleBarView` replacement: the coding app's sidebar toggle is `pi.coding.rail-toggle`, `RailToggleItem`), which the chrome draws at both widths, its own items (the statuses and the account) at the end (section 21, "The chrome"); the chrome names nothing itself; the built-in apps put only what must stay in reach there (the coding app's sidebar toggle and Inbox at the start, Search at the end): an item renders where it is declared (it keeps its context) and shows at the row's start (`place: "start"`, the default) or, with `place: "end"`, before the chrome's end items (`TitleBarPlace`); the bar shows each place's items in tree order (an app frame's before its screen's, a part deeper in the screen after both), the start's then the end's, and, when they don't fit, folds them one at a time from that order's end (the end's last item first, then back through the start's; the first start item, the bar's primary, never folds, nor do the chrome's statuses and account) into ⋯, which stands right before the account and opens a menu under it (at every width) listing the folded items in the bar's order by their `menu` entries (`TitleBarMenuEntry { label?, icon?, onSelect? }`: a part left out is taken from the item's control, its accessible name as the label, a click on it as the pick; the control stays mounted while folded). One control per item: the item is what folds. No order or priority beyond the two places and the primary: the same rule at both widths, the app giving the same items. A page hold's item (`pageHold`) shows on every page, after the app's and the screen's start items, folding before them. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items render nothing; with no bar (a whole-page view, the chrome hidden) neither |
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the title bar after its items (section 21, "The chrome"): a heading, the icon before it, its baseline the bar's text baseline (one line of the bar's `ui-primary` type centred on the bar, as the host's controls are on its titlebar area), the subtitle only on a standalone phone bar, before the title in the secondary colour; any content, not only words. It takes only the room the items leave, never making one fold. In a separate desktop or phone bar it truncates, drops its icon below 8rem and disappears below 4rem (a container query on the title's own width, not the viewport's). In a shared row it takes its content's width up to eight large control heights (20rem) and truncates without either cutoff. The latest mounted shows; with none mounted the bar has no title. Given only where nothing else on screen names what shows: the coding app names its session or focus there only while its rail is out of view (a phone, a collapsed sidebar). Not inside a hosted view, nor with no bar, as `TitleBarItem` |
 | `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport (40rem wide, growing with its content), a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 | `ConfirmPopover { trigger, title, text, act, onConfirm, data? }` | a row's act asked in place (a sign-in's Sign out): a popover beside the row's act button (`trigger`, which opens it), at the button's start at every width (it covers its own row's words, never another row's act), its title, what happens in words, a refusal as the server words it, Cancel (focused as it opens) and the act in the danger colour at its end; Escape, a press outside, Cancel and Back close it. While `onConfirm` is out only its outcome closes it (Cancel waits, Escape and a press outside are refused); Back still does and aborts the act's context, as `ConfirmSheet`'s; refused, it stays open saying why; done, it closes. Closed, the focus goes back to the trigger, unless the act took the row away or the owner moved the focus on (the next row's act, else a heading): then it is the owner's. Each opening asks afresh. An act with no row to anchor to asks in `ConfirmSheet` |
@@ -7440,13 +7440,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "rail-sections", { version: 2 });                    // CodingRailRows, CodingRailActions alike, at version 1
   ```
 
-  Coding contributes Search (2) and Inbox (4) to the header, Pinned (10) and Places (50) to the body and
-  the look of session rows. Header components draw labelled Elanor icon buttons. Search opens Cmd+K.
-  The header stays mounted while the menu is open.
+  Coding contributes Pinned (10) and Places (50) to the body and the look of session rows; nothing to the header (its
+  Search and Inbox are title bar items, `SearchItem` and `InboxItem`). Header components draw labelled Elanor icon
+  buttons, above "+ New". The header stays mounted while the menu is open.
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
   The `line` shows the session's last activity. A place's settings are no registry: they are its Settings face
   ("A place's Settings", below).
-- **The rail** shows Search and Inbox as icons at the top right. Below them, "+ New" appears where the root's
+- **The rail** starts with "+ New" where the root's
   `makes` offers the reader anything (`rail-new.tsx`). A press opens the start screen at the root (the add sheet
   there where the root makes no session). Its ⋯ opens a menu on desktop and a row sheet on a phone.
   It lists "New <kind>" for each kind `Recommended` puts first at
@@ -7458,8 +7458,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
 
   **Inbox** remains available even when the reader has no New action. The toolbar icon opens `~inbox` in the main
   area and stays pressed while it is open. A second press returns to the last ordinary screen, including its
-  focused tab. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
-  the Inbox row instead and its button shows the dot. Requests open beside the list on desktop and in a
+  focused tab. A dot marks waiting requests on the Inbox icon, the same title bar item in every
+  host. Requests open beside the list on desktop and in a
   bottom drawer on a phone. Back closes the detail.
   On a phone the list takes the sidebar drawer's history entry, so Back from the list returns to the previous screen.
 
@@ -7563,7 +7563,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   (by time, pinned ones included; for the last session the one above), else to a neighbouring row. For that
   session, focus goes to Pinned if it appears there, otherwise to Places.
 
-  The rail's foot has a Pi mark on the left, a link to Home (`/`), beside the collapse control on desktop. On a phone the command
+  The rail's foot has a Pi mark on the left, a link to Home (`/`). On a phone the command
   menu (`KeyboardCommandKeyIcon`) starts the group on the right. Next come the things switch,
   an icon toggle (layers, `LayersIcon`) pressed while the tree shows things, named and tipped by what a press
   does ("Show things" / "Hide things"), per person on this device (the coding plugin's stored page slot
@@ -7573,7 +7573,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   mark and never holds an agent thing or a transcript, so it never starts a worker.
 
   Rows are 32 px high on a desktop and 40 px on a phone. At the default text size, the phone drawer's header
-  and footer buttons measure 32 × 32 CSS px with 8 px between them.
+  footer buttons measure 32 × 32 CSS px with 8 px between them.
   There are no gaps between rows in the same group. The gap between the last
   row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
   Elanor's type and colour and a row's height and padding. Each row is one grid at every depth: its lead
@@ -7591,31 +7591,35 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   words), as a fixed thing's starts with saying so. A level nests one icon and its gap (28 px), so a place's rows line
   up under its name. At the root, session names, place icons and the Pinned and Global labels start 22 px from the
   rail's edge: 8 px for Elanor's sidebar inset and 14 px for the row's padding. A row's end (the mark, the time or
-  ⋯'s glyph) sits 16 px from the other edge. The foot's controls use the same columns. A thin line spans the
-  phone drawer below the header buttons. No lines separate the tree rows.
+  ⋯'s glyph) sits 16 px from the other edge. The foot's controls use the same columns. No lines separate the tree
+  rows.
   The "Inherited" and "Disabled" folds and every row below them are a step quieter than a row living here (a local
   mix of Elanor's secondary text toward the canvas, still
   4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
   bar, as in every app. On desktop the bar names the session or focus while the sidebar is collapsed.
   From 48rem of the viewport the rail is a resizable sidebar (18rem by default, Elanor's `Sidebar`) from the main area's top. In a browser the sidebar's
-  content and grip start at the top if the shared row is free across its width. Otherwise, and always in the Radius
-  shell, they leave the shared row clear. In the native apps the sidebar starts below the bar. Its collapse control
-  (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while collapsed) is the same element in both
-  states; ⌘K's Show sidebar and Hide sidebar do the same.
-  Collapsed, it is a narrow rail keeping the open sidebar's inset. Settings and the expand control sit above
-  the Pi mark, each named in a tooltip at its inline end (no things switch: no list to fill); the list
+  content and grip start at the top if the shared row is free across its width (the title bar's items sit at the
+  row's left end, over the sidebar, so they leave the row clear below them). Otherwise, and always in the Radius
+  shell, they leave the shared row clear. In the native apps the sidebar starts below the bar. Its toggle, the title
+  bar's first item (`RailToggleItem`: "Collapse sidebar" while expanded, "Expand sidebar" while collapsed, its
+  `aria-expanded` what shows), is the same element in both states and at both widths; ⌘K's Show sidebar and Hide
+  sidebar do the same. On a phone the same toggle shows the drawer or hides it entirely ("Show sidebar", "Hide
+  sidebar").
+  Collapsed, it is a narrow rail keeping the open sidebar's inset. Settings sits above the Pi mark, named in a
+  tooltip at its inline end (no things switch: no list to fill); the list
   hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds, folds and scroll position), so the
   main area takes the width; it collapses and opens at once, never animated, no history step, and the focus stays on the
-  control. When expanded its border resizes by drag or arrow keys; reopening restores the width kept per person on this
+  toggle. When expanded its border resizes by drag or arrow keys; reopening restores the width kept per person on this
   device (the stored page slot `pi.coding.rail-width`, set as a drag ends). Collapsed or not is kept per person on this
   device (the stored page slot `pi.coding.sidebar-collapsed`, staying per device when the things switch becomes a
   preference). The rail's folds are kept per person on this device too, per rail root (`coding/rail-folds.ts`): each
   level the person opened or folded (the stored page slot `pi.coding.rail-level`), and the root's Archive, a level's
   "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a level only the address's path
   opened is not kept, so a page load opens the path it starts at and what the person opened, never every place visited
-  before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, Search in its header; ☰, the app's one
-  `TitleBarItem`, starts the title bar's row) opened through `useSheet` or a swipe from the left edge, so Back closes it
-  first and a pick inside it takes its entry.
+  before. The sidebar's toggle (`RailToggleItem`, a `TitleBarItem`) starts the title bar's row at both widths, Inbox
+  after it and Search at the bar's end: on a desktop it collapses the sidebar to the compact rail and expands it
+  again; on a phone it shows a left drawer (Elanor's `Drawer`) or hides it entirely, opened through `useSheet` or a
+  swipe from the left edge, so Back closes it first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own
   Opens with names a registered app links there; everything else in the rail (a place below it without its own, a
   session, a thing) stays in the coding app. Example: the game lab's row opens the lab in Game lab; the lab's robot
@@ -8025,8 +8029,8 @@ built: "The rail" above), and the arrangement as the person's preference
 rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the start composer,
 its Where preset to the root, with no title and no gear (the place is its Where pill, which the rail selects while the
 screen shows: the row of the place the session will be made at, none at Global; Pi's Settings is the rail foot's ⚙, a
-place's its row's ⋯, "A place's Settings", below); on a phone only the ☰ opening the rail stands above it, in the
-title bar. Under its
+place's its row's ⋯, "A place's Settings", below); the title bar's items (the sidebar's toggle, Inbox, Search)
+stand above it. Under its
 question one sentence says where. With no project (Where is Global) one pill, Where's trigger: "Work without a
 project" while the session gets a scratch folder (an implementation detail to the person: it starts empty and keeps
 nothing), "on 🖥 <machine>" added off This device where the person can work on more than one machine; "Work in <folder
@@ -8184,8 +8188,8 @@ self.contribute(PiSettings, [
 ```
 
 `~settings` on a person's or a group's address is replaced by the app's main area in place. On a phone the app's start
-is the start composer under the title bar with only the ☰ at its start (and the chrome's statuses and account at its
-end); the rail is in its drawer.
+is the start composer under the title bar with the sidebar's toggle and Inbox at its start (and Search, the chrome's
+statuses and account at its end); the rail is in its drawer.
 
 ### What the agent gets in Deploy fix
 
@@ -9507,26 +9511,28 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   bar the title truncates in the room the items leave, drops its icon below 8rem of that room and disappears below
   4rem. In a shared row it takes its content's width up to eight large control heights (20rem) and truncates without
   either cutoff. Only a standalone phone bar shows the subtitle. An app may put items in the bar (`TitleBarItem`,
-  section 18). The coding app puts ☰ there on a phone and gives a title while its rail is out of view (a token,
+  section 18). The coding app puts its sidebar's toggle and Inbox there, Search at the bar's end, and gives a title
+  while its rail is out of view (a token,
   `CodingScreenTitle { shows, BuiltIn }`, `/v1/web/coding`: `shows` the session or the focus; a replacement renders a
   `TitleBarTitle` of its own, none, or `BuiltIn`). In the
-  shared Radius phone bar the title is hidden and the rail button uses the host's left slot (page.md, "The
+  shared Radius phone bar the title is hidden and the sidebar's toggle uses the host's left slot (page.md, "The
   window's zones"). An item renders where it is declared, so it keeps its
   context, and leaves an inert marker there (a `<template>`). The bar shows the items in tree order by their markers
   (an app frame's before its screen's, wherever
-  they mounted), each in a container of its own; what doesn't fit folds into ⋯ from the end (never what is no wider than
-  ⋯, which would only take its place), the deepest and last
-  declared first, the frame's last, so the frame's items keep their place from screen to screen. An item is measured
-  while it shows, a folded one keeps the width it had; the bar measures again as it or the chrome's items change size,
-  and in the next frame as an item does. ⋯ is a popover on a desktop and a sheet on a phone (a history entry; it closes
-  as the viewport crosses the phone's width and once nothing is folded); the folded items' own containers move into it
-  as it opens, so they keep their state, and a press of a button or link there closes ⋯ first, but for one opening a
-  popup of its own (`aria-haspopup`). One rule at both widths: no slot, order or priority; an app gives the same items
-  at both. Only the page's top view fills the bar: an item in a hosted view renders nothing. A whole-page view and an
+  they mounted), each in a container of its own, the start's then the end's (`place: "end"`, before the chrome's end
+  items); what doesn't fit folds into ⋯ one item at a time from the
+  bar's trailing end (the end items' last first, then back through the start's), the bar's first start item and the
+  chrome's own end pieces never folding, so a crowded bar keeps `[first] … [⋯] [account]` (never what is no wider than ⋯, which would
+  only take its place), so the frame's items keep their place from screen to screen. An item is measured while it
+  shows, a folded one keeps the width it had (its container held hidden, its state kept); the bar measures again as it
+  or the chrome's items change size, and in the next frame as an item does. ⋯ stands right before the account and opens
+  a menu under it at every width (it closes once nothing is folded), listing the folded items in the bar's order by their `menu` entries (a part left
+  out taken from the item's control: its accessible name, a click on it); a pick closes ⋯ first. One rule at both
+  widths: no order or priority beyond the two places and the primary; an app gives the same items at both. Only the page's top view fills the bar: an item in a hosted view renders nothing. A whole-page view and an
   app hiding the chrome get no bar. An app sharing the row (`appView`'s `extendIntoTitleBar: true`, on desktop web or in the
   Radius shell, its view not failed) gets the bar over its top across the titlebar area's span: no canvas, hairline or
-  drag region of its own. The page's items and title, then the chrome's items, sit at the row's right end and take
-  presses, the rest of the row the app's ("In an app's window" below). What is taken in the row is the union of its
+  drag region of its own. The page's start items sit at the row's left end, its title, its end items and the chrome's
+  items at the right end, and take presses, the rest of the row the app's ("In an app's window" below). What is taken in the row is the union of its
   regions: the host's (everything outside the titlebar area's span), the bar's slots, and a control an app's shell
   puts in the row (`useTitleRowRegion(element)`, `/v1/web/chrome`); the row's free space, the row less its regions, is
   where the app's controls go: `useTitleRow()` answers the row (`free()`, its free spans now in the viewport's pixels,
@@ -9534,21 +9540,19 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   `null` where no app shares it (a phone, a bar of the chrome's own, a failed view). The Radius shell reports a
   desktop span that already excludes its switcher. Open
   ([ERNDL-1749 p4 title bar: follow-ups and open points](https://linear.app/earendil/issue/ERNDL-1749), planned): in macOS full screen
-  with the transparent bar the bar's buttons get no hover or tooltip (a native limit); a folded item shows in ⋯ as in
-  the bar (an icon button with no label), not as a menu row.
+  with the transparent bar the bar's buttons get no hover or tooltip (a native limit).
 
 - **The bar's view is a token**, `TitleBarView` (`/v1/web/chrome`), over its model (`TitleBarViewProps`): `form`
-  (`"desktop"`, `"phone"`, `"row"`), `items` (each `TitleBarItem` mounted, a `TitleBarEntry`: its `id` and a `node`
-  that shows the item's content where it is rendered, the item still rendered where it is declared, in its context;
+  (`"desktop"`, `"phone"`, `"row"`), `items` (each `TitleBarItem` mounted, a `TitleBarEntry`: its `id`, its `place` and a
+  `node` that shows the item's content where it is rendered, the item still rendered where it is declared, in its context;
   an item from inside a session's frame or any screen works the same), `title` (the place `TitleBarTitle` shows in:
-  left out, no title), `plugins` (the owner's Plugins chip, `null` for none), `connection`, `account` (in a phone bar
-  shared with the host: its menu) and `BuiltIn`, the built-in view. A replacement draws its own bar, or renders
+  left out, no title), `plugins` (the owner's Plugins chip, `null` for none), `connection`, `account` and `BuiltIn`, the built-in view. A replacement draws its own bar, or renders
   `BuiltIn` with a model of its own: items left out or moved (an entry's `node` at the end in the account's place),
   a piece dropped; the built-in row folds only the items it is given. Each entry shows in one place. In the row form
   the built-in bar places itself over the app's row and marks its slots as the chrome's region; a bar of a
-  replacement's own does that itself (`useTitleRowRegion`). In a phone bar shared with the host, the built-in draws
-  the app's rail button (`usePhoneNavigation`), else ⋯, in the host's left slot: no item, so only a bar of the
-  replacement's own leaves it out.
+  replacement's own does that itself (`useTitleRowRegion`). The built-in bar keeps its pieces clear of the host's
+  controls over it (`HostRegions`, `/v1/web/chrome`: the regions the host bridge passes on, a piece that would
+  overlap one moving past it); a bar of a replacement's own reads them itself.
 
 - **Switching apps:** the bar has no switcher. Every listed app (`appView`'s `listed`), in plugin order, by its
   title and icon, the home launcher among them, is offered by ⌘K's Switch app, the home app's tiles (`AppTiles`),
@@ -9691,7 +9695,7 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   colours). Sign-in links, plugin routes and the base hash are the network's. Offline, the page starts from the worker
   and the chrome says it is offline; back online, a page whose base is outdated reloads, as always.
 - **Phone** (below 48rem of the viewport): one row, as the desktop's: an app's items and ⋯ (a sheet) where it gives any
-  (the coding app's ☰), the Plugins chip compact, the connection only while not connected, the account as an icon
+  (the coding app's sidebar toggle and Inbox), its end items (the coding app's Search), the Plugins chip compact, the connection only while not connected, the account as an icon
   linking to the person's own modal route (its phone form: the person and the sections' groups as rows, Sign out below
   them, each section a page with Back at its bar's start), the same for every app. The sheets' rows are the rows' one
   look (`ChoiceRow`). Each button, the account and Sign out is a touch target of 48 px (Elanor's x-large size; at least
@@ -9896,8 +9900,8 @@ runs it, and so does a pick of a choice without `onPick`), reads the query with 
 on that page, untitled (the base hands no title). A control opens the menu on a titled page of its own with
 `useOpenCommandMenu()` (the commands plugin's `CommandMenuOpener`; `undefined` while the plugin is off): the location
 pill opens it on its location page. **Its button** is the token `CommandMenuButton`, placed by an app where its
-navigation is. The coding app places a single Search button in the rail header on desktop and phone. Its desktop
-tooltip names the menu and its key. On a phone, `onPress` closes the drawer before opening the menu.
+navigation is. The coding app places a single Search button at the title bar's end on desktop and phone. Its desktop
+tooltip names the menu and its key. `onPress` runs first (a placer's drawer closing, say).
 **The key log** (`LogKeys`, `pi.commands.log-keys`, Cmd+K: "Log key presses") switches a line per
 press in the console on and off for the page (an attribute on the document's root holds the switch; the plugin
 contributes to `KeyLog` only while it is on, so the dispatcher builds no press's details otherwise; a press in a

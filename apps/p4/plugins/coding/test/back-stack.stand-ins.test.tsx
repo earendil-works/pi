@@ -93,7 +93,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 	/** Opens the rail's drawer on a phone (a desktop's rail shows already). */
 	const rail = async () => {
 		if (!viewport.phone) return;
-		await page!.user.click(await present("[data-coding-rail-open]"));
+		await page!.user.click(await present("[data-coding-rail-toggle]"));
 		await present("[data-coding-drawer] [data-coding-rail]");
 	};
 
