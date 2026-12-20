@@ -110,6 +110,8 @@ const documentRow = (thing: string, name: string, level: number, from: string | 
 	kept: null,
 	blocked: null,
 	shares,
+	// A document's kind asks no rung at a place (`placeAtLeast`): reached wherever.
+	places: true,
 });
 
 /** A party's row in the people list and the picker. */
