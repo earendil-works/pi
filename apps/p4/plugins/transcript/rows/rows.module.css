@@ -284,20 +284,27 @@
 }
 
 /*
- * The icons drawn small (Elanor's icon size, which the buttons inside take), each button at least Elanor's small size,
- * the buttons touching; an answer's group pulled in by half the room around an icon so the first starts where the text
- * does. A queued message's Edit and Cancel under its bubble (user-row.tsx) look the same.
+ * Each button at least Elanor's small size, the buttons touching on a desktop, its icons small there (Elanor's icon size,
+ * which the buttons inside take) and at Elanor's own icon size on a touch screen (below); an answer's group pulled in by
+ * half the room around an icon so the first starts where the text does. A queued message's Edit and Cancel under its
+ * bubble (user-row.tsx) look the same.
  */
 .answerActions,
 .messageActions {
-	--semantic-dimension-size-icon: var(--semantic-dimension-size-x-small);
 	display: flex;
 	align-items: center;
 	gap: 0;
 }
 
+@media not (pointer: coarse) {
+	.answerActions,
+	.messageActions {
+		--semantic-dimension-size-icon: var(--semantic-dimension-size-x-small);
+	}
+}
+
 .answerActions {
-	margin-inline-start: calc((var(--semantic-dimension-size-x-small) - var(--semantic-dimension-size-small)) / 2);
+	margin-inline-start: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
 }
 
 /* Every icon at that size: Copy's sit inside spans of their own, out of reach of the icon button's own sizing. */
@@ -329,9 +336,9 @@
 }
 
 /*
- * On a touch screen the icons stay small and as close as on a desktop (Mario: 48px squares with 20px icons read huge
- * next to other chat apps'); each of an answer's is a finger's target through an unseen area above and below it
- * (page.md, "Phone and desktop"): 48px tall, as wide as its button, so targets never overlap. The row keeps room above
+ * On a touch screen the icons at Elanor's icon size, 12px apart (Mario: never 48px squares, which read huge next to
+ * other chat apps'); each of an answer's is a finger's target through an unseen area around it (page.md, "Phone and
+ * desktop"): 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above
  * and below for the targets' halves: the answer's text above stays the text's to press, and a row clips what reaches
  * past its end. A queued message's are Elanor's own targets (its footer's buttons 48px tall), without the margin that
  * pulls them over the bubble's text.
@@ -342,6 +349,10 @@
 		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
+	.answerActions {
+		gap: var(--semantic-dimension-space-gap-medium);
+	}
+
 	.answerActions > * {
 		position: relative;
 	}
@@ -350,7 +361,7 @@
 		content: "";
 		position: absolute;
 		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
-		inset-inline: 0;
+		inset-inline: calc(var(--semantic-dimension-space-gap-medium) / -2);
 	}
 
 	.messageActions {
