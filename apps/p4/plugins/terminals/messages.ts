@@ -124,17 +124,16 @@ export const messages = terminalsPlugin.messages({
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Terminal tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
-		toolsNote:
-			"Agents open terminals in the session, type into them and read what runs there: dev servers, REPLs, interactive programs. You watch the same terminals in the Terminals pane.",
+		toolsNote: "Agents use the same terminals you see in the session’s Terminals pane.",
 		toolsHidden: "Disabled here: agents here and below get no terminal tools.",
 		toolOpen: "Open terminals",
-		toolOpenLine: "Can run a command as it opens.",
+		toolOpenLine: "Agents can run a command when they open a terminal.",
 		toolSend: "Type into terminals",
-		toolSendLine: "Can run any command.",
+		toolSendLine: "Agents can run any command.",
 		toolRead: "Read new output",
-		toolCapture: "Read the screen",
+		toolCapture: "Read the screen and earlier output",
 		toolList: "List terminals",
 		toolClose: "Close terminals",
-		toolCloseLine: "Ends what runs in them, also a person's.",
+		toolCloseLine: "Stops running programs, including ones you started.",
 	},
 });

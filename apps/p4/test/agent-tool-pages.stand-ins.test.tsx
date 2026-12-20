@@ -5,11 +5,13 @@ import { describe, it } from "node:test";
 import { type AnyKind, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { PluginToolsKind } from "@earendil-works/p4/v1/control";
 import { PlacesToolsKind } from "@earendil-works/p4/v1/harness";
+import { TerminalToolsKind } from "@earendil-works/p4/v1/terminals";
 import { ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
 import { pageStandIns, type StandIn, standIn } from "@earendil-works/p4/v1/testing/page";
 import { ReviewToolsKind } from "@earendil-works/p4/v1/vcs";
 import { AddThing, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { piKeysStandIn } from "./pi-keys-stand-in.ts";
 
 const pi = ids.workspace("pi");
 const team = ids.workspace("team");
@@ -40,7 +42,7 @@ async function checkPage(
 				things: [{ thing, kind: kind.name, name: "Tools", ticks: ["read", "edit"] }],
 				children: [{ workspace: team, kind: Place.name, name: "Team", makes: [kind.name] }],
 			},
-			serve: [serve],
+			serve: plugins.includes("commands") ? [serve, piKeysStandIn()] : [serve],
 		},
 		context,
 	);
@@ -123,5 +125,13 @@ describe("agent tools in Settings and Override here", () => {
 				["Tool selection", ["manage"]],
 			],
 			"These tools require Work access on This device.",
+		));
+	it("keeps the effect of closing a terminal visible with the terminal switches", () =>
+		checkPage(
+			TerminalToolsKind,
+			standIn(TerminalToolsKind, inherited),
+			["terminals", "commands", "environments"],
+			[["", ["open", "send", "read", "capture", "list", "close", "manage"]]],
+			"Stops running programs, including ones you started.",
 		));
 });
