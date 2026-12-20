@@ -2,7 +2,7 @@
 // when the gateway's list was last fetched with Refresh models for Manage (`ModelsRefreshedRow`; neither without a usable
 // sign-in: `modelsRefreshedAt` is `none` then), and its prompt cache settings.
 // The provider has no sign-in of its own: an owner signs the Pi in under Global → Radius. Everyone let in on the
-// provider sees the same, but Refresh.
+// provider sees the same, except for Manage actions and the link to the account (requires access).
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -13,7 +13,6 @@ import {
 	useAction,
 	useLinks,
 	useMessages,
-	useMessageText,
 	useThings,
 	useWorkspace,
 	ValueRow,
@@ -22,6 +21,7 @@ import { ModelsRefreshedRow, ModelsRow, PromptCacheSettings } from "@earendil-wo
 import { RadiusAccount, type RadiusModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SETTINGS } from "./own.ts";
+import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 
 /** What the status line reads: the provider's `info`, plain (never drawn again for a model). */
@@ -49,11 +49,10 @@ export function RadiusModelsSettings({
 	readOnly,
 }: ThingSettingsProps<typeof RadiusModels, typeof SETTINGS_READ>) {
 	const { info, models, modelsRefreshedAt: refreshed, promptCache } = held.data;
-	const text = useMessageText();
 	const refresh = readOnly ? undefined : held.can.manage?.refreshModels;
 	const refreshing = useAction(held.can.manage);
 	return (
-		<Stack gap="xxSmall">
+		<Stack align="stretch" gap="small">
 			<RowList data={{ "data-radius-models-settings": "" }}>
 				<ModelsRow models={models.rows} providerName={info.providerName} />
 				<ModelsRefreshedRow
@@ -66,13 +65,13 @@ export function RadiusModelsSettings({
 				/>
 				<GlobalRadius />
 			</RowList>
-			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
+			<ErrorLine text={refreshing.error} />
+			{info.catalog.kind === "failed" ? <ProblemNotice problem={info.catalog} /> : null}
 			<PromptCacheSettings
 				promptCache={promptCache}
 				provider={thing}
 				set={readOnly ? undefined : held.can.manage?.setPromptCache}
 			/>
-			<ErrorLine text={refreshing.error} />
 		</Stack>
 	);
 }
