@@ -1,10 +1,10 @@
 // The MCP files kind's page parts (`McpFilesMake`, `McpFilesSettings`); seen from a session, its file servers' status.
 // The status is `McpFileStatus` on the server, as the session's worker reports it: the part never starts a worker nor
-// keeps one up. Each sheet is its row's own, so a server that stops or an entry fixed while its sheet is open takes the
-// sheet with it. A server by URL's sheet offers a caller with Edit its sign-in (`FileSignIn`), also where the part is
+// keeps one up. Each sheet is its row's own, so a server that stops while its sheet is open takes the
+// sheet with it. Refused entries expand in place. A server by URL's sheet offers a caller with Edit its sign-in (`FileSignIn`), also where the part is
 // read only: signing in changes no setting, and only a session shows the servers.
 
-import { Chip, Stack, Text } from "@earendil-works/elanor-react";
+import { Notice, Stack } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -17,11 +17,13 @@ import {
 	LogoutIcon,
 	type MakeProps,
 	NotAvailable,
+	PlugConnectIcon,
+	RowHeading,
 	RowList,
 	RowNote,
-	type Sheet,
-	SheetFrame,
+	RowSheet,
 	SwitchRow,
+	TextRow,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
@@ -29,7 +31,6 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useSheet,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
@@ -37,11 +38,14 @@ import { memo, useCallback, useMemo, useState } from "react";
 import type { McpServerKey, McpStatus } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { FIRST_SWITCHES, type McpFilesId, McpFilesKind, type McpFilesSwitches } from "./files-kind.ts";
-import styles from "./files-settings.module.css";
 import { messages } from "./messages.ts";
 import { MCP_FILES_FLOW } from "./own.ts";
 import { ConnectionNotice, StatusLine, ToolList } from "./server-settings.tsx";
 import { SignInRow } from "./sign-in-row.tsx";
+
+/** Source labels stay the same in the make form and in Settings. The paths are on the session's machine. */
+const SWITCHES = ["machineFile", "projectFile"] as const;
+const PATHS = { machineFile: "~/.config/pi/mcp.json", projectFile: ".pi/mcp.json" };
 
 /** What the make form hands over. */
 type Props = MakeProps<McpFilesSwitches>;
@@ -79,7 +83,18 @@ function MakeForm({ onState, start, prefill }: Props & { readonly start: McpFile
 	return (
 		<div data-mcp-files-make="">
 			<RowNote>{t("filesNote")}</RowNote>
-			<Switches onTurn={(name, on) => setShown({ ...shown, [name]: on })} values={shown} row={CheckRow} />
+			<RowList>
+				{SWITCHES.map((name) => (
+					<CheckRow
+						key={name}
+						checked={shown[name]}
+						label={t(name)}
+						description={PATHS[name]}
+						data={{ "data-mcp-files-switch": name }}
+						onChange={(on) => setShown({ ...shown, [name]: on })}
+					/>
+				))}
+			</RowList>
 		</div>
 	);
 }
@@ -87,7 +102,6 @@ function MakeForm({ onState, start, prefill }: Props & { readonly start: McpFile
 /** The Settings part: see the file's head. */
 export function McpFilesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof McpFilesKind>) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
 	const session = useSessionHere(workspace, thing);
 	// `undefined` without Read (Edit gives it).
 	const read = held.can.read;
@@ -103,18 +117,47 @@ export function McpFilesSettings({ workspace, thing, held, readOnly }: ThingSett
 		[editing, signIns, thing],
 	);
 	if (machineFile === undefined || projectFile === undefined) return null;
-	const set = edit?.set;
 	return (
 		<Stack align="stretch" gap="xxSmall">
 			<RowNote data={{ "data-mcp-files-note": "" }}>{t("filesNote")}</RowNote>
-			<Switches
-				disabled={action.pending}
-				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
-				values={{ machineFile, projectFile }}
-			/>
-			<ErrorLine text={action.error} />
-			{session === undefined ? null : <SessionServers session={session} signing={signing} thing={thing} />}
+			<SourceSwitch name="machineFile" checked={machineFile} edit={edit} />
+			<SourceSwitch name="projectFile" checked={projectFile} edit={edit} />
+			{session === undefined ? null : (
+				<>
+					<RowHeading>{t("servers")}</RowHeading>
+					<SessionServers session={session} signing={signing} thing={thing} />
+				</>
+			)}
 		</Stack>
+	);
+}
+
+/** Each switch writes just its own field. A pending or refused change shouldn't block the other one. */
+function SourceSwitch({
+	name,
+	checked,
+	edit,
+}: {
+	readonly name: keyof McpFilesSwitches;
+	readonly checked: boolean;
+	readonly edit: Access<typeof McpFilesKind.contract, "edit"> | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction(edit);
+	return (
+		<>
+			<RowList>
+				<SwitchRow
+					data={{ "data-mcp-files-switch": name }}
+					label={t(name)}
+					description={PATHS[name]}
+					checked={checked}
+					disabled={action.pending}
+					onChange={edit === undefined ? undefined : (on) => action.run((ctx) => edit.set({ [name]: on }, ctx))}
+				/>
+			</RowList>
+			<ErrorLine text={action.error} />
+		</>
 	);
 }
 
@@ -175,7 +218,7 @@ function Line({ line }: { readonly line: LineKey }) {
 
 /**
  * The MCP files thing the part shows as a caller with Edit has it, with its sign-ins: what signs a person in to a server
- * by URL; `undefined` without Edit, or read-only.
+ * by URL; `undefined` without Edit.
  */
 type Signing = {
 	readonly thing: McpFilesId;
@@ -207,37 +250,49 @@ function Place({ place, signing }: { readonly place: PlaceStatus; readonly signi
 					: undefined;
 	return (
 		<Stack align="stretch" data-mcp-files-place={place.folder} gap="xxSmall">
-			<h3 className={styles.folder} data-mcp-files-folder="">
-				{place.folder}
-			</h3>
+			<RowList>
+				<TextRow data={{ "data-mcp-files-folder": "" }} text={place.folder} empty="" whole />
+				{servers.map((server) => (
+					<FileServer key={server.name} machine={place.machine} server={server} signing={signing} />
+				))}
+				{replaced.map(({ name, url }) => (
+					<TextRow
+						data={{ "data-mcp-file-replaced": name }}
+						key={name}
+						text={`${name}\n${t("usesSettingsServer", url)}`}
+						empty=""
+						whole
+					/>
+				))}
+				{unreadable.map(({ path, reason }) => (
+					<TextRow
+						data={{ "data-mcp-file-problem": path }}
+						key={path}
+						text={`${path}: ${reason}`}
+						empty=""
+						whole
+					/>
+				))}
+				{off.map(({ source, path }) => (
+					<TextRow
+						data={{ "data-mcp-file-off": source }}
+						key={path}
+						text={source === "project" ? t("projectFileOff", path) : t("fileOff", path)}
+						empty=""
+						whole
+					/>
+				))}
+			</RowList>
 			{line === undefined ? null : <Line line={line} />}
-			{servers.length === 0 && refused.length === 0 && replaced.length === 0 ? null : (
-				<RowList>
-					{servers.map((server) => (
-						<FileServer key={server.name} machine={place.machine} server={server} signing={signing} />
-					))}
-					{replaced.map(({ name, url }) => (
-						<ValueRow
-							data={{ "data-mcp-file-replaced": name }}
-							key={name}
-							label={name}
-							value={t("usesSettingsServer", url)}
-						/>
-					))}
-					{refused.map(({ server, path, reason }) => (
-						<Refused key={`${path}\n${server}`} path={path} reason={reason} server={server} />
-					))}
-				</RowList>
-			)}
-			{unreadable.map(({ path, reason }) => (
-				<RowNote data={{ "data-mcp-file-problem": path }} key={path}>
-					{`${path}: ${reason}`}
-				</RowNote>
-			))}
-			{off.map(({ source, path }) => (
-				<RowNote data={{ "data-mcp-file-off": source }} key={path}>
-					{source === "project" ? t("projectFileOff", path) : t("fileOff", path)}
-				</RowNote>
+			{refused.map(({ server, path, reason }) => (
+				<Notice.Root key={`${path}\n${server}`} live={false} semantic="warning" data-mcp-status="notLoaded">
+					<Notice.Icon />
+					<Notice.Trigger data-mcp-file-refused={server}>{t("notLoaded", server)}</Notice.Trigger>
+					<Notice.Detail>
+						<span data-mcp-file-reason="">{reason}</span>
+						<code data-mcp-file-path="">{path}</code>
+					</Notice.Detail>
+				</Notice.Root>
 			))}
 		</Stack>
 	);
@@ -258,33 +313,40 @@ function FileServer({
 	readonly machine: MachineId;
 	readonly signing: Signing | undefined;
 }) {
-	const sheet = useSheet();
-	const { http } = server;
+	const [open, setOpen] = useState(false);
+	const { http, status, tools } = server;
 	return (
 		<>
-			<ServerRow count={server.tools.length} name={server.name} open={sheet.open} status={server.status.kind} />
-			{sheet.isOpen(SERVER) ? (
-				<SheetFrame onClose={sheet.close} title={server.name}>
-					<Stack align="stretch" gap="small">
-						{http === null ? null : (
-							<Text className={styles.muted} data-mcp-file-url="">
-								{http.url}
-							</Text>
-						)}
-						<StatusLine count={server.tools.length} status={server.status.kind} />
-						<ConnectionNotice status={server.status} />
-						{http === null || signing === undefined ? null : (
-							<FileSignIn
-								alias={server.name}
-								asks={server.status.kind === "signIn"}
-								http={http}
-								machine={machine}
-								signing={signing}
-							/>
-						)}
-						<ToolList tools={server.tools} />
-					</Stack>
-				</SheetFrame>
+			<ServerRow count={tools.length} name={server.name} setOpen={setOpen} status={status.kind} />
+			{open ? (
+				<RowSheet
+					Icon={PlugConnectIcon}
+					line={<StatusLine count={tools.length} status={status.kind} />}
+					title={server.name}
+					onClose={() => setOpen(false)}
+				>
+					{() => (
+						<Stack align="stretch" gap="small">
+							<ToolList tools={tools} />
+							<ConnectionNotice status={status} />
+							{http === null || signing === undefined ? null : (
+								<FileSignIn
+									key={http.key}
+									alias={server.name}
+									asks={status.kind === "signIn"}
+									http={http}
+									machine={machine}
+									signing={signing}
+								/>
+							)}
+							{http === null ? null : (
+								<RowList>
+									<TextRow data={{ "data-mcp-file-url": "" }} text={http.url} empty="" whole />
+								</RowList>
+							)}
+						</Stack>
+					)}
+				</RowSheet>
 			) : null}
 		</>
 	);
@@ -347,114 +409,28 @@ function FileSignIn({
 	);
 }
 
-/** A server's sheet, its component's own. */
-const SERVER = "server";
-
 /**
- * An entry a file left out (`server` in the file at `path`): its row and, while open, its sheet saying why (`reason`).
- * The sheet is this component's own: an entry fixed takes its sheet and its history entry with it, and two entries of
- * one name in two files open one sheet each.
- */
-function Refused({
-	server,
-	path,
-	reason,
-}: {
-	readonly server: string;
-	readonly path: string;
-	readonly reason: string;
-}) {
-	const sheet = useSheet();
-	return (
-		<>
-			<ValueRow
-				control={<NotLoaded />}
-				data={{ "data-mcp-file-refused": server }}
-				label={server}
-				onChoose={() => sheet.open(REFUSED)}
-			/>
-			{sheet.isOpen(REFUSED) ? (
-				<SheetFrame onClose={sheet.close} title={server}>
-					<Stack align="stretch" gap="small">
-						<NotLoaded />
-						<Text className={styles.reason} data-mcp-file-reason="">
-							{reason}
-						</Text>
-						<Text className={styles.muted}>{path}</Text>
-					</Stack>
-				</SheetFrame>
-			) : null}
-		</>
-	);
-}
-
-/** An entry left out's sheet, its component's own. */
-const REFUSED = "refused";
-
-/**
- * One server's row: its name and its status line, a press opening its sheet (`open`, the place's sheet's: one function
- * for its life). It takes only what it draws: the status arrives as new objects with every change, so a row renders
+ * One server's row: its name and status line. It takes only what it draws and a stable setter:
+ * the status arrives as new objects with every change, so a row renders
  * only when its own server changed.
  */
 const ServerRow = memo(function ServerRow({
 	name,
 	status,
 	count,
-	open,
+	setOpen,
 }: {
 	readonly name: string;
 	readonly status: McpStatus["kind"];
 	readonly count: number;
-	readonly open: Sheet["open"];
+	readonly setOpen: (open: boolean) => void;
 }) {
 	return (
 		<ValueRow
 			control={<StatusLine count={count} status={status} />}
 			data={{ "data-mcp-file-server": name }}
 			label={name}
-			onChoose={() => open(SERVER)}
+			onChoose={() => setOpen(true)}
 		/>
 	);
 });
-
-/** An entry a file left out. */
-function NotLoaded() {
-	const { t } = useMessages(messages);
-	return (
-		<Chip.Root data-mcp-status="notLoaded" density="compact" semantic="warning" variant="soft">
-			<Chip.Label>{t("notLoaded")}</Chip.Label>
-		</Chip.Root>
-	);
-}
-
-/** The switches, in the order their files are read. */
-const SWITCHES = ["machineFile", "projectFile"] as const;
-
-/** The two switch rows showing `values`; without `onTurn` they can't be turned. */
-function Switches({
-	values,
-	onTurn,
-	disabled = false,
-	row: Row = SwitchRow,
-}: {
-	readonly values: McpFilesSwitches;
-	readonly onTurn: ((name: keyof McpFilesSwitches, on: boolean) => void) | undefined;
-	readonly disabled?: boolean;
-	readonly row?: typeof CheckRow;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<RowList>
-			{SWITCHES.map((name) => (
-				<Row
-					checked={values[name]}
-					data={{ "data-mcp-files-switch": name }}
-					disabled={disabled}
-					key={name}
-					label={t(name)}
-					onChange={onTurn === undefined ? undefined : (on) => onTurn(name, on)}
-				/>
-			))}
-		</RowList>
-	);
-}

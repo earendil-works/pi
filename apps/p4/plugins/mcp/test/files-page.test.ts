@@ -2,8 +2,8 @@
 // the session's Settings, Pi's MCP files show their two switches (the machine's file on, the project's off) and below
 // them the session's folder with the machine's file's server, its status line Connected with its tool, a press opening
 // its sheet with the tool it lists; an entry the file left out (a server by URL naming a credential of its own) is a
-// row "Not loaded", a press opening its reason; a server by URL asking for a sign-in says so, its sheet showing its
-// address and Sign in; a project's file that is there while its switch is off says so; a server whose program fails
+// warning "Not loaded", a press expanding its reason and path in place; a server by URL asking for a sign-in says so,
+// its sheet showing its address and Sign in; an unread project file says its switch is off; a server whose program fails
 // shows Can't connect, and its sheet the program's error output in the details. The servers and the entry left out are
 // seen on a phone (the folder wraps, the status fits its row, the sheet's Back); the failing program and the project's
 // file once. While the session's worker isn't running, the part says so and starts none; once the worker runs, the
@@ -214,14 +214,31 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-phone.png"));
 			await press({ page: w.page }, row);
 			await shows(w, '[data-mcp-tool="echo"]');
+			await shows(w, "[data-things-row-sheet] [data-things-drawer-handle]");
+			await w.page.browser.settled('[data-mcp-tool="echo"]');
 			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-server-phone.png"));
-			await w.page.browser.evaluate(`history.back()`);
-			await shows(w, refused);
+			await w.page.browser.back();
+			await w.page.browser.wait(`document.querySelector('[data-things-row-sheet]') === null`);
 			await press({ page: w.page }, refused);
 			await shows(w, "[data-mcp-file-reason]");
 			assert.match(
 				await textOf(w, "[data-mcp-file-reason]"),
 				/"headers" is refused: a file doesn't choose where a credential goes/,
+			);
+			await w.page.browser.wait(
+				`document.querySelector('[data-mcp-status="notLoaded"]').getAnimations({ subtree: true }).length === 0`,
+			);
+			await w.page.browser.evaluate(
+				`document.querySelector('[data-mcp-file-path]').scrollIntoView({block:'nearest'})`,
+			);
+			await w.page.browser.settled("[data-mcp-file-path]");
+			assert.match(await textOf(w, "[data-mcp-file-path]"), /\.config\/pi\/mcp\.json$/);
+			assert.equal(
+				await w.page.browser.evaluate(
+					`document.querySelector('${refused}').getAttribute('aria-expanded') === 'true' && document.querySelector('[data-mcp-files-place] [data-mcp-file-reason]').checkVisibility()`,
+				),
+				true,
+				"expanded beside the list",
 			);
 			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-refused-phone.png"));
 			noErrors(w);

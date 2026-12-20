@@ -5,23 +5,24 @@
 // Edit, Sign in while it asks for one, Sign in again and Sign out (of its key) while one is kept; a server a Settings
 // server replaces says so. At a project it shows only the note and the switches, no servers
 // (`files-page.test.ts` moved it, ERNDL-1768). The part in a browser on the real server: `files-page.test.ts`.
-// The session's Settings overview reads the same array of names while the report stays the same.
+// The session's Settings overview reads the same array of names while the report stays the same. Source switches
+// write independently, unlike a make form's checkboxes. Rejected entries expand beside the list without navigating.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
-import { useLocate, useThing } from "@earendil-works/p4/v1/web";
+import { type MakeState, useLocate, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useLayoutEffect } from "react";
 import type { McpTool } from "../contract.ts";
 import { useSessionFileServerNames } from "../contract.web.ts";
 import { type FileStatus, McpFileStatus } from "../file-status.ts";
-import { McpFilesKind } from "../files-kind.ts";
-import { McpFilesSettings } from "../files-settings.tsx";
+import { McpFilesKind, type McpFilesSwitches } from "../files-kind.ts";
+import { McpFilesMake, McpFilesSettings } from "../files-settings.tsx";
 import { serverKey } from "../own.ts";
 import mcpWeb from "../web.tsx";
 
@@ -172,21 +173,59 @@ describe("the MCP files' sheets", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("two entries of one name left out of two files open one sheet each", async () => {
+	it("two refusals with the same name expand independently, without a sheet or history step", async () => {
 		const both = [
 			{ path: "/home/anna/.config/pi/mcp.json", server: "x" },
 			{ path: "/work/.pi/mcp.json", server: "x" },
 		];
-		page = await opened(standInValue<FileStatus>(placed([], both)));
+		const reported = standInValue<FileStatus>(placed([], both));
+		page = await opened(reported);
 		page.render(<Part />);
 		const rows = await waitFor(() => {
 			const found = document.querySelectorAll('[data-mcp-file-refused="x"]');
 			assert.equal(found.length, 2);
 			return found;
 		});
+		const before = page.log.moves.length;
+		const paths = () => [...document.querySelectorAll("[data-mcp-file-path]")].map((one) => one.textContent);
+		assert.deepEqual(paths(), []);
 		await page.user.click(rows[0]!);
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-sheet-close]").length, 1));
-		assert.equal(document.querySelectorAll("[data-mcp-file-reason]").length, 1, "one sheet");
+		await waitFor(() => assert.deepEqual(paths(), [both[0]!.path]));
+		assert.equal(rows[0]!.getAttribute("aria-expanded"), "true");
+		assert.equal(document.querySelector("[data-mcp-file-reason]")?.textContent, "uses auth");
+		await page.user.click(rows[1]!);
+		await waitFor(() =>
+			assert.deepEqual(
+				paths(),
+				both.map(({ path }) => path),
+			),
+		);
+		reported.set(placed([], [both[1]!]));
+		await waitFor(() => assert.deepEqual(paths(), [both[1]!.path]));
+		assert.ok(document.querySelector('[role="dialog"]') === null);
+		assert.deepEqual(page.log.moves.slice(before), []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("distinguishes reading, another effective setting, no servers and a missing machine", async () => {
+		const reported = standInValue<FileStatus>({ kind: "reading" });
+		page = await opened(reported);
+		page.render(<Part />);
+		const line = (key: string) =>
+			waitFor(() =>
+				assert.equal(document.querySelector("[data-mcp-files-state]")?.getAttribute("data-mcp-files-state"), key),
+			);
+		await line("filesReading");
+		reported.set({ kind: "known", thing: ids.thing("other", McpFilesKind), places: [] });
+		await line("filesOther");
+		reported.set(placed([]));
+		await line("filesNone");
+		reported.set({
+			kind: "known",
+			thing: files,
+			places: [{ machine: LOCAL, folder: ids.folder("/work"), servers: [], state: { kind: "noMachine" } }],
+		});
+		await line("filesNoMachine");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -284,8 +323,8 @@ describe("the MCP files' servers on the page", () => {
 });
 
 /** The part, held as its host holds it, editable. */
-function EditablePart() {
-	const hold = useThing(McpFilesKind, session, files, []);
+function EditablePart({ workspace = session }: { readonly workspace?: WorkspaceId }) {
+	const hold = useThing(McpFilesKind, workspace, files, []);
 	return hold.kind === "ready" ? (
 		<McpFilesSettings
 			held={hold.held}
@@ -293,7 +332,7 @@ function EditablePart() {
 			kept={null}
 			route={NO_ROUTE}
 			thing={files}
-			workspace={session}
+			workspace={workspace}
 		/>
 	) : null;
 }
@@ -396,6 +435,17 @@ describe("a server by URL in the MCP files' part", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("keeps Sign in available to an inherited server's Editor when there are no tools", async () => {
+		page = await openedByUrl("signIn", {});
+		page.render(<Part />);
+		await openWeb(page);
+		const sheet = document.querySelector("[data-things-row-sheet]");
+		assert.match(sheet?.textContent ?? "", /Needs you to sign in.*No tools available/);
+		assert.ok(sheet?.querySelector('[data-mcp-sign-in="ask"]'));
+		assert.equal(document.querySelectorAll("[data-mcp-files-switch][data-disabled]").length, 2);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("offers Sign in again and Sign out while one is kept for its key; Sign out drops that key", async () => {
 		page = await openedByUrl("connected", { [WEB_KEY]: "r1" });
 		page.render(<EditablePart />);
@@ -418,6 +468,113 @@ describe("a server by URL in the MCP files' part", () => {
 				document.querySelector('[data-mcp-file-replaced="docs"]')?.textContent ?? "",
 				/Uses the MCP server added in Settings for https:\/\/docs\.example\/mcp/,
 			),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the mcp.json sources", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("writes each switch independently and retries a refused change from its saved value", async () => {
+		const first = Promise.withResolvers<void>();
+		const machine = standInValue<boolean>(true);
+		const projectFile = standInValue<boolean>(false);
+		let attempts = 0;
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				facets: [{ name: "mcp", facet: mcpWeb }],
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing: files, kind: McpFilesKind.name, name: "mcp.json", ticks: ["read", "edit"] }],
+					children: [{ workspace: project, kind: ids.kind("pi.coding.project"), name: "Project" }],
+				},
+				serve: [
+					standIn(McpFilesKind, ({ self, answer }) => ({
+						machineFile: () => machine.watch(self),
+						projectFile: () => projectFile.watch(self),
+						signIns: () => constant({}),
+						set: async (change) => {
+							if (change.machineFile !== undefined) {
+								if (++attempts === 1) await first.promise;
+								machine.set(change.machineFile);
+							}
+							if (change.projectFile !== undefined) projectFile.set(change.projectFile);
+							return null;
+						},
+						startSignIn: (args, ctx) => answer("startSignIn", args, ctx),
+						signIn: (args, ctx) => answer("signIn", args, ctx),
+						signOut: (args, ctx) => answer("signOut", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		page.render(<EditablePart workspace={pi} />);
+		const home = await page.screen.findByRole("switch", { name: /The machine's file/ });
+		const local = await page.screen.findByRole("switch", { name: /The project's file/ });
+		await page.user.click(home);
+		await waitFor(() => assert.ok(home.hasAttribute("data-disabled")));
+		assert.equal(home.getAttribute("aria-checked"), "true");
+		await page.user.click(local);
+		await waitFor(() => assert.equal(local.getAttribute("aria-checked"), "true"));
+		first.reject(new Error("Refused"));
+		await waitFor(() => assert.ok(document.querySelector("[data-error-line]")));
+		assert.equal(home.getAttribute("aria-checked"), "true");
+		await page.user.click(home);
+		await waitFor(() => assert.equal(home.getAttribute("aria-checked"), "false"));
+		assert.ok(document.querySelector("[data-error-line]") === null);
+		assert.deepEqual(
+			page.log.calls.filter(({ method }) => method === "set").map(({ args }) => args),
+			[{ machineFile: false }, { projectFile: true }, { machineFile: false }],
+		);
+		page.behavior.setTicks(files, ["read"]);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-mcp-files-switch][data-disabled]").length, 2));
+		// An override starts from the two saved choices, even after losing Edit at Global.
+		const states: MakeState<McpFilesSwitches>[] = [];
+		page.render(
+			<McpFilesMake
+				blocked={false}
+				workspace={project}
+				overrides={files}
+				onState={(state) => {
+					states.push(state);
+				}}
+			/>,
+		);
+		await waitFor(() =>
+			assert.deepEqual(states.at(-1), { kind: "ready", input: { machineFile: false, projectFile: true } }),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps source selections in the Make draft with the same file paths", async () => {
+		page = await pageStandIns({ builtIns: ["things"], facets: [{ name: "mcp", facet: mcpWeb }] }, context);
+		const states: MakeState<McpFilesSwitches>[] = [];
+		page.render(
+			<McpFilesMake
+				blocked={false}
+				workspace={pi}
+				onState={(state) => {
+					states.push(state);
+				}}
+			/>,
+		);
+		const home = await page.screen.findByRole("checkbox", { name: "The machine's file" });
+		const local = await page.screen.findByRole("checkbox", { name: "The project's file" });
+		assert.ok(home.closest("label")?.textContent?.includes("~/.config/pi/mcp.json"));
+		assert.ok(local.closest("label")?.textContent?.includes(".pi/mcp.json"));
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { machineFile: true, projectFile: false } });
+		await page.user.click(home);
+		await page.user.click(local);
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { machineFile: false, projectFile: true } });
+		assert.deepEqual(
+			page.log.calls.filter(({ method }) => method === "set"),
+			[],
 		);
 		assert.deepEqual(page.errors, []);
 	});
