@@ -126,6 +126,28 @@ describe("the skills a place's Settings list, on the page", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("keeps skipped files and their sources when no skill can be mentioned", async () => {
+		const entry = { ...found("Reviews")[0]!, name: "x".repeat(201) };
+		const duplicate = {
+			...entry,
+			position: 1,
+			path: "/home/anna/.config/pi/skills/review/SKILL.md",
+			source: "user" as const,
+		};
+		page = await opened(standInRows("skills", SkillOrder, [entry, duplicate]), standInValue(true));
+		page.render(<Part />);
+		await page.screen.findByText("No skills apply here.");
+		assert.equal(page.screen.getByRole("heading").textContent, "Left out:");
+		assert.deepEqual(
+			[...document.querySelectorAll("[data-skills-skipped]")].map((row) => row.textContent),
+			[
+				`Project skills · ${entry.path}\nIts name is too long to mention with @.`,
+				`User skills · ${duplicate.path}\nIts name is taken by ${entry.path}.`,
+			],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("says which skill the agent gets only when mentioned", async () => {
 		page = await opened(standInRows("skills", SkillOrder, found("Reviews", true)), standInValue<boolean>(true));
 		page.render(<Part />);
@@ -141,7 +163,7 @@ describe("the skills a place's Settings list, on the page", () => {
 /** The skills a location gives in the place world: its working folder's project skill and file left out, the user's. */
 const REVIEW = `${WORK}/.pi/skills/review/SKILL.md`;
 const BARE = `${WORK}/.pi/skills/bare/SKILL.md`;
-const COMMIT = "/home/anna/.pi/agent/skills/commit/SKILL.md";
+const COMMIT = "/home/anna/.config/pi/skills/commit/SKILL.md";
 
 /** What the server finds at each location: the working folder's skills and the user's; at the home, the user's. */
 function foundAt(folder: string): { readonly skills: SkillRow[]; readonly skipped: SkippedRow[] } {
@@ -257,10 +279,26 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 
 	it("lists the session's skills under the switches: name, description, file; then those left out (desktop)", async () => {
 		const p = await open(SESSION);
-		assert.deepEqual(await rowLines('[data-skills-skill="review"]'), ["review", "Reviews code.", REVIEW]);
-		assert.deepEqual(await rowLines('[data-skills-skill="commit"]'), ["commit", "Writes commits.", COMMIT]);
+		assert.deepEqual(await rowLines('[data-skills-skill="review"]'), [
+			"@review · Project skills",
+			"Reviews code.",
+			REVIEW,
+		]);
+		assert.deepEqual(await rowLines('[data-skills-skill="commit"]'), [
+			"@commit · User skills",
+			"Writes commits.",
+			COMMIT,
+		]);
 		assert.equal(await heading(), "This session's agent gets:");
-		assert.deepEqual(await rowLines(`[data-skills-skipped="${BARE}"]`), [BARE, "No description."]);
+		assert.deepEqual(
+			p.screen.getAllByRole("heading").map((item) => item.textContent),
+			["This session's agent gets:", "Left out:"],
+		);
+		assert.ok(p.screen.getAllByRole("switch").every((row) => row.hasAttribute("data-disabled")));
+		assert.deepEqual(await rowLines(`[data-skills-skipped="${BARE}"]`), [
+			`Project skills · ${BARE}`,
+			"No description.",
+		]);
 		assert.deepEqual(
 			[...document.querySelectorAll<HTMLElement>("[data-skills-skill]")].map((row) => row.dataset.skillsSkill),
 			["review", "commit"],

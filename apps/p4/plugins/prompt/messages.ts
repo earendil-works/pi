@@ -37,8 +37,8 @@ export const messages = promptPlugin.messages({
 		agentsFilesLine: "Which AGENTS.md files the agents here read.",
 		skillsTitle: "Skills",
 		// What hiding the skills from above means at a place (`thingPage`'s `hiddenLine`).
-		skillsHidden: "Disabled here: no skills are offered here and below.",
-		skillsNote: "Offers the skills on the session's machine to the agent.",
+		skillsHidden: "If you disable this setting, agents here and below won’t have access to skills.",
+		skillsNote: "The agent can use skills on the session’s machine. If names match, project skills take priority.",
 		user: "User skills",
 		project: "Project skills",
 		skillsReading: "Reading…",

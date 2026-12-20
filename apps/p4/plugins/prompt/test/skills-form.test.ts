@@ -182,14 +182,21 @@ describe("the skills a place's Settings list", { skip: BROWSER_SKIP }, () => {
 			const w = await skillsWorld(viewport);
 			try {
 				await openFromSettings(w, 2);
-				assert.deepEqual(await rowLines(w, `[data-skills-skill="review"]`), ["review", "Reviews code.", w.review]);
+				assert.deepEqual(await rowLines(w, `[data-skills-skill="review"]`), [
+					"@review · Project skills",
+					"Reviews code.",
+					w.review,
+				]);
 				assert.deepEqual(await rowLines(w, `[data-skills-skill="commit"]`), [
-					"commit",
+					"@commit · User skills",
 					"Writes commits.",
 					w.commit,
 				]);
 				assert.equal(await heading(w), "This session's agent gets:");
-				assert.deepEqual(await rowLines(w, `[data-skills-skipped="${w.bare}"]`), [w.bare, "No description."]);
+				assert.deepEqual(await rowLines(w, `[data-skills-skipped="${w.bare}"]`), [
+					`Project skills · ${w.bare}`,
+					"No description.",
+				]);
 				const order = await w.page.browser.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-skills-skill]")].map((row) => row.dataset.skillsSkill)`,
 				);

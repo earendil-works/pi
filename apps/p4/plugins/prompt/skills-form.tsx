@@ -5,6 +5,7 @@
 import { Stack } from "@earendil-works/elanor-react";
 import {
 	type MakeProps,
+	RowHeading,
 	RowList,
 	RowNote,
 	TextRow,
@@ -18,7 +19,7 @@ import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { isMentionable } from "./skill-mention.ts";
-import { SkillsList } from "./skills-list.ts";
+import { type SkillSource, SkillsList } from "./skills-list.ts";
 import { type SWITCHES, type SwitchesLook, SwitchesMake, SwitchRows } from "./switches-form.tsx";
 
 /** The skills' texts and data attributes in the shared switch parts. */
@@ -81,11 +82,13 @@ const Skills = memo(function Skills({
 	// A name a mention can't take is no skill a person can name: left out, saying why.
 	const skills = kept.filter(({ name }) => isMentionable(name));
 	const skipped = [
-		...kept.filter(({ name }) => !isMentionable(name)).map(({ path }) => ({ path, why: t("skillNameUnusable") })),
+		...kept
+			.filter(({ name }) => !isMentionable(name))
+			.map(({ path, source }) => ({ path, source, why: t("skillNameUnusable") })),
 		...left.rows
 			.filter((file) => switches[file.source])
-			.map((file) => ({ path: file.path, why: t("noDescription") })),
-		...taken.map((file) => ({ path: file.path, why: t("nameTaken", file.by) })),
+			.map(({ path, source }) => ({ path, source, why: t("noDescription") })),
+		...taken.map(({ path, source, by }) => ({ path, source, why: t("nameTaken", by) })),
 	];
 	return (
 		<>
@@ -93,15 +96,18 @@ const Skills = memo(function Skills({
 				<Line line="none" />
 			) : (
 				<>
-					<RowNote data={{ "data-skills-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
+					<RowHeading>
+						<span data-skills-heading="">{t(HEADINGS[heading])}</span>
+					</RowHeading>
 					<RowList>
-						{skills.map(({ name, description, path, disableModelInvocation }) => (
+						{skills.map(({ name, description, path, source, disableModelInvocation }) => (
 							<SkillRow
 								description={description}
 								key={path}
 								mentionOnly={disableModelInvocation}
 								name={name}
 								path={path}
+								source={source}
 							/>
 						))}
 					</RowList>
@@ -109,10 +115,12 @@ const Skills = memo(function Skills({
 			)}
 			{skipped.length === 0 ? null : (
 				<>
-					<RowNote data={{ "data-skills-skipped-heading": "" }}>{t("skillsSkipped")}</RowNote>
+					<RowHeading>
+						<span data-skills-skipped-heading="">{t("skillsSkipped")}</span>
+					</RowHeading>
 					<RowList>
-						{skipped.map(({ path, why }) => (
-							<SkippedRow key={path} path={path} why={why} />
+						{skipped.map(({ path, source, why }) => (
+							<SkippedRow key={path} path={path} source={source} why={why} />
 						))}
 					</RowList>
 				</>
@@ -122,22 +130,25 @@ const Skills = memo(function Skills({
 });
 
 /**
- * A skill's row, one line each: its name, its description, its file, and for one the agent gets only when mentioned
+ * A skill's row, one line each: its mention and source, its description, its file, and for one the agent gets only when mentioned
  * (`mentionOnly`: left out of its list of skills) that it does.
  */
 const SkillRow = memo(function SkillRow({
 	name,
 	description,
 	path,
+	source,
 	mentionOnly,
 }: {
 	readonly name: string;
 	readonly description: string;
 	readonly path: string;
+	readonly source: SkillSource;
 	readonly mentionOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const lines = mentionOnly ? [name, description, t("skillMentionOnly"), path] : [name, description, path];
+	const title = `@${name} · ${t(LOOK.labels[source])}`;
+	const lines = mentionOnly ? [title, description, t("skillMentionOnly"), path] : [title, description, path];
 	return (
 		<TextRow
 			data={{ "data-skills-skill": name, "data-skills-mention-only": mentionOnly ? "" : undefined }}
@@ -148,9 +159,25 @@ const SkillRow = memo(function SkillRow({
 	);
 });
 
-/** A skill file left out: its path, and why. */
-const SkippedRow = memo(function SkippedRow({ path, why }: { readonly path: string; readonly why: string }) {
-	return <TextRow data={{ "data-skills-skipped": path }} empty="" text={`${path}\n${why}`} whole />;
+/** A skill file left out: its source, path and reason. */
+const SkippedRow = memo(function SkippedRow({
+	path,
+	source,
+	why,
+}: {
+	readonly path: string;
+	readonly source: SkillSource;
+	readonly why: string;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<TextRow
+			data={{ "data-skills-skipped": path }}
+			empty=""
+			text={`${t(LOOK.labels[source])} · ${path}\n${why}`}
+			whole
+		/>
+	);
 });
 
 /** What `Skills` reads of the list: how the look stands, the skills and the files skipped. */

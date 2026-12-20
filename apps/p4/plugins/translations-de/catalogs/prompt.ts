@@ -38,8 +38,10 @@ export const catalog = {
 		agentsFilesSection: "AGENTS.md-Dateien",
 		agentsFilesLine: "Welche AGENTS.md-Dateien die Agenten hier lesen.",
 		skillsTitle: "Skills",
-		skillsHidden: "Hier deaktiviert: Hier und darunter werden keine Skills angeboten.",
-		skillsNote: "Bietet dem Agenten die Skills auf dem Rechner der Sitzung an.",
+		skillsHidden:
+			"Wenn du diese Einstellung deaktivierst, stehen Agenten hier und darunter keine Skills zur Verfügung.",
+		skillsNote:
+			"Der Agent kann Skills auf dem Rechner der Sitzung nutzen. Bei gleichem Namen haben Skills des Projekts Vorrang.",
 		user: "Skills des Benutzers",
 		project: "Skills des Projekts",
 		skillsReading: "Wird gelesen…",
