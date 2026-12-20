@@ -1,7 +1,4 @@
-/*
- * The command menu's dialog: Elanor's search dialog, the whole screen on a phone (below 48rem, `useNarrowViewport`'s
- * line), its content clear of the window's top and bottom insets; the field's chips; a command's row beside its ⋯. Elanor's tokens only.
- */
+/* Elanor's search dialog on desktop and the same field and results in a bottom drawer on phones. */
 
 /* Its one column as wide as the dialog, never its content's least width: the field's chips shrink within it. */
 .popup {
@@ -30,38 +27,32 @@
 	max-inline-size: 12rem;
 }
 
-/* A command's row takes the line, its ⋯ beside it. */
+/* The result fills the row, including the area behind its separate ⋯ button. Reserve that space
+ * even while the button is hidden so key caps never move on hover. */
 .line {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 }
 
-.line > :first-child {
-	flex: 1 1 auto;
-	min-inline-size: 0;
+.line > [data-command-row] {
+	grid-area: 1 / 1;
+	padding-inline-end: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-padding-large));
+}
+
+/* Leave room for the icon and key caps even when a translated command title is long. */
+.line > [data-command-row] > [data-command-label] {
+	flex-shrink: 1;
 }
 
 .more {
-	flex: none;
+	grid-area: 1 / 1;
+	justify-self: end;
+	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
 }
 
 @media (width < 48rem) {
-	.popup {
-		inset: 0;
-		max-inline-size: none;
-		max-block-size: none;
-		margin: 0;
-		border: 0;
-		border-radius: 0;
-		padding-block-start: max(
-			var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
-			calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
-		);
-		padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-	}
-
 	/* Page, machine and folder chips can leave no room at all for the query. Wrap them above the search icon,
 	 * input and Close. Bound even a deep stack so the results stay reachable. */
 	.form {
@@ -75,9 +66,43 @@
 		max-block-size: 30dvh;
 		overflow: auto;
 	}
+}
 
-	.more {
-		block-size: var(--semantic-dimension-size-x-large);
-		inline-size: var(--semantic-dimension-size-x-large);
+@media (width >= 48rem) and (hover: hover) {
+	.line:not(:hover, :focus-within) .more:not([aria-expanded="true"]) {
+		opacity: 0;
 	}
+}
+
+.viewport {
+	inset-block-start: max(
+		var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	inset-block-end: var(--drawer-keyboard-inset, 0px);
+}
+
+/* Keep the field still as the result count changes. Only the results scroll. */
+.drawer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto auto minmax(0, 1fr);
+	inline-size: 100%;
+	block-size: min(90dvh, 100%);
+	padding: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+	overflow: hidden;
+	/* Don't let the drawer break a result's timestamp mid-word. */
+	overflow-wrap: normal;
+	border-start-start-radius: var(--semantic-dimension-radius-large);
+	border-start-end-radius: var(--semantic-dimension-radius-large);
+}
+
+.handle {
+	justify-self: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-border-width-focus-halo);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-border-primary);
 }

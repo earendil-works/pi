@@ -1,5 +1,5 @@
 // The command menu in a browser (`menu-hold.tsx`, `menu.tsx`, `menu-parts.tsx`, `go-to.tsx`, `menu-button.tsx`), at
-// both widths, light and dark: mod+K opens it over the page, the field focused (the whole screen on a phone), and
+// both widths, light and dark: mod+K opens it over the page, the field focused (a bottom drawer on a phone), and
 // Escape closes it with the focus back where it was; the arrows move the highlight, Enter runs the highlighted row as
 // a click does (Go to: two documents at Global, each opened at its address); a row's ⋯ "Change keys…" opens the
 // person's settings at Keyboard shortcuts on its command; Back closes it whole, leaving no entry, and so does mod+K
@@ -114,15 +114,36 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 					),
 				);
 				await browser.screenshot(`${SHOTS}commands-menu-${name}-${colorScheme}.png`);
-				if (name === "phone")
-					// The whole screen: the dialog reaches the window's four edges.
-					assert.deepEqual(
-						await browser.evaluate(`(() => {
-							const box = document.querySelector("[data-command-menu]").getBoundingClientRect();
-							return [box.left, box.top, box.right === innerWidth, box.bottom === innerHeight];
-						})()`),
-						[0, 0, true, true],
-					);
+				if (name === "phone") {
+					const box = await browser.box("[data-command-menu]");
+					assert.ok(box.y > 0 && Math.abs(box.y + box.height - viewport.height) < 1, "a bottom drawer");
+					assert.equal(box.width, viewport.width);
+				}
+				assert.ok(
+					await browser.evaluate(`[...document.querySelectorAll("[data-command-group] [data-command-row]")].every(
+						row => row.querySelector("svg")?.getBoundingClientRect().width > 0
+					)`),
+					"every command has a visible icon",
+				);
+				const row = await browser.box("[data-command-row][data-highlighted]");
+				const more = await browser.box("[data-command-row][data-highlighted] + [data-command-more]");
+				assert.ok(row.x + row.width >= more.x + more.width, "the highlight extends behind the menu button");
+				if (name === "phone") assert.deepEqual([more.width, more.height], [32, 32], "the default icon button");
+				const visible = `document.querySelector("[data-command-more]").checkVisibility({ opacityProperty: true })`;
+				assert.equal(await browser.evaluate(visible), name === "phone");
+				if (name === "desktop") {
+					await browser.call("Input.dispatchMouseEvent", {
+						type: "mouseMoved",
+						x: row.x + row.width / 2,
+						y: row.y + row.height / 2,
+					});
+					await browser.wait(visible);
+					await browser.screenshot(`${SHOTS}commands-hover-${name}-${colorScheme}.png`);
+					await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+					await browser.wait(`!${visible}`);
+					await browser.evaluate('document.querySelector("[data-command-more]").focus()');
+					assert.equal(await browser.evaluate(visible), true, "keyboard focus reveals the menu button");
+				}
 				await browser.type("[data-command-menu] input", "deploy");
 				await browser.wait(GO_TO_SHOWN);
 				await browser.wait(`document.querySelector('[data-command-row="Deploy fix"]') !== null`);
@@ -238,6 +259,20 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(NONE), true, "the coding app");
 			assert.deepEqual(browser.errors, []);
 		});
+
+	it("a swipe down dismisses the phone drawer and its history entry", async () => {
+		const { browser } = (await opened(PHONE)).page;
+		const before = (await browser.history()).index;
+		await press(browser, KEY_K, await modOf(browser));
+		await browser.wait(OPEN);
+		await browser.settled("[data-command-menu]");
+		const handle = await browser.box("[data-command-handle]");
+		const x = handle.x + handle.width / 2;
+		await browser.swipe(x, handle.y + handle.height / 2, x, PHONE.height - 1);
+		await browser.wait(CLOSED);
+		assert.equal((await browser.history()).index, before);
+		assert.deepEqual(browser.errors, []);
+	});
 
 	it("opens the command menu from the phone drawer after closing it", async () => {
 		const { page: opening, session, checklist } = await opened(PHONE);

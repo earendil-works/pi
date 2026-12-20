@@ -9959,15 +9959,17 @@ problems and whether its held changes apply), which the editor shows them. The p
 `contribute` object following the preference and `PiKeys` live, a side that didn't change keeping its map). **The menu**
 (`OpenMenu`, `pi.commands.open`: `mod+k`, and `{ key: "mod+shift+k", platform: "other" }` for a terminal off a Mac) is
 handled by a page hold at the page level: pressed while open it closes; an app keeping the reader in has none. It is
-Elanor's `SearchDialog` (the whole screen on a phone), one sheet (Back closes it whole), its popup the menu's modal
-scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again whenever the page's scopes change
-(`useCommandsVersion`), so a menu opened before the app drew its views fills in: the commands handled on the walk from
-where the focus was as it opened (a press on its button counts the element focused before the press), the nearest
-handler of each, the page level's last, less the menu's own command and those whose args the schema doesn't let be left
-out (the menu has none to give), each with its first key and a ⋯ with "Change keys…" (the editor on that command, once
-the menu closed). Typing ranks commands and destinations together. Each command takes its best `rankLabel` score
-across its title and search terms. Commands win ties with destinations. Ties between commands favor a title
-match, then higher priority, then title order.
+Elanor's `SearchDialog`, with its field and results in a bottom drawer on a phone. It is one sheet (Back closes it
+whole), its popup the menu's modal scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again
+whenever the page's scopes change (`useCommandsVersion`), so a menu opened before the app drew its views fills in:
+the commands handled on the walk from where the focus was as it opened (a press on its button counts the element
+focused before the press), the nearest handler of each, the page level's last, less the menu's own command and those
+whose args the schema doesn't let be left out (the menu has none to give). Each command shows its icon (⌘ if it
+declares none), its first key and a ⋯ with "Change keys…" (the editor on that command, once the menu closed).
+The highlight spans the whole row, including ⋯. On a phone ⋯ always shows; on desktop it shows
+on hover, keyboard focus or while its menu is open. Typing ranks commands and destinations together. Each command
+takes its best `rankLabel` score across its title and search terms. Commands win ties with destinations. Ties between
+commands favor a title match, then higher priority, then title order.
 Mention sources with `purpose: "open"` receive the current workspace (Global without one). They can search more
 widely, as session titles do. The menu uses `useReportedList` from `/v1/web/mentions` to drop late answers, disable
 stale results and report failures. Only targets the menu can open appear. Arrow navigation keeps the current rows

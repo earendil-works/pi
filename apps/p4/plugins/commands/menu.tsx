@@ -15,7 +15,8 @@
 // Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the menu whole (one sheet).
 // Each command's ⋯ offers "Change keys…" to open Keyboard shortcuts on that command (`openKeysFor`).
 
-import { Chip, IconButton, SearchDialog, Stack, Text } from "@earendil-works/elanor-react";
+import { Autocomplete } from "@base-ui/react/autocomplete";
+import { Chip, Drawer, IconButton, SearchDialog, Stack, Text } from "@earendil-works/elanor-react";
 import { checkValue, type MessageData, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
@@ -105,23 +106,22 @@ export function CommandMenuView(props: CommandMenuViewProps) {
 	// One map of continues for the menu's life: rows add theirs as they are drawn.
 	const [continues] = useState(() => new Map<Element, () => void>());
 	const menu = useMemo<MenuPick>(() => ({ pick: props.pick, continues }), [props.pick, continues]);
-	const { close } = props;
 	return (
 		<MenuContext value={menu}>
-			<SearchDialog.Root onOpenChange={(next) => (next ? undefined : close())} open>
-				{/* Keyed by its depth and kind: each page starts with its own query and chips. */}
-				<Popup
-					back={props.back}
-					focused={props.focused}
-					key={`${props.stack.length}:${top.kind}`}
-					label={t("search")}
-					placeholder={placeholder}
-					scope={own}
-					stack={props.stack}
-					top={top}
-					closeLabel={t("close")}
-				/>
-			</SearchDialog.Root>
+			{/* Keyed by its depth and kind: each page starts with its own query and chips. */}
+			<Popup
+				back={props.back}
+				focused={props.focused}
+				key={`${props.stack.length}:${top.kind}`}
+				label={t("search")}
+				narrow={narrow}
+				close={props.close}
+				placeholder={placeholder}
+				scope={own}
+				stack={props.stack}
+				top={top}
+				closeLabel={t("close")}
+			/>
 		</MenuContext>
 	);
 }
@@ -138,6 +138,8 @@ function Popup(props: {
 	readonly label: string;
 	readonly placeholder: string;
 	readonly closeLabel: string;
+	readonly narrow: boolean;
+	readonly close: () => void;
 }) {
 	const [query, setQuery] = useState(props.top.kind === "page" ? (props.top.query ?? "") : "");
 	const order = useRef<readonly string[]>([]);
@@ -198,48 +200,80 @@ function Popup(props: {
 			goOn();
 		}
 	};
+	const onOpenChange = (open: boolean) => {
+		if (!open) props.close();
+	};
+	const onValueChange = (value: string) => {
+		setFixed(undefined);
+		setQuery(value);
+	};
+	const content = (
+		<CommandScopeProvider scope={scope}>
+			<PopupElement value={element}>
+				<SearchDialog.Form className={styles.form} onSubmit={(event) => event.preventDefault()}>
+					<FieldChips back={back} chips={chips} stack={stack} />
+					<SearchDialog.Input onKeyDown={onKeyDown} placeholder={props.placeholder} ref={field} />
+					<SearchDialog.Close aria-label={props.closeLabel} data-command-close="" />
+				</SearchDialog.Form>
+				<SearchDialog.Results>
+					<SearchDialog.List aria-label={props.label}>
+						<MenuInput value={input}>
+							<MenuQuery value={query}>
+								{top.kind === "root" ? (
+									<RootPage
+										beneath={scope.scope}
+										focused={props.focused}
+										query={query.trim()}
+										order={order}
+										fixed={fixed}
+									/>
+								) : (
+									top.page
+								)}
+							</MenuQuery>
+						</MenuInput>
+					</SearchDialog.List>
+					<SearchDialog.Status />
+				</SearchDialog.Results>
+			</PopupElement>
+		</CommandScopeProvider>
+	);
+	const popup = { "aria-label": props.label, "data-command-menu": "", ref };
+	if (props.narrow) {
+		// SearchDialog.Popup owns both a dialog and an inline autocomplete. Supply just the latter
+		// inside the drawer so there is only one focus trap, backdrop and dismissal.
+		return (
+			<Drawer.Root open onOpenChange={onOpenChange}>
+				<Drawer.VirtualKeyboardProvider>
+					<Drawer.Portal>
+						<Drawer.Backdrop />
+						<Drawer.Viewport className={styles.viewport}>
+							<Drawer.Popup {...popup} className={styles.drawer} initialFocus={field}>
+								<span aria-hidden className={styles.handle} data-command-handle="" />
+								<Autocomplete.Root
+									inline
+									open
+									mode="none"
+									autoHighlight="always"
+									keepHighlight
+									value={query}
+									onValueChange={onValueChange}
+								>
+									{content}
+								</Autocomplete.Root>
+							</Drawer.Popup>
+						</Drawer.Viewport>
+					</Drawer.Portal>
+				</Drawer.VirtualKeyboardProvider>
+			</Drawer.Root>
+		);
+	}
 	return (
-		<SearchDialog.Popup
-			aria-label={props.label}
-			className={styles.popup}
-			data-command-menu=""
-			onValueChange={(value) => {
-				setFixed(undefined);
-				setQuery(value);
-			}}
-			ref={ref}
-			value={query}
-		>
-			<CommandScopeProvider scope={scope}>
-				<PopupElement value={element}>
-					<SearchDialog.Form className={styles.form} onSubmit={(event) => event.preventDefault()}>
-						<FieldChips back={back} chips={chips} stack={stack} />
-						<SearchDialog.Input onKeyDown={onKeyDown} placeholder={props.placeholder} ref={field} />
-						<SearchDialog.Close aria-label={props.closeLabel} data-command-close="" />
-					</SearchDialog.Form>
-					<SearchDialog.Results>
-						<SearchDialog.List aria-label={props.label}>
-							<MenuInput value={input}>
-								<MenuQuery value={query}>
-									{top.kind === "root" ? (
-										<RootPage
-											beneath={scope.scope}
-											focused={props.focused}
-											query={query.trim()}
-											order={order}
-											fixed={fixed}
-										/>
-									) : (
-										top.page
-									)}
-								</MenuQuery>
-							</MenuInput>
-						</SearchDialog.List>
-						<SearchDialog.Status />
-					</SearchDialog.Results>
-				</PopupElement>
-			</CommandScopeProvider>
-		</SearchDialog.Popup>
+		<SearchDialog.Root open onOpenChange={onOpenChange}>
+			<SearchDialog.Popup {...popup} className={styles.popup} value={query} onValueChange={onValueChange}>
+				{content}
+			</SearchDialog.Popup>
+		</SearchDialog.Root>
 	);
 }
 
@@ -421,7 +455,7 @@ function CommandRow({ offered }: { readonly offered: Offered }) {
 	return (
 		<div className={styles.line}>
 			<MenuRow
-				icon={declaration.icon}
+				icon={declaration.icon ?? KeyboardCommandKeyIcon}
 				placeholder={declaration.forQuery && text(declaration.forQuery.placeholder)}
 				name={declaration.id}
 				onPick={() => handled.handler.run(undefined)}
@@ -449,6 +483,7 @@ function RowMore({ command, title }: { readonly command: string; readonly title:
 						aria-label={t("more", title)}
 						className={styles.more}
 						data-command-more={command}
+						density="default"
 						hierarchy="tertiary"
 					/>
 				}
@@ -457,7 +492,8 @@ function RowMore({ command, title }: { readonly command: string; readonly title:
 			</Menu.Trigger>
 			<Menu.Portal container={container}>
 				<Menu.Positioner align="end">
-					<Menu.Popup data-command-more-popup="">
+					{/* A press on a menu item must not start a drawer drag and capture the pointer. */}
+					<Menu.Popup data-command-more-popup="" data-base-ui-swipe-ignore="">
 						<Menu.Item
 							data-command-change-keys=""
 							onClick={() => menu.pick({ name: command, title: t("changeKeys") }, () => openKeysFor(command))}

@@ -18,6 +18,7 @@ import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
 	Apps,
 	AppsIcon,
+	AutoAwesomeIcon,
 	CheckIcon,
 	type Command,
 	type CommandResult,
@@ -27,6 +28,7 @@ import {
 	LogoutIcon,
 	navigate,
 	PersonIcon,
+	PublicIcon,
 	useAction,
 	useCommand,
 	useLinks,
@@ -49,10 +51,18 @@ import { signingOut, useSignOutOffered } from "./sign-out.ts";
 import { THEMES } from "./theme.tsx";
 
 /** Theme: a menu page of System, Light and Dark; a pick writes the person's Theme. */
-export const ChangeTheme: Command = { id: chromePlugin.id("theme"), title: messages.message("theme") };
+export const ChangeTheme: Command = {
+	id: chromePlugin.id("theme"),
+	title: messages.message("theme"),
+	icon: AutoAwesomeIcon,
+};
 
 /** Language: a menu page of the browser's language and each offered one; a pick writes the person's Language. */
-export const ChangeLanguage: Command = { id: chromePlugin.id("language"), title: messages.message("language") };
+export const ChangeLanguage: Command = {
+	id: chromePlugin.id("language"),
+	title: messages.message("language"),
+	icon: PublicIcon,
+};
 
 /** Your settings: opens the person's own modal route (`MeModalRoute`) over the page shown. */
 export const OpenMe: Command = { id: chromePlugin.id("me"), title: messages.message("openMe"), icon: PersonIcon };

@@ -6,7 +6,7 @@
 // measured in them). The keys are the person's to change (the commands plugin's preference); the size is kept per
 // device, in `localStorage`: a phone and a desktop want different sizes.
 
-import { type Command, useCommand } from "@earendil-works/p4/v1/web";
+import { ArrowDownwardIcon, ArrowUpwardIcon, type Command, TitleIcon, useCommand } from "@earendil-works/p4/v1/web";
 import { useLayoutEffect, useRef } from "react";
 import { messages } from "./messages.ts";
 import { chromePlugin } from "./plugin.ts";
@@ -51,6 +51,7 @@ function stepped(scale: number, by: -1 | 0 | 1): number {
 export const TextBigger: Command = {
 	id: chromePlugin.id("text-bigger"),
 	title: messages.message("textBigger"),
+	icon: ArrowUpwardIcon,
 	keys: ["mod+=", "mod+shift+="],
 	repeats: true,
 };
@@ -59,6 +60,7 @@ export const TextBigger: Command = {
 export const TextSmaller: Command = {
 	id: chromePlugin.id("text-smaller"),
 	title: messages.message("textSmaller"),
+	icon: ArrowDownwardIcon,
 	keys: ["mod+-", "mod+shift+-"],
 	repeats: true,
 };
@@ -67,6 +69,7 @@ export const TextSmaller: Command = {
 export const TextReset: Command = {
 	id: chromePlugin.id("text-reset"),
 	title: messages.message("textReset"),
+	icon: TitleIcon,
 	keys: ["mod+0"],
 };
 

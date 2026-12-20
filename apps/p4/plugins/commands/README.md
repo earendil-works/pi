@@ -7,8 +7,8 @@ with their editor, and the Pi's and the device policy's `keybindings.json`, whic
 ## What it adds
 
 - **The command menu** (command `pi.commands.open`, keys `mod+k`, and `mod+shift+k` off a Mac): the commands the place
-  where the focus is can run and the destinations found by mention sources. On a phone it fills the
-  screen. Apps place its button (`CommandMenuButton`) where their navigation is.
+  where the focus is can run and the destinations found by mention sources. On a phone it opens in a
+  bottom drawer. Apps place its button (`CommandMenuButton`) where their navigation is.
 - **Keyboard shortcuts** (preference `pi.commands.keys`): a person's own changes to the keys, per command `{ add,
   remove }`, edited in their settings.
 - **`keybindings.json`**: the Pi's keys, and the device policy's, read live from the config folders, never written.
@@ -20,7 +20,9 @@ with their editor, and the Pi's and the device policy's `keybindings.json`, whic
 ## For people
 
 - **The menu.** Press Cmd+K (Ctrl+K elsewhere, or Ctrl+Shift+K in a terminal). The menu opens with the commands
-  available where the focus was. Commands keep their shortcuts and **⋯ → Change keys…** as you type.
+  available where the focus was. A command without its own icon shows ⌘. Commands keep their shortcuts
+  and **⋯ → Change keys…** as you type.
+  On desktop, hover over a command or tab to its ⋯ to see it. On a phone ⋯ always shows.
   The best match across commands and destinations comes first. A command wins a tie with a destination.
   Once you move with the arrow keys, new results appear below the existing rows until you edit the query.
   The Session search plugin adds **Search messages for “…”** after the matches and searches only when picked.
