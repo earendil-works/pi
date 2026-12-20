@@ -190,9 +190,18 @@ function RadiusTarget({
 		choose === undefined ? null : (
 			<ActionRow data={{ "data-backup-radius": "" }} disabled={pending} label={t("useRadius")} onChoose={choose} />
 		);
-	// Manage on Backup alone still allows a target choice. Don't assume a hidden account is signed out.
-	if (row === undefined) return !owner && listed.kind === "ready" ? pick : null;
-	if (account.kind !== "ready") return null;
+	// Manage on Backup alone allows a target choice. Only a known sign-out should replace it with setup.
+	if (row === undefined || account.kind !== "ready") {
+		const lookup = row === undefined ? listed : account;
+		if (pick === null || lookup.kind === "loading") return null;
+		const error = lookup.kind === "failed" ? lookup.error : lookup.kind === "unavailable" ? lookup.why : undefined;
+		return (
+			<>
+				{pick}
+				<ErrorLine text={error} />
+			</>
+		);
+	}
 	if (account.held.data.account.status === "signedIn") return pick;
 	return (
 		<ValueRow

@@ -264,7 +264,7 @@ async function settingsFor(
 	enabled: boolean,
 	readOnly: boolean,
 	locked?: readonly string[],
-	radius?: AccountState,
+	radius?: AccountState | "failed",
 ): Promise<PageStandIns> {
 	const page = await pageStandIns(
 		{
@@ -304,7 +304,10 @@ async function settingsFor(
 			},
 			serve: [
 				standIn(RadiusAccount, ({ answer }) => ({
-					account: () => constant(radius ?? { status: "signedOut" }),
+					account: () => {
+						if (radius === "failed") throw new Error("Radius account unavailable");
+						return constant(radius ?? { status: "signedOut" });
+					},
 					sync: () => constant(true),
 					listing: () => constant({ kind: "none" }),
 					machines: () => constant({ rows: [], moreAfter: false }),
@@ -362,6 +365,19 @@ describe("the Radius target", () => {
 		page = await settingsFor(false, true, false, []);
 		await page.screen.findByRole("button", { name: "Back up to your Radius account" });
 		assert.ok(document.querySelector("[data-backup-radius-setup]") === null);
+	});
+
+	it("keeps the target choice beside an account read failure without offering setup", async () => {
+		page = await settingsFor(true, true, false, [], "failed");
+		await page.screen.findByRole("alert");
+		const pick = page.screen.getByRole("button", { name: "Back up to your Radius account" });
+		assert.ok(document.querySelector("[data-backup-radius-setup]") === null);
+		await page.user.click(pick);
+		await waitFor(() => assert.equal(page!.screen.getAllByRole("alert").length, 2));
+		assert.deepEqual(
+			page.log.calls.map(({ method }) => method),
+			["setTarget"],
+		);
 	});
 
 	it("explains who can sign in without offering a non-owner a setup link or a failing write", async () => {
