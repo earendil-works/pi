@@ -1467,6 +1467,39 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
   "this-pi", part: "acme.sync.account", order: 20, component: SyncAccountRow }])`, in This Pi (`slot: "this-pi"`,
   after the chrome's Plugins 10 and Policy 11 by `order`) or after Pi's things (`slot: "things"`).
 
+**Example: Coding tools.** Give the kind one body for Global and Session Settings. The hosts supply the title,
+navigation, origin and inherited actions. Don't add another drawer around the part. The tools plugin registers
+two components because editing an existing thing and choosing its initial values have different save rules:
+
+```tsx
+// plugins/tools/web.tsx
+thingPage(self, CodingToolsKind, {
+  title: messages.message("kindTitle"),
+  icon: TerminalIcon,
+  views: [],
+  configuration: true,
+  make: { component: CodingToolsMake },
+  settings: { component: CodingToolsSettings },
+  hiddenLine: messages.message("hiddenLine"),
+});
+```
+
+- In `CodingToolsSettings`, read live values with `useWatch`. Derive `const edit = readOnly ? undefined :
+  held.can.edit` before offering a write. An inherited copy may be read-only here even for someone allowed to edit
+  the original. Show the values without edit actions. Check locks too when the kind has lockable fields.
+- A switch changes one existing permission now. The Lines and Bytes limits each have their own `useAction(held)`
+  and send only their own field. A failure belongs beside that control, not in place of the whole list.
+  In `CodingToolsMake`, checkboxes change a draft; New here or Override here submits the initial choices together.
+  Use a labeled radio group for one choice when each alternative needs an explanation.
+- For a short list use `PickRow` with `presentation="dropdown"`; it opens at the row even on a phone.
+  Use `ModelPicker` with `variant="rows"` for model search and thinking. The long model list alone needs a
+  sheet on a phone. For folders use `LocationPicker` with `look="row"`: Browse stays in its command menu.
+  Picking calls `onChange` and closes the menu; cancel returns to the same page or drawer without writing.
+- For fields that must agree, validate and save one draft. Keep Save visible and disabled until dirty, submit the
+  same form on Enter in a single-line field, and keep refused edits for retry. A multiline editor keeps Enter for
+  line breaks. A short explanation can expand inline. Give an action a button, a destination a link, and a task
+  needing its own space a `RowSheet`. On close, check that focus returns to a usable control in the parent.
+
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
 screens"](apps.md#settings-screens).
 
