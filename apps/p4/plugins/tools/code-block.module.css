@@ -27,9 +27,10 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
+/* The secondary size, as a diff's, a terminal's and a file's. */
 .snippet {
 	min-inline-size: 0;
-	font: var(--semantic-typography-code-primary);
+	font: var(--semantic-typography-code-secondary);
 	border-radius: var(--semantic-dimension-radius-small);
 }
 

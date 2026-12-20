@@ -24,10 +24,10 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
-/* The code's font, so `lh` is a line of code. */
+/* The code's font, so `lh` is a line of code: the secondary size, as a diff's, a terminal's and a file's. */
 .box {
 	min-inline-size: 0;
-	font: var(--semantic-typography-code-primary);
+	font: var(--semantic-typography-code-secondary);
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
