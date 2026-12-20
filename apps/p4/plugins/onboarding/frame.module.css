@@ -29,8 +29,8 @@
 }
 
 /* The tour's bar (`TourBar`): fixed at the window's bottom in its middle, as wide as its presses, on the canvas so what
- * scrolls under it never shows through. On a screen wider than a phone Back and Next are in it, by its presses: Back
- * first, Next last. */
+ * scrolls under it never shows through; in the frame (`.tour > .bar`, below) under the card instead. Out of a talk Back
+ * and Next are in it, by its presses: Back first, Next last. */
 .bar {
 	position: fixed;
 	inset-inline: 0;
@@ -53,6 +53,14 @@
 	border-start-start-radius: var(--semantic-dimension-radius-large);
 	border-start-end-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-canvas);
+}
+
+/* In the frame, out of a talk: right under the card's room, kept in sight at the
+ * window's bottom while the tour scrolls (a window too short for it all). */
+.tour > .bar {
+	position: sticky;
+	inset-inline: auto;
+	flex-shrink: 0;
 }
 
 /* The bar over all a step change glides, the phone growing past it too, and never fading: its new look at once. */
@@ -355,15 +363,11 @@
 	fill: currentColor;
 }
 
-/* Back and Next: by default a row at the top, Back left and Next right (Next keeps right with no Back). The body
- * spans it across its columns, first (`order`); out of a talk on a narrow screen the body lets its items into the
- * tour's column (`display: contents`), so the row goes above the logo. Out of a talk on a screen wider than a phone
- * they are in the tour's bar instead (`.bar`). */
+/* Back and Next: in the session a row under the card, Back left and Next right (Next keeps right with no Back); out of
+ * a talk in the tour's bar (`.bar`). */
 .actions {
 	view-transition-name: tour-actions;
 	display: flex;
-	order: -1;
-	grid-column: 1 / -1;
 	align-items: center;
 	inline-size: 100%;
 }
@@ -401,6 +405,34 @@
 	.tour:not([data-talking]) .panel {
 		flex-shrink: 0;
 	}
+}
+
+/* Out of a talk: the head, the box, the card and the bar one block in the middle of the window, the bar in it (no room
+ * kept for a fixed one), clear of the window's controls and its rounded foot in an app's window (the host bridge's
+ * insets). The box and the card each keep the room of their tallest step (the box with the session in it; the provider
+ * step's card, taller on a phone's narrow column), so the block's height, and with it Back and Next, stay put from step
+ * to step; a taller one (more providers, a larger text) pushes them down. */
+.tour:not([data-talking]) {
+	--box-room: 8.75rem;
+	--card-room: 23rem;
+	justify-content: safe center;
+	padding-block-start: calc(
+		max(var(--safe-area-inset-top, 0px), calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))) +
+		var(--semantic-dimension-space-padding-large)
+	);
+	padding-block-end: var(--safe-area-inset-bottom, 0px);
+}
+
+/* The box at the room's foot, at the card's usual distance; the room left over sits under the head. */
+.tour:not([data-talking]) .stage {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	min-block-size: var(--box-room);
+}
+
+.tour:not([data-talking]) .panel {
+	min-block-size: var(--card-room);
 }
 
 @media (min-width: 64rem) {
@@ -451,7 +483,6 @@
 }
 
 .tour[data-talking] .actions {
-	order: 0;
 	margin-block-start: var(--semantic-dimension-space-gap-small);
 }
 
@@ -509,6 +540,11 @@
 	.tour {
 		padding: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-large)
 			calc(var(--bar-room) + var(--semantic-dimension-space-padding-x-large));
+	}
+
+	/* The provider step's card on a phone's narrow column. */
+	.tour:not([data-talking]) {
+		--card-room: 26.75rem;
 	}
 
 	/* A smaller logo with less room under it on a phone: the map and the card need the height. */
