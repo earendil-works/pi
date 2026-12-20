@@ -49,6 +49,8 @@ export const catalog = {
 		folder: "Ein Ordner",
 		radius: "Dein Radius-Konto",
 		useRadius: "In deinem Radius-Konto sichern",
+		radiusSetup: "Melde dich unter Global → Radius-Verbindung an, um hier zu sichern.",
+		radiusOwner: "Ein Eigentümer muss sich unter Global → Radius-Verbindung anmelden, um hier zu sichern.",
 		restoreWhy: "Ein Pi aus seiner Sicherung wiederherstellen",
 		restoreFolder: "Ein Ordner",
 		restoreOnMachine:

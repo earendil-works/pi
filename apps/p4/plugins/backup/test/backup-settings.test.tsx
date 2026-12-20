@@ -26,6 +26,7 @@ import {
 	Workspace,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type AccountState, RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -85,7 +86,7 @@ const sessionPlaces = (n: number, hidden: readonly number[] = []) =>
  * The part on page stand-ins over `n` synced sessions (`hidden`: those the reader may not hold), its synced sheet open
  * once its count is in; `rows` the list's source.
  */
-async function sheetOver(n: number, hidden: readonly number[] = []) {
+async function sheetOver(n: number, hidden: readonly number[] = [], onRead?: (request: "first" | "more") => void) {
 	const counts = standInValue<Counts>({ synced: n, retrying: 0, paused: 0, stopped: 0 });
 	const rows = standInRows(
 		"backups",
@@ -124,8 +125,15 @@ async function sheetOver(n: number, hidden: readonly number[] = []) {
 						host.serve(
 							BackupsList,
 							(_params, _principal, _admitted, self) => {
+								onRead?.("first");
 								const list = rows.list(self, "list", { first: 50 });
-								return { list: list.value, more: (ctx) => list.more(ctx) };
+								return {
+									list: list.value,
+									more: (ctx) => {
+										onRead?.("more");
+										return list.more(ctx);
+									},
+								};
 							},
 							{ admit: () => constant(allow({})) },
 						),
@@ -195,6 +203,31 @@ describe("the backup's sessions sheet on the page", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("shows a failed sessions read instead of an empty sheet", async () => {
+		page = (
+			await sheetOver(1, [], () => {
+				throw new Error("List unavailable");
+			})
+		).page;
+		await page.screen.findByRole("alert");
+		assert.equal(lines().length, 0);
+	});
+
+	it("shows a paging failure in the sessions sheet and keeps the loaded rows for a retry", async () => {
+		let attempts = 0;
+		page = (
+			await sheetOver(51, [], (request) => {
+				if (request === "more" && ++attempts === 1) throw new Error("Page unavailable");
+			})
+		).page;
+		await page.user.click(await page.screen.findByRole("button", { name: "More sessions" }));
+		await page.screen.findByRole("alert");
+		assert.equal(lines().length, 50);
+		await page.user.click(page.screen.getByRole("button", { name: "More sessions" }));
+		await waitFor(() => assert.equal(lines().length, 51));
+		assert.ok(page.screen.queryByRole("alert") === null);
+	});
+
 	it("names every loaded session through one names hold per page: hidden ones keep the label, a rename one line", async () => {
 		const opened = await sheetOver(150, [5]);
 		page = opened.page;
@@ -231,6 +264,7 @@ async function settingsFor(
 	enabled: boolean,
 	readOnly: boolean,
 	locked?: readonly string[],
+	radius?: AccountState,
 ): Promise<PageStandIns> {
 	const page = await pageStandIns(
 		{
@@ -248,18 +282,58 @@ async function settingsFor(
 						],
 					}),
 			facets: [{ name: "backup-test-texts", facet: TEXTS }],
-			components: [componentOf(RecoveryKeyRow, FakeRecoveryKeyRow), componentOf(LocationPicker, () => null)],
+			components: [componentOf(RecoveryKeyRow, FakeRecoveryKeyRow), componentOf(LocationPicker, Picker)],
 			as: { person: ids.person("anna"), name: "Anna", owner },
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Pi",
-				things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				things: [
+					{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
+					{
+						thing: ids.thing("radius", RadiusAccount),
+						kind: RadiusAccount.name,
+						name: "Radius",
+						ticks: radius ? ["manage"] : [],
+					},
+				],
+			},
+			answers: ({ method }) => {
+				if (method === "setTarget") throw new Error("Backup target refused");
+				return null;
 			},
 			serve: [
+				standIn(RadiusAccount, ({ answer }) => ({
+					account: () => constant(radius ?? { status: "signedOut" }),
+					sync: () => constant(true),
+					listing: () => constant({ kind: "none" }),
+					machines: () => constant({ rows: [], moreAfter: false }),
+					models: () => constant(true),
+					tools: () => constant(false),
+					remote: () => constant(false),
+					remoteStatus: () => constant({ status: "off" }),
+					remoteName: () => constant({ chosen: null, device: "studio" }),
+					device: () => constant({ kind: "off" }),
+					signIn: (args, ctx) => answer("signIn", args, ctx),
+					signOut: (args, ctx) => answer("signOut", args, ctx),
+					setSync: (args, ctx) => answer("setSync", args, ctx),
+					addMachine: (args, ctx) => answer("addMachine", args, ctx),
+					enroll: (args, ctx) => answer("enroll", args, ctx),
+					setModels: (args, ctx) => answer("setModels", args, ctx),
+					setTools: (args, ctx) => answer("setTools", args, ctx),
+					setRemote: (args, ctx) => answer("setRemote", args, ctx),
+					setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
+					setDevice: (args, ctx) => answer("setDevice", args, ctx),
+					replaceDevice: (args, ctx) => answer("replaceDevice", args, ctx),
+				})),
 				standIn(BackupKind, ({ answer }) => ({
 					enabled: () => constant(enabled),
-					target: () => constant({ target: "target-1" as BackupTargetId, type: "radius", settings: {} }),
+					target: () =>
+						constant({
+							target: "target-1" as BackupTargetId,
+							type: "folder",
+							settings: { machine: "device", path: "~/backups" },
+						}),
 					server: () => constant(null),
 					counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
 					setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
@@ -279,6 +353,42 @@ async function settingsFor(
 	await waitFor(() => assert.equal(document.querySelector('[data-backup-count="synced"]')?.textContent, "0"));
 	return page;
 }
+
+describe("the Radius target", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("keeps a delegated manager's target choice without linking to a hidden account", async () => {
+		page = await settingsFor(false, true, false, []);
+		await page.screen.findByRole("button", { name: "Back up to your Radius account" });
+		assert.ok(document.querySelector("[data-backup-radius-setup]") === null);
+	});
+
+	it("explains who can sign in without offering a non-owner a setup link or a failing write", async () => {
+		page = await settingsFor(false, true, false, [], { status: "signedOut" });
+		await page.screen.findByText(/An owner must sign in/);
+		assert.ok(document.querySelector("a[data-backup-radius-setup], [data-backup-radius]") === null);
+		assert.ok(document.querySelector("[data-sessions-location]") !== null);
+		assert.deepEqual(page.log.calls, []);
+	});
+
+	it("sends one target choice when signed in and keeps the saved folder and error on refusal", async () => {
+		page = await settingsFor(true, true, false, [], {
+			status: "signedIn",
+			organization: "Example",
+			user: null,
+			gateway: "https://radius.example",
+		});
+		await page.user.click(await page.screen.findByRole("button", { name: "Back up to your Radius account" }));
+		await page.screen.findByRole("alert");
+		assert.deepEqual(
+			page.log.calls.map(({ method, args }) => ({ method, args })),
+			[{ method: "setTarget", args: { type: "radius", settings: {} } }],
+		);
+		assert.equal(document.querySelector("[data-sessions-location]")?.textContent, "~/backups");
+		assert.ok(document.querySelector("[data-backup-radius]") !== null);
+	});
+});
 
 /** Whether the note to keep the recovery key and the secrets plugin's row show. */
 const noteShown = () => ({
@@ -359,12 +469,13 @@ describe("the note to keep the recovery key", () => {
 });
 
 /** The folder picker's stand-in (the sessions plugin's): its words alone without `onChange`, else its button. */
-function Picker({ onChange }: LocationPickerProps) {
+function Picker(props: LocationPickerProps) {
+	const { onChange } = props;
 	return onChange === undefined ? (
 		<span data-sessions-location-words="">Choose</span>
 	) : (
 		<button data-sessions-location="" type="button">
-			Choose
+			{props.takes === "choice" ? "Choose" : (props.value?.folder ?? "Choose")}
 		</button>
 	);
 }

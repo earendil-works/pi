@@ -24,13 +24,15 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
 	ids,
-	type PageWorld,
+	type OpenedPage,
+	openPage,
+	owner,
 	pageWorld,
 	SHOTS,
 	thingsStore,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { browseTo, LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { browseTo, LOOKS, piSettings, press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { BackupKind } from "../contract.ts";
 import { SessionBackup } from "../own.ts";
@@ -39,19 +41,46 @@ import { BackupStore } from "../store.ts";
 /** The where-backups-go row's picker. */
 const PICKER = "[data-backup-target] [data-sessions-location]";
 
-/** The one thing of `kind` in `w`'s Pi, once made. */
-async function one(w: PageWorld, kind: KindName): Promise<ThingId> {
-	const ref = await w.page.server.host.get(OneThing, { kind }, context);
+/** The one thing of `kind` in the page's Pi, once made. */
+async function one(page: OpenedPage, kind: KindName): Promise<ThingId> {
+	const ref = await page.server.host.get(OneThing, { kind }, context);
 	return until(ref.thing, (id) => id !== "", within(`the one ${kind}`, context));
 }
 
 describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
+	for (const look of [LOOKS[0]!, LOOKS[2]!]) {
+		const width = look.viewport.phone ? "phone" : "desktop";
+		it(`opens Radius setup from Backup and returns to the folder choice (${width})`, async () => {
+			const page = await openPage({ plugins: [], as: owner, ...look }, context);
+			const { browser } = page;
+			try {
+				const backup = await one(page, BackupKind.name);
+				await page.open(await piSettings(page));
+				await press({ page }, `[data-things-list] [data-things-row="${backup}"]`);
+				await browser.settled(PICKER);
+				const setup = "a[data-backup-radius-setup]";
+				await browser.settled(setup);
+				assert.match(await browser.text(setup), /Sign in under Global/);
+				assert.equal(await browser.evaluate("document.querySelector('[data-backup-radius]') === null"), true);
+				await browser.screenshot(join(SHOTS, `backup-${width}.png`));
+				await press({ page }, setup);
+				await browser.wait(`document.querySelector('[data-radius-account="signedOut"]') !== null`);
+				await browser.back();
+				await browser.settled(PICKER);
+				assert.equal(await browser.text(PICKER), "Choose");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+	}
+
 	it("the owner can't turn backup on yet, and chooses a folder in its Settings while it is on (phone)", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[2]! });
 		const { browser } = w.page;
 		const folder = join(w.page.server.home, "backups");
 		try {
-			const [backup, device] = [await one(w, BackupKind.name), await one(w, ThisDevice.name)];
+			const [backup, device] = [await one(w.page, BackupKind.name), await one(w.page, ThisDevice.name)];
 			const store = await w.page.server.host.get(BackupStore, {}, context);
 			await w.probe("settings-thing", { w: w.pi, t: backup });
 			await w.shows("[data-backup-settings]");
@@ -126,6 +155,9 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-backup-clear]");
 			await until(store.target, (target) => target === null, within("no target", context));
 			await browser.wait(`document.querySelector(${JSON.stringify(PICKER)})?.textContent === "Choose"`);
+			await browser.click("[data-backup-enabled]");
+			await until(store.enabled, (enabled) => !enabled, within("backups turned off", context));
+			await browser.wait(`document.querySelector('[data-secrets-recovery-key-row]') === null`);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

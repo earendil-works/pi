@@ -9,9 +9,10 @@
 // off.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type FolderPath, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type FolderPath, idOf, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	ActionRow,
 	ErrorLine,
@@ -25,6 +26,7 @@ import {
 	useAction,
 	useComponent,
 	useHeld,
+	useLinks,
 	useLockedFields,
 	useMe,
 	useMessages,
@@ -32,6 +34,8 @@ import {
 	useScreenId,
 	useSheet,
 	useTargetNames,
+	useThing,
+	useThings,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
@@ -127,12 +131,15 @@ export function BackupSettings({
 					data={{ "data-backup-target": "" }}
 					label={t("where")}
 				/>
-				{fixed("target") || target?.type === "radius" ? null : (
-					<ActionRow
-						data={{ "data-backup-radius": "" }}
-						disabled={action.pending}
-						label={t("useRadius")}
-						onChoose={() => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))}
+				{readOnly || (fixed("target") && target?.type !== "radius") ? null : (
+					<RadiusTarget
+						workspace={workspace}
+						pending={action.pending}
+						choose={
+							fixed("target") || target?.type === "radius"
+								? undefined
+								: () => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))
+						}
 					/>
 				)}
 				{fixed("target") || target === null ? null : (
@@ -149,13 +156,51 @@ export function BackupSettings({
 					{words.t("policyLocked", locks.by)}
 				</RowNote>
 			)}
-			{fixed("target") ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
+			{fixed("target") ? null : <RowNote>{t("newPlace")}</RowNote>}
 			{enabled && !readOnly ? <SaveRecoveryKey /> : null}
 			{target === null ? null : (
 				<Sessions backup={thing} counts={counts} target={target.target} workspace={workspace} />
 			)}
 		</div>
+	);
+}
+
+/** Only the owner can sign the Pi in. A delegated manager can still choose a signed-in target. */
+function RadiusTarget({
+	workspace,
+	pending,
+	choose,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly pending: boolean;
+	readonly choose: (() => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const me = useMe();
+	const links = useLinks();
+	// Backup and Radius connection are both fixed in Global. Its listing respects the reader's grants.
+	const listed = useThings(workspace, { kind: RadiusAccount });
+	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
+	const account = useThing(RadiusAccount, workspace, row === undefined ? undefined : idOf(RadiusAccount, row), [
+		"account",
+	]);
+	const owner = me?.kind === "person" && me.owner;
+	const pick =
+		choose === undefined ? null : (
+			<ActionRow data={{ "data-backup-radius": "" }} disabled={pending} label={t("useRadius")} onChoose={choose} />
+		);
+	// Manage on Backup alone still allows a target choice. Don't assume a hidden account is signed out.
+	if (row === undefined) return !owner && listed.kind === "ready" ? pick : null;
+	if (account.kind !== "ready") return null;
+	if (account.held.data.account.status === "signedIn") return pick;
+	return (
+		<ValueRow
+			data={{ "data-backup-radius-setup": "" }}
+			label={t("radius")}
+			description={t(owner ? "radiusSetup" : "radiusOwner")}
+			href={owner ? links.href({ kind: "thing", workspace, thing: row.thing }, { kind: "settings" }) : undefined}
+		/>
 	);
 }
 
@@ -263,6 +308,7 @@ const SessionsIn = memo(function SessionsIn({
 	const action = useAction(held);
 	// A new array each render is fine: the hook compares the ids one by one.
 	const names = useTargetNames({ workspaces: held?.data.list.rows.map((row) => row.session) });
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (held === undefined) return null;
 	const { list } = held.data;
 	return (
@@ -282,6 +328,7 @@ const SessionsIn = memo(function SessionsIn({
 					{t("more")}
 				</Button>
 			) : null}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 });
