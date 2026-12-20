@@ -1102,10 +1102,27 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a location typed or found is placed by its machine before it is handed over",
 		file: `${S}/location-page.tsx`,
-		find: "const placed = await action.overlap((ctx) => files.folder({ path }, ctx));",
-		replace: 'const placed = { kind: "done" as const, value: path as never };',
+		find: "const use = (path: string) => placeThen((calls, ctx) => calls.folder({ path }, ctx));",
+		replace: "const use = (path: string) => async () => holder.pick({ machine: at, folder: path as never });",
 		tests: [`${S}/test/change-location.test.tsx`],
 		fails: "placed by the machine",
+	},
+	{
+		rule: "a typed path not there is made by its machine before it is handed over",
+		file: `${S}/location-page.tsx`,
+		find: "const make = (path: string) => placeThen((calls, ctx) => calls.makeFolder({ path }, ctx));",
+		replace: "const make = use;",
+		tests: [`${S}/test/change-location.test.tsx`],
+		// The stand-in machine refuses to place a folder not there: the pick hands nothing over.
+		fails: 'folderOn(device, "/home/this/co")',
+	},
+	{
+		rule: "a typed path gets Create only where its machine says it isn't there",
+		file: `${S}/location-page.tsx`,
+		find: "({ missing }) => missing.length,",
+		replace: "() => 1,",
+		tests: [`${S}/test/change-location.test.tsx`],
+		fails: '["Use ~/code", "~/code"]',
 	},
 	{
 		rule: "the location page shows the machine's refusal, never an empty list",

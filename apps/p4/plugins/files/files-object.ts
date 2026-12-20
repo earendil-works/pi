@@ -1,8 +1,9 @@
 // `Files { workspace, machine }` on the server: admitted for a person with Use or Read on the machine at the place,
 // live, with their reach (`files-admission.ts`). Each call reaches the machine anew and takes every path through
 // `reachablePath`: anywhere for Use, only the place's folders and its uploads folder for Read, which uploads nothing but
-// a message's attachments. The machine's daemon search is kept per object, which lingers a minute so typing pauses and
-// a closed list keep it. A download's, a page's or an upload's address is signed in for its file only.
+// a message's attachments and makes no folder. The machine's daemon search is kept per object, which lingers a minute
+// so typing pauses and a closed list keep it. A download's, a page's or an upload's address is signed in for its file
+// only.
 
 import {
 	type Context,
@@ -15,6 +16,7 @@ import {
 	forbidden,
 	invalid,
 	type P4Principal,
+	pathParts,
 	type Reference,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -34,6 +36,7 @@ import {
 	type FilesReach,
 	type FoundEntry,
 	type HomeRead,
+	type NearestFolder,
 } from "./contract.ts";
 import { FileIndex } from "./file-index.ts";
 import { isPage } from "./file-type.ts";
@@ -41,7 +44,7 @@ import { admitFiles } from "./files-admission.ts";
 import { serveFolderListing } from "./folder-listing.ts";
 import { messages } from "./messages.ts";
 import { downloadPath, pagePath, SLOT_PARAM, uploadPath } from "./own.ts";
-import { failureOf, joined, must, placedFolderOn, reached } from "./places.ts";
+import { failureOf, joined, must, nearestEntry, placedFolderOn, reached, refusalOf } from "./places.ts";
 import { searchFiles } from "./search.ts";
 
 /** How long a `Files` object outlives its last holder: its search kept over typing pauses and a closed `@` list. */
@@ -90,6 +93,17 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 				folder: async ({ path }, ctx) => {
 					const at = await reach(ctx);
 					return placedFolderOn(at, await placed(at, path, ctx), ctx);
+				},
+				makeFolder: async ({ path }, ctx) => {
+					if (place !== undefined) throw makeNeedsUse();
+					const at = fullOn(await reach(ctx), path);
+					// Use reaches every path, so the folder is made where it is typed; a recursive make keeps one there.
+					must(await at.env.createDir(path, { recursive: true }, ctx));
+					return placedFolderOn(at, await placed(at, path, ctx), ctx);
+				},
+				nearestFolder: async ({ path }, ctx) => {
+					if (place !== undefined) throw makeNeedsUse();
+					return nearestFolderOn(fullOn(await reach(ctx), path), path, ctx);
 				},
 				info: async ({ path }, ctx) => {
 					const at = await reach(ctx);
@@ -188,6 +202,29 @@ async function readAccess(
 	return { value: accessOf(watch.value), detach: () => void watch.stop() };
 }
 
+/**
+ * `at`, once `path` is full by its own system: another system's spelling (`C:\work` on a POSIX machine) would read as a
+ * name relative to wherever its connection works, and a folder made there.
+ */
+function fullOn(at: MachineHost, path: string): MachineHost {
+	if (pathParts(path)?.rules.system === at.platform) return at;
+	throw invalid("args", `files: ${path} is no full path on this machine`, {
+		message: messages.message("notFullPath"),
+	});
+}
+
+/**
+ * The names on `at` below the folder nearest full path `path` that is there, on the way to `path`, that aren't
+ * (`nearestEntry`); refused where that nearest entry is no folder (a file, a link leading nowhere or to a file), so
+ * nothing could be made in it.
+ */
+async function nearestFolderOn(at: MachineHost, path: string, context: Context): Promise<NearestFolder> {
+	const nearest = await nearestEntry(at, path, context);
+	if (nearest.kind === "failed") throw refusalOf(nearest.error);
+	await placedFolderOn(at, nearest.path, context);
+	return { missing: nearest.missing };
+}
+
 /** Use, as `Files.access` shows it and as a path is checked for it: one value. */
 const USE: FilesReach = { kind: "use" };
 const USE_REACH = { kind: "use" } as const;
@@ -281,6 +318,11 @@ function notFile(path: string) {
 /** The refusal of an upload by a person with Read alone (an attachment lands all the same: `attach`). */
 function viewOnly() {
 	return forbidden("files: uploading needs Use on the machine", { message: messages.message("viewOnly") });
+}
+
+/** The refusal of a folder made by a person with Read alone. */
+function makeNeedsUse() {
+	return forbidden("files: making a folder needs Use on the machine", { message: messages.message("makeNeedsUse") });
 }
 
 /** The refusal of a page that isn't HTML. */

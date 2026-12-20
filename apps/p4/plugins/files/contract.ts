@@ -192,6 +192,15 @@ export const FilesCompleted = obj({
 	partial: bool(),
 });
 
+/**
+ * What of a folder's path isn't there (`Files.nearestFolder`): the names below the nearest folder that is, on the way
+ * to it, in order (none: the folder is there).
+ */
+export const NearestFolder = obj({ missing: arr(str()) });
+
+/** What of a folder's path isn't there (see `NearestFolder`). */
+export type NearestFolder = Static<typeof NearestFolder>;
+
 /** What a completion found (see `FilesCompleted`). */
 export type FilesCompleted = Static<typeof FilesCompleted>;
 
@@ -215,17 +224,17 @@ export const FILES_PAGE = 200;
  * One machine's files as a person reaches them from `workspace`: for a person with Use or Read on `machine` there,
  * live (both withdrawn end the hold), else denied with the machine rule's message. Every path is placed first: full,
  * resolved through links; for Read it must then be in the place's folders or its uploads folder, else it is refused
- * (`outsideFolders`),
- * and `upload` is refused (`viewOnly`; `attach` lands a message's file all the same). A change of what the person
- * reaches (a role, the place's folders) admits them afresh.
+ * (`outsideFolders`), and `upload`, `makeFolder` and `nearestFolder` are refused (`viewOnly`, `makeNeedsUse`;
+ * `attach` lands a message's file all the same). A change of what the person reaches (a role, the place's folders)
+ * admits them afresh.
  */
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
 	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
 	// `complete`'s placed folder; 8: `search`'s `only` (folders alone, a location picker's search); 9: `home`'s
-	// `scratch`; 10: `access`, the admission's reach. An older holder gets `contract_mismatch` (a page from before
-	// reloads).
-	version: 10,
+	// `scratch`; 10: `access`, the admission's reach; 11: `makeFolder`, `nearestFolder`. An older holder gets
+	// `contract_mismatch` (a page from before reloads).
+	version: 11,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: FilesAdmitted,
@@ -246,6 +255,18 @@ export const Files = filesPlugin.remote("files", {
 		 * location's folder (a picked one); refused when it is missing or no folder.
 		 */
 		folder: method(obj({ path: FilePath }), FolderPath),
+		/**
+		 * Folder `path` made, with every missing folder on its way (one there already kept as it is), then placed as
+		 * `folder` places it: a location picker's Create. Refused for Read (`makeNeedsUse`), for a path full by another
+		 * system than the machine's (`notFullPath`), and where the machine can't make it (a file on its way, no
+		 * permission).
+		 */
+		makeFolder: method(obj({ path: FilePath }), FolderPath),
+		/**
+		 * What of folder `path` isn't there (`NearestFolder`): what a `makeFolder` of it would make. Refused as
+		 * `makeFolder` is for Read, and where the nearest entry there is no folder (a file, a link leading nowhere).
+		 */
+		nearestFolder: method(obj({ path: FilePath }), NearestFolder),
 		/** What `path` names, resolved through links (never `symlink`): a one-off probe (a link's target, a place). */
 		info: method(obj({ path: FilePath }), FileEntry),
 		/**

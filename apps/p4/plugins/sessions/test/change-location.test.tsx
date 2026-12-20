@@ -2,20 +2,21 @@
 // commands plugin's and the sessions plugin's real page facets: the start screen's holder (`LocationCommand`, kind
 // `start`): the page titled in the field, the location's machine its chip, below an empty query a new scratch folder
 // (checked for a scratch choice there, `null` one on This device), the machine's home, recent folders, Browse… and the
-// other machines (an offline one shown, not picked), a pick handing the holder the
-// location; Backspace taking the machine's chip away (the machines, This device first, a pick of one its folders);
-// words searching the machine's folders (`Files.search`, folders alone), a found one placed first; a typed path from
-// `~` listing its folder's subfolders (`Files.complete`) under "Use", placed by the machine first; the base folder a
-// search runs below and a relative path is read in (the folder it works in, the place's own, a start holder's `preset`,
-// for a subfolder of it; never a scratch folder), a chip after the machine's that Backspace takes away (the home then);
-// Browse… going into
-// the current folder (its path typed; Tab on a folder is the browser test's, `location-picker.test.ts`); a
-// conversation's holder (kind `conversation`): offered only with Configure on
-// the session's agent thing, a pick moving the conversation through `moveLocation`; the place's own folder (the nearest
+// other machines (an offline one shown, not picked), a pick handing the holder the location; Backspace taking the
+// machine's chip away (the machines, This device first, a pick of one its folders); words searching the machine's
+// folders (`Files.search`, folders alone), a found one placed first; a typed path from `~` listing its folder's
+// subfolders (`Files.complete`) under "Use", placed by the machine first, or, for a path the machine says isn't there
+// (`Files.nearestFolder`, asked only for a person with Use on it: a name spelled otherwise or a listing cut by its
+// bounds never decides), after them "Create", its hint how many folders it makes past one, made by the machine
+// (`Files.makeFolder`); a folder there that can't be listed keeps Use and its failure; the base folder a search runs
+// below and a relative path is read in (the folder it works in, the place's own, a start holder's `preset`, for a
+// subfolder of it; never a scratch folder), a chip after the machine's that Backspace takes away (the home then);
+// Browse… going into the current folder (its path typed; Tab on a folder is the browser test's,
+// `location-picker.test.ts`); a conversation's holder (kind `conversation`): offered only with Configure on the
+// session's agent thing, a pick moving the conversation through `moveLocation`; the place's own folder (the nearest
 // session defaults' folder; a start holder's `preset`) offered first in a group of its own, a pick going back there,
-// none for a scratch folder a running session can't move into. Each holder sits in a command
-// scope of its own, as a composer and the start screen sit in their view's. The platform is Windows here, so `mod` is
-// Ctrl.
+// none for a scratch folder a running session can't move into. Each holder sits in a command scope of its own, as a
+// composer and the start screen sit in their view's. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -24,12 +25,14 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
+	lastName,
 	memberNames,
 	ordered,
+	parentPath,
 	type Static,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineRow, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { Files } from "@earendil-works/p4/v1/files";
+import { Files, type FilesReach } from "@earendil-works/p4/v1/files";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -74,8 +77,11 @@ const off = ids.thing("off", MachineV1) as MachineId;
 /** The machines' order as `Machines` lists them. */
 const MachineOrder = ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] });
 
-/** The machines (box, This device, off offline), each's home `/home/<name>`, the recent `/home/<name>/recent`. */
-const SERVED: StandIn = (() => {
+/**
+ * The machines (box, This device, off offline), each's home `/home/<name>`, the recent `/home/<name>/recent`, each
+ * reached as `access` says.
+ */
+function served(access: FilesReach): StandIn {
 	const rows = [
 		{ machine: box, name: "box", status: "available" },
 		{ machine: device, name: "this", status: "available" },
@@ -101,15 +107,22 @@ const SERVED: StandIn = (() => {
 				(params) =>
 					({
 						...Object.fromEntries(memberNames(Files).methods.map((each) => [each, refused])),
-						access: constant({ kind: "use" }),
+						access: constant(access),
 						home: constant({
 							kind: "found",
 							home: `/home/${name(params.machine)}`,
 							scratch: `/data/${name(params.machine)}/scratch`,
 						}),
-						// Placed: as typed, recorded; the searches and listings answered by the case's `answers`.
+						// Placed or made: as typed, recorded; the searches and listings answered by the case's `answers`.
 						folder: (args: { readonly path: string }, ctx: never) =>
 							calls.answer({ contract: Files.name, params, method: "folder", args }, ctx),
+						makeFolder: (args: { readonly path: string }, ctx: never) =>
+							calls.answer({ contract: Files.name, params, method: "makeFolder", args }, ctx),
+						// Read alone: refused, as the server refuses it.
+						nearestFolder: (args: { readonly path: string }, ctx: never) =>
+							access.kind === "read"
+								? refused()
+								: calls.answer({ contract: Files.name, params, method: "nearestFolder", args }, ctx),
 						search: (args: object, ctx: never) =>
 							calls.answer({ contract: Files.name, params, method: "search", args }, ctx),
 						complete: (args: object, ctx: never) =>
@@ -126,7 +139,10 @@ const SERVED: StandIn = (() => {
 			);
 		},
 	};
-})();
+}
+
+/** The machines as a person with Use on them reaches them. */
+const SERVED = served({ kind: "use" });
 
 const CONVERSATIONS = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), []);
 const SETTINGS = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
@@ -151,11 +167,12 @@ const AGENTS = standIn(AgentKind, ({ self, answer }) => ({
 
 /**
  * Pi with This device (and session defaults working at `location`, given), and the session with its agent thing, the
- * reader's ticks on it `agentTicks`.
+ * reader's ticks on it `agentTicks`; the machines as `machines` serves them.
  */
 function opened(
 	agentTicks: readonly string[] = ["read", "configure"],
 	location?: LocationChoiceOrNull,
+	machines: StandIn = SERVED,
 ): Promise<PageStandIns> {
 	const defaults =
 		location === undefined
@@ -188,17 +205,25 @@ function opened(
 				],
 			},
 			builtIns: ["commands", "sessions", "mentions", "transcript", "things", "preferences"],
-			serve: [piKeysStandIn(), SERVED, CONVERSATIONS, SETTINGS, AGENTS, ...defaults],
-			answers: ({ method, args }) =>
-				method === "folder"
-					? (args as { readonly path: string }).path
-					: method === "moveLocation"
-						? null
-						: method === "search"
-							? FOUND
-							: method === "complete"
-								? completed(args as { readonly folder: string })
-								: undefined,
+			serve: [piKeysStandIn(), machines, CONVERSATIONS, SETTINGS, AGENTS, ...defaults],
+			answers: ({ method, args }) => {
+				switch (method) {
+					case "folder":
+						return placed(args as { readonly path: string });
+					case "makeFolder":
+						return (args as { readonly path: string }).path;
+					case "nearestFolder":
+						return nearestOf((args as { readonly path: string }).path);
+					case "moveLocation":
+						return null;
+					case "search":
+						return FOUND;
+					case "complete":
+						return completed(args as { readonly folder: string });
+					default:
+						return undefined;
+				}
+			},
 		},
 		context,
 	);
@@ -207,15 +232,41 @@ function opened(
 /** What a search for folders finds on any machine: one folder below its home. */
 const FOUND = { files: [{ path: "dev/proj", kind: "directory", score: 50 }], partial: false };
 
-/** What a listing of `folder` finds: a folder `code` and a file. */
+/** The names of the folders that aren't there, wherever they are: every other folder is. */
+const MISSING = new Set(["new", "co", "x"]);
+
+/** Whether folder `path` is there: no folder on its way is missing. */
+function there(path: string): boolean {
+	for (let at: string | undefined = path; at !== undefined && at !== "/"; at = parentPath(at))
+		if (MISSING.has(lastName(at))) return false;
+	return true;
+}
+
+/** Folder `path` placed: as typed; refused (`undefined`) where it isn't there. */
+function placed({ path }: { readonly path: string }) {
+	return there(path) ? path : undefined;
+}
+
+/** What `nearestFolder` answers for `path`: the names below the nearest folder there, on the way to it, that aren't. */
+function nearestOf(path: string) {
+	const missing: string[] = [];
+	for (let folder = path; !there(folder); folder = parentPath(folder) ?? "/") missing.unshift(lastName(folder));
+	return { missing };
+}
+
+/**
+ * What a listing of `folder` finds: a folder `code` and a file, the read cut by its bounds in a folder named `big`;
+ * refused for a folder not there and for one named `locked` (there, but it can't be listed).
+ */
 function completed({ folder }: { readonly folder: string }) {
+	if (!there(folder) || lastName(folder) === "locked") return undefined;
 	return {
 		folder,
 		entries: [
 			{ name: "code", kind: "directory" },
 			{ name: "notes.txt", kind: "file" },
 		],
-		partial: false,
+		partial: lastName(folder) === "big",
 	};
 }
 
@@ -229,6 +280,14 @@ function chips(): readonly string[] {
 	return Array.from(
 		document.querySelectorAll("[data-command-menu] [data-command-chip]"),
 		(chip) => `${chip.getAttribute("data-command-chip")}:${chip.textContent}`,
+	);
+}
+
+/** The hint of the menu's row titled `title`. */
+function hint(title: string): string | undefined {
+	return (
+		document.querySelector(`[data-command-menu] [data-command-row="${title}"] [data-command-hint]`)?.textContent ??
+		undefined
 	);
 }
 
@@ -375,7 +434,7 @@ describe("Change location… on the start screen", () => {
 		await pick(page, "Change location…");
 		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:this"], "This device's for null"));
 		await page.user.type(field(), "~/co");
-		await waitFor(() => assert.deepEqual(rows(), ["Use ~/co", "~/code"], "its folders alone"));
+		await waitFor(() => assert.deepEqual(rows(), ["~/code", "Create ~/co"], "its folders, then the path's Create"));
 		assert.deepEqual(asked(page, "complete").at(-1), { folder: "/home/this", prefix: "co" });
 		await page.user.clear(field());
 		await page.user.type(field(), "~/code");
@@ -384,6 +443,87 @@ describe("Change location… on the start screen", () => {
 		await waitFor(() => assert.equal(picked.length, 1));
 		assert.deepEqual(picked, [folderOn(device, "/home/this/code")]);
 		assert.deepEqual(asked(page, "folder"), [{ path: "/home/this/code" }]);
+	});
+
+	it("offers Create for a typed path not there, after the folders its start names; a pick makes it, then hands it over", async () => {
+		page = await opened();
+		page.render(<Start value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await page.user.type(field(), "~/co");
+		await waitFor(() => assert.deepEqual(rows(), ["~/code", "Create ~/co"]));
+		assert.equal(hint("Create ~/co"), undefined, "one folder: no count");
+		await pick(page, "Create ~/co");
+		await waitFor(menuClosed);
+		await waitFor(() => assert.deepEqual(picked, [folderOn(device, "/home/this/co")]));
+		assert.deepEqual(asked(page, "makeFolder"), [{ path: "/home/this/co" }], "made by the machine");
+		assert.deepEqual(asked(page, "folder"), [], "nothing placed apart");
+	});
+
+	it("offers Create alone, no failure said, where the folder above isn't there either", async () => {
+		page = await opened();
+		page.render(<Start value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await page.user.type(field(), "~/new/deeper");
+		await waitFor(() => assert.deepEqual(rows(), ["Create ~/new/deeper"]));
+		assert.equal(hint("Create ~/new/deeper"), "2 new folders", "new and deeper");
+		assert.deepEqual(asked(page, "nearestFolder").at(-1), { path: "/home/this/new/deeper" }, "the machine told");
+		assert.ok(document.querySelector("[data-command-menu] [data-error-line]") === null, "the listing's failure");
+		await pick(page, "Create ~/new/deeper");
+		await waitFor(menuClosed);
+		await waitFor(() => assert.deepEqual(picked, [folderOn(device, "/home/this/new/deeper")]));
+		assert.deepEqual(asked(page, "makeFolder"), [{ path: "/home/this/new/deeper" }]);
+	});
+
+	it("keeps Use for a path the machine has, also one it spells otherwise than its listing names it", async () => {
+		page = await opened();
+		page.render(<Start value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await page.user.type(field(), "~/code");
+		await waitFor(() => assert.deepEqual(rows(), ["Use ~/code", "~/code"]));
+		await page.user.clear(field());
+		// A machine whose disk folds case has ~/CODE: it is ~/code.
+		await page.user.type(field(), "~/CODE");
+		await waitFor(() => assert.deepEqual(rows(), ["Use ~/CODE", "~/code"], "the machine has it"));
+	});
+
+	it("offers Create for a path a listing cut by its bounds can't tell about, as the machine says", async () => {
+		page = await opened();
+		page.render(<Start value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await page.user.type(field(), "~/big/x");
+		await waitFor(() => assert.deepEqual(rows(), ["~/big/code", "Create ~/big/x"]));
+	});
+
+	it("keeps Use and the listing's failure for a folder there that can't be listed", async () => {
+		page = await opened();
+		page.render(<Start value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await page.user.type(field(), "~/locked/a");
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-command-menu] [data-error-line]") !== null, "the listing's failure"),
+		);
+		assert.deepEqual(rows(), ["Use ~/locked/a"]);
+	});
+
+	it("offers no Create to a person with Read alone on the machine: Use, and the listing's failure", async () => {
+		page = await opened(undefined, undefined, served({ kind: "read", folders: ["/home/this"] }));
+		page.render(<Start value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await page.user.type(field(), "~/co");
+		await waitFor(() => assert.deepEqual(rows(), ["Use ~/co", "~/code"]));
+		await page.user.clear(field());
+		await page.user.type(field(), "~/new/deeper");
+		await waitFor(() => assert.deepEqual(rows(), ["Use ~/new/deeper"]));
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-command-menu] [data-error-line]") !== null, "the listing's failure"),
+		);
+		assert.deepEqual(asked(page, "nearestFolder"), [], "never asked what it may not make");
 	});
 
 	it("shows the location's own folder first, marked current, before Home; not repeated among the recent ones", async () => {

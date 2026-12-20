@@ -12,8 +12,11 @@ import {
 	type FolderPath,
 	invalid,
 	isChordError,
+	lastName,
 	type MessageData,
+	parentPath,
 	type Reference,
+	resolvedPath,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -55,6 +58,36 @@ export async function placedFolderOn(at: MachineHost, path: string, context: Con
 /** Where full path `path` is on `at`, resolved through links. */
 export async function realPathOn(at: MachineHost, path: string, context: Context): Promise<string> {
 	return must(await at.env.canonicalPath(path, context));
+}
+
+/** The entry nearest a full path that is there, as `nearestEntry` finds it, or the failure that stopped its walk. */
+export type NearestEntry =
+	| {
+			readonly kind: "found";
+			readonly path: string;
+			readonly link: boolean;
+			readonly missing: string[];
+	  }
+	| { readonly kind: "failed"; readonly error: FileError };
+
+/**
+ * The entry on `at` nearest full path `path` (resolved: `..` taken away) that is there: `path` itself, else a folder
+ * above it, read without following it (`fileInfo`: whether it is a link), with the names below it on the way to `path`
+ * that aren't, in order (none: `path` is there). Only the machine's not-found lets the walk go up, never past a root:
+ * any other failure is no proof of absence (`failed`).
+ */
+export async function nearestEntry(at: MachineHost, path: string, context: Context): Promise<NearestEntry> {
+	const missing: string[] = [];
+	for (let step = resolvedPath(path, "") ?? path; ; ) {
+		const entry = await at.env.fileInfo(step, context);
+		if (entry.ok)
+			return { kind: "found", path: step, link: entry.value.kind === "symlink", missing: missing.reverse() };
+		const above = parentPath(step);
+		if (entry.error.code !== "not_found" || above === undefined || above === step)
+			return { kind: "failed", error: entry.error };
+		missing.push(lastName(step));
+		step = above;
+	}
 }
 
 /**
@@ -105,7 +138,7 @@ function unreachable(machine: MachineId, error: unknown) {
 }
 
 /** A machine's file failure as the caller reads it. */
-function refusalOf(error: FileError) {
+export function refusalOf(error: FileError) {
 	return invalid("args", `files: ${error.message}`, { message: messageOf(error) });
 }
 

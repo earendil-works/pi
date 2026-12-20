@@ -17,10 +17,8 @@ import {
 	FolderPath,
 	forbidden,
 	type KindName,
-	parentPath,
 	pathBelow,
 	type Reference,
-	resolvedPath,
 	type TableItem,
 	type Watchable,
 	WorkspaceId,
@@ -37,7 +35,7 @@ import {
 } from "@earendil-works/p4/v1/server/environments";
 import { uploadsFolderOn } from "./attachments.ts";
 import { messages } from "./messages.ts";
-import { must } from "./places.ts";
+import { must, nearestEntry } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 
 /**
@@ -191,14 +189,13 @@ export async function reachablePath(
 		if (!inFolders(folders, real.value)) throw outsideFolders(path);
 		return real.value;
 	}
-	if (await missingInside(at, folders, resolvedPath(path, "") ?? path, context)) must(real);
+	if (await missingInside(at, folders, path, context)) must(real);
 	throw outsideFolders(path);
 }
 
 /**
- * Whether `path`, which doesn't resolve, is missing inside `folders`: the nearest entry on its way that exists (`path`
- * itself, else a folder above it) is no link, and resolves inside them. A dangling link, or a way that leads out, is
- * not.
+ * Whether `path`, which doesn't resolve, is missing inside `folders`: the nearest entry on its way that exists
+ * (`nearestEntry`) is no link, and resolves inside them. A dangling link, or a way that leads out, is not.
  */
 async function missingInside(
 	at: MachineHost,
@@ -206,18 +203,10 @@ async function missingInside(
 	path: string,
 	context: Context,
 ): Promise<boolean> {
-	for (let step: string | undefined = path; step !== undefined; step = parentPath(step)) {
-		const entry = await at.env.fileInfo(step, context);
-		if (!entry.ok) {
-			// Only the machine's not-found lets the walk go on: any other failure is no proof of absence.
-			if (entry.error.code !== "not_found") return false;
-			continue;
-		}
-		if (entry.value.kind === "symlink") return false;
-		const real = await at.env.canonicalPath(step, context);
-		return real.ok && inFolders(folders, real.value);
-	}
-	return false;
+	const nearest = await nearestEntry(at, path, context);
+	if (nearest.kind === "failed" || nearest.link) return false;
+	const real = await at.env.canonicalPath(nearest.path, context);
+	return real.ok && inFolders(folders, real.value);
 }
 
 /** Whether full path `path` is one of `folders` or below one. */

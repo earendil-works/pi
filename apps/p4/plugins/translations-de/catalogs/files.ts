@@ -69,6 +69,8 @@ export const catalog = {
 		noMachine: "Hier steht dir kein Rechner zur Verfügung.",
 		outsideFolders: "Nur wer diesen Rechner nutzen darf, kann Dateien außerhalb der Ordner dieses Orts öffnen.",
 		viewOnly: "Nur wer diesen Rechner nutzen darf, kann hier hochladen.",
+		makeNeedsUse: "Nur wer diesen Rechner nutzen darf, kann hier Ordner anlegen.",
+		notFullPath: "Das ist kein vollständiger Pfad auf diesem Rechner.",
 		unreachable: "Dieser Rechner ist momentan nicht erreichbar.",
 		failed: (detail: string) => `Der Rechner meldet: ${detail}`,
 		pickFolder: "Ordner auswählen",

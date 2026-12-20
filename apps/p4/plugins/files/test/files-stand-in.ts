@@ -1,16 +1,16 @@
 // Files (`Files`, `contract.ts`) on a page stand-in's server, for the files plugin's page tests on stand-ins: one
 // machine's files as an in-memory tree the test seeds and changes (`set`, `lock`), answering `home` (followed), `info`
-// (through links), `folder`, `complete`, `search` (held back while the test says: `holdSearches`) and `read` as the
-// real `Files` does, a folder's `FolderListing`
-// (folders first, then by name, `FILES_PAGE` at first, More widening it, `refresh` reading it again; through
-// `test/folder-stand-in.ts`) and a shown path's `FileShown`. It refuses as the machine does (`places.ts`): a path not
-// there "This file or folder is not here.", a folder it can't read in the machine's words; a listing's or a shown
-// path's failure as its value (`failureOf`), as the real ones answer it. Every call of `Files` is recorded in the
-// page's `log.calls` as it is made, each folder read in `asked`. The person is admitted unless `denied` (no Use on the
-// machine there), as the machine rule says, and reaches the machine as `reach` says (`access`: Use, else Read of the
-// folders named, `info` and a shown path then refusing a path leading outside them as `Files` does; its other refusals
-// of such a path are `Files`' own tests'). What it answers is seeded: the machine's real reading (links, permissions,
-// encodings, a step's ranking and bounds) is `Files`' own tests'.
+// (through links), `folder`, `makeFolder` (the folders on its way made), `nearestFolder` (a file or dangling link
+// nearest refused), `complete`, `search` (held back while the test says: `holdSearches`) and `read` as the real `Files`
+// does, a folder's `FolderListing` (folders first, then by name, `FILES_PAGE` at first, More widening it, `refresh`
+// reading it again; through `test/folder-stand-in.ts`) and a shown path's `FileShown`. It refuses as the machine does
+// (`places.ts`): a path not there "This file or folder is not here.", a folder it can't read in the machine's words; a
+// listing's or a shown path's failure as its value (`failureOf`), as the real ones answer it. Every call of `Files` is
+// recorded in the page's `log.calls` as it is made, each folder read in `asked`. The person is admitted unless `denied`
+// (no Use on the machine there), as the machine rule says, and reaches the machine as `reach` says (`access`: Use, else
+// Read of the folders named, `info` and a shown path then refusing a path leading outside them as `Files` does; its
+// other refusals of such a path are `Files`' own tests'). What it answers is seeded: the machine's real reading (links,
+// permissions, encodings, a step's ranking and bounds) is `Files`' own tests'.
 
 import {
 	allow,
@@ -156,6 +156,23 @@ export class FakeFiles implements StandIn {
 					info: async ({ path }) => this.#entry(this.#reachable(path)),
 					// A stand-in places a folder as its tree resolves it (links followed).
 					folder: async ({ path }) => this.#resolved(path) as FolderPath,
+					makeFolder: async ({ path }) => {
+						this.#mayMake();
+						const folder = path.length > 1 ? path.replace(/\/+$/, "") : path;
+						if (!this.#nodes.has(folder)) this.set(folder, { kind: "directory" });
+						return this.#resolved(folder) as FolderPath;
+					},
+					nearestFolder: async ({ path }) => {
+						this.#mayMake();
+						const missing: string[] = [];
+						let step = path.length > 1 ? path.replace(/\/+$/, "") : path;
+						for (; !this.#nodes.has(step); step = step.slice(0, step.lastIndexOf("/")) || "/")
+							missing.unshift(step.slice(step.lastIndexOf("/") + 1));
+						// The nearest entry there must be a folder, through its links: a file or a dangling link is refused.
+						if (this.#nodes.get(this.#resolved(step))?.kind !== "directory")
+							throw invalid("args", `files: not a folder: ${step}`, { message: messages.message("notFolder") });
+						return { missing };
+					},
 					complete: async ({ folder, prefix }) => ({
 						folder: this.#resolved(folder) as FolderPath,
 						entries: this.#children(this.#resolved(folder))
@@ -190,6 +207,14 @@ export class FakeFiles implements StandIn {
 			{ admit },
 		);
 	};
+
+	/** Refuses a folder's make, or the question before it, for a reader with Read alone, as `Files` does. */
+	#mayMake(): void {
+		if (this.#reach.kind === "read")
+			throw forbidden("files: making a folder needs Use on the machine", {
+				message: messages.message("makeNeedsUse"),
+			});
+	}
 
 	/** The folders' reads, in order (`entries <path>`). */
 	readonly asked: string[] = [];

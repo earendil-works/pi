@@ -92,6 +92,10 @@ export const messages = filesPlugin.messages({
 		outsideFolders: "Only people who may use this machine can open files outside this place's folders.",
 		/** An upload by a person with Read on the machine (not Use): only a message's attachments land. */
 		viewOnly: "Only people who may use this machine can upload here.",
+		/** A folder made by a person with Read on the machine (not Use). */
+		makeNeedsUse: "Only people who may use this machine can make folders here.",
+		/** A path full by another system than the machine's (`C:\work` on a POSIX machine). */
+		notFullPath: "This is not a full path on this machine.",
 		unreachable: "This machine can't be reached now.",
 		/** A machine's failure, in its own words. */
 		failed: (detail: string) => `The machine said: ${detail}`,

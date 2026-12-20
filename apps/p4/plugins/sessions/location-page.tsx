@@ -9,7 +9,11 @@
 // - words: the recent folders, Home and the machine's folders below the base folder matching them (`Files.search`,
 //   folders alone), then the machines matching them;
 // - a path (`~/…`, a full one, one holding a separator: `location-query.ts`): "Use <path>", then the subfolders of the
-//   folder it names starting with the name after its last separator (`Files.complete`).
+//   folder it names starting with the name after its last separator (`Files.complete`). For a person with Use on the
+//   machine (`Files.access`) the machine says beside the listing what of the path isn't there (`Files.nearestFolder`:
+//   it alone knows how it spells a name, `Code` for `code`, and where `..` and links lead); a path not there gets
+//   "Create <path>" instead, after those subfolders, its hint how many folders it makes where that is more than one
+//   (a typo above the last name): its pick makes them (`makeFolder`), then applies it.
 // The base folder is where the location works on the machine shown: its own folder (a worktree, a folder picked at
 // Global), unless that is a scratch folder (below the machine's scratch root, `Files`' `home`) or lies below the
 // place's own folder (the preset's, a project's: a subfolder picked there keeps the project's folder the base), else
@@ -20,11 +24,12 @@
 // A pick changes the location and closes the menu; Tab on a folder (or a press on Browse… or a machine) goes on into it
 // instead: its path typed with a separator after it, listing its subfolders. A path a person typed or a search found
 // is placed by the machine first (`Files.folder`: a location stores the machine's spelling; one missing or no folder is
-// refused there, shown as the pick's failure). A search runs after a pause in typing; a changed query cancels the one
-// out, whose answer is dropped.
+// refused there, shown as the pick's failure; `Files.makeFolder` places the folder it made). A search runs after a
+// pause in typing; a changed query cancels the one out, whose answer is dropped.
 
 import {
 	appendedPath,
+	type Context,
 	type FolderPath,
 	lastName,
 	pathBelow,
@@ -296,8 +301,8 @@ const FOLDERS = ["folders"] as const;
 /** No recent folders: while they load, or refused. */
 const NO_FOLDERS: readonly FolderPath[] = [];
 
-/** `Files`' hold for the searches and the placing: no member read. */
-const NO_FILES_READ = [] as const;
+/** `Files`' hold for the searches and the placing: its reach alone, whether a folder may be made. */
+const FILES_READ = ["access"] as const;
 
 /** The folder of `holder`'s preset, listed above the machine's folders (never again among them); none for no folder. */
 function presetFolder(holder: Holder): Location | undefined {
@@ -334,8 +339,10 @@ function Folders({
 	const homeFolder = home.kind === "known" ? home.home : undefined;
 	const recentHold = useHeld(RecentFolders, { machine: machine.machine }, FOLDERS);
 	const recent = recentHold.kind === "ready" ? recentHold.held.data.folders.rows : NO_FOLDERS;
-	const filesHold = useHeld(Files, { workspace, machine: machine.machine }, NO_FILES_READ);
+	const filesHold = useHeld(Files, { workspace, machine: machine.machine }, FILES_READ);
 	const files = filesHold.kind === "ready" ? filesHold.held.plain : undefined;
+	// Who may make a folder asks the machine what of a path typed isn't there.
+	const maker = filesHold.kind === "ready" && filesHold.held.data.access.kind === "use" ? files : undefined;
 	// The machine's refusal (Use withdrawn, out of reach): said in the page's place, never an empty list.
 	const refused =
 		filesHold.kind === "failed" ? filesHold.error : filesHold.kind === "unavailable" ? filesHold.why : undefined;
@@ -346,23 +353,26 @@ function Folders({
 	useCommandMenuChip(scope === undefined ? undefined : { label: lastName(scope), onRemove: () => setWidened(true) });
 	const base = scope ?? homeFolder;
 	const ask = locationAsk(query, homeFolder, base);
-	const found = useFound(files, ask, base, action.overlap);
+	const found = useFound(files, maker, ask, base, action.overlap);
 	const current = (folder: string) =>
 		value === null
 			? holder.nullIsHome && at === device && folder === homeFolder
 			: value.machine === at && value.folder === folder;
 	const pick = (folder: FolderPath) => () => holder.pick({ machine: at, folder });
-	// A path typed or found is placed first (its refusal this page's), then the holder's change (its refusal the holder's).
-	const use = (path: string) => async () => {
-		if (files === undefined) return;
-		const placed = await action.overlap((ctx) => files.folder({ path }, ctx));
-		return placed.kind === "done" ? holder.pick({ machine: at, folder: placed.value }) : placed;
-	};
 	// A path typed from `~` or in full keeps its words: its folders said from the home, or in full.
 	const saidIn = ask.kind === "path" && !ask.relative ? undefined : scope;
 	const goInto = (folder: string) => () => input.setQuery(continuedQuery(folder, homeFolder, saidIn));
 	const title = messages.message("folderOnMachine", machine.name);
 	const said = (folder: string) => spokenFolder(folder, homeFolder, saidIn);
+	// A path typed or found is placed (or made) first, its refusal this page's, then the holder's change (its refusal the
+	// holder's).
+	const placeThen = (place: (calls: FilesCalls, ctx: Context) => Promise<FolderPath>) => async () => {
+		if (files === undefined) return;
+		const placed = await action.overlap((ctx) => place(files, ctx));
+		return placed.kind === "done" ? holder.pick({ machine: at, folder: placed.value }) : placed;
+	};
+	const use = (path: string) => placeThen((calls, ctx) => calls.folder({ path }, ctx));
+	const make = (path: string) => placeThen((calls, ctx) => calls.makeFolder({ path }, ctx));
 	const icon = (folder: string, otherwise: typeof FolderIcon) => (current(folder) ? CheckIcon : otherwise);
 	if (refused !== undefined)
 		return (
@@ -370,7 +380,32 @@ function Folders({
 				<ErrorLine text={refused} />
 			</CommandGroup>
 		);
-	if (ask.kind === "path")
+	if (ask.kind === "path") {
+		const folders = (found?.kind === "found" ? found.folders : NO_PATHS).map((folder) => (
+			<CommandItem
+				icon={icon(folder, FolderIcon)}
+				key={folder}
+				onContinue={goInto(folder)}
+				onPick={use(folder)}
+				title={said(folder)}
+			/>
+		));
+		// A path not there: its Create comes after the folders its start names, so Enter on a name half typed takes the
+		// folder it names, never a new one; it says how many folders it makes past one, so a typo above the last name
+		// shows.
+		if (found?.kind === "found" && found.making > 0)
+			return (
+				<CommandGroup title={title}>
+					{folders}
+					<CommandItem
+						hint={found.making > 1 ? t("newFolders", found.making) : undefined}
+						icon={AddIcon}
+						onContinue={goInto(ask.path)}
+						onPick={make(ask.path)}
+						title={t("createPath", query.trim())}
+					/>
+				</CommandGroup>
+			);
 		return (
 			<CommandGroup title={title}>
 				<CommandItem
@@ -379,18 +414,11 @@ function Folders({
 					onPick={use(ask.path)}
 					title={t("usePath", query.trim())}
 				/>
-				{(found?.folders ?? NO_PATHS).map((folder) => (
-					<CommandItem
-						icon={icon(folder, FolderIcon)}
-						key={folder}
-						onContinue={goInto(folder)}
-						onPick={use(folder)}
-						title={said(folder)}
-					/>
-				))}
-				<ErrorLine text={found?.error} />
+				{folders}
+				<ErrorLine text={found?.kind === "failed" ? found.error : undefined} />
 			</CommandGroup>
 		);
+	}
 	const words = ask.kind === "search" ? ask.words : "";
 	// Nothing typed: the location's own folder on this machine is the first row (Home when it is the home), so the
 	// person sees where it works first, wherever they opened the page from.
@@ -406,7 +434,9 @@ function Folders({
 	const recentShown = recent.filter(
 		(folder) => folder !== homeFolder && folder !== here && folder !== above && rankLabel(words, said(folder)) > 0,
 	);
-	const searched = (found?.folders ?? NO_PATHS).filter((folder) => !recentShown.some((each) => each === folder));
+	const searched = (found?.kind === "found" ? found.folders : NO_PATHS).filter(
+		(folder) => !recentShown.some((each) => each === folder),
+	);
 	// Browse… lists the subfolders of the folder the location is in on this machine, else of its home.
 	const browsed = value !== null && value.machine === at ? value.folder : homeFolder;
 	const { scratch } = holder;
@@ -462,7 +492,7 @@ function Folders({
 			) : null}
 			{/* The recent folders that can't be read say so, never shown as none. */}
 			{recentHold.kind === "failed" ? <ErrorLine text={recentHold.error} /> : null}
-			<ErrorLine text={found?.error} />
+			<ErrorLine text={found?.kind === "failed" ? found.error : undefined} />
 		</CommandGroup>
 	);
 }
@@ -485,22 +515,29 @@ function baseOf(at: MachineId, value: Location | null, listed: Location | undefi
 
 const NO_PATHS: readonly string[] = [];
 
-/** What a search or a listing found for one ask: its folders (full paths), or why it failed. */
-type Found = { readonly asked: string; readonly folders: readonly string[]; readonly error?: string | undefined };
+/**
+ * What a search or a listing found for one ask: its folders (full paths) and, for a path, how many folders a make of
+ * it makes (`making`, 0: it is there, or nobody asked); or why it failed.
+ */
+type Found =
+	| { readonly kind: "found"; readonly asked: string; readonly folders: readonly string[]; readonly making: number }
+	| { readonly kind: "failed"; readonly asked: string; readonly error: string };
 
 /** The `Files` methods the page calls. */
-type FilesCalls = Pick<PlainAccess<typeof Files>, "search" | "complete" | "folder">;
+type FilesCalls = Pick<PlainAccess<typeof Files>, "search" | "complete" | "folder" | "makeFolder" | "nearestFolder">;
 
 /** How long typing pauses before a search or a listing runs. */
 const PAUSE_MS = 10;
 
 /**
  * What `ask` found through `files` (folders below `base` matching its words, or the subfolders of the folder its path
- * names), run after a pause in typing through `overlap` (a new ask never waits on the old one); a changed ask cancels
- * the one out and drops its answer. `undefined` until the current ask answered, and for nothing to ask.
+ * names, and through `maker` what of the path isn't there), run after a pause in typing through `overlap` (a new ask
+ * never waits on the old one); a changed ask cancels the one out and drops its answer. `undefined` until the current
+ * ask answered, and for nothing to ask.
  */
 function useFound(
 	files: FilesCalls | undefined,
+	maker: Pick<FilesCalls, "nearestFolder"> | undefined,
 	ask: LocationAsk,
 	base: string | undefined,
 	overlap: ReturnType<typeof useAction>["overlap"],
@@ -516,6 +553,7 @@ function useFound(
 	const words = ask.kind === "search" ? ask.words : undefined;
 	const folder = ask.kind === "path" ? ask.folder : undefined;
 	const prefix = ask.kind === "path" ? ask.prefix : undefined;
+	const path = ask.kind === "path" ? ask.path : undefined;
 	useLayoutEffect(() => {
 		if (files === undefined || asked === "") return;
 		const abort = new AbortController();
@@ -524,25 +562,39 @@ function useFound(
 				const signalled = withAbortSignal(abort.signal, context);
 				if (words !== undefined && base !== undefined) {
 					const searched = await files.search({ folder: base, query: words, only: "folders" }, signalled);
-					return searched.files.flatMap(({ path }) => appendedPath(base, path) ?? []);
+					const folders = searched.files.flatMap(({ path }) => appendedPath(base, path) ?? []);
+					return { kind: "found", asked, folders, making: 0 } as const;
 				}
-				if (folder === undefined || prefix === undefined) return NO_PATHS;
-				const completed = await files.complete({ folder, prefix }, signalled);
-				return completed.entries.flatMap((entry) =>
-					entry.kind === "directory" ? (appendedPath(completed.folder, entry.name) ?? []) : [],
-				);
+				if (folder === undefined || prefix === undefined || path === undefined)
+					return { kind: "found", asked, folders: NO_PATHS, making: 0 } as const;
+				const [completed, making] = await Promise.all([
+					files.complete({ folder, prefix }, signalled).then(
+						(value) => ({ kind: "done", value }) as const,
+						(error: unknown) => ({ kind: "failed", error }) as const,
+					),
+					// A path it can't tell about (a file on the way, a refusal) is offered no Create: 0.
+					maker?.nearestFolder({ path }, signalled).then(
+						({ missing }) => missing.length,
+						() => 0,
+					) ?? 0,
+				]);
+				// A folder not there lists nothing: its Create says it, never the listing's not-found.
+				if (completed.kind === "failed" && making === 0) throw completed.error;
+				const folders =
+					completed.kind === "failed"
+						? NO_PATHS
+						: completed.value.entries.flatMap((entry) =>
+								entry.kind === "directory" ? (appendedPath(completed.value.folder, entry.name) ?? []) : [],
+							);
+				return { kind: "found", asked, folders, making } as const;
 			});
 			if (abort.signal.aborted) return;
-			setFound(
-				result.kind === "done"
-					? { asked, folders: result.value }
-					: { asked, folders: NO_PATHS, error: result.error },
-			);
+			setFound(result.kind === "done" ? result.value : { kind: "failed", asked, error: result.error });
 		}, PAUSE_MS);
 		return () => {
 			clearTimeout(timer);
 			abort.abort();
 		};
-	}, [files, asked, words, base, folder, prefix, overlap]);
+	}, [files, maker, asked, words, base, folder, prefix, path, overlap]);
 	return found?.asked === asked ? found : undefined;
 }

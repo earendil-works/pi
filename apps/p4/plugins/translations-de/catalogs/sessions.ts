@@ -107,6 +107,8 @@ export const catalog = {
 		errorText: (text: string) => `${text}`,
 		changeLocation: "Ort ändern…",
 		usePath: (path: string) => `${path} verwenden`,
+		createPath: (path: string) => `${path} anlegen`,
+		newFolders: (count: number) => `${count} neue Ordner`,
 		makeDefault: "Aktuelles Modell als Standard festlegen",
 		defaultModel: "Standardmodell festlegen…",
 		defaultThinking: "Standard-Denkstufe festlegen…",

@@ -121,6 +121,10 @@ export const messages = sessionsPlugin.messages({
 		// `defaults-commands.tsx`).
 		changeLocation: "Change location…",
 		usePath: (path: string) => `Use ${path}`,
+		/** A typed path not there, made at the pick with every missing folder on its way. */
+		createPath: (path: string) => `Create ${path}`,
+		/** How many folders a Create makes where that is more than one: the typed path's last name and those above it. */
+		newFolders: (count: number) => `${count} new folders`,
 		makeDefault: "Set current model as default",
 		defaultModel: "Set default model…",
 		defaultThinking: "Set default thinking level…",

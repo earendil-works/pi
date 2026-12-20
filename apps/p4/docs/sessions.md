@@ -612,8 +612,10 @@ the location page, the one Change location… and Change default location… ans
 field (`useCommandMenuChip`; Backspace in the empty field takes it away and the page lists the machines), its home,
 Recent, Browse… and the other machines below an empty query; words search the machine's folders below the base
 folder (`Files.search` with `only: "folders"`), a path typed (`~/code/`, a full one, a relative one read in the base)
-lists that folder's subfolders (`Files.complete`) under "Use <path>", and Tab on a folder (`onContinue`) types its
-path to go into it, as Browse… does for the current folder. The base is the folder the location works in on the
+lists that folder's subfolders (`Files.complete`) under "Use <path>" (a path the machine says isn't there,
+`Files.nearestFolder`, asked only for a person with Use on it: after them "Create <path>", its hint how many folders
+it makes past one, its pick making them, `Files.makeFolder`), and Tab on a folder (`onContinue`) types its path to go
+into it, as Browse… does for the current folder. The base is the folder the location works in on the
 machine shown (a worktree, a folder picked at Global), or the preset's folder where it lies below that or is a scratch
 folder (below the machine's scratch root, `Files`' `home` read's `scratch`); a second chip after the machine's
 (Backspace takes it away first), the folders below it said by their path there (`apps/p4`); none at the home, or once
