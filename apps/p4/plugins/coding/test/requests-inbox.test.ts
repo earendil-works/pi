@@ -46,6 +46,7 @@ const PREVIOUS = "[data-coding-inbox-previous]";
 const NEXT = "[data-coding-inbox-next]";
 const HANDLE = "[data-things-drawer-handle]";
 const ANSWER = `${DETAIL} [type=submit]`;
+const requestFrame = (phone: boolean) => (phone ? '[data-sheet-frame="drawer"]' : "[data-request-pane]");
 const visible = (selector: string) =>
 	`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true }) === true`;
 const absent = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) === null`;
@@ -328,7 +329,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		const row = `${item} [data-coding-inbox-row]`;
 		const browse = async (phone: boolean) => {
 			const size = phone ? "phone" : "desktop";
-			const frame = phone ? '[data-sheet-frame="drawer"]' : "[data-request-pane]";
+			const frame = requestFrame(phone);
 			const position = (await browser.box(row)).y;
 			await browser.click(row);
 			await browser.wait(visible(`${DETAIL} a`));
@@ -657,7 +658,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.wait(at(list));
 				await moved("pushState");
-				const frame = phone ? '[data-sheet-frame="drawer"]' : "[data-request-pane]";
+				const frame = requestFrame(phone);
 				await browser.wait(visible(`${frame} ${DETAIL}`));
 				await browser.settled(frame);
 				assert.equal(
@@ -686,6 +687,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				const draft = phone ? `.value === ${JSON.stringify(text)}` : '.getAttribute("aria-checked") === "true"';
 				for (const size of [phone ? DESKTOP : PHONE, viewport]) {
 					await browser.size(size);
+					// The old frame can still show the draft until the new layout mounts.
+					await browser.settled(requestFrame(size.phone));
 					await browser.wait(`${visible(field)} && document.querySelector(${JSON.stringify(field)})${draft}`);
 					await browser.wait(at(list));
 					await moved();
