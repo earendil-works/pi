@@ -7,7 +7,7 @@
 // "Models last refreshed" with Refresh models (`ModelsRefreshedRow`) are also any model provider kind's
 // (`/v1/web/providers`).
 
-import { Stack, Text } from "@earendil-works/elanor-react";
+import { CodeSnippet, Notice, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import type { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
@@ -16,12 +16,10 @@ import {
 	ErrorLine,
 	RefreshIcon,
 	RowList,
-	SheetFrame,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
 	useMessageText,
-	useSheet,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
@@ -33,12 +31,9 @@ import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts"
 import { KeyRow } from "./key-sheet.tsx";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
-import { ConfiguredModelsRow, ModelList } from "./model-sheet.tsx";
+import { ConfiguredModelsRow } from "./model-sheet.tsx";
 import { type BuiltInModelProvider, problemMessage } from "./own.ts";
 import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
-
-/** The models' list's sheet. */
-const MODELS_SHEET = "models";
 
 /**
  * The Settings part shows the provider's models, when they were refreshed, Sign in again and Refresh (its provider's
@@ -82,7 +77,7 @@ export function ModelProviderStatus({ held }: ThingSettingsProps<ConfigurableKin
 	const { info, problem } = held.data;
 	const status =
 		info.status === "signInAgain"
-			? t("signInAgain")
+			? t("signInNeeded")
 			: t("signedInHow", t(info.method === "oauth" ? "methodSubscription" : "methodApiKey"));
 	return (
 		<Stack gap="xxSmall">
@@ -122,6 +117,8 @@ function ModelProviderSettings({
 }) {
 	const { t } = useMessages(messages);
 	const { info, models, modelsRefreshedAt: refreshed } = held.data;
+	// The personal gateway's sign-in supplies the route; the server refuses address and model API edits.
+	const route = compatible ? "compatible" : info.providerType === "radius" ? "fixed" : "built-in";
 	const text = useMessageText();
 	const action = useAction(held);
 	const manage = writeOff ? undefined : held.can.manage;
@@ -141,7 +138,7 @@ function ModelProviderSettings({
 				) : (
 					<ConfiguredModelsRow
 						change={configure}
-						compatible={compatible}
+						route={route}
 						inspect={held.can.configure}
 						models={models.rows}
 						providerName={info.providerName}
@@ -156,6 +153,22 @@ function ModelProviderSettings({
 					refreshedAt={refreshed}
 				/>
 			</RowList>
+			<ErrorLine text={refreshing.error} />
+			{info.catalog.kind === "failed" ? (
+				<Notice.Root semantic="negative" live={false}>
+					<Notice.Icon />
+					{info.catalog.details === "" ? (
+						<Notice.Title>{text(info.catalog.message)}</Notice.Title>
+					) : (
+						<>
+							<Notice.Trigger data-providers-catalog-problem>{text(info.catalog.message)}</Notice.Trigger>
+							<Notice.Detail>
+								<CodeSnippet>{info.catalog.details}</CodeSnippet>
+							</Notice.Detail>
+						</>
+					)}
+				</Notice.Root>
+			) : null}
 			{signIn === undefined ? null : (
 				// Sign in again in place: its press is the row, its steps show under it. Keyed by the configuration's
 				// revision: a change of it starts the sign-in over, for the address now (an attempt is for what was seen).
@@ -172,12 +185,10 @@ function ModelProviderSettings({
 					<ErrorLine text={action.error} />
 				</div>
 			)}
-			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
 			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
-			<ErrorLine text={refreshing.error} />
 			{config === undefined ? null : (
 				<ConfigRows
-					compatible={compatible}
+					route={route}
 					config={config}
 					configure={configure}
 					keyRow={
@@ -253,22 +264,6 @@ export function ModelsRefreshedRowView({ refreshedAt, refresh }: ModelsRefreshed
 }
 
 /** "Models 16 ›", opening the list in a sheet: see `ModelsRow`. */
-export function ModelsRowView({ models, providerName }: ModelsRowProps) {
-	const { t } = useMessages(messages);
-	const sheet = useSheet();
-	return (
-		<>
-			<ValueRow
-				data={{ "data-providers-models-open": "" }}
-				label={t("models")}
-				onChoose={() => sheet.open(MODELS_SHEET)}
-				value={String(models.length)}
-			/>
-			{sheet.isOpen(MODELS_SHEET) ? (
-				<SheetFrame onClose={sheet.close} title={t("models")}>
-					<ModelList models={models} providerName={providerName} />
-				</SheetFrame>
-			) : null}
-		</>
-	);
+export function ModelsRowView(props: ModelsRowProps) {
+	return <ConfiguredModelsRow {...props} route="fixed" inspect={undefined} change={undefined} />;
 }

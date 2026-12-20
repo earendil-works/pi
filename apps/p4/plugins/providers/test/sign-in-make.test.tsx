@@ -32,13 +32,18 @@ describe("the model provider make step", () => {
 		page.render(
 			<Compatible
 				blocked={false}
-				onState={(state) => states.push(state)}
+				onState={(state) => {
+					states.push(state);
+				}}
 				prefill={{ connection, attempt: "untrusted" as AttemptId }}
 				workspace={ids.workspace("pi")}
 			/>,
 		);
 		await waitFor(() => assert.ok(document.querySelector(`[data-providers-make-api="${connection.api}"]`)));
 		assert.ok(page.screen.getByDisplayValue(connection.baseUrl));
+		await page.user.click(await page.screen.findByRole("combobox"));
+		await page.user.click(await page.screen.findByRole("option", { name: "anthropic-messages" }));
+		await waitFor(() => assert.ok(document.querySelector('[data-providers-make-api="anthropic-messages"]')));
 		assert.equal(states.at(-1)?.kind, "missing");
 	});
 

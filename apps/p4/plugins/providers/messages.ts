@@ -153,6 +153,14 @@ export const messages = providersPlugin.messages({
 		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",
 		// A provider's configuration in its Settings (`config-sheets.tsx`), under its heading.
 		connection: "Connection",
+		advanced: "Advanced",
+		signInNeeded: "Sign-in required",
+		loading: "Loading…",
+		positiveInteger: "Enter a whole number above 0.",
+		requiredName: "Enter a name.",
+		removeModelHint: (name: string) => `Remove ${name} from this provider for everyone who uses it?`,
+		removeHeaderHint: (name: string) =>
+			`Requests to this provider will no longer include the configured ${name} header.`,
 		address: "Address",
 		providerDefault: "Provider default",
 		addressHint: "Requests go here instead of the provider's own address. Empty: the provider's own.",

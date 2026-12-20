@@ -1,15 +1,5 @@
 /* A model provider's Settings part and status line. Elanor's tokens only. */
 
-.heading {
-	font: var(--semantic-typography-ui-secondary);
-	color: var(--semantic-color-text-secondary);
-}
-
-.models {
-	max-block-size: 50vh;
-	overflow-y: auto;
-}
-
 /* The part and its configuration's group (config-sheets.tsx): their lists and Sign in again as wide as the part, one
  * under the other with no gap between them. */
 .settings,
@@ -40,13 +30,4 @@
 
 .dot[data-ok] {
 	background: var(--semantic-color-icon-positive);
-}
-
-/* The JSON editor: its field as wide as its sheet, its text in the code font. */
-.json {
-	inline-size: 100%;
-}
-
-.json textarea {
-	font: var(--semantic-typography-code-secondary);
 }

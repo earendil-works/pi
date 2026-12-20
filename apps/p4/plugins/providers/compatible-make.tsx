@@ -50,6 +50,7 @@ export function compatibleMake(flow: FlowName): ComponentType<MakeProps<InputOf<
 						data={{ "data-providers-make-api": api }}
 						label={t("api")}
 						onPick={setApi}
+						presentation="dropdown"
 						options={COMPATIBLE_APIS.map((value) => ({ value, label: value }))}
 						value={api}
 					/>

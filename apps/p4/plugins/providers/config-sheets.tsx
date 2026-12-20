@@ -1,20 +1,24 @@
 // A configurable model provider's configuration rows in its Settings part (a built-in kind's, the compatible kind's),
-// for whoever holds Configure, under "Connection" after the key's row the part gives: its address (and a compatible
-// endpoint's API), its headers, the Bearer header, and "Edit as JSON". Each opens a sheet of its own (full height on a
-// phone, Back closes it). Read only without `configure` (a kept provider's: its file's; a part shown read only): the
-// values shown, nothing to change, no JSON editor. A file's header values never reach the page (`set`); an owner's show
-// the variables they read, never their text.
+// for whoever holds Configure: its address (and a compatible endpoint's API), its headers, the Bearer header, and "Edit
+// as JSON". Advanced expands inline, Headers and JSON have their own editors. Read only without `configure` (a
+// kept provider's: its file's; a part shown read only): the values shown, nothing to change, no JSON editor. A file's
+// header values never reach the page (`set`); an owner's show the variables they read, never their text.
 
-import { Button, Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, Collapsible, Field, Form, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import type { Context, MessageData } from "@earendil-works/p4/v1";
 import {
+	CodeIcon,
+	ConfirmPopover,
 	ErrorLine,
+	ExpandLessIcon,
+	ExpandMoreIcon,
 	InputRow,
 	type Owned,
 	PickRow,
 	RowHeading,
 	RowList,
 	RowNote,
+	RowSheet,
 	SheetFrame,
 	SwitchRow,
 	useAction,
@@ -24,7 +28,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
-import { schemaProblem } from "./check-config.ts";
+import { isHttpAddress, schemaProblem } from "./check-config.ts";
 import {
 	COMPATIBLE_APIS,
 	type ConfigRevision,
@@ -34,6 +38,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
+import { sameJson } from "./same-json.ts";
 
 /** The Configure members these rows call: each answers the configuration committed. */
 export type ConfigAccess = Owned & {
@@ -48,85 +53,116 @@ export type ConfigAccess = Owned & {
 	) => Promise<ProviderConfigView>;
 };
 
-/** The sheets these rows open. */
-const ADDRESS_SHEET = "address";
-const HEADERS_SHEET = "headers";
+/** A built-in's custom address, a compatible server's address and API, or a route fixed by its sign-in. */
+export type RouteChoice = "built-in" | "compatible" | "fixed";
+
 const JSON_SHEET = "json";
 
-/** The configuration rows: see the file's head. `compatible`: a compatible endpoint (its API is shown and set). */
+/** Advanced connection settings. The owner of the login supplies the key separately. */
 export function ConfigRows({
 	config,
 	configure,
-	compatible,
+	route,
 	keyRow,
 }: {
 	readonly config: ProviderConfigView;
 	readonly configure: ConfigAccess | undefined;
-	readonly compatible: boolean;
+	readonly route: RouteChoice;
 	readonly keyRow: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const sheet = useSheet();
+	const [expanded, setExpanded] = useState(false);
+	const [headers, setHeaders] = useState(false);
 	const action = useAction(configure);
 	const { baseUrl, api, authHeader } = config.connection;
 	return (
 		<div className={styles.config} data-providers-config={configure === undefined ? "read" : "configure"}>
 			<RowHeading>{t("connection")}</RowHeading>
-			<RowList>
-				{keyRow}
-				<ValueRow
-					data={{ "data-providers-address": baseUrl ?? "" }}
-					label={t("address")}
-					onChoose={configure === undefined ? undefined : () => sheet.open(ADDRESS_SHEET)}
-					value={baseUrl ?? t("providerDefault")}
-				/>
-				{compatible ? (
-					<ValueRow
-						data={{ "data-providers-api": api ?? "" }}
-						label={t("api")}
-						value={api ?? t("providerDefault")}
-					/>
-				) : null}
-				<ValueRow
-					data={{ "data-providers-headers-open": "" }}
-					label={t("headers")}
-					onChoose={() => sheet.open(HEADERS_SHEET)}
-					value={String(config.headers.length)}
-				/>
-				<SwitchRow
-					checked={authHeader === true}
-					data={{ "data-providers-bearer": authHeader === true ? "on" : "off" }}
-					description={t("bearerHeaderHint")}
-					disabled={action.pending}
-					label={t("bearerHeader")}
-					onChange={
-						configure === undefined
-							? undefined
-							: (on) => void action.run((ctx) => configure.setConnection({ authHeader: on ? true : null }, ctx))
-					}
-				/>
-				{configure === undefined ? null : (
-					<ValueRow
-						data={{ "data-providers-json-open": "" }}
-						label={t("editAsJson")}
-						onChoose={() => sheet.open(JSON_SHEET)}
-					/>
-				)}
-			</RowList>
+			<RowList>{keyRow}</RowList>
 			{config.problems.map((problem) => (
 				<ErrorLine key={problem.at} text={text(problem.message)} />
 			))}
-			<ErrorLine text={action.error} />
-			{sheet.isOpen(ADDRESS_SHEET) && configure !== undefined ? (
-				<SheetFrame onClose={sheet.close} title={t("address")}>
-					<AddressForm compatible={compatible} config={config} configure={configure} onDone={sheet.close} />
-				</SheetFrame>
-			) : null}
-			{sheet.isOpen(HEADERS_SHEET) ? (
-				<SheetFrame onClose={sheet.close} title={t("headers")}>
-					<HeadersForm configure={configure} headers={config.headers} />
-				</SheetFrame>
+			{/* A plain disclosure lets the rows use the full Settings width even on the phone. */}
+			<Collapsible.Root open={expanded} onOpenChange={setExpanded}>
+				<Collapsible.Trigger
+					data-providers-advanced
+					render={<Button hierarchy="tertiary" iconEnd={expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />} />}
+				>
+					{t("advanced")}
+				</Collapsible.Trigger>
+				<Collapsible.Panel keepMounted>
+					<Stack align="stretch" gap="small">
+						{route === "fixed" ? (
+							<RowNote>{t("checkRadiusRoute")}</RowNote>
+						) : configure === undefined ? (
+							<RowList>
+								<ValueRow
+									data={{ "data-providers-address": baseUrl ?? "" }}
+									label={t("address")}
+									value={baseUrl ?? t("providerDefault")}
+								/>
+								{route === "compatible" ? (
+									<ValueRow
+										data={{ "data-providers-api": api ?? "" }}
+										label={t("api")}
+										value={api ?? t("providerDefault")}
+									/>
+								) : null}
+							</RowList>
+						) : (
+							<AddressForm compatible={route === "compatible"} config={config} configure={configure} />
+						)}
+						<RowList>
+							<ValueRow
+								data={{ "data-providers-headers-open": "" }}
+								label={t("headers")}
+								onChoose={() => setHeaders(true)}
+								value={String(config.headers.length)}
+							/>
+							<SwitchRow
+								checked={authHeader === true}
+								data={{ "data-providers-bearer": authHeader === true ? "on" : "off" }}
+								description={t("bearerHeaderHint")}
+								disabled={action.pending}
+								label={t("bearerHeader")}
+								onChange={
+									configure === undefined
+										? undefined
+										: (on) =>
+												void action.run((ctx) =>
+													configure.setConnection({ authHeader: on ? true : null }, ctx),
+												)
+								}
+							/>
+							{configure === undefined ? null : (
+								<ValueRow
+									data={{ "data-providers-json-open": "" }}
+									label={t("editAsJson")}
+									onChoose={() => sheet.open(JSON_SHEET)}
+								/>
+							)}
+						</RowList>
+						<ErrorLine text={action.error} />
+					</Stack>
+				</Collapsible.Panel>
+			</Collapsible.Root>
+			{headers ? (
+				<RowSheet
+					Icon={CodeIcon}
+					title={t("headers")}
+					line={null}
+					data={{ "data-providers-headers-sheet": "" }}
+					onClose={() => setHeaders(false)}
+				>
+					{() => (
+						<HeadersForm
+							headers={config.headers}
+							edit={configure === undefined ? undefined : { kind: "plain", configure }}
+						/>
+					)}
+				</RowSheet>
 			) : null}
 			{sheet.isOpen(JSON_SHEET) && configure !== undefined ? (
 				<SheetFrame onClose={sheet.close} title={t("editAsJson")}>
@@ -137,97 +173,122 @@ export function ConfigRows({
 	);
 }
 
-/** The address (empty: the provider's own) and a compatible endpoint's API; Save sets both, then closes. */
+/** A compatible endpoint's address and API describe a single route. Never submit one without the other. */
 function AddressForm({
 	config,
 	configure,
 	compatible,
-	onDone,
 }: {
 	readonly config: ProviderConfigView;
 	readonly configure: ConfigAccess;
 	readonly compatible: boolean;
-	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(configure);
-	const [address, setAddress] = useState(config.connection.baseUrl ?? "");
-	const [api, setApi] = useState(config.connection.api ?? COMPATIBLE_APIS[0]);
+	const [address, setAddress] = useState<string>();
+	const [api, setApi] = useState<string>();
+	const saved = config.connection;
+	const shown = address ?? saved.baseUrl ?? "";
+	const typed = shown.trim();
+	const selected = api ?? saved.api ?? COMPATIBLE_APIS[0];
+	const dirty = typed !== (saved.baseUrl ?? "") || (compatible && selected !== (saved.api ?? COMPATIBLE_APIS[0]));
+	// A compatible configuration can supply the URL per model instead.
+	const invalid =
+		compatible &&
+		(typed !== ""
+			? !isHttpAddress(typed)
+			: config.models.length === 0 || config.models.some((model) => !model.baseUrl));
 	const save = async () => {
-		const typed = address.trim();
-		const patch: ConnectionPatch = {
-			baseUrl: typed === "" ? null : typed,
-			...(compatible ? { api } : {}),
-		};
+		if (!dirty || invalid || action.pending) return;
+		const patch: ConnectionPatch = { baseUrl: typed === "" ? null : typed, ...(compatible ? { api: selected } : {}) };
 		const done = await action.run((ctx) => configure.setConnection(patch, ctx));
-		if (done.kind === "done") onDone();
+		if (done.kind === "done") {
+			setAddress(undefined);
+			setApi(undefined);
+		}
 	};
 	return (
-		<Stack gap="small">
-			<RowList>
-				<InputRow
-					data={{ "data-providers-address-field": "" }}
-					label={t("address")}
-					onChange={setAddress}
-					onSubmit={() => void save()}
-					placeholder={compatible ? "http://localhost:11434/v1" : t("providerDefault")}
-					value={address}
-				/>
-				{compatible ? (
-					<PickRow
-						data={{ "data-providers-api-pick": api }}
-						label={t("api")}
-						onPick={setApi}
-						options={COMPATIBLE_APIS.map((value) => ({ value, label: value }))}
-						value={api}
-					/>
-				) : null}
-			</RowList>
-			<RowNote>{t(compatible ? "addressHintCompatible" : "addressHint")}</RowNote>
-			<div>
-				<Button data-providers-address-save="" disabled={action.pending} onClick={() => void save()}>
-					{t("save")}
-				</Button>
-			</div>
-			<ErrorLine text={action.error} />
-		</Stack>
+		<Form aria-label={t("address")} onFormSubmit={() => void save()}>
+			<Stack align="stretch" gap="small">
+				<div inert={action.pending}>
+					<RowList>
+						<InputRow
+							data={{ "data-providers-address": saved.baseUrl ?? "", "data-providers-address-field": "" }}
+							label={t("address")}
+							onChange={setAddress}
+							placeholder={compatible ? "http://localhost:11434/v1" : t("providerDefault")}
+							value={shown}
+						/>
+						{compatible ? (
+							<PickRow
+								presentation="dropdown"
+								data={{ "data-providers-api": saved.api ?? "", "data-providers-api-pick": selected }}
+								label={t("api")}
+								onPick={setApi}
+								options={COMPATIBLE_APIS.map((value) => ({ value, label: value }))}
+								value={selected}
+							/>
+						) : null}
+					</RowList>
+				</div>
+				<RowNote>{t(compatible ? "addressHintCompatible" : "addressHint")}</RowNote>
+				<ErrorLine text={invalid ? t("checkAddress") : action.error} />
+				<Stack align="end">
+					<Button type="submit" data-providers-address-save disabled={!dirty || invalid} pending={action.pending}>
+						{t("save")}
+					</Button>
+				</Stack>
+			</Stack>
+		</Form>
 	);
 }
 
-/**
- * The headers, each its name and what it holds: a plain one's value, an owner's variables or command, a file's "set".
- * With Configure, a plain header is chosen to change or remove it, and one is added by name and value.
- */
-function HeadersForm({
+type HeaderEdit =
+	| { kind: "plain"; configure: ConfigAccess }
+	| { kind: "reference"; write: (name: string, value: string | null, ctx: Context) => Promise<void> };
+
+/** One name/value draft for plain headers or the owner's command and variable references. */
+export function HeadersForm({
 	headers,
-	configure,
+	edit,
 }: {
 	readonly headers: readonly HeaderShown[];
-	readonly configure: ConfigAccess | undefined;
+	readonly edit: HeaderEdit | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(configure);
+	const action = useAction(edit?.kind === "plain" ? edit.configure : undefined);
 	const [name, setName] = useState("");
 	const [value, setValue] = useState("");
-	const chosen = headers.find((header) => header.name.toLowerCase() === name.trim().toLowerCase());
-	const write = async (to: string | null) => {
-		if (configure === undefined) return;
-		const done = await action.run((ctx) => configure.setHeader({ name: name.trim(), value: to }, ctx));
-		if (done.kind !== "done") return;
+	const typed = name.trim();
+	const chosen = headers.find((header) => header.name.toLowerCase() === typed.toLowerCase());
+	const reference = edit?.kind === "reference";
+	const next = reference ? value.trim() : value;
+	const dirty =
+		typed !== "" &&
+		(!reference || next !== "") &&
+		(chosen?.kind !== "plain" || chosen.name !== typed || chosen.value !== next);
+	const write = async (to: string | null, ctx: Context) => {
+		if (edit === undefined) return;
+		if (edit.kind === "plain") await edit.configure.setHeader({ name: typed, value: to }, ctx);
+		else await edit.write(typed, to, ctx);
 		setName("");
 		setValue("");
 	};
 	return (
-		<Stack gap="small">
+		<Stack align="stretch" gap="small">
 			{headers.length === 0 ? <Text>{t("noHeaders")}</Text> : null}
 			<RowList>
 				{headers.map((header) => (
 					<ValueRow
-						data={{ "data-providers-header": header.name }}
 						key={header.name}
+						data={
+							reference
+								? { "data-providers-header-value-row": header.name }
+								: { "data-providers-header": header.name }
+						}
 						label={header.name}
 						onChoose={
-							configure === undefined || header.kind !== "plain"
+							edit === undefined || header.kind !== "plain" || action.pending
 								? undefined
 								: () => {
 										setName(header.name);
@@ -238,44 +299,76 @@ function HeadersForm({
 					/>
 				))}
 			</RowList>
-			{configure === undefined ? null : (
-				<>
-					<RowList>
-						<InputRow
-							data={{ "data-providers-header-name": "" }}
-							label={t("headerName")}
-							onChange={setName}
-							value={name}
-						/>
-						<InputRow
-							data={{ "data-providers-header-value": "" }}
-							label={t("headerValue")}
-							onChange={setValue}
-							onSubmit={() => void write(value)}
-							value={value}
-						/>
-					</RowList>
-					<Stack direction="row" gap="xSmall">
-						<Button
-							data-providers-header-save=""
-							disabled={action.pending || name.trim() === ""}
-							onClick={() => void write(value)}
-						>
-							{t("save")}
-						</Button>
-						{chosen?.kind === "plain" ? (
-							<Button
-								data-providers-header-remove=""
-								disabled={action.pending}
-								hierarchy="secondary"
-								onClick={() => void write(null)}
-							>
-								{t("removeHeader")}
-							</Button>
-						) : null}
+			{edit === undefined ? null : (
+				<Form
+					aria-label={t(reference ? "headerValues" : "headers")}
+					onFormSubmit={() => {
+						if (dirty && !action.pending) void action.run((ctx) => write(next, ctx));
+					}}
+				>
+					<Stack align="stretch" gap="small">
+						<div inert={action.pending}>
+							<RowList>
+								<InputRow
+									data={
+										reference
+											? { "data-providers-header-value-name": "" }
+											: { "data-providers-header-name": "" }
+									}
+									label={t("headerName")}
+									onChange={setName}
+									value={name}
+								/>
+								<InputRow
+									data={
+										reference
+											? { "data-providers-header-value-text": "" }
+											: { "data-providers-header-value": "" }
+									}
+									label={t("headerValue")}
+									onChange={setValue}
+									placeholder={reference ? "!cat /run/secrets/token" : undefined}
+									value={value}
+								/>
+							</RowList>
+						</div>
+						<ErrorLine text={action.error} />
+						<Stack align="end">
+							<Stack direction="row" gap="xSmall">
+								{chosen?.kind === "plain" ? (
+									<ConfirmPopover
+										title={t("removeHeader")}
+										act={t("removeHeader")}
+										text={t("removeHeaderHint", chosen.name)}
+										trigger={
+											<Button
+												semantic="negative"
+												hierarchy="secondary"
+												disabled={action.pending}
+												{...(reference
+													? { "data-providers-header-value-remove": "" }
+													: { "data-providers-header-remove": "" })}
+											>
+												{t("removeHeader")}
+											</Button>
+										}
+										onConfirm={(ctx) => write(null, ctx)}
+									/>
+								) : null}
+								<Button
+									type="submit"
+									disabled={!dirty}
+									pending={action.pending}
+									{...(reference
+										? { "data-providers-header-value-save": "" }
+										: { "data-providers-header-save": "" })}
+								>
+									{t("save")}
+								</Button>
+							</Stack>
+						</Stack>
 					</Stack>
-					<ErrorLine text={action.error} />
-				</>
+				</Form>
 			)}
 		</Stack>
 	);
@@ -313,16 +406,19 @@ function JsonForm({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const action = useAction(configure);
-	const [draft, setDraft] = useState(() => JSON.stringify(entryOfView(config), null, 2));
+	const [initial] = useState(() => entryOfView(config));
+	const [draft, setDraft] = useState(() => JSON.stringify(initial, null, 2));
 	// The revision the draft was opened at: a save over a change made meanwhile is refused, never applied over it.
 	const [opened] = useState(config.revision);
 	const checked = useMemo(() => checkedEntry(draft), [draft]);
 	return (
-		<Stack gap="small">
-			<Field.Root className={styles.json}>
+		<Stack align="stretch" gap="small">
+			<Field.Root>
 				<Field.Label>{t("editAsJsonHint")}</Field.Label>
 				<TextArea
 					data-providers-json=""
+					monospace
+					readOnly={action.pending}
 					onValueChange={(value: string) => setDraft(value)}
 					rows={14}
 					spellCheck={false}
@@ -330,14 +426,15 @@ function JsonForm({
 				/>
 			</Field.Root>
 			{checked.kind === "ok" ? null : (
-				<Text className={styles.error} data-providers-json-problem="">
-					{checked.kind === "not-json" ? t("notJson", checked.text) : text(checked.message)}
-				</Text>
+				<div data-providers-json-problem="">
+					<ErrorLine text={checked.kind === "not-json" ? t("notJson", checked.text) : text(checked.message)} />
+				</div>
 			)}
-			<div>
+			<Stack align="end">
 				<Button
 					data-providers-json-save=""
-					disabled={checked.kind !== "ok" || action.pending}
+					disabled={checked.kind !== "ok" || sameJson(initial, checked.config)}
+					pending={action.pending}
 					onClick={async () => {
 						if (checked.kind !== "ok") return;
 						const entry = checked.config;
@@ -349,7 +446,7 @@ function JsonForm({
 				>
 					{t("save")}
 				</Button>
-			</div>
+			</Stack>
 			<ErrorLine text={action.error} />
 		</Stack>
 	);
