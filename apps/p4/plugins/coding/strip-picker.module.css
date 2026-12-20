@@ -14,3 +14,25 @@
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
+
+/* The "+"'s dot while it offers a thing not open: at the corner of its glyph, pulled in a little toward its centre, small enough to sit in the glyph's
+   margin clear of its strokes, in the icon's own colour (not the information hue of a tab's unseen dot, which says
+   something else). */
+.unopened {
+	--glyph-inset: calc((100% - var(--semantic-dimension-size-icon)) / 2 + var(--semantic-dimension-space-gap-xx-small));
+	background: var(--semantic-color-icon-primary);
+	block-size: var(--semantic-dimension-size-xxx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	inline-size: var(--semantic-dimension-size-xxx-small);
+	inset-block-start: var(--glyph-inset);
+	inset-inline-end: var(--glyph-inset);
+	pointer-events: none;
+	position: absolute;
+}
+
+@media (forced-colors: active) {
+	.unopened {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}

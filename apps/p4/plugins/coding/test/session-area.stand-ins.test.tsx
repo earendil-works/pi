@@ -3,7 +3,8 @@
 // place), and restored it starts afresh with the transcript alone; two frames placed side by side by another app
 // (`test/plugins/coding-frame-probe`) each move their own views only, never navigating (on a phone the two sheets each take a temporary step). A thing's view
 // (`ViewContent`) whose view order fails (its `Locate` hold refused) shows the failure's words, not "Not available"
-// (Astra, ERNDL-1789 milestone 2). The area in a browser on the real server: `session-area.test.ts` (ERNDL-1768).
+// (Astra, ERNDL-1789 milestone 2). The "+" shows a dot while it offers a thing of the session not open, at phone and
+// desktop: gone once the thing has its tab (the side entries alone show none), back once it is closed. The area in a browser on the real server: `session-area.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -16,10 +17,12 @@ import {
 	ThingPlace,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { addView, at, codingStandIns, DEPLOY_FIX, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
+import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
+import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { Areas, paneOfView } from "../area-grid.ts";
@@ -132,6 +135,40 @@ for (const viewport of [PHONE, DESKTOP]) {
 				viewport.phone ? [...sheet, ...sheet] : [],
 				"only the two sheets",
 			);
+			assert.deepEqual(page.errors, []);
+		});
+	});
+}
+
+for (const viewport of [PHONE, DESKTOP]) {
+	const form = viewport.phone ? "phone" : "desktop";
+	describe(`a session area's "+" (${form})`, () => {
+		it(`shows a dot while it offers a thing not open, none once it has its tab, again once closed (${form})`, async () => {
+			const plan = ids.thing("plan", CardKind);
+			page = await codingStandIns(
+				{
+					address: pathTo([PI, P3, DEPLOY_FIX], "?app=pi.coding.app"),
+					viewport,
+					facets: [...SIDE, { name: "chrome-kinds", facet: chromeKinds }],
+					serve: [standIn(CardKind, () => ({ size: constant("big") }))],
+					thingsInDeployFix: [{ thing: plan, kind: CardKind.name, name: "Plan", ticks: ["use"] }],
+				},
+				context,
+			);
+			const add = await present("[data-coding-add]");
+			await present("[data-coding-add] [data-coding-add-unopened]");
+			assert.equal(add.getAttribute("aria-label"), "Add a view, things here not open");
+			await page.user.click(add);
+			await page.user.click(await present(`[data-coding-add-thing='${plan}']`));
+			const pane = `thing:${plan}`;
+			const close = viewport.phone ? `[data-coding-chip-close='${pane}']` : `[data-pane-close='${pane}']`;
+			await present(close);
+			// The side entries are still offered, but nothing of the session is hidden behind the "+".
+			await waitFor(() => assert.equal(document.querySelectorAll("[data-coding-add-unopened]").length, 0));
+			const after = await present("[data-coding-add]");
+			assert.equal(after.getAttribute("aria-label"), "Add a view");
+			await page.user.click(await present(close));
+			await present("[data-coding-add] [data-coding-add-unopened]");
 			assert.deepEqual(page.errors, []);
 		});
 	});

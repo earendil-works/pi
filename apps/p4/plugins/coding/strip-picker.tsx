@@ -3,7 +3,7 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import { AddIcon, ChoiceRow, ErrorLine, RowList, RowSheet, useKindIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import type { AddChoices } from "./add-view.tsx";
+import { type AddChoices, hasUnopened, UnopenedDot } from "./add-view.tsx";
 import type { AddPick } from "./area-moves.ts";
 import { messages } from "./messages.ts";
 import styles from "./strip-picker.module.css";
@@ -20,8 +20,14 @@ export function StripPicker({
 	const [open, setOpen] = useState(false);
 	return (
 		<>
-			<IconButton aria-haspopup="dialog" aria-label={t("addView")} data-coding-add="" onClick={() => setOpen(true)}>
+			<IconButton
+				aria-haspopup="dialog"
+				aria-label={t(hasUnopened(things) ? "addViewUnopened" : "addView")}
+				data-coding-add=""
+				onClick={() => setOpen(true)}
+			>
 				<AddIcon />
+				<UnopenedDot things={things} />
 			</IconButton>
 			{open && (
 				<RowSheet Icon={AddIcon} line={null} onClose={() => setOpen(false)} title={t("add")}>

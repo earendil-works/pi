@@ -7766,6 +7766,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     any pane. Each row shows the kind's icon and the thing's name. A pick opens it beside that pane.
     Closing its tab returns the thing to its place in the list.
     While the list loads or is empty, only the side entries appear. A failed listing shows the error in the menu.
+    While it lists a thing not open, the "+" shows a dot at its glyph's top right, in the icon's colour (its label
+    then says so too): something of the session is hidden behind it; side entries alone show none.
     Nothing to offer, no "+". Closing the last view gives the
     transcript the whole area. On desktop web and in the Radius shell the grid shares the window's top row
     (section 21, "The pane grid", `extendIntoTitleBar`): its top bands of tabs go up into the row only when every
@@ -7774,7 +7776,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
     between panes.
   - **Phone:** no grid: one view full screen under a flat strip of tabs. Chat (the transcript) stays at the start,
-    "+" and ⋯ at the end. The "+" offers the same choices in the same order as on desktop in one bottom sheet.
+    "+" and ⋯ at the end. The "+" offers the same choices in the same order as on desktop in one bottom sheet,
+    with the same dot.
     Back dismisses the sheet. The ⋯ opens the tabs sheet (`PaneTabMenu` below) whenever
     there is a view besides Chat. Between Chat and the controls the open views scroll sideways, each with a
     readable name and a dot while unseen. Only the shown view has a ×, and only while its whole tab is in sight.

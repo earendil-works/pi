@@ -234,7 +234,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   row, all of them or none (`<PaneLayout extendIntoTitleBar />`); a session frame another app places never does.
   On a phone one view shows under a strip of tabs, Back from a view landing on Chat (target §20, "The session's area").
   Chat stays pinned as the open views scroll. The "+" sheet offers the same choices as the desktop menu.
-  The session's unopened things follow the side entries. Closing a tab returns its thing to the list.
+  The session's unopened things follow the side entries. Closing a tab returns its thing to the list. While there
+  are any, the "+" shows a dot (`UnopenedDot` in `add-view.tsx`), at phone and desktop.
   The area hands the grid its whole stored tree (a view whose
   entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id (`arranged`,
   `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden, while

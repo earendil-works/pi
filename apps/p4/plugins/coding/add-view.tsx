@@ -1,5 +1,6 @@
 // The "+" at the end of a group's tabs: side entries in plugin order, then the session's unopened things.
-// The phone's strip-picker.tsx uses the same choices.
+// The phone's strip-picker.tsx uses the same choices and the same dot: a "+" offering a thing not open marks it in its
+// corner (`UnopenedDot`), so the person knows something of the session is hidden behind it; side entries alone don't.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { AddIcon, Menu, useKindIcon, useMessages } from "@earendil-works/p4/v1/web";
@@ -19,7 +20,19 @@ export function hasAddChoices({ entries, things }: AddChoices): boolean {
 }
 
 function hasThings(things: SessionTabThings): boolean {
-	return things.kind === "failed" || (things.kind === "ready" && things.rows.length > 0);
+	return things.kind === "failed" || hasUnopened(things);
+}
+
+/** Whether the choices hold a thing of the session that is not open: the "+" shows its dot then. */
+export function hasUnopened(things: SessionTabThings): boolean {
+	return things.kind === "ready" && things.rows.length > 0;
+}
+
+/** The dot in the "+"'s corner while it offers a thing not open; nothing else. */
+export function UnopenedDot({ things }: Pick<AddChoices, "things">) {
+	return hasUnopened(things) ? (
+		<span aria-hidden="true" className={styles.unopened} data-coding-add-unopened="" />
+	) : null;
 }
 
 /** Of the menu's entries (`menu`), those to offer now: each not in `open` unless it has a tab per piece. */
@@ -40,8 +53,17 @@ export function AddViewButton({
 	const { t } = useMessages(messages);
 	return (
 		<Menu.Root>
-			<Menu.Trigger render={<IconButton aria-label={t("addView")} data-coding-add={group} hierarchy="tertiary" />}>
+			<Menu.Trigger
+				render={
+					<IconButton
+						aria-label={t(hasUnopened(things) ? "addViewUnopened" : "addView")}
+						data-coding-add={group}
+						hierarchy="tertiary"
+					/>
+				}
+			>
 				<AddIcon />
+				<UnopenedDot things={things} />
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>

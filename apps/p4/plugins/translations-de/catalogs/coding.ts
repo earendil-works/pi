@@ -168,6 +168,7 @@ export const catalog = {
 		closeView: (view: string) => `${view} schließen`,
 		unseen: "Neu",
 		addView: "Ansicht hinzufügen",
+		addViewUnopened: "Ansicht hinzufügen, Dinge hier nicht geöffnet",
 		sessionThings: (count: number) => `Dinge · ${count}`,
 		sessionThingsTitle: "Dinge dieser Sitzung",
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} ist hier` : `${names} sind hier`),
