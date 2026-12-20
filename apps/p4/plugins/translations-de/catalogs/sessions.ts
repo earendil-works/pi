@@ -11,7 +11,7 @@ export const catalog = {
 		defaultsTitle: "Sitzungsvorgaben",
 		defaultsFolderNotPlaced: "Der Ordner wurde auf seinem Rechner nicht gefunden.",
 		defaultsHidden:
-			"Hier deaktiviert: Neue Sitzungen beginnen hier mit den eingebauten Vorgaben (kein Modell ausgewählt, ein neuer Scratch-Ordner auf diesem Gerät, geteilt).",
+			"Ohne geerbte Vorgaben werden neue Sitzungen geteilt. Sie starten ohne Modell und mit einem neuen Scratch-Ordner auf diesem Gerät.",
 		sessionTitle: "Sitzung",
 		sessionsTitle: "Sitzungen",
 		sessionMention: "Sitzung",
@@ -43,7 +43,7 @@ export const catalog = {
 		signIn: "Anmelden",
 		save: "Speichern",
 		noModel: "Kein Modell",
-		defaultsNote: "Womit neue Sitzungen hier beginnen.",
+		defaultsNote: "Neue Sitzungen übernehmen diese Vorgaben. Bestehende Sitzungen behalten ihre Einstellungen.",
 		folderRow: "Ordner",
 		whereItWorks: "Wo die Sitzung arbeitet",
 		thisDevice: "Dieses Gerät",

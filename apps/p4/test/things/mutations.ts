@@ -154,7 +154,7 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 		find: "const overrides = useKindsData(KINDS)?.kinds[row.kind]?.override === true;",
 		replace: "const overrides = shows.override;",
 		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
-		fails: "new sessions here start from the built-in defaults",
+		fails: "Without inherited defaults, new sessions start shared",
 	},
 	{
 		rule: "appliesOnlyBelow: the row sheet offers Override here only where makes offers the kind",

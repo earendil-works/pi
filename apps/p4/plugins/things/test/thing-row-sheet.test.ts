@@ -83,7 +83,7 @@ describe("Override here only where the kind can be made", { skip: BROWSER_SKIP }
 				// Its note in the kind's words all the same: the note follows the kind, not the offer (Astra's review).
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-thing-sheet]")?.innerText.includes(${JSON.stringify(
-						"new sessions here start from the built-in defaults",
+						"Without inherited defaults, new sessions start shared",
 					)})`,
 				);
 				await w.probe("settings-thing", { w: session, t: defaults });

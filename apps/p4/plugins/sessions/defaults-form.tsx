@@ -2,24 +2,27 @@
 // In Settings each row writes only its own field (`setFields`), so another editor's change to a field they left alone
 // stays, also one saved at the same moment. One column, desktop and phone alike.
 
-import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, Host, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	CheckRow,
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
+	type Owned,
+	type Result,
 	RowList,
 	RowNote,
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
+	useHost,
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
-import { useState } from "react";
+import { startTransition, useOptimistic, useRef, useState } from "react";
 import { FIRST_DEFAULTS, type SessionDefaults, SessionDefaultsKind } from "./contract.ts";
 import { LocationPickerView } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
@@ -89,6 +92,8 @@ function FromThing({
  * the hold of the thing it overrides stands, for a page test.
  */
 function MakeForm({
+	blocked,
+	prefill,
 	workspace,
 	onState,
 	value,
@@ -97,12 +102,19 @@ function MakeForm({
 	readonly value: SessionDefaults;
 	readonly source?: Source;
 }) {
-	const [defaults, setDefaults] = useState(value);
+	// Suggestions initialize just the visible fields. The opening view always comes from the defaults we started from.
+	const [defaults, setDefaults] = useState<SessionDefaults>(() => ({
+		...value,
+		...prefill?.defaults,
+		opensWith: value.opensWith,
+	}));
 	useMakeState(onState, () => ({ kind: "ready", input: { defaults } }), [defaults]);
 	return (
-		<div data-sessions-defaults-source={source}>
+		<div data-sessions-defaults-source={source} inert={blocked}>
 			<DefaultsRows
-				onChange={(changed) => setDefaults({ ...defaults, ...changed })}
+				onModel={(model) => setDefaults((current) => ({ ...current, model }))}
+				onFolder={(location) => setDefaults((current) => ({ ...current, location }))}
+				onShared={(shared) => setDefaults((current) => ({ ...current, shared }))}
 				row={CheckRow}
 				value={defaults}
 				workspace={workspace}
@@ -121,43 +133,131 @@ export const DEFAULTS = ["defaults"] as const;
  * for each session or a folder on a machine. No Save.
  */
 export function DefaultsSettings({
+	thing,
 	workspace,
 	held,
 	readOnly,
 }: ThingSettingsProps<typeof SessionDefaultsKind, typeof DEFAULTS>) {
 	const edit = readOnly ? undefined : held.can.edit;
-	const action = useAction(held);
-	return (
-		<>
-			<DefaultsRows
-				disabled={action.pending}
-				onChange={
-					// Live picks: one while the last is out goes too (`overlap`), the latest wins.
-					edit === undefined ? undefined : (changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))
-				}
-				value={held.data.defaults}
-				workspace={workspace}
-			/>
-			<ErrorLine text={action.error} />
-		</>
+	const value = held.data.defaults;
+	if (edit === undefined) return <DefaultsRows value={value} workspace={workspace} />;
+	return <EditableDefaults edit={edit} thing={thing} value={value} workspace={workspace} />;
+}
+
+type Edit = NonNullable<ThingSettingsProps<typeof SessionDefaultsKind, typeof DEFAULTS>["held"]["can"]["edit"]>;
+
+/** The permission owns the pending picks: losing Edit returns to the saved values. */
+function EditableDefaults({
+	edit,
+	thing,
+	value,
+	workspace,
+}: {
+	readonly edit: Edit;
+	readonly thing: ThingId;
+	readonly value: SessionDefaults;
+	readonly workspace: WorkspaceId;
+}) {
+	const model = usePick(edit, value.model, "overlap", (choice, ctx) => edit.setFields({ model: choice }, ctx));
+	const folder = usePick(edit, value.location, { folderOf: thing }, (location, ctx) =>
+		edit.setFields({ location }, ctx),
 	);
+	const sharing = useAction(edit);
+	return (
+		<DefaultsRows
+			sharingPending={sharing.pending}
+			modelError={model.error}
+			folderError={folder.error}
+			shareError={sharing.error}
+			onModel={model.pick}
+			onFolder={folder.pick}
+			onShared={(shared) => void sharing.run((ctx) => edit.setFields({ shared }, ctx))}
+			value={{ ...value, model: model.shown, location: folder.shown }}
+			workspace={workspace}
+		/>
+	);
+}
+
+type Write = Promise<Result<SessionDefaults>>;
+
+// Only outstanding calls, not draft data. Two visits to the same defaults share the last placement on this page.
+const placements = new WeakMap<Host, Map<ThingId, Write>>();
+
+/** The page's placement calls, keyed by the defaults being edited. */
+function placementsOf(host: Host) {
+	let writes = placements.get(host);
+	if (writes === undefined) {
+		writes = new Map();
+		placements.set(host, writes);
+	}
+	return writes;
+}
+
+/**
+ * Show the last pick immediately: a Thinking pick builds on the model just picked, not its predecessor.
+ * Model writes can overlap. A folder needs placement before it commits, so only those writes wait their turn.
+ * Keep the object held from each pick, even while queued, and show only the latest pick's refusal.
+ */
+function usePick<T>(
+	edit: Owned,
+	saved: T,
+	order: "overlap" | { readonly folderOf: ThingId },
+	save: (value: T, ctx: Context) => Promise<SessionDefaults>,
+) {
+	const action = useAction(edit);
+	const [shown, show] = useOptimistic(saved);
+	const [error, setError] = useState<string>();
+	const last = useRef<Write>(undefined);
+	const host = useHost();
+	function pick(value: T) {
+		setError(undefined);
+		startTransition(async () => {
+			show(value);
+			const folders = placementsOf(host);
+			const previous = order === "overlap" ? undefined : folders.get(order.folderOf);
+			const write = action.overlap(async (ctx) => {
+				if (previous !== undefined) await previous;
+				return save(value, ctx);
+			});
+			last.current = write;
+			if (order !== "overlap") folders.set(order.folderOf, write);
+			const result = await write;
+			if (order !== "overlap" && folders.get(order.folderOf) === write) folders.delete(order.folderOf);
+			if (last.current !== write) return;
+			last.current = undefined;
+			if (result.kind === "failed") setError(result.error);
+		});
+	}
+	// React retains optimistic values until *all* overlapping transitions finish. A refused pick must already
+	// be gone when the person changes Thinking, even if a folder is still being placed.
+	return { shown: error === undefined ? shown : saved, pick, error };
 }
 
 /**
  * The rows over `value` under their note: the model and thinking level (No model in the model's list), where new
- * sessions work, whether people here see them; each change handed to `onChange` (read only without it).
+ * sessions work, whether people here see them; read only without the corresponding handlers.
  */
 function DefaultsRows({
 	workspace,
 	value,
-	onChange,
-	disabled = false,
+	onModel,
+	onFolder,
+	onShared,
+	sharingPending = false,
+	modelError,
+	folderError,
+	shareError,
 	row: Row = SwitchRow,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly value: SessionDefaults;
-	readonly onChange: ((changed: Partial<SessionDefaults>) => void) | undefined;
-	readonly disabled?: boolean;
+	readonly onModel?: (model: SessionDefaults["model"]) => void;
+	readonly onFolder?: (location: SessionDefaults["location"]) => void;
+	readonly onShared?: (shared: boolean) => void;
+	readonly sharingPending?: boolean;
+	readonly modelError?: string | undefined;
+	readonly folderError?: string | undefined;
+	readonly shareError?: string | undefined;
 	readonly row?: typeof CheckRow;
 }) {
 	const held = useSessionModels(workspace, "new");
@@ -169,16 +269,18 @@ function DefaultsRows({
 			<RowList data={{ "data-sessions-defaults": "" }}>
 				<ModelPicker
 					models={models}
-					onChange={onChange === undefined ? undefined : (model) => onChange({ model })}
-					onNone={onChange === undefined ? undefined : () => onChange({ model: null })}
+					onChange={onModel}
+					onNone={onModel === undefined ? undefined : () => onModel(null)}
 					value={value.model}
 					variant="rows"
 				/>
+				<RowError text={held.kind === "failed" ? held.error : held.kind === "unavailable" ? held.why : undefined} />
+				<RowError text={modelError} />
 				<ValueRow
 					control={
 						<LocationPickerView
 							look="row"
-							onChange={onChange === undefined ? undefined : (location) => onChange({ location })}
+							onChange={onFolder}
 							takes="choice"
 							value={value.location}
 							workspace={workspace}
@@ -186,17 +288,25 @@ function DefaultsRows({
 					}
 					label={t("folderRow")}
 				/>
+				<RowError text={folderError} />
 				<Row
 					checked={value.shared}
 					data={{ "data-sessions-shared": "" }}
-					disabled={disabled}
+					disabled={sharingPending}
 					label={t("shared")}
-					onChange={onChange === undefined ? undefined : (shared) => onChange({ shared })}
+					onChange={onShared}
 				/>
 			</RowList>
-			{held.kind === "failed" || held.kind === "unavailable" ? (
-				<ErrorLine text={held.kind === "failed" ? held.error : held.why} />
-			) : null}
+			<ErrorLine text={shareError} />
 		</>
+	);
+}
+
+/** Keep a refusal directly below its row in the list. */
+function RowError({ text }: { readonly text: string | undefined }) {
+	return text === undefined ? null : (
+		<li>
+			<ErrorLine text={text} />
+		</li>
 	);
 }

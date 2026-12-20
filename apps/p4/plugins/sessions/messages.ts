@@ -11,7 +11,7 @@ export const messages = sessionsPlugin.messages({
 		defaultsFolderNotPlaced: "The folder couldn't be found on its machine.",
 		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).
 		defaultsHidden:
-			"Disabled here: new sessions here start from the built-in defaults (no model chosen, a new scratch folder on This device, shared).",
+			"Without inherited defaults, new sessions start shared, with no model and a new scratch folder on This device.",
 		sessionTitle: "Session",
 		// The session mention type's group in the `@` list and what a screen reader says its chip is.
 		sessionsTitle: "Sessions",
@@ -47,7 +47,7 @@ export const messages = sessionsPlugin.messages({
 		signIn: "Sign in",
 		save: "Save",
 		noModel: "No model",
-		defaultsNote: "What new sessions here start with.",
+		defaultsNote: "New sessions inherit these defaults. Existing sessions keep their settings.",
 		folderRow: "Folder",
 		// The folder picker and the location page (`location-picker.tsx`, `location-page.tsx`, `location-words.tsx`).
 		whereItWorks: "Where it works",
