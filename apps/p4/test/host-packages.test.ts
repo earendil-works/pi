@@ -1,5 +1,5 @@
 // The page's host packages beyond React and Elanor (`KINDS.web` in `src/app.ts`, handed out by `src/web/page.tsx`):
-// React DOM (with its client), Marked, Elanor's Markdown and the six Base UI parts Elanor is built on. Base UI resolves
+// React DOM (with its client), Marked, Elanor's Markdown and the Base UI parts Elanor is built on. Base UI resolves
 // from p4 to Elanor's own copy, so the page hands out one instance, the one Elanor's components hold their React
 // contexts in. The packages probe (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as
 // p4 builds a web facet, leaves every package it imports to the page. In a browser it loads only while the page hands
@@ -32,6 +32,7 @@ function packageOf(specifier: string, from: URL): string {
 /** What the packages probe imports: each must be left to the page (`require`d by its script), none inlined. */
 const IMPORTED = [
 	"@base-ui/react/accordion",
+	"@base-ui/react/autocomplete",
 	"@base-ui/react/button",
 	"@base-ui/react/collapsible",
 	"@base-ui/react/context-menu",
@@ -144,7 +145,7 @@ describe("the page's host packages", () => {
 				await browser.wait(`document.querySelector("[data-accordion-panel]")?.textContent === "first"`);
 				await browser.click("[data-popover-trigger]");
 				await browser.wait(`document.querySelector("[data-popover-popup]")?.textContent === "popped"`);
-				for (const part of ["button", "tooltip-trigger", "context-menu-trigger"]) {
+				for (const part of ["autocomplete", "button", "tooltip-trigger", "context-menu-trigger"]) {
 					assert.equal(await browser.evaluate(`document.querySelector("[data-${part}]") !== null`), true, part);
 				}
 				assert.equal(

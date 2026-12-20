@@ -53,6 +53,7 @@ export const KINDS = {
 			"@earendil-works/elanor-markdown/core",
 			"@earendil-works/elanor-markdown/react",
 			"@base-ui/react/accordion",
+			"@base-ui/react/autocomplete",
 			"@base-ui/react/button",
 			"@base-ui/react/collapsible",
 			"@base-ui/react/context-menu",

@@ -1,6 +1,7 @@
 // The host packages a web facet gets from its page (`KINDS.web`): the page's own instances, given to every page script.
 
 import * as BaseUiAccordion from "@base-ui/react/accordion";
+import * as BaseUiAutocomplete from "@base-ui/react/autocomplete";
 import * as BaseUiButton from "@base-ui/react/button";
 import * as BaseUiCollapsible from "@base-ui/react/collapsible";
 import * as BaseUiContextMenu from "@base-ui/react/context-menu";
@@ -33,6 +34,7 @@ export const WEB_MODULES = {
 	"@earendil-works/elanor-markdown/core": ElanorMarkdownCore,
 	"@earendil-works/elanor-markdown/react": ElanorMarkdown,
 	"@base-ui/react/accordion": BaseUiAccordion,
+	"@base-ui/react/autocomplete": BaseUiAutocomplete,
 	"@base-ui/react/button": BaseUiButton,
 	"@base-ui/react/collapsible": BaseUiCollapsible,
 	"@base-ui/react/context-menu": BaseUiContextMenu,

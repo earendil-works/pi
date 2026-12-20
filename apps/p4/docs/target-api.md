@@ -233,8 +233,8 @@ facet also gets React (`react`, `react/jsx-runtime`), React DOM (`react-dom`, `r
 (`@earendil-works/elanor-react`), Marked (`marked`, the markdown lexer), Elanor's Markdown
 (`@earendil-works/elanor-markdown/react`, its components, drawing formulas, diagrams and code with the page's engines,
 and `/core`, its parser) and the Base UI parts Elanor is built on, Elanor's own copy:
-`@base-ui/react/accordion`, `button`, `collapsible`, `context-menu`, `popover` and `tooltip`. Base UI's `mergeProps`,
-`useRender`, `CSPProvider` and `DirectionProvider` come from Elanor, which exports them from that copy. A plugin's own
+`@base-ui/react/accordion`, `autocomplete`, `button`, `collapsible`, `context-menu`, `popover` and `tooltip`.
+Elanor re-exports `mergeProps`, `useRender`, `CSPProvider` and `DirectionProvider` from that copy. A plugin's own
 copy of React DOM or Base UI would hold its own React contexts, which Elanor's components around it cannot reach (a Base
 UI part from a second copy inside Elanor's collapsible finds no root); and a built-in plugin has no packages of its own.
 Web facets import individual Elanor icons such as `InboxIcon` from `/v1/web` by name. Shipping the whole icon
