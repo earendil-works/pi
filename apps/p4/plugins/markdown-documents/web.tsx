@@ -21,6 +21,8 @@ export default defineFacet((_host, self) => {
 				area: "main",
 				component: DocumentScreen,
 				read: DOCUMENT_READ,
+				// Drawing it again drops the scroll and an edit's place: another tab shown keeps it.
+				keepMounted: true,
 			},
 		],
 	});

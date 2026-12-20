@@ -25,6 +25,8 @@ export default defineFacet((_host, self) => {
 				area: "main",
 				component: BoardScreen,
 				read: BOARD_READ,
+				// Drawing it again loads the board anew and drops the view's pan and zoom: another tab shown keeps it.
+				keepMounted: true,
 			},
 		],
 	});
