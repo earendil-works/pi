@@ -443,8 +443,9 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="lit"]`)), true);
 				await browser.wait(`document.querySelector('[data-act="choose"]')?.getAnimations().length === 0`);
 				if (viewport.phone) {
-					// The sheet's × lowers the choice, the map stays; the asking app raises it again.
-					await browser.click(`[data-act-sheet] button[aria-label="Close"]`);
+					// The sheet has no × on a phone: Back lowers the choice, the map stays; the asking app raises it again.
+					assert.equal(await browser.evaluate(present("[data-act-sheet] [data-sheet-close]")), false);
+					await browser.back();
 					await browser.wait(`!${present("[data-home-providers]")} && ${present("[data-stage] [data-floor]")}`);
 					await browser.settled(tile("coding"));
 					await browser.click(tile("coding"));

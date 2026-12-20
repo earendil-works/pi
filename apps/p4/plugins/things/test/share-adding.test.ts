@@ -74,9 +74,13 @@ for (const [form, viewport] of [
 					"the full recipient name wraps within the sheet",
 				);
 				if (viewport.phone) {
-					for (const control of ["back", "role", "go"]) {
+					// The role is a phone's row (48 px); Back and Grant access are buttons at Elanor's size, a phone touch
+					// target of at least 24 px (page.md).
+					const role = await browser.box("[data-things-add-role]");
+					assert.ok(role.width >= 48 && role.height >= 48, "role has a 48 px touch target");
+					for (const control of ["back", "go"]) {
 						const { width, height } = await browser.box(`[data-things-add-${control}]`);
-						assert.ok(width >= 48 && height >= 48, `${control} has a 48 px touch target`);
+						assert.ok(width >= 24 && height >= 24, `${control} has a 24 px touch target`);
 					}
 				}
 				await press(w, "[data-things-add-role]");

@@ -292,7 +292,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await browser.evaluate(`document.querySelector('${item}').textContent.includes("Agent")`), false);
 		const person = "[data-coding-inbox-item]:has([data-person-initial])";
 		assert.equal(await browser.text(`${person} [data-coding-inbox-title]`), launchName);
-		assert.equal(await browser.text(`${person} strong`), "Caren");
+		// The person who asked: the machine's owner, named as the machine's account is (no fixed name across machines).
+		assert.equal(await browser.text(`${person} strong`), page.as.name);
 		assert.equal(await browser.evaluate(absent(`${person} [data-coding-inbox-icon]`)), true);
 		for (const origin of [item, person]) {
 			assert.equal(

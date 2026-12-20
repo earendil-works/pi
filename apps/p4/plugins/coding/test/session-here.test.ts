@@ -60,6 +60,7 @@ async function checkShare(w: CodingWorld, viewport: Viewport, state: "alone" | "
 		lineHeight: number;
 		glyphHeight: number;
 		background: string;
+		canvas: string;
 		border: string;
 		shadow: string;
 	}>(`(() => {
@@ -74,6 +75,11 @@ async function checkShare(w: CodingWorld, viewport: Viewport, state: "alone" | "
 		document.body.append(blue);
 		const information = getComputedStyle(blue).color;
 		blue.remove();
+		const page = document.createElement("span");
+		page.style.backgroundColor = "var(--semantic-color-background-canvas)";
+		document.body.append(page);
+		const canvas = getComputedStyle(page).backgroundColor;
+		page.remove();
 		const style = getComputedStyle(chip);
 		return {
 			offset: right - cost.getBoundingClientRect().right,
@@ -85,6 +91,7 @@ async function checkShare(w: CodingWorld, viewport: Viewport, state: "alone" | "
 			lineHeight: chip.parentElement.getBoundingClientRect().height,
 			glyphHeight: glyph.getBoundingClientRect().height,
 			background: style.backgroundColor,
+			canvas,
 			border: style.borderWidth,
 			shadow: style.boxShadow,
 		};
@@ -103,7 +110,8 @@ async function checkShare(w: CodingWorld, viewport: Viewport, state: "alone" | "
 	assert.equal(look.lineHeight, look.height, `${state}: no extra space around the button`);
 	if (viewport.phone) await checkPhoneTargets(w);
 	assert.ok(Math.abs(look.glyphHeight - 17.2) < 0.1, `${state}: same glyph size`);
-	assert.equal(look.background, "rgba(0, 0, 0, 0)");
+	// At rest filled with the canvas: it stands over the dock's rows, its words never on theirs.
+	assert.equal(look.background, look.canvas, `${state}: the canvas's fill at rest`);
 	assert.equal(look.border, "0px");
 	// Elanor draws the chip's edge as an inset shadow, not a CSS border.
 	assert.match(look.shadow, /^(none|rgba\(0, 0, 0, 0\) [^,]+)$/, "no painted chip edge");
