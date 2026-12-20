@@ -190,7 +190,7 @@
 }
 
 .line .link,
-.archiveFold,
+.foldLine,
 .archivedText,
 .inert {
 	font: var(--semantic-typography-ui-secondary);
@@ -378,7 +378,7 @@
  * (the desktop's sidebar keeps the compact pair above). The current row's weight still wins (`aria-current`). */
 @media (width < 48rem) {
 	.line .link,
-	.archiveFold,
+	.foldLine,
 	.archivedText,
 	.inert {
 		font: var(--semantic-typography-ui-primary);
@@ -537,9 +537,10 @@
 	margin-block-end: calc(var(--rail-group-gap) - var(--semantic-dimension-space-gap-small));
 }
 
-/* Keep Elanor's type and colour for Pinned and Global, but use the rows' padding so the labels start in the
- * same column as a root session's name. */
+/* Keep Elanor's type for Pinned and Global, but the rows' text colour (Elanor's label is the primary text's) and
+ * padding, so the labels read as the sidebar's text and start in the same column as a root session's name. */
 .groupLabel {
+	color: var(--semantic-color-text-secondary);
 	display: flex;
 	align-items: center;
 	min-block-size: var(--semantic-dimension-size-medium);

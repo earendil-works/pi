@@ -7672,7 +7672,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   footer buttons measure 32 × 32 CSS px with 8 px between them.
   There are no gaps between rows in the same group. The gap between the last
   row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
-  Elanor's type and colour and a row's height and padding. Each row is one grid at every depth: its lead
+  Elanor's type, a row's text colour (secondary), height and padding. Each row is one grid at every depth: its lead
   (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as
   Elanor's disclosure does, while hovered or focused, and always on a device without hover; a session none, its
   name where a lead would start), its name, its end (one right-aligned cell: the words, a session's time, an

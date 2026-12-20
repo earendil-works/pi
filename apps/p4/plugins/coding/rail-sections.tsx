@@ -90,7 +90,6 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 				<SideNavigation.List>
 					<SideNavigation.Item>
 						<FoldLine
-							className={styles.archiveFold}
 							data={{ "data-coding-archive-fold": "" }}
 							Icon={ArchiveIcon}
 							nameData={{ "data-coding-archive-name": "" }}
@@ -717,7 +716,6 @@ const FOLDS = {
  * open) at its end. The whole line is one button: it opens nowhere. `data` marks the button, `nameData` its title.
  */
 function FoldLine({
-	className,
 	title,
 	Icon,
 	count,
@@ -726,7 +724,6 @@ function FoldLine({
 	data,
 	nameData,
 }: {
-	readonly className?: string;
 	readonly title: string;
 	readonly Icon: ComponentType;
 	readonly count?: number;
@@ -738,7 +735,7 @@ function FoldLine({
 	return (
 		<Button
 			aria-expanded={open}
-			className={`${styles.line} ${styles.foldLine} ${className ?? ""}`}
+			className={`${styles.line} ${styles.foldLine}`}
 			hierarchy="tertiary"
 			onClick={() => onToggle(!open)}
 			{...data}
