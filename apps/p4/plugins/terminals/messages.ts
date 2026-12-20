@@ -71,7 +71,8 @@ export const messages = terminalsPlugin.messages({
 		/** A kept terminal's line: where it opened, then since when it runs or how it ended. */
 		keptWhere: (folder: string, state: string) => `${folder} · ${state}`,
 		keptSince: (time: string) => `since ${time}`,
-		killKeptTitle: "Kill the terminal?",
+		killKept: (name: string) => `Kill ${name}`,
+		killKeptTitle: (name: string) => `Kill ${name}?`,
 		killKeptText: "Its program ends.",
 		killKeptSession: (session: string) => `Its program ends, and it leaves ${session}.`,
 		connecting: "Connecting…",

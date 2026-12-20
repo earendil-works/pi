@@ -6,6 +6,7 @@ import { type FolderPath, formatTime, type SessionId } from "@earendil-works/p4/
 import {
 	ConfirmSheet,
 	ErrorLine,
+	type PlainAccess,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -30,8 +31,6 @@ const READ = ["terminals"] as const;
 export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSettingsPartProps) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(MachineTerminals, { workspace, machine }, READ);
-	// The kept terminal whose Kill is asked about, by id: the question names it as the list has it now, and goes with it.
-	const [asking, setAsking] = useState<string>();
 	const rows = hold.kind === "ready" ? hold.held.data.terminals.rows : NO_ROWS;
 	// One home for every row's folder, asked only while one has a folder.
 	const home = useHome(workspace, rows.some((row) => row.folder !== undefined) ? machine : undefined);
@@ -45,10 +44,7 @@ export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSe
 			</div>
 		);
 	if (hold.kind !== "ready") return null;
-	const { kill: killKept } = hold.held.plain;
-	const kill = readOnly ? undefined : setAsking;
-	// Asked about only while it is listed and the reader may kill.
-	const asked = kill === undefined ? undefined : rows.find((row) => row.kept === asking);
+	const kill = readOnly ? undefined : hold.held.plain.kill;
 	const nameOf = (owner: KeptOwnerRow) =>
 		owner.kind === "session" ? names.workspaces.get(owner.session)?.name : undefined;
 	const group = (owner: KeptOwnerRow["kind"], heading: string) => {
@@ -58,13 +54,12 @@ export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSe
 				<RowHeading>{heading}</RowHeading>
 				<RowList data={{ "data-terminals-kept-group": owner }}>
 					{shown.map((row) => (
-						<KeptRow home={home} key={row.kept} onKill={kill} row={row} session={nameOf(row.owner)} />
+						<KeptRow home={home} key={row.kept} kill={kill} row={row} session={nameOf(row.owner)} />
 					))}
 				</RowList>
 			</>
 		);
 	};
-	const askedName = asked === undefined ? undefined : nameOf(asked.owner);
 	return (
 		<div data-terminals-machine="">
 			{rows.length === 0 ? (
@@ -75,16 +70,6 @@ export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSe
 			) : null}
 			{group("session", t("keptInSessions"))}
 			{group("lost", t("keptLost"))}
-			{asked === undefined ? null : (
-				<ConfirmSheet
-					act={t("killAct")}
-					data={{ "data-terminals-kept-confirm": asked.kept }}
-					onClose={() => setAsking(undefined)}
-					onConfirm={(ctx) => killKept({ kept: asked.kept }, ctx)}
-					text={askedName === undefined ? t("killKeptText") : t("killKeptSession", askedName)}
-					title={t("killKeptTitle")}
-				/>
-			)}
 		</div>
 	);
 }
@@ -101,21 +86,20 @@ function sessionsOf(rows: readonly MachineTerminalRow[]): readonly SessionId[] {
 
 /**
  * One kept terminal: its label, then its session (named `session` as the reader may see it), folder (below the
- * machine's `home`) and time; Kill with `onKill` (its id).
+ * machine's `home`) and time; Kill for an editable row.
  */
 const KeptRow = memo(function KeptRow({
 	home,
 	row,
 	session,
-	onKill,
+	kill,
 }: {
 	readonly home: FolderPath | undefined;
 	readonly row: MachineTerminalRow;
 	readonly session: string | undefined;
-	readonly onKill: ((kept: string) => void) | undefined;
+	readonly kill: PlainAccess<typeof MachineTerminals>["kill"] | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
 	const folder = row.folder === undefined ? undefined : folderWords(row.folder, home);
 	const name =
 		row.number === undefined
@@ -128,20 +112,7 @@ const KeptRow = memo(function KeptRow({
 	const state = row.exitCode === null ? t("keptSince", formatTime(row.startedAt)) : t("exitedShort", row.exitCode);
 	return (
 		<ValueRow
-			control={
-				onKill === undefined ? undefined : (
-					<Button
-						className={styles.kill}
-						data-narrow={narrow ? "" : undefined}
-						data-terminals-kept-kill={row.kept}
-						hierarchy="secondary"
-						onClick={() => onKill(row.kept)}
-						semantic="negative"
-					>
-						{t("killAct")}
-					</Button>
-				)
-			}
+			control={kill === undefined ? undefined : <Kill kept={row.kept} kill={kill} name={name} session={session} />}
 			data={{ "data-terminals-kept": row.kept }}
 			label={
 				<span className={styles.lines}>
@@ -160,6 +131,48 @@ const KeptRow = memo(function KeptRow({
 		/>
 	);
 });
+
+/** The question belongs to the button: losing the row or the right to kill also dismisses it. */
+function Kill({
+	kept,
+	kill,
+	name,
+	session,
+}: {
+	readonly kept: string;
+	readonly kill: PlainAccess<typeof MachineTerminals>["kill"];
+	readonly name: string;
+	readonly session: string | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const [asking, setAsking] = useState(false);
+	return (
+		<>
+			<Button
+				aria-label={t("killKept", name)}
+				className={styles.kill}
+				data-narrow={narrow ? "" : undefined}
+				data-terminals-kept-kill={kept}
+				hierarchy="secondary"
+				onClick={() => setAsking(true)}
+				semantic="negative"
+			>
+				{t("killAct")}
+			</Button>
+			{asking ? (
+				<ConfirmSheet
+					act={t("killAct")}
+					data={{ "data-terminals-kept-confirm": kept }}
+					onClose={() => setAsking(false)}
+					onConfirm={(ctx) => kill({ kept }, ctx)}
+					text={session === undefined ? t("killKeptText") : t("killKeptSession", session)}
+					title={t("killKeptTitle", name)}
+				/>
+			) : null}
+		</>
+	);
+}
 
 /**
  * A kept terminal's session: while it is a workspace the reader sees (`name`, as they may see it), a link to it in the
