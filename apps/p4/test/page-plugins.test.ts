@@ -1,9 +1,9 @@
 // The page's reports of its plugins (`src/web/page-plugins.ts`) in a browser: a web facet that builds and fails to
 // load in the owner's page (`test/plugins/web-load-failure`) reaches the server, in the page's entry of the running
 // hosts' failures and the server's log, its first line saying it failed to load in a page; the page's console keeps
-// Chord's report. A script throwing a value that can't be shown (no prototype) still lets the page start, and is
-// reported by its type. An open page whose plugin's new script throws after an apply reports it at once. The server's
-// side (owners only, logged once, the next apply's record) is
+// Chord's reports of both attempts. A script throwing a value that can't be shown (no prototype) still lets the page
+// start and is reported by its type. An open page whose plugin's new script throws after an apply reports it at once.
+// The server's side (owners only, logged once, the next apply's record) is
 // `test/page-plugins-server.test.ts`'s. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -11,10 +11,25 @@ import { writeFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type HostFailures, until } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, within } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, owner, within } from "@earendil-works/p4/v1/testing";
 import { recording } from "./observer.ts";
 import { pluginFile } from "./support.ts";
 import { eventually } from "./until.ts";
+
+/** Chord retries a plugin left out of the initial load when the first WebScripts snapshot arrives. */
+async function checkLoadReports(page: OpenedPage): Promise<void> {
+	const errors = await eventually(
+		() => page.browser.errors,
+		(lines) => lines.length >= 2,
+	);
+	assert.match(errors[0]!, /^chord page: .*kind: plugins/);
+	assert.deepEqual(errors, [errors[0], errors[0]], "only the initial failure and its retry");
+	assert.deepEqual(
+		page.server.errors.map((error) => error.kind),
+		["web_plugin_failed"],
+		"the server's log, once",
+	);
+}
 
 describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 	it("tells the server of a web facet that failed to load in the owner's page", async () => {
@@ -38,13 +53,7 @@ describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 					lines: ['failed to load in a page: plugin "web-load-failure": web-load-failure: broken in the page'],
 				},
 			]);
-			assert.deepEqual(
-				page.server.errors.map((error) => error.kind),
-				["web_plugin_failed"],
-				"the server's log, once",
-			);
-			assert.equal(page.browser.errors.length, 1, "Chord's report in the console, nothing else");
-			assert.match(page.browser.errors[0]!, /^chord page: /);
+			await checkLoadReports(page);
 		} finally {
 			await page.close(context);
 		}
@@ -74,7 +83,7 @@ describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 					lines: ["failed to load in a page: [an unprintable object]"],
 				},
 			]);
-			assert.equal(page.browser.errors.length, 1, "Chord's report in the console, nothing else");
+			await checkLoadReports(page);
 		} finally {
 			await page.close(context);
 		}
