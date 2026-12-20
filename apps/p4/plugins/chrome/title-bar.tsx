@@ -144,8 +144,8 @@ export const BarRow = createContext<SharedRow | null>(null);
 
 /**
  * The bar in the viewport's `form`: its model (the items mounted, the title's place, the chrome's end pieces, with the
- * owner's Plugins status `chip`, and the Pi mark to Home at its start unless the app draws its own way there:
- * `ownWay`, an app sharing the top row, whose rail has it), drawn by `TitleBarView`. While it is mounted the page's
+ * owner's Plugins status `chip`, and the Pi mark to Home at its start unless the app or the host draws its own way
+ * there: `ownWay`, an app sharing the top row, whose rail has it; a host's own Home button), drawn by `TitleBarView`. While it is mounted the page's
  * items and title render.
  */
 export function TitleBar({
@@ -160,6 +160,10 @@ export function TitleBar({
 	readonly ownWay: boolean;
 }) {
 	const { host, items, left, navigation, setShown } = useTitleBar();
+	// Every host (the Radius shell, the macOS and Windows apps) draws its own Home button beside the page, so a second
+	// way Home here would be a duplicate. Pi's own Home mark is only for a browser tab, where nothing else leads Home
+	// from an app without a rail. The coding app's rail keeps its own mark in a host too: it is not this one.
+	const ownHome = ownWay || form === "row" || left !== null || host !== "browser";
 	useLayoutEffect(() => {
 		setShown(true);
 		return () => setShown(false);
@@ -180,7 +184,7 @@ export function TitleBar({
 				BuiltIn={TitleBarViewImpl}
 				connection={CONNECTION}
 				form={form}
-				home={ownWay || form === "row" || left !== null ? null : <HomeMark />}
+				home={ownHome ? null : <HomeMark />}
 				items={items}
 				plugins={plugins}
 				title={TITLE}
