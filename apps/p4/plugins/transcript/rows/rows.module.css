@@ -1,9 +1,9 @@
 /*
  * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height, a failed load's words and Retry too),
- * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them; its working comet), an answer's
- * prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place when alone), a thought
- * as a row of its own, a standalone tool call's card (its line, its detail), what calls made for the reader under
- * their heading. Elanor's tokens only.
+ * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them; its working
+ * comet), an answer's prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place
+ * when alone), a thought as a row of its own, a standalone tool call's card (its line, its detail), what calls made for
+ * the reader under their heading. Elanor's tokens only.
  */
 
 .edge {
@@ -300,6 +300,12 @@
 	margin-inline-start: calc((var(--semantic-dimension-size-x-small) - var(--semantic-dimension-size-small)) / 2);
 }
 
+/* Every icon at that size: Copy's sit inside spans of their own, out of reach of the icon button's own sizing. */
+:is(.answerActions, .messageActions) svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
 :is(.answerActions, .messageActions) > * {
 	min-inline-size: var(--semantic-dimension-size-small);
 	min-block-size: var(--semantic-dimension-size-small);
@@ -323,12 +329,12 @@
 }
 
 /*
- * On a touch screen the icons stay small (Mario: 48px squares with 20px icons read huge next to other chat apps'),
- * 12px apart; each of an answer's is a finger's target through an unseen area around it (page.md, "Phone and desktop"):
- * 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above and below for
- * the targets' halves: the answer's text above stays the text's to press, and a row clips what reaches past its end.
- * A queued message's are Elanor's own targets (its footer's buttons 48px tall), without the margin that pulls them over
- * the bubble's text.
+ * On a touch screen the icons stay small (Mario: 48px squares with 20px icons read huge next to other chat apps'), 8px
+ * further apart; each of an answer's is a finger's target through an unseen area around it (page.md, "Phone and
+ * desktop"): 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above
+ * and below for the targets' halves: the answer's text above stays the text's to press, and a row clips what reaches
+ * past its end. A queued message's are Elanor's own targets (its footer's buttons 48px tall), without the margin that
+ * pulls them over the bubble's text.
  */
 @media (pointer: coarse) {
 	.answerFoot {
@@ -337,7 +343,7 @@
 	}
 
 	.answerActions {
-		gap: var(--semantic-dimension-space-gap-medium);
+		gap: var(--semantic-dimension-space-gap-small);
 	}
 
 	.answerActions > * {
@@ -348,7 +354,7 @@
 		content: "";
 		position: absolute;
 		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
-		inset-inline: calc(var(--semantic-dimension-space-gap-medium) / -2);
+		inset-inline: calc(var(--semantic-dimension-space-gap-small) / -2);
 	}
 
 	.messageActions {
@@ -359,8 +365,8 @@
 /*
  * Another agent's message of the session (user-row.tsx), agent output as Markdown: cut at four lines, not Elanor's
  * twelve. Elanor's `Message.Text` measures its cut against its first child, a hidden span as tall as the cut, and clips
- * its text at the same height (both `12lh` in its own rules, which these, unlayered, override); its Show more toggles it
- * as for any message.
+ * its text at the same height (both `12lh` in its own rules, which these, unlayered, override); its Show more toggles
+ * it as for any message.
  */
 .agentText > span[aria-hidden]:first-child {
 	block-size: 4lh;
