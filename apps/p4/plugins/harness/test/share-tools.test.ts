@@ -170,7 +170,7 @@ describe("Share from a script", () => {
 		`);
 		const noShare = (at: WorkspaceId, doing: string) =>
 			`you may not ${doing} at ${at}: your role there gives no Share (Admin) (ask a person for that role there; ` +
-			"pi__things__workspace__ask_role asks for it at a place above this session)";
+			"pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)";
 		assert.equal(why.offered, false, "no plugin roles offered without Share");
 		assert.deepEqual(
 			[why.setRole, why.candidates, why.own],
@@ -179,7 +179,7 @@ describe("Share from a script", () => {
 		);
 		assert.equal(
 			why.away,
-			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 		);
 		assert.equal(why.gone, String(why.away).replace(unseen, "w_nothing"));
 	});

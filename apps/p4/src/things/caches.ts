@@ -18,7 +18,15 @@ import {
 import { foldName } from "./fold.ts";
 import { kindFormOf } from "./kind-forms.ts";
 import type { GroupMembers, Invites } from "./people.ts";
-import { type Marks, NOT_ARCHIVED, type Places, type Roles, type Switches, type Tables } from "./tables.ts";
+import {
+	type Elevations,
+	type Marks,
+	NOT_ARCHIVED,
+	type Places,
+	type Roles,
+	type Switches,
+	type Tables,
+} from "./tables.ts";
 
 /** Only live rows (an archived one is no row of the World's: target §8). */
 const LIVE = { archivedAt: NOT_ARCHIVED } as const;
@@ -96,6 +104,14 @@ const ROLES = {
 	indexes: { here: byEq("at"), byParty: byEq("partyKey"), bySource: byEq("sourceKey") },
 } as const;
 
+// A place's elevations (Share's list; whether a step of a walk holds one); a party's (its presence paths, a session's
+// sheet and row fact).
+const ELEVATIONS = {
+	where: LIVE,
+	columns: ["at", "partyKey", "party", "by", "grantedAt", "until", "request"],
+	indexes: { here: byEq("at"), byParty: byEq("partyKey") },
+} as const;
+
 // A workspace's invite links (Share's links list; a place's links are few), every column a row shows (neither the
 // secret nor its hash: `Workspace.inviteLink` reads the secret by key).
 const INVITES = {
@@ -148,6 +164,7 @@ export type Caches = {
 	readonly workspaces: ReturnType<typeof cacheWorkspaces>;
 	readonly places: CacheOf<typeof Places, typeof PLACES>;
 	readonly roles: CacheOf<typeof Roles, typeof ROLES>;
+	readonly elevations: CacheOf<typeof Elevations, typeof ELEVATIONS>;
 	readonly switches: CacheOf<typeof Switches, typeof SWITCHES>;
 	readonly persons: ReturnType<typeof cachePersons>;
 	readonly groups: ReturnType<typeof cacheGroups>;
@@ -173,6 +190,7 @@ export function readsOf(c: Caches, read: CheckRead): Reads {
 		workspaces: read(c.workspaces),
 		places: read(c.places),
 		roles: read(c.roles),
+		elevations: read(c.elevations),
 		switches: read(c.switches),
 		persons: read(c.persons),
 		groups: read(c.groups),
@@ -190,6 +208,7 @@ export function openCaches(self: StoreSelf, t: Tables): Caches {
 		workspaces: cacheWorkspaces(self, t),
 		places: self.cache(t.places, PLACES),
 		roles: self.cache(t.roles, ROLES),
+		elevations: self.cache(t.elevations, ELEVATIONS),
 		switches: self.cache(t.switches, SWITCHES),
 		persons: cachePersons(self, t),
 		groups: cacheGroups(self, t),
@@ -234,6 +253,9 @@ export type WorkspaceLine = NonNullable<ReturnType<Caches["workspaces"]["get"]>>
 export type ThingLine = NonNullable<ReturnType<Caches["things"]["get"]>>;
 export type PlaceLine = NonNullable<ReturnType<Caches["places"]["get"]>>;
 export type RoleLine = NonNullable<ReturnType<Caches["roles"]["get"]>>;
+export type ElevationLine = NonNullable<ReturnType<Caches["elevations"]["get"]>>;
+/** A role row's or an elevation's place and party: where a commit changed what decides a party's presence. */
+export type PartyRowLine = Pick<RoleLine, "at" | "partyKey">;
 export type SwitchLine = NonNullable<ReturnType<Caches["switches"]["get"]>>;
 export type GroupLine = NonNullable<ReturnType<Caches["groups"]["get"]>>;
 export type PersonLine = NonNullable<ReturnType<Caches["persons"]["get"]>>;

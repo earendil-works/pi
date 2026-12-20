@@ -1,6 +1,7 @@
-// The Role and Make declarations used by both the store and their page forms.
+// The built-in request declarations the store and their page forms share: an agents' elevation, a Make, and the Role
+// ask it replaced (kept declared so its old rows read: none is raised any more, the store's open closed the open ones).
 
-import { KindName, obj, opt, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { EpochMs, int, KindName, obj, opt, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
 import { RequestValue, ThingRequestTargetFields } from "./request-contract.ts";
 import { MakeName, THING_REQUEST_SHORT, ThingRequest } from "./request-thing-input.ts";
@@ -8,6 +9,39 @@ import { admin, Rung, viewer } from "./rungs.ts";
 
 /** A Role request needs a reason so the responder can judge the grant. */
 export const RoleRequestWhy = str({ min: 1, max: 500 });
+
+/** An elevation ask needs a reason so the approving person can judge it. */
+export const ElevationWhy = str({ min: 1, max: 500 });
+
+/**
+ * An elevation's answer: where it holds (the asked workspace, or one between it and the asking session) and until when
+ * (`NO_TIME`: until taken back).
+ */
+export const ElevationAnswer = obj({ workspace: WorkspaceId, until: EpochMs });
+export type ElevationAnswer = Static<typeof ElevationAnswer>;
+
+/**
+ * An elevation ask's input, which the store writes (the agents' own is ignored): whether it renews one, with the
+ * session's last approved one's place and how long it was given for (`lasted` ms; 0: until taken back), however long
+ * ago, so the form says so and starts from those choices; the place only for a reader holding Share there (its
+ * settlement shows it to them alone).
+ */
+export const ElevationInput = obj({ renewal: opt(obj({ lasted: int({ min: 0 }), workspace: opt(WorkspaceId) })) });
+export type ElevationInput = Static<typeof ElevationInput>;
+
+/**
+ * A session's agents ask for Admin at a workspace (target §11, "Elevations"), answered by an Admin there who holds Share
+ * where they grant it; closes on the first answer or decline, with the ordinary seven-day lifetime.
+ */
+export const AskElevation = thingsPlugin.request("elevation", {
+	version: 1,
+	input: ElevationInput,
+	answer: ElevationAnswer,
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	describe: () => "Admin for an agent",
+});
 
 const Input = obj({ role: Rung });
 export const RoleRequestAnswer = obj({ workspace: WorkspaceId, role: Rung });

@@ -1,8 +1,8 @@
-// The MCP server kind's tools for a session's agents (target §6): make one, read it (`config`), change how it is reached and its
-// alias, reconnect it, and ask a person to sign in. Agents make one at Admin of the place and change one through
-// `configure` (Admin; theirs on what they made); a stdio one needs Work on This device, checked on the server as for a
-// person's make (the machine rule). They never sign in: `ask_sign_in` raises `McpSignInRequest`, whose card in the
-// asking conversation draws the server's Sign in row for a person. The server's own tools stay in its `mcp__<server>`
+// The MCP server kind's tools for a session's agents (target §6): make one, read it (`config`), change how it is
+// reached and its alias, reconnect it, and ask a person to sign in. Agents make one at Admin of the place and change
+// one through `configure` (Admin); a stdio one needs Work on This device, checked on the server as for a person's make
+// (the machine rule). They never sign in: `ask_sign_in` raises `McpSignInRequest`, whose card in the asking
+// conversation draws the server's Sign in row for a person. The server's own tools stay in its `mcp__<server>`
 // namespace (`worker.ts`). Nothing is held for these tools: each opens the server for its call.
 
 import {
@@ -81,7 +81,7 @@ const ServerInfo = obj({
 	tools: described(arr(str()), "The names of the tools it lists."),
 	transport: described(
 		union([McpTransport, nul()]),
-		"How it is reached; `null`: you may not configure it (that needs Admin, or that you made it).",
+		"How it is reached; `null`: you may not configure it (that needs Admin).",
 	),
 	sourced: described(
 		bool(),
@@ -165,7 +165,7 @@ function configure() {
 	return defineTool({
 		name: "configure",
 		description:
-			`Changes an MCP server you may configure (${SERVER_FROM}; Admin, or one you made): \`transport\` (a new ` +
+			`Changes an MCP server you may configure (${SERVER_FROM}; Admin): \`transport\` (a new ` +
 			'address drops its sign-in) and `alias` (its tools\' prefix; `""` uses its name), each only when given. ' +
 			`${TRANSPORT_NOTE} A server kept from an mcp.json file (its address is the file's) or signed in through a ` +
 			"sign-in source (`sourced`) refuses `transport`; its alias still changes. Answers `{}`.",

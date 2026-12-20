@@ -195,9 +195,10 @@ export class Cleanup {
 		return left;
 	}
 
-	/** Deletes every role row naming the party with key `partyKey`, whoever wrote it. */
+	/** Deletes every role row and elevation naming the party with key `partyKey`, whoever wrote it. */
 	async #unname(tx: Tx, partyKey: PartyKey): Promise<void> {
 		tx.deleteWhere(this.#t.roles, (r) => eq(r.partyKey, partyKey));
+		tx.deleteWhere(this.#t.elevations, (e) => eq(e.partyKey, partyKey));
 	}
 
 	/**
@@ -212,6 +213,7 @@ export class Cleanup {
 		tx.deleteWhere(t.enrollments, (r) => inArray(r.person, persons));
 		tx.deleteWhere(t.groupMembers, (r) => inArray(r.person, persons));
 		tx.deleteWhere(t.roles, (r) => inArray(r.partyKey, parties));
+		tx.deleteWhere(t.elevations, (e) => inArray(e.partyKey, parties));
 		// Their marks (the key's prefix).
 		tx.deleteWhere(t.marks, (r) => inArray(r.person, persons));
 		// The invite links they made (index `by_maker`); whom they brought in stays.

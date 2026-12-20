@@ -587,7 +587,7 @@ describe("the extension in a session", () => {
 		const none = await script('return await tools.pi__things__workspace__things({ workspace: "nowhere" });');
 		assert.match(
 			unseen.text,
-			/is no place you have a role in \(pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one\)/,
+			/is no place you have a role in \(pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it\)/,
 		);
 		// The scripts' errors, without their wall times.
 		const refusal = (text: string) => text.slice(text.indexOf("Error:"));
@@ -778,7 +778,7 @@ describe("the extension in a session", () => {
 				Type.name === Locate.name ? { located: { value: { kind: "denied" } } } : undefined,
 			),
 			new RegExp(
-				`${h.workspace} is no place you have a role in \\(pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one\\)`,
+				`${h.workspace} is no place you have a role in \\(pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it\\)`,
 			),
 		);
 	});

@@ -1,4 +1,5 @@
-// Stores a request entry or a settlement in the request's original Durable conversation.
+// Stores a request entry or a settlement in the request's original Durable conversation, and an elevation's end in the
+// conversation the server chose for it (the session's main, which `main` answers).
 
 import {
 	allow,
@@ -8,6 +9,7 @@ import {
 	deny,
 	epochNow,
 	type FacetHost,
+	type JsonValue,
 	type P4Principal,
 	type SessionRequestDelivery,
 	type SessionRequestDeliveryResult,
@@ -37,19 +39,32 @@ export function serveRequestDeliveries(host: FacetHost<P4Principal>): void {
 			return {
 				deliver: async (delivery, context) => {
 					const open = (await until(harness, (value) => value !== undefined, context))!;
-					const archived = (key: ConversationKey) => {
+					const known = () => {
 						const current = settings.value;
 						// Harness readiness can time out before the worker learns which subagents were archived.
 						if (current?.known !== true || current.ended)
 							throw new Error("sessions: request delivery is waiting for session settings");
-						return current.conversations.get(key)?.archived === true;
+						return current;
 					};
+					const archived = (key: ConversationKey) => known().conversations.get(key)?.archived === true;
 					return placeRequestDelivery(open, delivery, archived, context);
+				},
+				main: async (_args, context) => {
+					const current = (await until(
+						settings,
+						(value) => value?.known === true || value?.ended === true,
+						context,
+					))!;
+					if (current.known !== true) throw new Error("sessions: the session ended");
+					return current.main;
 				},
 			};
 		},
 		{
-			accepts: { 1: { methods: { deliver: { args: (old) => old } } } },
+			accepts: {
+				1: { methods: { deliver: { args: (old) => old } } },
+				2: { methods: { deliver: { args: (old) => old } } },
+			},
 			admit: (_params, principal) =>
 				constant(principal.kind === "server" ? allow({}) : deny("sessions: the server only delivers requests")),
 		},
@@ -65,7 +80,6 @@ export async function placeRequestDelivery(
 ): Promise<SessionRequestDeliveryResult> {
 	context.abortSignal?.throwIfAborted();
 	const { durable } = open;
-	const { request } = delivery;
 	// The wire schema checks decimal text. Never round an out-of-range key to a different conversation's id.
 	const id = conversationId(delivery.conversation as ConversationKey);
 	if (!Number.isSafeInteger(id)) return { kind: "gone" };
@@ -75,7 +89,7 @@ export async function placeRequestDelivery(
 	const conversation = await durable.conversation(id, context);
 	if (conversation === undefined) return { kind: "gone" };
 	// Keep the legacy `raised:` key distinct from `card:` so retries find the original submission.
-	const requestId = `${delivery.kind}:${request}`;
+	const requestId = delivery.kind === "elevation" ? delivery.id : `${delivery.kind}:${delivery.request}`;
 	const putAway = () => archived(conversationKey(id));
 
 	let record: SubmissionRecord;
@@ -83,7 +97,7 @@ export async function placeRequestDelivery(
 		const draft = {
 			type: "write",
 			requestId,
-			entry: { kind: "pi.things.request", data: { request, toolCall: delivery.toolCall } },
+			entry: { kind: "pi.things.request", data: { request: delivery.request, toolCall: delivery.toolCall } },
 		} as const;
 		const admitted = await admitWhileLive(conversation, draft, putAway, context);
 		if (admitted === undefined) return { kind: "gone" };
@@ -124,7 +138,16 @@ export async function placeRequestDelivery(
 	return { kind: "delivered", entry: String(record.entry), ...(ancestors.length > 0 && { ancestors }) };
 }
 
-function settlementNotice(delivery: Extract<SessionRequestDelivery, { kind: "settled" | "notice" }>) {
+/** A settlement's or an elevation's end's input: the text the agent reads, and the entry the transcript draws. */
+function settlementNotice(delivery: Extract<SessionRequestDelivery, { kind: "settled" | "notice" | "elevation" }>): {
+	readonly content: string;
+	readonly entry: { readonly kind: string; readonly data: JsonValue };
+} {
+	if (delivery.kind === "elevation") {
+		const { text, place, why, by } = delivery;
+		const data = { kind: "elevation", place, why, ...(by === undefined ? {} : { by }) };
+		return { content: text, entry: { kind: "pi.things.elevation-ended", data } };
+	}
 	const { request, status } = delivery;
 	if (delivery.kind === "notice") {
 		const data = { request, status };

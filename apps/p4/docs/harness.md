@@ -153,11 +153,11 @@ function edit() {
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
   person", "s1 is a session, which holds no workspaces", for an `appliesOnlyBelow` kind with ": it shapes only
   workspaces made below its place" after it), and for an `override` kind (one per place) "if one lives there already,
-  change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
-  description with `MAKER_NOTE` (the maker is Admin of what it makes), and say where a `workspace` comes from with
-  `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens
-  the one in effect at a place (an Override here's prefill: what the tool is not given comes from it, the kind's first
-  values where none is).
+  change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)"; a Private workspace
+  where they aren't Admin of its parent "making it Private needs Admin there (agents)". End every make tool's
+  description with `MAKER_NOTE` (agents get no role of their own on what they make), and say where a `workspace`
+  comes from with `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens the one in effect at a place (an
+  Override here's prefill: what the tool is not given comes from it, the kind's first values where none is).
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
   (`execute: async ({ workspace, name, ...input }) => …`); an Override here merges `{ ...from, ...given }`.
 - **No list tool:** the agent finds things with `pi__things__workspace__things` and places with `__workspaces`. A
@@ -347,15 +347,17 @@ server: its `send` is `SessionHarness.submit` with the author the server code de
 - **An object for one call:** `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` runs as the
   session's worker and releases what it took when it settles.
 - **Requests for people.** `pi__things__workspace__ask({ question, choices?, why?, to? })` asks eligible people in
-  this session. `__ask_role({ workspace, role, why })` asks an Admin to set the agents' role at a strict ancestor,
-  even if they already hold that rung or a higher one. A new or changed grant makes the session Private; an
-  identical direct grant is left as is. `__request({ kind, workspace?, why, prefill? })` asks someone to make a thing,
+  this session. `__ask_elevation({ workspace, why })` asks the Admins of the session or a place above it for Admin
+  there for a while (an elevation, target §11 "Elevations"): the approver chooses its end (an hour, until they take
+  it back, or later); approved outside the session it makes the session Private; the agents are told in their main
+  conversation when it ends. `__drop_elevation({ workspace })` gives one up when done. `__request({ kind, workspace?,
+  why, prefill? })` asks someone to make a thing,
   optionally by interface. Call `__request_schema({ kind })` to discover the JSON Schema for `prefill`. Suggest a
   `name` and, for a concrete kind, any known public Make fields in `input`. Each supplied field must match its full
   schema. The request stores suggestions, so keep credentials and sign-in handles out. The person reviews and edits
   the form before submitting. Each ask returns `{ request, status }` immediately. A Question's checked
-  answer goes to the asking conversation and is visible to anyone with transcript Read. Role and Make send only a
-  status update; the agent checks its current roles or reachable things through the ordinary lists. Settlement can
+  answer goes to the asking conversation and is visible to anyone with transcript Read. An elevation ask and Make send
+  only a status update; the agent checks its current roles or reachable things through the ordinary lists. Settlement can
   reach an active run as steering. `__requests({ closed?, after?, limit? })` lists session requests, and
   `__requests({ request })` reads one by id. Both return only ids, types, statuses and dates.
   `__withdraw({ request })` closes a pending request raised by this session's worker.
@@ -833,9 +835,9 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `getThingWith`'s refusal naming `pi__things__workspace__ask_role` beside "ask a person for a role there", as the things
-  tools' own do (`place-with.ts`): [ERNDL-1921 Agents: a kind tool's refusal names ask_role as its fix, as the things
-  tools' do](https://linear.app/earendil/issue/ERNDL-1921).
+- `getThingWith`'s refusal naming `pi__things__workspace__ask_elevation` beside "ask a person for a role there", as the
+  things tools' own do (`place-with.ts`): [ERNDL-1921 Agents: a kind tool's refusal names ask_role as its fix, as the
+  things tools' do](https://linear.app/earendil/issue/ERNDL-1921).
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's
   sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).

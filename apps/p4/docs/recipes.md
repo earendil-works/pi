@@ -546,7 +546,7 @@ import { TallyStore } from "./store.ts";
 
 - Where one may make one is `Workspace.makes`: every kind whose `make` the caller's rung there reaches; an agent is
   offered only kinds that give agents a tick. A refused make names why (the rung it needs, people only, one here).
-- The maker is Admin of what they made (a row the make's commit writes).
+- A person maker is Admin of what they made (a row the make's commit writes); a session's agents get no such row.
 - A kind whose input needs a form gives `thingPage` a make part (`make: { component }`); without one a required input
   can't be made on the page.
 
@@ -2677,7 +2677,7 @@ describe("a session", () => {
 ```
 
 - The agent thing's ticks come from the rung in the session: a Viewer reads the transcripts, a Participant sends and
-  stops, an Editor configures (the session's own agents are its Editors, its maker its Admin); an unshared session
+  stops, an Editor configures (the session's own agents are its Editors, a person maker its Admin); an unshared session
   (`shared: false`) is Private from its make: rows from above stop at it, an Admin's pass.
 - Pick a random `requestId`: a submit repeating one (a retry) is taken once; the id is its sender's own, so two people
   with one id both send.
@@ -2980,7 +2980,8 @@ execute: async ({ workspace, name, ...input }, _api, context) =>
   }),
 ```
 
-- The agents are Admin of what they make (`MAKER_NOTE`); a `workspace` argument says where its id comes from with
+- A person making a thing or workspace gets an Admin row on it; a session's agents get none: their role at its place
+  decides (`MAKER_NOTE`); a `workspace` argument says where its id comes from with
   `WORKSPACE_FROM`; a place without a role is refused with `noPlace`'s text.
 - Sessions and projects are made this way: `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`. A kind whose input
   has `private` (a project; a session's `shared: false`) takes it as a parameter: Private in the make's commit.

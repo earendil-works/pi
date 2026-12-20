@@ -1,4 +1,4 @@
-// Target API §13, Role requests and transcript Read (ERNDL-1280, ERNDL-1551).
+// Target API §13, elevation requests and transcript Read (ERNDL-1280, ERNDL-1551).
 // A real worker raise, committed transcript card, and authorized Inbox projection after a move.
 
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ import {
 	TEST_PLACES,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { AskRole } from "@earendil-works/p4/v1/worker";
+import { AskElevation } from "@earendil-works/p4/v1/worker";
 import { gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 
 const BY = { kind: "plugin", plugin: ids.plugin("test.role-beneficiary") } as const;
@@ -33,8 +33,8 @@ const CARD = '[data-transcript-entry="pi.things.request"]';
 const SHEET = "[data-sheet-frame]";
 const DETAIL = "[data-coding-inbox-detail]";
 const LABEL = "[data-role-request-beneficiary]";
-const JUNIPER = "Role recipient: Juniper's agent";
-const HIDDEN = "Role recipient: Agent (session name unavailable)";
+const JUNIPER = "Juniper's agent asks for Admin at Team";
+const HIDDEN = "An agent (session name unavailable) asks for Admin at Team";
 const APP = "?app=pi.coding.app";
 
 const drawn = (selector: string) =>
@@ -77,11 +77,11 @@ it(
 			async (ctx) =>
 				(await ctx.get(SessionRequestWrites, { session })).raise(
 					{
-						type: AskRole.name,
+						type: AskElevation.name,
 						workspace,
-						input: { role: "editor" },
+						input: {},
 						why: "Review the release notes.",
-						origin: { conversation: ROOT_CONVERSATION, toolCall: "ask-role" },
+						origin: { conversation: ROOT_CONVERSATION, toolCall: "ask-elevation" },
 						invocation: "1",
 					},
 					ctx,

@@ -305,6 +305,7 @@ function serveWorkspace(
 				setRole: answer("setRole"),
 				setRoleExtra: answer("setRoleExtra"),
 				unsetRole: answer("unsetRole"),
+				takeBack: answer("takeBack"),
 				setPrivate: answer("setPrivate"),
 				invite: answer("invite"),
 				inviteLink: answer("inviteLink"),

@@ -147,13 +147,14 @@ type MakeArgs<I> = {
 
 /**
  * Makes a thing of kind `Kind` as trusted server code (target §8): in `workspace`, named `name`, with `input` typed by
- * the kind, made by `by` (Admin of it). Answers its id. The input is checked against the
- * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire. With `key`, a thing
- * the code keeps: its id derives from the key (`thingIdFor`), the same after a delete and a make again; a live one of
- * that id is answered and nothing made. With `fixed: true`, a new thing fixed from its first commit, only in Pi and
- * without a key. With `kept` (with a key, in Pi), a thing kept from a config file (see `Things.make`): its kind's
- * `making` gets it. With `prepared`, for a kind whose things run something, its input as already prepared elsewhere (a
- * keeper's placed entry): checked against the kind's `prepared` schema, used instead of its `prepare`.
+ * the kind, made by `by` (Admin of it when a person; a session's agents get no row on it). Answers its id. The input is
+ * checked against the kind's schema in the store too (`checkValue`): the types serve the author, the check the wire.
+ * With `key`, a thing the code keeps: its id derives from the key (`thingIdFor`), the same after a delete and a make
+ * again; a live one of that id is answered and nothing made. With `fixed: true`, a new thing fixed from its first
+ * commit, only in Pi and without a key. With `kept` (with a key, in Pi), a thing kept from a config file (see
+ * `Things.make`): its kind's `making` gets it. With `prepared`, for a kind whose things run something, its input as
+ * already prepared elsewhere (a keeper's placed entry): checked against the kind's `prepared` schema, used instead of
+ * its `prepare`.
  */
 export async function makeThing<C extends Contract, I, F>(
 	things: Reference<typeof Things>,
@@ -215,7 +216,8 @@ export async function thingNamed(byKey: ThingByKey, ctx: Ctx<P4Principal>): Prom
 
 /**
  * Makes a workspace of workspace kind `Kind` as trusted server code (target §8): right below `workspace`, named `name`,
- * with `input` typed by the kind, made by `by` (Admin of it). Answers its id.
+ * with `input` typed by the kind, made by `by` (Admin of it when a person; a session's agents get no row on it).
+ * Answers its id.
  */
 export async function makeWorkspace<I>(
 	things: Reference<typeof Things>,

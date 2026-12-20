@@ -27,13 +27,12 @@ on.
 
 The switches are behind code mode, in `pi__tools__coding`:
 
-- `make({ workspace?, disabled?, maxLines?, maxBytes? })`: coding tools in your session, or in a place (`workspace`
-  from `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes,
-  and are Admin of what they make. `disabled` lists the switches off (tools, and `manage`); each field left out starts
-  from the one in effect there. A place holding one already refuses: switch its
-  tools instead. Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer
-  one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or `elsewhere` (not on
-  your session's path).
+- `make({ workspace?, disabled?, maxLines?, maxBytes? })`: coding tools in your session, or in a place (`workspace` from
+  `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes (they
+  get no role of their own on what they make). `disabled` lists the switches off (tools, and `manage`); each field left
+  out starts from the one in effect there. A place holding one already refuses: switch its tools instead. Answers
+  `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer one applies to you), `not-yet`
+  (they apply at a later request, or are hidden in your session) or `elsewhere` (not on your session's path).
 - `config({ thing })`: the switches off (tools, and `manage`) and the most output read and bash return (Read,
   Viewer). Answers `{ disabled, maxLines, maxBytes }`.
 - `switch({ thing, tool, on })`: one tool on or off, the others kept (Edit: Admin for agents). Answers

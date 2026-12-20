@@ -39,7 +39,7 @@ function selectionRow(attention: SelectionRow["attention"], answered: number, re
 /** The same session as a level's child: its presence, present. */
 function childPresence(row: SelectionRow): Extract<ChildPresence, { kind: "present" }> {
 	const { touchedAt, attention, summary, marks } = row;
-	return { kind: "present", touchedAt, attention, summary, access: { private: false, count: 0 }, marks };
+	return { kind: "present", touchedAt, attention, summary, access: { private: false, count: 0, elevated: 0 }, marks };
 }
 
 describe("a session row's status", () => {

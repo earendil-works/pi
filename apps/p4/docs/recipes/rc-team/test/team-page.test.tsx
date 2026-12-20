@@ -151,6 +151,7 @@ describe("the may write switch", () => {
 		opens: true,
 		extrasHere: [],
 		owner: false,
+		elevation: null,
 		...fields,
 	});
 

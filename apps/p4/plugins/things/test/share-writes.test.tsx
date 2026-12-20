@@ -56,6 +56,7 @@ function row(party: ShareRow["party"], name: string, fields: Partial<ShareRow>):
 		opens: true,
 		extrasHere: [],
 		owner: false,
+		elevation: null,
 		...fields,
 	};
 }

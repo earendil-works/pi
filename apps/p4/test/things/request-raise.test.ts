@@ -7,6 +7,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
+	NO_TIME,
 	obj,
 	type P4Principal,
 	type PluginFacet,
@@ -189,6 +190,22 @@ describe("raiseAsServer", () => {
 			});
 		});
 	}
+
+	// Astra, ERNDL-1551 step 2 round 2: an explicit audience's owner counted role rows only, not an elevation.
+	it("keeps an owner named beside Ada ordinary by their elevation on the path", async (t) => {
+		const { w, things, store, args, person } = await setup(t);
+		const people = await w.host.get(People, {}, context);
+		const owner: Person = { kind: "person", ...(await people.owner({}, context)) };
+		const ada = await person("Ada", "participant");
+		const party = { kind: "person", person: owner.person } as const;
+		await store.elevate({ workspace: args.workspace, party, until: NO_TIME, by: args.by }, context);
+		const explicit = await raiseAsServer(things, Question, { ...args, to: [ada.person, owner.person] }, context);
+		assert.deepEqual(
+			(await inboxOf(w, owner)).rows.map(({ request }) => request),
+			[explicit.request],
+			"the owner an ordinary recipient by the elevation",
+		);
+	});
 
 	it("refuses a removed person as a trusted raise's source without writing the request or memberships", async (t) => {
 		const { w, things, args, person } = await setup(t);

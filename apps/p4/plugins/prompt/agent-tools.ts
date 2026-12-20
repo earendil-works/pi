@@ -116,7 +116,7 @@ function writeInstructions() {
 	return defineTool({
 		name: "write",
 		description:
-			`Replaces the whole text of instructions you may edit (${from("instructions")}; Admin, or ones you made). ` +
+			`Replaces the whole text of instructions you may edit (${from("instructions")}; Admin). ` +
 			"Read it first to keep what should stay. Answers `{}`.",
 		parameters: obj({ instructions: InstructionsId, text: InstructionsText }),
 		structuredOutputSchema: obj({}),

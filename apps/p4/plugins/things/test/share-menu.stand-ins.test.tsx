@@ -1,13 +1,14 @@
 // A party's sheet in Share (`share-rows.tsx`'s `PartySheet`; target §18, §20) on page stand-ins
 // (`things-stand-ins.tsx`: the things probe's `share`), at both widths: the owner's row locked (Owner, no Role pick, no
-// removal, no owner's act for an Admin who is no owner) and Use inherited offered only with a row here; at the desktop's
-// width, the Role's writes, each answered as the things layer lists its rows after it: a rung here, a row from above
-// written here, Use inherited, Remove from here. In a browser (`share-menu.test.ts`): the phone's run of the writes, stored
-// on the real store, and an owner's Make owner (ERNDL-1768).
+// removal, no owner's act for an Admin who is no owner) and Use inherited offered only with a row here; at the
+// desktop's width, the Role's writes, each answered as the things layer lists its rows after it: a rung here, a row
+// from above written here, Use inherited, Remove from here; an elevated party's row ("Admin · elevated", by whom and
+// until when in its sheet, Take back). In a browser (`share-menu.test.ts`): the phone's run of the writes, stored on
+// the real store, and an owner's Make owner (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, NO_TIME } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -196,6 +197,81 @@ describe("a party's Role in Share on stand-ins (desktop)", () => {
 				{ method: "setRole", params: { workspace: TEAM }, args: { party: kim, role: "none" } },
 			],
 			"each write, at Team",
+		);
+	});
+});
+
+describe("an elevated party's row in Share on stand-ins (desktop)", () => {
+	it("reads Admin · elevated, its sheet says by whom and until when, and Take back takes it back", async () => {
+		const agents = { kind: "agent", session: ids.session("deploy") } as const;
+		const elevated = {
+			...shareRow(agents, "Deploy", "admin", null),
+			rowHere: false,
+			by: { kind: "person", person: ANNA, name: "Anna" },
+			elevation: {
+				from: null,
+				by: { kind: "person", person: ANNA, name: "Anna" },
+				until: NO_TIME,
+				decides: true,
+				under: "none",
+			},
+		} as const;
+		const anna = shareRow({ kind: "person", person: ANNA }, "Anna", "admin", null);
+		page = await thingsProbe(
+			"share",
+			{},
+			{
+				tree: { ...TREE, children: [{ ...TREE.children![0]!, people: [anna, elevated] }] },
+				answers: ({ method }) => {
+					if (method !== "takeBack") return undefined;
+					page!.behavior.setPeople(TEAM, [anna]);
+					return null;
+				},
+			},
+		);
+		const key = elevated.partyKey;
+		await waitFor(() => assert.equal(reads(key), "Admin · elevated"));
+		await page.user.click(await present(`[data-things-share] [data-things-share-row="${key}"]`));
+		await present(sheetOf(key));
+		assert.equal(
+			document.querySelector(`[data-things-why-line="${key}"]`)?.textContent,
+			"Admin, elevated here by Anna until taken back",
+			"by whom and until when",
+		);
+		// Astra, ERNDL-1551 step 4: a removal offered under a deciding elevation changed nothing.
+		assert.ok(document.querySelector(`[data-things-party-remove="${key}"]`) === null, "no removal while it decides");
+		await page.user.click(await present(`[data-things-party-take-back="${key}"]`));
+		await waitFor(() =>
+			assert.deepEqual(
+				page!.log.calls.filter(({ method }) => method === "takeBack").map(({ args }) => args),
+				[{ party: agents }],
+				"taken back",
+			),
+		);
+	});
+});
+
+// Astra, ERNDL-1551 step 4: the elevation's line dropped the cap of a thing from above.
+describe("an elevated party's Why where a cap limits it, on stand-ins (desktop)", () => {
+	it("says the elevation's Admin, limited to the rung it gives here", async () => {
+		const agents = { kind: "agent", session: ids.session("deploy") } as const;
+		const anna = { kind: "person", person: ANNA, name: "Anna" } as const;
+		const capped = {
+			...shareRow(agents, "Deploy", "participant", null),
+			set: "admin",
+			rowHere: false,
+			by: anna,
+			elevation: { from: null, by: anna, until: NO_TIME, decides: true, under: "none" },
+		} as const;
+		const people = [shareRow({ kind: "person", person: ANNA }, "Anna", "admin", null), capped];
+		page = await thingsProbe("share", {}, { tree: { ...TREE, children: [{ ...TREE.children![0]!, people }] } });
+		const key = capped.partyKey;
+		await page.user.click(await present(`[data-things-share] [data-things-share-row="${key}"]`));
+		await present(sheetOf(key));
+		assert.equal(
+			document.querySelector(`[data-things-why-line="${key}"]`)?.textContent,
+			"Admin, elevated here by Anna until taken back, limited to Participant here",
+			"limited to the cap",
 		);
 	});
 });

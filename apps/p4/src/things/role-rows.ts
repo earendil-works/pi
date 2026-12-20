@@ -1,6 +1,7 @@
 // Role rows as the store writes them, inside its transactions (target §11): one row per party and place or thing, put
 // or removed; the rows the system writes, by one function (`systemRow`: the owner's `(Pi, owner, Admin)` with the owner
-// flag, a maker's `(W or T, maker, Admin)` in the make's commit, a session's own agents' `(S, agent:S, Editor)`); and a
+// flag, a person maker's `(W or T, maker, Admin)` in the make's commit (agents get none: their power is their role rows
+// and elevations, never left behind by a make), a session's own agents' `(S, agent:S, Editor)`); and a
 // setup agent's session made Private in the same commit when `agent:S` gets a role outside S, or a thing it has a row
 // on moves out of S (whoever may send to S's agent could act through that role), and kept so while such a row stands
 // (`openRefusal`). And where a party may be named (decision 162): a workspace-managed group only on what lives at or
@@ -17,6 +18,7 @@ import {
 	type PersonId,
 	prefix,
 	query,
+	type SessionId,
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type Tx,
@@ -59,7 +61,7 @@ export type RoleRowArgs = {
 
 /**
  * A row the system writes (`systemRow`): the owner's at Pi (with the owner flag), a maker's of what they made (a person
- * or a session's agents; other makers, a plugin or the server, get none), a session's own agents'.
+ * only; a session's agents, a plugin or the server get none), a session's own agents'.
  */
 export type SystemRowOf =
 	| { readonly kind: "owner"; readonly pi: WorkspaceId; readonly person: Party & { readonly kind: "person" } }
@@ -95,15 +97,16 @@ export class RoleWrites {
 			byKey: sourceKey(by),
 		});
 		if (party.kind === "agent" && role !== "none")
-			await this.#privateOutside(tx, party.session, await this.#placeOf(tx, at));
+			await closeOutside(tx, this.#t, party.session, await this.#placeOf(tx, at));
 		return null;
 	}
 
 	/**
 	 * What a write changing one part of `party`'s row at `target` keeps of the rest (`Workspace.setRole`,
 	 * `setRoleExtra`): its own row's rung and plugin roles there, read through `tx` (a change committed just before is
-	 * kept); without one, its role there from elsewhere (an own row above, a group's) as Share shows it, with those of
-	 * its plugin roles the target offers its audience (none it doesn't offer: the write's check would refuse it).
+	 * kept); without one, its role there from its rows elsewhere (an own row above, a group's; never an elevation), with
+	 * those of its plugin roles the target offers its audience (none it doesn't offer: the write's check would refuse
+	 * it).
 	 */
 	async held(tx: Tx, rules: AccessRules, target: RoleTarget, party: Party): Promise<HeldRole> {
 		const key = partyKey(party);
@@ -123,7 +126,7 @@ export class RoleWrites {
 	async thingMoved(tx: Tx, thing: ThingId, place: WorkspaceId): Promise<void> {
 		const agents = query(Roles).where((r) => and(eq(r.at, thing), prefix(r.partyKey, AGENT_KEY_PREFIX)));
 		for await (const { party, role } of tx.rows(this.#t.roles, agents)) {
-			if (party.kind === "agent" && role !== "none") await this.#privateOutside(tx, party.session, place);
+			if (party.kind === "agent" && role !== "none") await closeOutside(tx, this.#t, party.session, place);
 		}
 	}
 
@@ -142,6 +145,17 @@ export class RoleWrites {
 		const key = partyKey({ kind: "person", person });
 		// A None row can stop a group grant from taking effect. Keep those rows.
 		tx.deleteWhere(this.#t.roles, (r) => and(eq(r.partyKey, key), ne(r.role, "none")));
+		return null;
+	}
+
+	/**
+	 * Deletes every maker's row naming a session's agents, archived ones too: an older store's, written before agents got
+	 * none (target §8). Run as the store opens, before it serves anything; a seek of index `by_source_party`, which
+	 * finds nothing once swept.
+	 */
+	async dropAgentMakerRows(tx: Tx): Promise<null> {
+		const maker = sourceKey({ kind: "system", as: "maker" });
+		tx.deleteWhere(this.#t.roles, (r) => and(eq(r.sourceKey, maker), prefix(r.partyKey, AGENT_KEY_PREFIX)));
 		return null;
 	}
 
@@ -168,25 +182,27 @@ export class RoleWrites {
 	async #placeOf(tx: Tx, at: ThingOrWorkspaceId): Promise<WorkspaceId> {
 		return (await tx.get(this.#t.places, { thing: asThing(at) }))?.workspace ?? asWorkspace(at);
 	}
-
-	/** Makes `session` Private when `place` (a row's) is not `session` itself. */
-	async #privateOutside(tx: Tx, session: string, place: WorkspaceId): Promise<void> {
-		if (place === session) return;
-		const line = await tx.get(this.#t.workspaces, { workspace: session as WorkspaceId });
-		if (line !== undefined && !line.private)
-			tx.update(this.#t.workspaces, { workspace: line.workspace }, { private: true });
-	}
 }
 
 /**
- * Party `key`'s role at `target` as Share shows it (`AccessRules.shareRole`); none on a thing not available there, which
- * the write's check refuses.
+ * Makes `session` Private when `place` (where a row or an elevation of its agents holds) is not `session` itself:
+ * whoever may send to its agent could act through what they hold there (target §11).
+ */
+export async function closeOutside(tx: Tx, t: Tables, session: SessionId, place: WorkspaceId): Promise<void> {
+	if (place === session) return;
+	const line = await tx.get(t.workspaces, { workspace: session });
+	if (line !== undefined && !line.private) tx.update(t.workspaces, { workspace: line.workspace }, { private: true });
+}
+
+/**
+ * Party `key`'s role at `target` from its role rows alone (`AccessRules.grantedRole`: an elevation is never written into
+ * a row, target §11); none on a thing not available there, which the write's check refuses.
  */
 function roleThere(rules: AccessRules, { workspace, thing }: RoleTarget, key: PartyKey): RoleAnswer | undefined {
 	const parties = rules.partiesOfKey(key);
-	if (thing === undefined) return rules.shareRole(parties, workspace, undefined);
+	if (thing === undefined) return rules.grantedRole(parties, workspace, undefined);
 	const given = rules.available(workspace, thing);
-	return given === undefined ? undefined : rules.shareRole(parties, workspace, { thing, given });
+	return given === undefined ? undefined : rules.grantedRole(parties, workspace, { thing, given });
 }
 
 /** A row the system writes: its party's `role` at `at`, written and set by the system as `as`. */
@@ -195,16 +211,12 @@ function systemRowArgs(at: ThingOrWorkspaceId, party: Party, role: Role, as: Sys
 	return { at, party, role, extras: [], source: system, by: system };
 }
 
-/** The party who made something as `by`: a person, or a session's agents; none for a plugin or the server. */
-export function makerParty(by: Source): Party | undefined {
-	switch (by.kind) {
-		case "person":
-			return { kind: "person", person: by.person };
-		case "agent":
-			return { kind: "agent", session: by.session };
-		default:
-			return undefined;
-	}
+/**
+ * The party a maker's row names for what was made as `by`: a person; none for a session's agents (target §8: an agent's
+ * power is its role rows, so taking those back leaves it nothing), a plugin or the server.
+ */
+function makerParty(by: Source): Party | undefined {
+	return by.kind === "person" ? { kind: "person", person: by.person } : undefined;
 }
 
 /** Where a role row is written: at a workspace, or on a thing (where it lives decides who may be named there). */
@@ -273,17 +285,25 @@ export function noRoleThere(party: Party, at: ThingOrWorkspaceId): Error {
 
 /**
  * Throws why `workspace` may not stop being Private (target §11): a row of its session's agents outside it (a role
- * other than None at another place, or on a thing living elsewhere) keeps it Private until that row is gone.
+ * other than None at another place, or on a thing living elsewhere), or an elevation of theirs at another place, keeps
+ * it Private until that row or elevation is gone.
  */
-export function openRefusal(c: Pick<Reads, "roles" | "places">, workspace: WorkspaceId): void {
+export function openRefusal(c: Pick<Reads, "roles" | "elevations" | "places">, workspace: WorkspaceId): void {
 	const agents = partyKey({ kind: "agent", session: sessionOf(workspace) });
 	for (const { at, role } of c.roles.index("byParty").get(agents).values()) {
 		if (role === "none" || at === workspace || c.places.get({ thing: asThing(at) })?.workspace === workspace)
 			continue;
-		throw invalid("args", `things: ${workspace}'s agents have a role outside it: it stays Private`, {
-			message: messages.message("staysPrivate"),
-		});
+		throw staysPrivate(workspace);
 	}
+	for (const { at } of c.elevations.index("byParty").get(agents).values())
+		if (at !== workspace) throw staysPrivate(workspace);
+}
+
+/** The refusal of opening `workspace` while its agents hold a role or an elevation outside it. */
+function staysPrivate(workspace: WorkspaceId): Error {
+	return invalid("args", `things: ${workspace}'s agents have a role outside it: it stays Private`, {
+		message: messages.message("staysPrivate"),
+	});
 }
 
 /** Whether a group managed by `managedBy` may be named at `workspace`: anywhere, or at or below its managing workspace. */

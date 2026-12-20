@@ -1,8 +1,8 @@
 // A workspace kind's make tool for the agents (`makeWorkspaceAsAgents`, `agent-make.ts`), through the places test
 // plugin's (`src/api/v1/testing/places/worker.ts`), run by a real session's agents on a faux model (`testHarness`): a
-// workspace made right below a place where the agents may make one, the maker Admin of it; refused where they have no
-// role, and in their session (a session holds no workspaces); Private in its make's commit when its input asks,
-// shared when not.
+// workspace made right below a place where the agents may make one, no row of the maker agents' on it; refused where
+// they have no role, and in their session (a session holds no workspaces); Private in its make's commit when its input
+// asks (the agents Admin there), shared when not.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -83,7 +83,7 @@ describe("a workspace kind's make tool", () => {
 		const rows = await store.roles.at.page({ at: workspace }, 10, context);
 		assert.deepEqual(
 			[line.parent, line.name, rows.items.find((row) => row.party.kind === "agent")?.role],
-			[team, "Docs", "admin"],
+			[team, "Docs", undefined],
 		);
 		assert.deepEqual(
 			[
@@ -94,7 +94,7 @@ describe("a workspace kind's make tool", () => {
 			],
 			[
 				{
-					error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+					error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 				},
 				{
 					error:
@@ -105,7 +105,7 @@ describe("a workspace kind's make tool", () => {
 		);
 	});
 
-	it("makes a Private workspace when asked, in its make's commit; one not asked is shared", async () => {
+	it("makes a Private workspace when asked (Admin there), in its make's commit; one not asked is shared", async () => {
 		const agents: Party = { kind: "agent", session: sessionOf(h.workspace) };
 		const team = await t.host.root(
 			async (ctx) =>
@@ -119,7 +119,8 @@ describe("a workspace kind's make tool", () => {
 				).workspace,
 			context,
 		);
-		await store.setRole({ workspace: team, party: agents, role: "editor", source: by, by }, context);
+		// Admin there: agents make a Private workspace only where they are Admin of its parent.
+		await store.setRole({ workspace: team, party: agents, role: "admin", source: by, by }, context);
 		const made = async (code: string) => {
 			const answer = (await script(code)) as { workspace?: WorkspaceId; error?: string };
 			assert.equal(answer.error, undefined, "the agents' make takes `private`");

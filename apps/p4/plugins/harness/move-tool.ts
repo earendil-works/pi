@@ -125,7 +125,7 @@ export function moveTool() {
 			") or a thing living at a place (`thing`: a row with " +
 			`\`from: "here"\` of ${agentTool(Workspace.name, "things")}; \`workspace\` is where it lives, found when left ` +
 			`out) into the place \`to\` (${PLACE_FROM}). Your role decides: Move where it is now (a workspace: in ` +
-			"its parent) and in `to`, and Admin of what moves (what you made, or were given Admin on): a move changes " +
+			"its parent) and in `to`, and Admin of what moves: a move changes " +
 			"who gets it, as sharing does. A moved workspace keeps its ids, transcripts and what lives in it; what came down " +
 			"to it from its old place (things, people's access) stops and the new place's starts. A moved session keeps " +
 			"its location and model, which may then be unavailable (`choices`): changing them is the person's, or yours " +

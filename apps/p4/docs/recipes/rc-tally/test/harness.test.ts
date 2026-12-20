@@ -51,13 +51,12 @@ it("makes, counts and reads a tally from a script, and refuses a count once Coun
 	const made = JSON.parse(h.results()[0]!.text.slice(h.results()[0]!.text.indexOf("{")));
 	assert.deepEqual([made.count, made.goal], [2, 0]);
 	// The agents only Viewers of it now: a count is refused with what they may do and the fix. As the machine's owner
-	// (Admin of Pi: Share everywhere): the agents' maker row on it taken, their session's Viewers.
+	// (Admin of Pi: Share everywhere): their session's Viewers.
 	const principal = await owner(t, context);
 	const party = { kind: "agent", session: sessionOf(h.workspace) } as const;
 	await t.host.root(
 		async (ctx) => {
 			const here = await ctx.get(Workspace, { workspace: h.workspace });
-			await here.unsetRole!({ party, thing: made.tally }, ctx);
 			await here.setRole!({ party, role: "viewer" }, ctx);
 		},
 		context,

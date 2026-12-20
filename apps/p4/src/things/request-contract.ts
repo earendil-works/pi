@@ -310,11 +310,48 @@ export const QuestionDelivery = union([
 	}),
 ]);
 
-/** The server's delivery to one conversation: Question's checked answer, other worker requests' card and status. */
-export const SessionRequestDelivery = union([
+/** How an elevation ended, as its agents are told: its `until` came, someone took it back, or its place was removed. */
+export const ElevationEnding = union([
+	obj({ kind: lit("expired") }),
+	// `by`: the person; none for server code.
+	obj({ kind: lit("taken-back"), by: opt(PersonId) }),
+	obj({ kind: lit("removed") }),
+]);
+export type ElevationEnding = Static<typeof ElevationEnding>;
+
+/** `ElevationEnding`'s kinds, each once (each checked to be one of its cases). */
+const ENDS = ["expired", "taken-back", "removed"] as const satisfies readonly ElevationEnding["kind"][];
+
+/** Why an elevation ended, as the worker's delivery names it: `ElevationEnding`'s kind. */
+export const ElevationEnd = oneOf(...ENDS);
+
+/** What the server delivers to one conversation: Question's checked answer, other worker requests' card and status. */
+const ConversationDeliveries = [
 	QuestionDelivery,
 	obj({ ...SessionDeliveryFields, kind: lit("card") }),
 	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
+] as const;
+
+/** The server's delivery to one conversation, version 2 (before an elevation's end): kept for older holders. */
+export const SessionRequestDeliveryV2 = union(ConversationDeliveries);
+
+/**
+ * The server's delivery to a session: Question's checked answer, other worker requests' card and status to their
+ * conversation; and an elevation's end (`elevation`, target §11 "Elevations") to the conversation chosen for it (the
+ * session's main as it was first tried), its text the agent reads and `id` what makes a placement once only.
+ */
+export const SessionRequestDelivery = union([
+	...ConversationDeliveries,
+	obj({
+		kind: lit("elevation"),
+		id: str({ min: 1, max: 400 }),
+		conversation: DurableIdText,
+		text: str({ max: 2000 }),
+		// What the transcript shows people: where it held and who took it back, by name, and why it ended.
+		place: str({ max: 400 }),
+		why: ElevationEnd,
+		by: opt(str({ max: 400 })),
+	}),
 ]);
 export type SessionRequestDelivery = Static<typeof SessionRequestDelivery>;
 
@@ -324,8 +361,13 @@ export const RequestDeliveryReference = union([
 	obj({ ...SessionDeliveryFields, kind: lit("settled"), status: SettlementStatus }),
 	obj({ ...SessionDeliveryFields, kind: lit("card") }),
 	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
+	// An elevation's end: its row in the ends to tell (`ElevationEnds`), deleted once placed.
+	obj({ kind: lit("elevation"), id: str({ min: 1, max: 100 }) }),
 ]);
 export type RequestDeliveryReference = Static<typeof RequestDeliveryReference>;
+
+/** A delivery of a request's own (its entry, card or settlement): every kind but an elevation's end. */
+export type RequestEntryReference = Exclude<RequestDeliveryReference, { kind: "elevation" }>;
 
 /** What committed in the destination conversation, or that the destination is gone. */
 export const SessionRequestDeliveryResult = union([

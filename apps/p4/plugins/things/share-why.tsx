@@ -3,7 +3,7 @@
 
 import { Text } from "@earendil-works/elanor-react";
 import type { RoleValue, ShareRow, ShareSetter, WorkspaceId } from "@earendil-works/p4/v1";
-import { thingsMessages as messages } from "@earendil-works/p4/v1";
+import { thingsMessages as messages, NO_TIME } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import { useCallback } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -33,14 +33,27 @@ export function WhyLine({
 	if (where === undefined) return null;
 	// The rung the deciding row was set to; where a thing from above caps it here, the rung it gives here after it.
 	const set = roleText(row, roles, t(RUNG_WORD[row.set]), text);
+	const { elevation } = row;
+	// Its elevation: here, by whom and until when; above, where and by whom (target §11, "Elevations").
+	const elevated =
+		elevation === null
+			? undefined
+			: elevation.from === null
+				? t("elevatedHere", setter(elevation.by), elevation.until === NO_TIME ? null : elevation.until)
+				: t("elevatedAbove", origins.get(elevation.from) ?? t("placeAbove"), setter(elevation.by));
+	// One that gives the role says it in place of the row's line (`set` is then its Admin); beside an Admin row nearer,
+	// it follows the row's line.
 	const said =
-		row.by.kind === "link"
-			? t("whyLinkLine", set, where, setter(row.by.maker))
-			: t("whyLine", set, where, setter(row.by));
+		elevation?.decides === true
+			? `${t(RUNG_WORD[row.set])}, ${elevated}`
+			: row.by.kind === "link"
+				? t("whyLinkLine", set, where, setter(row.by.maker))
+				: t("whyLine", set, where, setter(row.by));
 	const line = row.set === row.role ? said : t("whyLimited", said, t(RUNG_WORD[row.role]));
+	const words = elevated === undefined || elevation?.decides === true ? line : `${line}; ${elevated}`;
 	return (
 		<Text className={styles.hint} data-things-why-line={row.partyKey} render={<span />}>
-			{line}
+			{words}
 		</Text>
 	);
 }

@@ -12,7 +12,7 @@ import { useMemo } from "react";
 const INFO = ["info"] as const;
 
 /** A place's own access (`RowAccess`), and whether the reader may share the place (Admin there). */
-export type PlaceAccess = RowAccess & { readonly shares: boolean };
+export type PlaceAccess = Omit<RowAccess, "elevated"> & { readonly shares: boolean };
 
 /** Workspace `workspace`'s own access (see the file's head); `undefined` until both reads are in. */
 export function usePlaceAccess(workspace: WorkspaceId, reader: PersonId | undefined): PlaceAccess | undefined {

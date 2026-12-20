@@ -1,12 +1,12 @@
-// The widget kind's tools and its prompt section, run by a real session's agents on a faux model (`testHarness`): `make`
-// in the session with a first version, the agents Admin of it; `write`, `edit`, `read` (Source) and `errors` as the
-// agents; a widget they may only read refuses a write with what they may do and the fix. Errors an open widget reported for
-// the newest version reach the next request in the section `html-widgets`, one line each, escaped, cut, the first 5, each
-// with its kind and who reported it (a reader who can't write named as one), and leave it once a new version is
-// written. A mentioned widget expands to its newest version's HTML. `frames` lists no frame of a widget nobody has open
-// and `run` runs nothing in a frame that isn't. `state` reads a widget's state (`{}` at 0 until changed) and
-// `change-state` changes it by Delta's ops, answering the revision that holds them; a change that doesn't apply, a
-// whole replacement and a widget the agents can't read are refused with what went wrong.
+// The widget kind's tools and its prompt section, run by a real session's agents on a faux model (`testHarness`):
+// `make` in the session with a first version, no role of the agents' own on it; `write`, `edit`, `read` (Source) and
+// `errors` as the agents; a widget they may only read refuses a write with what they may do and the fix. Errors an open
+// widget reported for the newest version reach the next request in the section `html-widgets`, one line each, escaped,
+// cut, the first 5, each with its kind and who reported it (a reader who can't write named as one), and leave it once a
+// new version is written. A mentioned widget expands to its newest version's HTML. `frames` lists no frame of a widget
+// nobody has open and `run` runs nothing in a frame that isn't. `state` reads a widget's state (`{}` at 0 until
+// changed) and `change-state` changes it by Delta's ops, answering the revision that holds them; a change that doesn't
+// apply, a whole replacement and a widget the agents can't read are refused with what went wrong.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -106,7 +106,7 @@ async function report(widget: WidgetId, version: number, errors: string[], who?:
 const BY_SERVER = "(uncaught error; reported by the server, who can write the widget)";
 
 describe("the widget kind's tools", () => {
-	it("make a widget (the agents Admin of it), then write, edit, read a version and read its errors", async () => {
+	it("make a widget (no role of the agents' own on it), then write, edit, read a version and read its errors", async () => {
 		const result = (await script(`
 			const { widget, version } = await tools.pi__html_widgets__widget__make({ name: "Chart", html: "<p>one</p>" });
 			const second = await tools.pi__html_widgets__widget__write({ widget, html: "<p>two</p>" });
@@ -121,7 +121,7 @@ describe("the widget kind's tools", () => {
 			[[1, 2, 3], "<p>three</p>", "<p>one</p>", { version: 3, errors: [] }],
 		);
 		const rows = await store.rolesAt(result.widget as ThingId, context);
-		assert.ok(rows.some(({ party, role }) => party.kind === "agent" && role === "admin"));
+		assert.ok(!rows.some(({ party }) => party.kind === "agent"), "no maker row for the agents");
 	});
 
 	it("refuse an edit that doesn't apply, writing nothing", async () => {

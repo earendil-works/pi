@@ -107,11 +107,12 @@ export type ManagedRow = Static<typeof ManagedRow>;
 export type ThingListRow = Static<typeof ThingListRow>;
 
 /**
- * A workspace's own access as a children list shows it to a present caller (target §8): whether it is Private, and how
+ * A workspace's own access as a children list shows it to a present caller (target §8): whether it is Private, how
  * many people and groups have a role set right there (not from above; not None), owners, agents and the caller left
- * out: what Share's list of the place already shows them, counted.
+ * out: what Share's list of the place already shows them, counted; and how many elevations its agents hold, if it is a
+ * session (`elevated`, target §11 "Elevations": the rail's mark).
  */
-export const RowAccess = obj({ private: bool(), count: int({ min: 0 }) });
+export const RowAccess = obj({ private: bool(), count: int({ min: 0 }), elevated: int({ min: 0 }) });
 
 /** A workspace's own access (see `RowAccess`). */
 export type RowAccess = Static<typeof RowAccess>;
@@ -210,6 +211,25 @@ function setterSchemas() {
 export type ShareBy = Static<typeof ShareBy>;
 
 /**
+ * A party's elevation as Share shows it on its row (target §11, "Elevations"): where it stands (`from`: `null` at the
+ * list's workspace, else the workspace above), who gave it (`ShareSetter`), its end (`NO_TIME`: until taken back) and
+ * whether it is what gives the row its role (`decides`: no Admin row nearer; the row's `from`, `by` and `set` are then
+ * the elevation's, its `extras` those of `under`), and what the party's rows alone give it there (`under`, inherited
+ * ones included; `none`: nothing once it goes), which Share's role menu and plugin roles change. Share at its place takes
+ * it back (`Workspace.takeBack`).
+ */
+export const ShareElevation = obj({
+	from: union([WorkspaceId, nul()]),
+	by: ShareSetter,
+	until: EpochMs,
+	decides: bool(),
+	under: Role,
+});
+
+/** A party's elevation on a Share row (see `ShareElevation`). */
+export type ShareElevation = Static<typeof ShareElevation>;
+
+/**
  * A party with a role at a workspace (or on a thing there), as Share and the people list show it (target §11, §14):
  * its key (`partyKey`), the party, its name under the hidden-names rule (`""` and `unnamed` for an agent the reader
  * may not name: the page says "an agent"), its rung there (`role`, `roleAt`) with the plugin roles its row adds
@@ -221,10 +241,16 @@ export type ShareBy = Static<typeof ShareBy>;
  * its page opens for the reader here (`opens`: as `Locate` admits it, by its own row on the path or, for a person,
  * through a group whose members the reader may see; never a session's agents), the plugin roles its own row on the
  * target adds (`extrasHere`, none without one: what a rung change there keeps, `Workspace.setRole`, and the roles
- * `setRoleExtra` takes there besides those offered), and whether it is an owner (`owner`: the locked Admin row at Pi,
- * listed for every reader).
+ * `setRoleExtra` takes there besides those offered), whether it is an owner (`owner`: the locked Admin row at Pi,
+ * listed for every reader), and its elevation on the path (`elevation`, target §11 "Elevations": the nearest, at the
+ * target's workspace or above it, `null` for none).
  */
-export const ShareRow = obj({ ...shareRowFields(), extrasHere: arr(str()), owner: bool() });
+export const ShareRow = obj({
+	...shareRowFields(),
+	extrasHere: arr(str()),
+	owner: bool(),
+	elevation: union([nul(), ShareElevation]),
+});
 
 /**
  * A share row's fields but `extrasHere` and `owner` (see `ShareRow`), which a move's lost party has too (`moves.ts`: a
@@ -406,6 +432,16 @@ export const PrivateLeaving = obj({ partyKey: PartyKey, party: Party, name: str(
 export type PrivateLeaving = Static<typeof PrivateLeaving>;
 
 /**
+ * One elevation a session's agents hold (target §11, "Elevations"), as the session's dock shows it: where (`place`: its
+ * name, `""` for a place the reader isn't present at), who gave it (`by`: a person's name, `""` for server code), its
+ * end (`NO_TIME`: until taken back), and whether the reader may take it back (Share there).
+ */
+export const AgentElevation = obj({ at: WorkspaceId, place: str(), by: str(), until: EpochMs, takeBack: bool() });
+
+/** One elevation a session's agents hold (see `AgentElevation`). */
+export type AgentElevation = Static<typeof AgentElevation>;
+
+/**
  * A person an open invite link brought (target §10, `InviteLink`): whose role rows or memberships it wrote, or whom it
  * made; whether their page opens for the reader here (`opens`) and whether a revoke taking its people removes them from
  * the Pi (`goes`).
@@ -436,6 +472,9 @@ export const AgentPickRowOrder = ordered(AgentPickRow, { key: ["partyKey"], orde
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 export const AgentsThingOrder = ordered(AgentsThing, { key: ["thing"] });
 export const PrivateLeavingOrder = ordered(PrivateLeaving, { key: ["partyKey"] });
+
+/** The dock's elevations by place (the page sorts them by name). */
+export const AgentElevationOrder = ordered(AgentElevation, { key: ["at"] });
 export const LinkPersonOrder = ordered(LinkPerson, { key: ["person"] });
 export const PersonRoleRowOrder = ordered(PersonRoleRow, { key: ["at"] });
 
@@ -505,8 +544,9 @@ export const RolePlaces = thingsPlugin.remote("role-places", {
  * the thing) that is present there, the owners always among them; kept live as rows, groups, names and Private change.
  */
 export const ShareList = thingsPlugin.remote("share-list", {
-	// 2: a row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`), with `extrasHere`.
-	version: 2,
+	// 2: a row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`), with `extrasHere`. 3: a row's
+	// `elevation`.
+	version: 3,
 	params: { workspace: WorkspaceId, thing: ThingId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -564,6 +604,22 @@ export const PrivatePreview = thingsPlugin.remote("private-preview", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { leaving: listOf(PrivateLeaving) },
+});
+
+/**
+ * The elevations a session's agents hold (`workspace`: the session; target §11, "Elevations"), for a reader present in
+ * the session: the dock's button next to Share and its list. Whole and live: asked again as its session's agents'
+ * elevations are granted, renewed or gone, as its reader's role rows or groups change, and as a name or where anyone
+ * stands changes (`World`'s docks, by session). `takeBack` takes back the one at `workspace`, checked at the write's
+ * turn as `Workspace.takeBack` is (Share there).
+ */
+export const SessionElevations = thingsPlugin.remote("session-elevations", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { elevations: listOf(AgentElevation) },
+	methods: { takeBack: method(obj({ workspace: WorkspaceId })) },
 });
 
 /**

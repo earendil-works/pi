@@ -18,6 +18,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
+	type ElevationRow as ElevationRowSchema,
 	type GroupMemberNamed as GroupMemberNamedSchema,
 	type GroupMemberRow as GroupMemberRowSchema,
 	type GroupRow as GroupRowSchema,
@@ -45,6 +46,9 @@ export type PlaceRow = Static<typeof PlaceRowSchema>;
 
 /** A role row: a party's role at a workspace or on a thing, its plugin roles, what wrote it and who set it. */
 export type RoleRow = Static<typeof RoleRowSchema>;
+
+/** An elevation: a party's Admin at a workspace on top of its role there, who gave it, when and until when. */
+export type ElevationRow = Static<typeof ElevationRowSchema>;
 
 /** A thing from above, shown or hidden by hand in a workspace. */
 export type SwitchRow = Static<typeof SwitchRowSchema>;
@@ -106,6 +110,13 @@ export type TestThings = {
 	readonly setRole: StoreCall<"setRole">;
 	/** Removes `party`'s role row at `workspace`, or on `thing` there. */
 	readonly unsetRole: StoreCall<"unsetRole">;
+	/**
+	 * Elevates `party` to Admin at `workspace` (target §11, "Elevations") until `until` (`NO_TIME`: until taken back),
+	 * given by `by`; replaces the party's one there.
+	 */
+	readonly elevate: StoreCall<"elevate">;
+	/** Takes back `party`'s elevation at `workspace` (its role row there stays). */
+	readonly takeBack: StoreCall<"takeBack">;
 	/** Shows or hides `item` from above in `workspace` (`shown` left out: the default decides). */
 	readonly setSwitch: StoreCall<"setSwitch">;
 	/** Sets whether things from above show in `workspace` by default. */
@@ -168,6 +179,10 @@ export type TestThings = {
 	rolesAt(at: ThingOrWorkspaceId, context: Context): Promise<readonly RoleRow[]>;
 	/** `party`'s role rows, wherever they are. */
 	rolesOf(party: Party, context: Context): Promise<readonly RoleRow[]>;
+	/** The elevations at `at`, live and archived. */
+	elevationsAt(at: WorkspaceId, context: Context): Promise<readonly ElevationRow[]>;
+	/** `party`'s elevations, wherever they are, live and archived. */
+	elevationsOf(party: Party, context: Context): Promise<readonly ElevationRow[]>;
 	/** The switches set by hand in `workspace`: each item from above shown or hidden there. */
 	switchesIn(workspace: WorkspaceId, context: Context): Promise<readonly SwitchRow[]>;
 	/** Person `person`'s row; `undefined` once they are gone. */
@@ -229,6 +244,8 @@ function testThings(store: Store, pi: WorkspaceId): TestThings {
 		renameWorkspace: (args, ctx) => store.renameWorkspace(args, ctx),
 		setRole: (args, ctx) => store.setRole(args, ctx),
 		unsetRole: (args, ctx) => store.unsetRole(args, ctx),
+		elevate: (args, ctx) => store.elevate(args, ctx),
+		takeBack: (args, ctx) => store.takeBack(args, ctx),
 		setSwitch: (args, ctx) => store.setSwitch(args, ctx),
 		setDefaults: (args, ctx) => store.setDefaults(args, ctx),
 		setPrivate: (args, ctx) => store.setPrivate(args, ctx),
@@ -258,6 +275,9 @@ function testThings(store: Store, pi: WorkspaceId): TestThings {
 		rolesAt: (at, ctx) => every((after) => store.roles.at.page({ at }, PAGE, ctx, { after })),
 		rolesOf: (party, ctx) =>
 			every((after) => store.roles.ofParty.page({ partyKey: partyKey(party) }, PAGE, ctx, { after })),
+		elevationsAt: (at, ctx) => every((after) => store.elevations.at.page({ at }, PAGE, ctx, { after })),
+		elevationsOf: (party, ctx) =>
+			every((after) => store.elevations.ofParty.page({ partyKey: partyKey(party) }, PAGE, ctx, { after })),
 		switchesIn: (workspace, ctx) => every((after) => store.switches.here.page({ workspace }, PAGE, ctx, { after })),
 		person: async (person, ctx) => (await store.persons.one.page({ person }, 1, ctx)).items[0],
 		persons: (ctx) => every((after) => store.persons.all.page({}, PAGE, ctx, { after })),

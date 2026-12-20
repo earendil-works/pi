@@ -591,6 +591,7 @@ export {
 } from "../../things/kind.ts";
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
+	AgentElevation,
 	AgentPickRow,
 	AgentsPicker,
 	AgentsThing,
@@ -622,6 +623,8 @@ export {
 	RolePlaces,
 	RowAccess,
 	SelectionList,
+	SessionElevations,
+	ShareElevation,
 	ShareList,
 	ShareRow,
 	ShareSetter,
@@ -665,6 +668,7 @@ export {
 	type RequestView,
 	SessionRequestDelivery,
 	SessionRequestDeliveryResult,
+	SessionRequestDeliveryV2,
 	SessionRequestPage,
 	SessionRequestReceipt,
 	SessionRequestRow,

@@ -342,7 +342,9 @@ function RoleLine({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const role = row.owner ? t("owner") : roleText(row, roles, t(RUNG_WORD[row.role]), text);
-	return <>{from === undefined ? role : `${role} · ${from}`}</>;
+	const line = from === undefined ? role : `${role} · ${from}`;
+	// Its elevation, in a word: the sheet says by whom, where and until when (`WhyLine`).
+	return <>{row.elevation === null ? line : `${line} · ${t("elevatedShort")}`}</>;
 }
 
 /**
@@ -415,7 +417,10 @@ function PartySheet({
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
-	const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";
+	// An elevation deciding its role: a removal would change nothing while it stands (Take back is the act there), and a
+	// plugin role needs a role under it (target §11, "Elevations").
+	const elevated = row.elevation?.decides === true;
+	const removal = !editable || elevated ? undefined : row.from === null ? "remove" : "notHere";
 	// An owner reading another person's row (on their own nothing is offered, so nothing is held).
 	const owning =
 		me?.kind === "person" && me.owner && row.party.kind === "person" && !own ? row.party.person : undefined;
@@ -427,6 +432,16 @@ function PartySheet({
 				disabled={action.pending}
 				label={removal === "remove" ? t(onThing ? "removeFromThing" : "remove") : t("notHere")}
 				onChoose={() => choose({ kind: "remove" })}
+			/>
+		);
+	// An elevation here, taken back by a Share holder here: only it goes (target §11, "Elevations").
+	const takeBack =
+		share === undefined || onThing || row.elevation?.from !== null ? null : (
+			<ActionRow
+				data={{ "data-things-party-take-back": row.partyKey }}
+				disabled={action.pending}
+				label={t("takeBackElevation")}
+				onChoose={() => action.run((ctx) => share.takeBack({ party: row.party }, ctx))}
 			/>
 		);
 	return (
@@ -488,7 +503,7 @@ function PartySheet({
 						) : (
 							<ValueRow label={t("roleLabel")} value={role} />
 						)}
-						{editable
+						{editable && (!elevated || row.elevation?.under !== "none")
 							? offered.map((extra) => (
 									<CheckRow
 										checked={row.extras.includes(extra.name)}
@@ -506,6 +521,7 @@ function PartySheet({
 					<RowNote>
 						<WhyLine onThing={onThing} origins={origins} roles={labels} row={row} />
 					</RowNote>
+					{takeBack === null ? null : <RowList>{takeBack}</RowList>}
 					{owning !== undefined ? (
 						<PersonPiActs person={owning} removeHere={removeHere} />
 					) : removeHere === null ? null : (

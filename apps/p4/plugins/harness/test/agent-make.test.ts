@@ -2,15 +2,17 @@
 // they don't (a place that doesn't exist, one they can't see and one they are only on their way through are refused
 // alike, with one text); a kind `makes` doesn't offer refused from the kind's own `make` (the rung agents need, people
 // only, only its plugin; for an override kind the one there to edit), never from anyone's rows; a workspace below a
-// place whose kind no plugin registers now refused as holding none, whatever the agents' role there; the answer the kind's
-// id; the maker Admin of what it made, its rows outside its session kept after its role there is taken back (the
-// session stays Private). `inEffectAt`: the thing in effect at a place, opened there (also one the session can't open,
-// through rule (c) at an off-path place), a hidden one skipped, none in a quiet place; the place refused as a make's
-// before any read.
+// place whose kind no plugin registers now refused as holding none, whatever the agents' role there; the answer the
+// kind's id; no maker's row for the agents (their role at the place taken back, nothing of theirs is left on what they
+// made; the session stays Private); a Private workspace made only with Admin at its parent (an Editor's refused with
+// its text, an Admin's made). `inEffectAt`: the thing in effect at a place, opened there (also one the session can't
+// open, through rule (c) at an off-path place), a hidden one skipped, none in a quiet place; the place refused as a
+// make's before any read.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	agentKind,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type IdOf,
@@ -58,11 +60,11 @@ const space = (parent: WorkspaceId, name: string) =>
 const give = (workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId) =>
 	store.setRole({ workspace, ...(thing === undefined ? {} : { thing }), party, role, source: BY, by: BY }, context);
 const agentsOf = (session: WorkspaceId): Party => ({ kind: "agent", session: sessionOf(session) });
-/** Whether session `session`'s agents have an Admin row on `at`. */
-const adminOf = async (at: ThingId | WorkspaceId, session: WorkspaceId) =>
-	(await store.rolesAt(at, context)).some(
-		({ party, role }) => party.kind === "agent" && party.session === sessionOf(session) && role === "admin",
-	);
+/** The roles of session `session`'s agents' rows on `at`. */
+const rowsOf = async (at: ThingId | WorkspaceId, session: WorkspaceId) =>
+	(await store.rolesAt(at, context))
+		.filter(({ party }) => party.kind === "agent" && party.session === sessionOf(session))
+		.map(({ role }) => role);
 const isPrivate = async (workspace: WorkspaceId) => (await store.workspace(workspace, context))!.private;
 
 /** Runs `fn` as session `session`'s worker with `here`, its `Workspace`, held for the call. */
@@ -86,7 +88,7 @@ async function refused(call: Promise<unknown>): Promise<string> {
 }
 
 describe("makeAsAgents", () => {
-	it("makes in the session and at another place with a role, the agents Admin of it, its id the kind's", async () => {
+	it("makes in the session and at another place with a role, no row of the agents' on it, its id the kind's", async () => {
 		const project = await space(pi, "Project");
 		const s1 = await space(project, "S1");
 		await give(s1, agentsOf(s1), "editor");
@@ -95,9 +97,9 @@ describe("makeAsAgents", () => {
 			const made: IdOf<typeof Board> = await makeAsAgents(here, undefined, Board, { name: "Mine", input: {} }, ctx);
 			return [made, await makeAsAgents(here, project, Board, { name: "There", input: {} }, ctx)];
 		});
-		assert.ok(await adminOf(there, s1));
+		assert.deepEqual(await rowsOf(there, s1), [], "no maker row for the agents");
 		assert.ok(mine !== there);
-		assert.match(MAKER_NOTE, /Admin of what you make/);
+		assert.match(MAKER_NOTE, /no role of your own on what you make/);
 	});
 
 	it("refuses a place with no role alike: none there, one it can't see, one it only passes through", async () => {
@@ -114,7 +116,7 @@ describe("makeAsAgents", () => {
 		assert.deepEqual(
 			[of("nowhere", texts[0]!), of(other, texts[1]!), of(project, texts[2]!)],
 			Array(3).fill(
-				"<w> is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)",
+				"<w> is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)",
 			),
 		);
 	});
@@ -177,18 +179,43 @@ describe("makeAsAgents", () => {
 		assert.deepEqual([line.parent, line.name], [project, "Area"]);
 	});
 
-	it("keeps the maker's rows outside its session after its role there goes; the session stays Private", async () => {
+	it("leaves the agents nothing on what they made once their role at its place goes; the session stays Private", async () => {
 		const project = await space(pi, "Project");
 		const s1 = await space(project, "S1");
 		await give(s1, agentsOf(s1), "editor");
 		await give(project, agentsOf(s1), "editor");
 		assert.equal(await isPrivate(s1), true);
-		const made = await asAgents(s1, (here, ctx) =>
-			makeAsAgents(here, project, Board, { name: "Kept", input: {} }, ctx),
-		);
+		const [made, area] = await asAgents(s1, async (here, ctx) => [
+			await makeAsAgents(here, project, Board, { name: "Made", input: {} }, ctx),
+			await makeWorkspaceAsAgents(here, project, TestArea, { name: "Area", input: {} }, ctx),
+		]);
 		await store.unsetRole({ workspace: project, party: agentsOf(s1) }, context);
-		assert.ok(await adminOf(made, s1));
+		assert.deepEqual([await rowsOf(made, s1), await rowsOf(area, s1)], [[], []]);
+		const reach = await asAgents(s1, (_here, ctx) =>
+			refused(ctx.get(Board.contract, { workspace: project, thing: made })),
+		);
+		assert.notEqual(reach, "made", "the agents reach nothing they made once their role there went");
 		assert.equal(await isPrivate(s1), true);
+	});
+
+	it("makes a Private workspace only with Admin at its parent: an Editor's refused, an Admin's made", async () => {
+		const project = await space(pi, "Project");
+		const s1 = await space(project, "S1");
+		await give(s1, agentsOf(s1), "editor");
+		await give(project, agentsOf(s1), "editor");
+		const asEditor = await asAgents(s1, (here, ctx) =>
+			refused(makeWorkspaceAsAgents(here, project, TestArea, { name: "Hidden", input: { private: true } }, ctx)),
+		);
+		assert.equal(
+			asEditor,
+			`you may not make ${agentKind(TestArea.name)} in ${project}: making it Private needs Admin there (agents)`,
+			"an Editor's Private make refused",
+		);
+		await give(project, agentsOf(s1), "admin");
+		const area = await asAgents(s1, (here, ctx) =>
+			makeWorkspaceAsAgents(here, project, TestArea, { name: "Hidden", input: { private: true } }, ctx),
+		);
+		assert.equal(await isPrivate(area), true);
 	});
 });
 
@@ -221,7 +248,7 @@ describe("inEffectAt", () => {
 			off: "Pi's",
 			quiet: undefined,
 			refused:
-				"nowhere is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)",
+				"nowhere is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)",
 		});
 		assert.ok(pis !== ps);
 	});

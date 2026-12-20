@@ -8,7 +8,8 @@ strokes and text from a script. This doc says what a board holds, the agents' to
 ## What it adds
 
 - **Board** (kind `pi.canvas.board`): a shared canvas, linked in a session or any other place, live for everyone who
-  has it open. Made by an Editor of the place (a person or the agents, who are Admin of what they make); a session
+  has it open. Made by an Editor of the place (a person, who is Admin of what they make, or the agents, who get no
+  role of their own on it: their role at its place decides); a session
   offers it under **+ New**. Its items are kept; who has it open and what moves (cursors, strokes being drawn) are live
   only, never stored.
 - **Items**: each a box in board units (x right, y down, no edge) rotated about its centre, a look (a palette colour,

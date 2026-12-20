@@ -5,7 +5,7 @@
 // And a role write changes only what it names (`Workspace.setRole`, `setRoleExtra`, applied on the row as stored): a
 // rung keeps the plugin roles its own row there holds and those the party has there from elsewhere that the target
 // offers; a plugin role turned on or off keeps the rung and the others; two at once both hold; none for a party with
-// no role there (`noRoleThere`).
+// no role there (`noRoleThere`); an elevation never written into a row.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,6 +16,7 @@ import {
 	defineFacet,
 	isChordError,
 	NO_THING,
+	NO_TIME,
 	type P4Principal,
 	type Party,
 	type PluginFacet,
@@ -379,6 +380,22 @@ describe("a role write", () => {
 			"noRoleThere",
 		);
 		assert.equal(await rowAt(team, kim), undefined);
+	});
+
+	// Astra, ERNDL-1551 step 4: a plugin role's write copied the elevated Admin into a role row, kept after Take back.
+	it("never writes an elevation's Admin into a row: a plugin role keeps the rows' rung, none under it refused", async () => {
+		const { team, kim } = await teamWithKim();
+		await store.elevate({ workspace: team, party: kim, until: NO_TIME, by: BY }, context);
+		await refused(
+			asOwner(team, (share, ctx) => share.setRoleExtra({ party: kim, extra: Pinner.name, on: true }, ctx)),
+			"invalid",
+			"noRoleThere",
+		);
+		await store.setRole({ workspace: pi, party: kim, role: "editor", source: BY, by: BY }, context);
+		await asOwner(team, (share, ctx) => share.setRoleExtra({ party: kim, extra: Pinner.name, on: true }, ctx));
+		assert.deepEqual(await rowAt(team, kim), { role: "editor", extras: [Pinner.name] }, "the inherited Editor kept");
+		await store.takeBack({ workspace: team, party: kim }, context);
+		assert.deepEqual(await rowAt(team, kim), { role: "editor", extras: [Pinner.name] }, "Editor once it goes");
 	});
 
 	it("keeps both of two writes sent at once: a rung and a plugin role, two plugin roles", async () => {

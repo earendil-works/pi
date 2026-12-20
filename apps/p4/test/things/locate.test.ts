@@ -89,6 +89,7 @@ const party = {
 	opens: true,
 	extrasHere: [],
 	owner: false,
+	elevation: null,
 };
 
 const group = { group: ids.group("kids"), name: "Kids", managedBy: { kind: "people" } };
@@ -346,6 +347,7 @@ describe("Locate, served by the World", () => {
 				opens: true,
 				extrasHere: [],
 				owner: true,
+				elevation: null,
 			},
 			null,
 		]);
@@ -499,6 +501,7 @@ describe("Locate, served by the World", () => {
 				opens: true,
 				extrasHere: [],
 				owner: false,
+				elevation: null,
 			},
 		]);
 		// Opus's round-1 probe: the machine's owner too.

@@ -9,7 +9,8 @@ widget can do, the agents' tools and who may do what.
 
 - **Widget** (kind `pi.html-widgets.widget`): one whole HTML document (inline CSS and scripts; https resources load
   too), every version kept, linked in a session or any other place. Made by an Editor of the place: an agent with its
-  `make` tool (the agents are Admin of what they make), a person from **+ New** by pasting the HTML.
+  `make` tool (the agents get no role of their own on it: their role at its place decides), a person (Admin of what
+  they make) from **+ New** by pasting the HTML.
 - **The frame**: each version runs in a sandboxed frame served from its own route (`/x/pi.html-widgets/frame`), an
   opaque origin: no access to the Pi, its sign-in, its storage or its data.
 - **State** (`pi.state` in the widget's script): one JSON object per widget, at most 1 MiB, kept on the server across

@@ -68,7 +68,7 @@ describe("hiding from a script", () => {
 		`);
 		const noHide = (at: string) =>
 			`you may not hide things at ${at}: your role there gives no Hide (Admin, for agents) (ask a person for that ` +
-			"role there; pi__things__workspace__ask_role asks for it at a place above this session)";
+			"role there; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)";
 		assert.deepEqual(why, { own: noHide(w.h.workspace), edited: noHide(edited) });
 	});
 });

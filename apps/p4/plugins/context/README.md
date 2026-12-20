@@ -52,8 +52,8 @@ The switches and values, in the same namespace, while `manage` is on in the cont
 agents don't get them, and a call is refused):
 
 - `make({ workspace?, disabled?, searchLimit? })`: context tools in your session, or in a place (`workspace` from
-  `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes, and
-  are Admin of what they make. Answers `{ thing, applies }` (`in-effect`, `overridden`, `not-yet` or
+  `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes (they
+  get no role of their own on what they make). Answers `{ thing, applies }` (`in-effect`, `overridden`, `not-yet` or
   `elsewhere`).
 - `config({ thing })`: which switches these context tools have off, and `searchLimit` (Read, Viewer).
 - `switch({ thing, tool, on })`: one switch (`search`, `read`, `handoff` or `manage`) on or off, the others

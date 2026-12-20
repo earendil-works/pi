@@ -118,7 +118,11 @@ export default defineFacet((_host, self) => {
 			add_member: { label: messages.message("placesAddMember") },
 			remove_member: { label: messages.message("placesRemoveMember") },
 			ask: { heading: messages.message("placesQuestions"), label: messages.message("placesAsk") },
-			ask_role: { label: messages.message("placesAskRole"), line: messages.message("placesAskRoleLine") },
+			ask_elevation: {
+				label: messages.message("placesAskElevation"),
+				line: messages.message("placesAskElevationLine"),
+			},
+			drop_elevation: { label: messages.message("placesDropElevation") },
 			request: { label: messages.message("placesRequest") },
 			request_schema: { label: messages.message("placesRequestSchema") },
 			requests: { label: messages.message("placesRequests") },

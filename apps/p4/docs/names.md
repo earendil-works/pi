@@ -32,6 +32,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | role | a party's rung at a place or on a thing; a plugin role is an extra on a row (`plugin().role`) | permission level |
 | rung | Viewer, Participant, Editor, Admin, or None (removed here) | level, tier |
 | row | one party's rung at a place (holding below) or on a thing | grant, ACL entry |
+| elevation | a party's Admin at a place on top of its role there, given by a person, until an optional end (target §11, "Elevations"): agents ask for one, the approver chooses its end, Take back or its end removes only it | grant, temporary role, sudo |
 | Private | a place where rows from above stop (an Admin's still passes) | locked |
 | tick | one right a kind grants, named by the lowest rung that has it (`atLeast`): Read, Write; the workspace's Present, Request (people only), Make, Move, Rename, Hide, Share | permission, scope |
 | answer | a caller's ticks on a thing in a workspace, perhaps none: what their rung there gives | |

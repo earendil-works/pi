@@ -41,6 +41,7 @@ const KIDS_IN_TEAM: ShareRow = {
 	opens: true,
 	extrasHere: [],
 	owner: false,
+	elevation: null,
 };
 
 /** Pi > Team, where the owner Anna is and Kids has a row. */

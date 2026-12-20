@@ -1,5 +1,7 @@
-// Who wins (target §11, "Who wins"): a party's rung at a place from the role rows on the walk up to Pi.
-// One pure function the World and a write's check both call. No state: rows are keyed reads of the World's caches.
+// Who wins (target §11, "Who wins"): a party's rung at a place from the role rows and elevations on the walk up to Pi.
+// One pure function the World and a write's check both call. No state: rows are keyed reads of the World's caches. An
+// elevation (target §11, "Elevations") counts as an Admin row at its place in the Admin pass only: it passes None and
+// Private and gives no plugin role, and the role row beside it is read as it is.
 
 import { higherRole, type Role } from "./rungs.ts";
 
@@ -8,6 +10,15 @@ export type WalkStep = { readonly at: string; readonly private: boolean };
 
 /** A role row as the rule reads it: its role and its plugin roles. */
 export type RoleRowView = { readonly role: Role; readonly extras: readonly string[] };
+
+/**
+ * What a walk reads at a step `at` for a party's key: its role row there (`row`), and whether a live elevation of it
+ * stands there (`elevated`: the Admin pass reads it as an Admin row).
+ */
+export type WalkRows = {
+	row(at: string, partyKey: string): RoleRowView | undefined;
+	elevated(at: string, partyKey: string): boolean;
+};
 
 /** Whom a caller counts as: their own party (a person's, or a session's agents') and their groups' party keys. */
 export type CallerParties = { readonly own: string; readonly groups: readonly string[] };
@@ -29,21 +40,17 @@ export type RoleAnswer = {
 export const NO_ROLE: RoleAnswer = { role: "none", extras: [], decided: null };
 
 /**
- * `parties`' role at `walk[0]` (`walk` from there up to Pi), reading each row through `rowOf(at, partyKey)` (target
- * §11's algorithm and its ten-row table).
+ * `parties`' role at `walk[0]` (`walk` from there up to Pi), reading each step through `rows` (target §11's algorithm
+ * and its ten-row table).
  */
-export function roleAt(
-	parties: CallerParties,
-	walk: readonly WalkStep[],
-	rowOf: (at: string, partyKey: string) => RoleRowView | undefined,
-): RoleAnswer {
+export function roleAt(parties: CallerParties, walk: readonly WalkStep[], rows: WalkRows): RoleAnswer {
 	const keys = [parties.own, ...parties.groups];
-	const admin = adminOnWalk(keys, walk, rowOf);
+	const admin = adminOnWalk(keys, walk, rows);
 	if (admin !== null) return admin;
 	const reach = reachOf(walk);
-	const own = nearestRow(parties.own, walk, reach, rowOf);
+	const own = nearestRow(parties.own, walk, reach, rows);
 	if (own !== null && own.row.role === "none") return NO_ROLE;
-	const group = nearestGroups(parties.groups, walk, own === null ? reach : own.index, rowOf);
+	const group = nearestGroups(parties.groups, walk, own === null ? reach : own.index, rows);
 	if (group === null) return own === null ? NO_ROLE : answerOf(own.row, own.at, parties.own);
 	if (own === null) return group;
 	// A nearer group row only raises; the plugin roles of both rows add up.
@@ -57,15 +64,15 @@ export function roleAt(
 /** A row found on a walk: the row, its step's index and place. */
 type Found = { readonly row: RoleRowView; readonly index: number; readonly at: string };
 
-/** The nearest Admin row of `keys` anywhere on `walk` (it passes None and Private), as an answer; else `null`. */
-function adminOnWalk(
-	keys: readonly string[],
-	walk: readonly WalkStep[],
-	rowOf: (at: string, partyKey: string) => RoleRowView | undefined,
-): RoleAnswer | null {
+/**
+ * The nearest Admin row or elevation of `keys` anywhere on `walk` (it passes None and Private), as an answer; else
+ * `null`.
+ */
+function adminOnWalk(keys: readonly string[], walk: readonly WalkStep[], rows: WalkRows): RoleAnswer | null {
 	for (const { at } of walk) {
 		for (const key of keys) {
-			if (rowOf(at, key)?.role === "admin") return { role: "admin", extras: [], decided: { at, partyKey: key } };
+			if (rows.row(at, key)?.role === "admin" || rows.elevated(at, key))
+				return { role: "admin", extras: [], decided: { at, partyKey: key } };
 		}
 	}
 	return null;
@@ -78,14 +85,9 @@ function reachOf(walk: readonly WalkStep[]): number {
 }
 
 /** `key`'s nearest row within the first `reach` steps of `walk`, or `null`. */
-function nearestRow(
-	key: string,
-	walk: readonly WalkStep[],
-	reach: number,
-	rowOf: (at: string, partyKey: string) => RoleRowView | undefined,
-): Found | null {
+function nearestRow(key: string, walk: readonly WalkStep[], reach: number, rows: WalkRows): Found | null {
 	for (let index = 0; index < reach; index++) {
-		const row = rowOf(walk[index]!.at, key);
+		const row = rows.row(walk[index]!.at, key);
 		if (row !== undefined) return { row, index, at: walk[index]!.at };
 	}
 	return null;
@@ -99,12 +101,12 @@ function nearestGroups(
 	groups: readonly string[],
 	walk: readonly WalkStep[],
 	before: number,
-	rowOf: (at: string, partyKey: string) => RoleRowView | undefined,
+	rows: WalkRows,
 ): RoleAnswer | null {
 	let best: { readonly found: Found; readonly key: string } | null = null;
 	let extras: readonly string[] = [];
 	for (const key of groups) {
-		const found = nearestRow(key, walk, before, rowOf);
+		const found = nearestRow(key, walk, before, rows);
 		if (found === null || found.row.role === "none") continue;
 		if (best === null || found.index < best.found.index) {
 			best = { found, key };

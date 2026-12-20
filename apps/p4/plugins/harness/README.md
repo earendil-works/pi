@@ -46,8 +46,9 @@ the target is decides (each tool is refused, saying why, where it gives no right
 - `rename({ name, workspace?, thing? })`: the session itself (neither given), a place or a thing living at a place
   (Rename). Name your session once, when its topic is clear.
 - `move({ to, workspace? | thing? })` and `preview_move({ workspace, to })`: move a place with everything in it, or a
-  thing, into `to` (Move where it is and in `to`, and Admin of what moves: what you made). Read the preview first; when the move takes anything (things,
-  people's roles), tell the person and ask before moving. A moved session keeps its location and model.
+  thing, into `to` (Move where it is and in `to`, and Admin of what moves). Read the preview first; when the move takes
+  anything (things, people's roles), tell the person and ask before moving. A moved session keeps its location and
+  model.
 - `archive({ workspace })` and `restore({ workspace })`: archive a place with everything in it, or bring an archived
   one back (Move in its parent). Never your own session or a place above it. `archived({ workspace, after? })` lists
   what a restore brings back below a place, the newest first, 50 at a time (`next`).
@@ -60,9 +61,10 @@ the target is decides (each tool is refused, saying why, where it gives no right
   answers, else a written reply; `to`: eligible people, else the session's recipients) and answers a receipt
   `{ request, status }` at once. Keep working: the answer comes to this conversation, readable by anyone with Read on
   its transcript, and reaches a running run as a steer.
-- `ask_role({ workspace, role, why })`: asks the Admins of a workspace strictly above this session to set its agents'
-  role there; a new or changed grant makes the session Private; a pending ask for the same workspace and role is
-  reused.
+- `ask_elevation({ workspace, why })`: asks the Admins of this session or a workspace above it for Admin there (an
+  elevation), until an end the approver chooses; a grant outside the session makes it Private; a pending ask for the
+  same workspace is joined; the agents are told when it ends (its time, another's Take back, its place removed).
+- `drop_elevation({ workspace })`: gives back this session's elevation there (untold: the agents know).
 - `request({ kind, workspace?, why, prefill? })` and `request_schema({ kind })`: asks a person to make a thing
   (`workspace`: this session by default); read the schema for `prefill` first; no credentials. Each ask answers
   `{ request, status }` at once.

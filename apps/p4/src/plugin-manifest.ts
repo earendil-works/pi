@@ -306,6 +306,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"arrow_downward",
 	"arrow_upward",
 	"auto_awesome",
+	"bolt",
 	"build",
 	"calendar_month",
 	"call_split",

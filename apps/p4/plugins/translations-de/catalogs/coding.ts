@@ -4,6 +4,7 @@ import { formatNumber, formatTime, type MessagesOf, type Translation } from "@ea
 import type { messages } from "@earendil-works/p4/v1/coding";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+const ELEVATED_UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
 
 export const catalog = {
 	namespace: "pi.coding",
@@ -185,6 +186,14 @@ export const catalog = {
 		accessShared: (count: number) =>
 			count === 1 ? "Geteilt mit 1 Person oder Gruppe" : `Geteilt mit ${count} Personen oder Gruppen`,
 		hereShare: "Teilen",
+		elevatedCount: (count: number) =>
+			count === 1 ? "Die Agenten sind an 1 Ort Admin" : `Die Agenten sind an ${formatNumber(count)} Orten Admin`,
+		elevatedTitle: "Admin der Agenten",
+		elevatedAt: (place: string) => place || "Ein Ort, den du nicht siehst",
+		elevatedBy: (by: string, until: number | null) =>
+			`${by ? `von ${by}, ` : ""}${until === null ? "bis zum Zurücknehmen" : `bis ${formatTime(until, ELEVATED_UNTIL)}`}`,
+		elevatedTakeBack: "Zurücknehmen",
+		elevatedTakeBackAll: "Alle zurücknehmen",
 		hereShareSession: "Personen zu dieser Sitzung einladen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

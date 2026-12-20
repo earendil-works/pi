@@ -71,6 +71,7 @@ async function setup(t: TestContext) {
 						deliveries.push({ session, delivery });
 						return { kind: "delivered", entry: "committed card" };
 					},
+					main: async () => ({ kind: "main", conversation: "1" }),
 				}),
 			),
 		},

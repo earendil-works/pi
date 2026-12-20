@@ -63,7 +63,7 @@ import {
 	type Who,
 } from "./access-rules.ts";
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
-import type { Caches, PlaceLine, RoleLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
+import type { Caches, PartyRowLine, PlaceLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import type { Judged } from "./contract.server.ts";
 import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sessionOf } from "./contract.ts";
@@ -234,6 +234,15 @@ type Pending = {
 	 * person, a group or a group's member): whom a session's agent is named for may have changed.
 	 */
 	presence: boolean;
+	/** The sessions whose agents' elevations were granted, renewed or gone: their docks' lists are asked again. */
+	readonly elevatedSessions: Set<SessionId>;
+	/**
+	 * Whether every dock's list is asked again: a place renamed or a person renamed or removed (a dock names places and
+	 * givers), or a line deciding where anyone stands moved or made Private (rare).
+	 */
+	docksAll: boolean;
+	/** The parties whose elevation was renewed (its end or giver alone): their rows where lists show them, by key. */
+	readonly renewedParties: Set<PartyKey>;
 	/** The role rows changed: asked of the views of their parties at and below their place. */
 	readonly roles: RoleChange[];
 	/** The sessions whose line was made, gone or back: an agent row may appear or go in any list of parties. */
@@ -269,7 +278,7 @@ type Pending = {
 /** What a commit changed that the `TargetNames` sides read (`apply`'s part, `#askTargetNames`). */
 type TargetNamesChanges = {
 	readonly lines: readonly CachedChange<WorkspaceLine>[];
-	readonly roles: readonly CachedChange<RoleLine>[];
+	readonly roles: readonly CachedChange<PartyRowLine>[];
 	readonly places: readonly CachedChange<PlaceLine>[];
 	readonly things: readonly CachedChange<ThingLine>[];
 	/** A thing's switches (hidden or shown at a workspace): a things side's `at` reads them. */
@@ -434,6 +443,9 @@ export class World {
 	 * (role rows, groups, members: the rows they walk), as the pickers are; one per open sheet.
 	 */
 	readonly #previews = new Set<AskedSource>();
+	/** The session docks' lists (`SessionElevations`), by their session (`#askDocks`), and each one's session. */
+	readonly #docks = new Map<SessionId, Set<AskedSource>>();
+	readonly #dockOf = new Map<AskedSource, SessionId>();
 	/** The Share lists of a thing (`ShareList` with a `thing`), by it: asked again whole when it is judged again. */
 	readonly #thingShares = new Map<ThingId, Set<AskedSource>>();
 	/** The pulses of the values read from the store (`MovePreview`'s report, `HasWorkspaceOfKind`; `pulses.ts`). */
@@ -1136,6 +1148,8 @@ export class World {
 		this.#links.clear();
 		this.#linkPeople.clear();
 		this.#previews.clear();
+		this.#docks.clear();
+		this.#dockOf.clear();
 		this.#thingShares.clear();
 		this.#everywhere.clear();
 		this.#linkExpiries.close();
@@ -1201,7 +1215,10 @@ export class World {
 			// A session's agent is labelled by its session's name; one made, gone or back may be a row anywhere.
 			if (before === undefined || after === undefined) pending.sessions.add(session);
 			else {
-				if (before.name !== after.name) pending.labels.add(partyKey({ kind: "agent", session }));
+				if (before.name !== after.name) {
+					pending.labels.add(partyKey({ kind: "agent", session }));
+					pending.docksAll = true;
+				}
 				if (before.touchedAt !== after.touchedAt) pending.active.add(partyKey({ kind: "agent", session }));
 			}
 		}
@@ -1217,10 +1234,20 @@ export class World {
 			if (showsOtherwise(before, after)) pending.shown.add(after.thing);
 		}
 		const places = commit.changes(c.places);
-		const roles = commit.changes(c.roles);
-		const switches = commit.changes(c.switches);
 		// A role row decides its party's role at its place and below (or on its thing): where it is present, which its
-		// group views and the lists follow; a thing's switch decides where it comes down, nobody's presence.
+		// group views and the lists follow; so does an elevation (an Admin row at its place, target §11). A thing's
+		// switch decides where it comes down, nobody's presence.
+		// Only an elevation granted or gone changes a rung (a second grant replacing one changes its end alone).
+		const elevationChanges = commit.changes(c.elevations);
+		const elevations = elevationChanges.filter(({ before, after }) => before === undefined || after === undefined);
+		for (const { before, after } of elevationChanges) {
+			const { party, partyKey: key } = (after ?? before)!;
+			if (party.kind === "agent") pending.elevatedSessions.add(party.session);
+			if (before !== undefined && after !== undefined) pending.renewedParties.add(key);
+		}
+		const roles: readonly CachedChange<PartyRowLine>[] =
+			elevations.length === 0 ? commit.changes(c.roles) : [...commit.changes(c.roles), ...elevations];
+		const switches = commit.changes(c.switches);
 		for (const { before, after } of roles) this.#roleRow(pending, (after ?? before)!);
 		for (const changes of [places, switches]) this.#rows(pending, changes);
 		this.#movePlaced(places);
@@ -1241,6 +1268,8 @@ export class World {
 			const { person } = (after ?? before)!;
 			const key = partyKey({ kind: "person", person });
 			pending.labels.add(key);
+			// A person renamed or removed: a dock names its givers (a removed one by none).
+			if (before !== undefined && before.name !== after?.name) pending.docksAll = true;
 			if ((before?.owner === 1) !== (after?.owner === 1)) pending.owners.add(key);
 			// A name decides nobody's access: a renamed person is only a label, patched by key where shown.
 			if (before !== undefined && after !== undefined && before.owner === after.owner) continue;
@@ -1276,7 +1305,7 @@ export class World {
 	/** `apply`'s part for the paths to presence and the archive lists (`list-watches.ts`). */
 	#askWatched(
 		lines: readonly CachedChange<WorkspaceLine>[],
-		roles: readonly CachedChange<RoleLine>[],
+		roles: readonly CachedChange<PartyRowLine>[],
 		places: readonly CachedChange<PlaceLine>[],
 		pending: Pending,
 	): void {
@@ -1410,6 +1439,7 @@ export class World {
 		// judgement: any thing judged again.
 		if (pending.presence || pending.labels.size > 0 || pending.renamed.size > 0 || pending.judged.size > 0)
 			for (const list of this.#previews) asked.add(list);
+		this.#askDocks(pending, asked);
 		// A thing's Share list shows its people only while it gives them something: asked whole when it is judged again.
 		for (const thing of pending.judged) for (const list of this.#thingShares.get(thing) ?? []) asked.add(list);
 		// An invite links list shows names (the inviter's, its people's, its group's, its thing's): any name changed.
@@ -1458,6 +1488,9 @@ export class World {
 			else for (const row of list.rowsNaming(key)) patch(list, "parties", row);
 		};
 		for (const key of pending.labels) for (const list of this.#showing.get(key) ?? []) label(list, key);
+		// An elevation renewed: its party's rows show its end and giver (Share's, Locate's people row), re-rowed by key as a
+		// label is; no rung changed, so nothing is asked of the roles.
+		for (const key of pending.renewedParties) for (const list of this.#showing.get(key) ?? []) label(list, key);
 		// The hidden-names rule reads presence (`presentAt`): any presence change re-rows every shown agent, keyed;
 		// correct by construction, no record of which presence a label read.
 		if (pending.presence) for (const [list, keys] of this.#agentsShown) for (const key of keys) label(list, key);
@@ -1483,6 +1516,29 @@ export class World {
 		}
 		for (const [list, keys] of patches) this.#patchList(list, keys);
 		for (const list of relabelled) if (!asked.has(list)) this.#askList(list);
+	}
+
+	/**
+	 * Adds to `asked` the docks' lists (`SessionElevations`) `pending` may have changed: those of the sessions whose agents'
+	 * elevations were granted, renewed or gone; those of the readers whose role rows or groups changed (what they see of
+	 * a place, where they may take one back); every one when a place or a person was renamed or a line deciding where
+	 * anyone stands changed (rare, `pending.docksAll`). Never for a presence, a membership, a switch or a judgement of
+	 * another reader's.
+	 */
+	#askDocks(pending: Pending, asked: Set<AskedSource>): void {
+		if (this.#dockOf.size === 0) return;
+		if (pending.docksAll) {
+			for (const list of this.#dockOf.keys()) asked.add(list);
+			return;
+		}
+		for (const session of pending.elevatedSessions)
+			for (const list of this.#docks.get(session) ?? []) asked.add(list);
+		const readers = [
+			...pending.parties,
+			...[...pending.persons].map((person) => partyKey({ kind: "person", person })),
+		];
+		for (const party of readers)
+			for (const list of this.#readersIn(this.#listsOf, party)) if (this.#dockOf.has(list)) asked.add(list);
 	}
 
 	/**
@@ -1604,6 +1660,10 @@ export class World {
 		if (source.list === "links" || source.list === "allLinks") this.#links.add(list);
 		if (source.list === "linkPeople") this.#linkPeople.set(list, source.invite);
 		if (source.list === "inviteAgents" || source.list === "privateLeaving") this.#previews.add(list);
+		if (source.list === "sessionElevations") {
+			addTo(this.#docks, sessionOf(source.workspace), list);
+			this.#dockOf.set(list, sessionOf(source.workspace));
+		}
 		const shared = source.list === "share" && source.thing !== "" ? source.thing : undefined;
 		if (shared !== undefined) addTo(this.#thingShares, shared, list);
 		if (piWide) this.#everywhere.add(list);
@@ -2141,6 +2201,11 @@ export class World {
 			this.#linkExpiries.dropOwner(list);
 		this.#everywhere.delete(list);
 		this.#previews.delete(list);
+		const docked = this.#dockOf.get(list);
+		if (docked !== undefined) {
+			this.#dockOf.delete(list);
+			removeFrom(this.#docks, docked, list);
+		}
 		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
 		this.#shown.delete(list);
 		this.#agentsShown.delete(list);
@@ -2158,6 +2223,18 @@ export class World {
 	#line(pending: Pending, before: WorkspaceLine | undefined, after: WorkspaceLine | undefined): void {
 		if (before !== undefined && after !== undefined && !decidesAccess(before, after)) return;
 		pending.presence = true;
+		// A line moved or made Private changes where readers stand at the places docks name (a rename is asked apart); so
+		// does a cut with live lines still below it (its subtree gives nothing from the cut on, its rows cleared later). A
+		// line made, or one cleared with nothing below, names no elevation (one gone with its place is its own change).
+		const cut =
+			before !== undefined &&
+			after === undefined &&
+			this.c.workspaces.index("children").get(before.workspace).size > 0;
+		const standing =
+			before !== undefined &&
+			after !== undefined &&
+			(before.pathText !== after.pathText || before.private !== after.private);
+		if (cut || standing) pending.docksAll = true;
 		const workspace = (after ?? before)!.workspace;
 		this.#changedAt(pending, workspace);
 		const moved = before === undefined || after === undefined || before.pathText !== after.pathText;
@@ -2186,7 +2263,7 @@ export class World {
 	 * place's role: only the thing's, computed per answer), and the views of its party there are asked (`#askGives`).
 	 * A row whose place is gone in this commit asks nothing: its views are asked by the line's or the link's change.
 	 */
-	#roleRow(pending: Pending, row: RoleLine): void {
+	#roleRow(pending: Pending, row: PartyRowLine): void {
 		pending.presence = true;
 		const party = row.partyKey;
 		pending.parties.add(party);
@@ -2822,6 +2899,9 @@ function emptyPending(): Pending {
 		workspaces: new Set(),
 		refiled: new Set(),
 		presence: false,
+		elevatedSessions: new Set(),
+		docksAll: false,
+		renewedParties: new Set(),
 		roles: [],
 		sessions: new Set(),
 		owners: new Set(),

@@ -1,11 +1,11 @@
 // The plans of the things store's named queries (testing.md rule 6), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
-// a guest's redemption, a workspace's removal, a move and its report) search an index too. An archive or cut with no
-// departing requests makes two indexed probes in all, not two per workspace. No table of the store is
-// read whole (what is due after a commit is Chord's persisted jobs); the activation pass pages a kind's rows not settled
-// through index `pending_runs`. The document store's queries are checked in
-// its plugin's tests (`plugins/markdown-documents/test/plans.test.ts`).
+// a guest's redemption, a link's revoke with its people, a workspace's removal, a move and its report) search an index
+// too. An archive or cut with no departing requests makes two indexed probes in all, not two per workspace. No table of
+// the store is read whole (what is due after a commit is Chord's persisted jobs); the activation pass pages a kind's
+// rows not settled through index `pending_runs`. The document store's queries are checked in its plugin's tests
+// (`plugins/markdown-documents/test/plans.test.ts`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,7 +14,10 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	epochNow,
+	epochPlus,
 	method,
+	NO_TIME,
 	obj,
 	openStore,
 	type P4Principal,
@@ -30,7 +33,7 @@ import {
 import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { AskRole } from "../../src/things/request-role.ts";
+import { AskElevation } from "../../src/things/request-elevation.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { FILE, KEEPER, RUNTIME_WITH_CONFIG as RUNTIME, resetKept } from "./kept-kinds.ts";
@@ -131,6 +134,17 @@ describe("the plans of the things store's queries", () => {
 			);
 			const second = await things.makeGroup({ name: "h", managedBy: { kind: "people" } }, context);
 			await things.addToGroup({ group: second, person: ann, source: by }, context);
+			// Elevations: Ann's at two places, a group's beside hers at one, so both reads page; one with an end, so the
+			// store's timer reads its nearest end (index `by_until`).
+			await things.elevate({ workspace: team, party: { kind: "person", person: ann }, until: NO_TIME, by }, context);
+			await things.elevate(
+				{ workspace: other, party: { kind: "person", person: ann }, until: NO_TIME, by },
+				context,
+			);
+			await things.elevate(
+				{ workspace: team, party: { kind: "group", group }, until: epochPlus(epochNow(), 3_600_000), by },
+				context,
+			);
 			const people = await host.get(People, {}, context);
 			await things.setDefaultApp({ app: ids.view("test.home") }, context);
 			const T = "pi.things.store:pi.things";
@@ -174,6 +188,12 @@ describe("the plans of the things store's queries", () => {
 				["places.here", pages(things.places.here, { workspace: team }), `${T}.places:by_workspace`],
 				["roles.at", pages(things.roles.at, { at: team }), undefined],
 				["roles.ofParty", pages(things.roles.ofParty, { partyKey: `person/${ann}` }), `${T}.roles:archived_party`],
+				["elevations.at", pages(things.elevations.at, { at: team }), undefined],
+				[
+					"elevations.ofParty",
+					pages(things.elevations.ofParty, { partyKey: `person/${ann}` }),
+					`${T}.elevations:archived_party`,
+				],
 				["switches.here", pages(things.switches.here, { workspace: team }), undefined],
 				["persons.one", first(things.persons.one, { person: ann }), undefined],
 				["persons.owners", first(things.persons.owners, {}), `${T}.persons:by_owner`],
@@ -283,33 +303,38 @@ describe("the plans of the things store's queries", () => {
 				),
 				retryPlans.flat().join(" | "),
 			);
-			const roleAsk = {
+			// An elevation ask: its invocation's receipt and its renewal (the session's last approval) by their keys, and
+			// the pending one a second invocation joins (index `by_open_key`), never a sort.
+			const elevationAsk = {
 				session: askingSession,
 				ask: {
-					type: AskRole.name,
+					type: AskElevation.name,
 					workspace: team,
-					input: { role: "editor" },
+					input: {},
 					why: "Review",
-					origin: { conversation: "1", toolCall: "role" },
+					origin: { conversation: "1", toolCall: "elevation" },
 					invocation: "1",
 				},
 			};
-			await things.raiseSessionRequest(roleAsk, context);
-			const retryRole = await plansOf(() => things.raiseSessionRequest(roleAsk, context));
+			const firstElevation = await plansOf(() => things.raiseSessionRequest(elevationAsk, context));
 			assert.ok(
-				retryRole.flat().some((step) => step.includes(`${T}.role-request-invocations USING PRIMARY KEY`)),
-				retryRole.flat().join(" | "),
+				firstElevation.some(
+					(steps) =>
+						steps.some((step) => step.includes(`${T}.elevation-approvals USING PRIMARY KEY`)) &&
+						!steps.some((step) => step.includes("TEMP B-TREE")),
+				),
+				firstElevation.flat().join(" | "),
 			);
-			const joinRole = await plansOf(() =>
-				things.raiseSessionRequest({ ...roleAsk, ask: { ...roleAsk.ask, invocation: "2" } }, context),
+			const joinElevation = await plansOf(() =>
+				things.raiseSessionRequest({ ...elevationAsk, ask: { ...elevationAsk.ask, invocation: "2" } }, context),
 			);
 			assert.ok(
-				joinRole.some(
+				joinElevation.some(
 					(steps) =>
 						steps.some((step) => step.includes(`${T}.requests:by_open_key`)) &&
 						!steps.some((step) => step.includes("TEMP B-TREE")),
 				),
-				joinRole.flat().join(" | "),
+				joinElevation.flat().join(" | "),
 			);
 			// The activation pass's page of a kind's rows not settled (`runs-pass.ts`), read as the store went live:
 			// index `pending_runs` (the state and the kind equalities, then the id in its order), never a sort.
@@ -456,14 +481,42 @@ describe("the plans of the things store's queries", () => {
 				!guestPlans.some((plan) => plan.some((step) => /by_manager|outside_of/.test(step))),
 				guestPlans.map((plan) => plan.join(" | ")).join("\n"),
 			);
+			// The store's timer: its read of the nearest end seeks index `by_until`, in its order.
+			const nearest = await eventually(
+				() => [...ever].filter((sql) => sql.includes(`"${T}.elevations"`) && sql.includes(`ORDER BY t."until"`)),
+				(found) => found.length > 0,
+			);
+			for (const sql of nearest)
+				assert.ok(
+					plan(sql).every((step) => step.includes("elevations:by_until") && !step.includes("TEMP B-TREE")),
+					`the nearest end's read: ${plan(sql).join(" | ")}`,
+				);
+			// A link's revoke with its people (index `by_source_party`, in its order): 101 redeemers' rows, two pages, each
+			// a seek, none sorted.
+			const crowd = await things.createInvite({ workspace: other, role: "viewer", uses: "unlimited", by }, context);
+			for (let i = 0; i < 101; i++) await things.redeemInvite({ link: crowd.link, name: `r${i}` }, context);
+			const revokePlans = await plansOf(() =>
+				things.revokeInvite({ workspace: other, invite: crowd.invite, removePeople: true }, context),
+			);
+			const revokeReads = revokePlans.filter((plan) =>
+				plan.some((step) => step.includes(`${T}.roles:by_source_party`)),
+			);
+			assert.ok(
+				revokeReads.length >= 2,
+				`the rows read in two pages: ${revokePlans.map((plan) => plan.join(" | ")).join("\n")}`,
+			);
+			for (const plan of revokeReads)
+				assert.ok(!plan.some((step) => step.includes("TEMP B-TREE")), `a revoke's page sorts: ${plan.join(" | ")}`);
 			// Of everything read since the start, no table of the store is read whole, but version 1's pending secrets,
-			// which the store moves into `secrets` as it goes live (`movePendingSecrets`): empty after the first start; and
-			// the values pushed from the config files, read whole as the store opens (a row per field a file sets).
+			// which the store moves into `secrets` as it goes live (`movePendingSecrets`): empty after the first start;
+			// and the values pushed from the config files, read whole as the store opens (a row per field a file sets);
+			// and the elevations' ends still to tell, read whole as the store goes live (a row per end not yet placed).
 			const scans = [...ever].filter(
 				(sql) =>
 					sql.includes(`"${T}.`) &&
 					!sql.includes(`"${T}.pending-secrets"`) &&
 					!sql.includes(`"${T}.policy-pushed"`) &&
+					!sql.includes(`"${T}.elevation-ends"`) &&
 					plan(sql).some((step) => /^SCAN t( |$)/.test(step)),
 			);
 			assert.deepEqual(scans, []);

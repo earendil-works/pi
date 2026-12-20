@@ -1,14 +1,22 @@
-// Who wins (`role-at.ts`, target §11): the ten rows of target §11's table and ERNDL-1503's extra rows, each
-// `{ rows, private?, who, at, expected }` over the tree Pi › P › S1 (Kim a member of groups G and H), through the
-// pure rule and through the World (the same table: role rows, Private flags and memberships written to a store, the
-// World's `AccessRules.roleAt` asked); then which row decided and the plugin roles that add.
+// Who wins (`role-at.ts`, target §11): the ten rows of target §11's table, ERNDL-1503's extra rows and an elevation's
+// (ERNDL-1551: Admin at its place and below, through None and Private, on top of the role row, a group's for its
+// members), each `{ rows, elevations?, private?, who, at, expected }` over the tree Pi › P › S1 (Kim a member of groups
+// G and H), through the pure rule and through the World (the same table: role rows, elevations, Private flags and
+// memberships written to a store, the World's `AccessRules.roleAt` asked); then which row decided and the plugin roles
+// that add (none through an elevation).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { admin, type Caller, editor, type Party, participant, type Role, viewer } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { managedByKey, sourceKey } from "../../src/things/contract.ts";
-import { type CallerParties, type RoleRowView, roleAt, type WalkStep } from "../../src/things/role-at.ts";
+import {
+	type CallerParties,
+	type RoleRowView,
+	roleAt,
+	type WalkRows,
+	type WalkStep,
+} from "../../src/things/role-at.ts";
 import { probe } from "./world-probe.ts";
 
 /** A row of a case: place, party, role, plugin roles. */
@@ -18,6 +26,8 @@ type Row = readonly [at: string, party: string, role: Role, extras?: readonly st
 type Case = {
 	readonly name: string;
 	readonly rows: readonly Row[];
+	/** Elevations: place and party. */
+	readonly elevations?: readonly (readonly [at: string, party: string])[];
 	readonly private?: readonly string[];
 	readonly who: "Kim" | "agent:S1";
 	readonly at: string;
@@ -262,6 +272,71 @@ const ROLE_AT_CASES: readonly Case[] = [
 		at: "S1",
 		expected: "none",
 	},
+	// An elevation (ERNDL-1551).
+	{
+		name: "an elevation: Admin there",
+		rows: [],
+		elevations: [["S1", "agent:S1"]],
+		who: "agent:S1",
+		at: "S1",
+		expected: admin,
+	},
+	{
+		name: "an elevation: Admin below",
+		rows: [],
+		elevations: [["P", "agent:S1"]],
+		who: "agent:S1",
+		at: "S1",
+		expected: admin,
+	},
+	{
+		name: "an elevation elsewhere",
+		rows: [],
+		elevations: [["Q", "agent:S1"]],
+		who: "agent:S1",
+		at: "S1",
+		expected: "none",
+	},
+	{
+		name: "an elevation passes Private",
+		rows: [["S1", "agent:S1", editor]],
+		elevations: [["P", "agent:S1"]],
+		private: ["S1"],
+		who: "agent:S1",
+		at: "S1",
+		expected: admin,
+	},
+	{
+		name: "an elevation passes None",
+		rows: [["S1", "agent:S1", "none"]],
+		elevations: [["P", "agent:S1"]],
+		who: "agent:S1",
+		at: "S1",
+		expected: admin,
+	},
+	{
+		name: "an elevation on top of an Editor row",
+		rows: [["P", "agent:S1", editor]],
+		elevations: [["P", "agent:S1"]],
+		who: "agent:S1",
+		at: "S1",
+		expected: admin,
+	},
+	{
+		name: "an elevation taken back: the Editor row underneath",
+		rows: [["P", "agent:S1", editor]],
+		who: "agent:S1",
+		at: "S1",
+		expected: editor,
+	},
+	{
+		name: "a group's elevation",
+		rows: [["P", "Kim", viewer]],
+		elevations: [["P", "G"]],
+		who: "Kim",
+		at: "S1",
+		expected: admin,
+	},
 ];
 
 /** The walk from `at` up to Pi with `privates` marked. */
@@ -273,16 +348,26 @@ function walkOf(at: string, privates: readonly string[] = []): WalkStep[] {
 	return walk;
 }
 
-/** A row reader over `rows`. */
-function readerOf(rows: readonly Row[]): (at: string, partyKey: string) => RoleRowView | undefined {
-	const byKey = new Map(rows.map(([at, party, role, extras = []]) => [`${at}/${party}`, { role, extras }]));
-	return (at, partyKey) => byKey.get(`${at}/${partyKey}`);
+/** A step reader over `rows` and `elevations`. */
+function readerOf(rows: readonly Row[], elevations: Case["elevations"] = []): WalkRows {
+	const byKey = new Map<string, RoleRowView>(
+		rows.map(([at, party, role, extras = []]) => [`${at}/${party}`, { role, extras }]),
+	);
+	const elevated = new Set(elevations.map(([at, party]) => `${at}/${party}`));
+	return {
+		row: (at, partyKey) => byKey.get(`${at}/${partyKey}`),
+		elevated: (at, partyKey) => elevated.has(`${at}/${partyKey}`),
+	};
 }
 
 describe("who wins, through the pure rule", () => {
-	for (const { name, rows, private: privates, who, at, expected } of ROLE_AT_CASES) {
+	for (const { name, rows, elevations, private: privates, who, at, expected } of ROLE_AT_CASES) {
 		it(`${name}: ${expected}`, () => {
-			assert.equal(roleAt(PARTIES[who], walkOf(at, privates), readerOf(rows)).role, expected);
+			assert.equal(
+				roleAt(PARTIES[who], walkOf(at, privates), readerOf(rows, elevations)).role,
+				expected,
+				`the role for "${name}"`,
+			);
 		});
 	}
 });
@@ -300,7 +385,7 @@ describe("who wins, through the World", () => {
 		"agent:S1": { kind: "agent", session: ids.session("s1") },
 	};
 	const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
-	for (const { name, rows, private: privates = [], who, at, expected } of ROLE_AT_CASES) {
+	for (const { name, rows, elevations = [], private: privates = [], who, at, expected } of ROLE_AT_CASES) {
 		it(`${name}: ${expected}`, async (t) => {
 			const { world, write, put, tables } = await probe(t);
 			const place = (id: string) => ids.workspace(id.toLowerCase());
@@ -325,8 +410,13 @@ describe("who wins, through the World", () => {
 				}
 				for (const [rowAt, party, role, extras = []] of rows)
 					put.role(tx, place(rowAt), partyOf(party), role, extras);
+				for (const [elevationAt, party] of elevations) put.elevation(tx, place(elevationAt), partyOf(party));
 			});
-			assert.equal(world.rules.roleAt(world.rules.who(CALLERS[who]), place(at)).role, expected);
+			assert.equal(
+				world.rules.roleAt(world.rules.who(CALLERS[who]), place(at)).role,
+				expected,
+				`the role for "${name}"`,
+			);
 		});
 	}
 });
@@ -356,6 +446,12 @@ describe("the deciding row and plugin roles", () => {
 		const answer = roleAt(PARTIES.Kim, walkOf("S1"), readerOf(both));
 		assert.equal(answer.role, participant);
 		assert.deepEqual([...answer.extras].sort(), ["acme.forums.helper", "acme.forums.moderator"]);
+	});
+
+	it("names an elevation as the deciding row, with no plugin role of the row beside it", () => {
+		const rows: Row[] = [["P", "Kim", participant, ["acme.forums.moderator"]]];
+		const answer = roleAt(PARTIES.Kim, walkOf("S1"), readerOf(rows, [["P", "Kim"]]));
+		assert.deepEqual([answer.role, answer.extras, answer.decided], [admin, [], { at: "P", partyKey: "Kim" }]);
 	});
 
 	it("keeps no plugin role on Admin: Admin has every tick", () => {

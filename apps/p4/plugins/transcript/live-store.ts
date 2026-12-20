@@ -25,7 +25,7 @@ export type QueuedInput = {
 
 /** A system-delivered reply's model payload is for the agent. */
 export function isRequestReply(kind: string | undefined): boolean {
-	return kind === "pi.things.reply" || kind === "pi.things.request-status";
+	return kind === "pi.things.reply" || kind === "pi.things.request-status" || kind === "pi.things.elevation-ended";
 }
 
 /** Passive writes and system-delivered request replies appear once committed. */

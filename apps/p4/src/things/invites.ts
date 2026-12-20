@@ -148,9 +148,9 @@ export class InviteWrites {
 	/**
 	 * Ends link `invite`, made at `workspace` (`invalid` for one made elsewhere, or none), at once: a newcomer it marked
 	 * mid-sign-in is refused at their spend; with `removePeople`, the role rows it wrote and the group memberships it
-	 * added go too (index `by_source`), and the persons the link made of whom nothing else is left go with them, their
-	 * sign-ins ended (the link retired for the write's cleanup, `Cleanup.settle`: an automated source's rule). A person
-	 * who came through it but existed before keeps their account.
+	 * added go too (index `by_source_party`, in its order), and the persons the link made of whom nothing else is left
+	 * go with them, their sign-ins ended (the link retired for the write's cleanup, `Cleanup.settle`: an automated
+	 * source's rule). A person who came through it but existed before keeps their account.
 	 */
 	async revoke(
 		tx: Tx,
@@ -163,7 +163,10 @@ export class InviteWrites {
 		tx.delete(this.#t.invites, { invite: row.invite });
 		if (!removePeople) return null;
 		const key = sourceKey({ kind: "invite", invite: row.invite });
-		const written = query(Roles).where((r) => eq(r.sourceKey, key));
+		// Index `by_source_party` in its order: each page of the link's rows a seek, no sort.
+		const written = query(Roles)
+			.where((r) => eq(r.sourceKey, key))
+			.orderBy((r) => r.partyKey, "asc");
 		for await (const { at, partyKey: party } of tx.rows(this.#t.roles, written))
 			tx.delete(this.#t.roles, { at, partyKey: party });
 		tx.deleteWhere(this.#t.groupMembers, (m) => eq(m.sourceKey, key));

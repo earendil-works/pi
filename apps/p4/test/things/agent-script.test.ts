@@ -1,7 +1,7 @@
 // The agents' tools end to end through code mode (target §6): one script on a real session's worker (`testHarness`, a
 // faux model) looks for documents (none), makes one, writes a version and reads it back; the document lives in the
-// session with the agents Admin of it, and the holding holds no document (documents are an acting kind). After a
-// restart of the worker a second script reads it again. A make at a place without a role and a read of an id nothing
+// session with no row of the agents' own on it, and the holding holds no document (documents are an acting kind). After
+// a restart of the worker a second script reads it again. A make at a place without a role and a read of an id nothing
 // has both reject in the script with their refusals' texts.
 
 import assert from "node:assert/strict";
@@ -60,7 +60,7 @@ async function script(code: string): Promise<string> {
 }
 
 describe("a script with the agents' tools", () => {
-	it("looks, makes, writes and reads; the document the agents', none held; read again after a restart", async () => {
+	it("looks, makes, writes and reads; the document in the session, no row of the agents' on it, none held; read again after a restart", async () => {
 		const text = await script(`
 			const before = await tools.pi__things__workspace__things({ kind: "pi__markdown_documents__document" });
 			const { document } = await tools.pi__markdown_documents__document__make({ name: "Plan" });
@@ -74,7 +74,7 @@ describe("a script with the agents' tools", () => {
 		const rows = await store.roles.at.page({ at: result.document }, 10, context);
 		assert.deepEqual(
 			[place?.workspace, rows.items.find((row) => row.party.kind === "agent")?.role],
-			[h.workspace, "admin"],
+			[h.workspace, undefined],
 		);
 		const held = (await h.host.registry(HeldThings, context)).value;
 		assert.equal(held?.things.has(DocumentKind.name), false, "documents are never held");
@@ -105,7 +105,7 @@ describe("a script with the agents' tools", () => {
 		const { made, read } = JSON.parse(text.slice(text.indexOf("{")));
 		assert.equal(
 			made,
-			`${elsewhere} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+			`${elsewhere} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 		);
 		assert.match(
 			read,

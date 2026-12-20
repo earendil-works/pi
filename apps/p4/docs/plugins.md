@@ -520,8 +520,8 @@ const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, t
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
 input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeWorkspaceAsAgents`
-(`/v1/worker/harness`, harness.md). `by` is a `Source`; `callerOf(by)` makes it an author. The maker is Admin of
-what they made (a row the things layer writes).
+(`/v1/worker/harness`, harness.md). `by` is a `Source`; `callerOf(by)` makes it an author. A person maker is Admin of
+what they made (a row the things layer writes); a session's agents get none.
 
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):
 

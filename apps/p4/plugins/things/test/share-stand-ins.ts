@@ -42,6 +42,7 @@ export function shareRow(
 		opens: true,
 		extrasHere: [],
 		owner,
+		elevation: null,
 	};
 }
 

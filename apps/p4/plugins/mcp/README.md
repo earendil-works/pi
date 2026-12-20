@@ -48,12 +48,13 @@ return found.structuredOutput;
 
 - `make({ workspace?, name, transport })`: a server in the session or a place (Admin there); `transport` is
   `{ kind: "http", url }` or `{ kind: "stdio", command, args, folder? }` (a program on This device: the agents need
-  Work there). Answers `{ server }`; the agents are Admin of what they make.
+  Work there). Answers `{ server }`; the agents get no role of their own on what they make: their role at its place
+  decides.
 - `config({ server })`: its name, alias, status (`connecting`, `connected`, `signIn`, `failed`), last problem in words,
   its tools' names, how it is reached (with Configure) and whether a sign-in source keeps it. A server on its first
   connect is waited for up to 10 s (a server the agents hold nowhere connects only while a call holds it).
 - `configure({ server, transport?, alias? })` and `reconnect({ server })`: Configure (people at Editor, agents at
-  Admin; theirs on what they made). A new address drops the sign-in; a server kept from an mcp.json file or signed in
+  Admin). A new address drops the sign-in; a server kept from an mcp.json file or signed in
   through a sign-in source refuses one.
 - `ask_sign_in({ server, why })`: only while the status is `signIn` (a first connect waited for as `config` does).
   Raises `pi.mcp.sign-in` in the session (`sign-in-request.ts`). The card in the asking conversation and the Inbox

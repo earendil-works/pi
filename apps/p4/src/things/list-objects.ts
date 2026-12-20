@@ -46,6 +46,7 @@ import {
 	type RolePlaceRow,
 	RolePlaces,
 	type Self,
+	sessionOf,
 	str,
 	ThingId,
 	ThingsList,
@@ -70,6 +71,7 @@ import {
 import { NO_WORKSPACE } from "./contract.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
+	AgentElevationOrder,
 	type AgentPickRow,
 	AgentPickRowOrder,
 	AgentsPicker,
@@ -97,6 +99,7 @@ import {
 	PrivatePreview,
 	Query,
 	RolePlaceRowOrder,
+	SessionElevations,
 	ShareList,
 	ShareRowOrder,
 	ThingRowOrder,
@@ -126,8 +129,8 @@ const ThingRows = thingsPlugin.local("thing-rows", {
 
 /** The parties with a role at a workspace, or on a thing there (`""`: none), as one caller sees them (`ShareList`). */
 const ShareRows = thingsPlugin.local("share-rows", {
-	// 2: rows without `inherited` and `whenPrivate`, with `extrasHere`.
-	version: 2,
+	// 2: rows without `inherited` and `whenPrivate`, with `extrasHere`. 3: a row's `elevation` (`ShareList` 3).
+	version: 3,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, thing: ThingId },
 	members: { rows: ShareRowOrder },
 });
@@ -245,6 +248,13 @@ const PrivateLeavingRows = thingsPlugin.local("private-leaving-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: PrivateLeavingOrder },
+});
+
+/** The elevations a session's agents hold, for one caller present in the session (`SessionElevations`). */
+const SessionElevationRows = thingsPlugin.local("session-elevation-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey },
+	members: { rows: AgentElevationOrder },
 });
 
 /** What one party would have without its own row on one target, for one caller holding Share there (`PartyInherited`). */
@@ -480,8 +490,8 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 const Located = thingsPlugin.local("located", {
 	// 3: its answer's `group` placement (`Locate` 3). 4: a people row without `inherited` and `whenPrivate`, with
 	// `extrasHere` (`Locate` 4). 5: a thing row's `kept` (`Locate` 5). 6: a thing row's `blocked` (`Locate` 6). 7: a
-	// thing row's `places` (`Locate` 7).
-	version: 7,
+	// thing row's `places` (`Locate` 7). 8: a people row's `elevation` (`Locate` 8).
+	version: 8,
 	params: {
 		workspace: WorkspaceId,
 		thing: ThingId,
@@ -827,6 +837,25 @@ function servePreviews(host: FacetHost<P4Principal>): void {
 				.value,
 		}),
 		{ admit: admitSharer },
+	);
+	host.serve(SessionElevationRows, ({ workspace, callerKey: caller }, self) => ({
+		rows: rowsOf(self, { list: "sessionElevations", workspace, asker: callerOfKey(caller) }),
+	}));
+	host.serve(
+		SessionElevations,
+		({ workspace: session }, principal, _admitted, self) => {
+			const store = self.get(ThingsStore, {});
+			const agents = { kind: "agent", session: sessionOf(session) } as const;
+			const caller = callerOfPrincipal(principal);
+			return {
+				elevations: self.list(
+					"rows",
+					self.get(SessionElevationRows, { workspace: session, callerKey: callerKey(principal) }).rows,
+				).value,
+				takeBack: ({ workspace }, ctx) => store.takeBack({ workspace, party: agents, caller }, ctx),
+			};
+		},
+		{ admit: admitPresent },
 	);
 }
 

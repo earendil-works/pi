@@ -74,6 +74,7 @@ import { type SessionFrameProps, SessionHere } from "./contract.web.ts";
 import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
+import { SessionElevated } from "./session-elevated.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { sessionSettingsPart } from "./session-settings.tsx";
@@ -269,6 +270,7 @@ const FrameBody = memo(function FrameBody({
 								<div className={styles.dockStart}>
 									<SubagentsBar session={session} />
 								</div>
+								<SessionElevated session={session} />
 								<SessionHere session={session} />
 							</div>
 						)}

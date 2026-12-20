@@ -83,8 +83,8 @@ function configure() {
 	return defineTool({
 		name: "configure",
 		description:
-			`Sets the mcp.json switches given in \`switches\` on ones you may edit (${FILES_FROM}; Admin, or ones you ` +
-			`made), in the store's commit; the others stay as they are. ${SWITCHES_NOTE} Answers \`{}\`: \`config\` ` +
+			`Sets the mcp.json switches given in \`switches\` on ones you may edit (${FILES_FROM}; Admin), in the store's ` +
+			`commit; the others stay as they are. ${SWITCHES_NOTE} Answers \`{}\`: \`config\` ` +
 			"gives them all.",
 		parameters: obj({ files: McpFilesId, switches: SomeFilesSwitches }),
 		structuredOutputSchema: obj({}),

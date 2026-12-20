@@ -34,7 +34,7 @@ import {
 	TEST_PLACES,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { AskRole, ThingRequest } from "@earendil-works/p4/v1/worker";
+import { AskElevation, ThingRequest } from "@earendil-works/p4/v1/worker";
 import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
 import { Review } from "../../../test/plugins/request-raise-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
@@ -135,8 +135,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		);
 		const role = await raise(
 			"Update the shared project timeline and check for scheduling conflicts",
-			AskRole.name,
-			{ role: "editor" },
+			AskElevation.name,
+			{},
 			"I need to update the milestones in the shared plan.",
 			store.pi,
 		);

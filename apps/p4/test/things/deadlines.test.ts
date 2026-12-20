@@ -1,4 +1,5 @@
-// Request deadlines wake on a changed head, wait out a restore, retry failed turns, and disarm on cancellation.
+// A store's deadline loop (`deadlines.ts`, here over request deadlines): it wakes on a changed head, waits out a
+// restore, retries failed turns, and disarms on cancellation.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -13,8 +14,9 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { runDeadlines } from "../../src/things/deadlines.ts";
 import type { RequestId } from "../../src/things/request-contract.ts";
-import { type RequestDeadline, runRequestDeadlines } from "../../src/things/request-deadlines.ts";
+import type { RequestDeadline } from "../../src/things/request-deadlines.ts";
 import { eventually } from "../until.ts";
 import { FakeClock } from "./fake-clock.ts";
 
@@ -147,7 +149,7 @@ async function scheduler(t: TestContext, initial: RequestDeadline | null, failFi
 	const armed = Promise.withResolvers<void>();
 	const attempts = { read: 0, write: 0 };
 	const writes: RequestDeadline[] = [];
-	outcome = runRequestDeadlines(
+	outcome = runDeadlines(
 		changed,
 		restoring,
 		async () => {
@@ -159,6 +161,7 @@ async function scheduler(t: TestContext, initial: RequestDeadline | null, failFi
 			current = null;
 			writes.push(due);
 		},
+		"request deadlines",
 		live,
 		{
 			now: clock.now,

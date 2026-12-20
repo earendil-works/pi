@@ -137,7 +137,7 @@ describe("invite links from a script", () => {
 		`);
 		const noShare = (doing: string) =>
 			`you may not ${doing} at ${edited}: your role there gives no Share (Admin) (ask a person for that role there; ` +
-			"pi__things__workspace__ask_role asks for it at a place above this session)";
+			"pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)";
 		assert.deepEqual(why, {
 			invite: noShare("invite"),
 			invites: noShare("see invite links"),

@@ -86,12 +86,26 @@ export const RequestForms = thingsPlugin.table("request-forms", {
 	key: ["type"],
 });
 
-/** One durable invocation's receipt for a Role request it created or joined. Retained with the request. */
+/**
+ * One durable invocation's receipt for an elevation ask (`role` "admin"), or an older Role ask, it created or joined.
+ * Retained with the request.
+ */
 export const RoleRequestInvocations = thingsPlugin.table("role-request-invocations", {
 	version: 1,
 	columns: { session: SessionId, workspace: WorkspaceId, role: str<Rung>(), invocation: str(), request: RequestId },
 	key: ["session", "workspace", "role", "invocation"],
 	indexes: { by_request: ["request"] },
+});
+
+/**
+ * A session's agents' last approved elevation ask (target §13): what any later ask of theirs renews, however long ago,
+ * so kept past the request's retention; its place and how long it was given for (0: until taken back). Gone with the
+ * session's removal.
+ */
+export const ElevationApprovals = thingsPlugin.table("elevation-approvals", {
+	version: 1,
+	columns: { session: SessionId, request: RequestId, workspace: WorkspaceId, lasted: int() },
+	key: ["session"],
 });
 
 /** A worker request's conversation membership, with its confirmed card and settlement disposition. */

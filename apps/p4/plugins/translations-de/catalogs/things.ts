@@ -68,6 +68,8 @@ export const catalog = {
 		needsParticipant: "Dafür ist hier die Rolle Teilnehmer erforderlich.",
 		needsEditor: "Dafür ist hier die Rolle Bearbeiter erforderlich.",
 		needsAdmin: "Dafür ist hier die Rolle Admin erforderlich.",
+		makePrivateNeedsAdmin: "Agenten machen dies nur dort privat, wo sie Admin sind.",
+		elevationEnded: "Wähle ein Ende, das in der Zukunft liegt.",
 		oneHere: "Dieser Ort hat bereits eines: Bearbeite es.",
 		notWorkspaceBelow: "Dies ist kein untergeordneter Arbeitsbereich.",
 		stillMaking: "Dies wird noch eingerichtet. Versuche es gleich noch einmal.",

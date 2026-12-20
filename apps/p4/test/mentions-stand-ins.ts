@@ -59,6 +59,7 @@ function person(person: PersonId, name: string): ShareRow {
 		opens: true,
 		extrasHere: [],
 		owner: false,
+		elevation: null,
 	};
 }
 

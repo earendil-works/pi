@@ -511,7 +511,7 @@ describe("the coding tools make's faults mid-call", () => {
 		const denied = stubbed("denied", async () => "last");
 		await assert.rejects(
 			denied.run(context),
-			/s1 is no place you have a role in \(pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one\)/,
+			/s1 is no place you have a role in \(pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it\)/,
 		);
 		assert.deepEqual([failed.made, denied.made], [[], []]);
 	});

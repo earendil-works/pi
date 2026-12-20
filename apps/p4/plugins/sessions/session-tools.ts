@@ -22,6 +22,8 @@ import {
 	type Ctx,
 	forbidden,
 	invalid,
+	isChordError,
+	type MessageData,
 	obj,
 	opt,
 	type P4Principal,
@@ -96,7 +98,10 @@ function makeSession(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes a session in a workspace (${WORKSPACE_FROM}): a place with an agent of its own. \`shared: false\` ` +
-			"makes it Private (only people given a role in it, and Admins from above, see it); left out, `shared`, " +
+			"makes it Private (only people given a role in it, and Admins from above, see it), which needs your Admin " +
+			"at the workspace, also when `shared` is left out and the nearest session defaults keep it unshared: " +
+			`without Admin there, pass \`shared: true\` (or ask for Admin there: ${agentTool(Workspace.name, "ask-elevation")}). ` +
+			"Left out, `shared`, " +
 			'`model` and `location` follow the nearest session defaults. `location`: `{ kind: "folder", location: ' +
 			'{ machine, folder } }`, or `{ kind: "scratch", machine }` (a new empty folder made for it on that ' +
 			"machine); `null` is a scratch folder on This device. Its own agents wait for a person's message. " +
@@ -113,10 +118,28 @@ function makeSession(here: SessionObjects["here"]) {
 			const made = await chord(
 				(ctx) => makeWorkspaceAsAgents(here, workspace, SessionWorkspace, { name, input }, ctx),
 				context,
-			);
+			).catch((error: unknown) => {
+				throw withSharedHint(error);
+			});
 			return answered({ session: sessionOf(made) });
 		},
 	});
+}
+
+/**
+ * `error` with the fix for a Private session refused for want of Admin (the nearest defaults' unshared, or `shared:
+ * false`): pass `shared: true`, or ask for an elevation; any other refusal as it came.
+ */
+function withSharedHint(error: unknown): unknown {
+	if (!isChordError(error) || error.code !== "forbidden") return error;
+	// A things layer refusal's details carry the message people read; its namespace and key name the refusal.
+	const message = (error.details as { readonly message?: MessageData } | undefined)?.message;
+	if (message?.namespace !== thingsMessages.namespace || message.key !== "makePrivateNeedsAdmin") return error;
+	return forbidden(
+		`${error.message}; pass \`shared: true\` to make it shared (or ask for Admin there: ` +
+			`${agentTool(Workspace.name, "ask-elevation")})`,
+		{ message },
+	);
 }
 
 /** A session's settings' fields: its name and the fields of Session defaults, its location the one it works in. */

@@ -54,6 +54,7 @@ const ANNAS_ROW: ShareRow = {
 	opens: true,
 	extrasHere: [],
 	owner: false,
+	elevation: null,
 };
 
 /** Pi > Team, where the reader stands with `ticks`, holding Plan, its people Anna alone; a lamp from Pi above. */

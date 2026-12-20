@@ -56,6 +56,7 @@ const ROW: ShareRow = {
 	opens: true,
 	extrasHere: [],
 	owner: false,
+	elevation: null,
 };
 
 /** An open link of Team's that brought someone in. */

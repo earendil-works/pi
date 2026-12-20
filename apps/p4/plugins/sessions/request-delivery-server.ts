@@ -1,6 +1,6 @@
 // The Things delivery job reaches a session's worker as the server, after the Things transaction has committed.
 
-import { contribute, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
+import { type Context, contribute, type FacetHost, type P4Principal, type SessionId } from "@earendil-works/p4/v1";
 import { ServerRuntime, SessionDeliveries, Things } from "@earendil-works/p4/v1/server";
 import { QuestionDeliveries, RequestDeliveries } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
@@ -9,9 +9,22 @@ export function serveRequestDeliveryBridge(host: FacetHost<P4Principal>): void {
 	contribute(host, sessionsPlugin.id("request-delivery-bridge"), (self) => {
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);
+		const statusOf = async (session: SessionId, context: Context) =>
+			(await things.archivedOf({ workspaces: [session] }, context))[0];
 		self.contribute(SessionDeliveries, {
+			main: async (session, context) => {
+				// An archived session takes no end of an elevation, as no card: its end is dropped, and its agents aren't told
+				// of it after a restore.
+				const destination = await statusOf(session, context);
+				if (destination === undefined || destination.archived) return { kind: "gone" };
+				const conversation = await runtime.value.host.root(
+					async (root) => (await root.get(RequestDeliveries, { session })).main({}, root),
+					context,
+				);
+				return { kind: "main", conversation };
+			},
 			deliver: async (session, delivery, context) => {
-				const status = async () => (await things.archivedOf({ workspaces: [session] }, context))[0];
+				const status = () => statusOf(session, context);
 				const question = delivery.kind === "raised" || delivery.kind === "settled";
 				const gone = (destination: Awaited<ReturnType<typeof status>>) =>
 					destination === undefined || (destination.archived && !question);

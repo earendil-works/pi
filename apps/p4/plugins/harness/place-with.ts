@@ -63,6 +63,6 @@ export async function presentPlace(at: WorkspaceId, ctx: Ctx<P4Principal>): Prom
 export function mayNotAt(at: WorkspaceId, tick: PlaceTick, doing: string): Error {
 	return forbidden(
 		`you may not ${doing} at ${at}: your role there gives no ${TICKS[tick]} (ask a person for that role there; ` +
-			`${agentTool(Workspace.name, "ask_role")} asks for it at a place above this session)`,
+			`${agentTool(Workspace.name, "ask-elevation")} asks for Admin for your session or a place above it)`,
 	);
 }

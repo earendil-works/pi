@@ -13,7 +13,7 @@ import type { PartyKey, ThingId, ThingOrWorkspaceId, WorkspaceId } from "@earend
 import type { Caller } from "./contract.ts";
 import { hereOf, type ListReads, shareRow } from "./list-rows.ts";
 import type { LostParty, LostThing, MovedUses } from "./moves.ts";
-import { roleAt } from "./role-at.ts";
+import { roleAt, type WalkRows } from "./role-at.ts";
 
 /** What a move takes from a workspace, found in the World (see the file's head). */
 export type MoveLosses = { readonly things: readonly ThingId[]; readonly parties: readonly PartyKey[] };
@@ -44,20 +44,30 @@ export function moveLosses(
 	const line = c.workspaces.get({ workspace })!;
 	const before = rules.walkOf(workspace)!;
 	const moved = [{ at: workspace, private: line.private }, ...rules.walkOf(to)!];
-	const rowOf = (at: string, key: string) => c.roles.get({ at: at as ThingOrWorkspaceId, partyKey: key as PartyKey });
+	// The walks name the places and parties they read by the keys rows are stored under.
+	const rows: WalkRows = {
+		row: (at, key) => c.roles.get({ at: at as ThingOrWorkspaceId, partyKey: key as PartyKey }),
+		elevated: rules.elevatedStep,
+	};
 	const parties: PartyKey[] = [];
 	const seen = new Set<PartyKey>();
+	const judge = (partyKey: PartyKey) => {
+		if (seen.has(partyKey)) return;
+		seen.add(partyKey);
+		const of = rules.partiesOfKey(partyKey);
+		if (roleAt(of, before, rows).role !== "none" && roleAt(of, moved, rows).role === "none") parties.push(partyKey);
+	};
 	for (const { at } of before.slice(1)) {
 		for (const { partyKey } of c.roles
 			.index("here")
 			.get(at as WorkspaceId)
-			.values()) {
-			if (seen.has(partyKey)) continue;
-			seen.add(partyKey);
-			const of = rules.partiesOfKey(partyKey);
-			if (roleAt(of, before, rowOf).role !== "none" && roleAt(of, moved, rowOf).role === "none")
-				parties.push(partyKey);
-		}
+			.values())
+			judge(partyKey);
+		for (const { partyKey } of c.elevations
+			.index("here")
+			.get(at as WorkspaceId)
+			.values())
+			judge(partyKey);
 	}
 	return { things, parties };
 }
@@ -98,7 +108,7 @@ export function reportedLosses(
 		else {
 			// The report's row has no `owner` (no lost party is one: their Admin row at Pi holds everywhere) and no
 			// `extrasHere` (what a row of its own at the parent adds: the report names roles by `extras`).
-			const { owner: _, extrasHere: __, ...lost } = row;
+			const { owner: _, extrasHere: __, elevation: ___, ...lost } = row;
 			parties.push(lost);
 		}
 	}

@@ -1,4 +1,6 @@
-// Session request tools through a real worker and Things store. The faux model runs a code-mode script.
+// Session request tools through a real worker and Things store. The faux model runs a code-mode script. The elevation
+// tools: an ask at Global reused while pending, Admin once approved, taken back by a person (the agents told of it:
+// `plugins/sessions/test/request-delivery.test.ts`), a second ask a renewal, a pending ask withdrawn.
 
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
@@ -6,9 +8,13 @@ import { fileURLToPath } from "node:url";
 import {
 	checkValue,
 	BACKGROUND_CONTEXT as context,
+	type EpochMs,
+	NO_TIME,
 	Question,
 	Request,
 	type RequestId,
+	sessionOf,
+	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
@@ -23,7 +29,7 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import {
-	AskRole,
+	AskElevation,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
@@ -282,33 +288,63 @@ it("asks for a thing by kind and leaves Make input to the responder", async () =
 	assert.notEqual(canceled.request, request);
 });
 
-it("asks Admins at a strict ancestor and reuses a pending Role request", async () => {
-	const workspace = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const args = JSON.stringify({ workspace, role: "editor", why: "Set up the workspace in Global." });
-	const code = `return await tools.pi__things__workspace__ask_role(${args});`;
+it("asks for Admin at Global, holds it once approved, loses it when taken back, and asks again as a renewal", async () => {
+	const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+	const args = JSON.stringify({ workspace: pi, why: "Set up the release sessions." });
+	const code = `return await tools.pi__things__workspace__ask_elevation(${args});`;
 	const first = parsed(await script(code));
 	assert.deepEqual(first, { request: first.request, status: "open" });
-	assert.deepEqual(parsed(await script(code)), first);
+	assert.deepEqual(parsed(await script(code)), first, "a pending ask at the place is reused");
+	const roleAt = async () => {
+		const rows = JSON.parse(
+			await script("return await tools.pi__things__workspace__workspaces({});").then((text) =>
+				text.slice(text.indexOf("["), text.lastIndexOf("]") + 1),
+			),
+		) as { workspace: string; role: string }[];
+		return rows.find((row) => row.workspace === pi)?.role;
+	};
+	assert.notEqual(await roleAt(), "admin", "no Admin before approval");
+	const admin = await owner(server, context);
+	const approve = (request: RequestId, until: EpochMs) =>
+		server.host.root(
+			async (ctx) => {
+				const held = withTicks(await ctx.get(Request, { request }), "view", "respond");
+				assert.ok(held);
+				assert.partialDeepStrictEqual(await held.read({}, ctx), { type: AskElevation.name, workspace: pi });
+				return (await held.answer({ answer: { workspace: pi, until } }, ctx))?.kind;
+			},
+			context,
+			{ principal: admin },
+		);
+	assert.equal(await approve(first.request, NO_TIME), "resolved");
+	assert.equal(await roleAt(), "admin", "the agents hold Admin by the elevation");
 	await server.host.root(
-		async (ctx) => {
-			const held = withTicks(await ctx.get(Request, { request: first.request }), "view", "respond");
-			assert.ok(held);
-			assert.partialDeepStrictEqual(await held.read({}, ctx), {
-				type: AskRole.name,
-				workspace,
-				input: { role: "editor" },
-			});
-			assert.equal((await held.answer({ answer: { workspace, role: "editor" } }, ctx))?.kind, "resolved");
-		},
+		async (ctx) =>
+			withTicks(await ctx.get(Workspace, { workspace: pi }), "share")!.takeBack(
+				{ party: { kind: "agent", session: sessionOf(worker.workspace) } },
+				ctx,
+			),
+		context,
+		{ principal: admin },
+	);
+	assert.notEqual(await roleAt(), "admin", "taken back");
+	// (The agents told of it in their main conversation: `plugins/sessions/test/request-delivery.test.ts`.)
+	const renewal = parsed(await script(code));
+	assert.notEqual(renewal.request, first.request);
+	const input = await server.host.root(
+		async (ctx) =>
+			(await withTicks(await ctx.get(Request, { request: renewal.request }), "view")!.read({}, ctx)).input,
 		context,
 		{ principal: await owner(server, context) },
 	);
-	const canceled = parsed(
-		await script(`
-		const { request } = await tools.pi__things__workspace__ask_role(${JSON.stringify({ workspace, role: "participant", why: "Discuss the plan." })});
-		return await tools.pi__things__workspace__withdraw({ request });
-	`),
+	assert.deepEqual(input, { renewal: { lasted: 0, workspace: pi } }, "asked again: a renewal of the last approval");
+	const dropped = parsed(
+		await script(
+			`
+			const { request } = await tools.pi__things__workspace__ask_elevation(${args});
+			return await tools.pi__things__workspace__withdraw({ request });
+		`,
+		),
 	);
-	assert.equal(canceled.status, "closed", "the agent can request a lower role and withdraw the pending change");
-	assert.notEqual(canceled.request, first.request);
+	assert.equal(dropped.status, "closed", "the agents withdraw a pending ask");
 });

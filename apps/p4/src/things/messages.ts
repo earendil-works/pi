@@ -76,6 +76,10 @@ export const messages = thingsPlugin.messages({
 		needsParticipant: "This needs Participant here.",
 		needsEditor: "This needs Editor here.",
 		needsAdmin: "This needs Admin here.",
+		// An agent making a Private workspace without Admin at its parent (target §11, "Making Private").
+		makePrivateNeedsAdmin: "Agents make this Private only where they are Admin.",
+		// An elevation approved with an end already past (target §11, "Elevations").
+		elevationEnded: "Pick an end that lies ahead.",
 		oneHere: "This place already has one: edit it.",
 		notWorkspaceBelow: "This is not a workspace below this one.",
 		stillMaking: "This is still being set up. Try again in a moment.",

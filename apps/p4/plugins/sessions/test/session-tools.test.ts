@@ -1,19 +1,20 @@
-// The session kind's own tools (`session-tools.ts`), run by a real session's agents on a faux model (`testHarness`):
-// a make refused where the agents have no role, made where they may, its own agents Editor of it and the maker Admin,
-// `shared: false` making it Private. `read` and `edit`: a rename and what the session opens with read back as written;
-// a thinking level alone keeps the model the conversation runs on (the fixture's faux-1) and writes the session's
-// default and the conversation's own choice on the server's agent thing; a model by a model mention's ids with its
-// level; a call naming nothing and a model the providers don't offer are refused; a field whose tick the agents lack
-// refuses the call before any write (Share for `shared`; Configure, taken away, for the model, while a rename still
-// passes). Moving with `location`: the main agent moves the session's default and the main conversation, saying it
-// applies from the next tool call or request, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
-// Another session (`session`): its model and location written through its agent thing where the agents are Editors
-// (its default and its main conversation's own, a level alone keeping its model), its name through its Rename, and
-// read back as that session's; refused without Configure there, where they have no role and for a workspace that is
-// no session, nothing written; read where they are Viewers.
-// On stand-ins: the main conversation writes the session's choice and its own, the part left out as it runs now; a
-// subagent only its own, and never the session's other settings nor another session; two edits at once each write the whole choice (the
-// last commit wins); a level alone with no model yet is refused, nothing written.
+// The session kind's own tools (`session-tools.ts`), run by a real session's agents on a faux model (`testHarness`): a
+// make refused where the agents have no role, made where they may, its own agents Editor of it and no row of the maker
+// agents' on it, `shared: false` making it Private (refused where they are only Editor, also when the nearest defaults
+// keep it unshared, the refusal saying to pass `shared: true`). `read` and `edit`: a rename and what the session opens
+// with read back as written; a thinking level alone keeps the model the conversation runs on (the fixture's faux-1) and
+// writes the session's default and the conversation's own choice on the server's agent thing; a model by a model
+// mention's ids with its level; a call naming nothing and a model the providers don't offer are refused; a field whose
+// tick the agents lack refuses the call before any write (Share for `shared`; Configure, taken away, for the model,
+// while a rename still passes). Moving with `location`: the main agent moves the session's default and the main
+// conversation, saying it applies from the next tool call or request, a machine by name, an unknown one refused, no
+// recent folder recorded for an agent's move. Another session (`session`): its model and location written through its
+// agent thing where the agents are Editors (its default and its main conversation's own, a level alone keeping its
+// model), its name through its Rename, and read back as that session's; refused without Configure there, where they
+// have no role and for a workspace that is no session, nothing written; read where they are Viewers. On stand-ins: the
+// main conversation writes the session's choice and its own, the part left out as it runs now; a subagent only its own,
+// and never the session's other settings nor another session; two edits at once each write the whole choice (the last
+// commit wins); a level alone with no model yet is refused, nothing written.
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -21,6 +22,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import {
+	agentKind,
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	type P4Principal,
@@ -54,7 +56,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
-import { SessionWorkspace } from "../contract.ts";
+import { SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
 import { sessionToolsOf } from "../session-tools.ts";
 import { AgentStore } from "../store.ts";
 
@@ -140,29 +142,48 @@ async function modelsOnServer(level: string): Promise<{ readonly session: unknow
 }
 
 describe("the session make", () => {
-	it("refuses a place without a role; makes one: its agents Editor, the maker Admin, Private unshared", async () => {
+	it("refuses a place without a role; makes one: its agents Editor, none of the maker's, Private unshared at Admin", async () => {
 		const none = await place("Nothing");
 		assert.deepEqual(
 			await script(`return await tools.pi__sessions__session__make({ workspace: "${none}", name: "x" });`),
 			{
-				error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+				error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 			},
 		);
-		const project = await place("Project", "editor");
-		const { session } = (await script(
-			`return await tools.pi__sessions__session__make({
-				workspace: "${project}",
+		const make = (workspace: WorkspaceId) =>
+			script(`return await tools.pi__sessions__session__make({
+				workspace: "${workspace}",
 				name: "Login work",
 				shared: false,
-			});`,
-		)) as { session: WorkspaceId };
+			});`);
+		const editors = await place("Editors", "editor");
+		const refusal =
+			`Error: you may not make ${agentKind(SessionWorkspace.name)} in ${editors}: making it Private needs Admin ` +
+			"there (agents); pass `shared: true` to make it shared (or ask for Admin there: " +
+			"pi__things__workspace__ask_elevation)";
+		assert.deepEqual(await make(editors), { error: refusal }, "an Editor's unshared make: its fix");
+		// The nearest session defaults keep sessions unshared: a make leaving `shared` out is refused alike.
+		const defaults = { model: null, location: null, shared: false, opensWith: null };
+		await store.make(
+			{ kind: SessionDefaultsKind.name, workspace: editors, name: "Unshared", by, input: { defaults } },
+			context,
+		);
+		assert.deepEqual(
+			await script(
+				`return await tools.pi__sessions__session__make({ workspace: "${editors}", name: "Login work" });`,
+			),
+			{ error: refusal },
+			"the defaults' unshared make: its fix",
+		);
+		const project = await place("Project", "admin");
+		const { session } = (await make(project)) as { session: WorkspaceId };
 		assert.deepEqual(
 			[
 				await rowOf(session, sessionOf(h.workspace)),
 				await rowOf(session, sessionOf(session)),
 				(await store.workspace(session, context))?.private,
 			],
-			["admin", "editor", true],
+			[undefined, "editor", true],
 		);
 	});
 });
@@ -419,7 +440,7 @@ describe("editing another session with edit", () => {
 		assert.deepEqual(
 			await edit(away.session, 'name: "x"'),
 			{
-				error: `Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+				error: `Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 			},
 			"no role there",
 		);
@@ -430,7 +451,7 @@ describe("editing another session with edit", () => {
 			[((await read(viewed.session)) as { name?: string }).name, (await read(away.session)).error],
 			[
 				"Viewed",
-				`Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+				`Error: ${away.session} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 			],
 			"read needs only Read there; no role there is refused",
 		);

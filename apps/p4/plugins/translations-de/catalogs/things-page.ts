@@ -21,6 +21,36 @@ export const catalog = {
 			const grant = place ? `${role} in ${place}` : role;
 			return `${name ? `${name} hat ${grant} bestätigt` : `Bestätigt: ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
 		},
+		requestReviewElevation: "Prüfen…",
+		requestElevationTitle: "Admin für einen Agenten",
+		requestElevationLabel: "Admin",
+		requestElevationAsks: (asker: string, place: string) => `${asker} bittet um Admin in ${place}`,
+		requestElevationAsksHidden: (place: string) =>
+			`Ein Agent (Sitzungsname nicht verfügbar) bittet um Admin in ${place}`,
+		requestElevationEnds: "Endet",
+		requestElevationHour: "In 1 Stunde",
+		requestElevationTakeBack: "Wenn ich es zurücknehme",
+		requestElevationMinutes: "In 15 Minuten",
+		requestElevationHours: "In 4 Stunden",
+		requestElevationDay: "In einem Tag",
+		requestElevationWeek: "In einer Woche",
+		requestElevationRenewal: (lasted: string) => `Erneut gefragt: zuletzt wurde Admin ${lasted} gegeben.`,
+		requestElevationLastedTakeBack: "bis zum Zurücknehmen",
+		requestElevationLastedFor: (minutes: number) => {
+			const span = (count: number, one: string, many: string) =>
+				`für ${count === 1 ? "eine" : count} ${count === 1 ? one : many}`;
+			if (minutes < 60) return span(minutes, "Minute", "Minuten");
+			if (minutes < 24 * 60) return span(Math.round(minutes / 60), "Stunde", "Stunden");
+			if (minutes < 7 * 24 * 60)
+				return `für ${Math.round(minutes / (24 * 60)) === 1 ? "einen Tag" : `${Math.round(minutes / (24 * 60))} Tage`}`;
+			return span(Math.round(minutes / (7 * 24 * 60)), "Woche", "Wochen");
+		},
+		requestApprove: "Bestätigen",
+		requestElevationApproved: (place: string, name: string, until: number | null) => {
+			const grant = place ? `Admin in ${place}` : "Admin";
+			const end = until === null ? "bis zum Zurücknehmen" : `bis ${formatTime(until, SHORT_TIME)}`;
+			return `${name ? `${name} hat ${grant} bestätigt` : `Bestätigt: ${grant}`} ${end}`;
+		},
 		requestReviewMake: "Erstellen…",
 		requestMakeTitle: (name: string) => (name ? `${name} erstellen` : "Etwas erstellen"),
 		requestWhere: "Wo",
@@ -221,6 +251,12 @@ export const catalog = {
 		whereHere: "hier",
 		whereThing: "an diesem Ding",
 		whereAt: (name: string) => `bei ${name}`,
+		elevatedHere: (by: string, until: number | null) =>
+			`hier von ${by} zu Admin erhoben ${until === null ? "bis zum Zurücknehmen" : `bis ${formatTime(until, SHORT_TIME)}`}`,
+		elevatedAbove: (place: string, by: string) => `in ${place} von ${by} zu Admin erhoben`,
+		elevatedShort: "erhoben",
+		placeAbove: "einem Ort darüber",
+		takeBackElevation: "Admin zurücknehmen",
 		byRemoved: "eine entfernte Person",
 		bySystemOwner: "das System als Eigentümer",
 		bySystemMaker: "das System als Ersteller",

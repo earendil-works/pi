@@ -15,6 +15,7 @@ import {
 	lit,
 	type MessageData,
 	NAME_MAX,
+	NO_TIME,
 	obj,
 	oneOf,
 	plugin,
@@ -36,7 +37,7 @@ import { builtInKindOf, COMPATIBLE_APIS, CompatibleKind } from "@earendil-works/
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { Components, componentOf, requestForm } from "@earendil-works/p4/v1/web";
-import { AskRole, ThingRequestForm } from "@earendil-works/p4/v1/web/kit";
+import { AskElevation, AskRole, ThingRequestForm } from "@earendil-works/p4/v1/web/kit";
 import { TranscriptEntryLink } from "@earendil-works/p4/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { agentsStandIn } from "../../../test/agent-stand-in.ts";
@@ -1400,6 +1401,65 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 		assert.ok(card.queryByText(/approved Viewer/) === null);
 	});
 	assert.deepEqual(shown.errors, []);
+});
+
+it("opens the elevation sheet: Where the asked place or one below it, Ends in an hour unless picked, Approve alone grants", async (test) => {
+	const { shown, card } = await openInline(test, {
+		type: AskElevation.name,
+		input: {},
+		description: AskElevation.describeInput({}),
+		place: "Root › p3",
+	});
+	await shown.user.click(await card.findByRole("button", { name: "Review…" }));
+	await shown.screen.findByText(/makes this session private/);
+	await checkRequestSheet("Admin", "modal");
+	await shown.user.click(await shown.screen.findByRole("button", { name: /Where.*p3/ }));
+	await present(`[data-pick-option="${P3}"]`);
+	assert.ok(document.querySelector(`[data-pick-option="${PI}"]`) === null, "never wider than the asked place");
+	await shown.user.click(await present(`[data-pick-option="${P3}"]`));
+	const ends = await shown.screen.findByRole("button", { name: /Ends.*In 1 hour/ });
+	assert.deepEqual(answerCalls(shown), []);
+	await shown.user.click(ends);
+	await shown.user.click(await present('[data-pick-option="takeBack"]'));
+	assert.deepEqual(answerCalls(shown), [], "picking an end grants nothing");
+	await shown.user.click(shown.screen.getByRole("button", { name: "Approve" }));
+	await waitFor(() =>
+		assert.deepEqual(
+			answerCalls(shown).map((call) => call.args),
+			[{ answer: { workspace: P3, until: NO_TIME } }],
+			"approved until taken back, at the asked place",
+		),
+	);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("approves an elevation for an hour by default, and starts a renewal from the last one's end and place where offered", async (test) => {
+	const first = await openInline(test, {
+		type: AskElevation.name,
+		input: {},
+		description: AskElevation.describeInput({}),
+		place: "Root › p3",
+	});
+	await first.shown.user.click(await first.card.findByRole("button", { name: "Review…" }));
+	const before = epochNow();
+	await first.shown.user.click(await first.shown.screen.findByRole("button", { name: "Approve" }));
+	await waitFor(() => assert.equal(answerCalls(first.shown).length, 1));
+	const { until } = (answerCalls(first.shown)[0]!.args as { answer: { until: number } }).answer;
+	assert.ok(until >= before + 3_600_000 && until <= epochNow() + 3_600_000, "in an hour");
+	await page?.close(context);
+	page = undefined;
+	const renewal = await openInline(test, {
+		type: AskElevation.name,
+		// The last approval's place (Pi) is not offered here: Where starts at the asked one.
+		input: { renewal: { lasted: 0, workspace: PI } },
+		description: AskElevation.describeInput({}),
+		place: "Root › p3",
+	});
+	await renewal.shown.user.click(await renewal.card.findByRole("button", { name: "Review…" }));
+	await renewal.shown.screen.findByText("Asked again: last time Admin was given until taken back.");
+	await renewal.shown.screen.findByRole("button", { name: /Ends.*When I take it back/ });
+	await renewal.shown.screen.findByRole("button", { name: /Where.*p3/ });
+	assert.deepEqual(renewal.shown.errors, []);
 });
 
 it("keeps the session sheet open when someone else settles the request", async (test) => {

@@ -21,6 +21,7 @@ import {
 	SessionId,
 	SessionRequestDelivery,
 	SessionRequestDeliveryResult,
+	SessionRequestDeliveryV2,
 	type Static,
 	str,
 	ThingId,
@@ -170,8 +171,17 @@ export const QuestionDeliveries = sessionsPlugin.remote("deliveries", {
 	methods: { deliver: method(QuestionDelivery, SessionRequestDeliveryResult) },
 });
 
-/** The server's request deliveries to the worker owning the destination conversation. */
-export const RequestDeliveries = evolve(QuestionDeliveries, (e) => e.args("deliver", SessionRequestDelivery));
+/** The server's request deliveries to the worker owning the destination conversation, version 2. */
+const RequestDeliveriesV2 = evolve(QuestionDeliveries, (e) => e.args("deliver", SessionRequestDeliveryV2));
+
+/**
+ * The server's deliveries to a session's worker: a request's entries and settlements to their conversation, an
+ * elevation's end to the conversation the server chose for it; `main`, the session's main conversation now, what the
+ * server chooses for an elevation's end before its first try (version 3).
+ */
+export const RequestDeliveries = evolve(RequestDeliveriesV2, (e) =>
+	e.args("deliver", SessionRequestDelivery).addMethod("main", obj({}), ConversationKey),
+);
 
 /**
  * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved

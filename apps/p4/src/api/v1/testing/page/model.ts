@@ -1301,4 +1301,4 @@ function keyBetween(low: string, high: string | undefined): string {
 }
 
 /** A stand-in place's own access: not Private, no role set there (`RowAccess`). */
-const NO_ACCESS = { private: false, count: 0 } as const;
+const NO_ACCESS = { private: false, count: 0, elevated: 0 } as const;

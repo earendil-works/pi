@@ -7,7 +7,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { admin, editor, participant, type Role, viewer } from "@earendil-works/p4/v1";
-import { type CallerParties, type RoleRowView, roleAt, type WalkStep } from "../../src/things/role-at.ts";
+import {
+	type CallerParties,
+	type RoleRowView,
+	roleAt,
+	type WalkRows,
+	type WalkStep,
+} from "../../src/things/role-at.ts";
 import { homeWalkOf, thingRole, thingSideOf } from "../../src/things/thing-rung.ts";
 
 /** A row of a case: place or thing, party, role, plugin roles. */
@@ -167,9 +173,11 @@ function walkOf(at: string, privates: readonly string[] = []): WalkStep[] {
 }
 
 /** A row reader over `rows`. */
-function readerOf(rows: readonly Row[]): (at: string, partyKey: string) => RoleRowView | undefined {
-	const byKey = new Map(rows.map(([at, party, role, extras = []]) => [`${at}/${party}`, { role, extras }]));
-	return (at, partyKey) => byKey.get(`${at}/${partyKey}`);
+function readerOf(rows: readonly Row[]): WalkRows {
+	const byKey = new Map<string, RoleRowView>(
+		rows.map(([at, party, role, extras = []]) => [`${at}/${party}`, { role, extras }]),
+	);
+	return { row: (at, partyKey) => byKey.get(`${at}/${partyKey}`), elevated: () => false };
 }
 
 /** Kim's role on N, opened through `through`. */
@@ -178,7 +186,7 @@ function roleOnN(rows: readonly Row[], through: "P" | "S", privates?: readonly s
 	const home = roleAt(KIM, homeWalkOf("N", walkOf("P", privates)), read);
 	const side = thingSideOf(
 		home,
-		[KIM.own, ...KIM.groups].flatMap((party) => read("N", party) ?? []),
+		[KIM.own, ...KIM.groups].flatMap((party) => read.row("N", party) ?? []),
 	);
 	if (through === "P") return thingRole(side, { kind: "home" });
 	return thingRole(side, { kind: "below", through: roleAt(KIM, walkOf("S", privates), read) });

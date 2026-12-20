@@ -29,15 +29,24 @@ const StoredAsk = obj(requestFields);
 const Status = oneOf("resolved", "declined", "expired", "closed");
 const StoredReply = obj({ ...requestFields, status: Status, answer: opt(Question.answer) });
 const StoredStatus = obj({ request: requestFields.request, status: Status });
+// An elevation's end as the sessions worker stores it: where it held, why it ended, who took it back (a name).
+const StoredElevationEnd = obj({
+	kind: oneOf("elevation"),
+	place: str(),
+	why: oneOf("expired", "taken-back", "removed"),
+	by: opt(str()),
+});
 
 /** Register the stored entries and the asking tools' call summaries. */
 export function requestEntries(self: FacetSelf): void {
 	entryRenderer(self, things.entry<JsonValue>("request"), RequestEntry);
 	entryRenderer(self, things.entry<JsonValue>("reply"), QuestionReply);
 	entryRenderer(self, things.entry<JsonValue>("request-status"), RequestStatus);
+	entryRenderer(self, things.entry<JsonValue>("elevation-ended"), ElevationEnded);
 	for (const [tool, described, running] of [
 		["ask", "questionAsked", "questionAsking"],
-		["ask_role", "roleAsked", "roleAsking"],
+		["ask_elevation", "elevationAsked", "elevationAsking"],
+		["drop_elevation", "elevationDropped", "elevationDropping"],
 		["request", "thingRequested", "thingRequesting"],
 	] as const) {
 		toolCard(self, agentTool(Workspace.name, tool), {
@@ -90,6 +99,25 @@ function RequestStatus({ entry }: { readonly entry: { readonly data: JsonValue }
 	const reply =
 		checkValue(StoredStatus, entry.data) === undefined ? (entry.data as Static<typeof StoredStatus>) : undefined;
 	return <ReplyCard label={t(reply === undefined ? "requestReply" : requestStatus[reply.status])} />;
+}
+
+/** An elevation's end, told to the agents: where their Admin ended and why. */
+function ElevationEnded({ entry }: { readonly entry: { readonly data: JsonValue } }) {
+	const { t } = useMessages(messages);
+	const ended =
+		checkValue(StoredElevationEnd, entry.data) === undefined
+			? (entry.data as Static<typeof StoredElevationEnd>)
+			: undefined;
+	if (ended === undefined) return <ReplyCard label={t("elevationEndedPlain")} />;
+	const label =
+		ended.why === "expired"
+			? t("elevationExpired", ended.place)
+			: ended.why === "removed"
+				? t("elevationRemoved", ended.place)
+				: ended.by === undefined
+					? t("elevationTakenBack", ended.place)
+					: t("elevationTakenBackBy", ended.place, ended.by);
+	return <ReplyCard label={label} />;
 }
 
 function ReplyCard({ label, answer }: { readonly label: string; readonly answer?: string }) {

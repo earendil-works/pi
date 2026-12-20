@@ -11,7 +11,8 @@ import { MANAGE } from "./tool-switches.ts";
  * Registers tool switches kind `Kind` (declared by `toolSwitches` over `tools`) on the server, its switches value
  * `Switches` (`switchesValue`): read in `tools`' order and `manage` last, each once (a name the kind no longer knows
  * left out), a flip one switch, a made thing's switches its input's. A kind evolved to more tools names its earlier
- * versions' tools in `older` (by version): a holder of one reads, and is answered, the switches it knows alone.
+ * versions' tools in `older` (by version): a holder of one reads, and is answered, the switches it knows alone; a
+ * switch renamed since (`renamed`: its earlier name to its name now) by the name it knows, both ways.
  */
 export function serveToolSwitches<C extends Contract, I extends { readonly disabled: readonly string[] }, F>(
 	host: FacetHost<P4Principal>,
@@ -19,18 +20,21 @@ export function serveToolSwitches<C extends Contract, I extends { readonly disab
 	tools: readonly string[],
 	Switches: ThingValue<ThingKind<C, I, F>, string[]>,
 	older: Readonly<Record<number, readonly string[]>> = {},
+	renamed: Readonly<Record<string, string>> = {},
 ): void {
 	const known = [...tools, MANAGE];
 	const inOrder = (names: readonly string[]): string[] => known.filter((name) => names.includes(name));
 	const accepts = Object.fromEntries(
 		Object.entries(older).map(([version, names]) => {
 			const knew = new Set([...names, MANAGE]);
-			const theirs = (current: readonly string[]) => current.filter((name) => knew.has(name));
-			// An older holder's switch names a switch it knows, which this version knows too: passed as it is.
-			return [
-				version,
-				{ state: { disabled: theirs }, methods: { switchTool: { args: <A>(old: A) => old, result: theirs } } },
-			];
+			// The names this version gives the switches the older one knew by another.
+			const now = new Map(Object.entries(renamed).filter(([earlier]) => knew.has(earlier)));
+			const earlier = new Map([...now].map(([name, current]) => [current, name]));
+			const theirs = (current: readonly string[]) =>
+				current.map((name) => earlier.get(name) ?? name).filter((name) => knew.has(name));
+			// An older holder's switch names a switch it knows, which this version knows too, perhaps by another name.
+			const args = (old: { tool: string; on: boolean }) => ({ ...old, tool: now.get(old.tool) ?? old.tool });
+			return [version, { state: { disabled: theirs }, methods: { switchTool: { args, result: theirs } } }];
 		}),
 	);
 	const implementation = {

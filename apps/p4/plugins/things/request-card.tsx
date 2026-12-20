@@ -1,7 +1,7 @@
 // The same live request and form in an entry and its full answering sheet.
 
 import { Button, Card, Chip, Heading, Notice, Stack, Text } from "@earendil-works/elanor-react";
-import { checkValue, type RequestView, type Static } from "@earendil-works/p4/v1";
+import { checkValue, NO_TIME, type RequestView, type Static } from "@earendil-works/p4/v1";
 import {
 	type ChoiceFormProps,
 	type RequestCard,
@@ -14,7 +14,7 @@ import {
 	useSheet,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { AskRole } from "@earendil-works/p4/v1/web/kit";
+import { AskElevation, AskRole, ElevationAnswer } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./request-card.module.css";
@@ -182,6 +182,17 @@ function RequestSummary({
 				</Heading>
 				{view.why && <Text className={styles.reason}>{view.why}</Text>}
 			</Stack>
+			{view.type === AskElevation.name && view.available && (
+				<Stack align="stretch" gap="xSmall">
+					{/* Only the current authorized label may identify the agent receiving access. */}
+					<Text className={styles.words} data-role-request-beneficiary="">
+						{view.asker === "Agent"
+							? t("requestElevationAsksHidden", view.place)
+							: t("requestElevationAsks", view.asker, view.place)}
+					</Text>
+					<ElevationDecision view={view} />
+				</Stack>
+			)}
 			{view.type === AskRole.name && view.available && (
 				<Stack align="stretch" gap="xSmall">
 					{/* Only the current authorized label may identify the agent receiving access. */}
@@ -205,7 +216,33 @@ function RoleDecision({ view }: { readonly view: RequestView }) {
 	return <RoleApproved grant={grant} respondent={respondent} at={view.outcome.at} />;
 }
 
+function ElevationDecision({ view }: { readonly view: RequestView }) {
+	const { t } = useMessages(page);
+	if (view.outcome === null) return <Text className={styles.reason}>{t("requestRoleElectorate")}</Text>;
+	if (view.outcome.kind !== "resolved" || checkValue(ElevationAnswer, view.outcome.result) !== undefined) return null;
+	// The server only projects the actual grant to readers with Share where it was given.
+	const grant = view.outcome.result as Static<typeof ElevationAnswer>;
+	const respondent = view.answers?.find(({ answer }) => answer !== null)?.name;
+	return <ElevationApproved grant={grant} respondent={respondent} />;
+}
+
 const INFO = ["info"] as const;
+
+function ElevationApproved({
+	grant,
+	respondent,
+}: {
+	readonly grant: Static<typeof ElevationAnswer>;
+	readonly respondent: string | undefined;
+}) {
+	const { t } = useMessages(page);
+	const names = useNames();
+	const hold = useWorkspace(grant.workspace, INFO);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+	const place = info?.present ? names.place(info.kind, info.name) : "";
+	const until = grant.until === NO_TIME ? null : grant.until;
+	return <Text className={styles.reason}>{t("requestElevationApproved", place, respondent ?? "", until)}</Text>;
+}
 
 function RoleApproved({
 	grant,

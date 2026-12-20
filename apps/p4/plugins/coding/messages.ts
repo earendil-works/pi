@@ -5,6 +5,9 @@ import { codingPlugin } from "./plugin.ts";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
+/** An elevation's end, its day and time. */
+const ELEVATED_UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
+
 /** The coding plugin's texts, by key. */
 export const messages = codingPlugin.messages({
 	en: {
@@ -221,6 +224,15 @@ export const messages = codingPlugin.messages({
 		accessShared: (count: number) =>
 			count === 1 ? "Shared with 1 person or group" : `Shared with ${count} people or groups`,
 		hereShare: "Share",
+		// The session's elevations in its dock (`session-elevated.tsx`) and the rail's mark (`rail-access.tsx`).
+		elevatedCount: (count: number) =>
+			count === 1 ? "The agents are Admin at 1 place" : `The agents are Admin at ${formatNumber(count)} places`,
+		elevatedTitle: "Agents' Admin",
+		elevatedAt: (place: string) => place || "A place you can't see",
+		elevatedBy: (by: string, until: number | null) =>
+			`${by ? `by ${by}, ` : ""}${until === null ? "until taken back" : `until ${formatTime(until, ELEVATED_UNTIL)}`}`,
+		elevatedTakeBack: "Take back",
+		elevatedTakeBackAll: "Take back all",
 		// The chip's label while the reader is alone and the session gives nobody a role (its stand-in).
 		hereShareSession: "Invite people to this session",
 	},

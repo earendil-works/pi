@@ -7,8 +7,10 @@
 // A row's stamp is the archive that holds it out: the value of a place it names that is archived (a row about a
 // session's agent sits at a place too: an archive of either takes it while it is live). A restore is one
 // computation over that rule: a row of an archive it involves comes back iff every workspace it names is live after it,
-// else it takes the stamp of one it names that stays archived. A restore tells the archive lists it changes after its
-// commit (`Changes.archivedUnder`): the caches tell nothing of archived rows (an archive's lines leaving them do).
+// else it takes the stamp of one it names that stays archived. Elevations (target §11) are held out and brought back as
+// role rows are; the store's restore deletes those past their end first (`ElevationWrites.expire`), so none comes back.
+// A restore tells the archive lists it changes after its commit (`Changes.archivedUnder`): the caches tell nothing of
+// archived rows (an archive's lines leaving them do).
 //
 // Every read is in the write's own transaction, before its writes: the transaction holds the store's line from its
 // start through its commit, so the caches and its SQL are as of its turn, and what it finds is what its commit changes.
@@ -25,6 +27,7 @@ import {
 	gt,
 	inArray,
 	invalid,
+	NO_TIME,
 	not,
 	type PartyKey,
 	prefix,
@@ -41,7 +44,7 @@ import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
 import { AGENT_KEY_PREFIX, asThing, asWorkspace, partyKey, sessionOf } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type Changes, NOT_ARCHIVED, Places, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
+import { type Changes, Elevations, NOT_ARCHIVED, Places, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
 
 /** What an archive or a restore names: the workspace it acts on, and the live workspace it is asked through. */
 export type ArchiveArgs = { readonly parent: WorkspaceId; readonly workspace: WorkspaceId };
@@ -86,9 +89,9 @@ type Restore = {
 
 /**
  * What a restore changes, read whole before it writes (`ArchiveWrites.#restorePlan`): the archives it involves, the
- * workspaces coming back, the things whose places come back, the agents held out that rows in those workspaces name (of
- * sessions staying archived), and per table naming parties the rows taking another stamp than their workspace's
- * (back elsewhere, or held out), grouped by that stamp.
+ * workspaces coming back, the things whose places come back, and per table naming parties (the role rows, the
+ * elevations) the agents held out that its rows in those workspaces name (of sessions staying archived) and the rows
+ * taking another stamp than their workspace's (back elsewhere, or held out), grouped by that stamp.
  */
 type RestorePlan = {
 	/** Its target's archive value and each workspace between's. */
@@ -98,8 +101,10 @@ type RestorePlan = {
 	/** The places whose rows come back: the workspaces coming back and the things living there. */
 	readonly places: readonly ThingOrWorkspaceId[];
 	readonly things: readonly ThingId[];
-	readonly held: readonly PartyKey[];
-	readonly moves: ReadonlyMap<EpochMs, Group>;
+	/** The role rows taking another stamp than their workspace's (`RestoreSplit`). */
+	readonly roles: RestoreSplit;
+	/** The elevations taking another stamp than their workspace's (`RestoreSplit`). */
+	readonly elevations: RestoreSplit;
 	/**
 	 * The sessions a row coming back live gives their agents a role outside of (at another place, or on a thing living
 	 * elsewhere): each goes Private in the restore's commit, as a put of that row makes it (target §11).
@@ -109,6 +114,12 @@ type RestorePlan = {
 
 /** Rows taking one stamp: the places they sit at and the party keys they name, as the reads matched them. */
 type Group = { readonly places: Set<ThingOrWorkspaceId>; readonly keys: Set<PartyKey> };
+
+/**
+ * A table's rows naming parties that a restore leaves out of its move back to live: the agents held out in the
+ * workspaces coming back (`held`), and every row taking another stamp, grouped by that stamp (`moves`).
+ */
+type RestoreSplit = { readonly heldOut: readonly PartyKey[]; readonly moves: ReadonlyMap<EpochMs, Group> };
 
 /** A role row a restore found naming an agent, and the workspace whose stamp it takes (`""`: none, it comes back). */
 type Stay = { readonly at: ThingOrWorkspaceId; readonly key: PartyKey; readonly holder: WorkspaceId };
@@ -180,6 +191,7 @@ export class ArchiveWrites {
 		permission: Permission | undefined,
 		check: CheckIn,
 		changes: Pick<Changes, "archivedUnder">,
+		ended: EpochMs,
 	): Promise<Restored> {
 		const found = await this.#restoring(tx, args);
 		check({ permission, structure: (asks) => restoreRefusal(asks.reads, args, found) });
@@ -187,16 +199,16 @@ export class ArchiveWrites {
 		// The first workspace coming back changes the archive lists at and above the parent; those between were archived,
 		// so no list at them is open.
 		changes.archivedUnder.add(args.parent);
-		const plan = await this.#restorePlan(tx, found);
+		const plan = await this.#restorePlan(tx, found, ended);
 		this.#writeRestore(tx, plan);
 		return { after: LIVE, things: plan.things };
 	}
 
 	/**
 	 * Takes the rows of `workspaces` and of `things` (living there) whose `archivedAt` is 0 into archive `value`: their
-	 * lines, the things' places, the role rows at them and the switches there, and the role rows elsewhere naming their
-	 * sessions' agents. A row an archive took before keeps its stamp: a place it names is archived with it, and a
-	 * restore gives it the stamp of one staying archived until every one it names is live.
+	 * lines, the things' places, the role rows and elevations at them and the switches there, and the role rows and
+	 * elevations elsewhere naming their sessions' agents. A row an archive took before keeps its stamp: a place it names
+	 * is archived with it, and a restore gives it the stamp of one staying archived until every one it names is live.
 	 */
 	#take(tx: Tx, workspaces: readonly WorkspaceId[], things: readonly ThingId[], value: EpochMs): void {
 		const t = this.#t;
@@ -211,6 +223,8 @@ export class ArchiveWrites {
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, NOT_ARCHIVED)), set);
 		tx.updateWhere(t.roles, (r) => and(inArray(r.at, places), eq(r.archivedAt, NOT_ARCHIVED)), set);
 		tx.updateWhere(t.roles, (r) => and(inArray(r.partyKey, agents), eq(r.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.elevations, (e) => and(inArray(e.at, workspaces), eq(e.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.elevations, (e) => and(inArray(e.partyKey, agents), eq(e.archivedAt, NOT_ARCHIVED)), set);
 	}
 
 	/**
@@ -224,7 +238,7 @@ export class ArchiveWrites {
 	 * elsewhere naming their agents (`archived_party`, `archived_item`), then a line per workspace holding rows out;
 	 * O(the rows restored and those they name).
 	 */
-	async #restorePlan(tx: Tx, found: Restore): Promise<RestorePlan> {
+	async #restorePlan(tx: Tx, found: Restore, ended: EpochMs): Promise<RestorePlan> {
 		const t = this.#t;
 		const values = [...new Set([found.value, ...found.between.map(({ value }) => value)])];
 		const coming: WorkspaceId[] = [];
@@ -246,43 +260,18 @@ export class ArchiveWrites {
 		// The places whose rows come back: the workspaces and the things living there (a thing's rows sit at it).
 		const places: ThingOrWorkspaceId[] = [...coming, ...things];
 		for (const thing of things) back.add(thing as string as WorkspaceId);
-		const stays: Stay[] = [];
-		// The sessions made Private: an agents' row coming back live (not held out) at a place outside its session.
+		// The sessions made Private: an agents' row or elevation coming back live at a place outside its session.
 		const closing = new Set<WorkspaceId>();
-		const returns = ({ key, role }: PlacedRow, place: WorkspaceId) => {
-			const session: WorkspaceId = sessionOfAgent(key);
-			if (closesSession(role, place, session)) closing.add(session);
-		};
 		const agents = agentKeysOf(coming);
-		for await (const row of agentRowsIn(tx, t, values, places)) {
-			const session = sessionOfAgent(row.key);
-			if (!liveAfter(session)) stays.push({ at: row.at, key: row.key, holder: session });
-			else returns(row, await placeOf(tx, t, row.at));
-		}
-		for await (const row of rowsNaming(tx, t, values, agents)) {
-			if (back.has(row.at as WorkspaceId)) continue;
-			const holder = await placeOf(tx, t, row.at);
-			const live = liveAfter(holder);
-			stays.push({ at: row.at, key: row.key, holder: live ? NO_HOLDER : holder });
-			if (live) returns(row, holder);
-		}
-		const stamps = new Map<WorkspaceId, EpochMs | undefined>([[NO_HOLDER, NOT_ARCHIVED]]);
-		for (const { holder } of stays) {
-			if (!stamps.has(holder)) stamps.set(holder, (await tx.get(t.workspaces, { workspace: holder }))?.archivedAt);
-		}
-		const held = new Set<PartyKey>();
-		const moves = new Map<EpochMs, Group>();
-		for (const { at, key, holder } of stays) {
-			const stamp = stamps.get(holder);
-			// A holder gone (its rows went with it) moves nothing.
-			if (stamp === undefined) continue;
-			if (back.has(at as WorkspaceId)) held.add(key);
-			const group = moves.get(stamp) ?? { places: new Set<ThingOrWorkspaceId>(), keys: new Set<PartyKey>() };
-			moves.set(stamp, group);
-			group.places.add(at);
-			group.keys.add(key);
-		}
-		return { values, coming, places, things: [...things], held: [...held], moves, closing: [...closing] };
+		const roles = await restoreSplit(tx, t, { back, liveAfter, closing }, [
+			agentRowsIn(tx, t, values, places),
+			rowsNaming(tx, t, values, agents),
+		]);
+		const elevations = await restoreSplit(tx, t, { back, liveAfter, closing }, [
+			agentElevationsIn(tx, t, values, coming, ended),
+			elevationsNaming(tx, t, values, agents, ended),
+		]);
+		return { values, coming, places, things: [...things], roles, elevations, closing: [...closing] };
 	}
 
 	/**
@@ -297,7 +286,7 @@ export class ArchiveWrites {
 	 */
 	#writeRestore(tx: Tx, plan: RestorePlan): void {
 		const t = this.#t;
-		const { values, coming, places, held } = plan;
+		const { values, coming, places, roles, elevations } = plan;
 		const live = { archivedAt: NOT_ARCHIVED };
 		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, coming), inArray(w.archivedAt, values)), {
 			...live,
@@ -305,9 +294,14 @@ export class ArchiveWrites {
 		});
 		tx.updateWhere(t.places, (p) => and(inArray(p.workspace, coming), inArray(p.archivedAt, values)), live);
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, coming), inArray(s.archivedAt, values)), live);
-		moveRoles(tx, t, { places, values, without: held }, NOT_ARCHIVED);
-		for (const [stamp, group] of plan.moves) {
+		moveRoles(tx, t, { places, values, without: roles.heldOut }, NOT_ARCHIVED);
+		for (const [stamp, group] of roles.moves) {
 			moveRoles(tx, t, { places: [...group.places], values, keys: [...group.keys] }, stamp);
+		}
+		// The elevations move as the role rows do.
+		moveElevations(tx, t, { places: coming, values, without: elevations.heldOut }, NOT_ARCHIVED);
+		for (const [stamp, group] of elevations.moves) {
+			moveElevations(tx, t, { places: [...group.places], values, keys: [...group.keys] }, stamp);
 		}
 		tx.updateWhere(t.things, (r) => and(inArray(r.thing, plan.things), gt(r.archivedAt, NOT_ARCHIVED)), live);
 		const rows = [...coming, ...plan.things];
@@ -437,8 +431,67 @@ export function closesSession(role: Role, place: WorkspaceId, session: Workspace
 	return role !== "none" && place !== session;
 }
 
-/** A role row as a restore reads it: where it sits (a workspace or a thing) and its party's key. */
+/** A role row or an elevation (as Admin) as a restore reads it: where it sits and its party's key. */
 type PlacedRow = { readonly at: ThingOrWorkspaceId; readonly key: PartyKey; readonly role: Role };
+
+/**
+ * What a restore's plan reads a table's rows naming parties against: the workspaces and things coming back (`back`),
+ * whether a workspace is live after it (`liveAfter`), and the sessions it makes Private (`closing`, filled here).
+ */
+type HeldScope = {
+	readonly back: ReadonlySet<WorkspaceId>;
+	readonly liveAfter: (workspace: WorkspaceId) => boolean;
+	readonly closing: Set<WorkspaceId>;
+};
+
+/**
+ * Which of one table's rows naming parties a restore leaves out of its move back to live (`RestoreSplit`), from its
+ * rows in the places coming back that name an agent (`inPlaces`) and its rows elsewhere naming those places' agents
+ * (`naming`): a row comes back iff every workspace it names is live after the restore, else it takes the stamp of one
+ * it names that stays archived. A row coming back live outside its agents' session closes that session
+ * (`scope.closing`).
+ */
+async function restoreSplit(
+	tx: Tx,
+	t: Tables,
+	{ back, liveAfter, closing }: HeldScope,
+	[inPlaces, naming]: readonly [AsyncIterable<PlacedRow>, AsyncIterable<PlacedRow>],
+): Promise<RestoreSplit> {
+	const stays: Stay[] = [];
+	const returns = ({ key, role }: PlacedRow, place: WorkspaceId) => {
+		const session: WorkspaceId = sessionOfAgent(key);
+		if (closesSession(role, place, session)) closing.add(session);
+	};
+	for await (const row of inPlaces) {
+		const session = sessionOfAgent(row.key);
+		if (!liveAfter(session)) stays.push({ at: row.at, key: row.key, holder: session });
+		else returns(row, await placeOf(tx, t, row.at));
+	}
+	for await (const row of naming) {
+		if (back.has(row.at as WorkspaceId)) continue;
+		const holder = await placeOf(tx, t, row.at);
+		const live = liveAfter(holder);
+		stays.push({ at: row.at, key: row.key, holder: live ? NO_HOLDER : holder });
+		if (live) returns(row, holder);
+	}
+	const stamps = new Map<WorkspaceId, EpochMs | undefined>([[NO_HOLDER, NOT_ARCHIVED]]);
+	for (const { holder } of stays) {
+		if (!stamps.has(holder)) stamps.set(holder, (await tx.get(t.workspaces, { workspace: holder }))?.archivedAt);
+	}
+	const kept = new Set<PartyKey>();
+	const moves = new Map<EpochMs, Group>();
+	for (const { at, key, holder } of stays) {
+		const stamp = stamps.get(holder);
+		// A holder gone (its rows went with it) moves nothing.
+		if (stamp === undefined) continue;
+		if (back.has(at as WorkspaceId)) kept.add(key);
+		const group = moves.get(stamp) ?? { places: new Set<ThingOrWorkspaceId>(), keys: new Set<PartyKey>() };
+		moves.set(stamp, group);
+		group.places.add(at);
+		group.keys.add(key);
+	}
+	return { heldOut: [...kept], moves };
+}
 
 /**
  * Which role rows a restore's write moves: at `places`, of the involved archives `values`, naming `keys` or none of
@@ -478,9 +531,53 @@ async function* rowsNaming(
 	for await (const row of tx.rows(t.roles, rows)) yield { at: row.at, key: row.partyKey, role: row.role };
 }
 
+/**
+ * The elevations at `places` (workspaces) of the archives `values` naming an agent (index `live`), as Admin rows; those
+ * ended by `ended` left out (the restore's expire deleted them in its transaction, which these reads don't see).
+ */
+async function* agentElevationsIn(
+	tx: Tx,
+	t: Tables,
+	values: readonly EpochMs[],
+	places: readonly WorkspaceId[],
+	ended: EpochMs,
+): AsyncGenerator<PlacedRow> {
+	const rows = query(Elevations).where((e) =>
+		and(inArray(e.archivedAt, values), inArray(e.at, places), prefix(e.partyKey, AGENT_KEY_PREFIX)),
+	);
+	for await (const row of tx.rows(t.elevations, rows))
+		if (!endedBy(row.until, ended)) yield { at: row.at, key: row.partyKey, role: "admin" };
+}
+
+/** The elevations of the archives `values` naming one of `agents` (index `archived_party`), as `agentElevationsIn`. */
+async function* elevationsNaming(
+	tx: Tx,
+	t: Tables,
+	values: readonly EpochMs[],
+	agents: readonly PartyKey[],
+	ended: EpochMs,
+): AsyncGenerator<PlacedRow> {
+	const rows = query(Elevations)
+		.where((e) => and(inArray(e.partyKey, agents), inArray(e.archivedAt, values)))
+		.orderBy((e) => e.partyKey, "asc")
+		.orderBy((e) => e.archivedAt, "asc");
+	for await (const row of tx.rows(t.elevations, rows))
+		if (!endedBy(row.until, ended)) yield { at: row.at, key: row.partyKey, role: "admin" };
+}
+
+/** Whether an elevation ending at `until` has ended by `now` (`NO_TIME`: it ends only when taken back). */
+export function endedBy(until: EpochMs, now: EpochMs): boolean {
+	return until !== NO_TIME && until <= now;
+}
+
 /** Moves the role rows `which` picks to stamp `to`. */
 function moveRoles(tx: Tx, t: Tables, which: RoleMove, to: EpochMs): void {
 	tx.updateWhere(t.roles, (r) => moving(which, r.at, r.archivedAt, r.partyKey), { archivedAt: to });
+}
+
+/** Moves the elevations `which` picks to stamp `to`. */
+function moveElevations(tx: Tx, t: Tables, which: RoleMove, to: EpochMs): void {
+	tx.updateWhere(t.elevations, (e) => moving(which, e.at, e.archivedAt, e.partyKey), { archivedAt: to });
 }
 
 /** The session an agent's party key names. */

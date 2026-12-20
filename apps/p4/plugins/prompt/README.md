@@ -32,8 +32,8 @@ What this plugin gives arrives in the prompt:
   `<skill name location>` with its text.
 - A message starting with `/name args` that names a template reaches you already filled in.
 
-The kinds' tools (`agent-tools.ts`), making and changing any of them only at Admin of the place (theirs on what they
-made); read them with Viewer:
+The kinds' tools (`agent-tools.ts`), making and changing any of them only at Admin of the place; read them with
+Viewer:
 - `pi__prompt__instructions`: `make({ workspace?, name, text })`, `read({ instructions })`, `write({ instructions,
   text })` (the whole text replaced: read it first).
 - `pi__prompt__agents_files`, `pi__prompt__skills`, `pi__prompt__templates`: `make({ workspace?, switches? })` (one per

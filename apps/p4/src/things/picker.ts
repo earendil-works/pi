@@ -16,7 +16,7 @@
 // reader may name (an agent offered but not named is in the list unsearched only: its session's name is no field the
 // reader sees).
 
-import type { GroupId, ManagedByKey, PartyKey, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { GroupId, ManagedByKey, PartyKey, PersonId, Role, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks, Who } from "./access-rules.ts";
 import { type AgentGrant, offeredAgents } from "./agents-offer.ts";
 import { groupMemberCount } from "./all-groups.ts";
@@ -228,9 +228,9 @@ export function agentsList(r: ListReads, source: AgentsSource, counted: () => vo
 }
 
 /**
- * The role rows of the agents whose session the list may show (`sessionLine`), on the workspaces on `roots`' paths
- * from Pi (a row above a root comes down to it) and below them, by party key, with each one's session line. Counted:
- * `counted`, each agent's session line read (once an agent, however many rows it has).
+ * The role rows and elevations (as Admin rows) of the agents whose session the list may show (`sessionLine`), on the
+ * workspaces on `roots`' paths from Pi (a row above a root comes down to it) and below them, by party key, with each
+ * one's session line. Counted: `counted`, each agent's session line read (once an agent, however many rows it has).
  */
 function agentGrants(
 	r: ListReads,
@@ -243,24 +243,29 @@ function agentGrants(
 	// Each agent's session asked once: an agent whose session the list doesn't show is passed over after.
 	const passed = new Set<PartyKey>();
 	const visited = new Set<WorkspaceId>();
+	const grant = (line: WorkspaceLine, key: PartyKey, role: Role) => {
+		if (!key.startsWith(AGENT_KEY_PREFIX) || passed.has(key)) return;
+		const rows = grants.get(key);
+		if (rows !== undefined) {
+			rows.push({ line, role });
+			return;
+		}
+		counted();
+		const session = sessionLine(r, key, filter);
+		if (session === undefined) passed.add(key);
+		else {
+			sessions.set(key, session);
+			grants.set(key, [{ line, role }]);
+		}
+	};
 	const place = (line: WorkspaceLine) => {
 		if (visited.has(line.workspace)) return;
 		visited.add(line.workspace);
-		for (const { partyKey: key, role } of r.c.roles.index("here").get(line.workspace).values()) {
-			if (!key.startsWith(AGENT_KEY_PREFIX) || passed.has(key)) continue;
-			const rows = grants.get(key);
-			if (rows !== undefined) {
-				rows.push({ line, role });
-				continue;
-			}
-			counted();
-			const session = sessionLine(r, key, filter);
-			if (session === undefined) passed.add(key);
-			else {
-				sessions.set(key, session);
-				grants.set(key, [{ line, role }]);
-			}
-		}
+		for (const { partyKey: key, role } of r.c.roles.index("here").get(line.workspace).values())
+			grant(line, key, role);
+		// An elevation counts as an Admin row there (target §11, "Elevations").
+		for (const { partyKey: key } of r.c.elevations.index("here").get(line.workspace).values())
+			grant(line, key, "admin");
 	};
 	for (const root of roots) {
 		for (let at = root.parent; at !== NO_PARENT; ) {

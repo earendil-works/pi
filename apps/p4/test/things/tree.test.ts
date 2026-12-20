@@ -1,5 +1,5 @@
 // The tree's writes (`tree.ts`): Pi, the one root, from the first start; a workspace made by server code (its
-// line with its kind, name and path, no thing row; its maker's Admin row there, a person's or an agent's; a session
+// line with its kind, name and path, no thing row; its maker's Admin row there, a person's (none for agents); a session
 // kind's own agents' Editor row; a leaf parent refused); a thing made with its one place and its maker's Admin row;
 // moved, its place changes and nothing else; removed, it is deleted (its role rows and switches everywhere, then its
 // `deleted` hooks); a workspace removed takes what lives there. A fixed thing (target §8) is refused a removal and a
@@ -130,7 +130,7 @@ describe("the tree", () => {
 		assert.equal((await again.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items.length, 1);
 	});
 
-	it("gives a workspace's maker an Admin row there, a person's or an agent's, none for a plugin; a leaf holds no workspaces", async () => {
+	it("gives a workspace's maker an Admin row there, a person's, none for agents or a plugin; a leaf holds no workspaces", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const team = await plain(pi, "Team", { kind: "person", person: ada });
 		assert.deepEqual(rolesAt(team), [
@@ -143,13 +143,7 @@ describe("the tree", () => {
 		assert.deepEqual(LEAF.made, [sessionAt]);
 		assert.deepEqual(rolesAt(sessionAt), []);
 		const inner = await plain(team, "Inner", { kind: "agent", session: ids.session("s1") });
-		assert.deepEqual(rolesAt(inner), [
-			{
-				party: { kind: "agent", session: ids.session("s1") },
-				role: "admin",
-				source: { kind: "system", as: "maker" },
-			},
-		]);
+		assert.deepEqual(rolesAt(inner), []);
 		await assert.rejects(plain(sessionAt, "below a leaf"), /holds no workspaces/);
 	});
 

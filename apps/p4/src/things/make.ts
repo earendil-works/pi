@@ -43,6 +43,7 @@ import type { MadeAs, PendingMake, PendingMakesRun } from "./pending-makes.ts";
 import { makeBlock, type PolicyNow, policyRefusal } from "./policy.ts";
 import type { ThingRuns } from "./policy-compile.ts";
 import { type AsServer, checkRequirements, type Requirement, runChecks } from "./requires.ts";
+import { admin } from "./rungs.ts";
 import { type Changes, NO_VIEW, opensColumnsOf } from "./tables.ts";
 import { belowRefusal, type Made, makeRefusal, makeWorkspaceRefusal, type TreeWrites } from "./tree.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
@@ -300,6 +301,7 @@ export async function make<O extends "thing" | "workspace">(
 						allowed(store, part);
 					}
 					write.structure?.(asks.reads, made, target);
+					privateRefusal(asks, made);
 					checkRequirements(asks, answer.requires);
 				},
 			},
@@ -588,6 +590,20 @@ function offered(request: MakeRequest, caller: Caller): Permission {
 		},
 		refusal: () => mayNotMake(request),
 	};
+}
+
+/**
+ * Refuses a Private workspace a session's agents make without Admin at its parent (target §8): rows from above stop at
+ * a Private place and agents get no maker row, so they would make a place they can't reach. The new session's own
+ * agents' Editor row is theirs, not the maker's: it counts for nothing here.
+ */
+function privateRefusal(asks: Asks, made: Made): void {
+	if (made.private !== true || made.by.kind !== "agent") return;
+	const agents = asks.who({ kind: "agent", session: made.by.session });
+	if (asks.roleAt(agents, made.workspace).role === admin) return;
+	throw forbidden(`things: making ${made.kind} Private in ${made.workspace} needs Admin there (agents)`, {
+		message: messages.message("makePrivateNeedsAdmin"),
+	});
 }
 
 /** The ordinary tree write and its structural checks, also used when a Make settles a request. */

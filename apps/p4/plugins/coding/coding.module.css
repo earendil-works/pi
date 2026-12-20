@@ -1119,6 +1119,21 @@
 	}
 }
 
+/* The agents' Admin in a session's dock, beside Share (session-elevated.tsx). */
+.elevatedButton {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-warning);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (width < 48rem) {
+	.elevatedButton {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
 .thingsPopup {
 	inline-size: min(22rem, 90vw);
 	max-block-size: min(28rem, 70vh);

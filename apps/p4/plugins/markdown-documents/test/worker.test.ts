@@ -1,9 +1,9 @@
 // The document kind's tools, run by a real session's agents on a faux model (`testHarness`): `make` in the session,
-// with a first text or empty, the agents Admin of it; `write`, `edit` (on the text as it is now: a person's edit
-// elsewhere in it since stays) and `read` on the live text as the agents; two edits a
-// script runs at once both hold; an edit that doesn't apply writes nothing; a document they may only read refuses a
-// write with what they may do and the fix. No answer names a version. A mentioned document expands to its text now,
-// cut to the mention's budget with the tool that reads the rest.
+// with a first text or empty, no role of the agents' own on it; `write`, `edit` (on the text as it is now: a person's
+// edit elsewhere in it since stays) and `read` on the live text as the agents; two edits a script runs at once both
+// hold; an edit that doesn't apply writes nothing; a document they may only read refuses a write with what they may do
+// and the fix. No answer names a version. A mentioned document expands to its text now, cut to the mention's budget
+// with the tool that reads the rest.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -85,7 +85,7 @@ async function script(code: string): Promise<unknown> {
 }
 
 describe("the document kind's tools", () => {
-	it("make a document (the agents Admin of it), then write, edit and read its live text", async () => {
+	it("make a document (no role of the agents' own on it), then write, edit and read its live text", async () => {
 		const result = (await script(`
 			const made = await tools.pi__markdown_documents__document__make({ name: "Plan", markdown: "# One" });
 			const first = await tools.pi__markdown_documents__document__read({ document: made.document });
@@ -99,7 +99,7 @@ describe("the document kind's tools", () => {
 			[["document"], { markdown: "# One" }, {}, {}, { markdown: "# Three" }],
 		);
 		const rows = await store.rolesAt(result.made.document as ThingId, context);
-		assert.ok(rows.some(({ party, role }) => party.kind === "agent" && role === "admin"));
+		assert.ok(!rows.some(({ party }) => party.kind === "agent"), "no maker row for the agents");
 	});
 
 	it("make an empty document when given no Markdown", async () => {

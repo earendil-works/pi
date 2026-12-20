@@ -346,6 +346,15 @@ test("Inbox pages only the signed-in person's memberships; count is unanswered a
 	await assert.rejects(snapshot(w, { kind: "worker", session: ids.session("worker") }), denied);
 });
 
+// Astra, ERNDL-1551 step 3 round 2: a grant check of the old shape hid an ordinary ballot's own answer.
+test("shows a reader their own answer of an open ballot whose tally shows once it closes", async (t) => {
+	const { ana, bo, reopen } = await setup(t);
+	const w = await reopen([["7", { tally: "when-closed" }, [response(ana.person), { person: bo.person }]]]);
+	const [row] = (await snapshot(w, ana)).rows;
+	assert.equal(row?.answers, undefined, "the others' answers hidden until it closes");
+	assert.deepEqual(row?.yourAnswer, { text: "Yes" }, "their own answer shown");
+});
+
 test("a version 1 Inbox holder reads both sections, count and live revision from a version 2 server", async (t) => {
 	const { first: w, place, ana } = await setup(t);
 	assert.equal(RequestInboxV1.version, 1);

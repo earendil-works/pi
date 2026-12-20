@@ -20,6 +20,7 @@ import {
 	type LocateAnswer,
 	ManagedThingsList,
 	NO_KIND,
+	NO_TIME,
 	NOT_ASKED,
 	type P4Principal,
 	type Party,
@@ -1835,6 +1836,21 @@ describe("Share's answers from the World", () => {
 			"Crew's row decides; Leo has none of his own here",
 		);
 		assert.equal((await shareRowOf(ann.principal, team, kim.party))?.rowHere, true);
+	});
+
+	// Astra, ERNDL-1551 step 4: Share read the nearest elevation, not the deciding one, and dropped a thing's cap.
+	it("names the deciding elevation's Admin and giver where a thing from above caps it", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const kim = await person("Kim", team, "editor");
+		const above = await board(pi, "From Pi");
+		await store.elevate({ workspace: team, party: kim.party, until: NO_TIME, by: ann.caller }, context);
+		const kims = await shareRowOf(ann.principal, team, kim.party, above);
+		assert.partialDeepStrictEqual(
+			kims,
+			{ role: "participant", set: "admin", by: { kind: "person", name: "Ann" } },
+			"Admin by Ann's elevation, limited to Participant on the thing",
+		);
 	});
 });
 

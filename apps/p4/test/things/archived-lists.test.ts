@@ -1,12 +1,13 @@
 // The archive list (`archived-lists.ts`, `ArchivedList`, `list-watches.ts`; target §14): the archived workspaces
 // anywhere below a workspace that a restore brings back (their parent live), those a person would be present in (hidden
-// or private ones only for whom is put in) and whose parent they are present or inert at, for a person present or
-// inert there, the newest archived first, a page at a time; found by one seek per row, however much an archived
-// workspace holds; read from the store at the list's opening and again after a commit that reaches it (the
-// archive-family writes, a role row of the reader's at, above or below it, a line there moved, gone or made private, the
-// person's groups), nothing read for a commit that doesn't, once per write; nobody but a person or a session's agents
-// holds it, and a caller off every path to their presence is denied. One archived workspace's place (`ArchivedPlace`)
-// by the same rule: its parent and name where an archive list shows it, one denial otherwise, live as it is restored.
+// or private ones only for whom is put in) and whose parent they are present or inert at, for a person present or inert
+// there, the newest archived first, a page at a time; found by one seek per row, however much an archived workspace
+// holds; read from the store at the list's opening and again after a commit that reaches it (the archive-family writes,
+// a role row of the reader's at, above or below it, a line there moved, gone or made private, the person's groups),
+// nothing read for a commit that doesn't, once per write; nobody but a person or a session's agents holds it, and a
+// caller off every path to their presence is denied; an elevation counts as a row there, and its end asks the list
+// again. One archived workspace's place (`ArchivedPlace`) by the same rule: its parent and name where an archive list
+// shows it, one denial otherwise, live as it is restored.
 
 import assert from "node:assert/strict";
 import { StatementSync } from "node:sqlite";
@@ -14,10 +15,13 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	epochNow,
+	epochPlus,
 	type P4Principal,
 	type Party,
 	type Reference,
 	type Source,
+	sessionOf,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -120,6 +124,51 @@ describe("the archive list", () => {
 		assert.deepEqual(await list(bo.principal), ["Session", "Hidden", "Closed", "Open"]);
 		const owner = { kind: "person", person: (await store.machineOwner({}, context)).person, name: "Owner" } as const;
 		assert.deepEqual(await list(owner), ["Session", "Hidden", "Closed", "Open"]);
+	});
+
+	// Astra and Opus, ERNDL-1551 step 2: an archived elevation is the caller's row at the archived place; its end
+	// deletes it with no cache telling the list.
+	it("shows a Private archived child its reader is elevated at, and drops it as that elevation ends", async () => {
+		const team = await workspace(pi, "Team");
+		const bo = await person("Bo", team);
+		const closed = await workspace(team, "Closed");
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		// Long enough for the list's first page to be read before its end, which it then waits for.
+		await store.elevate({ workspace: closed, party: bo.party, until: epochPlus(epochNow(), 4_000), by: BY }, context);
+		await store.setArchived({ parent: team, workspace: closed, archived: true }, context);
+		await holding(bo.principal, team, async (held, ctx) => {
+			let shown = false;
+			await until(
+				held.ref.list,
+				(list) => {
+					if (list !== undefined && names(list.rows).join() === "Closed") shown = true;
+					return shown && list !== undefined && list.rows.length === 0;
+				},
+				within("Closed, then none", ctx),
+			);
+		});
+	});
+
+	// Astra, ERNDL-1551 step 2 round 2: an expiry told only the lists above the elevation's place, not those above its
+	// agents' archived session, whose restore it would have made Private.
+	it("shows a shared archived session again as the elevation outside it that a restore would bring back ends", async () => {
+		const team = await workspace(pi, "Team");
+		const bo = await person("Bo", team);
+		const w1 = await workspace(pi, "W");
+		const session = await workspace(w1, "Session");
+		const agents: Party = { kind: "agent", session: sessionOf(session) };
+		// Long enough for the list's first page to be read before its end, which it then waits for.
+		await store.elevate({ workspace: w1, party: agents, until: epochPlus(epochNow(), 4_000), by: BY }, context);
+		await store.moveWorkspace({ parent: w1, workspace: session, to: team }, context);
+		// W's archive holds the elevation out: S may be shared again, then archived, and W restored while S stays so.
+		await store.setArchived({ parent: pi, workspace: w1, archived: true }, context);
+		await store.setPrivate({ workspace: session, private: false }, context);
+		await store.setArchived({ parent: team, workspace: session, archived: true }, context);
+		await store.setArchived({ parent: pi, workspace: w1, archived: false }, context);
+		await holding(bo.principal, team, async (held, ctx) => {
+			assert.deepEqual(names(held.rows()), [], "its restore would bring the elevation back: Private");
+			await shows(held, ["Session"], ctx);
+		});
 	});
 
 	it("reads the list again as the caller's groups change and as what decides access above changes", async () => {

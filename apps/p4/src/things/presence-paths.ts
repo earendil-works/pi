@@ -144,9 +144,9 @@ export class PresencePaths {
 	}
 
 	/**
-	 * `asker`'s paths now: every workspace at or above one where a role row of their parties gives them a role (presence
-	 * comes down from there, so these are every path's lowest starts), and at or above the place of a thing a row gives
-	 * them a role on.
+	 * `asker`'s paths now: every workspace at or above one where a role row or an elevation of their parties gives them
+	 * a role (presence comes down from there, so these are every path's lowest starts), and at or above the place of a
+	 * thing a row gives them a role on.
 	 */
 	#build(asker: PathAsker): ReadonlySet<WorkspaceId> {
 		this.#context.telemetry.metrics?.counter(WORLD_PATHS).add(1);
@@ -154,19 +154,21 @@ export class PresencePaths {
 		const who = rules.who(asker);
 		const set = new Set<WorkspaceId>();
 		const c = this.#c;
+		const from = (start: WorkspaceId | undefined) => {
+			// Up to the root, or to a workspace another path put in already (everything above it is in too).
+			for (
+				let line = start ?? NO_PARENT;
+				line !== NO_PARENT && !set.has(line);
+				line = c.workspaces.get({ workspace: line })?.parent ?? NO_PARENT
+			)
+				set.add(line);
+		};
 		for (const party of partyKeysOf(who)) {
 			for (const { at, role } of c.roles.index("byParty").get(party).values()) {
-				if (role === "none") continue;
-				const start = this.#startOf(at as WorkspaceId, who);
-				if (start === undefined || set.has(start)) continue;
-				// Up to the root, or to a workspace another path put in already (everything above it is in too).
-				for (
-					let line = start;
-					line !== NO_PARENT && !set.has(line);
-					line = c.workspaces.get({ workspace: line })?.parent ?? NO_PARENT
-				)
-					set.add(line);
+				if (role !== "none") from(this.#startOf(at as WorkspaceId, who));
 			}
+			// An elevation makes them present at its place, as an Admin row does.
+			for (const { at } of c.elevations.index("byParty").get(party).values()) from(this.#startOf(at, who));
 		}
 		return set;
 	}

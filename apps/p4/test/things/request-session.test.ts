@@ -73,7 +73,10 @@ const notGiven = (error: unknown) =>
 
 const deliveryFacet = (deliver: (delivery: SessionRequestDelivery) => Promise<SessionRequestDeliveryResult>) =>
 	defineFacet((_host, self) =>
-		self.contribute(SessionDeliveries, { deliver: (_session, delivery) => deliver(delivery) }),
+		self.contribute(SessionDeliveries, {
+			deliver: (_session, delivery) => deliver(delivery),
+			main: async () => ({ kind: "main", conversation: "1" }),
+		}),
 	);
 
 async function setup(t: TestContext, bridge?: Facet<P4Principal>, beside: readonly PluginFacet<P4Principal>[] = []) {
@@ -408,7 +411,7 @@ test("a generic worker request uses its stored destination even if its type is r
 	}
 	assert.deepEqual(
 		deliveries
-			.filter(({ kind }) => kind === "notice")
+			.flatMap((delivery) => (delivery.kind === "notice" ? [delivery] : []))
 			.sort((left, right) => left.conversation.localeCompare(right.conversation)),
 		[
 			{ kind: "notice", request: declined, conversation: "2", status: "declined" },
@@ -646,7 +649,7 @@ for (const version of [1, 2] as const) {
 			assert.doesNotMatch(stored.join("\n"), /Private answer/);
 			const settlements = stored.map((text) => JSON.parse(text)).filter(({ key }) => key === `settled:${request}`);
 			assert.partialDeepStrictEqual(settlements, [
-				{ version: 1, args: { delivery: { request, kind: "settled", status: "resolved" } } },
+				{ version: 2, args: { delivery: { request, kind: "settled", status: "resolved" } } },
 			]);
 		});
 

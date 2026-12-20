@@ -22,6 +22,7 @@ import {
 	type GroupId,
 	type ManagedBy,
 	matchesWords,
+	NO_TIME,
 	type P4Principal,
 	type Party,
 	type PartyKey,
@@ -417,6 +418,26 @@ describe("the agents' picker", () => {
 					partyKey({ kind: "agent", session: sessionOf(s) }),
 				].sort(),
 				"S's agents through their row in P, High's from Global; Elsewhere's not",
+			);
+		});
+	});
+
+	// Astra, ERNDL-1551 step 2: an elevation is an Admin row there; the picker read role rows only.
+	it("lists an agent elevated at a Private place, as that place's Admin sees it", async () => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim", p);
+		await give(p, kim.party, "admin");
+		const c = await plain(p, "C");
+		await store.setPrivate({ workspace: c, private: true }, context);
+		const s = await session(q, "S", 1);
+		const agents = { kind: "agent", session: sessionOf(s) } as const;
+		await store.elevate({ workspace: c, party: agents, until: NO_TIME, by: BY }, context);
+		await picking(kim.principal, { workspace: c, purpose: "agents" }, async (held) => {
+			assert.deepEqual(
+				held.rows().map(({ partyKey: key }) => key),
+				[partyKey(agents)],
+				"S's agents through their elevation at C",
 			);
 		});
 	});
@@ -1136,9 +1157,10 @@ function offeredTo(caller: Caller): ReadonlySet<PartyKey> {
 		if (rules.roleAt(who, workspace).role === "none") continue;
 		const walk = rules.walkOf(workspace)!;
 		for (const key of named) {
-			const alone = roleAt({ own: key, groups: [] }, walk, (at, party) =>
-				c.roles.get({ at: at as WorkspaceId, partyKey: party as PartyKey }),
-			);
+			const alone = roleAt({ own: key, groups: [] }, walk, {
+				row: (at, party) => c.roles.get({ at: at as WorkspaceId, partyKey: party as PartyKey }),
+				elevated: rules.elevatedStep,
+			});
 			if (alone.role !== "none") offered.add(key);
 		}
 	}

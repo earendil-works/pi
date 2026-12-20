@@ -160,7 +160,7 @@ describe("archive and restore from a script", () => {
 		);
 		assert.equal(
 			why.away,
-			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 		);
 		assert.equal(why.gone, String(why.away).replace(unseen, "w_nothing"));
 		assert.deepEqual([await archived(below), await archived(unseen)], [false, false]);
@@ -246,7 +246,7 @@ describe("the archived list from a script", () => {
 		);
 		assert.equal(
 			answer.away,
-			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 		);
 		assert.equal(answer.inert, String(answer.away).replace(unseen, above), "a place on the way refused alike");
 	});

@@ -208,7 +208,7 @@ export const PLACES_NAMESPACE = {
 		"What you can reach: things here and from above, and the workspaces you have a role in; showing a thing to " +
 		"the people viewing the session; renaming, moving, archiving, restoring and removing places and things; hiding " +
 		"things from above; who has a role, giving roles, Private, invite links and groups (Share); asking people " +
-		"questions, for a role or for a thing, and checking request status.",
+		"questions, for Admin at a place (an elevation, given up when done) or for a thing, and checking request status.",
 	instructions:
 		"Ids come from reads: a place's `workspace` from `workspaces`, a thing's from `things`, a party (a person, a " +
 		"group, a session's agents) from `candidates` or `roles`, a group from `groups` or `make_group`, an invite link " +

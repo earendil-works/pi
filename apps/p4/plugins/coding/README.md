@@ -33,8 +33,8 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - `make({ workspace, name, folder, machine?, model?, private? })`: a project right below `workspace` (from
   `pi__things__workspace__workspaces`). `machine` is a row's `thing` from
   `pi__things__workspace__things({ kind: "pi__environments__machine" })`, This device when left out; `model` what its
-  sessions start with; `private: true` hides it from people above. Answers `{ workspace }`; you are Admin of what you
-  make.
+  sessions start with; `private: true` hides it from people above (needs Admin at the place). Answers
+  `{ workspace }`; you get no role of your own on what you make: your role at its place decides.
 
 The agents need Editor at `workspace` (a session's agents are at most Participant on what comes from above, so a
 person gives it), Work on the machine, and a model their new sessions there are offered.

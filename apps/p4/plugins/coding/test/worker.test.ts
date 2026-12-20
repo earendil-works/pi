@@ -1,7 +1,7 @@
 // The project kind's tools for the agents (`worker.ts`), run by a real session's agents on a faux model (`testHarness`,
 // with the coding plugin's worker facet): a project made right below a place where the agents may make one, its
-// folder theirs, the maker Admin of it; refused where they have no role; Private in its make's commit when asked
-// (`private`).
+// folder theirs, no role of the maker agents' on it; refused where they have no role; Private in its make's commit
+// when asked (`private`, the agents Admin there).
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -65,7 +65,7 @@ async function script(code: string): Promise<unknown> {
 }
 
 describe("the project make", () => {
-	it("makes a project below a place with a role, the agents Admin of it; refuses one without", async () => {
+	it("makes a project below a place with a role, no role of the agents' on it; refuses one without", async () => {
 		const place = async (name: string) =>
 			t.host.root(
 				async (ctx) =>
@@ -89,19 +89,19 @@ describe("the project make", () => {
 		const rows = await store.rolesAt(made.workspace, context);
 		assert.deepEqual(
 			[line.parent, line.name, rows.find((row) => row.party.kind === "agent")?.role],
-			[mine, "webshop", "admin"],
+			[mine, "webshop", undefined],
 		);
 		assert.deepEqual(
 			await script(
 				`return await tools.pi__coding__project__make({ workspace: "${none}", name: "x", folder: "/tmp/x" });`,
 			),
 			{
-				error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+				error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 			},
 		);
 	});
 
-	it("makes a Private project when asked, in its make's commit", async () => {
+	it("makes a Private project when asked, in its make's commit, where the agents are Admin", async () => {
 		const mine = await t.host.root(
 			async (ctx) =>
 				(
@@ -115,7 +115,7 @@ describe("the project make", () => {
 			context,
 		);
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
-		await store.setRole({ workspace: mine, party: agents, role: "editor", source: by, by }, context);
+		await store.setRole({ workspace: mine, party: agents, role: "admin", source: by, by }, context);
 		const folder = join(t.home, "secret");
 		await mkdir(folder);
 		const made = (await script(

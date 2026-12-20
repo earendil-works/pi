@@ -22,6 +22,7 @@ import {
 	PartyKey,
 	PersonId,
 	type PluginName,
+	SessionId,
 	SourceKey,
 	type Static,
 	str,
@@ -38,6 +39,7 @@ import { Item, type OpensWith, Party, Source as SourceSchema, TickFor } from "./
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { ElevationEnding, type RequestId } from "./request-contract.ts";
 import { PartyRungs, Reach, type Role } from "./rungs.ts";
 
 /** A thing's facts that decide no access, joined to its place (a list's thing rows): its kind and its name. */
@@ -300,14 +302,15 @@ export const PendingSecretsV1 = thingsPlugin.table("pending-secrets", {
 });
 
 /**
- * A role row (target §11): `party`'s role at `at`, a workspace (it holds there and below) or a thing (that thing only),
- * a rung or `none` (removed there), with the plugin roles it adds (`extras`); what wrote it (`source`: `manual` by
- * hand, the system, an invite link; what a cleanup or a link's revoke takes back) and who set it (`by`: a person, a
- * session's agents, the system or a plugin; Share's "Why?" only, no cleanup reads it). One row per party and place or
- * thing. By party (a person's or group's removal, an agent's archive), by source (a cleanup, a link's people), by place
- * or thing (Share's list, a removal), by archive.
+ * A role row, version 1 (target §11): `party`'s role at `at`, a workspace (it holds there and below) or a thing (that
+ * thing only), a rung or `none` (removed there), with the plugin roles it adds (`extras`); what wrote it (`source`:
+ * `manual` by hand, the system, an invite link; what a cleanup or a link's revoke takes back) and who set it (`by`: a
+ * person, a session's agents, the system or a plugin; Share's "Why?" only, no cleanup reads it). One row per party and
+ * place or thing. By party (a person's or group's removal, an agent's archive), by source (a cleanup, a link's
+ * people), by place or thing (Share's list, a removal), by archive. Kept for the history and for the test that opens
+ * an old store.
  */
-export const Roles = thingsPlugin.table("roles", {
+export const RolesV1 = thingsPlugin.table("roles", {
 	version: 1,
 	columns: {
 		at: ThingOrWorkspaceId,
@@ -332,6 +335,66 @@ export const Roles = thingsPlugin.table("roles", {
 		live: ["archivedAt", "at", "partyKey"],
 		archived_party: ["partyKey", "archivedAt"],
 	},
+});
+
+/**
+ * Every role row (version 2): version 1's, its rows by source found by party too (`by_source_party`, which serves
+ * `by_source`'s reads): the open's sweep of a session's agents' maker rows (`store.ts`, agents get none: target §8)
+ * seeks the agents' among the makers' rows, never walking people's.
+ */
+export const Roles = evolveTable(RolesV1, (t) =>
+	t.dropIndex("by_source").index("by_source_party", ["sourceKey", "partyKey"]),
+);
+
+/** An elevation's `request` when no request granted it. */
+export const NO_REQUEST = "" as RequestId;
+
+/**
+ * An elevation (target §11, "Elevations"): `party`'s Admin at workspace `at`, on top of its role row there (which it
+ * neither changes nor replaces), given by a person (`by`) at `grantedAt`, until `until` (`NO_TIME`: until taken back),
+ * through request `request` (`NO_REQUEST`: none). One per party and place: a second grant replaces the first. Deleted
+ * at its end by the store's timer, by Take back, or with its place or party; held out by an archive as role rows are.
+ * By place (the key's prefix: Share, a removal), by party and archive (the session's sheet, an archive's agents, a
+ * party's removal), by end (the timer: the nearest `until`), by archive.
+ */
+export const Elevations = thingsPlugin.table("elevations", {
+	version: 1,
+	columns: {
+		at: WorkspaceId,
+		partyKey: PartyKey,
+		party: json(Party, { version: 1 }),
+		by: json(SourceSchema, { version: 1 }),
+		grantedAt: EpochMs,
+		until: EpochMs,
+		request: str<RequestId>(),
+		...ARCHIVED_AT,
+	},
+	key: ["at", "partyKey"],
+	indexes: {
+		by_until: ["until"],
+		live: ["archivedAt", "at", "partyKey"],
+		archived_party: ["partyKey", "archivedAt"],
+	},
+});
+
+/**
+ * An elevation's end its agents are still to be told of (target §11, "Elevations"): written in the commit that deleted
+ * the elevation, its delivery started there once the store is live (the open's are started as it goes live), deleted
+ * once placed or found to have no place. `id` (uuidv7) is the notice's identity, its delivery's key and the placement's
+ * dedupe key; `place` its place's name at the end (a removed place's line is gone); `conversation` the one chosen
+ * before its first attempt (the session's main then), kept for its retries.
+ */
+export const ElevationEnds = thingsPlugin.table("elevation-ends", {
+	version: 1,
+	columns: {
+		id: str(),
+		session: SessionId,
+		at: WorkspaceId,
+		place: str(),
+		end: json(ElevationEnding, { version: 1 }),
+		conversation: opt(str()),
+	},
+	key: ["id"],
 });
 
 /**
@@ -502,8 +565,8 @@ export const HomeMark = thingsPlugin.table("home", {
 export type Changes = {
 	readonly retired: Retired[];
 	readonly removedPersons: PersonId[];
-	/** The workspaces whose lines the write cut: their subtrees are cleared after it. */
-	readonly cut: { readonly workspace: WorkspaceId; readonly kind: KindName }[];
+	/** The workspaces whose lines the write cut (with their names, told to the agents elevated there): cleared after. */
+	readonly cut: { readonly workspace: WorkspaceId; readonly kind: KindName; readonly name: string }[];
 	/** The workspaces the write cleared: their kinds are told they are gone after it. */
 	readonly cleared: WorkspaceId[];
 	/**
@@ -542,6 +605,8 @@ export type Tables = PeopleTables & {
 	readonly places: TableOf<typeof Places>;
 	readonly records: TableOf<typeof ThingRecords>;
 	readonly roles: TableOf<typeof Roles>;
+	readonly elevations: TableOf<typeof Elevations>;
+	readonly elevationEnds: TableOf<typeof ElevationEnds>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly marks: TableOf<typeof Marks>;
 	readonly kindForms: TableOf<typeof KindForms>;

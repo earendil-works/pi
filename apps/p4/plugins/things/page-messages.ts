@@ -24,6 +24,35 @@ export const page = thingsPlugin.messages(
 				const grant = place ? `${role} at ${place}` : role;
 				return `${name ? `${name} approved ${grant}` : `Approved ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
 			},
+			requestReviewElevation: "Review…",
+			requestElevationTitle: "Admin for an agent",
+			requestElevationLabel: "Admin",
+			requestElevationAsks: (asker: string, place: string) => `${asker} asks for Admin at ${place}`,
+			requestElevationAsksHidden: (place: string) =>
+				`An agent (session name unavailable) asks for Admin at ${place}`,
+			requestElevationEnds: "Ends",
+			requestElevationHour: "In 1 hour",
+			requestElevationTakeBack: "When I take it back",
+			requestElevationMinutes: "In 15 minutes",
+			requestElevationHours: "In 4 hours",
+			requestElevationDay: "In a day",
+			requestElevationWeek: "In a week",
+			requestElevationRenewal: (lasted: string) => `Asked again: last time Admin was given ${lasted}.`,
+			requestElevationLastedTakeBack: "until taken back",
+			requestElevationLastedFor: (minutes: number) => {
+				const span = (count: number, unit: string, one: string) =>
+					count === 1 ? `for ${one}` : `for ${count} ${unit}s`;
+				if (minutes < 60) return span(minutes, "minute", "a minute");
+				if (minutes < 24 * 60) return span(Math.round(minutes / 60), "hour", "an hour");
+				if (minutes < 7 * 24 * 60) return span(Math.round(minutes / (24 * 60)), "day", "a day");
+				return span(Math.round(minutes / (7 * 24 * 60)), "week", "a week");
+			},
+			requestApprove: "Approve",
+			requestElevationApproved: (place: string, name: string, until: number | null) => {
+				const grant = place ? `Admin at ${place}` : "Admin";
+				const end = until === null ? "until taken back" : `until ${formatTime(until, SHORT_TIME)}`;
+				return `${name ? `${name} approved ${grant}` : `Approved ${grant}`} ${end}`;
+			},
 			requestReviewMake: "Make…",
 			requestMakeTitle: (name: string) => (name ? `Make ${name}` : "Make a thing"),
 			requestWhere: "Where",
@@ -237,6 +266,12 @@ export const page = thingsPlugin.messages(
 			whereHere: "here",
 			whereThing: "on this thing",
 			whereAt: (name: string) => `at ${name}`,
+			elevatedHere: (by: string, until: number | null) =>
+				`elevated here by ${by} ${until === null ? "until taken back" : `until ${formatTime(until, SHORT_TIME)}`}`,
+			elevatedAbove: (place: string, by: string) => `elevated at ${place} by ${by}`,
+			elevatedShort: "elevated",
+			placeAbove: "a place above",
+			takeBackElevation: "Take back Admin",
 			byRemoved: "someone removed",
 			bySystemOwner: "the system, as an owner",
 			bySystemMaker: "the system, as its maker",

@@ -29,8 +29,8 @@ import type {
 import { type AccessRules, type GroupMeeting, placeShortfall, type Who } from "./access-rules.ts";
 import { type AllGroupsSource, allGroups } from "./all-groups.ts";
 import { type AllPeopleSource, allPeople, type PersonRolesSource, personRoles } from "./all-people.ts";
-import type { Caches, GroupLine, PersonLine, RoleLine, ThingLine } from "./caches.ts";
-import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
+import type { Caches, ElevationLine, GroupLine, PersonLine, RoleLine, ThingLine } from "./caches.ts";
+import { asWorkspace, type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
 import {
 	type AllLinksSource,
 	allInviteLinks,
@@ -42,6 +42,7 @@ import {
 import { keptFromColumns } from "./kept.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
+	AgentElevationOrder,
 	AgentPickRowOrder,
 	AgentsThingOrder,
 	LinkPersonOrder,
@@ -72,6 +73,8 @@ import {
 	privateLeaving,
 } from "./previews.ts";
 import type { Answer, ThingHere, WorkspaceAccess } from "./rules.ts";
+import { admin } from "./rungs.ts";
+import { type SessionElevationsSource, sessionElevations } from "./session-elevations.ts";
 import { NO_PARENT, NOT_KEPT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
 
@@ -392,8 +395,11 @@ export function shareList(
 	// The parties with a row on the path (or on the thing): a role row changing asks the list whole, so a patch (a label,
 	// a person's groups) re-rows only these.
 	const keys = new Set<PartyKey>();
-	for (const at of here.depths.keys())
+	for (const at of here.depths.keys()) {
 		for (const row of r.c.roles.index("here").get(at).values()) keys.add(row.partyKey);
+		// An elevated party with no role row on the path is Admin by its elevation (target §11).
+		for (const row of r.c.elevations.index("here").get(at).values()) keys.add(row.partyKey);
+	}
 	if (on !== undefined) for (const row of r.c.roles.index("here").get(on.thing).values()) keys.add(row.partyKey);
 	// Who set each row's deciding row, kept with the row computed last (what its setter's label patches): only for the
 	// rows there are, so it is bounded by the list, not by the parties a patch asks about.
@@ -470,9 +476,20 @@ export function shareEntry(
 	const deciding = owner
 		? { at: r.pi(), partyKey: key }
 		: { at: role.decided.at as ThingOrWorkspaceId, partyKey: role.decided.partyKey as PartyKey };
-	const decided = r.c.roles.get(deciding);
+	const atDeciding = r.c.roles.get(deciding);
+	// The walk's Admin step is an elevation's, not an Admin row's there (an Editor row underneath decides nothing): it
+	// gives the role, Admin, set by whoever gave it (target §11, "Elevations"); a cap from a thing above still limits it.
+	const decidingElevation = owner
+		? undefined
+		: r.c.elevations.get({ at: asWorkspace(deciding.at), partyKey: deciding.partyKey });
+	const byElevation = decidingElevation !== undefined && atDeciding?.role !== "admin";
+	const elevated = byElevation ? decidingElevation : nearestElevation(r, here, key);
+	const decided = byElevation ? undefined : atDeciding;
 	// The deciding row's own rung (a None row decides no listed row: an Admin's passes it).
-	const set = decided === undefined || decided.role === "none" ? role.role : decided.role;
+	const set = byElevation ? admin : decided === undefined || decided.role === "none" ? role.role : decided.role;
+	// What the party's rows alone give it there, inherited ones included: what Share's role menu and plugin roles write
+	// under an elevation (`RoleWrites.held`).
+	const under = elevated === undefined ? undefined : r.rules.grantedRole(parties, here.workspace, on);
 	const own = r.c.roles.get({ at: target, partyKey: key });
 	const row: ShareRow = {
 		partyKey: key,
@@ -480,17 +497,43 @@ export function shareEntry(
 		name: label.label,
 		unnamed: label.unnamed,
 		role: role.role,
-		extras: [...role.extras],
+		extras: [...(byElevation ? under!.extras : role.extras)],
 		from: deciding.at === target ? null : (deciding.at as WorkspaceId),
-		by: whyOf(r, decided, here.who),
+		by: byElevation ? shareByOf(r, elevated!.by, here.who) : whyOf(r, decided, here.who),
 		set,
 		rowHere: own !== undefined,
 		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
 		opens: party.kind !== "agent" && (on === undefined || opensHere(r, here, party)),
 		extrasHere: own === undefined ? NO_EXTRAS : own.extras,
 		owner,
+		elevation:
+			elevated === undefined
+				? null
+				: {
+						from: fromOf(here, elevated.at),
+						by: shareByOf(r, elevated.by, here.who),
+						until: elevated.until,
+						decides: byElevation,
+						under: under!.role,
+					},
 	};
-	return { row, named: setterOf(decided?.by) };
+	// A group's elevation deciding a member's row names the group: its renewal re-rows the member's row (`world.ts`).
+	const group = byElevation && deciding.partyKey !== key ? [deciding.partyKey] : [];
+	return { row, named: [...setterOf(decided?.by), ...setterOf(elevated?.by), ...group] };
+}
+
+/** Party `key`'s elevation nearest `here`'s workspace on its path (`depths`: how far above it each place is), if any. */
+function nearestElevation(r: ListReads, here: Here, key: PartyKey): ElevationLine | undefined {
+	let nearest: ElevationLine | undefined;
+	let distance = Number.POSITIVE_INFINITY;
+	for (const [at, above] of here.depths) {
+		if (above >= distance) continue;
+		const row = r.c.elevations.get({ at, partyKey: key });
+		if (row === undefined) continue;
+		nearest = row;
+		distance = above;
+	}
+	return nearest;
 }
 
 /**
@@ -594,7 +637,9 @@ export function memberThrough(
 		extrasHere: NO_EXTRAS,
 		owner: false,
 	};
-	return { row, through: best.group, named: best.named };
+	// The group's elevation shown on the person's row: its renewal re-rows it (the group's own entry names no group).
+	const named = best.row.elevation === null ? best.named : [...best.named, best.row.partyKey];
+	return { row, through: best.group, named };
 }
 
 /**
@@ -664,7 +709,8 @@ export type ComputedSource =
 	| ({ readonly list: "linkPeople" } & LinkPeopleSource)
 	| ({ readonly list: "personRoles"; readonly workspace: WorkspaceId } & PersonRolesSource)
 	| ({ readonly list: "inviteAgents" } & InviteAgentsSource)
-	| ({ readonly list: "privateLeaving" } & PrivatePreviewSource);
+	| ({ readonly list: "privateLeaving" } & PrivatePreviewSource)
+	| ({ readonly list: "sessionElevations" } & SessionElevationsSource);
 
 /**
  * The World's spec of `source`'s rows: where and for whom, its list's order, its rows computed over `r`, whole and by
@@ -749,6 +795,13 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 			return { ...base, order: AgentsThingOrder, compute: () => inviteAgents(r, source), keyed: undefined };
 		case "privateLeaving":
 			return { ...base, order: PrivateLeavingOrder, compute: () => privateLeaving(r, source), keyed: undefined };
+		case "sessionElevations":
+			return {
+				...base,
+				order: AgentElevationOrder,
+				compute: () => sessionElevations(r, source),
+				keyed: undefined,
+			};
 	}
 }
 

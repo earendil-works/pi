@@ -1,9 +1,9 @@
 // Making as a session's agents (target §6, §8): the one path every agent make tool takes.
 // A make goes through the `Workspace` of the place it goes, checked at the commit as the caller.
 // Refusals say only what the caller can see: a place they have no role in is one text whatever the cause; a refused
-// kind is told from the kind's own data (`ThingKindsView`), never from anyone's rows. The maker is Admin of what it
-// makes, which every make tool's description says (`MAKER_NOTE`). An Override here make starts from what is in effect
-// where it is made, reading the place's things list once.
+// kind is told from the kind's own data (`ThingKindsView`), never from anyone's rows. Agents get no role of their own
+// on what they make, which every make tool's description says (`MAKER_NOTE`). An Override here make starts from what
+// is in effect where it is made, reading the place's things list once.
 
 import {
 	type AnyKind,
@@ -31,8 +31,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { unlessNotGiven } from "./get-thing.ts";
 
-/** The sentence every make tool's description ends with. */
-export const MAKER_NOTE = "You are Admin of what you make.";
+/** The sentence every make tool's description ends with: agents get no maker's row (target §11). */
+export const MAKER_NOTE =
+	"You get no role of your own on what you make: your role at its place decides what you may do with it.";
 
 /** Where a tool's `workspace` comes from, as its description says it. */
 export const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
@@ -116,7 +117,10 @@ async function offered(place: Reference<typeof Workspace>, Kind: { readonly name
 	if (!mayMake(place.makes!.value, Kind)) throw await mayNotMake(place, Kind, ctx);
 }
 
-/** `made`'s answer; the commit's make refusal told with the kind's own rule, every other failure as it came. */
+/**
+ * `made`'s answer; the commit's make refusal told with the kind's own rule, a Private make without Admin as such, every
+ * other failure as it came.
+ */
 async function translated<T>(
 	made: Promise<T>,
 	place: Reference<typeof Workspace>,
@@ -126,7 +130,14 @@ async function translated<T>(
 	try {
 		return await made;
 	} catch (error) {
-		if (isMakeRefusal(error)) throw await mayNotMake(place, Kind, ctx);
+		const key = refusalKey(error);
+		if (key === "makePrivateNeedsAdmin")
+			throw forbidden(
+				`you may not make ${agentKind(Kind.name)} in ${place.info.value.workspace}: making it Private needs Admin ` +
+					"there (agents)",
+				{ message: messages.message(key) },
+			);
+		if (key !== undefined && MAKE_REFUSALS.has(key)) throw await mayNotMake(place, Kind, ctx);
 		throw error;
 	}
 }
@@ -149,12 +160,12 @@ const MAKE_REFUSALS: ReadonlySet<string> = new Set([
 	"policyLocked",
 ]);
 
-/** Whether `error` is a make refusal of the things layer (`forbidden`, its message one of `MAKE_REFUSALS`). */
-function isMakeRefusal(error: unknown): boolean {
-	if (!isChordError(error) || error.code !== "forbidden") return false;
+/** The key of `error`'s message when it is a refusal of the things layer (`forbidden`); else `undefined`. */
+function refusalKey(error: unknown): string | undefined {
+	if (!isChordError(error) || error.code !== "forbidden") return undefined;
 	// A refusal's details carry the message the person sees.
 	const message = (error.details as { readonly message?: MessageData } | undefined)?.message;
-	return message?.namespace === messages.namespace && MAKE_REFUSALS.has(message.key);
+	return message?.namespace === messages.namespace ? message.key : undefined;
 }
 
 /**
@@ -247,7 +258,7 @@ const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Edit
 export function noPlace(workspace: WorkspaceId): Error {
 	return forbidden(
 		`${workspace} is no place you have a role in (${agentTool(Workspace.name, "workspaces")} lists them; ` +
-			`${agentTool(Workspace.name, "ask_role")} asks for one)`,
+			`${agentTool(Workspace.name, "ask-elevation")} asks for Admin for your session or a place above it)`,
 		{ message: messages.message("notReachable") },
 	);
 }

@@ -8,7 +8,8 @@ comment.
 ## What it adds
 
 - **Document** (kind `pi.markdown-documents.document`): one Markdown text, linked in a session or any other place.
-  Made by an Editor of the place, a person or the agents (who are Admin of what they make). People read it rendered,
+  Made by an Editor of the place, a person (Admin of what they make) or the agents (who get no role of their own on
+  it: their role at its place decides). People read it rendered,
   without raw HTML (raw HTML shows as text), so Read gives the Markdown itself.
 - **Comments** (transcript entry `pi.markdown-documents.comments`): a person's comments on a document, placed in the
   transcript of the session the document lives in as that person's message to its main agent.

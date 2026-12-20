@@ -46,6 +46,7 @@ function shared(person: PersonId, name: string, from: WorkspaceId | null, owner 
 		opens: true,
 		extrasHere: [],
 		owner,
+		elevation: null,
 	};
 }
 

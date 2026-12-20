@@ -7,7 +7,8 @@ location, and gives places Session defaults, what new sessions made below them s
 ## What it adds
 
 - **Session** (workspace kind `pi.sessions.session`): a leaf place (no workspaces below it) with agents of its own and
-  its own worker. Made by an Editor of the place it's made in (Make); its maker is Admin of it, its own agents Editor.
+  its own worker. Made by an Editor of the place it's made in (Make); a person maker is Admin of it (a session's
+  agents making one get no role on it; one made Private needs their Admin there), its own agents Editor.
   Shared, or Private (`shared: false`: rows from above stop at it, an Admin's still pass). A field its make leaves
   out comes from the nearest Session defaults.
 - **Agent** (thing kind `pi.sessions.agent`): one per session, made with it and fixed there (it can't be removed or

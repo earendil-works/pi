@@ -90,6 +90,7 @@ describe("the lists' orders", () => {
 			opens: true,
 			extrasHere: [],
 			owner: false,
+			elevation: null,
 		});
 		assert.deepEqual(
 			[share("p2", "a"), share("p1", "b")]
@@ -157,7 +158,7 @@ describe("the rows", () => {
 				touchedAt: ids.epochMs(1),
 				attention: "none",
 				summary: null,
-				access: { private: false, count: 0 },
+				access: { private: false, count: 0, elevated: 0 },
 				marks: {},
 			},
 		};
@@ -249,10 +250,10 @@ describe("the lists' contracts", () => {
 		assert.deepEqual(pinned, [
 			["pi.things.things-list", 5, "8259ed8b1441fe36"],
 			["pi.things.managed-things-list", 5, "8259ed8b1441fe36"],
-			["pi.things.share-list", 2, "6415a0605eaad009"],
-			["pi.things.locate", 7, "f437c8fc161eb34d"],
-			["pi.things.workspace", 9, "0ba26f5ea24844f9"],
-			["pi.things.store", 37, "813e24e01f37ff9b"],
+			["pi.things.share-list", 3, "475b7b8e63a5e517"],
+			["pi.things.locate", 8, "9db3e7862c756037"],
+			["pi.things.workspace", 10, "b5e0f084cdba4c33"],
+			["pi.things.store", 38, "38458f138e6ee990"],
 			["pi.things.things", 10, "8babf0e131086fde"],
 			["pi.things.request", 1, "2f4c086d9d5cdf8c"],
 			["pi.things.request", 2, "7c10f7bf9f6544d0"],
@@ -289,14 +290,16 @@ describe("the lists' sources' contracts", () => {
 			"pi.things.archived-rows",
 			"pi.things.picker-rows",
 			"pi.things.agent-rows",
+			"pi.things.share-rows",
 		];
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["pi.things.located", 7, "cb3993ce9b76ba27"],
+				["pi.things.located", 8, "a5c2120cce280749"],
 				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
 				["pi.things.thing-rows", 5, "42cca4bb1f3ad22e"],
 				["pi.things.managed-rows", 5, "42cca4bb1f3ad22e"],
+				["pi.things.share-rows", 3, "57528afa75aaa383"],
 				["pi.things.picker-rows", 4, "db3a56c805cc0199"],
 				["pi.things.agent-rows", 2, "bf9ecb1fb9700d52"],
 			],
@@ -320,7 +323,7 @@ describe("the workspace object's sources' contracts", () => {
 				["pi.things.pi-workspace", 1, "23324de51924863e"],
 				["pi.things.workspace-line", 2, "266f6634b6cc90df"],
 				["pi.things.place-roles", 1, "0a3085388c19a3a1"],
-				["pi.things.child-rows", 3, "373c41159ef7b72e"],
+				["pi.things.child-rows", 4, "bfb4c69d49cabe98"],
 			],
 		);
 	});

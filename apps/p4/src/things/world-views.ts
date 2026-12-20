@@ -35,14 +35,15 @@ import {
 	type PartyKey,
 	type PersonId,
 	reportError,
+	sessionOf,
 	type TableItem,
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type WorkspaceId,
 	type WorkspacePath,
 } from "@earendil-works/p4/v1";
-import type { Caches, GroupLine, MarkLine, PlaceLine, RoleLine, ThingLine, WorkspaceLine } from "./caches.ts";
-import { asThing, asWorkspace, partyKey } from "./contract.ts";
+import type { Caches, GroupLine, MarkLine, PartyRowLine, PlaceLine, ThingLine, WorkspaceLine } from "./caches.ts";
+import { asThing, asWorkspace, partyKey, partyOf } from "./contract.ts";
 import { Expiries, type Expiry, type WorldClock } from "./expiries.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { ChildRow, RowAccess } from "./lists.ts";
@@ -102,7 +103,7 @@ export type ViewsCommit = {
 	readonly lines: readonly CachedChange<WorkspaceLine>[];
 	readonly things: readonly CachedChange<ThingLine>[];
 	readonly places: readonly CachedChange<PlaceLine>[];
-	readonly roles: readonly CachedChange<RoleLine>[];
+	readonly roles: readonly CachedChange<PartyRowLine>[];
 	readonly marks: readonly CachedChange<MarkLine>[];
 	readonly groups: readonly CachedChange<GroupLine>[];
 	/** The persons whose row or group memberships changed. */
@@ -182,7 +183,11 @@ export class Views implements WorldReads {
 			if (row.role === "none" || row.partyKey === state.key) continue;
 			if (row.party.kind === "group" || (row.party.kind === "person" && !this.#w.isOwner(row.party.person))) count++;
 		}
-		return { private: line.private, count };
+		// Its agents' elevations, if it is a session (index `byParty`: a few).
+		const elevated = this.c.elevations
+			.index("byParty")
+			.get(partyKey({ kind: "agent", session: sessionOf(line.workspace) })).size;
+		return { private: line.private, count, elevated };
 	}
 
 	now(): EpochMs {
@@ -663,6 +668,11 @@ export class Views implements WorldReads {
 			const at = line?.workspace ?? placeOf(asThing(row.at));
 			if (at !== undefined) this.#at(at, row.partyKey, touch, rebuild);
 			if (line !== undefined) this.#ownAccessOf(line, touch);
+			// An agents' row, an elevation perhaps: their session's row counts its elevations (`ownAccess`).
+			const party = partyOf(row.partyKey);
+			if (party.kind !== "agent") continue;
+			const session = this.c.workspaces.get({ workspace: party.session });
+			if (session !== undefined) this.#ownAccessOf(session, touch);
 		}
 		for (const person of b.persons) {
 			for (const row of this.c.roles

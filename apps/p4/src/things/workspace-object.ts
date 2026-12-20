@@ -91,8 +91,8 @@ const PlaceRoles = thingsPlugin.local("place-roles", {
  * workspace and viewer, its rows the cached lines projected for the caller (present or inert).
  */
 const ChildRows = thingsPlugin.local("child-rows", {
-	// 2: a row's `leaf`. 3: a present row's own access.
-	version: 3,
+	// 2: a row's `leaf`. 3: a present row's own access. 4: its `elevated`.
+	version: 4,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ChildRowOrder },
 });
@@ -168,6 +168,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					),
 				unsetRole: ({ party, thing }, ctx) =>
 					store.unsetRole({ workspace, ...(thing === undefined ? {} : { thing }), party, caller }, ctx),
+				takeBack: ({ party }, ctx) => store.takeBack({ workspace, party, caller }, ctx),
 				setPrivate: ({ private: closed }, ctx) => store.setPrivate({ workspace, private: closed, caller }, ctx),
 				invite: async ({ target, role, uses, expires, note, group }, ctx) => {
 					const made = await store.createInvite(

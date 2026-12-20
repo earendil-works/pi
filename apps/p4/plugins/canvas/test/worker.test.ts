@@ -1,10 +1,10 @@
-// The board kind's tools, run by a real session's agents on a faux model (`testHarness`): `make` in the session (the
-// agents Admin of it); `draw` in board coordinates (a stroke and a line stored in units of their box), `view` (a PNG
-// with the items in its region as JSON), `read` (by stacking order, a region keeping only what is in it), `change`
-// (only the fields given, an erased item skipped) and `erase`, each as the agents; a board they may only
-// look at refuses a draw with what they may do; two changes at once both hold, and words for an item that is no text
-// refuse the whole change. A person with the board open watches the agents' cursor walk over what they draw; nobody
-// watching, a draw adds at once. A mentioned board expands to its picture and its items as JSON, cut to the mention's budget.
+// The board kind's tools, run by a real session's agents on a faux model (`testHarness`): `make` in the session (no
+// role of the agents' own on it); `draw` in board coordinates (a stroke and a line stored in units of their box),
+// `view` (a PNG with the items in its region as JSON), `read` (by stacking order, a region keeping only what is in it),
+// `change` (only the fields given, an erased item skipped) and `erase`, each as the agents; a board they may only look
+// at refuses a draw with what they may do; two changes at once both hold, and words for an item that is no text refuse
+// the whole change. A person with the board open watches the agents' cursor walk over what they draw; nobody watching,
+// a draw adds at once. A mentioned board expands to its picture and its items as JSON, cut to the mention's budget.
 //
 // One server and one harness for the file: every case makes boards of its own.
 
@@ -98,7 +98,7 @@ async function madeBoard(name: string): Promise<BoardId> {
 }
 
 describe("the board kind's tools", () => {
-	it("make a board (the agents Admin of it), draw on it in board coordinates, and read it back", async () => {
+	it("make a board (no role of the agents' own on it), draw on it in board coordinates, and read it back", async () => {
 		const board = await madeBoard("Flow");
 		const result = (await script(`
 			const board = "${board}";
@@ -126,7 +126,7 @@ describe("the board kind's tools", () => {
 			["tint", "end", 3, "Start"],
 		);
 		const rows = await store.rolesAt(board as ThingId, context);
-		assert.ok(rows.some(({ party, role }) => party.kind === "agent" && role === "admin"));
+		assert.ok(!rows.some(({ party }) => party.kind === "agent"), "no maker row for the agents");
 	});
 
 	it("view a board as a PNG with the items in its region as JSON", async () => {

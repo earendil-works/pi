@@ -14,10 +14,12 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	type EpochMs,
 	foldName,
 	type KindName,
 	type Mark,
 	method,
+	NO_TIME,
 	openStore,
 	type P4Principal,
 	type Party,
@@ -52,10 +54,13 @@ import { NO_LOCKS } from "../../src/things/policy-locks.ts";
 import { Summaries } from "../../src/things/summaries.ts";
 import {
 	ArchiveClock,
+	ElevationEnds,
+	Elevations,
 	HomeMark,
 	KindForms,
 	Marks,
 	NO_PARENT,
+	NO_REQUEST,
 	Places,
 	pathOf,
 	Roles,
@@ -187,6 +192,8 @@ const probeFacet = defineFacet((host) => {
 			places: self.table(Places),
 			records: self.table(ThingRecords),
 			roles: self.table(Roles),
+			elevations: self.table(Elevations),
+			elevationEnds: self.table(ElevationEnds),
 			switches: self.table(Switches),
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
@@ -312,6 +319,17 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				by,
 				byKey: sourceKey(by),
 			}),
+		/** `party`'s elevation at `at`, given by the test maker, until `until` (`NO_TIME` when left out). */
+		elevation: (tx: Tx, at: WorkspaceId, party: Party, until: EpochMs = NO_TIME) =>
+			tx.put(tables.elevations, {
+				at,
+				partyKey: partyKey(party),
+				party,
+				by,
+				grantedAt: ids.epochMs(0),
+				until,
+				request: NO_REQUEST,
+			}),
 		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => put.thing(tx, thing, workspace, Board.name),
 		/** A thing of `kind` living at `workspace`, named by its id, made by the test maker. */
 		thing: (tx: Tx, thing: ThingId, workspace: WorkspaceId, kind: KindName) => {
@@ -377,7 +395,9 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 								() => {},
 							)
 							.then(({ after }) => after)
-					: archives.restore(tx, { parent, workspace }, undefined, () => {}, changes).then(({ after }) => after),
+					: archives
+							.restore(tx, { parent, workspace }, undefined, () => {}, changes, clock.now())
+							.then(({ after }) => after),
 			context,
 		);
 		world.archivedChanged(changes.archivedUnder);

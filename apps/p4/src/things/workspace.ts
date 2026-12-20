@@ -126,8 +126,8 @@ export const InviteExpires = int({ min: MINUTE, max: 90 * DAY });
  * `archiveWorkspace`, `removeWorkspace` and `moveWorkspace` (a workspace right below; what a move would take is
  * `MovePreview`'s); Rename `setName` and `setOpensWith` (the workspace itself), `renameThing` and `setView` (things
  * here); Hide `hideThing` and `setShowsThings`; Share the plugin roles offered here (`roles`) and the people calls
- * (`setRole`, `setRoleExtra`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`,
- * `removeGroup`; whom to give a role is `PickerList`'s); the internal tick `make` gives `makeThing` and
+ * (`setRole`, `setRoleExtra`, `unsetRole`, `takeBack`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`,
+ * `makeGroup`, `removeGroup`; whom to give a role is `PickerList`'s); the internal tick `make` gives `makeThing` and
  * `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
@@ -135,8 +135,9 @@ export const Workspace = thingsPlugin.remote("workspace", {
 	// plugin roles offered here (`roles`, given by `share`), which `setRole` checks `extras` against; `moveReport` and
 	// `invitePreview` leave for the objects `MovePreview` and `InvitePreview`, `InviteAgents`; a child row's `leaf`.
 	// 6: people with Request may raise a request. 7: a present child row's own access (`RowAccess`). 8: `inviteLink`.
-	// 9: `setRole` changes the rung only (no `extras`); `setRoleExtra` one plugin role.
-	version: 9,
+	// 9: `setRole` changes the rung only (no `extras`); `setRoleExtra` one plugin role. 10: `takeBack` (an elevation
+	// here); a present child row's `elevated` (`RowAccess`).
+	version: 10,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
@@ -155,7 +156,8 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		raise: method(obj(RequestFields), RaisedRequest),
 		/**
 		 * Makes a thing of thing kind `kind` living here, as the caller: only a kind `makes` offers at the make's commit;
-		 * `input` checked against the kind's schema on the server. The maker is Admin of it. Answers its id.
+		 * `input` checked against the kind's schema on the server. A person maker is Admin of it (a session's agents get
+		 * no row on it). Answers its id.
 		 */
 		makeThing: method(MakeArgs, obj({ thing: ThingId })),
 		/**
@@ -222,6 +224,11 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		setRoleExtra: method(obj({ party: Party, extra: str({ max: 200 }), on: bool(), thing: opt(ThingId) })),
 		/** Removes `party`'s row here, or on `thing` ("Use inherited"). */
 		unsetRole: method(obj({ party: Party, thing: opt(ThingId) })),
+		/**
+		 * Takes back `party`'s elevation here (target §11, "Elevations"): only it goes, the party's role row here stays as
+		 * it is; none here takes nothing. An elevated session's agents hold Share here by it, so they drop their own.
+		 */
+		takeBack: method(obj({ party: Party })),
 		/** Private: rows from above stop here (an Admin row from above passes). */
 		setPrivate: method(obj({ private: bool() })),
 		/**
@@ -282,6 +289,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 				"setRole",
 				"setRoleExtra",
 				"unsetRole",
+				"takeBack",
 				"setPrivate",
 				"invite",
 				"inviteLink",

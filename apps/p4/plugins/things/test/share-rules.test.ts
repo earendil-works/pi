@@ -26,6 +26,7 @@ function row(name: string, fields: Partial<ShareRow> = {}): ShareRow {
 		opens: true,
 		extrasHere: [],
 		owner: false,
+		elevation: null,
 		...fields,
 	};
 }

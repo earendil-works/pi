@@ -17,6 +17,7 @@ import {
 	and,
 	type Context,
 	type Ctx,
+	epochNow,
 	eq,
 	type FacetHost,
 	forbidden,
@@ -112,6 +113,9 @@ import {
 	takenByRemoveMember,
 	WORKSPACE_KIND,
 } from "./contract.ts";
+import { runDeadlines } from "./deadlines.ts";
+import { ElevationEndWrites } from "./elevation-ends.ts";
+import { ElevationWrites, elevationRefusal, type StoredElevation } from "./elevations.ts";
 import { SYSTEM_CLOCK } from "./expiries.ts";
 import {
 	InviteWrites,
@@ -162,9 +166,10 @@ import { InstalledPolicy } from "./policy-store.ts";
 import { type PolicyValues, type PushReport, policyValuesOf, valuesEntries } from "./policy-values-report.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
-import { runRequestDeadlines } from "./request-deadlines.ts";
+import { AskRole } from "./request-builtins.ts";
+import type { ElevationEnding } from "./request-contract.ts";
 import { serveRequestDeliveries } from "./request-delivery.ts";
-import { AskRole } from "./request-role.ts";
+import { AskElevation } from "./request-elevation.ts";
 import { RequestTypes } from "./request-server.ts";
 import { RequestStore, requestFormAllows } from "./request-store.ts";
 import { RequestForms } from "./request-tables.ts";
@@ -190,9 +195,12 @@ import type { SummaryDeclaration } from "./summary.ts";
 import {
 	ArchiveClock,
 	type Changes,
+	ElevationEnds,
+	Elevations,
 	HomeMark,
 	KindForms,
 	Marks,
+	NO_REQUEST,
 	NOT_ARCHIVED,
 	opensWithOf,
 	PendingSecretsV1,
@@ -228,6 +236,10 @@ import {
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { type PolicyChange, World } from "./world.ts";
 
+const EXPIRED: ElevationEnding = { kind: "expired" };
+const TAKEN_BACK: ElevationEnding = { kind: "taken-back" };
+const REMOVED: ElevationEnding = { kind: "removed" };
+
 /** `pi.json`'s state as the config reader publishes it. */
 type PiConfigState = ConfigState<PiConfig, AdminPiConfig>;
 
@@ -257,6 +269,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			places: self.table(Places),
 			records: self.table(ThingRecords),
 			roles: self.table(Roles),
+			elevations: self.table(Elevations),
+			elevationEnds: self.table(ElevationEnds),
 			switches: self.table(Switches),
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
@@ -341,6 +355,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const cleanup = new Cleanup(t);
 		const records = new RecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
 		const roles = new RoleWrites(t);
+		const elevationWrites = new ElevationWrites(t);
+		const elevationEnds = new ElevationEndWrites(t, () => deliveries);
+		// Their agents told of the ends `ended` (deleted in `tx`), their deliveries started once the store is live.
+		const tellEnded = (tx: Tx, ended: readonly StoredElevation[], end: ElevationEnding, named?: string) =>
+			elevationEnds.tell(tx, ended, end, live !== undefined, named);
+		// Raised by every commit that changed the live elevations: the ends' loop reads its nearest end again.
+		const elevationsChanged = self.writable(0);
+		self.subscribeCommit((commit) => {
+			if (commit.changes(caches.elevations).length > 0) elevationsChanged.set(elevationsChanged.value + 1);
+		});
 		const treeKinds: TreeKinds = { kind: kindOf, workspaceKind };
 		const tree = new TreeWrites(t, caches, treeKinds, roles, cleanup);
 		// A make still to run `made` holds its subtree's archive back (set once the make jobs are declared, below).
@@ -545,6 +569,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.subscribeCommit((commit) => {
 			if (
 				commit.changes(caches.roles).length > 0 ||
+				// An elevation granted or gone; a renewal changing only its end changes no access.
+				commit
+					.changes(caches.elevations)
+					.some(({ before, after }) => before === undefined || after === undefined) ||
 				commit.changes(caches.groupMembers).length > 0 ||
 				commit.changes(caches.places).length > 0 ||
 				commit.changes(caches.switches).length > 0 ||
@@ -588,6 +616,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner.person } });
 					// The records of pushed values, before the first install compares them with the files.
 					await pushRecords.load(tx);
+					// Elevations past their end while the store was closed, gone before anything is served; their ends are
+					// recorded here and told once the store is live (`startAll`: a job starts only then). No archive list is
+					// open yet: none to tell of an archived one's end.
+					await tellEnded(tx, await elevationWrites.expire(tx, epochNow(), { archivedUnder: new Set() }), EXPIRED);
+					// Role asks are replaced by elevations: an older store's open ones expire now (the deadlines' loop
+					// closes them, telling their agents).
+					requests.retireRoleAsks(tx);
+					// An older store's maker rows of agents, gone before anything reads them. Last: a read of the roles table
+					// after a bulk write on it in one transaction is refused (`read_after_bulk`).
+					await roles.dropAgentMakerRows(tx);
 					return owner.person;
 				}, ctx);
 				// `pi.json`'s state attached first and its first value installed before the World is made: no gap, and
@@ -773,7 +811,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// workspaces, the tellings of cleared ones, the plugins' steps for the removed persons.
 				for (const row of retired) lifecycle.retireIn(tx, row);
 				for (const line of changes.cut) {
-					removal.removeIn(tx, line);
+					// The agents elevated at the root told now, by its name, which its line's cut leaves nowhere else: their
+					// elevations go with the cut, so no end of theirs comes after it (the sweep tells those below).
+					const ended = await elevationWrites.at(tx, line.workspace);
+					await tellEnded(tx, ended, REMOVED, line.name);
+					elevationWrites.removeRows(tx, ended);
+					removal.removeIn(tx, { workspace: line.workspace, kind: line.kind });
 					cut.add(line.workspace);
 				}
 				for (const workspace of changes.cleared) removal.goneIn(tx, workspace);
@@ -807,7 +850,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			// The cleanup of a removal committed before any restore began: a restore never holds it up.
 			clear: (workspace, kind, ctx) =>
-				writeIn(self.tx.bind(self), (tx, changes) => tree.clear(tx, changes, workspace, kind), ctx),
+				writeIn(
+					self.tx.bind(self),
+					async (tx, changes) => {
+						// The agents elevated at it told, read before the clear deletes them (a cut root's were told at its
+						// cut; its own agents' elevations elsewhere go with their session: nobody to tell).
+						await tellEnded(tx, await elevationWrites.at(tx, workspace), REMOVED);
+						// What it renewed, if it is a session (`ElevationApprovals`).
+						requests.sessionGone(tx, workspace);
+						return tree.clear(tx, changes, workspace, kind);
+					},
+					ctx,
+				),
 			sweptArchived: () => world?.archivedSwept(),
 			hooks,
 			workspaceGoneNames: () =>
@@ -903,11 +957,30 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const personsRemoved = servePersonsRemoved(self, { steps: personsRemovedSteps, incarnation });
 		const deliveries = serveRequestDeliveries(self, {
 			incarnation,
-			available: ({ delivery }, ctx) => gated((tx) => requests.deliveryPending(tx, delivery), ctx),
-			resolve: ({ delivery }, ctx) => gated((tx) => requests.resolveDelivery(tx, delivery), ctx),
+			available: ({ delivery }, ctx) =>
+				gated(
+					(tx) =>
+						delivery.kind === "elevation"
+							? elevationEnds.pending(tx, delivery.id)
+							: requests.deliveryPending(tx, delivery),
+					ctx,
+				),
+			chosen: (id, ctx) => gated((tx) => elevationEnds.chosen(tx, id), ctx),
+			choose: (id, chosen, ctx) => gated((tx) => elevationEnds.conversation(tx, id, chosen), ctx),
+			resolve: ({ delivery }, ctx) =>
+				gated(
+					(tx) =>
+						delivery.kind === "elevation"
+							? elevationEnds.notice(tx, delivery.id, world!.listReads())
+							: requests.resolveDelivery(tx, delivery),
+					ctx,
+				),
 			requeue: (placements, ctx) => gated((tx) => requests.requeueDeliveries(tx, placements), ctx),
 			acknowledge: ({ delivery }, result, ctx) =>
-				gated((tx) => requests.acknowledgeDelivery(tx, delivery, result), ctx),
+				gated(async (tx) => {
+					if (delivery.kind === "elevation") elevationEnds.told(tx, delivery.id);
+					else await requests.acknowledgeDelivery(tx, delivery, result);
+				}, ctx),
 		});
 		const requests: RequestStore = new RequestStore(
 			self,
@@ -915,7 +988,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			() => world!.listReads(),
 			() => requestTypes.value,
 			deliveries,
-			{ checks, roles },
+			{ checks, elevations: elevationWrites },
 			thingRequestKinds(
 				() => kinds.value,
 				() => interfaces.value,
@@ -947,12 +1020,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			world?.views.redeclaredFor(notifySummaries(ctx));
 			// A version 1 store's uncommitted secret writes, into the records as uncommitted ones (tables.ts).
 			await self.tx((tx) => movePendingSecrets(t.records, pendingSecretsV1, tx), ctx);
+			// The ends the open recorded (or an earlier run's, still to tell), their deliveries started.
+			await write((tx) => elevationEnds.startAll(tx), ctx);
 			await seeding.all(ctx);
 		});
 		self.onLive((ctx) => {
 			// Use the routine's lifetime signal, not its call: an idle timer must not hold up the old World's reload.
 			// The loop takes no ctx.get references. An in-flight transaction is still fenced by the store's attempt.
-			void runRequestDeadlines(
+			void runDeadlines(
 				requestWrites,
 				restoring,
 				(turn) => self.tx((tx) => requests.deadline(tx), turn),
@@ -965,9 +1040,37 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						if (!isRestoreRefusal(error)) throw error;
 					}
 				},
+				"request deadlines",
 				ctx,
 			).catch((error: unknown) => {
 				if (ctx.abortSignal?.aborted !== true) reportError("things: applying request deadlines", error, ctx);
+			});
+		});
+		self.onLive((ctx) => {
+			// The elevations' ends (target §11): each a write at its `until`, the timer armed for the nearest one and
+			// read again after every commit that changed the elevations (as the request deadlines' loop above).
+			void runDeadlines(
+				elevationsChanged,
+				restoring,
+				async (turn) => {
+					const at = await self.tx((tx) => elevationWrites.nextEnd(tx), turn);
+					return at === undefined ? null : { at };
+				},
+				async (_due, turn) => {
+					try {
+						await write(
+							async (tx, changes) =>
+								await tellEnded(tx, await elevationWrites.expire(tx, epochNow(), changes), EXPIRED),
+							turn,
+						);
+					} catch (error) {
+						if (!isRestoreRefusal(error)) throw error;
+					}
+				},
+				"elevations' ends",
+				ctx,
+			).catch((error: unknown) => {
+				if (ctx.abortSignal?.aborted !== true) reportError("things: applying elevations' ends", error, ctx);
 			});
 		});
 		// The kinds and the interfaces' owners now, installed as the World's snapshot and the policy's together, on every
@@ -1019,7 +1122,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await self.tx(async (tx) => {
 				for (const { value: type } of requestTypes.value.values()) {
 					// The internal declaration's raise, not the plugin registry, owns its recorded form.
-					if (type.name === AskRole.name || type.name === ThingRequestForm.name) continue;
+					if (type.name === AskRole.name || type.name === AskElevation.name || type.name === ThingRequestForm.name)
+						continue;
 					const recorded = await tx.get(requestForms, { type: type.name });
 					if (recorded === undefined || type.version > recorded.version) {
 						tx.put(requestForms, { type: type.name, version: type.version, fingerprint: type.fingerprint });
@@ -1085,9 +1189,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						const who = asks.who(caller);
 						const own = asks.roleAt(who, session).role;
 						if (own === "none" || !reaches(own, participant)) return false;
-						// Role is the exception: it may ask above the session without already holding a role there.
+						// An elevation is the exception: it may ask above the session without already holding a role there.
 						const at = ask.workspace ?? session;
-						if (at === session || ask.type === AskRole.name) return true;
+						if (at === session || ask.type === AskElevation.name) return true;
 						const target = asks.roleAt(who, at).role;
 						return target !== "none" && reaches(target, participant);
 					},
@@ -1223,7 +1327,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							return after;
 						}, ctx),
 					);
-				const restored = write((tx, changes) => archive.restore(tx, args, permission, check(tx), changes), ctx);
+				const restored = write(async (tx, changes) => {
+					// The elevations past their end first (index `by_until`): a restore brings none back, and the archive
+					// lists they leave are told (`expire`); its plan leaves out those ended by the same time.
+					const now = epochNow();
+					await tellEnded(tx, await elevationWrites.expire(tx, now, changes), EXPIRED);
+					return archive.restore(tx, args, permission, check(tx), changes, now);
+				}, ctx);
 				// The rows a restore brings back were skipped by the pass while archived: what they run is settled now, by a
 				// pass over the kinds of those still to settle (none: no pass).
 				return restored.then(({ after, things }) => {
@@ -1529,6 +1639,32 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(c) => shareCheck({ workspace, thing }, c),
 						(asks) => roleRowRefusal(asks.reads, rowAt(workspace, thing), party),
 					),
+				),
+			elevate: ({ workspace, party, until, by, request = NO_REQUEST }, ctx) =>
+				write((tx) => elevationWrites.put(tx, { at: workspace, party, by, until, request }), ctx, {
+					structure: (asks) => {
+						liveRefusal(asks.reads, workspace);
+						roleRowRefusal(asks.reads, { kind: "workspace", workspace }, party);
+						elevationRefusal(asks.reads, party, until, epochNow());
+					},
+				}),
+			takeBack: ({ caller, workspace, party }, ctx) =>
+				write(
+					async (tx) => {
+						const ended = await elevationWrites.remove(tx, workspace, party);
+						// The agents dropping their own know it: told only of another's Take back.
+						const own = caller?.kind === "agent" && party.kind === "agent" && caller.session === party.session;
+						if (ended !== undefined && !own)
+							await tellEnded(
+								tx,
+								[ended],
+								caller?.kind === "person" ? { kind: "taken-back", by: caller.person } : TAKEN_BACK,
+							);
+						return null;
+					},
+					ctx,
+					// Share at its place, which the elevated agents hold there by it: their own Take back passes.
+					{ permission: permitted(caller, (c) => shareCheck({ workspace }, c)) },
 				),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
 			renamePerson: (args, ctx) => write((tx) => people.renamePerson(tx, args), ctx),
@@ -1984,6 +2120,21 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 					query(Roles)
 						.where((r) => eq(r.partyKey, partyKey))
 						.orderBy((r) => r.archivedAt, "asc"),
+			},
+		),
+		elevations: self.queries(
+			t.elevations,
+			{
+				map: ({ at, party, by, grantedAt, until, request }) => ({ at, party, by, grantedAt, until, request }),
+			},
+			{
+				// The key's prefix: the elevations at a place.
+				at: ({ at }: { at: WorkspaceId }) => query(Elevations).where((e) => eq(e.at, at)),
+				// Index `archived_party`, in its order: a party's elevations, the live ones first.
+				ofParty: ({ partyKey }: { partyKey: PartyKey }) =>
+					query(Elevations)
+						.where((e) => eq(e.partyKey, partyKey))
+						.orderBy((e) => e.archivedAt, "asc"),
 			},
 		),
 		switches: self.queries(

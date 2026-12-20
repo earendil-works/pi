@@ -15,12 +15,14 @@
 // at or above its parent would show it, so a caller who knows only its id learns its parent and nothing more.
 import {
 	and,
+	type EpochMs,
 	eq,
 	gte,
 	inArray,
 	lt,
 	type PartyKey,
 	query,
+	type Role,
 	type ThingOrWorkspaceId,
 	type Tx,
 	type WorkspaceId,
@@ -32,8 +34,8 @@ import type { Caches } from "./caches.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { ArchivedRow } from "./lists.ts";
 import type { PathAsker } from "./presence-paths.ts";
-import { type RoleRowView, roleAt } from "./role-at.ts";
-import { NOT_ARCHIVED, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
+import { type RoleRowView, roleAt, type WalkRows } from "./role-at.ts";
+import { Elevations, NOT_ARCHIVED, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
 
 /**
  * What is read, as a person or a session's agents: the archive list of a workspace (`below`; `""`: Pi's), or one
@@ -103,6 +105,19 @@ async function judged(
 	const { items } = await tx.page(t.roles, held, ids.length * parties.length);
 	// Rows at the archived workspaces found, by place and party (a key built once per row read).
 	for (const row of items) archived.set(`${row.at}\n${row.partyKey}`, row);
+	// The reader's elevations at them, archived with them (the key's prefix), by the same key.
+	const elevated = new Set<string>();
+	const elevations = query(Elevations).where((e) =>
+		and(
+			inArray(
+				e.at,
+				lines.map(({ workspace }) => workspace),
+			),
+			inArray(e.partyKey, parties),
+		),
+	);
+	for (const row of (await tx.page(t.elevations, elevations, ids.length * parties.length)).items)
+		elevated.add(`${row.at}\n${row.partyKey}`);
 	const { closed, depends } = await closedByRestore(tx, t, reads.c, lines);
 	const live = reads.c.roles;
 	const rows = lines
@@ -112,11 +127,15 @@ async function judged(
 				// The parent is live, and so is every line above it (checked where the line was found).
 				...reads.rules.walkOf(line.parent)!,
 			];
-			const rowOf = (at: string, key: string) =>
-				at === line.workspace
-					? archived.get(`${at}\n${key}`)
-					: live.get({ at: at as ThingOrWorkspaceId, partyKey: key as PartyKey });
-			return roleAt(who.parties!, steps, rowOf).role !== "none";
+			const rows: WalkRows = {
+				row: (at, key) =>
+					at === line.workspace
+						? archived.get(`${at}\n${key}`)
+						: live.get({ at: at as ThingOrWorkspaceId, partyKey: key as PartyKey }),
+				elevated: (at, key) =>
+					at === line.workspace ? elevated.has(`${at}\n${key}`) : reads.rules.elevatedStep(at, key),
+			};
+			return roleAt(who.parties!, steps, rows).role !== "none";
 		})
 		.map(({ workspace, kind, name, parent, archivedAt }) => ({ workspace, kind, name, parent, archivedAt }));
 	return { rows, depends };
@@ -175,9 +194,10 @@ function past(path: readonly WorkspaceId[]): WorkspacePath {
  * Which of `lines` (archived workspaces whose parent is live) their restore makes Private, by the restore's own rule
  * (`closesSession`): a row naming a line's agents that its archive holds out (its stamp the line's) and that comes back
  * live with it (its place live now, or coming back: archived by the same archive), at a place other than the line. And
- * the workspaces and things where every row naming their agents sits, held out by this archive or another (a restore
- * of another gives such a row the line's stamp; an archive or a removal there keeps it out). Read by
- * index `archived_party` a page at a time (Chord's `rows`), with a keyed read of each row's place.
+ * the workspaces and things where every row naming their agents sits, held out by this archive or another (a restore of
+ * another gives such a row the line's stamp; an archive or a removal there keeps it out). An elevation naming them
+ * counts as such a row. Read by index `archived_party` a page at a time (Chord's `rows`), with a keyed read of each
+ * row's place.
  */
 async function closedByRestore(
 	tx: Tx,
@@ -188,18 +208,34 @@ async function closedByRestore(
 	const byId = new Map(lines.map((line) => [line.workspace as WorkspaceId, line]));
 	const closed = new Set<WorkspaceId>();
 	const depends = new Set<ThingOrWorkspaceId>();
-	const naming = query(Roles).where((r) => inArray(r.partyKey, agentKeysOf([...byId.keys()])));
-	for await (const row of tx.rows(t.roles, naming)) {
+	const agents = agentKeysOf([...byId.keys()]);
+	const judge = async (row: {
+		readonly at: ThingOrWorkspaceId;
+		readonly partyKey: PartyKey;
+		readonly role: Role;
+		readonly archivedAt: EpochMs;
+	}) => {
 		const line = byId.get(sessionOfAgent(row.partyKey))!;
 		const place = await placeOf(tx, t, row.at);
 		depends.add(row.at);
 		depends.add(place);
-		if (row.archivedAt !== line.archivedAt || !closesSession(row.role, place, line.workspace)) continue;
+		if (row.archivedAt !== line.archivedAt || !closesSession(row.role, place, line.workspace)) return;
 		const back =
 			c.workspaces.get({ workspace: place }) !== undefined ||
 			(await tx.get(t.workspaces, { workspace: place }))?.archivedAt === line.archivedAt;
 		if (back) closed.add(line.workspace);
-	}
+	};
+	for await (const row of tx.rows(
+		t.roles,
+		query(Roles).where((r) => inArray(r.partyKey, agents)),
+	))
+		await judge(row);
+	// An elevation of theirs comes back as such a row does (an Admin row's): index `archived_party`.
+	for await (const row of tx.rows(
+		t.elevations,
+		query(Elevations).where((e) => inArray(e.partyKey, agents)),
+	))
+		await judge({ ...row, role: "admin" });
 	return { closed, depends };
 }
 

@@ -29,6 +29,7 @@ export { ArrowBackIcon } from "@earendil-works/elanor-icons-react/arrow-back";
 export { ArrowDownwardIcon } from "@earendil-works/elanor-icons-react/arrow-downward";
 export { ArrowUpwardIcon } from "@earendil-works/elanor-icons-react/arrow-upward";
 export { AutoAwesomeIcon } from "@earendil-works/elanor-icons-react/auto-awesome";
+export { BoltIcon } from "@earendil-works/elanor-icons-react/bolt";
 export { BuildIcon } from "@earendil-works/elanor-icons-react/build";
 export { CalendarMonthIcon } from "@earendil-works/elanor-icons-react/calendar-month";
 export { CallSplitIcon } from "@earendil-works/elanor-icons-react/call-split";

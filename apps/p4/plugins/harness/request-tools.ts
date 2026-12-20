@@ -16,7 +16,6 @@ import {
 	Question,
 	QuestionFields,
 	type RequestId,
-	Rung,
 	type SessionId,
 	SessionRequestPage,
 	SessionRequestReceipt,
@@ -28,8 +27,9 @@ import {
 	unknown,
 	Workspace,
 	WorkspaceId,
+	withTicks,
 } from "@earendil-works/p4/v1";
-import { AskRole, chord, RoleRequestWhy, raiseAsAgents, ThingRequest } from "@earendil-works/p4/v1/worker";
+import { AskElevation, chord, ElevationWhy, raiseAsAgents, ThingRequest } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool } from "./harness-part.ts";
 
 const Request = described(str<RequestId>(), "The request id returned by a request tool or `requests`.");
@@ -38,7 +38,8 @@ const Request = described(str<RequestId>(), "The request id returned by a reques
 export function requestTools(session: SessionId) {
 	return [
 		askTool(),
-		askRoleTool(),
+		askElevationTool(),
+		dropElevationTool(session),
 		requestThingTool(),
 		requestSchemaTool(session),
 		requestsTool(session),
@@ -67,23 +68,43 @@ function askTool() {
 	});
 }
 
-function askRoleTool() {
+function askElevationTool() {
 	return defineTool({
-		name: agentTool(Workspace.name, "ask-role"),
+		name: agentTool(Workspace.name, "ask-elevation"),
 		description:
-			"Asks the Admins of a workspace above this session to set its agents' role there, even if they already hold " +
-			"that role or a higher one. The request is itself the question to them: a card they approve or decline, " +
-			"and no authority changes until they approve. Returns immediately; their answer comes to this conversation " +
-			"as a message: end your turn rather than waiting for it. A new or " +
-			"changed grant makes the session Private. A pending ask for the same workspace and role is reused.",
+			"Asks a person for Admin at a workspace (an elevation): your session, or a place above it (`workspace` from " +
+			`${agentTool(Workspace.name, "workspaces")}). Ask at the place whose Admins are the people you work with: ` +
+			"only an Admin of that place sees the ask (an Admin of a project never sees one at Global). The person " +
+			"approves or declines and chooses how long it lasts (an hour, until they take it back, or a time); no " +
+			"authority changes until they approve. Returns at once; the answer comes to this conversation as a message: " +
+			"end your turn rather than waiting for it. Admin outside your session makes it Private. When the elevation " +
+			"ends (its time, or taken back) you are told. A pending ask at the same workspace is reused.",
 		parameters: obj({
-			workspace: described(WorkspaceId, "An ancestor's `workspace` from `workspaces`, strictly above this session."),
-			role: described(Rung, "The role the session's agents should have there."),
-			why: described(RoleRequestWhy, "Why the session's agents should have that role there."),
+			workspace: described(WorkspaceId, "Your session's or a place above it's `workspace` from `workspaces`."),
+			why: described(ElevationWhy, "What you need Admin there for: what the person approves."),
 		}),
 		structuredOutputSchema: SessionRequestReceipt,
-		execute: async ({ workspace, role, why }, _api, context) =>
-			answered(await raiseAsAgents(AskRole, { workspace, input: { role }, why }, context)),
+		execute: async ({ workspace, why }, _api, context) =>
+			answered(await raiseAsAgents(AskElevation, { workspace, input: {}, why }, context)),
+	});
+}
+
+function dropElevationTool(session: SessionId) {
+	return defineTool({
+		name: agentTool(Workspace.name, "drop-elevation"),
+		description:
+			"Gives up your elevation (Admin given by a person) at a workspace once you are done there; your role there " +
+			"stays as it was. Answers `{}`; none there changes nothing.",
+		parameters: obj({ workspace: described(WorkspaceId, "Where the elevation holds.") }),
+		structuredOutputSchema: obj({}),
+		execute: async ({ workspace }, _api, context) => {
+			await chord(async (ctx) => {
+				const place = withTicks(await ctx.get(Workspace, { workspace }), "share");
+				// Elevated there, the agents hold Share there by it: without, they hold none there to drop.
+				if (place !== undefined) await place.takeBack({ party: { kind: "agent", session } }, ctx);
+			}, context);
+			return answered({});
+		},
 	});
 }
 

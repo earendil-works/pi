@@ -259,7 +259,7 @@ describe("move from a script", () => {
 			new RegExp(`^you may not move ${there}: your role where it lives gives no Move`),
 		);
 		const noPlace = (workspace: string) =>
-			`${workspace} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`;
+			`${workspace} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`;
 		assert.deepEqual(
 			[why.toAway, why.toGone, why.placeAway],
 			[noPlace(unseen), noPlace("w_nothing"), noPlace(unseen)],
