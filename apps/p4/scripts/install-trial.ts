@@ -187,6 +187,15 @@ if (import.meta.main) {
 		};
 		const server = row("pid");
 		check(server !== undefined, `pi-roam status: ${status}`);
+		// A runner with libatomic installed would otherwise pass even if the Node piece needed the system copy.
+		if (process.platform === "linux") {
+			const library = await realpath(join(build, "node", "lib", "libatomic.so.1"));
+			const maps = await readFile(`/proc/${server}/maps`, "utf8");
+			check(
+				maps.split("\n").some((line) => line.endsWith(` ${library}`)),
+				`server did not load ${library}`,
+			);
+		}
 		const top = row("supervisor") ?? server!;
 		// Every process of the Pi, checked when first seen: sampled while the apply builds (Chord stops esbuild's
 		// service when it is idle) and once a session's worker runs.

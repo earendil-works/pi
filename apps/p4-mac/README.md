@@ -157,8 +157,9 @@ scripts/nightly-daemons.sh ../../packages/env  # the nightly's pi-env daemons in
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
-the `PATH`, Xcode, perl, jq, nodejs.org (the official Node archives of the four platforms with a Node piece) and the npm
-registry (esbuild's packages of those platforms), downloads kept in `$TMPDIR/p4-pieces-cache/`, and every system's
+the `PATH`, Xcode (including `ar` and `c++`), perl, jq, nodejs.org (the official Node archives), the npm registry
+(esbuild's packages), GitHub (PatchELF source) and deb.debian.org (libatomic for the Linux Node pieces only).
+Downloads are kept in `$TMPDIR/p4-pieces-cache/`. It also needs every system's
 pi-env daemon in `packages/env/bin/` (`pi-env-<system>/pi-env`, mode 0755): `scripts/nightly-daemons.sh
 ../../packages/env` puts the latest nightly's there, each piece checked against its manifest. The app ships the pi-env
 pieces `pieces:p4:local` makes of them, and `sign-app.sh` refuses any other daemon than those of the folder it is given
