@@ -145,7 +145,6 @@ export function AddPeople({
 		<Stack align="stretch" className={styles.accessStep} data-things-add-people-sheet="">
 			<Stack gap="xSmall">
 				<Button
-					className={styles.touchTarget}
 					data-things-add-back=""
 					disabled={action.pending}
 					hierarchy="tertiary"
@@ -211,7 +210,6 @@ export function AddPeople({
 				<Stack align={narrow ? "stretch" : "end"}>
 					<Button
 						aria-describedby={warns ? `${recipientId} ${privacyNoteId}` : recipientId}
-						className={styles.touchTarget}
 						data-things-add-go=""
 						disabled={people.kind !== "ready" || privacyUnknown}
 						onClick={save}

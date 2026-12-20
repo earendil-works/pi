@@ -6,8 +6,8 @@
  * and set off by a hairline, Sign out at its foot over a hairline; the chosen section beside it under a one-line head
  * (its heading, the close button), scrolling within the modal; a sheet opened over it dims it. On a phone a sheet at the
  * window's height on the page's own colour, in pages, its bar's buttons touch targets. Two kinds of line: the frame's
- * (the modal's edge, the navigation's, the line over Sign out) run edge to edge; the rows' run between rows only, where
- * the rows' text does. Elanor's tokens only.
+ * (the modal's edge, the navigation's, the line over Sign out) run edge to edge; the phone's rows are the kit's, with
+ * its lines, as a Settings face's. Elanor's tokens only.
  */
 .modal.modal {
 	/* The section's inset: its rows' text starts where its heading's does, a row's fill reaching past it. */
@@ -151,34 +151,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-/*
- * The phone's list of sections (the kit's rows, which draw a line over a list and under each row, as on a Settings
- * face): a grouped list instead, its lines between rows only, none under a heading or after the last row, each where
- * the rows' text starts and ends (a row's padding in from its box).
- */
-:is(.group, .phoneSignOut) > ul {
-	border-block: 0;
-}
-
-:is(.group, .phoneSignOut) > ul > li {
-	border-block-end: 0;
-}
-
-:is(.group, .phoneSignOut) > ul > li + li::before {
-	position: absolute;
-	inset-block-start: 0;
-	inset-inline: var(--semantic-dimension-space-padding-small);
-	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	content: "";
-	pointer-events: none;
-}
-
-/* A row's fill (hovered, focused) takes the place of the lines at its edges. */
-:is(.group, .phoneSignOut) > ul > li:has(> :is(a, button):is(:hover, :focus-visible))::before,
-:is(.group, .phoneSignOut) > ul > li:has(> :is(a, button):is(:hover, :focus-visible)) + li::before {
-	visibility: hidden;
 }
 
 /*

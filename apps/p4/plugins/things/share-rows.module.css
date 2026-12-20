@@ -3,13 +3,6 @@
  * Elanor's tokens only.
  */
 
-@media (width < 48rem) {
-	.touchTarget {
-		min-block-size: var(--semantic-dimension-size-x-large);
-		min-inline-size: var(--semantic-dimension-size-x-large);
-	}
-}
-
 /* Let the selected recipient's full name wrap, including long session titles or email addresses. */
 .recipientText {
 	min-inline-size: 0;

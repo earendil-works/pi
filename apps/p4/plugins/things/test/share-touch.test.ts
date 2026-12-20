@@ -1,8 +1,9 @@
 // Share's phone targets (ERNDL-1503 step 3, review round 1: Opus M2): every row a finger presses in Share and its
-// sheets is a phone's row, 48 px high and the sheet's width at least 48 (page.md: touch targets at least the x-large
-// size): the parties' rows, Add people, Make group, Invite link, Private's row, the open links; a party's sheet (Open,
-// Role, removal) and its Role's choices; a link's sheet (the people who came, Revoke); the invite sheet's rows and its
-// group's choices. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// sheets is a phone's row, 48 px high and the sheet's width at least 48: the parties' rows, Private's row, the open
+// links; a party's sheet (Open, Role, removal) and its Role's choices; a link's sheet (the people who came, Revoke); the
+// invite sheet's rows and its group's choices. Share's buttons (Add access, Create link) are Elanor's own size, as
+// every button's (page.md: phone touch targets at least 24 px). Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -47,13 +48,7 @@ describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
 					measured.push(...sizes);
 				}
 			};
-			await measure(
-				"[data-things-share-row]",
-				"[data-things-add-people]",
-				"[data-things-invite-open]",
-				"[data-things-private]",
-				"[data-things-link]",
-			);
+			await measure("[data-things-share-row]", "[data-things-private]", "[data-things-link]");
 			// A party's sheet and its Role's choices (the current one picked again).
 			await openParty(w, kim);
 			await measure(

@@ -174,7 +174,6 @@ export const ShareRows = memo(function ShareRows({
 					</Heading>
 					{share === undefined ? null : (
 						<Button
-							className={styles.touchTarget}
 							data-things-add-people=""
 							iconStart={<AddIcon />}
 							onClick={() => setOpen(ADD)}
@@ -220,7 +219,6 @@ export const ShareRows = memo(function ShareRows({
 							{t("shareByLink")}
 						</Heading>
 						<Button
-							className={styles.touchTarget}
 							data-things-invite-open=""
 							hierarchy="secondary"
 							iconStart={<LinkIcon />}
