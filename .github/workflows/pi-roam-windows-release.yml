@@ -39,7 +39,7 @@
 # The environments (owner, 2026-12-11), deploying from the branch main only, created by Armin once the identity
 # validation is complete; the Azure side (an Entra app with a federated credential for
 # repo:earendil-works/pi:environment:pi-windows-release, the role Artifact Signing Certificate Profile Signer on the
-# profile) by Jakob:
+# profile) by Jakob; both with apps/p4-windows/ci/release-setup.sh, whose header says who runs which part:
 #   pi-windows-release          variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID: whom azure/login
 #                               signs in as. No secret. What is signed with (the account and the profile) and what
 #                               verify accepts (the publisher) are this file's, so changing an environment alone

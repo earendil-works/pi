@@ -369,6 +369,17 @@ own. `gh workflow run` prints the run's URL only when GitHub returns the run; if
 repository's Actions tab (or `gh run list -w pi-roam-windows-ci.yml -e workflow_dispatch`), set `run` to its id, and
 continue from `gh run watch`. The release publishes to the nightly channel: it is no dry run.
 
+**Signing's setup** is `ci/release-setup.sh` (its header says who runs which part). No secret is involved: azure/login
+trades the release job's GitHub OIDC token for the token of an Entra app registration through a federated credential
+for `repo:earendil-works/pi:environment:pi-windows-release`, so `pi-windows-release` holds three IDs. An admin of the
+repository runs `ci/release-setup.sh environments` (both environments, deploying from main only); someone with rights
+in the Azure tenant and subscription runs `ci/release-setup.sh azure` after `az login`: it checks that the certificate
+profile is Active, prints its subject and the account's URI and compares them with the workflow's `RELEASE_PUBLISHER`
+and `ARTIFACT_SIGNING_ENDPOINT`, makes or reuses the app registration, its service principal, the federated credential
+and the role Artifact Signing Certificate Profile Signer on the profile, and prints the `variables` command with the
+three IDs, which the admin runs. `ci/release-setup.sh status` shows what is set up; every part can run again and
+changes only what is missing.
+
 - `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by
   entry before anything is written.
 - `ci/sign-pack.ps1`: the signing job's work, with either certificate: `code.ps1`, each `Pi.exe` signed, `pack.ps1`,
@@ -380,9 +391,10 @@ continue from `gh run watch`. The release publishes to the nightly channel: it i
   the served file checked.
 - `ci/previous-contents.sh`: the newest signed nightly's contents report (`pi-roam-windows-release.yml`'s), for the
   diff.
+- `ci/release-setup.sh`: the release's GitHub environments and Azure signing identity (above).
 - `ci/test.sh`: the tests of `version.sh`, `channel.sh` and `publish.sh`, against a stand-in of dl
-  (`ci/test/stand-in-dl.py`), run by CI on Linux after shellcheck and `shfmt -d ci` (`.shellcheckrc`, `.editorconfig`);
-  on a Mac too.
+  (`ci/test/stand-in-dl.py`), and of `release-setup.sh`, against stand-ins of `gh` and `az`; run by CI on Linux after
+  shellcheck and `shfmt -d ci` (`.shellcheckrc`, `.editorconfig`); on a Mac too.
 
 ## Known limits
 

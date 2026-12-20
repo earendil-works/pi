@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the publishing scripts' tests (ERNDL-1710): every `test_*` function of every ci/test/*.sh, each in a shell of
+# Runs the tests of ci/'s scripts (ERNDL-1710): every `test_*` function of every ci/test/*.sh, each in a shell of
 # its own with ci/test/lib.sh sourced first. Prints one line per test and fails unless all passed. Needs bash, python3,
 # curl and jq (CI runs it on ubuntu-latest).
 #
