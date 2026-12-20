@@ -226,7 +226,7 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 		/// <summary>The next line, without its end; none once the stream ended first.</summary>
 		public async Task<string?> ReadAsync(CancellationToken cancellation)
 		{
-			for (;;)
+			for (; ; )
 			{
 				int end = pending.IndexOf((byte)'\n');
 				if (end >= 0)
