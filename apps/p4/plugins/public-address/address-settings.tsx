@@ -5,12 +5,12 @@
 // set here, for whoever came to sign in from elsewhere (without this plugin's own offer of a host name, which leads
 // here).
 
-import { IconButton, Stack } from "@earendil-works/elanor-react";
+import { Button, Field, Form, IconButton, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { withAbortSignal } from "@earendil-works/p4/v1";
 import {
-	AddIcon,
+	type Access,
 	CloseIcon,
 	ConfirmPopover,
-	ConfirmSheet,
 	EditIcon,
 	ErrorLine,
 	InputRow,
@@ -18,13 +18,17 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	SheetFrame,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
+	useNarrowViewport,
+	useSheet,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInAnotherDevice } from "@earendil-works/p4/v1/web/sign-in";
-import { useState } from "react";
+import { SettingsDetailSheet } from "@earendil-works/p4/v1/web/things";
+import { useEffect, useState } from "react";
 import { InAddressSettings } from "./address-parts.tsx";
 import type { PublicAddressKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -44,18 +48,21 @@ export function AddressSettings({
 	const { t } = useMessages(messages);
 	const [draft, setDraft] = useState("");
 	const [problem, setProblem] = useState<string>();
-	// The host name the sheet changes, and what is typed there.
-	const [changing, setChanging] = useState<string>();
-	const [changed, setChanged] = useState("");
+	const sheet = useSheet();
+	const [changing, setChanging] = useState<{ host: string; signal: AbortSignal }>();
+	// A replacement must not become an addition if another writer removes the original.
+	useEffect(() => {
+		if (changing && (!edit || !hosts.includes(changing.host))) sheet.close();
+	}, [changing, edit, hosts, sheet]);
 	const here = window.location.host.toLowerCase();
 	const add = async () => {
-		if (edit === undefined || draft.trim() === "") return;
+		if (edit === undefined || action.pending || draft.trim() === "") return;
 		const host = hostOf(draft);
 		if (host === undefined) return setProblem(t("notHost"));
 		if (hosts.includes(host)) return setProblem(t("already"));
 		setProblem(undefined);
 		const result = await action.run((ctx) => edit.change({ add: [host] }, ctx));
-		if (result.kind === "done") setDraft("");
+		if (result.kind === "done") setDraft((typed) => (typed === draft ? "" : typed));
 	};
 	return (
 		<Stack align="stretch" gap="small" data-public-address="">
@@ -77,8 +84,14 @@ export function AddressSettings({
 										aria-label={t("change", host)}
 										data-public-address-change-open={host}
 										onClick={() => {
-											setChanging(host);
-											setChanged(host);
+											const abort = new AbortController();
+											setChanging({ host, signal: abort.signal });
+											sheet.open("change", {
+												ended: () => {
+													abort.abort();
+													setChanging(undefined);
+												},
+											});
 										}}
 									>
 										<EditIcon />
@@ -86,7 +99,7 @@ export function AddressSettings({
 									<ConfirmPopover
 										data={{ "data-public-address-remove": host }}
 										trigger={
-											<IconButton aria-label={t("remove", host)}>
+											<IconButton aria-label={t("remove", host)} semantic="negative">
 												<CloseIcon />
 											</IconButton>
 										}
@@ -105,7 +118,7 @@ export function AddressSettings({
 				{edit === undefined ? null : (
 					<InputRow
 						data={{ "data-public-address-new": "" }}
-						label={t("add")}
+						label={t("hostName")}
 						placeholder="p4.example.com"
 						value={draft}
 						onChange={(value) => {
@@ -114,13 +127,14 @@ export function AddressSettings({
 						}}
 						onSubmit={() => void add()}
 						end={
-							<IconButton
-								aria-label={t("add")}
-								disabled={draft.trim() === "" || action.pending}
+							<Button
+								hierarchy="secondary"
+								disabled={draft.trim() === ""}
+								pending={action.pending}
 								onClick={() => void add()}
 							>
-								<AddIcon />
-							</IconButton>
+								{t("add")}
+							</Button>
 						}
 					/>
 				)}
@@ -132,34 +146,92 @@ export function AddressSettings({
 			<InAddressSettings.Provider value={true}>
 				<SignInAnotherDevice />
 			</InAddressSettings.Provider>
-			{edit === undefined || changing === undefined ? null : (
-				<ConfirmSheet
-					data={{ "data-public-address-change": changing }}
-					title={t("editTitle")}
-					text={changing === here ? t("editHere") : t("editText")}
-					act={t("save")}
-					danger={changing === here}
-					onClose={() => setChanging(undefined)}
-					onConfirm={async (ctx) => {
-						const host = hostOf(changed);
-						if (host === undefined) throw new Error(t("notHost"));
-						if (host === changing) return;
-						if (hosts.includes(host)) throw new Error(t("already"));
-						await edit.change({ remove: [changing], add: [host] }, ctx);
-					}}
-				>
-					<RowList>
-						<InputRow
-							data={{ "data-public-address-changed": "" }}
-							label={t("hostName")}
-							placeholder="p4.example.com"
-							value={changed}
-							onChange={setChanged}
-							autoFocus
-						/>
-					</RowList>
-				</ConfirmSheet>
-			)}
+			{edit && changing && sheet.isOpen("change") ? (
+				<HostChange {...changing} edit={edit} hosts={hosts} here={changing.host === here} close={sheet.close} />
+			) : null}
 		</Stack>
+	);
+}
+
+/** One confirmation form. Only Save or Enter sends the removal and addition, together. */
+function HostChange({
+	host,
+	signal,
+	edit,
+	hosts,
+	here,
+	close,
+}: {
+	readonly host: string;
+	readonly signal: AbortSignal;
+	readonly edit: Access<typeof PublicAddressKind.contract, "edit">;
+	readonly hosts: readonly string[];
+	readonly here: boolean;
+	readonly close: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const Frame = useNarrowViewport() ? SettingsDetailSheet : SheetFrame;
+	const [draft, setDraft] = useState(host);
+	const [problem, setProblem] = useState<string>();
+	const action = useAction(edit);
+	const next = hostOf(draft);
+	const unchanged = draft.trim() === "" || next === host;
+	const save = async () => {
+		if (unchanged || action.pending || signal.aborted || !hosts.includes(host)) return;
+		if (next === undefined) return setProblem(t("notHost"));
+		if (hosts.includes(next)) return setProblem(t("already"));
+		setProblem(undefined);
+		const result = await action.run((ctx) =>
+			edit.change({ remove: [host], add: [next] }, withAbortSignal(signal, ctx)),
+		);
+		if (signal.aborted) return;
+		if (result.kind === "failed") setProblem(result.error);
+		if (result.kind === "done") close();
+	};
+	return (
+		<Frame
+			title={t("editTitle")}
+			onClose={() => {
+				if (!action.pending) close();
+			}}
+		>
+			<Form data-public-address-change={host} onFormSubmit={() => void save()}>
+				<Stack align="stretch" gap="medium">
+					<Text>{t(here ? "editHere" : "editText")}</Text>
+					<Field.Root name="host">
+						<Field.Label>{t("hostName")}</Field.Label>
+						<Input
+							autoFocus
+							data-public-address-changed=""
+							autoComplete="off"
+							autoCapitalize="none"
+							spellCheck={false}
+							readOnly={action.pending}
+							value={draft}
+							onChange={(event) => {
+								setDraft(event.currentTarget.value);
+								setProblem(undefined);
+							}}
+						/>
+						<ErrorLine text={problem} />
+					</Field.Root>
+					<Stack align="end">
+						<Stack direction="row" gap="small">
+							<Button hierarchy="secondary" disabled={action.pending} onClick={close}>
+								{t("cancel")}
+							</Button>
+							<Button
+								type="submit"
+								pending={action.pending}
+								disabled={unchanged}
+								semantic={here ? "negative" : undefined}
+							>
+								{t("save")}
+							</Button>
+						</Stack>
+					</Stack>
+				</Stack>
+			</Form>
+		</Frame>
 	);
 }

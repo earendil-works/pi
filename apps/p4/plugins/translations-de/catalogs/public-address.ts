@@ -28,6 +28,7 @@ export const catalog = {
 			"Diese Seite nutzt ihn: Sie funktioniert nicht mehr, sobald er sich ändert. Öffne den Pi unter dem neuen Namen.",
 		hostName: "Hostname",
 		save: "Speichern",
+		cancel: "Abbrechen",
 		others: (hosts: string) => `Andere Plugins erlauben: ${hosts}.`,
 		onlyLocal: "Anfragen an andere Hostnamen werden abgelehnt; localhost geht immer.",
 		notHost:
