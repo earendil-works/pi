@@ -1,8 +1,9 @@
 // Where a file attached to a message lands (`Files.attach`): the workspace's folder in the machine's uploads folder
 // (`MachineHost.uploads`, Pi's uploads folder where the machine's system puts it), outside any project. A person with
 // Read alone on the machine reaches that folder too (`uploadsFolderOn`, read at each check: `reachablePath`).
-// Each file gets a random prefix before the person's name (`3fa9c21b-image.png`): two pastes of `image.png` at once
-// never meet, with no check that could race (the upload route's rename replaces what is there).
+// Each file gets a random prefix before the person's name (`3fa9c21b-image.png`), one no file there has: two pastes of
+// `image.png` at once never meet, and an attachment never names a file already there (a person with Read lands only at
+// such an address: `AttachSlots`).
 
 import { randomBytes } from "node:crypto";
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
@@ -18,7 +19,13 @@ export async function attachTarget(
 ): Promise<{ readonly folder: string; readonly path: string }> {
 	const folder = joined(at.uploads, workspace);
 	must(await at.env.createDir(folder, { recursive: true }, context));
-	return placedIn(at, folder, attachedName(name, randomBytes(4).toString("hex")), context);
+	for (;;) {
+		const target = await placedIn(at, folder, attachedName(name, randomBytes(4).toString("hex")), context);
+		const there = await at.env.fileInfo(target.path, context);
+		if (!there.ok && there.error.code === "not_found") return target;
+		// Only the machine's not-found is an absence: another failure is the caller's to see; a name taken, another one.
+		if (!there.ok) must(there);
+	}
 }
 
 /** The longest name a machine takes, in UTF-8 bytes (POSIX file systems: 255). */

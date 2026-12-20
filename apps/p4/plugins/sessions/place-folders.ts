@@ -1,11 +1,11 @@
 // The session's folders source for what people with Read on a machine reach there (`PlaceFolders`,
-// `@earendil-works/p4/v1/server/files`): where the session's main conversation and each subagent not archived work (a
-// conversation's own location, else the session's), on one machine, live from the agent thing's rows. Files asks it for
-// every place: a workspace that is no session has none (`SessionOf` names no agent thing for it). It reads the
-// session's location, every conversation's own choices and the archived subagents' keys, each whole (a capped read
-// could lose a conversation's own folder and put the session's in its place), and nothing of the conversations'
-// activity: a subagent's report changes none of what it reads. Its folders are a set, sorted, the same array while it
-// is the same.
+// `@earendil-works/p4/v1/server/files`): where the session's main conversation and each subagent not archived work, on
+// one machine, live from the agent thing's rows: the main conversation's own location, else the session's; a
+// subagent's own, else the main conversation's (its own, else the session's). Files asks it for every place: a
+// workspace that is no session has none (`SessionOf` names no agent thing for it). It reads the session's location,
+// every conversation's own choices and the archived subagents' keys, each whole (a capped read could lose a
+// conversation's own folder and put another in its place), and nothing of the conversations' activity: a subagent's
+// report changes none of what it reads. Its folders are a set, sorted, the same array while it is the same.
 
 import type { FacetHost, FolderPath, P4Principal, SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -46,8 +46,8 @@ const NONE: FolderPath[] = [];
 
 /**
  * The folders on `machine` where the session of `row` works: its main conversation's location (its own choice, else
- * the session's) and each subagent's that `archived` doesn't name (its own, else the session's), each once, sorted. A
- * subagent is a conversation whose choices name it (the registry, `name`).
+ * the session's) and each subagent's that `archived` doesn't name (its own, else the main conversation's), each once,
+ * sorted. A subagent is a conversation whose choices name it (the registry, `name`).
  */
 function foldersOf(
 	row: DesiredRow | undefined,

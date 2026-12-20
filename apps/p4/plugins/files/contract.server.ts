@@ -4,7 +4,8 @@
 // place has is its kind's plugin's to say: each contributes a source to `PlaceFolders` (sessions: where the main
 // conversation and each subagent not archived work), and `PlaceFoldersOf` follows them all for a place, live. Files,
 // Vcs and the prompt lists check here; a plugin of its own that reads a machine for a person does the same
-// (`placeReach` in an admission, `placeReachNow` in a call, then `reachablePath` on each path before it reads).
+// (`placeAccess` in an admission, then for Read the place's folders from `PlaceFoldersOf`, or `placeReachNow` in a
+// call; `reachablePath` on each path before it reads).
 
 import {
 	type AdmitSelf,
@@ -16,11 +17,11 @@ import {
 	FolderPath,
 	forbidden,
 	type KindName,
+	parentPath,
 	pathBelow,
 	type Reference,
 	resolvedPath,
 	type TableItem,
-	until,
 	type Watchable,
 	WorkspaceId,
 	whileFollowed,
@@ -69,18 +70,19 @@ export type PlaceFoldersSource = SourceDeclared extends Contract<infer S>
 export type PlaceFoldersEntry = { readonly kind: KindName; readonly source: PlaceFoldersSource };
 
 /**
- * The place kinds' folders sources, by workspace kind (the first by plugin name keeps a kind, a second is reported).
- * Every source is asked for every place and answers none for a workspace not of its kind, so a reader needs no kind.
+ * The place kinds' folders sources, by workspace kind (the first by plugin name keeps a kind, a second is reported; a
+ * contribution of `null` withdraws its plugin's). Every source is asked for every place and answers none for a
+ * workspace not of its kind, so a reader needs no kind.
  */
-export const PlaceFolders = filesPlugin.registry<PlaceFoldersEntry, ReadonlyMap<string, TableItem<PlaceFoldersEntry>>>(
-	"place-folders",
-	{ version: 1 },
-);
+export const PlaceFolders = filesPlugin.registry<
+	PlaceFoldersEntry | null,
+	ReadonlyMap<string, TableItem<PlaceFoldersEntry>>
+>("place-folders", { version: 1 });
 
 /**
  * Every source's folders for a place on a machine, followed live (`place-folders.ts`): each once, sorted, the same
- * array while the set is the same. A source added, removed or reloaded is followed from its registration on, so an
- * admission reading this never needs to be declared again for it. Server only.
+ * array while the set is the same. A source that failed or ended counts as none (Read reaches less, never more), and
+ * never fails this member. A source added, removed or reloaded is followed from its registration on. Server only.
  */
 export const PlaceFoldersOf = filesPlugin.local("place-folders-of", {
 	version: 1,
@@ -89,62 +91,91 @@ export const PlaceFoldersOf = filesPlugin.local("place-folders-of", {
 });
 
 /**
- * What a person reaches on a machine at a place: all of it (`use`); only `folders` (`read`: the place's folders, full
- * paths; its uploads folder is reached as well, read from the machine at each check: `reachablePath`); or nothing, why
- * in `denial`.
+ * What a person reaches on a machine at a place, as an admission reads it: all of it (`use`), the place's folders
+ * (`read`: which, the object reads from `PlaceFoldersOf` when it needs them), or nothing, why in `denial`.
+ */
+export type PlaceAccess =
+	| { readonly kind: "use" }
+	| { readonly kind: "read" }
+	| { readonly kind: "none"; readonly denial: MachineDenial };
+
+/**
+ * What a person reaches on a machine at a place, with the folders Read reaches: all of it (`use`), only `folders`
+ * (`read`: the place's folders, full paths; its uploads folder is reached as well, read from the machine at each check:
+ * `reachablePath`), or nothing, why in `denial`.
  */
 export type PlaceReach =
 	| { readonly kind: "use" }
-	// Not a readonly array: a reach is an admission's JSON (immutable by convention).
-	| { readonly kind: "read"; readonly folders: string[] }
+	| { readonly kind: "read"; readonly folders: readonly string[] }
 	| { readonly kind: "none"; readonly denial: MachineDenial };
 
 /** Where a reach is read: a workspace and a machine. */
 export type ReachAt = { readonly workspace: WorkspaceId; readonly machine: MachineId };
 
 /**
- * `caller`'s reach on `machine` at `workspace`, live, for an admission: its access from the machine's ticks there
- * (`machineAccess`), and for Read the place's folders (`PlaceFoldersOf`). Nothing here reaches the machine. One value
- * while it says the same: an unchanged reach re-admits nobody.
+ * `caller`'s access to `machine` at `workspace`, live, for an admission: the machine's ticks there alone
+ * (`machineAccess`), so an admission waits on nothing else (the place's folders are Read's object's to read, and
+ * `pi.files` being off or a source failing never holds up Use). One value for Use and one for Read.
  */
-export function placeReach(
+export function placeAccess(
 	{ workspace, machine }: ReachAt,
 	caller: Caller,
 	self: Pick<AdmitSelf, "get" | "derive">,
-): Watchable<PlaceReach> {
-	const answers = givesTo(self, workspace, caller);
-	const folders = self.get(PlaceFoldersOf, { workspace, machine }).folders;
-	let last: PlaceReach | undefined;
-	return self.derive([answers, folders], ([given, place]) => {
+): Watchable<PlaceAccess> {
+	return self.derive([givesTo(self, workspace, caller)], ([given]) => {
 		const answer = Object.hasOwn(given, machine) ? given[machine] : undefined;
-		const next = reachOf(caller, machine, answer?.implements === MachineV1.name ? answer : undefined, place);
-		if (last === undefined || !sameReach(last, next)) last = next;
-		return last;
+		return accessOf(caller, machine, answer?.implements === MachineV1.name ? answer : undefined);
 	});
 }
 
-/** `caller`'s reach on `machine` at `workspace` now, for a call naming a machine (`Vcs`): as `placeReach`'s. */
+/**
+ * `caller`'s reach on `machine` at `workspace` now, for a call naming a machine (`Vcs`): its access, and for Read the
+ * place's folders as they are now (`foldersNow`).
+ */
 export async function placeReachNow(
 	things: Reference<typeof Things>,
 	{ workspace, machine }: ReachAt,
 	caller: Caller,
 	ctx: Ctx,
 ): Promise<PlaceReach> {
-	const answer = await machineAnswer(things, workspace, machine, caller, ctx);
-	if (machineAccess(caller, answer) !== "read") return reachOf(caller, machine, answer, []);
+	const access = accessOf(caller, machine, await machineAnswer(things, workspace, machine, caller, ctx));
+	if (access.kind !== "read") return access;
 	const place = await ctx.get(PlaceFoldersOf, { workspace, machine });
 	try {
-		return reachOf(caller, machine, answer, await until(place.folders, () => true, ctx));
+		return { kind: "read", folders: await foldersNow(place, ctx) };
 	} finally {
 		place.release();
 	}
 }
 
 /**
+ * `place`'s folders now: the member's current value, read while followed; none while it has failed (Read reaches less,
+ * never more).
+ */
+export async function foldersNow(
+	place: Reference<typeof PlaceFoldersOf>,
+	context: Context,
+): Promise<readonly string[]> {
+	const watch = await place.folders.watch(context);
+	try {
+		// The member itself, not the watch's value: a watch keeps its last value across a failure.
+		return place.folders.value;
+	} catch {
+		return NONE;
+	} finally {
+		await watch.stop();
+	}
+}
+
+/** No folders: one value. */
+const NONE: readonly string[] = [];
+
+/**
  * Full path `path` on `at` as `reach` at `workspace` lets its caller name it, links resolved (`canonicalPath`):
  * anywhere for Use; for Read only in one of its folders or the place's uploads folder, else refused with Files'
- * `outsideFolders`. A path that names nothing is the machine's not-found only where it would be inside, so a refusal
- * never tells what exists outside.
+ * `outsideFolders`. A path that names nothing is the machine's not-found only when the nearest entry on its way that
+ * exists is inside and no link (`fileInfo` reads an entry without following it); a link that leads nowhere, or out, is
+ * refused the same as one leading to a file outside, so a refusal never tells what exists outside.
  */
 export async function reachablePath(
 	at: MachineHost,
@@ -156,12 +187,37 @@ export async function reachablePath(
 	const real = await at.env.canonicalPath(path, context);
 	if (reach.kind === "use") return must(real);
 	const folders = [...reach.folders, await uploadsFolderOn(at, workspace, context)];
-	if (!real.ok) {
-		if (inFolders(folders, resolvedPath(path, "") ?? path)) must(real);
-		throw outsideFolders(path);
+	if (real.ok) {
+		if (!inFolders(folders, real.value)) throw outsideFolders(path);
+		return real.value;
 	}
-	if (!inFolders(folders, real.value)) throw outsideFolders(path);
-	return real.value;
+	if (await missingInside(at, folders, resolvedPath(path, "") ?? path, context)) must(real);
+	throw outsideFolders(path);
+}
+
+/**
+ * Whether `path`, which doesn't resolve, is missing inside `folders`: the nearest entry on its way that exists (`path`
+ * itself, else a folder above it) is no link, and resolves inside them. A dangling link, or a way that leads out, is
+ * not.
+ */
+async function missingInside(
+	at: MachineHost,
+	folders: readonly string[],
+	path: string,
+	context: Context,
+): Promise<boolean> {
+	for (let step: string | undefined = path; step !== undefined; step = parentPath(step)) {
+		const entry = await at.env.fileInfo(step, context);
+		if (!entry.ok) {
+			// Only the machine's not-found lets the walk go on: any other failure is no proof of absence.
+			if (entry.error.code !== "not_found") return false;
+			continue;
+		}
+		if (entry.value.kind === "symlink") return false;
+		const real = await at.env.canonicalPath(step, context);
+		return real.ok && inFolders(folders, real.value);
+	}
+	return false;
 }
 
 /** Whether full path `path` is one of `folders` or below one. */
@@ -179,35 +235,23 @@ export function outsideFolders(path: string) {
 	return forbidden(`files: ${path} is outside this place's folders`, { message: messages.message("outsideFolders") });
 }
 
-/** The reach `answer` gives `caller` on `machine`, the place's folders `folders`. */
-function reachOf(
+/** The access `answer` gives `caller` on `machine`. */
+function accessOf(
 	caller: Caller,
 	machine: MachineId,
 	answer: { readonly ticks: readonly string[] } | undefined,
-	folders: string[],
-): PlaceReach {
+): PlaceAccess {
 	switch (machineAccess(caller, answer)) {
 		case "use":
 			return USE;
 		case "read":
-			return { kind: "read", folders };
+			return READ;
 		case "none":
 			// No access is no Use (no Work for an agent): the machine rule refuses it, so it has its words.
 			return { kind: "none", denial: machineDenial(machine, caller, answer)! };
 	}
 }
 
-/** Use: one value. */
-const USE: PlaceReach = { kind: "use" };
-
-/** Whether two reaches say the same, field by field. */
-function sameReach(a: PlaceReach, b: PlaceReach): boolean {
-	switch (a.kind) {
-		case "use":
-			return b.kind === "use";
-		case "read":
-			return b.kind === "read" && sameFolders(a.folders, b.folders);
-		case "none":
-			return b.kind === "none" && a.denial.text === b.denial.text;
-	}
-}
+/** Use and Read: one value each, which saves Chord comparing an unchanged access with the last. */
+const USE = { kind: "use" } as const;
+const READ = { kind: "read" } as const;

@@ -4,7 +4,8 @@
 // never a resize; a resize sizes the terminal and every viewer hears the size; a malformed message is ignored; an ended
 // program ends the socket, its final screen keeping its size; a viewer with Read alone watches: its keys are dropped,
 // its acknowledgements kept, and it never drives; the page whose person typed last drives the terminal in a drive of
-// its own, and hears when it no longer does, and so does one left alone at it whose person has Use; a resize for an
+// its own, and hears when it no longer does, and so does one left alone at it whose person has Use; a socket that began
+// to close (as `ws` closes: frames still come until the close event) takes no key and no drive; a resize for an
 // earlier drive changes nothing; a running terminal publishes when its program last printed live, at most once a
 // second; the headless terminal answers colour queries with the palette made from the latest page's colours.
 
@@ -19,7 +20,7 @@ import type { TerminalId } from "../contract.ts";
 import { Ghostty } from "../ghostty.ts";
 import type { TerminalAccess } from "../own.ts";
 import { RunningTerminal } from "../running.ts";
-import { CLOSE_ENDED, OUTPUT_WINDOW } from "../socket-protocol.ts";
+import { CLOSE_ACCESS, CLOSE_ENDED, OUTPUT_WINDOW } from "../socket-protocol.ts";
 import type { StoredTerminal } from "../store.ts";
 import { terminalPalette } from "../terminal-palette.ts";
 import { Viewer } from "../viewer.ts";
@@ -64,6 +65,23 @@ class Socket extends EventEmitter {
 	}
 }
 
+/**
+ * A socket that closes as `ws` closes one: `close` makes it closing at once and its close event comes later, so frames
+ * the page sent before can still arrive in between (`deliverClose` ends it).
+ */
+class ClosingSocket extends Socket {
+	override close(code: number): void {
+		if (this.closed !== undefined) return;
+		this.closed = code;
+		this.readyState = 2;
+	}
+	/** The close completes: the close event. */
+	deliverClose(): void {
+		this.readyState = 3;
+		this.emit("close");
+	}
+}
+
 /** The colour an OSC colour report (`…;rgb:rrrr/gggg/bbbb`) names, as 0xRRGGBB (each channel's high byte). */
 function colourOf(report: string): number {
 	const [r, g, b] = /rgb:([0-9a-f]+)\/([0-9a-f]+)\/([0-9a-f]+)/i.exec(report)?.slice(1) ?? [];
@@ -96,9 +114,12 @@ const ROW: StoredTerminal = {
 	readAt: 0,
 };
 
-/** A viewer of `running` with `access` on a stand-in socket. */
-function viewerOf(running: RunningTerminal, access: TerminalAccess) {
-	const socket = new Socket();
+/** A viewer of `running` with `access` on a stand-in socket (`socket`, else a new one that closes at once). */
+function viewerOf<S extends Socket>(
+	running: RunningTerminal,
+	access: TerminalAccess,
+	socket: S = new Socket() as S,
+): S {
 	// A stand-in with the members the viewer uses.
 	new Viewer(socket as unknown as WebSocketHandle, running, access).start();
 	return socket;
@@ -263,6 +284,37 @@ describe("who drives a terminal's size", () => {
 		other.emit("message", Buffer.from("b"), true);
 		other.close(1000);
 		assert.deepEqual(driving(socket), [1, null, 3]);
+	});
+
+	// Review round 2 (Astra): a key in flight while a socket whose Use just went closes reached the program and drove.
+	it("an in-flight key while reattaching does not take the drive back", () => {
+		const { running, machine, socket } = attached();
+		const leaving = viewerOf(running, "use", new ClosingSocket());
+		leaving.emit("message", Buffer.from("a"), true);
+		socket.emit("message", Buffer.from("b"), true);
+		// Use went: the socket closes to be attached again (`followAccess`), and a key the page sent before arrives.
+		leaving.close(CLOSE_ACCESS);
+		leaving.emit("message", Buffer.from("rm -rf ~\r"), true);
+		assert.deepEqual(machine.written, ["a", "b"], "a key on a closing socket reached the program");
+		assert.deepEqual(
+			[driving(leaving), driving(socket)],
+			[
+				[2, null],
+				[1, null, 3],
+			],
+			"a closing socket drove",
+		);
+		leaving.deliverClose();
+	});
+
+	it("never hands the drive to a viewer whose socket is closing, also left alone at the terminal", () => {
+		const { running, socket } = attached();
+		const leaving = viewerOf(running, "use", new ClosingSocket());
+		leaving.close(CLOSE_ACCESS);
+		socket.close(1000);
+		leaving.deliverClose();
+		// Drives are numbered: the next viewer alone gets the second unless the closing socket took one.
+		assert.deepEqual(driving(viewerOf(running, "use")), [2], "a closing socket took a drive");
 	});
 
 	it("takes a resize for the current drive only: one asked in an earlier drive changes nothing", () => {

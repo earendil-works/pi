@@ -904,6 +904,37 @@ describe("uploads in the Files pane", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+describe("the Files pane for a reader without Use", { skip: BROWSER_SKIP }, () => {
+	// Review: a saved address naming a link into the session's folder (`shortcut`, to `src/docs`) was judged by its
+	// spelling, sent back to the working folder with the outside line.
+	it("Files opens a linked folder by its resolved spot", async () => {
+		const w = await filesWorld(DESKTOP, "participant");
+		try {
+			const { page } = w;
+			const docs = join(w.dir, "src", "docs");
+			await page.open(address(w.path, piece(w, join(w.dir, "shortcut"))));
+			await showing(w, docs);
+			await lists(w, "guide.md");
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector("[data-files-outside]") === null`),
+				true,
+				"no outside line",
+			);
+			assert.equal(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector(${JSON.stringify(`[data-files-crumb="${join(w.dir, "src")}"]`)}) !== null && document.querySelector(${JSON.stringify(`[data-files-crumb="${w.dir}"]`)}) === null`,
+				),
+				true,
+				"the crumbs go up to the session's folder, no further",
+			);
+			await at(page, address(w.path, piece(w, join(w.dir, "shortcut"))));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
 describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 	it("opens at the session's location, and a file as a view of its own, Back landing on the conversation", async () => {
 		const w = await filesWorld(PHONE);

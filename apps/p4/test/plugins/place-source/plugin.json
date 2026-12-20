@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "p4-test-place-source",
+	"version": "0.0.0",
+	"title": "Place source",
+	"description": "A test plugin of the files plugin's suite: place folders sources a test drives."
+}

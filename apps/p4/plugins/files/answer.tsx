@@ -13,7 +13,7 @@ import {
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
-import { type FileEntry, FileShown, type Files } from "./contract.ts";
+import { type FileEntry, FileShown, type Files, type ReadFailure } from "./contract.ts";
 import { useFailureText } from "./failure-text.ts";
 import styles from "./files.module.css";
 import { messages } from "./messages.ts";
@@ -23,19 +23,22 @@ const ENTRY = ["entry"] as const;
 
 /**
  * What `path` names on `machine` from `workspace` (`FileShown`, links resolved, followed: an upload landing on it
- * shows), drawn by `children`; loading as `loading` (left out: the panes' line), and a failure in its words with Retry.
+ * shows), drawn by `children`; loading as `loading` (left out: the panes' line), the refusal of a path outside the
+ * place's folders as `outside` where given, and any other failure in its words with Retry.
  */
 export function Spot({
 	workspace,
 	machine,
 	path,
 	loading = <Loading />,
+	outside,
 	children,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
 	readonly path: string;
 	readonly loading?: ReactNode;
+	readonly outside?: ReactNode;
 	readonly children: (entry: FileEntry) => ReactNode;
 }) {
 	const failureText = useFailureText();
@@ -51,6 +54,7 @@ export function Spot({
 		case "ready": {
 			const shown = hold.held.data.entry;
 			if (shown.kind === "found") return children(shown.entry);
+			if (outside !== undefined && isOutside(shown)) return outside;
 			const { refresh } = hold.held.plain;
 			return (
 				<Failure
@@ -61,6 +65,11 @@ export function Spot({
 			);
 		}
 	}
+}
+
+/** Whether `failure` refuses a path outside the place's folders (`outsideFolders`, a reader with Read only). */
+function isOutside(failure: ReadFailure): boolean {
+	return failure.message?.namespace === messages.namespace && failure.message.key === "outsideFolders";
 }
 
 /** The panes' line while what they show loads. */

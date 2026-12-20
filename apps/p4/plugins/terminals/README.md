@@ -78,7 +78,8 @@ A call that opens a terminal shows its card in the transcript, even inside a scr
   way, the server dropping their keys; their window never drives its size. The Terminals pane is for people and agents
   present in the session, and terminals open only in a signed-in browser.
 - An attached view follows the person's access live: losing it ends the view for good; a change between Use and Read
-  ends it and the page attaches again with the new access.
+  ends it and the page attaches again with the new access. From the moment it begins to end it takes no key: one typed
+  before the change never reaches the program, nor makes that page the one sizing the terminal.
 - A machine's Settings list its terminals only to people with Use on it.
 - The agents open terminals only on a machine one of the session's conversations works on, at most 8 of theirs
   running in a session at once.

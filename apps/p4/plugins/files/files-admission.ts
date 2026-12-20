@@ -1,8 +1,8 @@
-// Who `Files`, `FolderListing` and `FileShown` let in, and with what reach: a person the machine's ticks at the place
-// let in (`placeReach`: Use, or Read with the place's folders), live, the reach as the admitted value. A change of the
-// reach (a role, the place's folders: the agent moving, a subagent archived, a place kind's source installed) admits
-// them afresh, so each object checks its paths against the folders as they are now; where a path is, is each read's
-// to check (`reachablePath`, a listing's `FolderRows`), since only the machine can follow its links.
+// Who `Files`, `FolderListing` and `FileShown` let in, and with what access: a person the machine's ticks at the place
+// let in (`placeAccess`: Use, or Read), live, the access as the admitted value. Nothing else is waited on: the place's
+// folders, which Read reaches, each object reads at each use (`PlaceFoldersOf`), so a change of them takes effect at
+// the next path checked, and a source failing or `pi.files`' sources being slow never hold up Use. Where a path is,
+// is each read's to check (`reachablePath`, a listing's `FolderRows`), since only the machine can follow its links.
 
 import {
 	type Admission,
@@ -16,10 +16,10 @@ import {
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { callerOfPrincipal } from "@earendil-works/p4/v1/server";
-import { type PlaceReach, placeReach } from "./contract.server.ts";
+import { placeAccess } from "./contract.server.ts";
 import type { FilesAdmitted } from "./contract.ts";
 
-/** The admission of `Files`, `FolderListing` and `FileShown`: a person, with their reach (see the file's head). */
+/** The admission of `Files`, `FolderListing` and `FileShown`: a person, with their access (see the file's head). */
 export function admitFiles(
 	params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
 	principal: P4Principal,
@@ -27,16 +27,21 @@ export function admitFiles(
 ): Watchable<Admission<FilesAdmitted>> {
 	const caller = callerOfPrincipal(principal);
 	if (caller.kind !== "person") return constant(NOT_A_PERSON);
-	// One admission per reach (`placeReach` keeps its value while it says the same): an unchanged one re-admits nobody.
-	let from: PlaceReach | undefined;
-	let last: Admission<FilesAdmitted> = NOT_A_PERSON;
-	return self.derive([placeReach(params, caller, self)], ([reach]) => {
-		if (reach === from) return last;
-		from = reach;
-		last = reach.kind === "none" ? deny(reach.denial.text, reach.denial.message) : allow({ reach });
-		return last;
+	return self.derive([placeAccess(params, caller, self)], ([access]) => {
+		switch (access.kind) {
+			case "use":
+				return USE;
+			case "read":
+				return READ;
+			case "none":
+				return deny(access.denial.text, access.denial.message);
+		}
 	});
 }
+
+/** Use's and Read's allows: one value each. */
+const USE: Admission<FilesAdmitted> = allow({ access: "use" });
+const READ: Admission<FilesAdmitted> = allow({ access: "read" });
 
 /** The denial of anyone but a person: Files is for people (agents work with their tools). */
 const NOT_A_PERSON: Admission<never> = deny("files: Files is for people");

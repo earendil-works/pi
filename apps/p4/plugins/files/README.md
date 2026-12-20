@@ -23,8 +23,8 @@ with Read only the place's folders (a session's: where its conversations work) a
 
 - **What a person reaches at a place** (`@earendil-works/p4/v1/server/files`): the place kinds' folders sources
   (`PlaceFolders`, one per workspace kind; the sessions plugin's gives where a session's main conversation and each
-  subagent not archived work) and the checks every plugin reading a machine for a person uses (`placeReach`,
-  `placeReachNow`, `reachablePath`, `inFolders`): Files, the Changes pane (`pi.vcs`) and the AGENTS.md, skills and
+  subagent not archived work), followed for a place by `PlaceFoldersOf`, and the checks every plugin reading a machine
+  for a person uses (`placeAccess`, `foldersNow`, `placeReachNow`, `reachablePath`, `inFolders`): Files, the Changes pane (`pi.vcs`) and the AGENTS.md, skills and
   templates lists (`pi.prompt`).
 
 The plugin has no thing kind and no ticks of its own: every use is checked by the machine's ticks at the place.
@@ -53,14 +53,16 @@ the transcript about other folders those people can't open.
   double-click keeps it. Large folders show 200 entries at first, More adds as many.
 - **Which conversation**: while the session has subagents, a picker above the pane chooses whose folder it starts in:
   "Main conversation" or a subagent by its name (one working in a worktree, say). Each conversation keeps the folder
-  you last browsed to on this device, so going back to it lands there again; "Working folder" in the "…" menu at the
+  you last browsed to on this device, so going back to it lands there again, for as long as it can be picked (an
+  archived subagent's is forgotten); "Working folder" in the "…" menu at the
   crumbs returns to where the conversation works now. The address names the conversation and the folder, so a link or
   a reload lands on both.
 - **Without Use on the machine** (a session's Participant or Viewer): the pane shows the folders the session works in
   (the main conversation's and each subagent's) and its uploads, nothing above them: the crumbs and the parent menu
   stop there, and there is no "Upload here…" and no drop. A link or chip naming a file outside them says "Only people
   who may use this machine can open files outside this place's folders."; a folder outside them sends the pane back to
-  the working folder with that line above it.
+  the working folder with that line above it. Where a path leads decides, not how it is spelled: a link into the
+  session's folders opens its target there.
 - **Uploads** (with Use on the machine): drop files from the device onto a folder's row or the tree's free space
   (desktop), or a folder's "Upload here…". If the name is already there, choose Replace on the upload card to overwrite the file or × to cancel.
   A failed upload offers Retry.
@@ -85,15 +87,17 @@ the transcript about other folders those people can't open.
   its connection reaches, Pi's own data folder too. Read alone (a session's Participant or Viewer) reaches only the
   place's folders and its uploads folder: every path is checked after following its links, so a link inside leading
   out is refused, and a path outside is refused the same whether it exists or not ("Only people who may use this
-  machine can open files outside this place's folders."). Read uploads nothing but a message's attachments, each a new
-  file in the place's uploads folder, never over a file there. Neither: the panes show the refusal and `@` finds
-  nothing there.
-- A change of what a person reaches takes effect at once: their role taken away ends the hold; Use taken back to Read,
-  or the session moving to another folder, empties a listing outside the new folders (its read fails with those
-  words), fails a shown file outside them and cuts a transfer under way.
+  machine can open files outside this place's folders."). A link leading out is refused the same whether its target
+  exists or not. Read uploads nothing but a message's attachments: each at the address `attach` answered (a new name
+  in the place's uploads folder, which carries a secret of its own), never with a plain sign-in, never over a file.
+  Neither: the panes show the refusal and `@` finds nothing there.
+- What a person may do is admitted from the machine's ticks at the place alone; which folders Read reaches is read at
+  each use. Their role taken away ends the hold; Use taken back to Read admits them afresh; the session moving to
+  another folder empties a listing outside the new folders (its read fails with those words), fails a shown file
+  outside them, refuses the next path outside and cuts a transfer under way.
 - The place's folders come from its kind's plugin (`PlaceFolders`, followed for a place by `PlaceFoldersOf`, a sorted
-  set): a place kind without a source has only its uploads folder, and a source installed later reaches every hold at
-  once, a refused one too.
+  set): a place kind without a source has only its uploads folder, a source installed later counts from then on, and
+  a source that fails or ends counts as none (Read reaches less, never more) until it recovers.
 - A file opens as text up to 1 MiB of UTF-8; past that, or not text, it is downloaded or shown by a viewer for its
   bytes. An upload is at most 2 GiB and lands whole, replacing a file of its name; a cut upload lands nothing.
 - A download address is signed for that file only, for one request within 60 s, or for every request within an hour

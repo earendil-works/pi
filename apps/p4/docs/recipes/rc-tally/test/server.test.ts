@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/p4/v1";
-import { type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { TallyKind } from "../contract.ts";
 import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
@@ -72,6 +72,22 @@ describe("counting", () => {
 		);
 		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
 			await until(ref.count!, (count) => count === 10, within("the start", ctx));
+		});
+	});
+});
+
+describe("counting many at once, read at the place a tally is counted from", () => {
+	it("lets a place's Editor count many through it, and its Participant one at a time", async () => {
+		// A tally living at Pi, counted from a place below it: there everyone is at most a Participant on it.
+		const tally = await k.thingIn(k.pi);
+		const place = await k.workspace(ids.session("s1"));
+		const anna = await k.person("Anna", place);
+		const ben = await k.person("Ben", place);
+		await k.role(place, place, { kind: "person", person: ben.person }, "participant");
+		await k.holding(anna, place, tally, async (ref, ctx) => assert.equal(await ref.add!({ by: 3 }, ctx), 3));
+		await k.holding(ben, place, tally, async (ref, ctx) => {
+			assert.equal(await ref.add!({ by: 1 }, ctx), 4);
+			await refused(ref.add!({ by: 3 }, ctx), "forbidden", "oneAtATime");
 		});
 	});
 });

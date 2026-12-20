@@ -91,7 +91,7 @@ const SERVED: StandIn = (() => {
 			host.serve(
 				Machines,
 				(_params, _principal, _admitted, self) => ({ machines: machines.list(self, "machines").value }),
-				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
+				{ admit: () => constant(allow({ access: "use" })) },
 			);
 			const refused = async () => {
 				throw new Error("not asked here");
@@ -115,14 +115,14 @@ const SERVED: StandIn = (() => {
 						complete: (args: object, ctx: never) =>
 							calls.answer({ contract: Files.name, params, method: "complete", args }, ctx),
 					}) as never,
-				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
+				{ admit: () => constant(allow({ access: "use" })) },
 			);
 			host.serve(
 				RecentFolders,
 				({ machine }) => ({
 					folders: constant({ rows: [`/home/${name(machine)}/recent`] as FolderPath[], moreAfter: false }),
 				}),
-				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
+				{ admit: () => constant(allow({ access: "use" })) },
 			);
 		},
 	};

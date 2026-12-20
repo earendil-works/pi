@@ -63,7 +63,7 @@ function served(rows: readonly Row[], options: { readonly homes?: false; readonl
 				(_params, _principal, _admitted, self) => ({
 					machines: machines.list(self, "machines").value,
 				}),
-				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
+				{ admit: () => constant(allow({ access: "use" })) },
 			);
 			const refused = async () => {
 				throw new Error("not asked here");
@@ -85,7 +85,7 @@ function served(rows: readonly Row[], options: { readonly homes?: false; readonl
 									},
 						),
 					}) as never,
-				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
+				{ admit: () => constant(allow({ access: "use" })) },
 			);
 			host.serve(
 				RecentFolders,
@@ -93,7 +93,7 @@ function served(rows: readonly Row[], options: { readonly homes?: false; readonl
 					if (options.recent === false) throw new Error("the recent folders are broken");
 					return { folders: constant({ rows: [`/home/${machine}/recent`] as FolderPath[], moreAfter: false }) };
 				},
-				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
+				{ admit: () => constant(allow({ access: "use" })) },
 			);
 		},
 	};

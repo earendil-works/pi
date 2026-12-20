@@ -2,7 +2,7 @@
 // and the helpers the pane's cases share (where the pane shows, a pick, a drop, a held call, what the tree lists).
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -55,9 +55,11 @@ export type FilesWorld = {
 
 /**
  * How a case's session starts: at the case's folder (`at`), or with no location, read by the owner (`nowhere`) or by
- * Leo, an editor of the project who sees no This device (`hidden`).
+ * Leo, an editor of the project who sees no This device (`hidden`); or at the folder's `src`, read by Pat, invited to
+ * the session as a Participant (`participant`: Read on This device there, so only the session's folders), with
+ * `src/docs` and a link `shortcut` to it beside `src`.
  */
-export type Start = "at" | "nowhere" | "hidden";
+export type Start = "at" | "nowhere" | "hidden" | "participant";
 
 /** The world at `viewport` in `colorScheme` with its session started as `start`, its page recording history. */
 export async function filesWorld(
@@ -69,6 +71,11 @@ export async function filesWorld(
 	await writeFile(join(dir, "a.txt"), "first line");
 	await mkdir(join(dir, "src"));
 	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");
+	if (start === "participant") {
+		await mkdir(join(dir, "src", "docs"));
+		await writeFile(join(dir, "src", "docs", "guide.md"), "# Guide");
+		await symlink(join(dir, "src", "docs"), join(dir, "shortcut"));
+	}
 	// Not made yet: the ids before the rows are made.
 	const made = { path: [] as WorkspaceId[], session: ids.session(""), device: ids.thing("", MachineV1) };
 	const page = await openPage(
@@ -91,12 +98,12 @@ export async function filesWorld(
 					const make = (kind: typeof Project.name, workspace: WorkspaceId, name: string, input: object) =>
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: dir });
-					const location = { machine: made.device, folder: dir };
+					const location = { machine: made.device, folder: start === "participant" ? join(dir, "src") : dir };
 					made.session = sessionOf(
 						await make(SessionWorkspace.name, project, "Deploy fix", { location: { kind: "folder", location } }),
 					);
 					made.path = [pi, project, made.session];
-					if (start !== "at") {
+					if (start === "nowhere" || start === "hidden") {
 						await asAgents(
 							server.host,
 							made.session,
@@ -105,6 +112,15 @@ export async function filesWorld(
 						);
 					}
 					const owner = (await machineOwner(server, ctx)).person;
+					if (start === "participant") {
+						const { link } = await store.createInvite(
+							{ workspace: made.session, role: "participant", by: { kind: "person", person: owner } },
+							ctx,
+						);
+						const redeemed = await store.redeemInvite({ link, name: "Pat" }, ctx);
+						if (redeemed.kind !== "made") throw new Error(`an invite redeemed as ${redeemed.kind}`);
+						return { kind: "person", person: redeemed.person, name: "Pat" } as const;
+					}
 					if (start !== "hidden") return { kind: "person", person: owner, name: "Anna" } as const;
 					const { link } = await store.createInvite(
 						{ workspace: project, role: "editor", by: { kind: "person", person: owner } },

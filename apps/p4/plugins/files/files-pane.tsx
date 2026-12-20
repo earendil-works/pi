@@ -5,8 +5,10 @@
 // device (`spot-memory.ts`), and the folder menu's "Working folder" goes back to the start. A refused hold (no Read on
 // the machine, or withdrawn) shows the refusal.
 // - Without Use on the machine (`Files.access`: Read of the place's folders), the crumbs stop at the place's folder
-//   holding the one shown, nothing uploads, and a spot outside those folders (a link, an old address, a conversation's
-//   last spot) is left for the start in place, a line above it saying why.
+//   holding the one shown, nothing uploads, and a spot the server refuses as outside those folders (a link, an old
+//   address, a conversation's last spot) is left for the start in place, a line above it saying why. Both are judged
+//   by where the server placed the spot (its links followed), never by the address's spelling: a link into the
+//   folders shows its target.
 // - A folder: its path as crumbs (`~ › code`, `crumbs.tsx`), a step each (a push). On a desktop the folder is the root
 //   of a tree (`files-tree.tsx`): folders expand in place; on a phone one folder at a time as rows
 //   (`files-rows.tsx`), a folder a step deeper.
@@ -201,7 +203,7 @@ function MachineFiles({
 			{(held) => (
 				<Homed files={held.plain} home={held.data.home}>
 					{(home) => (
-						<Reached
+						<Browser
 							files={held.plain}
 							home={home}
 							machine={machine}
@@ -242,25 +244,33 @@ function Homed({
 	);
 }
 
-/**
- * How far the reader may browse: `anywhere` (Use on the machine), or `within` folder `top` (Read: the place's folder
- * holding the one shown), the crumbs stopping there and nothing uploaded.
- */
-type Bound = { readonly kind: "anywhere" } | { readonly kind: "within"; readonly top: string };
+/** The outermost of `folders` holding `path` (itself or above it); none outside them all. */
+function outermost(folders: readonly string[], path: string): string | undefined {
+	let found: { readonly folder: string; readonly depth: number } | undefined;
+	for (const folder of folders) {
+		const depth = pathBelow(folder, path)?.length;
+		if (depth !== undefined && (found === undefined || depth > found.depth)) found = { folder, depth };
+	}
+	return found?.folder;
+}
 
-const ANYWHERE: Bound = { kind: "anywhere" };
-
 /**
- * The browser at `path` as `reach` lets the reader (see `Bound`). A spot outside the folders a reader with Read may see
- * (a link, an address, a conversation's last spot) is left for the conversation's start in place, which says why; a
- * start outside them (a conversation working nowhere: the machine's home) shows the server's refusal.
+ * Machine `machine`'s files from `workspace` at `path` as `reach` lets the reader, with what stays while the pane moves
+ * (see the file's head); `spotted` when a spot names `path`, not the conversation's start. A spot the server refuses
+ * as outside the place's folders is left for the start in place, which says why; a start outside them (a conversation
+ * working nowhere: the machine's home) shows the refusal.
  */
-function Reached({
-	reach,
+function Browser({
+	workspace,
+	machine,
+	files,
+	home,
 	path,
+	reach,
 	spotted,
 	moves,
-	...shown
+	onFolder,
+	onFile,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
@@ -273,55 +283,9 @@ function Reached({
 	readonly onFolder: (path: string) => void;
 	readonly onFile: (path: string, tab: FileTab) => void;
 }) {
-	const top = reach.kind === "use" ? undefined : outermost(reach.folders, path);
-	const outside = reach.kind === "read" && top === undefined;
 	const { start } = moves;
-	useEffect(() => {
-		if (outside && spotted) start("refused");
-	}, [outside, spotted, start]);
-	const within = reach.kind === "use" ? undefined : (top ?? path);
-	const bound = useMemo((): Bound => (within === undefined ? ANYWHERE : { kind: "within", top: within }), [within]);
-	const toStart = useCallback(() => start("step"), [start]);
-	if (outside && spotted) return null;
-	return <Browser {...shown} bound={bound} onStart={toStart} path={path} />;
-}
-
-/** The outermost of `folders` holding `path` (itself or above it); none outside them all. */
-function outermost(folders: readonly string[], path: string): string | undefined {
-	let found: { readonly folder: string; readonly depth: number } | undefined;
-	for (const folder of folders) {
-		const depth = pathBelow(folder, path)?.length;
-		if (depth !== undefined && (found === undefined || depth > found.depth)) found = { folder, depth };
-	}
-	return found?.folder;
-}
-
-/**
- * Machine `machine`'s files from `workspace` at `path`, as far as `bound` lets the reader, with what stays while the
- * pane moves (see the file's head).
- */
-function Browser({
-	workspace,
-	machine,
-	files,
-	home,
-	path,
-	bound,
-	onFolder,
-	onFile,
-	onStart,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly machine: MachineId;
-	readonly files: FilesAccess;
-	readonly home: string;
-	readonly path: string;
-	readonly bound: Bound;
-	readonly onFolder: (path: string) => void;
-	readonly onFile: (path: string, tab: FileTab) => void;
-	/** Goes back to where the conversation works. */
-	readonly onStart: () => void;
-}) {
+	const onStart = useCallback(() => start("step"), [start]);
+	const leave = useCallback(() => start("refused"), [start]);
 	const narrow = useNarrowViewport();
 	const uploads = useUploads(files);
 	// A link's lookup, the latest press winning: a press while one is out goes at once (`overlap`).
@@ -387,12 +351,12 @@ function Browser({
 	const open = useCallback((entry: FileEntry) => opening(entry, "pending"), [opening]);
 	const keep = useCallback((entry: FileEntry) => opening(entry, "kept"), [opening]);
 	// Uploads only for a reader with Use on the machine: without, no picker, no drop and no "Upload here…".
-	const anywhere = bound.kind === "anywhere";
+	const anywhere = reach.kind === "use";
 	const sending = useMemo(
 		(): Sending | undefined => (anywhere ? { uploads, onUpload: pickInto, onFiles: upload } : undefined),
 		[anywhere, uploads, pickInto, upload],
 	);
-	const top = bound.kind === "within" ? bound.top : undefined;
+	const folders = reach.kind === "read" ? reach.folders : undefined;
 	return (
 		<>
 			{sending === undefined ? null : (
@@ -410,7 +374,12 @@ function Browser({
 					type="file"
 				/>
 			)}
-			<Spot machine={machine} path={path} workspace={workspace}>
+			<Spot
+				machine={machine}
+				outside={spotted ? <Leave onLeave={leave} /> : undefined}
+				path={path}
+				workspace={workspace}
+			>
 				{(entry) =>
 					narrow ? (
 						<PhoneSpot
@@ -421,8 +390,8 @@ function Browser({
 							onOpen={open}
 							onRoot={setKept}
 							onStart={onStart}
+							folders={folders}
 							sending={sending}
-							top={top}
 							workspace={workspace}
 						/>
 					) : (
@@ -439,8 +408,8 @@ function Browser({
 							onRoot={setKept}
 							onStart={onStart}
 							opened={opened}
+							folders={folders}
 							sending={sending}
-							top={top}
 							workspace={workspace}
 						/>
 					)
@@ -450,14 +419,21 @@ function Browser({
 	);
 }
 
+/** Leaves a spot the server refused as outside the place's folders for the start, drawing nothing meanwhile. */
+function Leave({ onLeave }: { readonly onLeave: () => void }) {
+	useEffect(() => onLeave(), [onLeave]);
+	return null;
+}
+
 /** What a spot draws with. */
 type SpotProps = {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
+	/** What the spot names, as the server placed it (its links followed). */
 	readonly entry: FileEntry;
 	readonly home: string;
-	/** The folder the crumbs stop at (none: the root). */
-	readonly top: string | undefined;
+	/** The folders a reader with Read may see (none: Use, anywhere): the crumbs stop at the one holding the folder. */
+	readonly folders: readonly string[] | undefined;
 	/** None: nothing uploads here. */
 	readonly sending: Sending | undefined;
 	readonly go: (path: string) => void;
@@ -470,9 +446,10 @@ type SpotProps = {
 };
 
 /** A spot on a phone: its folder's crumbs with the listing's menu, and its rows (a file's: its folder's). */
-function PhoneSpot({ workspace, machine, entry, home, top, sending, go, onOpen, onRoot, onStart }: SpotProps) {
+function PhoneSpot({ workspace, machine, entry, home, folders, sending, go, onOpen, onRoot, onStart }: SpotProps) {
 	// A listed entry's path is full, as its machine spells it.
 	const folder = entry.kind === "directory" ? entry.path : parentPath(entry.path)!;
+	const top = topOf(folders, folder);
 	useEffect(() => onRoot(folder), [folder, onRoot]);
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
@@ -493,7 +470,7 @@ function DesktopSpot({
 	machine,
 	entry,
 	home,
-	top,
+	folders,
 	sending,
 	go,
 	onOpen,
@@ -513,6 +490,7 @@ function DesktopSpot({
 	readonly onExpanded: (expanded: readonly string[]) => void;
 }) {
 	const root = rootOf(entry, kept);
+	const top = topOf(folders, root);
 	useEffect(() => onRoot(root), [root, onRoot]);
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
@@ -537,6 +515,15 @@ function DesktopSpot({
 			/>
 		</section>
 	);
+}
+
+/**
+ * The folder the crumbs stop at for `folder`, placed by the server: the outermost of `folders` holding it (none: Use,
+ * the root). The server shows a Read reader only what is inside them, so one is always found; `folder` itself would be
+ * the floor otherwise.
+ */
+function topOf(folders: readonly string[] | undefined, folder: string): string | undefined {
+	return folders === undefined ? undefined : (outermost(folders, folder) ?? folder);
 }
 
 /** The menus' item going back to where the conversation works. */

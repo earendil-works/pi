@@ -78,12 +78,13 @@ description: Cut a release: bump the version, write the changelog, tag.
 - Instructions add up; AGENTS.md files, skills and prompt templates override (the nearest one in effect applies).
 - An agent edits these only at Admin (a setup agent), since they change what agents get.
 - Skills and templates come only from the machine the conversation works on, never the server's unless that is the
-  machine. Listing them needs a person's Use on the machine (or Read, for a folder inside the place's folders:
-  a session's Participant or Viewer sees the lists of where the session works, not of the machine's home or any other
-  folder), or the agents' Work. For Read the listed folder must be a placed one: a folder whose path now leads
-  elsewhere through a link shows as not readable (Use and the agents look through it). People's lists read the place's
-  folders from `pi.files` (its `PlaceFoldersOf`), so they wait while it is off; the agents' lists never do, which is why
-  `pi.prompt` does not require `pi.files`.
+  machine. Listing them needs a person's Use on the machine, or Read, or the agents' Work. With Read alone (a session's
+  Participant or Viewer) a list shows only what lies inside the place's folders: the lists of where the session works,
+  without a parent folder's AGENTS.md, the global one or a machine-wide skill or template, and nothing for the
+  machine's home or another folder; a folder whose path now leads elsewhere through a link shows as not readable (Use
+  and the agents look through it). Only Read's lists read the place's folders from `pi.files` (its `PlaceFoldersOf`),
+  so only they wait while it is off; the owner's, Use's and the agents' never do, which is why `pi.prompt` does not
+  require `pi.files`.
 - A template named `compact` is left out: `/compact` is the composer's own command. A name with a space is never
   offered. An unknown template, a file that can't be read or no machine: the text is sent as typed.
 - Not read: pi's `~/.pi/agent/skills` and `~/.pi/agent/prompts`, settings' paths, packages, ignore files.

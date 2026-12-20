@@ -1,8 +1,9 @@
 // The tally kind on the server: its store, its shared counting, its mark, and what a tally is for one caller.
-import { defineFacet } from "@earendil-works/p4/v1";
+import { defineFacet, forbidden } from "@earendil-works/p4/v1";
 import { serveMarks, thingServer } from "@earendil-works/p4/v1/server";
 import { SeenAt, TallyKind } from "./contract.ts";
 import { serveCounting, TallyCounting } from "./counting.ts";
+import { messages } from "./messages.ts";
 import { serveStore, TallyStore } from "./store.ts";
 
 export default defineFacet((host) => {
@@ -10,7 +11,7 @@ export default defineFacet((host) => {
 	serveCounting(host);
 	serveMarks(host, [SeenAt]);
 	thingServer(host, TallyKind, {
-		implement: ({ thing, self }) => {
+		implement: ({ thing, granted, self }) => {
 			const store = self.get(TallyStore, {});
 			const counting = self.get(TallyCounting, { tally: thing });
 			// Builders: each runs only for a caller granted the member (Read gives all three). Both read the tally's one
@@ -25,7 +26,15 @@ export default defineFacet((host) => {
 				count: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.count ?? 0),
 				goal: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.goal ?? 0),
 				counted: () => counting.counted,
-				add: ({ by }, ctx) => counting.add({ by }, ctx),
+				add: async ({ by }, ctx) => {
+					// Many is the caller's at the place they hold the tally through: `granted` is that place's.
+					if (by > 1 && !granted.has("many")) {
+						throw forbidden("tally: counting more than one needs Many here", {
+							message: messages.message("oneAtATime"),
+						});
+					}
+					return counting.add({ by }, ctx);
+				},
 				setGoal: ({ goal }, ctx) => store.setGoal({ tally: thing, goal }, ctx),
 			};
 		},

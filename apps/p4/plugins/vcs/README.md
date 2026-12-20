@@ -12,7 +12,8 @@ tools: a switch per tool). The repository's own commands come from a backend plu
 - **`Vcs { session }`** (the review, on the server): the session's stack of revisions, a range's changed files and
   their patches, and the session's comments. Reached by a person or an agent present in the session; each read that
   reaches a machine checks what the caller reaches there (`pi.files`' `placeReachNow`: Use or Read for a person, Work
-  for an agent).
+  for an agent). Only a Read call reads the place's folders from `pi.files`, so `pi.vcs` doesn't require it: with
+  `pi.files` off, Use and the agents review as before and Read is refused.
 - **Review comments**: the session's own, each anchored to lines of one side of a file (`old` or `new`) with the
   lines' text, so it is found again in another range or after an edit.
 - **Sent comments in the transcript**: a person's sent drafts, shown as their message.

@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.desk",
+	"version": "1.0.0",
+	"title": "Desk",
+	"description": "A desk: a place with a folder on a machine, whose notes a person reads there as far as they reach.",
+	"icon": "folder"
+}

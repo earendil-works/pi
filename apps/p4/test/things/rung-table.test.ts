@@ -253,6 +253,25 @@ describe("a rung table", () => {
 			);
 		});
 
+		it("plugin roles cannot give here indirectly", () => {
+			// Admin or a Moderator locks; Lock gives Steer (Admin's, read at the place): a Moderator would get Steer by a
+			// plugin role, which a place below never reads.
+			const moderated: Reach = { people: { rung: admin, roles: [MOD] }, agents: { rung: admin, roles: [MOD] } };
+			const ticks = (lockGives: string): TableTick[] => [
+				{ name: "steer", for: "all", atLeast: reach(admin), here: true, gives: [] },
+				{ name: "pin", for: "all", atLeast: reach(admin), here: false, gives: ["steer"] },
+				{ name: "lock", for: "all", atLeast: moderated, here: false, gives: [lockGives] },
+			];
+			assert.throws(
+				() => rungTableOf(ticks("steer"), "test.kind"),
+				/test\.kind\.ticks\.lock: names the plugin role "acme\.forums\.moderator" and gives the here tick "steer": a here tick is reached by rungs only/,
+			);
+			assert.throws(
+				() => rungTableOf(ticks("pin"), "test.kind"),
+				/test\.kind\.ticks\.lock: names the plugin role "acme\.forums\.moderator" and gives the here tick "steer" through "pin"/,
+			);
+		});
+
 		it("refuses a here tick giving a member through a tick it gives", () => {
 			assert.throws(
 				() =>

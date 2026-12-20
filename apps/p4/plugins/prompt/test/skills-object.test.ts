@@ -1,9 +1,9 @@
 // `SkillsList` (`skills-object.ts`) on a real server, This device the location's machine, a project's folder in the
 // case's own folder the working folder, This device's home the server's. Pins: the skills found there, each with its
 // source and its file's full path, and the files left out; a skill created or removed changes the list without anyone
-// asking again; the machine's home when no folder is given; a person the machine isn't given to is denied; a session's
-// participant (Read alone on the machine there) sees the session folder's skills and is denied another folder; a
-// session's agents with Work on the machine are let in.
+// asking again; the machine's home when no folder is given; a session's participant (Read alone on the machine there)
+// sees only the session folder's skills (never a machine-wide one) and nothing of another folder; a person with Read alone sees nothing where the place has no folders; a person let in on
+// nothing is denied; a session's agents with Work on the machine are let in.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -182,26 +182,41 @@ describe("the skills a location gives", () => {
 	});
 });
 
+/** Waits until `ref` is live, its look failed and its rows none: what a person with Read alone sees outside. */
+async function nothingFor(ref: Reference<typeof SkillsList>, what: string): Promise<void> {
+	await until(ref.state, (state) => state.kind === "live", within(`${what} live`, context));
+	followMembers(ref, ["skills"]);
+	await eventually(
+		() => (ref.status.value === "failed" ? ref.skills.value.rows.length : undefined),
+		(rows) => rows === 0,
+	);
+}
+
 describe("who may see the skills a location gives", () => {
-	it("denies a person the machine isn't given to", async () => {
-		// A Viewer of the project: Read alone on This device, and a project has no folders of its own.
-		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: viewer }, context);
-		const ref = held(undefined, await w!.t.client(leo, context));
-		const state = await until(ref.state, (value) => value.kind === "failed", within("Leo denied", context));
+	it("denies a person let in on nothing of the machine", async () => {
+		const mia = await person(w!.t, { name: "Mia" }, context);
+		const ref = held(undefined, await w!.t.client(mia, context));
+		const state = await until(ref.state, (value) => value.kind === "failed", within("Mia denied", context));
 		assert.ok(state.kind === "failed" && state.cause.kind === "denied", "denied");
 	});
 
-	it("lets a session's participant see the session folder's skills, and denies another folder", async () => {
+	it("shows a person with Read alone nothing where the place has no folders", async () => {
+		// A Viewer of the project: Read alone on This device, and a project has no folders of its own.
+		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: viewer }, context);
+		await nothingFor(held(undefined, await w!.t.client(leo, context)), "Leo's list");
+	});
+
+	it("shows a session's participant only the session folder's skills, and nothing of another folder", async () => {
 		await putSkill(w!.work, "review");
+		await putSkill(w!.t.home, "commit", "Writes commits.", ".config/pi/skills");
 		const ben = await person(w!.t, { name: "Ben", in: [w!.session], role: "participant" }, context);
 		const client = await w!.t.client(ben, context);
 		const at = (folder: string) =>
 			client.hold(SkillsList, { workspace: w!.session, machine: w!.machine, folder: folder as FolderPath }, context);
 		const found = await listed(at(w!.work), (value) => value.skills.length > 0, "the session folder's skills");
+		// The machine-wide skill (the home's) is outside the session's folder.
 		assert.deepEqual(names(found), ["review"]);
-		const outside = at(w!.folder);
-		const state = await until(outside.state, (value) => value.kind === "failed", within("Ben denied", context));
-		assert.ok(state.kind === "failed" && state.cause.kind === "denied", "denied outside the session's folder");
+		await nothingFor(at(w!.folder), "another folder's list");
 	});
 
 	it("lets in a session's agents with Work on the machine", async () => {

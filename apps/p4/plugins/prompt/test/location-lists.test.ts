@@ -1,8 +1,9 @@
 // `followLocation` (`location-lists.ts`) with a keeper and a look of the test's own: a change of the keeper for another
 // machine (the location's machine reached as before, its watchers still reporting) looks again at nothing; a report of
-// the location's watchers looks again; within the place (a person with Read), a folder that is no placed one (a link:
-// its path resolves elsewhere) fails without a look, so Read never lists what a link leads to, while Use and the agents
-// look through it with no check.
+// the location's watchers looks again; bound to a place (a person with Read), a folder that is no placed one (a link:
+// its path resolves elsewhere) or that is outside the place's folders fails without a look, so Read never lists what a
+// link leads to, while Use and the agents look through it with no check; bound to a place, it shows only what it found
+// inside the place's folders, filtered again when they change.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,13 +13,14 @@ import {
 	type FolderPath,
 	type KindName,
 	type NativeWatchable,
+	type Watchable,
 	type Writable,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { MachineHost, MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { eventually } from "../../../test/until.ts";
-import { followLocation, type Looked } from "../location-lists.ts";
+import { ANYWHERE, followLocation, type LookBound, type Looked } from "../location-lists.ts";
 
 /** A value the test sets, watched as Chord's natives are: each new value its own call, never inline. */
 class Box<T> implements Writable<T> {
@@ -57,7 +59,27 @@ class Box<T> implements Writable<T> {
 }
 
 /** A find of the test's look. */
-type Found = { readonly kind: "found"; readonly n: number };
+type Found = { readonly kind: "found"; readonly n: number; readonly paths?: readonly string[] };
+
+/** A look of the test's own: counted, finding `paths`, its watchers none. */
+function counted(paths: readonly string[] = []) {
+	const look = {
+		looks: 0,
+		watch: async () => [],
+		look: async (): Promise<Found> => ({ kind: "found", n: ++look.looks, paths }),
+		inside: (found: Found, folders: readonly string[]): Found => ({
+			...found,
+			paths: found.paths?.filter((path) => folders.some((folder) => path.startsWith(`${folder}/`))),
+		}),
+	};
+	return look;
+}
+
+/** A place bound whose folders the test sets, watched as a member is: each set its own value call. */
+function placeOf(folders: Box<readonly FolderPath[]>): LookBound {
+	// The Box watches as a member does, but for its calls' ops (the place's follow reads the value alone).
+	return { kind: "place", folders: folders as unknown as Watchable<readonly FolderPath[]> };
+}
 
 /**
  * A host of the test's own whose only file call resolves a path as `resolve` says: the look and the watch are the
@@ -89,6 +111,7 @@ describe("following a location", () => {
 				return [];
 			},
 			look: async (): Promise<Found> => ({ kind: "found", n: ++looks }),
+			inside: (found: Found) => found,
 		};
 		const run = withCancel(context);
 		const following = followLocation(
@@ -96,7 +119,7 @@ describe("following a location", () => {
 				machine: "m" as MachineId,
 				kind: "k" as KindName,
 				folder: "/work" as FolderPath,
-				within: "machine",
+				bound: ANYWHERE,
 				keep,
 				shown,
 			},
@@ -126,37 +149,59 @@ describe("following a location", () => {
 		}
 	});
 
-	it("fails within the place a folder that is no placed one, with no look; looks through it within the machine", async () => {
+	it("fails bound to a place a folder that is no placed one or outside its folders, with no look; looks through it anywhere", async () => {
 		let resolved = 0;
 		const host = hostResolving((path) => {
 			resolved++;
 			return path === "/work/link" ? "/elsewhere" : path;
 		});
-		const follow = async (within: "place" | "machine") => {
+		const follow = async (folder: string, bound: LookBound) => {
 			const keep = new Box<MachineKeep>({ reach: async () => host, status: () => "ready" });
 			const shown = new Box<Looked<Found>>({ kind: "reading" });
-			let looks = 0;
-			const look = {
-				watch: async () => [],
-				look: async (): Promise<Found> => ({ kind: "found", n: ++looks }),
-			};
+			const look = counted();
 			const run = withCancel(context);
-			const at = { machine: "m" as MachineId, kind: "k" as KindName, folder: "/work/link" as FolderPath };
-			const following = followLocation({ ...at, within, keep, shown }, look, run.context).catch(() => {});
+			const at = { machine: "m" as MachineId, kind: "k" as KindName, folder: folder as FolderPath };
+			const following = followLocation({ ...at, bound, keep, shown }, look, run.context).catch(() => {});
 			try {
 				await eventually(
 					() => shown.value.kind,
 					(kind) => kind !== "reading",
 				);
-				return { kind: shown.value.kind, looks };
+				return { kind: shown.value.kind, looks: look.looks };
 			} finally {
 				run.cancel();
 				await following;
 			}
 		};
-		assert.deepEqual(await follow("place"), { kind: "failed", looks: 0 }, "no look through the link for Read");
+		const place = placeOf(new Box<readonly FolderPath[]>(["/work" as FolderPath]));
+		assert.deepEqual(await follow("/work/link", place), { kind: "failed", looks: 0 }, "no look through the link");
+		assert.deepEqual(await follow("/other", place), { kind: "failed", looks: 0 }, "no look outside the folders");
 		resolved = 0;
-		assert.deepEqual(await follow("machine"), { kind: "found", looks: 1 }, "Use and the agents look through it");
+		assert.deepEqual(await follow("/work/link", ANYWHERE), { kind: "found", looks: 1 }, "anywhere: through it");
 		assert.equal(resolved, 0, "and pay for no check");
+	});
+
+	it("bound to a place, shows only what it found inside the place's folders, filtered again when they change", async () => {
+		const host = hostResolving((path) => path);
+		const keep = new Box<MachineKeep>({ reach: async () => host, status: () => "ready" });
+		const shown = new Box<Looked<Found>>({ kind: "reading" });
+		const folders = new Box<readonly FolderPath[]>(["/work" as FolderPath, "/work/tree" as FolderPath]);
+		const look = counted(["/work/AGENTS.md", "/AGENTS.md", "/home/.config/pi/AGENTS.md", "/work/tree/AGENTS.md"]);
+		const run = withCancel(context);
+		const at = { machine: "m" as MachineId, kind: "k" as KindName, folder: "/work/tree" as FolderPath };
+		const following = followLocation({ ...at, bound: placeOf(folders), keep, shown }, look, run.context).catch(
+			() => {},
+		);
+		const paths = () => (shown.value.kind === "found" ? shown.value.paths : undefined);
+		try {
+			await eventually(paths, (now) => now !== undefined);
+			assert.deepEqual(paths(), ["/work/AGENTS.md", "/work/tree/AGENTS.md"], "nothing outside the folders");
+			folders.set(["/work/tree" as FolderPath]);
+			await eventually(paths, (now) => now?.length === 1);
+			assert.deepEqual(paths(), ["/work/tree/AGENTS.md"], "a parent folder dropped with the folders");
+		} finally {
+			run.cancel();
+			await following;
+		}
 	});
 });

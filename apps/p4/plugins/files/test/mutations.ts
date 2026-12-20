@@ -24,6 +24,7 @@ const TREE = [`${F}/test/files-tree.test.ts`];
 const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
+const PLACE_FOLDERS = [`${F}/test/place-folders.test.ts`];
 // The pickers' rules on page stand-ins (ERNDL-1768: `picker-stand-ins.test.tsx`; their phone sheet in a browser).
 const PICKER = [`${F}/test/picker-stand-ins.test.tsx`];
 // The Files pane's rules on page stand-ins (ERNDL-1768: `pane-stand-ins.test.tsx`; what only a browser has stays in
@@ -119,10 +120,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Files admits a person let in on nothing of the machine never",
 		file: `${F}/files-admission.ts`,
-		find: 'last = reach.kind === "none" ? deny(reach.denial.text, reach.denial.message) : allow({ reach });',
-		replace: 'last = allow({ reach: { kind: "use" } });',
+		find: "return deny(access.denial.text, access.denial.message);",
+		replace: "return USE;",
 		tests: SERVER,
 		fails: "a person without Use or Read is refused",
+	},
+	{
+		rule: "a source that fails counts as none for Read, never failing the place's folders",
+		file: `${F}/place-folders.ts`,
+		find: 'this.#set(call.kind === "value" ? { kind: "folders", folders: call.value } : FAILED);',
+		replace: 'if (call.kind === "value") this.#set({ kind: "folders", folders: call.value });',
+		tests: PLACE_FOLDERS,
+		fails: "none while it failed",
 	},
 	{
 		rule: "Files is for people only",
@@ -173,12 +182,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the download ends",
 	},
 	{
-		rule: "Read lands an attachment, never over an existing file",
+		rule: "Read lands only at the address attach answered",
 		file: `${F}/upload.ts`,
-		find: 'if (onto === "new" && (await at.env.fileInfo(target.path, working)).ok) throw taken(target.path);',
-		replace: "",
+		find: 'if (access.kind === "read" && !(await slotTaken(machine, target.path, secret, ctx))) {',
+		replace: "if (false) {",
 		tests: SERVER,
-		fails: "never over it",
+		fails: "not into the folder",
 	},
 	{
 		rule: "an upload ends when Use is withdrawn, landing nothing",

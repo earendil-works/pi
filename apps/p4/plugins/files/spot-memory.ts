@@ -1,13 +1,17 @@
 // The Files pane's last spot per conversation of a session, on this device (a stored page slot per session): the pane
 // writes the spot it shows for the conversation it shows, and picking another conversation goes to that one's last
 // spot, so a folder browsed to in one conversation is there again when the person comes back to it. A conversation shown
-// at its start has no spot kept: the start follows where it works.
+// at its start has no spot kept: the start follows where it works. Only the conversations the picker offers keep one
+// (`usePaneConversations`: the main one and each subagent not archived): a change of that list drops the others', so
+// the slot holds no more spots than the session has conversations to pick, and an archived subagent restored starts
+// where it works.
 
 import { map, obj, type SessionId } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { usePageSlot } from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo } from "react";
+import { usePaneConversations } from "@earendil-works/p4/v1/web/sessions";
+import { useCallback, useEffect, useMemo } from "react";
 import { FilePath } from "./contract.ts";
 import type { FilesSpot } from "./spot.ts";
 import { filesWeb } from "./web-plugin.ts";
@@ -32,6 +36,17 @@ export type SpotMemory = {
 /** Session `session`'s spots on this device (see the file's head): one object while they stay. */
 export function useSpotMemory(session: SessionId): SpotMemory {
 	const [spots, setSpots] = usePageSlot(SessionSpots, session);
+	const offered = usePaneConversations(session);
+	const listed = offered.kind === "ready" ? offered.conversations : undefined;
+	// A list read answers ready only once A's subagents are in: a session's list still loading drops nothing.
+	useEffect(() => {
+		if (listed === undefined) return;
+		setSpots((before) => {
+			const kept = Object.keys(before).filter((key) => listed.some((row) => row.conversation === key));
+			if (kept.length === Object.keys(before).length) return before;
+			return Object.fromEntries(kept.map((key) => [key, before[key]!]));
+		});
+	}, [listed, setSpots]);
 	const keep = useCallback(
 		(conversation: ConversationKey, spot: FilesSpot | undefined) =>
 			setSpots((before) => {

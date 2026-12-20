@@ -3,9 +3,10 @@
 // driving the size), attaches with Read but opens, closes, renames, sizes and colours only with Use, a resize of an
 // ended drive sizes nothing, an ended program's screen keeps its size, a close or open cut while it waited does
 // nothing, the mouse merely moving takes no size, and an attached socket ends when every access goes and is attached
-// again when the access changes or can't be followed; the pane's view starts over at a change of access, and a watcher
-// pans over a screen larger than the pane. Its server cases need the pi-env daemon (`npm --prefix packages/env run
-// build:daemon`), its pane cases `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand, not by `npm test`:
+// again when the access changes or can't be followed, taking no key and no drive once it began to close; the pane's
+// view starts over at a change of access, and a watcher pans over a screen larger than the pane. Its server cases need
+// the pi-env daemon (`npm --prefix packages/env run build:daemon`), its pane cases `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`. Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/terminals/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -156,6 +157,23 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "this.#report(bytes);",
 		tests: PANE,
 		fails: "a move of Ben's mouse took the size",
+	},
+	{
+		rule: "a closing socket takes no key",
+		file: `${T}/viewer.ts`,
+		find: `		if (!this.#open()) return;
+		if (binary) {`,
+		replace: "		if (binary) {",
+		tests: VIEWER,
+		fails: "a key on a closing socket reached the program",
+	},
+	{
+		rule: "a closing socket is never handed the drive",
+		file: `${T}/viewer.ts`,
+		find: 'return this.#access === "use" && this.#open();',
+		replace: 'return this.#access === "use";',
+		tests: VIEWER,
+		fails: "a closing socket took a drive",
 	},
 ];
 

@@ -11,6 +11,9 @@ export const DOWNLOAD_PATH = filesPlugin.route("download");
 /** The page route's path: below it, as below the download's, the page's workspace, machine and path. */
 export const PAGE_PATH = filesPlugin.route("page");
 
+/** The query parameter of an attachment's upload address carrying its slot's secret (`AttachSlots`). */
+export const SLOT_PARAM = "slot";
+
 /** The upload route's path (`PUT`): below it, as below the download's, the target's workspace, machine and path. */
 export const UPLOAD_PATH = filesPlugin.route("upload");
 

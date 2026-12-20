@@ -2,17 +2,18 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is six small plugins in [`recipes/`](recipes/): `rc-counter`
+[`target-api.md`](target-api.md) is the design. The code is seven small plugins in [`recipes/`](recipes/): `rc-counter`
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
-(workspace kinds, apps and the page), `rc-gauge` (an interface) and `rc-ops` (server code and people driving a real
+(workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
+Read on a machine reach) and `rc-ops` (server code and people driving a real
 server). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests
 (`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
-declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their
-maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md)
+declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.ops`), made by
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -345,6 +346,7 @@ export const TallyKind = tallyPlugin.thing("tally", {
   ticks: {
     read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"], atLeast: viewer },
     write: { label: messages.message("tickWrite"), gives: ["read", "add"], atLeast: participant },
+    many: { label: messages.message("tickMany"), atLeast: editor, here: true },
     edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"], atLeast: editor },
   },
   input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),
@@ -455,6 +457,7 @@ import { messages } from "./messages.ts";
   ticks: {
     read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"], atLeast: viewer },
     write: { label: messages.message("tickWrite"), gives: ["read", "add"], atLeast: participant },
+    many: { label: messages.message("tickMany"), atLeast: editor, here: true },
     edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"], atLeast: editor },
   },
 ```
@@ -462,7 +465,8 @@ import { messages } from "./messages.ts";
 - `for`: `"people"`, `"agents"` or `"all"` (the default); a tick gives only ticks whose `for` covers its own.
 - A tick may give ticks at its rung or below only (a rung's ticks are closed); a tick without `atLeast` is Admin's.
 - Who holds which rung is roles: a row per party at a place or on one thing (Share sets them; server code
-  `Things.setRole`). A Viewer of the tally reads it; a Participant counts; an Editor sets the goal.
+  `Things.setRole`). A Viewer of the tally reads it; a Participant counts; an Editor counts many at once (Many, read at
+  the place: the next recipe) and sets the goal.
 
 Test: `rc-tally/test/server.test.ts`, "who gets what".
 
@@ -472,44 +476,53 @@ See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-r
 
 A thing from above (living at Pi, opened in a project or a session) gives at most Participant through the place below
 (target §11): an Editor of a project without a role at Pi is Participant on it there, as is someone invited to one
-session. A tick that should follow the role at the place itself (hands-on use of a machine: the project's Editors yes,
-a session's invited Participants no) is declared `here: true`. Through a place below the thing's own, the caller gets
-the ticks of their capped role on the thing and the `here` ticks of their role at that place, uncapped; at the thing's
-own place nothing changes; a None on the thing or no presence at the place gives nothing.
+session. A tick that should follow the role at the place itself is declared `here: true`: through a place below the
+thing's own, the caller gets the ticks of their capped role on the thing and the `here` ticks of their role at that
+place, uncapped; at the thing's own place nothing changes; a None on the thing or no presence at the place gives
+nothing. A tally living at Pi: a project's Editors count many at once through the project, someone invited to one of
+its sessions as a Participant counts one at a time.
 
 ```ts
-// environments/contract.ts: the machine interface
-  ticks: {
-    read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
-    use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: editor, here: true },
-    work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
-  },
+// rc-tally/contract.ts
+import { messages } from "./messages.ts";
+
+    // Adding more than one at a time: an Editor's where the tally is counted from (`here`: a project's Editors through
+    // the project, though a tally from above gives them only Participant there). A flag `add` reads: no member.
+    many: { label: messages.message("tickMany"), atLeast: editor, here: true },
 ```
 
-- A here tick gives no member of its kind, only other ticks, nor a member through the ticks it gives (refused at
-  declaration): a member would let a place's Editor change or read the thing for everyone where it lives. It is a
-  flag: the code that acts on it reads it from the caller's answer at the place it serves, and enforces what it means.
-- Read it from the answer at the place your object is held for, never from a role: `givesTo(self, workspace, caller)`
-  (an admission, live) or `Things.answerOf` (a call). A machine's is `machineAccess(caller, answer)`
-  (`/v1/server/environments`): `"use"` (Use, or an agent's Work), `"read"` (Read alone), `"none"`.
+- A here tick gives no member of its kind, only other ticks, nor a member through the ticks it gives; it names no
+  plugin role, and no tick naming one gives it (each refused at declaration): a member would let a place's Editor
+  change or read the thing for everyone where it lives, and a plugin role is never read at a place below. So it is a
+  flag: the code that acts on it reads it at the place the caller holds the thing through, and enforces what it means.
+- The kind's own code reads it from `granted`, the caller's ticks at the place they hold the thing through:
 
 ```ts
-// a plugin's server object held for `workspace` (a sketch): what its caller may do on `machine` there
+// rc-tally/server.ts
 import { forbidden } from "@earendil-works/p4/v1";
-import { machineAccess, machineAnswer } from "@earendil-works/p4/v1/server/environments";
+import { messages } from "./messages.ts";
 
-const access = machineAccess(caller, await machineAnswer(things, workspace, machine, caller, ctx));
-if (access === "none") throw forbidden("acme: no machine here");
-// "use": hands-on (run, write, browse anywhere); "read": watching only (show, never act)
-const handsOn = access === "use";
+      add: async ({ by }, ctx) => {
+        // Many is the caller's at the place they hold the tally through: `granted` is that place's.
+        if (by > 1 && !granted.has("many")) {
+          throw forbidden("tally: counting more than one needs Many here", {
+            message: messages.message("oneAtATime"),
+          });
+        }
+        return counting.add({ by }, ctx);
+      },
 ```
 
+- Another plugin's code reads it from the caller's answer at the place its object is held for, never from a role:
+  `givesTo(self, workspace, caller)` (an admission, live) or `Things.answerOf` (a call). The machine interface's Use is
+  one (`use: { …, atLeast: editor, here: true }`), read as `machineAccess(caller, answer)`
+  (`/v1/server/environments`): "I want my plugin to work on a machine for a person".
 - `here` is the things layer's live data, like `atLeast`: no part of an interface's identity, so changing it (or a
   rung) is no new interface or kind version; the kind's next registration records it.
 
-Test: `test/things/here-ticks.test.ts` (a lathe at Pi: Admin, a project's Editor, a session's Participant and Editor, a
-None on the thing, no presence, a Private place); the machine's: `plugins/sessions/test/session.test.ts`, "a project's
-Editor with no row at Pi".
+Test: `rc-tally/test/server.test.ts`, "counting many at once, read at the place a tally is counted from"; the layer's:
+`test/things/here-ticks.test.ts` (Admin at Pi, a project's Editor, a session's Participant and Editor, a None on the
+thing, no presence, a Private place).
 
 See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-roles-who-may).
 
@@ -980,65 +993,104 @@ reach all of it, as Use. Which folders a place has is its kind's plugin's to say
 contributes it to `pi.files`' `PlaceFolders` (a session's: where its main conversation and each subagent not archived
 work); `PlaceFoldersOf { workspace, machine }` follows every source for a place, live, a sorted set. Files, the Changes
 pane and the prompt lists check through the helpers of `@earendil-works/p4/v1/server/files`; a plugin of your own that
-reads a machine for a person uses the same ones and reaches the machine only after them.
+reads a machine for a person uses the same ones and reaches the machine only after them. The desk (`rc-desk`) is a place
+kind with a folder, and a note its people read there:
 
 ```ts
-// a sketch: an object held for `{ workspace, machine, path }`, its admission carrying the reach
-import { allow, deny } from "@earendil-works/p4/v1";
-import { callerOfPrincipal, Things } from "@earendil-works/p4/v1/server";
+// rc-desk/server.ts
+import { type Admission, allow, constant, defineFacet, deny, invalid } from "@earendil-works/p4/v1";
+import { callerOfPrincipal, Things, workspaceServer } from "@earendil-works/p4/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
-import { placeReach, reachablePath } from "@earendil-works/p4/v1/server/files";
+import {
+	foldersNow,
+	PlaceFolders,
+	PlaceFoldersOf,
+	placeAccess,
+	reachablePath,
+} from "@earendil-works/p4/v1/server/files";
+import { Desk, Note } from "./contract.ts";
 
-host.serve(
-	Notes,
-	({ workspace, machine, path }, _principal, { reach }, self) => {
-		const things = self.get(Things, {});
-		const keep = self.registry(MachineConnections);
-		return {
-			read: async (_args, ctx) => {
-				const at = await reachMachine(things, keep.value, workspace, machine, ctx);
-				if (at === undefined) throw gone();
-				// Links followed, then checked: for Read only in the place's folders or its uploads folder
-				// (`outsideFolders` else), for Use anywhere.
-				const real = await reachablePath(at, reach, workspace, path, ctx);
-				return { text: must(await at.env.readTextFile(real, ctx)) };
+	host.serve(
+		Note,
+		({ workspace, machine, path }, _principal, { access }, own) => {
+			const things = own.get(Things, {});
+			const keep = own.registry(MachineConnections);
+			// For Read, the place's folders: read at each use, so a change of them takes effect at the next read.
+			const place = access === "read" ? own.get(PlaceFoldersOf, { workspace, machine }) : undefined;
+			return {
+				read: async (_args, ctx) => {
+					const reach =
+						place === undefined ? USE : ({ kind: "read", folders: await foldersNow(place, ctx) } as const);
+					const at = await reachMachine(things, keep.value, workspace, machine, ctx);
+					if (at === undefined) throw invalid("args", `desk: machine ${machine} can't be reached`);
+					// Links followed, then checked: for Read only in the place's folders or its uploads folder
+					// (`outsideFolders` else), for Use anywhere.
+					const real = await reachablePath(at, reach, workspace, path, ctx);
+					const text = await at.env.readTextFile(real, ctx);
+					if (!text.ok) throw invalid("args", `desk: ${path}: ${text.error.message}`);
+					return { text: text.value };
+				},
+			};
+		},
+		{
+			// The caller's access to the machine at the desk, from its ticks there alone.
+			admit: (params, principal, own) => {
+				const caller = callerOfPrincipal(principal);
+				if (caller.kind !== "person") return constant(NOT_A_PERSON);
+				return own.derive([placeAccess(params, caller, own)], ([access]) =>
+					access.kind === "none" ? deny(access.denial.text, access.denial.message) : allow({ access: access.kind }),
+				);
 			},
-		};
-	},
-	{
-		// The reach (`use`, or `read` with the place's folders) is the allowed value: a change of it admits afresh.
-		admit: (params, principal, self) =>
-			self.derive([placeReach(params, callerOfPrincipal(principal), self)], ([reach]) =>
-				reach.kind === "none" ? deny(reach.denial.text, reach.denial.message) : allow({ reach }),
-			),
-	},
-);
+		},
+	);
 ```
 
-- `placeReach(at, caller, self)` is for an admission, live: a role changed, the session moved, a subagent archived or a
-  place kind's source installed later each change the reach, so Chord admits afresh, a denied caller too. It reaches
-  no machine (the place's folders come from `PlaceFoldersOf`); the uploads folder is read at each check.
-- `placeReachNow(things, at, caller, ctx)` is the same for a call that names its machine (`Vcs`: a location per call);
-  `reachablePath(at, reach, workspace, path, ctx)` is the check before each use of a path, and `inFolders(folders,
-  path)` the plain test of a path (a placed one, or one as typed where the machine can't be asked).
-- A path outside is refused the same whether it exists or not (never tell a person with Read what exists there), and
-  only after its links are followed: check the resolved path, never the one typed alone.
+- `placeAccess(at, caller, self)` is for an admission: the caller's access from the machine's ticks at the place
+  alone (`use`, `read`, or `none` with the machine rule's words), so an admission waits on nothing else: `pi.files`'
+  sources failing, or `pi.files` off, never hold up Use or the agents. Put the access in the allowed value; a role
+  changed admits afresh.
+- For Read the object reads the place's folders itself (`PlaceFoldersOf`, `foldersNow` at each use: the member's value
+  now, none while it failed), so a session moving or a source installed later takes effect at the next path checked.
+  `placeReachNow(things, at, caller, ctx)` does both for a call that names its machine (`Vcs`: a location per call).
+- `reachablePath(at, reach, workspace, path, ctx)` is the check before each use of a path: links followed, then the
+  resolved path inside the folders or the place's uploads folder. A path outside is refused the same whether it
+  exists or not, a link leading out (to a file or to nothing) too, so a person with Read never learns what exists
+  there. `inFolders(folders, path)` is the plain test of a path already placed.
 - A place kind of your own gives its folders by a source: a local of `PLACE_FOLDERS_SOURCE`'s shape (`folders`
   followed), contributed by kind. Every source is asked for every place, so it answers `[]` for a workspace not of its
-  kind; read what decides the folders whole (no capped read: a lost row may put another folder in its place):
+  kind; read what decides the folders whole (no capped read: a lost row may put another folder in its place). A
+  source that fails or ends counts as none (Read reaches less, never more):
 
 ```ts
-// a place kind's plugin, server facet
-import { PLACE_FOLDERS_SOURCE, PlaceFolders } from "@earendil-works/p4/v1/server/files";
+// rc-desk/place-folders.ts
+import type { FacetHost, FolderPath, P4Principal } from "@earendil-works/p4/v1";
+import { PLACE_FOLDERS_SOURCE } from "@earendil-works/p4/v1/server/files";
+import { deskPlugin } from "./plugin.ts";
+import { DeskStore } from "./store.ts";
 
-export const ShopFolders = shopPlugin.local("place-folders", PLACE_FOLDERS_SOURCE);
+/** A desk's folders on a machine, for people with Read there. */
+export const DeskFolders = deskPlugin.local("place-folders", PLACE_FOLDERS_SOURCE);
 
-host.serve(ShopFolders, ({ workspace, machine }, self) => ({ folders: shopFolders(workspace, machine, self) }));
-self.contribute(PlaceFolders, { kind: Shop.name, source: ShopFolders });
+/** Serves `DeskFolders` on `host`. */
+export function serveDeskFolders(host: FacetHost<P4Principal>): void {
+	host.serve(DeskFolders, ({ workspace, machine }, self) => {
+		const store = self.get(DeskStore, {});
+		const row = self.liveQuery(store.folders.of, { desk: workspace }, { first: 1 });
+		return {
+			folders: self.derive([row], ([{ rows }]) => (rows[0]?.machine === machine ? [rows[0].folder] : NONE)),
+		};
+	});
+}
+```
+```ts
+// rc-desk/server.ts
+	// Its folders source, by its kind: what a person with Read reaches at a desk.
+	self.contribute(PlaceFolders, { kind: Desk.name, source: DeskFolders });
 ```
 
-Test: `plugins/files/test/server.test.ts`, "a session's participant"; `plugins/sessions/test/place-folders.test.ts`
-(the session's source); `plugins/vcs/test/vcs-object.test.ts`, "a session's participant".
+Test: `rc-desk/test/server.test.ts` (Read reads in the desk's folder, is refused outside and through a link, Use reads
+anywhere); `plugins/files/test/place-folders.test.ts` (the sources followed: one failing, ending, installed later);
+`plugins/files/test/server.test.ts`, "a session's participant".
 
 See: [`plugins.md`](plugins.md) §3, "No access check"; the recipe above, "I want a tick read at the place my thing
 is opened through".

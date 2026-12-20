@@ -129,17 +129,19 @@ export const FolderRead = union([
 export type FolderRead = Static<typeof FolderRead>;
 
 /**
- * What a person reaches on the machine: all of it (`use`), or only `folders` (`read`: full paths as the machine
- * spells them). As `Files`, `FolderListing` and `FileShown` admit a person (`FilesAdmitted`), the place's folders; as
- * `Files.access` shows it, those and then the place's uploads folder.
+ * What a person reaches on the machine as `Files.access` shows it: all of it (`use`), or only `folders` (`read`: full
+ * paths as the machine spells them, the place's folders, sorted, then the place's uploads folder).
  */
 export const FilesReach = union([obj({ kind: lit("use") }), obj({ kind: lit("read"), folders: arr(str()) })]);
 
 /** What a person reaches on the machine (see `FilesReach`). */
 export type FilesReach = Static<typeof FilesReach>;
 
-/** What `Files`, `FolderListing` and `FileShown` admit a person with: their reach (`placeReach`). */
-export const FilesAdmitted = obj({ reach: FilesReach });
+/**
+ * What `Files`, `FolderListing` and `FileShown` admit a person with: their access, from the machine's ticks at the
+ * place alone (`placeAccess`); for Read the objects read the place's folders themselves, at each use.
+ */
+export const FilesAdmitted = obj({ access: oneOf("use", "read") });
 
 /** What a person is admitted with (see `FilesAdmitted`). */
 export type FilesAdmitted = Static<typeof FilesAdmitted>;

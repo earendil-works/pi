@@ -92,6 +92,8 @@ describe("the Files pane on stand-ins", () => {
 	/** Each view the Files pane's route replaced its own with. */
 	let replaced: (FilesView | undefined)[];
 	let opened: { readonly part: string; readonly spot: unknown; readonly pending: boolean }[];
+	/** Sets the session's subagents not archived (an archive takes one out, a restore puts it back). */
+	let setSubagents: (rows: readonly SubagentRow[]) => void;
 
 	afterEach(() => page.close(context));
 
@@ -119,6 +121,7 @@ describe("the Files pane on stand-ins", () => {
 			ordered(SubagentRow, { key: ["conversation"] }),
 			options.subagent === true ? [SUBAGENT] : [],
 		);
+		setSubagents = (rows) => subagents.set(rows);
 		page = await pageStandIns(
 			{
 				tree: {
@@ -361,6 +364,29 @@ describe("the Files pane on stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	// Review: the session's slot kept a spot for every conversation ever picked, an archived subagent's for good.
+	it("forgets an archived subagent's last folder", async () => {
+		await open("at", { subagent: true });
+		page.render(<Frame start={{ part: "pane", view: undefined }} />);
+		await showing(DIR);
+		await pick(sub);
+		await showing(`${DIR}/src`, "the subagent's folder");
+		await page.user.click(document.querySelector<HTMLElement>(`[data-files-crumb="${DIR}"]`)!);
+		await showing(DIR, "the subagent's pane gone up");
+		await pick(main);
+		await showing(DIR, "main's folder");
+		setSubagents([]);
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-pane-conversation]") === null, "no subagent to pick"),
+		);
+		setSubagents([SUBAGENT]);
+		await waitFor(() => assert.ok(document.querySelector("[data-pane-conversation]") !== null, "restored"));
+		await pick(sub);
+		await showing(`${DIR}/src`, "the restored subagent at its start");
+		assert.deepEqual(went.at(-1), { conversation: sub }, "no folder kept from before its archive");
+		assert.deepEqual(page.errors, []);
+	});
+
 	describe("without Use on the machine", () => {
 		const READ: FilesReach = { kind: "read", folders: [DIR] };
 
@@ -376,6 +402,19 @@ describe("the Files pane on stand-ins", () => {
 			await page.user.click(document.querySelector<HTMLElement>(`[data-files-folder-menu="${DIR}"]`)!);
 			await menuItem("[data-files-working-folder]");
 			assert.ok(document.querySelector("[data-files-upload-here]") === null, "no Upload here…");
+			assert.deepEqual(page.errors, []);
+		});
+
+		// Review: a link into the folder was judged by its spelling and left for the working folder.
+		it("shows a spot linking into the folder at its target", async () => {
+			await open("at", { reach: READ });
+			files.set("/link", { kind: "symlink", target: `${DIR}/src` });
+			page.render(<Frame start={{ part: "pane", view: { spot: { machine, path: "/link" } } }} />);
+			await showing(`${DIR}/src`, "the link's target");
+			await lists("app.ts");
+			assert.deepEqual(replaced, [], "not left");
+			assert.ok(document.querySelector("[data-files-outside]") === null, "no outside line");
+			assert.ok(document.querySelector(`[data-files-crumb="${DIR}"]`) !== null, "up to the session's folder");
 			assert.deepEqual(page.errors, []);
 		});
 

@@ -7,7 +7,10 @@
 // the viewer behind at once, every catch-up sending it again.
 // A viewer with Read alone watches: its keys are dropped (they would reach the program), its acknowledgements kept
 // (they pace its own output), and it never drives the terminal's size (`running.ts`). Sizes and colours are no socket
-// messages: they are `Terminals` calls, which check Use.
+// messages: they are `Terminals` calls, which check Use. A socket that began to close (the person's access changed, the
+// rule couldn't be followed: `attach.ts`) takes nothing more: `ws` still delivers frames the page sent before its close
+// completes, and the access the socket started with no longer holds, so a key in flight neither reaches the program nor
+// takes the drive, and such a viewer is never handed one.
 
 import { checkValue } from "@earendil-works/p4/v1";
 import type { WebSocketHandle } from "@earendil-works/p4/v1/server";
@@ -62,7 +65,7 @@ export class Viewer implements ViewerSink {
 	}
 
 	get uses(): boolean {
-		return this.#access === "use";
+		return this.#access === "use" && this.#open();
 	}
 
 	/** Detaches from the terminal: no more output. Once. */
@@ -120,6 +123,7 @@ export class Viewer implements ViewerSink {
 	}
 
 	#receive(data: Uint8Array, binary: boolean): void {
+		if (!this.#open()) return;
 		if (binary) {
 			if (this.#access === "use") this.#terminal.input(this, data);
 			return;
@@ -146,9 +150,14 @@ export class Viewer implements ViewerSink {
 		this.#socket.send(bytes, { binary: true });
 	}
 
+	/** Whether the socket is open: not closing (see the file's head), not closed. */
+	#open(): boolean {
+		return this.#socket.readyState === this.#socket.OPEN;
+	}
+
 	/** Whether the socket is gone or holds too much unsent: then it is cut off. */
 	#backlogged(): boolean {
-		if (this.#socket.readyState !== this.#socket.OPEN) return true;
+		if (!this.#open()) return true;
 		if (this.#socket.bufferedAmount <= MAX_BACKLOG) return false;
 		this.#socket.terminate();
 		return true;

@@ -33,13 +33,12 @@ import { MachineId } from "@earendil-works/p4/v1/environments";
 import { Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { uploadsFolderOn } from "./attachments.ts";
-import { inFolders, outsideFolders, PlaceFoldersOf, reachablePath } from "./contract.server.ts";
+import { foldersNow, inFolders, outsideFolders, PlaceFoldersOf, reachablePath } from "./contract.server.ts";
 import {
 	FILES_PAGE,
 	FilePath,
 	FileShown,
 	type FilesAdmitted,
-	type FilesReach,
 	type FolderEntry,
 	FolderEntryOrder,
 	FolderListing,
@@ -169,8 +168,8 @@ export function serveFolderListing(
 	});
 	host.serve(
 		FolderListing,
-		({ workspace, machine, path, folders, hidden }, _principal, { reach }, self) => {
-			const within = reach.kind === "read" ? "place" : "machine";
+		({ workspace, machine, path, folders, hidden }, _principal, { access }, self) => {
+			const within = access === "read" ? "place" : "machine";
 			const source = self.get(FolderRows, { workspace, machine, path, folders, hidden, within });
 			const list = self.list("entries", source.rows, { first: FILES_PAGE });
 			return {
@@ -187,7 +186,7 @@ export function serveFolderListing(
 	);
 	host.serve(
 		FileShown,
-		({ workspace, machine, path }, _principal, { reach: reaches }, self) => {
+		({ workspace, machine, path }, _principal, { access }, self) => {
 			const reach: Reach = {
 				workspace,
 				machine,
@@ -195,18 +194,34 @@ export function serveFolderListing(
 				keep: self.registry(MachineConnections),
 			};
 			const { changed } = self.get(FileChanges, { machine });
+			// Read's folders: the place's, followed while the entry is (Use reads none).
+			const place = access === "read" ? self.get(PlaceFoldersOf, { workspace, machine }) : undefined;
 			const asked = self.writable(0);
 			return {
-				// What the path names now; a landing on it (or a refresh) reads it again.
+				// What the path names now; a landing on it, a change of Read's folders (or a refresh) reads it again.
 				entry: self.follow(asked, async (_asked, observer, ctx) => {
-					const first = await shown(reach, reaches, path, ctx);
+					// Read's folders watched before the first read: a change while it reads reads again.
+					const folders = place === undefined ? undefined : await place.folders.watch(ctx);
+					let last = await shown(reach, place, path, ctx);
+					const again = async (context: Context) => {
+						last = await shown(reach, place, path, context);
+						observer.advance({ kind: "value", value: last, ops: [["r", last]], retired: false }, context);
+					};
 					const watch = await changed.watch(ctx);
 					watch.start(async (call, context) => {
-						if (call.kind !== "value" || first.kind !== "found" || call.value.path !== first.entry.path) return;
-						const next = await shown(reach, reaches, path, context);
-						observer.advance({ kind: "value", value: next, ops: [["r", next]], retired: false }, context);
+						if (call.kind !== "value" || last.kind !== "found" || call.value.path !== last.entry.path) return;
+						await again(context);
 					});
-					return { value: first, detach: () => void watch.stop() };
+					folders?.start(async (call, context) => {
+						if (call.kind === "value") await again(context);
+					});
+					return {
+						value: last,
+						detach: () => {
+							void watch.stop();
+							void folders?.stop();
+						},
+					};
 				}),
 				refresh: async () => {
 					asked.set(asked.value + 1);
@@ -218,10 +233,23 @@ export function serveFolderListing(
 	);
 }
 
-/** What `path` names on the machine now, placed (links resolved) as `reaches` lets it be, or why not. */
-async function shown(reach: Reach, reaches: FilesReach, path: string, context: Context): Promise<ShownEntry> {
+/** Use's reach: anywhere on the machine. */
+const ANYWHERE = { kind: "use" } as const;
+
+/**
+ * What `path` names on the machine now, placed (links resolved) anywhere for Use, for Read (`place`) only in the
+ * place's folders as they are now; or why not.
+ */
+async function shown(
+	reach: Reach,
+	place: Reference<typeof PlaceFoldersOf> | undefined,
+	path: string,
+	context: Context,
+): Promise<ShownEntry> {
 	try {
 		const at = await reached(reach.things, reach.keep.value, reach.workspace, reach.machine, context);
+		const reaches =
+			place === undefined ? ANYWHERE : ({ kind: "read", folders: await foldersNow(place, context) } as const);
 		const real = await reachablePath(at, reaches, reach.workspace, path, context);
 		return { kind: "found", entry: entryOf(must(await at.env.fileInfo(real, context))) };
 	} catch (error) {

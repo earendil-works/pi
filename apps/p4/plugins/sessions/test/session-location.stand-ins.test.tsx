@@ -112,7 +112,7 @@ const MACHINE: StandIn = {
 			{
 				admit: (_params, _principal, self) =>
 					self.derive([self.get(Usable, {}).now], ([now]) =>
-						now ? allow({ reach: { kind: "use" } }) : deny("test: no Use", environmentsMessages.message("noUse")),
+						now ? allow({ access: "use" }) : deny("test: no Use", environmentsMessages.message("noUse")),
 					),
 			},
 		);

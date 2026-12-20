@@ -1,6 +1,7 @@
 // The tally kind (`acme.tally.tally`): a number people and agents count up, with a goal. Anyone, people
 // and agents, may make one, starting at an optional count. Read sees the count and the goal and hears each count; Count
-// adds and includes Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and
+// adds and includes Read; Many (Editor, read at the place the tally is counted from) lets Count add more than one at a
+// time; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and
 // the agents; a share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for
 // transcripts. Data only: every facet imports it.
 import { agentTool, editor, type IdOf, int, method, obj, opt, participant, str, viewer } from "@earendil-works/p4/v1";
@@ -28,6 +29,9 @@ export const TallyKind = tallyPlugin.thing("tally", {
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"], atLeast: viewer },
 		write: { label: messages.message("tickWrite"), gives: ["read", "add"], atLeast: participant },
+		// Adding more than one at a time: an Editor's where the tally is counted from (`here`: a project's Editors through
+		// the project, though a tally from above gives them only Participant there). A flag `add` reads: no member.
+		many: { label: messages.message("tickMany"), atLeast: editor, here: true },
 		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"], atLeast: editor },
 	},
 	input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),

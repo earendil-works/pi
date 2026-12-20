@@ -4,13 +4,16 @@
 
 import { type Admission, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/p4/v1";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
-import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
+import { inFolders } from "@earendil-works/p4/v1/server/files";
+import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
 import {
 	admitPartiesByMachineRule,
 	followLocation,
 	LINGER_MS,
 	type Look,
 	type Looked,
+	listedPlace,
+	lookBound,
 	orderedRows,
 	READING,
 	statusOf,
@@ -24,9 +27,9 @@ import { SkillOrder, SkillsList, SkippedOrder } from "./skills-list.ts";
 
 /** The skills at one location, found once for every holder (see the file's head). Server only. */
 export const SkillsAt = promptPlugin.local("skills-at", {
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 4: `within`.
-	version: 4,
-	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, within: LookWithin },
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 4: `within`; 5: `place` (a look bound to a place).
+	version: 5,
+	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, place: ListedPlace },
 	members: { status: LookStatus, skills: SkillOrder, skipped: SkippedOrder },
 });
 
@@ -34,10 +37,11 @@ export const SkillsAt = promptPlugin.local("skills-at", {
 export function serveSkillsList(host: FacetHost<P4Principal>): void {
 	host.serve(
 		SkillsAt,
-		({ machine, kind, folder, within }, self) => {
+		({ machine, kind, folder, place }, self) => {
+			const bound = lookBound(place, machine, self);
 			const shown = self.writable<Looked<FoundSkillsAt>>(READING);
 			const keep = self.registry(MachineConnections);
-			self.onLive((ctx) => followLocation({ machine, kind, folder, within, keep, shown }, SKILLS_LOOK, ctx));
+			self.onLive((ctx) => followLocation({ machine, kind, folder, bound, keep, shown }, SKILLS_LOOK, ctx));
 			return {
 				status: self.derive([shown], ([looked]) => statusOf(looked)),
 				skills: self.ordered(orderedRows(shown, SkillOrder, (found) => found.skills)),
@@ -48,8 +52,8 @@ export function serveSkillsList(host: FacetHost<P4Principal>): void {
 	);
 	host.serve(
 		SkillsList,
-		({ machine, folder }, _principal, { kind, within }, self) => {
-			const at = self.get(SkillsAt, { machine, kind, folder, within });
+		({ workspace, machine, folder }, _principal, { kind, within }, self) => {
+			const at = self.get(SkillsAt, { machine, kind, folder, place: listedPlace(within, workspace) });
 			// Read whole: Settings shows every skill and a worker needs every name.
 			return {
 				status: at.status,
@@ -70,6 +74,11 @@ const SKILLS_LOOK: Look<FoundSkillsAt> = {
 		return watchOn(host.env, await skillsWatchTargets(where, found, context), poke, context);
 	},
 	look: (host, folder, context) => foundSkills({ env: host.env, home: host.home, folder }, context),
+	inside: (found, folders) => ({
+		...found,
+		skills: found.skills.filter((skill) => inFolders(folders, skill.path)),
+		skipped: found.skipped.filter((file) => inFolders(folders, file.path)),
+	}),
 	sameWatch: coversSkills,
 };
 

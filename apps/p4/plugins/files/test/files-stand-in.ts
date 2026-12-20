@@ -8,8 +8,8 @@
 // path's failure as its value (`failureOf`), as the real ones answer it. Every call of `Files` is recorded in the
 // page's `log.calls` as it is made, each folder read in `asked`. The person is admitted unless `denied` (no Use on the
 // machine there), as the machine rule says, and reaches the machine as `reach` says (`access`: Use, else Read of the
-// folders named, `info` then refusing a path outside them as `Files` does; its other refusals of such a path are
-// `Files`' own tests'). What it answers is seeded: the machine's real reading (links, permissions,
+// folders named, `info` and a shown path then refusing a path leading outside them as `Files` does; its other refusals
+// of such a path are `Files`' own tests'). What it answers is seeded: the machine's real reading (links, permissions,
 // encodings, a step's ranking and bounds) is `Files`' own tests'.
 
 import {
@@ -126,7 +126,7 @@ export class FakeFiles implements StandIn {
 	readonly serve: StandIn["serve"] = (host, calls) => {
 		const reach = this.#reach;
 		const admit = () =>
-			constant(this.#denied ? deny("files: no Read on the machine here", undefined) : allow({ reach }));
+			constant(this.#denied ? deny("files: no Read on the machine here", undefined) : allow({ access: reach.kind }));
 		servedFolders(async (path) => this.#children(this.#resolved(path)), this.asked, failureOf).serve(host, calls);
 		host.serve(
 			FileShown,
@@ -153,17 +153,7 @@ export class FakeFiles implements StandIn {
 					}),
 					access: constant(this.#reach),
 					refresh: async () => null,
-					info: async ({ path }) => {
-						const resolved = this.#resolved(path);
-						if (
-							this.#reach.kind === "read" &&
-							!this.#reach.folders.some((folder) => pathBelow(folder, resolved) !== undefined)
-						)
-							throw forbidden(`files: ${path} is outside the place's folders`, {
-								message: messages.message("outsideFolders"),
-							});
-						return this.#entry(resolved);
-					},
+					info: async ({ path }) => this.#entry(this.#reachable(path)),
 					// A stand-in places a folder as its tree resolves it (links followed).
 					folder: async ({ path }) => this.#resolved(path) as FolderPath,
 					complete: async ({ folder, prefix }) => ({
@@ -207,10 +197,26 @@ export class FakeFiles implements StandIn {
 	/** What `path` names now, as `FileShown` answers it. */
 	#shown(path: string): ShownEntry {
 		try {
-			return { kind: "found", entry: this.#entry(this.#resolved(path)) };
+			return { kind: "found", entry: this.#entry(this.#reachable(path)) };
 		} catch (error) {
 			return failureOf(error);
 		}
+	}
+
+	/**
+	 * `path` with its links followed, as the reach lets it be named: refused for Read where it leads outside the folders
+	 * (`outsideFolders`), as `Files`' `reachablePath` judges the path the links lead to, never its spelling.
+	 */
+	#reachable(path: string): string {
+		const resolved = this.#resolved(path);
+		if (
+			this.#reach.kind === "read" &&
+			!this.#reach.folders.some((folder) => pathBelow(folder, resolved) !== undefined)
+		)
+			throw forbidden(`files: ${path} is outside the place's folders`, {
+				message: messages.message("outsideFolders"),
+			});
+		return resolved;
 	}
 
 	/** `path` with its links followed (a trailing `/` dropped); refused where nothing is. */

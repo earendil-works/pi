@@ -23,6 +23,15 @@ export const LookWithin = oneOf("machine", "place");
 /** Where a location's list may look (see `LookWithin`). */
 export type LookWithin = Static<typeof LookWithin>;
 
+/**
+ * The place a location's object is bound to, in params: `NO_PLACE` for one that looks anywhere (Use, Work), else the
+ * workspace a person with Read holds the list at (see `LookBound`). Params take no union of schemas: one text.
+ */
+export const ListedPlace = str({ max: 200 });
+
+/** No place: a location's object that looks anywhere its folder leads. */
+export const NO_PLACE = "";
+
 /** The machine's home as a `ListedFolder`. */
 export const HOME_FOLDER = "";
 

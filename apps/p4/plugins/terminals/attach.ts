@@ -115,7 +115,7 @@ export type AccessWatch = {
  * Follows the person's access to `machine` in `watch` for a socket that carries `access`: none left closes it for good
  * (`lost`); another access, a failed read (its value keeps the last, which can't tell a withdrawn access) or a watch
  * that ended unstopped closes it to be attached again and the access read anew (`CLOSE_ACCESS`), so Use never outlives
- * its withdrawal.
+ * its withdrawal. Its viewer takes no input from the moment a close begins, before the close completes (`viewer.ts`).
  */
 export function followAccess(
 	watch: AccessWatch,

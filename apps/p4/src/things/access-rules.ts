@@ -413,7 +413,9 @@ export class AccessRules implements Asks {
 
 	/**
 	 * The ticks `who` gets on `thing`, available in `workspace` as `given`, by rung table `table`: `roleOn`'s, and
-	 * through a place below its own the `here` ticks of their role at `workspace` (memoized: read again for free).
+	 * through a place below its own the `here` ticks of their role at `workspace` (`ticksThrough`, computed each time).
+	 * `roleOn` reads that role already (rule (c)'s cap); reading it again here is `roleAt`'s memo lookup where a memo
+	 * keeps roles (the World's, a step check's), a second walk for a one-shot question without one.
 	 */
 	#ticksOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere, table: RungTable): string[] {
 		const role = this.roleOn(who, workspace, thing, given);

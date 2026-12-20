@@ -75,7 +75,7 @@ function served(m: Machine): readonly StandIn[] {
 							return answer(m.info[path]);
 						},
 					}) as never,
-				{ admit: () => constant(allow({ reach: { kind: "use" } })) },
+				{ admit: () => constant(allow({ access: "use" })) },
 			),
 	};
 	return [files, servedFolders((path) => answer(m.entries[path]), asked)];

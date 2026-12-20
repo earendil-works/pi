@@ -4,8 +4,9 @@
 // with none of Pi's folders; one let in on nothing is refused with the rule's message; their access taken away while
 // held ends the hold, Use taken back to Read a running download); a participant of a session, Read alone there,
 // reaches the session's folder and its uploads folder and nothing else (a member refused, a listing or a shown path
-// denied, the route 403; a link inside leading out refused; an upload refused, an attachment landing), and the
-// session's move ends a listing of the folder it left; never anyone but a person; Pi's data folder listed, read, searched, completed
+// failing, the route 403; a link inside leading out refused, its target there or not; an upload refused; an attachment
+// landing only at the address `attach` answered, never with a bearer, never over a file, two of one name as two files),
+// and the session's move empties a listing of the folder it left; never anyone but a person; Pi's data folder listed, read, searched, completed
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's
 // listing (`FolderListing`) folders first, then by name, hidden entries left out but a project's dotfiles (all with
 // `hidden`), More widening it with no read (page audit round 2, M1: each
@@ -842,29 +843,62 @@ describe("a session's participant", () => {
 		assert.equal(entry.kind === "failed" ? entry.message?.key : entry.kind, "outsideFolders");
 	});
 
-	it("uploads nothing but a message's attachment, which it reads back", async () => {
+	it("Read lands only at the address attach answered: never with a bearer, nor into the folder", async () => {
 		const { session, ben } = await participantOf(dir);
 		const files = await filesIn(ben, session);
 		await assert.rejects(files.upload({ folder: dir, name: "b.txt" }, context), refusal("forbidden", "viewOnly"));
-		const authorization = `Bearer ${server.token(ben)}`;
-		const put = (path: string) =>
-			fetch(`http://127.0.0.1:${server.port}${path}`, { method: "PUT", body: "hi", headers: { authorization } });
-		assert.equal((await put(uploadPath(session, device, join(dir, "b.txt")))).status, 403, "not into the folder");
-		const { path } = await files.attach({ name: "note.txt" }, context);
-		assert.equal((await put(uploadPath(session, device, path))).status, 200, "an attachment lands");
+		const bearer = (path: string) =>
+			fetch(`http://127.0.0.1:${server.port}${path}`, {
+				method: "PUT",
+				body: "hi",
+				headers: { authorization: `Bearer ${server.token(ben)}` },
+			});
+		assert.equal((await bearer(uploadPath(session, device, join(dir, "b.txt")))).status, 403, "not into the folder");
+		const { url, path } = await attached(await signedIn(ben), session, "note.txt");
+		assert.equal((await bearer(uploadPath(session, device, path))).status, 403, "a bearer to its path is refused");
+		assert.equal((await addressed(url, "hi")).status, 200, "attach's address lands");
 		assert.deepEqual(await files.read({ path }, context), { kind: "text", text: "hi", size: 2 });
 	});
 
 	it("Read lands an attachment, never over an existing file", async () => {
 		const { session, ben } = await participantOf(dir);
 		const files = await filesIn(ben, session);
-		const authorization = `Bearer ${server.token(ben)}`;
-		const put = (path: string, body: string) =>
-			fetch(`http://127.0.0.1:${server.port}${path}`, { method: "PUT", body, headers: { authorization } });
-		const { path } = await files.attach({ name: "note.txt" }, context);
-		assert.equal((await put(uploadPath(session, device, path), "mine")).status, 200, "the attachment lands");
-		assert.equal((await put(uploadPath(session, device, path), "over")).status, 403, "never over it");
+		const { url, path } = await attached(await signedIn(ben), session, "note.txt");
+		assert.equal((await addressed(url, "mine")).status, 200, "the attachment lands");
+		assert.notEqual((await addressed(url, "over")).status, 200, "never over it");
 		assert.deepEqual(await files.read({ path }, context), { kind: "text", text: "mine", size: 4 });
+	});
+
+	it("Read lands two attachments of one name as two files", async () => {
+		const { session, ben } = await participantOf(dir);
+		const files = await filesIn(ben, session);
+		const signed = await signedIn(ben);
+		const first = await attached(signed, session, "note.txt");
+		const second = await attached(signed, session, "note.txt");
+		assert.notEqual(first.path, second.path, "two names");
+		const landed = await Promise.all([addressed(first.url, "one"), addressed(second.url, "two")]);
+		assert.deepEqual(
+			landed.map((response) => response.status),
+			[200, 200],
+		);
+		assert.deepEqual(await files.read({ path: first.path }, context), { kind: "text", text: "one", size: 3 });
+		assert.deepEqual(await files.read({ path: second.path }, context), { kind: "text", text: "two", size: 3 });
+	});
+
+	it("is refused through a link inside to a file outside that isn't there, as to one that is", async () => {
+		await symlink(join(outside, "secret.txt"), join(dir, "there"));
+		await symlink(join(outside, "none.txt"), join(dir, "gone"));
+		const { session, ben } = await participantOf(dir);
+		const files = await filesIn(ben, session);
+		for (const name of ["there", "gone"]) {
+			await assert.rejects(
+				files.info({ path: join(dir, name) }, context),
+				refusal("forbidden", "outsideFolders"),
+				`${name}: refused as outside`,
+			);
+		}
+		// A file missing inside is the machine's not-found.
+		await assert.rejects(files.info({ path: join(dir, "missing.txt") }, context), refusal("invalid", "notFound"));
 	});
 
 	it("loses a listing of the folder the session moved away from", async () => {
@@ -911,3 +945,20 @@ describe("a session's participant", () => {
 		}
 	});
 });
+
+/** A PUT of `body` to `url` (an address `attach` answered: signed in by itself), no other credential. */
+function addressed(url: string, body: string): Promise<Response> {
+	return fetch(`http://127.0.0.1:${server.port}${url}`, { method: "PUT", body });
+}
+
+/**
+ * `Files.attach`'s answer for `name` at `workspace`, called as `who`'s real sign-in (the address it answers signs in as
+ * the calling one).
+ */
+function attached(who: Person, workspace: WorkspaceId, name: string): Promise<{ url: string; path: string }> {
+	return server.host.root(
+		async (ctx) => (await ctx.get(Files, { workspace, machine: device })).attach({ name }, ctx),
+		context,
+		{ principal: who },
+	);
+}

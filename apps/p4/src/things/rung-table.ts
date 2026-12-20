@@ -41,7 +41,7 @@ const NONE: ReadonlySet<string> = new Set();
 /**
  * The rung table of kind or interface `what` with `ticks`. Throws when a tick gives one at a higher rung (a rung's
  * ticks are closed; only rung entries are compared: a plugin role only adds, its ticks bringing what they give), and
- * when a `here` tick gives a member.
+ * when a `here` tick gives a member or is reached through a plugin role (`checkHere`).
  */
 export function rungTableOf(ticks: readonly TableTick[], what: string): RungTable {
 	const byName = new Map(ticks.map((tick) => [tick.name, tick]));
@@ -74,36 +74,58 @@ export function ticksAt(
 }
 
 /**
- * Refuses a `here` tick that names a plugin role, or gives a member of its kind, directly or through the ticks it gives
- * (declaration policy, `what`'s). It is read by the rung of the role at a place below the thing's own, which carries no
- * plugin role there (those are the thing's own side's), so a plugin role in its reach would be read nowhere below. And
- * that rung may be above the role where the thing lives, so it may only let in and give other ticks, never a member
- * that changes the thing for everyone (a method) or shows what those let in where it lives don't see. A tick `byName`
- * doesn't hold is a member (a recorded kind's ticks give ticks only: nothing to refuse there).
+ * Refuses a `here` tick reached through a plugin role, or giving a member of its kind (declaration policy, `what`'s).
+ * It is read by the rung of the role at a place below the thing's own, which carries no plugin role there (those are
+ * the thing's own side's), so a here tick naming a plugin role, or given (directly or through other ticks) by a tick
+ * naming one, would reach that role's holders by another way than the place's rung. And that rung may be above the
+ * role where the thing lives, so a here tick may only let in and give other ticks, never a member (directly or through
+ * the ticks it gives) that changes the thing for everyone (a method) or shows what those let in where it lives don't
+ * see. A tick `byName` doesn't hold is a member (a recorded kind's ticks give ticks only: nothing to refuse there).
  */
 function checkHere(ticks: readonly TableTick[], byName: ReadonlyMap<string, TableTick>, what: string): void {
 	for (const { name, here, atLeast } of ticks) {
-		if (!here) continue;
 		const role = atLeast.people.roles[0] ?? atLeast.agents.roles[0];
-		if (role !== undefined) {
-			throw new Error(`${what}.ticks.${name}: a here tick names no plugin role (it names "${role}"): only rungs`);
-		}
-		const seen = new Set<string>();
-		const next = [name];
-		for (let tick = next.pop(); tick !== undefined; tick = next.pop()) {
-			if (seen.has(tick)) continue;
-			seen.add(tick);
-			for (const given of byName.get(tick)!.gives) {
-				if (byName.has(given)) next.push(given);
-				else {
-					const through = tick === name ? "" : ` through "${tick}"`;
-					throw new Error(
-						`${what}.ticks.${name}: a here tick gives no members of its kind, only other ticks; it gives "${given}"${through}`,
-					);
-				}
+		if (here) {
+			if (role !== undefined) {
+				throw new Error(`${what}.ticks.${name}: a here tick names no plugin role (it names "${role}"): only rungs`);
+			}
+			for (const { given, by } of givenFrom(name, byName)) {
+				if (byName.has(given)) continue;
+				throw new Error(
+					`${what}.ticks.${name}: a here tick gives no members of its kind, only other ticks; it gives "${given}"${through(name, by)}`,
+				);
+			}
+		} else if (role !== undefined) {
+			for (const { given, by } of givenFrom(name, byName)) {
+				if (byName.get(given)?.here !== true) continue;
+				throw new Error(
+					`${what}.ticks.${name}: names the plugin role "${role}" and gives the here tick "${given}"${through(name, by)}: a here tick is reached by rungs only`,
+				);
 			}
 		}
 	}
+}
+
+/** Each member and tick `name` gives, directly or through the ticks it gives, with the tick giving it (`by`). */
+function* givenFrom(
+	name: string,
+	byName: ReadonlyMap<string, TableTick>,
+): Generator<{ readonly given: string; readonly by: string }> {
+	const seen = new Set<string>();
+	const next = [name];
+	for (let tick = next.pop(); tick !== undefined; tick = next.pop()) {
+		if (seen.has(tick)) continue;
+		seen.add(tick);
+		for (const given of byName.get(tick)!.gives) {
+			yield { given, by: tick };
+			if (byName.has(given)) next.push(given);
+		}
+	}
+}
+
+/** How a refusal names the tick through which `name` gives what it refuses: none when `name` gives it itself. */
+function through(name: string, by: string): string {
+	return by === name ? "" : ` through "${by}"`;
 }
 
 /**

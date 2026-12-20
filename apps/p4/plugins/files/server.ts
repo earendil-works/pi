@@ -6,6 +6,7 @@
 
 import { collectedByKey, contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";
+import { serveAttachSlots } from "./attach-slots.ts";
 import { PlaceFolders } from "./contract.server.ts";
 import { type FileType, FileTypes, fileTypes } from "./contract.ts";
 import { serveDownload } from "./download.ts";
@@ -34,9 +35,11 @@ export default defineFacet((host, self) => {
 	});
 	fileTypes(self, KNOWN_TYPES);
 	host.serve(PlaceFolders, {
-		compose: (table, { report }) => keyedEntries(table, (entry) => ({ [entry.kind]: entry }), report),
+		compose: (table, { report }) =>
+			keyedEntries(table, (entry) => (entry === null ? undefined : { [entry.kind]: entry }), report),
 	});
 	servePlaceFoldersOf(host);
+	serveAttachSlots(host);
 	serveFiles(host);
 	serveDownload(host);
 	serveUpload(host);

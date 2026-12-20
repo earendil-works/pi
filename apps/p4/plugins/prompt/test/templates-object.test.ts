@@ -1,8 +1,9 @@
 // `TemplatesList` (`templates-object.ts`) on a real server, This device the location's machine, a project's folder in
 // the case's own folder the working folder, This device's home the server's. Pins: the templates found there, each with
 // its source, argument hint and file's full path, both of one name; a template created, changed or removed
-// changes the list without anyone asking again; the machine's home when no folder is given; a person the machine isn't
-// given to is denied; a session's agents with Work on the machine are let in.
+// changes the list without anyone asking again; the machine's home when no folder is given; a person let in on nothing
+// of the machine is denied; a person with Read alone sees nothing where the place has no folders; a session's agents
+// with Work on the machine are let in.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -189,13 +190,28 @@ describe("the prompt templates a location gives", () => {
 	});
 });
 
+/** Waits until `ref` is live, its look failed and its rows none: what a person with Read alone sees outside. */
+async function nothingFor(ref: Reference<typeof TemplatesList>, what: string): Promise<void> {
+	await until(ref.state, (state) => state.kind === "live", within(`${what} live`, context));
+	followMembers(ref, ["templates"]);
+	await eventually(
+		() => (ref.status.value === "failed" ? ref.templates.value.rows.length : undefined),
+		(rows) => rows === 0,
+	);
+}
+
 describe("who may see the prompt templates a location gives", () => {
-	it("denies a person the machine isn't given to", async () => {
-		// A Viewer of the project: This device's Use is a Participant's.
-		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: viewer }, context);
-		const ref = held(undefined, await w!.t.client(leo, context));
-		const state = await until(ref.state, (value) => value.kind === "failed", within("Leo denied", context));
+	it("denies a person let in on nothing of the machine", async () => {
+		const mia = await person(w!.t, { name: "Mia" }, context);
+		const ref = held(undefined, await w!.t.client(mia, context));
+		const state = await until(ref.state, (value) => value.kind === "failed", within("Mia denied", context));
 		assert.ok(state.kind === "failed" && state.cause.kind === "denied", "denied");
+	});
+
+	it("shows a person with Read alone nothing where the place has no folders", async () => {
+		// A Viewer of the project: Read alone on This device, and a project has no folders of its own.
+		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: viewer }, context);
+		await nothingFor(held(undefined, await w!.t.client(leo, context)), "Leo's list");
 	});
 
 	it("lets in a session's agents with Work on the machine", async () => {

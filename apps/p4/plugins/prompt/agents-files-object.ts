@@ -7,15 +7,18 @@ import { type Admission, constant, deny, type FacetHost, KindName, type P4Princi
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { callerOfPrincipal, type ExecutionEnv } from "@earendil-works/p4/v1/server";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
+import { inFolders } from "@earendil-works/p4/v1/server/files";
 import { foundFiles, type Where, watchTargets } from "./agents-files-found.ts";
 import { AgentsFilesList, FileOrder, type FoundFiles } from "./agents-files-list.ts";
-import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
+import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
 import {
 	admitByMachineRule,
 	followLocation,
 	LINGER_MS,
 	type Look,
 	type Looked,
+	listedPlace,
+	lookBound,
 	orderedRows,
 	READING,
 	statusOf,
@@ -26,9 +29,9 @@ import { promptPlugin } from "./plugin.ts";
 
 /** The files at one location, found once for every holder (see the file's head). Server only. */
 export const AgentsFilesAt = promptPlugin.local("agents-files-at", {
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 4: `within`.
-	version: 4,
-	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, within: LookWithin },
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 4: `within`; 5: `place` (a look bound to a place).
+	version: 5,
+	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, place: ListedPlace },
 	members: { status: LookStatus, files: FileOrder },
 });
 
@@ -36,11 +39,12 @@ export const AgentsFilesAt = promptPlugin.local("agents-files-at", {
 export function serveAgentsFilesList(host: FacetHost<P4Principal>, server: ExecutionEnv): void {
 	host.serve(
 		AgentsFilesAt,
-		({ machine, kind, folder, within }, self) => {
+		({ machine, kind, folder, place }, self) => {
+			const bound = lookBound(place, machine, self);
 			const shown = self.writable<Looked<FoundFiles>>(READING);
 			const keep = self.registry(MachineConnections);
 			const look = filesLook(server, kind === ThisDevice.name);
-			self.onLive((ctx) => followLocation({ machine, kind, folder, within, keep, shown }, look, ctx));
+			self.onLive((ctx) => followLocation({ machine, kind, folder, bound, keep, shown }, look, ctx));
 			return {
 				status: self.derive([shown], ([looked]) => statusOf(looked)),
 				files: self.ordered(orderedRows(shown, FileOrder, (found) => found.files)),
@@ -50,8 +54,8 @@ export function serveAgentsFilesList(host: FacetHost<P4Principal>, server: Execu
 	);
 	host.serve(
 		AgentsFilesList,
-		({ machine, folder }, _principal, { kind, within }, self) => {
-			const at = self.get(AgentsFilesAt, { machine, kind, folder, within });
+		({ workspace, machine, folder }, _principal, { kind, within }, self) => {
+			const at = self.get(AgentsFilesAt, { machine, kind, folder, place: listedPlace(within, workspace) });
 			// Read whole: a location has a few candidate files, every one shown.
 			return { status: at.status, files: self.list("files", at.files).value };
 		},
@@ -85,6 +89,7 @@ function filesLook(server: ExecutionEnv, ownMachine: boolean): Look<FoundFiles> 
 			return started.flat();
 		},
 		look: async (host, folder, context) => ({ kind: "found", files: await foundFiles(where(host, folder), context) }),
+		inside: (found, folders) => ({ ...found, files: found.files.filter((file) => inFolders(folders, file.path)) }),
 	};
 }
 
