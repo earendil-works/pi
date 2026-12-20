@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { AgentsFilesKind } from "@earendil-works/p4/v1/prompt";
 import { ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInThing } from "@earendil-works/p4/v1/testing/page";
@@ -32,6 +33,61 @@ afterEach(async () => {
 });
 
 describe("a workspace's Settings rows on stand-ins (phone)", () => {
+	it("identifies the source of each disabled item with the same name before enabling it", async () => {
+		const draft = (id: string): StandInThing => ({
+			thing: ids.thing(id, DocumentKind),
+			kind: DocumentKind.name,
+			name: "Draft",
+			ticks: ["read"],
+			hidden: true,
+		});
+		const globalDraft = draft("global-draft");
+		const teamDraft = draft("team-draft");
+		page = await thingsProbe(
+			"settings",
+			{},
+			{
+				w: project,
+				tree: {
+					workspace: PI,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [globalDraft],
+					children: [
+						{
+							workspace: TEAM,
+							kind: PLACE,
+							name: "Team",
+							things: [teamDraft],
+							children: [{ workspace: project, kind: PLACE, name: "Project", ticks: ["hide"] }],
+						},
+					],
+				},
+				kinds: [DocumentKind],
+				answers: () => null,
+				viewport: PHONE,
+			},
+		);
+		const open = await waitFor(() => {
+			const button = document.querySelector('[data-things-hidden-here="2"] [data-things-hidden-open]');
+			assert.ok(button);
+			return button;
+		});
+		await page.user.click(open);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-show]")));
+		const team = page.screen.getByRole("button", { name: "Enable: Draft (from Team)" });
+		const global = page.screen.getByRole("button", { name: "Enable: Draft (from Global)" });
+		assert.match(team.closest("li")!.textContent, /from Team/);
+		assert.match(global.closest("li")!.textContent, /from Global/);
+		await page.user.click(team);
+		await waitFor(() =>
+			assert.deepEqual(
+				page!.log.calls.filter(({ method }) => method === "hideThing").map(({ args }) => args),
+				[{ thing: teamDraft.thing, shown: true }],
+			),
+		);
+	});
+
 	it("only the nearest override shows, with its source until overridden locally (phone)", async () => {
 		const files = (thing: typeof teamFiles, name: string): StandInThing => ({
 			thing,
