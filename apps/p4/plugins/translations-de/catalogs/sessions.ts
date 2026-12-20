@@ -62,6 +62,7 @@ export const catalog = {
 		scratchFolder: "Scratch-Ordner",
 		placeFolder: (name: string) => `Ordner von ${name}`,
 		aScratchFolder: "Scratch-Ordner",
+		scratchHint: "Neu pro Sitzung",
 		scratchNote: "Ein neuer leerer Ordner, für jede Sitzung angelegt",
 		whereItRuns: "Wo die Sitzung läuft",
 		cardMoving: "Wird verschoben nach",

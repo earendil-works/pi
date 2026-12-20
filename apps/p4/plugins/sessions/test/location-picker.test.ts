@@ -212,6 +212,24 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 					new RegExp(`Home${home}`),
 					"Home with the home's full path",
 				);
+				await browser.settled("[data-command-close]");
+				const field = await browser.box("[data-command-menu] input");
+				const close = await browser.box("[data-command-close]");
+				const first = await browser.box("[data-command-chip]");
+				assert.ok(
+					Math.abs(close.y + close.height / 2 - (field.y + field.height / 2)) < 1,
+					"Close stays beside the query",
+				);
+				if (viewport.phone) {
+					assert.ok(field.width > viewport.width / 2, "the folder chips leave room to type a path");
+					assert.ok(first.y + first.height <= field.y, "the chips sit above the field");
+				} else {
+					assert.ok(
+						first.x + first.width < field.x &&
+							Math.abs(first.y + first.height / 2 - (field.y + field.height / 2)) < 1,
+						"chips precede the desktop query",
+					);
+				}
 				await browser.screenshot(join(SHOTS, `location-${name}-2-page.png`));
 				// Search below the home: code/pi is outside the project's notes folder.
 				await press(browser, BACKSPACE);
@@ -277,9 +295,11 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.click(PILL);
 				await browser.wait(OPEN);
 				await browser.settled('[data-command-row="Scratch folder"]');
+				assert.match(await textOf(page, '[data-command-row="Scratch folder"]'), /New per session/);
 				await browser.click('[data-command-row="Scratch folder"]');
 				await browser.wait(CLOSED);
 				await is(page, PILL_TEXT, "a scratch folder");
+				await describedAs(page, "A new empty folder, made for each session");
 				// The project's own folder again, from its group: no pill, "Change folder" back.
 				await browser.click(PILL);
 				await browser.wait(OPEN);

@@ -19,7 +19,7 @@ export const messages = commandsPlugin.messages({
 		searchPi: "Search Pi",
 		searchShort: "Search Pi…",
 		searchRoot: "Search commands, sessions, and documents…",
-		placeholder: "Type a command or a name…",
+		placeholder: "Search…",
 		close: "Close",
 		commands: "Commands",
 		results: "Results",

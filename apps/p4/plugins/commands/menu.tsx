@@ -15,7 +15,7 @@
 // Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the menu whole (one sheet).
 // Each command's ⋯ offers "Change keys…" to open Keyboard shortcuts on that command (`openKeysFor`).
 
-import { Chip, IconButton, SearchDialog, Text } from "@earendil-works/elanor-react";
+import { Chip, IconButton, SearchDialog, Stack, Text } from "@earendil-works/elanor-react";
 import { checkValue, type MessageData, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
@@ -264,7 +264,7 @@ function FieldChips(props: {
 		for (const each of chips.slice(index).reverse()) each.remove();
 	};
 	return (
-		<>
+		<Stack className={styles.chips} direction="row" align="center" gap="xSmall" wrap="wrap">
 			{stack.map((entry, depth) =>
 				entry.kind === "page" && entry.title !== undefined ? (
 					<FieldChip
@@ -287,7 +287,7 @@ function FieldChips(props: {
 					removeLabel={t("removeChip", chip.label)}
 				/>
 			))}
-		</>
+		</Stack>
 	);
 }
 

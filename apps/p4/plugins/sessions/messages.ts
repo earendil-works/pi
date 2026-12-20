@@ -71,6 +71,7 @@ export const messages = sessionsPlugin.messages({
 		placeFolder: (name: string) => `${name}'s folder`,
 		/** A scratch folder in a sentence: "Work on Pi in a scratch folder at build-box". */
 		aScratchFolder: "a scratch folder",
+		scratchHint: "New per session",
 		scratchNote: "A new empty folder, made for each session",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",

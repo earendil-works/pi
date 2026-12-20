@@ -18,8 +18,12 @@
 	order: -1;
 }
 
-/* A chip of the field gives way to the field down to a few letters (its label cut with an ellipsis), so a phone's
- * narrow field never pushes the query out of view. */
+/* The chips share the query's line on a wide screen. An empty stack takes no space. */
+.chips {
+	display: contents;
+}
+
+/* A long label gives way down to a few letters. */
 .chip {
 	flex: 0 1 auto;
 	min-inline-size: 3rem;
@@ -56,6 +60,20 @@
 			calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
 		);
 		padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+	}
+
+	/* Page, machine and folder chips can leave no room at all for the query. Wrap them above the search icon,
+	 * input and Close. Bound even a deep stack so the results stay reachable. */
+	.form {
+		flex-wrap: wrap;
+	}
+
+	.chips:not(:empty) {
+		display: flex;
+		order: -2;
+		flex-basis: 100%;
+		max-block-size: 30dvh;
+		overflow: auto;
 	}
 
 	.more {

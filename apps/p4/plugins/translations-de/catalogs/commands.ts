@@ -19,7 +19,7 @@ export const catalog = {
 		searchPi: "Pi durchsuchen",
 		searchShort: "Pi durchsuchen…",
 		searchRoot: "Befehle, Sitzungen und Dokumente suchen…",
-		placeholder: "Befehl oder Namen eingeben…",
+		placeholder: "Suchen…",
 		close: "Schließen",
 		commands: "Befehle",
 		results: "Ergebnisse",

@@ -414,7 +414,7 @@ function Folders({
 		<CommandGroup title={title}>
 			{scratch === undefined || rankLabel(words, t("scratchFolder")) === 0 ? null : (
 				<CommandItem
-					hint={scratch.on === at ? t("current") : t("scratchNote")}
+					hint={scratch.on === at ? t("current") : t("scratchHint")}
 					icon={scratch.on === at ? CheckIcon : AddIcon}
 					onPick={() => scratch.pick(at)}
 					title={t("scratchFolder")}

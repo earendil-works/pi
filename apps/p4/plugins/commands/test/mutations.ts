@@ -1,7 +1,6 @@
-// The mutation check (testing.md rule 12; "test/mutate.ts") for the commands plugin's `keybindings.json` rules: each
-// layer's entries checked apart, a layer that can't be read applying its held changes, the device policy's layer kept
-// apart from the Pi's, a skipped entry reported, a key labelled without its args. Run by hand, not by `npm test`:
-//   node --conditions=source --disable-warning=ExperimentalWarning plugins/commands/test/mutations.ts
+// The mutation check (testing.md rule 12; "test/mutate.ts") for the command menu's chips (in the folder picker)
+// and the commands plugin's `keybindings.json` rules. Run by hand, not by `npm test`, with CHROMIUM_BIN set:
+//   P4_BROWSER_TESTS=1 node --conditions=source --disable-warning=ExperimentalWarning plugins/commands/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 
@@ -10,6 +9,14 @@ const SERVER = [`${C}/test/pi-keys-server.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "the folder chips leave room to type a path on a phone",
+		file: `${C}/menu.module.css`,
+		find: ".form {\n\t\tflex-wrap: wrap;",
+		replace: ".form {\n\t\tflex-wrap: nowrap;",
+		tests: ["plugins/sessions/test/location-picker.test.ts"],
+		fails: "the folder chips leave room to type a path",
+	},
 	{
 		rule: "a layer that can't be read applies its held changes",
 		file: `${C}/pi-keys-server.ts`,
