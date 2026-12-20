@@ -9,10 +9,10 @@
 #            (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the
 #            commit's code and publishes nothing.
 #
-# pi-roam-mac-release.yml calls it with its commit; its pi-roam-mac-build.yml job assembles the app's runtime from the
-# tar (apps/p4-mac/scripts/payload.sh). For the nightly, its publish-cli job uploads the pieces and the manifest to dl's
-# pi-roam. Each checks the tar
-# (apps/p4-mac/scripts/unpack-build.sh) first.
+# pi-roam-mac-release.yml calls it with its commit and the model data its run fetched once (`model-data`: without one,
+# the job fetches its own); its pi-roam-mac-build.yml job assembles the app's runtime from the tar
+# (apps/p4-mac/scripts/payload.sh). For the nightly, its publish-cli job uploads the pieces and the manifest to dl's
+# pi-roam. Each checks the tar (apps/p4-mac/scripts/unpack-build.sh) first.
 #
 # A caller grants the job `contents: read` at least: it asks for no more, and a called workflow can't have more than its
 # caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
@@ -31,6 +31,13 @@ on:
         description: Days the build's tar is kept (30 when the run publishes, else 7)
         required: true
         type: number
+      model-data:
+        description: >-
+          The artifact of the caller's run that holds pi-ai's model data of `sha` (packages/ai/src/providers/data/);
+          empty: fetched here
+        required: false
+        type: string
+        default: ""
     outputs:
       sha256:
         description: The sha256 of the build's tar, which a job checks before it unpacks it
@@ -76,10 +83,23 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
-      # pi-ai's generated model data is gitignored; the build of pi-ai (`build:offline`) and the release test need it.
       - name: Install the checkout
+        run: npm ci --ignore-scripts
+
+      # pi-ai's generated model data is gitignored; the build of pi-ai (`build:offline`) and the release test need it.
+      # The caller's run fetched it once for all its jobs (`model-data`), or it is fetched here, tried 3 times, 30 s and
+      # then 90 s apart: the catalogs upstream sometimes refuse a request (an HTTP 429 of a rate limit).
+      - name: Download the model data
+        if: ${{ inputs.model-data }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.model-data }}
+          path: packages/ai/src/providers/data
+
+      - name: Fetch the model data
+        if: ${{ !inputs.model-data }}
         run: |
-          npm ci --ignore-scripts
+          for wait in 30 90; do npm run hydrate:model-data && exit 0; sleep "$wait"; done
           npm run hydrate:model-data
 
       # The daemons of the commit, which the caller's run built (env-daemons.yml with `stamp`): the pi-env pieces are

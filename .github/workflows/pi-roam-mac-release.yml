@@ -7,6 +7,9 @@
 #   check           whether this run publishes: main's schedule or dispatch only, ci.yml passed for this commit (waited
 #                   for), and the commit newer than the channel's (scripts/channel.sh). A scheduled run that publishes
 #                   nothing builds nothing.
+#   model-data      pi-ai's model data (`hydrate:model-data`), fetched once for the whole run and tried up to 3 times,
+#                   as the artifact `pi-roam-model-data`, which test, build-pi-roam, test-pi-roam and verify or
+#                   verify-ad-hoc take.
 #   test            the scripts linted, PiKit's tests, the app and its tests compiled, contents.ts checked, the release
 #                   scripts' tests.
 #   build-daemons   env-daemons.yml with `stamp`: every system's pi-env daemon, as artifacts named `pi-env-*`.
@@ -167,8 +170,65 @@ jobs:
           fi
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
 
-  test:
+  # pi-ai's generated model data is gitignored: it is fetched from the model catalogs upstream (Vercel's AI Gateway,
+  # OpenRouter, models.dev), which change by the hour and sometimes refuse a request (an HTTP 429 failed a run's test).
+  # Fetched once here, every job of the run builds and tests the same data, and one refusal costs a retry, not the run.
+  # catalog/generate.ts runs on Node alone (it imports only Node's modules and pi-ai's own files), so nothing is
+  # installed; `--data-only` writes packages/ai/src/providers/data/ and nothing else, its .manifest.json included.
+  model-data:
     needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            packages/ai
+            apps/p4-mac/scripts/pins
+          persist-credentials: false
+
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source apps/p4-mac/scripts/pins/pins.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # A refusal upstream is mostly a rate limit of the moment: tried 3 times, 30 s and then 90 s apart. A failed try
+      # leaves the data as it was (generate.ts stages it and swaps it in whole).
+      - name: Fetch the model data
+        run: |
+          for wait in 30 90; do npm run hydrate:model-data && exit 0; sleep "$wait"; done
+          npm run hydrate:model-data
+
+      # The folder's files at its root, so a job downloads them to the same folder. The manifest is a hidden file, which
+      # upload-artifact leaves out unless told. Kept 3 days: a job re-run later takes this run's data. Overwritten when
+      # this job runs again (a re-run of all jobs), as an artifact's name is taken once per run otherwise; this job alone
+      # uploads it, and every job that takes it needs this one, so they all run again after it.
+      - name: Upload the model data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pi-roam-model-data
+          path: packages/ai/src/providers/data/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 3
+          if-no-files-found: error
+
+  test:
+    needs: [check, model-data]
     if: needs.check.outputs.build == 'true'
     runs-on: xcode-27
     # The release scripts' tests make and mount a few dozen small DMGs (scripts/test/appcast.sh): about 9 minutes on an
@@ -221,12 +281,18 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
+      # The run's model data, which pi-ai's build needs (model-data).
+      - name: Download the model data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pi-roam-model-data
+          path: packages/ai/src/providers/data
+
       # Pi Roam from source needs the checkout installed and built.
       - name: Install and build the checkout
         working-directory: .
         run: |
           npm ci --ignore-scripts
-          npm run hydrate:model-data
           npm run build:offline
 
       # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
@@ -260,21 +326,23 @@ jobs:
       contents: read
 
   build-pi-roam:
-    needs: [check, build-daemons]
+    needs: [check, model-data, build-daemons]
     uses: ./.github/workflows/pi-roam-build.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
+      model-data: pi-roam-model-data
       retention-days: ${{ needs.check.outputs.publish == 'true' && 30 || 7 }}
     permissions:
       contents: read
 
-  # Its daemons are build-daemons' (`daemons-built`).
+  # Its daemons are build-daemons' (`daemons-built`), its model data model-data's.
   test-pi-roam:
-    needs: [check, build-daemons]
+    needs: [check, model-data, build-daemons]
     uses: ./.github/workflows/pi-roam-release.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
       daemons-built: true
+      model-data: pi-roam-model-data
     permissions:
       contents: read
 
@@ -420,7 +488,7 @@ jobs:
           if-no-files-found: error
 
   verify:
-    needs: [check, sign]
+    needs: [check, model-data, sign]
     runs-on: xcode-27
     timeout-minutes: 60
     permissions:
@@ -475,6 +543,13 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
+      # The run's model data, which pi-ai's build needs (model-data).
+      - name: Download the model data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pi-roam-model-data
+          path: packages/ai/src/providers/data
+
       # The smoke test's release test imports the checkout's test support, whose packages resolve to their built
       # `dist/` (pi-ai's utils have no source export). `build:offline`, as release:p4:local builds: `build` would
       # regenerate pi-ai's tracked model files from today's catalogs, and the smoke test refuses a changed checkout. The
@@ -483,7 +558,6 @@ jobs:
         working-directory: .
         run: |
           npm ci --ignore-scripts
-          npm run hydrate:model-data
           npm run build:offline
 
       - name: Check every signature and run the app's Pi
@@ -516,7 +590,7 @@ jobs:
   # verify's counterpart for a run that signs nothing: a job of its own rather than a second mode of verify, so each
   # reads straight through, and no job without keys waits for one with keys.
   verify-ad-hoc:
-    needs: [check, build-daemons, build-app]
+    needs: [check, model-data, build-daemons, build-app]
     if: needs.check.outputs.publish != 'true'
     runs-on: xcode-27
     timeout-minutes: 60
@@ -565,12 +639,18 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
+      # The run's model data, which pi-ai's build needs (model-data).
+      - name: Download the model data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pi-roam-model-data
+          path: packages/ai/src/providers/data
+
       # As in verify: the release test needs the packages' `dist/`, built offline so the checkout stays unchanged.
       - name: Install and build the checkout
         working-directory: .
         run: |
           npm ci --ignore-scripts
-          npm run hydrate:model-data
           npm run build:offline
 
       - name: Run the app's Pi

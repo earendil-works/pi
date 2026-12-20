@@ -297,12 +297,16 @@ page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi'
 
 One workflow, `.github/workflows/pi-roam-mac-release.yml` (ERNDL-1089), tests, builds and checks the app for the run's
 own commit, and on main signs and publishes it. Its jobs, in order, each on a fresh runner (the Mac jobs on macOS 27,
-`xcode-27`; `check`, `build-pi-roam` and `publish-cli` on Ubuntu):
+`xcode-27`; `check`, `model-data`, `build-pi-roam` and `publish-cli` on Ubuntu):
 
 - `check` decides whether the run publishes: only main's schedule or a dispatch on main, only once `ci.yml` passed for
   the commit (it waits for that run, up to 45 minutes), and only a commit newer than the channel's, in git's history and
   by its version (`scripts/channel.sh`). Otherwise the run publishes nothing and says why in a notice; it never signs an
   older commit in its place (owner, 2026-12-08). A scheduled run that publishes nothing builds nothing.
+- `model-data` fetches pi-ai's gitignored model data (`npm run hydrate:model-data`, from the model catalogs upstream)
+  once for the run, tried up to 3 times, as the artifact `pi-roam-model-data`: `test`, `build-pi-roam`, `test-pi-roam`
+  and `verify` or `verify-ad-hoc` build with that data, so one run builds and tests one snapshot of it, and one refused
+  request upstream costs a retry, not the run.
 - `test` lints the scripts, runs PiKit's tests, compiles the app, its UI tests and the packaged app's tests without
   running them, checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests.
 - `build-daemons` builds every system's pi-env daemon (`env-daemons.yml`).
@@ -357,11 +361,11 @@ The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha
 `Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `pi-roam-build.tar`, which `build-app`
 and `publish-cli` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
 signing keychain is `scripts/keychain.sh`'s. A run leaves `pi-roam-build.tar` (30 days when it publishes, else 7),
-`Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a run that signs also `Pi-Roam.zip` (the stapled
-app) and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days); every run `build-daemons`' `pi-env-*` daemons (the
-repository's default retention), which `build-pi-roam`, the release test, `sign` and `verify-ad-hoc` take. The files
-have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`), and one name serves
-the build, CI and dl.
+`Pi-Roam-unsigned.zip` (7 days), `pi-roam-model-data` (3 days) and `Pi-contents-build` (90 days); a run that signs
+also `Pi-Roam.zip` (the stapled app) and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days); every run `build-daemons`'
+`pi-env-*` daemons (the repository's default retention), which `build-pi-roam`, the release test, `sign` and
+`verify-ad-hoc` take. The files have no space in their names, unlike the app: dl takes none (earendil-pkg's
+`src/dl/names.ts`), and one name serves the build, CI and dl.
 
 ### The contents report
 
