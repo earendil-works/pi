@@ -34,6 +34,7 @@ import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
 import { RowIndex } from "./row-index.ts";
+import { RowsAbove } from "./rows-above.ts";
 
 /** Rows drawn as a conversation opens at its end, and what stays drawn back at the end and at rest. */
 export const KEEP_ROWS = 30;
@@ -189,8 +190,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	// model holds; no cut: every row.
 	const from = cutAt ?? (s.cut === undefined ? 0 : Math.max(0, Math.min(s.from, rows.length - KEEP_ROWS)));
 	const start = Math.max(from, 1);
-	// Where the browser keeps no row, the edge stays as it was while the reader scrolls: its going would move the rows.
-	const edge = s.fallback && s.gesture?.active === true ? s.edge : from <= 1;
+	// The top edge is always drawn (it says there is more while rows above wait): its going would move a reader at the
+	// top, where no scroll position is left to keep them by.
+	const edge = from <= 1 || rows[0]?.key === "edge";
 	useLayoutEffect(() => {
 		latest.current = props;
 		indexRef.current = index;
@@ -522,8 +524,6 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const settled = useCallback(() => {
 		const s = state.current;
 		if (s.owner.kind === "end") pin();
-		// The edge held while the reader scrolled goes or comes now, the reader's row kept by the fallback.
-		if (s.fallback) redraw((n) => n + 1);
 		check();
 	}, [check, pin]);
 
@@ -727,7 +727,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			>
 				{/* Select all's region (`data-selectable`): every row drawn. */}
 				<div ref={observeContent} className={`${styles.content} ${column.column}`} data-selectable="">
-					<NearContext value={near?.nearness}>{drawnRows}</NearContext>
+					<NearContext value={near?.nearness}>
+						<RowsAbove value={start > 1}>{drawnRows}</RowsAbove>
+					</NearContext>
 				</div>
 			</div>
 			<div className={styles.fade} aria-hidden="true" />

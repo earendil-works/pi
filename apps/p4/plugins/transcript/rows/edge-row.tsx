@@ -3,8 +3,9 @@
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { HistoryIcon, useAction, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { useNear } from "../list/near.ts";
+import { RowsAbove } from "../list/rows-above.ts";
 import { messages } from "../messages.ts";
 import type { Gap } from "../rows.ts";
 import { useTranscript } from "../transcript-context.ts";
@@ -15,7 +16,9 @@ export function EdgeRow() {
 	const { t } = useMessages(messages);
 	const { model, feed, deferEarlier } = useTranscript();
 	const { overlap } = useAction(feed);
-	const earlier = useSyncExternalStore(model.subscribe, () => model.earlier());
+	const held = useSyncExternalStore(model.subscribe, () => model.earlier());
+	// Rows above the list's drawn ones: there is more, whatever the model holds.
+	const earlier = useContext(RowsAbove) && held !== "failed" ? "more" : held;
 	switch (earlier) {
 		case "failed":
 			return (

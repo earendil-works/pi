@@ -464,13 +464,17 @@ row (the edge) is never the row kept (`overflow-anchor: none` on it, and on a ru
 or after a gap, whose key follows the row before it, so it is drawn anew as a page arrives there): it stays first as an earlier page arrives below it, and a reader kept by it would be
 carried page by page to the conversation's start. Chromium keeps no row at the scroller's first pixel, so there nothing
 is asked for: at rest the list steps a pixel down first. Safari before 27 has no scroll anchoring: there no row is
-skipped, and a small fallback (`list/keep-row.ts`) keeps the reader's row: rows that come above the first one drawn
+skipped (nor in Safari 27, which has no `overflow-clip-margin`), and a small fallback (`list/keep-row.ts`) keeps the reader's row: rows that come above the first one drawn
 wait while the reader scrolls (a finger down, a fling or a wheel's scroll running), and at rest one write puts the
 reader's first visible row back where it was. Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
-seen row has layout and paint containment, on screen too: it is the containing block of a `position: fixed` inside it
-and clips what it paints outside its box, which a tool card drawn in a row has to keep in mind.
+seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):
+skipping contains its paint, on screen too, so it is the containing block of a `position: fixed` inside it and clips
+what it paints more than the clip margin outside its box (a finger target hanging past the row stays inside it), which
+a tool card drawn in a row has to keep in mind. The top edge is always drawn: while rows above the drawn ones wait, it
+says there is more (`list/rows-above.ts`), and its going would move a reader at the top, where no scroll position is
+left to keep them by.
 
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own

@@ -50,8 +50,17 @@
 	padding-inline: var(--transcript-column-padding, 0px);
 }
 
-.row[data-seen] {
-	content-visibility: auto;
+/*
+ * Skipped only where the browser keeps the reader's row by itself and can widen a row's clip: skipping contains a row's
+ * paint, which clips a button's finger target hanging past the row (an answer's Copy and Quote on a touch screen) unless
+ * the clip stands out past the row (`overflow-clip-margin`, not in Safari). Safari before 27 has no anchoring, and
+ * may leave a row skipped once blank as it comes into view again (WebKit bug 321501): there no row is skipped.
+ */
+@supports (overflow-anchor: auto) and (overflow-clip-margin: 1px) {
+	.row[data-seen] {
+		content-visibility: auto;
+		overflow-clip-margin: var(--semantic-dimension-space-padding-x-large);
+	}
 }
 
 /*
@@ -70,16 +79,6 @@
 .row[data-row-key="edge"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]),
 .row[data-row-key^="gap:"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]) {
 	overflow-anchor: none;
-}
-
-/*
- * Without the browser's anchoring (Safari before 27) no row is skipped: its Safari may leave a row skipped once blank
- * as it comes into view again (WebKit bug 321501).
- */
-@supports not (overflow-anchor: auto) {
-	.row[data-seen] {
-		content-visibility: visible;
-	}
 }
 
 /* A requested streaming anchor lets the page put the committed row back by its measured top. */
