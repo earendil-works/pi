@@ -51,7 +51,10 @@ file except for slow cases and grouped stand-ins. What it does:
   the command's start limit.
 - **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
   are asked for; without, they run with the rest and their browser cases skip.
-- **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and
+- **A change's tests:** a change runs a minimal set of test files picked by hand, the gating tests at its landing,
+  and the whole suite once after it landed, its reds fixed forward (process.md "Check"). `--changed` stays for a
+  wider run when one is wanted.
+- **Only what a change needs** (`--changed`; `scripts/test-changes.ts`): every non-browser file and
   stand-in runs, but of the browser files only those the change needs. All ordinary browser files run for a change
   to the base (`src/` except the page stand-ins in `src/api/v1/testing/page/`), Chord, Durable, the browser harness
   (`test/browser*.ts`), the runner (`scripts/test.ts`, `test-plan.ts`, `test-changes.ts`, `test-temp.ts`) or Pi Roam's
@@ -65,7 +68,7 @@ file except for slow cases and grouped stand-ins. What it does:
   themselves ("Hot swap"). The controls follow the ordinary rules. A browser file left out still runs its other cases.
   The change is `--range <a..b>`, else the merge base with origin/main to the working tree; the run prints which
   browser files it picked and why. A plugin's page also shows other plugins' code that no import names (the chrome,
-  a kind's row in another app), so a round ends with one run of every browser file (`npm test` without `--changed`).
+  a kind's row in another app), so every landing is followed by one run of every file, browser files included.
 - **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process with
   `--test-isolation=none`, so jsdom, React and the register's compiles load once per group instead of once per file
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
@@ -825,10 +828,10 @@ assert.deepEqual([...report.retained, ...report.applyFailures], [], report.text)
 Run it as a browser test on your plugin; it collects garbage on the server, in the test's process, without a flag.
 The whole suite (`npm test` with browser tests) runs `test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts`
 (every built-in, all kinds), `test/hot-swap-alone.test.ts` (one case per built-in, one job), and the probe's controls.
-A landing's `--changed` run takes all three lanes only for a change to the base's plugin loader, facet builds or
-apply path, Chord's plugin loading and facet reloads, `plugins/runner/`, `src/api/v1/testing/hot-swap/`,
+A change's minimal set (and a `--changed` run) takes all three lanes only for a change to the base's plugin loader,
+facet builds or apply path, Chord's plugin loading and facet reloads, `plugins/runner/`, `src/api/v1/testing/hot-swap/`,
 `test/plugins/hot-swap-*/`, a lane's file or `test/hot-swap-built-ins.ts` (`HOT_SWAP` in `scripts/test-changes.ts`).
-A change to another plugin alone runs none of the three.
+A change to another plugin alone runs none of the three before it lands; the run after landing runs them all.
 
 `test/hot-swap-controls.test.ts` follows the ordinary browser rules. It checks a leak that keeps every generation
 for good, which the probe must report on every host with its holder, a plugin in `src/`, a removal naming no folder

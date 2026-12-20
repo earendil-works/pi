@@ -38,25 +38,28 @@ A reviewer's edge case is not a requirement: ask whether it is in scope before b
   ([data.md](data.md)). Your own Pi's data is the old store your next start opens.
 - **Hot swap:** nothing your code starts outlives it (a listener, a timer, a subscription, a value kept from another
   plugin's registry): [plugins.md](plugins.md) §7, checked by `hotSwapProbe` ([testing.md](testing.md) "Hot swap").
-  A landing's `--changed` run takes the `together`, `idle` and `alone` lanes only for changes to plugin loading,
-  facet builds or applies in the base or Chord, the runner plugin, the probe, its test plugins or the lanes themselves.
+  A change to plugin loading, facet builds or applies in the base or Chord, the runner plugin, the probe, its test
+  plugins or the lanes themselves runs the `together`, `idle` and `alone` lanes before it lands.
 - **Docs change with the code**, in the same commit. A doc found wrong or silent is fixed in the commit that shows it.
   Docs cite a file and a name (a function, a type, a test's title), never line numbers: lines move with every commit.
   Comments and docs say why, never history (issue keys, review rounds).
 
 ## Check
 
-Each test runs once per change, not once per person. While building, the builder runs only the test files of what
-it changes. Whoever lands it runs the final tests once, after rebasing onto the newest main: `npm test -- --changed
---range origin/main..HEAD` (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, so the browser files the change needs run
-too; testing.md "Running the suite"), plus the gating tests; green, it pushes. A push that loses a race to another
-push rebases, runs `npm run check` and pushes again; it reruns tests only when the commits it rebased over touch the
-same files. Reviewers read and probe; they don't rerun the suite ("Review"). Every command is in
-[testing.md](testing.md) "Commands".
+Each test runs once per change, not once per person, and a change runs a minimal set of tests, picked by hand: the
+test files of the code it changes and of the behaviour it touches (a page's browser files at phone and desktop), not
+`--changed`. The builder runs that set while building. Whoever lands it, after rebasing onto the newest main, runs
+the gating tests and the set again where the rebase touched its files; green, it pushes. A push that loses a race to
+another push rebases, runs `npm run check` and pushes again; it reruns tests only when the commits it rebased over
+touch the same files. **After landing, the whole suite runs once** (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test`, in
+the background, its log read when it ends), and what it finds red is fixed forward at once, before new work.
+Reviewers read and probe; they don't rerun the suite ("Review"). Every command is in [testing.md](testing.md)
+"Commands".
 
 | When | Run |
 | --- | --- |
-| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the test files of what you changed |
+| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the change's minimal set of test files |
+| after landing, once | the whole suite with its browser files, in the background; its reds fixed forward |
 | landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
@@ -106,8 +109,8 @@ Brief Astra as a correctness and robustness reviewer, never as an attacker: its 
   git commit -m "fix(pi-roam): a document's version date shows in the reader's time zone"
   git pull --rebase && git push origin HEAD:main
   ```
-- Main stays green: a push breaks no check and no test it touches. Something you broke is fixed or reverted at once,
-  before anything else.
+- Main stays green: a push breaks no check and no test of its minimal set. What the run after landing finds red, and
+  anything else you broke, is fixed or reverted at once, before anything else.
 - The root `AGENTS.md` "Git" rules hold: never `git add -A`, `git add .`, `git stash`, `reset --hard`, `checkout .`,
   `clean -fd`, `--no-verify` or a force push; several sessions may work in one checkout. A conflict in a file you did
   not change: stop and ask.
