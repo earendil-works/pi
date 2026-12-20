@@ -72,7 +72,8 @@ function askElevationTool() {
 	return defineTool({
 		name: agentTool(Workspace.name, "ask-elevation"),
 		description:
-			"Asks a person for Admin at a workspace (an elevation): your session, or a place above it (`workspace` from " +
+			"Asks a person for Admin at a workspace for a while (an elevation: Pi's sudo; when someone tells you to get " +
+			"sudo, root or admin rights, this is it): your session, or a place above it (`workspace` from " +
 			`${agentTool(Workspace.name, "workspaces")}). Ask at the place whose Admins are the people you work with: ` +
 			"only an Admin of that place sees the ask (an Admin of a project never sees one at Global). The person " +
 			"approves or declines and chooses how long it lasts (an hour, until they take it back, or a time); no " +
