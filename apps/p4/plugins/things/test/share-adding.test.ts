@@ -83,10 +83,12 @@ for (const [form, viewport] of [
 						assert.ok(width >= 24 && height >= 24, `${control} has a 24 px touch target`);
 					}
 				}
-				await press(w, "[data-things-add-role]");
-				await w.shows('[data-pick-option="editor"]');
+				const trigger = '[data-things-add-role] [role="combobox"]';
+				await press(w, trigger);
+				await w.shows('[data-open] [data-pick-option="participant"][aria-selected="true"]');
+				assert.ok(await w.gone("[data-pick-sheet]"));
 				await browser.escape();
-				await browser.wait('document.querySelector("[data-pick-option]") === null');
+				await browser.wait(`document.activeElement?.matches('${trigger}[aria-expanded="false"]')`);
 				await w.shows(`[data-test-share-frame="original"] ${step}`);
 				await press(w, "[data-things-add-back]");
 				await w.shows('[data-things-recipient-tab="people"]');

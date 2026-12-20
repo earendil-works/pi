@@ -116,9 +116,9 @@ async function press(selector: string): Promise<void> {
 
 /** Picks `option` from the `PickRow` `row`. */
 async function pick(row: string, option: string): Promise<void> {
-	await press(row);
-	await press(`[data-pick-option="${option}"]`);
-	await waitFor(() => assert.ok(document.querySelector("[data-pick-option]") === null, "picked"));
+	await press(`${row} [role="combobox"]`);
+	await press(`[data-open] [data-pick-option="${option}"]`);
+	await waitFor(() => assert.ok(document.querySelector('[role="combobox"][aria-expanded="true"]') === null, "picked"));
 }
 
 /** Party `key`'s Why line, its sheet opened and closed again. */

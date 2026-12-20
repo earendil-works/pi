@@ -23,7 +23,7 @@ import type {
 } from "@earendil-works/p4/v1/testing/page";
 import { PublicAddressParts } from "@earendil-works/p4/v1/web/things";
 import { waitFor } from "@testing-library/dom";
-import { shareRow } from "./share-stand-ins.ts";
+import { inviteAgents, shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 const crew = ids.group("crew");
@@ -99,9 +99,9 @@ function absent(selector: string): Promise<void> {
 
 /** Picks `option` from the `PickRow` `row` and waits until its choices are gone. */
 async function pick(row: string, option: string): Promise<void> {
-	await page!.user.click(await present(row));
-	await page!.user.click(await present(`[data-pick-option="${option}"]`));
-	await absent("[data-pick-option]");
+	await page!.user.click(await present(`${row} [role="combobox"]`));
+	await page!.user.click(await present(`[data-open] [data-pick-option="${option}"]`));
+	await absent('[role="combobox"][aria-expanded="true"]');
 }
 
 /** Chooses group `choice` (`""`: none) in the invite sheet's group sheet. */
@@ -127,6 +127,7 @@ async function inviteSheet(
 			tree: seed,
 			kinds: [DocumentKind],
 			builtIns: DOCUMENTS,
+			serve: [inviteAgents([])],
 			facets: options.facets ?? [],
 			groups: options.groups ?? [],
 			...(options.answers === undefined ? {} : { answers: options.answers }),
@@ -224,6 +225,7 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 				tree: tree([{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"], shares: true }]),
 				kinds: [DocumentKind],
 				builtIns: DOCUMENTS,
+				serve: [inviteAgents([])],
 				viewport: DESKTOP,
 			},
 		);

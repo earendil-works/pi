@@ -135,7 +135,7 @@ for (const [form, viewport] of [
 				const key = partyKey(person(kim));
 				await openParty(w, key);
 				await w.shows(`[data-things-party-remove="${key}"]`);
-				await press(w, `[data-things-party-role="${key}"]`);
+				await press(w, `[data-things-party-role="${key}"] [role="combobox"]`);
 				await w.shows(`[data-pick-option="viewer"]`);
 				assert.ok(await w.gone(`[data-pick-option="inherit"]`));
 				assert.deepEqual(w.page.browser.errors, []);

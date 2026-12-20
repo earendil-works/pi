@@ -42,13 +42,13 @@ export async function closeParty(w: PageWorld, key: string): Promise<void> {
 }
 
 /**
- * Picks `option` from the `PickRow` `row` (a menu on a desktop, a small sheet on a phone: the same hooks) and waits
+ * Picks `option` from the `PickRow` dropdown in `row` and waits
  * until its choices are gone.
  */
 export async function pick(w: PageWorld, row: string, option: string): Promise<void> {
-	await press(w, row);
-	await press(w, `[data-pick-option="${option}"]`);
-	await w.page.browser.wait(`document.querySelector("[data-pick-option]") === null`);
+	await press(w, `${row} [role="combobox"]`);
+	await press(w, `[data-open] [data-pick-option="${option}"]`);
+	await w.page.browser.wait(`document.querySelector('[role="combobox"][aria-expanded="true"]') === null`);
 }
 
 /**

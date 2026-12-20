@@ -1,8 +1,8 @@
 // Share's phone targets (ERNDL-1503 step 3, review round 1: Opus M2): every row a finger presses in Share and its
 // sheets is a phone's row, 48 px high and the sheet's width at least 48: the parties' rows, Private's row, the open
-// links; a party's sheet (Open, Role, removal) and its Role's choices; a link's sheet (the people who came, Revoke); the
-// invite sheet's rows and its group's choices. Share's buttons (Add access, Create link) are Elanor's own size, as
-// every button's (page.md: phone touch targets at least 24 px). Skipped without `P4_BROWSER_TESTS=1` and
+// links; a party's sheet (Open, Role, removal); a link's sheet (the people who came, Revoke); the invite sheet's rows
+// and its group's choices. The Role dropdown uses Elanor's own targets.
+// Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ const SIZES = (selector: string) =>
 const TARGET = 48;
 
 describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
-	it("are 48 px each way: Share's rows, the links, the party and link sheets, the Role's choices, the invite sheet", async () => {
+	it("keep 48 px rows in Share and its sheets, and 32 px targets in the Role dropdown", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport: PHONE });
 		try {
 			const kim = partyKey(person(await w.person("Kim")));
@@ -56,11 +56,18 @@ describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
 				`[data-things-party-role="${kim}"]`,
 				`[data-things-party-remove="${kim}"]`,
 			);
-			await press(w, `[data-things-party-role="${kim}"]`);
-			await w.page.browser.settled("[data-pick-sheet]");
-			await measure("[data-pick-sheet] [data-pick-option]");
-			await press(w, `[data-pick-option="editor"]`);
-			await w.page.browser.wait(`document.querySelector("[data-pick-sheet]") === null`);
+			const trigger = `[data-things-party-role="${kim}"] [role="combobox"]`;
+			await press(w, trigger);
+			const chosen = '[data-open] [data-pick-option][aria-selected="true"]';
+			const { browser } = w.page;
+			await browser.settled(chosen);
+			assert.ok(await w.gone("[data-pick-sheet]"));
+			for (const target of [trigger, chosen]) {
+				const { width, height } = await browser.box(target);
+				assert.ok(width >= 32 && height >= 32, `${target} at least 32 px each way`);
+			}
+			await press(w, chosen);
+			await browser.wait(`document.activeElement?.matches('${trigger}[aria-expanded="false"]')`);
 			await closeParty(w, kim);
 			// A link's sheet.
 			const sheet = `[data-things-link-sheet="${invite}"]`;

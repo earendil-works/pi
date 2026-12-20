@@ -9,7 +9,7 @@
 // own row named "(you)"; then by role, owners first, then by name (`hereFirst`, `shareOrder`). Each row has its kind's
 // icon, its name, its role and where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's
 // sheet: its name (a link to its page where that admits the reader; on the reader's own row their account instead),
-// its role (the role menu for a Share holder, an owner's locked), where it is set, and why, its removal from here, and
+// its role (the role dropdown for a Share holder, an owner's locked), where it is set, and why, its removal from here, and
 // for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`) and Remove from this Pi
 // (`RemovePersonAct`). Past `FILTER_FROM` parties a filter by name above
 // the list; the list scrolls in a box of its own.
@@ -452,19 +452,17 @@ function PartySheet({
 							/>
 						)}
 						{editable ? (
-							<PickRow
+							<PickRow<Rung | typeof INHERIT | typeof CURRENT>
 								data={{ "data-things-party-role": row.partyKey }}
 								label={t("roleLabel")}
-								onPick={
-									action.pending
-										? undefined
-										: (value) =>
-												choose(
-													value === INHERIT ? { kind: "inherit" } : { kind: "rung", role: value as Rung },
-												)
-								}
+								onPick={(value) => {
+									if (value !== CURRENT)
+										choose(value === INHERIT ? { kind: "inherit" } : { kind: "rung", role: value });
+								}}
 								options={[
-									...RUNGS.map((rung) => ({ value: rung as string, label: t(RUNG_WORD[rung]) })),
+									...RUNGS.map((value) => ({ value, label: t(RUNG_WORD[value]) })),
+									// An inherited rung can also be chosen explicitly here.
+									...(row.rowHere ? [] : [{ value: CURRENT, label: line } as const]),
 									...(inherit === null
 										? []
 										: [
@@ -476,10 +474,12 @@ function PartySheet({
 														// A row on the thing itself (a group's) is this place's.
 														fromWords(inherit.from === null ? placeName : origins.get(inherit.from)),
 													),
-												},
+												} as const,
 											]),
 								]}
-								value={row.role}
+								pending={action.pending}
+								presentation="dropdown"
+								value={row.rowHere ? row.role : CURRENT}
 							/>
 						) : (
 							<ValueRow label={t("roleLabel")} value={role} />
@@ -489,6 +489,7 @@ function PartySheet({
 									<CheckRow
 										checked={row.extras.includes(extra.name)}
 										data={{ "data-things-party-extra": extra.name }}
+										disabled={action.pending}
 										key={extra.name}
 										label={text(extra.label)}
 										onChange={() => choose({ kind: "extra", role: extra.name })}
@@ -536,6 +537,9 @@ function PersonPiActs({ person, removeHere }: { readonly person: PersonId; reado
 
 /** The profile section of the person's own modal route: where the reader's own row leads. */
 const PROFILE = { kind: "profile" } as const;
+
+/** A role without an explicit row here, distinct from writing the same rung locally. */
+const CURRENT = "current";
 
 /** Use inherited's value among the role's picks (no rung is named so). */
 const INHERIT = "inherit";

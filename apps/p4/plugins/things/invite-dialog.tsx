@@ -159,9 +159,11 @@ export function Invite({
 						</div>
 						<RowList>
 							<PickRow
+								pending={frozen}
+								presentation="dropdown"
 								data={{ "data-things-invite-role": role }}
 								label={t("inviteRole")}
-								onPick={frozen ? undefined : setRole}
+								onPick={setRole}
 								options={RUNGS.map((rung) => ({ value: rung, label: t(RUNG_WORD[rung]) }))}
 								value={role}
 							/>
@@ -181,9 +183,11 @@ export function Invite({
 								<>
 									<UsesRows frozen={frozen} onUses={setUses} uses={uses} />
 									<PickRow
+										pending={frozen}
+										presentation="dropdown"
 										data={{ "data-things-invite-valid": valid }}
 										label={t("expiresIn")}
-										onPick={frozen ? undefined : setValid}
+										onPick={setValid}
 										options={VALID.map(({ key }) => ({ value: key, label: validWords(key) }))}
 										value={valid}
 									/>
@@ -331,15 +335,12 @@ function UsesRows({
 	return (
 		<>
 			<PickRow
+				pending={frozen}
+				presentation="dropdown"
 				data={{ "data-things-invite-uses": uses.kind }}
 				label={t("inviteUses")}
-				onPick={
-					frozen
-						? undefined
-						: (kind) =>
-								onUses(
-									kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" },
-								)
+				onPick={(kind) =>
+					onUses(kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" })
 				}
 				options={[
 					{ value: "one", label: t("usesOne") },

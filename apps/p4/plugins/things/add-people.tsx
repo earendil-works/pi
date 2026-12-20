@@ -166,7 +166,9 @@ export function AddPeople({
 						<PickRow
 							data={{ "data-things-add-role": role }}
 							label={t("roleLabel")}
-							onPick={action.pending ? undefined : setRole}
+							onPick={setRole}
+							pending={action.pending}
+							presentation="dropdown"
 							options={RUNGS.map((value) => ({ value, label: t(RUNG_WORD[value]) }))}
 							value={role}
 						/>

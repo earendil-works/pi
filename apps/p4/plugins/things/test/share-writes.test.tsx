@@ -1,7 +1,7 @@
 // What the controls writing a role send (target §11, "Writes and reads"): each only what it names, the server keeping
 // the rest on the row as stored. Share's role pick and Add people send the rung alone (`setRole`, no plugin roles), a
 // plugin role's check `setRoleExtra` with that one role on or off, and a group's Used in the group's rung alone. Add
-// sends without waiting for Share's list. On page stand-ins at a phone's width (a pick is a sheet), the calls
+// sends without waiting for Share's list. On page stand-ins at a phone's width, the calls
 // recorded. Run with `node --import @earendil-works/p4/v1/testing/page`.
 
 import assert from "node:assert/strict";
@@ -118,8 +118,8 @@ describe("what a role control sends", () => {
 		const page = await open({ tree: tree({ people: [own], roles: { people: [MODERATOR], agents: [] } }) });
 		page.render(<ShareRows workspace={team} />);
 		await press(page, `[data-things-share-row="${own.partyKey}"]`);
-		await press(page, `[data-things-party-role="${own.partyKey}"]`);
-		await press(page, `[data-pick-sheet] [data-pick-option="viewer"]`);
+		await press(page, `[data-things-party-role="${own.partyKey}"] [role="combobox"]`);
+		await press(page, `[data-open] [data-pick-option="viewer"]`);
 		assert.deepEqual(await written(page, "setRole"), { party: KIM, role: "viewer" }, "Kim to Viewer");
 	});
 
