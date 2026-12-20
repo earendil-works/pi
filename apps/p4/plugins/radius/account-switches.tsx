@@ -1,7 +1,16 @@
 // What the Pi adds on sign-in: Radius's models and the MCP server. Only the owner turns either switch, and neither one a
 // lock from the config files fixes (`fixed`).
 
-import { ErrorLine, RowHeading, RowList, SwitchRow, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	ErrorLine,
+	RowHeading,
+	RowList,
+	RowNote,
+	SwitchRow,
+	useAction,
+	useMessages,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import type { Managed } from "./account-settings.tsx";
 import type { AccountSwitch } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -36,6 +45,9 @@ export function AccountSwitches({
 						owner && !fixed("models") ? (on) => setModels.run((ctx) => manage.setModels({ on }, ctx)) : undefined
 					}
 				/>
+			</RowList>
+			<ErrorLine text={setModels.error} />
+			<RowList>
 				<SwitchRow
 					checked={tools}
 					data={{ "data-radius-tools": "" }}
@@ -47,8 +59,8 @@ export function AccountSwitches({
 					}
 				/>
 			</RowList>
-			<ErrorLine text={setModels.error} />
 			<ErrorLine text={setTools.error} />
+			<RowNote>{t("integrationHint")}</RowNote>
 		</>
 	);
 }

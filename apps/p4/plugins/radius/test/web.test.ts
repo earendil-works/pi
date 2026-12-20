@@ -1,6 +1,6 @@
 // Global → Radius and Radius's models in Pi on the real server, against a stand-in Radius. Sign-in by device code and
 // sign-out (on a desktop), the two independent switches, the machines (added back, the sync turned off and a machine
-// added, on a phone: its install sheet and Back). In a session's area, the sign-in's "Doesn't work?" unfolds in place,
+// added, on both widths: its install sheet and Back or Escape). In a session's area, the sign-in's "Doesn't work?" unfolds in place,
 // no history step and no pane focused, also with another pane focused. The read-only settings for non-owners and from a place below are page
 // stand-ins' (`account-settings.test.tsx`, ERNDL-1768).
 
@@ -64,6 +64,7 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 			await w.probe("settings-thing", { w: w.pi, t: await account(w) });
 			await w.shows('[data-radius-account="signedOut"]');
 			await w.shows("[data-things-fixed-line]");
+			await w.shows("a[data-radius-open-ports]");
 			await w.shows("[data-providers-start]");
 			assert.equal(await w.gone("[data-providers-method-item]"), true, "OAuth only");
 			assert.ok(
@@ -90,6 +91,7 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 			await w.shows('[data-radius-account="signedIn"]');
 			const line = await w.page.browser.evaluate(`document.querySelector("[data-radius-signed-in]")?.textContent`);
 			assert.equal(line, `${USER} (${ORGANIZATION_NAME})`);
+			await w.page.browser.settled("[data-radius-tools]");
 			await w.page.browser.screenshot(join(SHOTS, "radius-signed-in-desktop-light.png"));
 			await w.page.browser.click("[data-radius-sign-out]");
 			await w.shows("[data-radius-sign-out-confirm] [data-things-confirm-go]");
@@ -159,53 +161,84 @@ async function signedInWithOneDeleted(w: PageWorld, gone: string): Promise<void>
 }
 
 describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
-	it("the owner sees the machines, adds one back, turns the sync off and adds a machine (phone)", async () => {
-		radius.machines.splice(0);
-		const kept = radius.add("Build box");
-		const deleted = radius.add("Old laptop", "offline");
-		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[2]! });
-		try {
-			await signedInWithOneDeleted(w, deleted);
-			const path = `/w/${w.pi}?probe=settings-thing&w=${w.pi}&t=${await account(w)}`;
-			await w.probe("settings-thing", { w: w.pi, t: await account(w) });
-			await w.shows(`[data-radius-machine="${kept}"] [data-radius-in-pi="made"]`);
-			await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="deleted"]`);
-			assert.equal(
+	for (const look of [LOOKS[0]!, LOOKS[2]!]) {
+		const form = look.viewport.phone ? "phone" : "desktop";
+		it(`the owner sees the machines, adds one back, turns the sync off and adds a machine (${form})`, async () => {
+			radius.machines.splice(0);
+			const kept = radius.add("Build box");
+			const deleted = radius.add("Old laptop", "offline");
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...look });
+			try {
+				await signedInWithOneDeleted(w, deleted);
+				const path = `/w/${w.pi}?probe=settings-thing&w=${w.pi}&t=${await account(w)}`;
+				await w.probe("settings-thing", { w: w.pi, t: await account(w) });
+				await w.shows(`[data-radius-machine="${kept}"] [data-radius-in-pi="made"]`);
+				await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="deleted"]`);
+				assert.equal(
+					await w.page.browser.evaluate(
+						`document.querySelector('[data-radius-machine="${deleted}"] [data-radius-status]')?.dataset.radiusStatus`,
+					),
+					"offline",
+				);
 				await w.page.browser.evaluate(
-					`document.querySelector('[data-radius-machine="${deleted}"] [data-radius-status]')?.dataset.radiusStatus`,
-				),
-				"offline",
-			);
-			await w.page.browser.screenshot(join(SHOTS, "radius-machines-phone-light.png"));
-			await w.page.browser.click(`[data-radius-machine="${deleted}"] [data-radius-add]`);
-			await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="made"]`);
-			assert.deepEqual(
-				(await machinesIn(w.page.server.host, w.pi)).map((one) => one.server).sort(),
-				[kept, deleted].sort(),
-				"added back",
-			);
-			await w.page.browser.click("[data-radius-sync]");
-			await w.page.browser.wait(
-				`document.querySelector("[data-radius-sync]")?.getAttribute("aria-checked") === "false"`,
-			);
-			await w.page.browser.click("[data-radius-enroll]");
-			await w.shows('[data-radius-enrollment="shown"] [data-radius-install="sh"]');
-			assert.ok(
-				await w.page.browser.evaluate(
-					`document.querySelector('[data-radius-install="ps1"]')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
-				),
-				"the PowerShell command too",
-			);
-			await w.page.browser.screenshot(join(SHOTS, "radius-add-machine-phone-light.png"));
-			await w.page.browser.back();
-			await at(w.page, path);
-			assert.equal(await w.gone("[data-radius-enrollment]"), true, "Back closes the sheet");
-			assert.deepEqual(w.page.browser.errors, []);
-			assert.deepEqual(w.page.server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
+					'document.querySelector("[data-radius-enroll]").scrollIntoView({ block: "end" })',
+				);
+				await w.page.browser.settled("[data-radius-enroll]");
+				assert.ok(
+					(await w.page.browser.box("[data-radius-enroll]")).y >
+						(await w.page.browser.box(`[data-radius-machine="${deleted}"]`)).y,
+				);
+				await w.page.browser.screenshot(join(SHOTS, `radius-machines-${form}-light.png`));
+				await w.page.browser.click(`[data-radius-machine="${deleted}"] [data-radius-add]`);
+				await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="made"]`);
+				assert.deepEqual(
+					(await machinesIn(w.page.server.host, w.pi)).map((one) => one.server).sort(),
+					[kept, deleted].sort(),
+					"added back",
+				);
+				await w.page.browser.click("[data-radius-sync]");
+				await w.page.browser.wait(
+					`document.querySelector("[data-radius-sync]")?.getAttribute("aria-checked") === "false"`,
+				);
+				await w.page.browser.click("[data-radius-enroll]");
+				await w.shows('[data-radius-enrollment="shown"] [data-radius-install="sh"]');
+				assert.ok(
+					await w.page.browser.evaluate(
+						`document.querySelector('[data-radius-install="ps1"]')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
+					),
+					"the PowerShell command too",
+				);
+				await w.page.browser.settled("[data-radius-new-code]");
+				if (look.viewport.phone) {
+					await w.shows("[data-sheet-frame=drawer] [data-things-drawer-handle]");
+					assert.ok((await w.page.browser.box("[data-sheet-frame=drawer]")).y > 0, "short drawer");
+				} else {
+					await w.shows("[data-sheet-frame=modal] [data-sheet-close]");
+				}
+				await w.page.browser.screenshot(join(SHOTS, `radius-add-machine-${form}-light.png`));
+				if (look.viewport.phone) await w.page.browser.back();
+				else await w.page.browser.escape();
+				await at(w.page, path);
+				await w.page.browser.wait('document.querySelector("[data-radius-enrollment]") === null');
+				if (look.viewport.phone) {
+					await w.page.browser.click("[data-radius-enroll]");
+					await w.page.browser.settled("[data-radius-new-code]");
+					const handle = await w.page.browser.box("[data-things-drawer-handle]");
+					const x = handle.x + handle.width / 2;
+					const y = handle.y + handle.height / 2;
+					await w.page.browser.swipe(x, y, x, Math.min(look.viewport.height - 1, y + 280));
+					await w.page.browser.wait('document.querySelector("[data-radius-enrollment]") === null');
+					await at(w.page, path);
+				} else {
+					await w.page.browser.wait('document.activeElement?.matches("[data-radius-enroll]")');
+				}
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 });
 
 describe("the Radius thing in a session's area", { skip: BROWSER_SKIP }, () => {

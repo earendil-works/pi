@@ -12,7 +12,6 @@ export const catalog = {
 		radiusMachine: "Radius-Rechner",
 		tickManage: "Verwalten",
 		tickEdit: "Bearbeiten",
-		accountHeading: "Dein Radius-Konto",
 		signedOutHint:
 			"Melde dieses Pi bei Radius an, um Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff zu nutzen. Radius rechnet die Nutzung mit deiner Organisation ab.",
 		signIn: "Bei Radius anmelden",
@@ -58,8 +57,7 @@ export const catalog = {
 			"Jeder Rechner erscheint automatisch in Pi und verschwindet, wenn er Radius verlässt. Ein in Pi gelöschter Rechner bleibt entfernt, bis du ihn hier wieder hinzufügst.",
 		modelsAndTools: "Modelle und Werkzeuge",
 		modelsSwitch: "Radius-Modelle zu Pi hinzufügen",
-		modelsHint:
-			"Fügt einen Modellanbieter hinzu, der diese Anmeldung nutzt. Wenn du ihn löschst, schaltet sich diese Option aus. Wenn du die Option ausschaltest, wird nur dieser Anbieter entfernt.",
+		modelsHint: "Fügt einen Modellanbieter hinzu, der die Radius-Anmeldung dieses Pi nutzt.",
 		ownerOnlyModels: "Nur ein Eigentümer dieses Pi kann Radius-Modelle ein- oder ausschalten.",
 		modelsTitle: "Radius-Modelle",
 		modelsSignedIn: "Über Global → Radius angemeldet",
@@ -70,13 +68,14 @@ export const catalog = {
 			"Die Geräterichtlinie für das Radius-Konto dieses Pi wird angewendet. Versuch es gleich noch einmal.",
 		modelsUnlisted: "Die Radius-Modelle lassen sich gerade nicht auflisten.",
 		toolsSwitch: "Radius-Werkzeuge zu Pi hinzufügen",
-		toolsHint:
-			"Ein MCP-Server namens radius erscheint in Pi, solange dieses Pi bei Radius angemeldet ist, damit Agenten die Werkzeuge von Radius verwenden können. Wenn du ihn in Pi löschst, wird dies ausgeschaltet. Wenn du dies ausschaltest, wird er gelöscht.",
+		toolsHint: "Fügt den MCP-Server radius hinzu, damit Agenten mit dieser Anmeldung Radius-Werkzeuge nutzen können.",
+		integrationHint:
+			"Wenn du einen Schalter ausschaltest, wird der zugehörige Anbieter oder Server gelöscht. Wenn du ihn löschst, schaltet sich die Option ebenfalls aus.",
 		ownerOnlyTools: "Nur ein Eigentümer dieses Pi kann ändern, ob Radius-Werkzeuge in Pi sind.",
 		mcpSource: "das Radius-Konto dieses Pi",
 		mcpSignedOut:
 			"Dieses Pi ist nicht bei Radius angemeldet. Ein Eigentümer meldet es unter Einstellungen → Radius an.",
-		noMachines: "Noch keine Rechner bei Radius. Füge oben einen hinzu.",
+		noMachines: "Noch keine Rechner bei Radius.",
 		listing: "Rechner werden bei Radius abgefragt…",
 		online: "Online",
 		offline: "Offline",
@@ -147,7 +146,8 @@ export const catalog = {
 		connectFailed: "Die Verbindung zum Rechner über Radius ist fehlgeschlagen. Die Details enthalten die Ursache.",
 		remote: "Fernzugriff",
 		remoteSwitch: "Fernzugriff",
-		remoteHint: "Öffne dieses Pi von deinem Telefon oder jedem Browser bei Radius. Nur du kommst hinein.",
+		remoteHint:
+			"Öffne dieses Pi über Radius in jedem Browser. Auch Personen, mit denen du Inhalte teilst, können sich verbinden.",
 		statusLabel: "Status",
 		remoteOff: "Aus",
 		remoteConnecting: "Verbindet…",
@@ -158,6 +158,7 @@ export const catalog = {
 		remoteName: "Name",
 		remoteNameHint: "So nennt Radius diesen Pi. Leer lassen, um den Namen dieses Geräts zu verwenden.",
 		remoteNameSave: "Speichern",
+		remoteNameLimit: (limit: number) => `Der Name darf höchstens ${limit} Zeichen lang sein.`,
 		ownerOnlyName: "Nur ein Eigentümer dieses Pi kann seinen Namen bei Radius ändern.",
 		remoteFailed: "Radius hat dieses Pi abgelehnt. Die Details enthalten die Antwort.",
 		remoteNotEnabled:

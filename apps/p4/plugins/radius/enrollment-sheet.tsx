@@ -3,7 +3,8 @@
 
 import { Button, CodeSnippet, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
 import { formatTime } from "@earendil-works/p4/v1";
-import { ErrorLine, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, SheetFrame, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { SettingsDetailSheet } from "@earendil-works/p4/v1/web/things";
 import type { Enrollment } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -19,8 +20,9 @@ export type EnrollmentSheetProps = {
 /** The sheet: see the file's head. */
 export function EnrollmentSheet({ enrollment, pending, error, onNewCode, onClose }: EnrollmentSheetProps) {
 	const { t } = useMessages(messages);
+	const Frame = useNarrowViewport() ? SettingsDetailSheet : SheetFrame;
 	return (
-		<SheetFrame onClose={onClose} title={t("addMachine")}>
+		<Frame onClose={onClose} title={t("addMachine")}>
 			<Stack data-radius-enrollment={enrollment === undefined ? "asking" : "shown"} align="stretch" gap="medium">
 				<Text>{t("addHint")}</Text>
 				{enrollment === undefined ? (
@@ -37,7 +39,7 @@ export function EnrollmentSheet({ enrollment, pending, error, onNewCode, onClose
 					</Button>
 				</Stack>
 			</Stack>
-		</SheetFrame>
+		</Frame>
 	);
 }
 

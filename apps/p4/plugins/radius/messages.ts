@@ -10,7 +10,6 @@ export const messages = radiusPlugin.messages({
 		radiusMachine: "Radius machine",
 		tickManage: "Manage",
 		tickEdit: "Edit",
-		accountHeading: "Your Radius account",
 		signedOutHint:
 			"Sign this Pi in to Radius to use Radius models, tools, machines and remote access. Radius bills your organization for usage.",
 		signIn: "Sign in to Radius",
@@ -53,8 +52,7 @@ export const messages = radiusPlugin.messages({
 			"Each machine shows in Pi by itself and goes when it leaves Radius. One you delete in Pi stays out until you add it back here.",
 		modelsAndTools: "Models and tools",
 		modelsSwitch: "Add Radius models to Pi",
-		modelsHint:
-			"Adds a model provider that uses this sign-in. Deleting the provider turns this off. Turning this off removes only that provider.",
+		modelsHint: "Adds a model provider that uses this Pi's Radius sign-in.",
 		ownerOnlyModels: "Only an owner of this Pi can turn Radius models on or off.",
 		modelsTitle: "Radius models",
 		modelsSignedIn: "Signed in through Global → Radius",
@@ -65,12 +63,13 @@ export const messages = radiusPlugin.messages({
 		/** Radius's models in Pi while pi-ai's Radius provider can't be read. */
 		modelsUnlisted: "Radius's models can't be listed right now.",
 		toolsSwitch: "Add Radius tools to Pi",
-		toolsHint:
-			"An MCP server named radius shows in Pi while this Pi is signed in to Radius, so agents can use Radius's tools. Deleting it in Pi turns this off. Turning this off deletes it.",
+		toolsHint: "Adds an MCP server named radius so agents can use Radius tools with this sign-in.",
+		integrationHint:
+			"Turning a switch off deletes the corresponding provider or server. Deleting it also turns its switch off.",
 		ownerOnlyTools: "Only an owner of this Pi can change whether Radius tools are in Pi.",
 		mcpSource: "this Pi's Radius account",
 		mcpSignedOut: "This Pi isn't signed in to Radius. An owner signs it in at Settings → Radius.",
-		noMachines: "No machines at Radius yet. Add one above.",
+		noMachines: "No machines at Radius yet.",
 		listing: "Asking Radius for your machines…",
 		online: "Online",
 		offline: "Offline",
@@ -140,7 +139,7 @@ export const messages = radiusPlugin.messages({
 		connectFailed: "Couldn't connect to the machine through Radius. The details say what went wrong.",
 		remote: "Remote access",
 		remoteSwitch: "Remote access",
-		remoteHint: "Open this Pi from your phone or any browser at Radius. Only you can get in.",
+		remoteHint: "Open this Pi through Radius from any browser. People you share with can connect too.",
 		statusLabel: "Status",
 		remoteOff: "Off",
 		remoteConnecting: "Connecting…",
@@ -151,6 +150,7 @@ export const messages = radiusPlugin.messages({
 		remoteName: "Name",
 		remoteNameHint: "What Radius calls this Pi. Leave it empty to use this device's name.",
 		remoteNameSave: "Save",
+		remoteNameLimit: (limit: number) => `Use at most ${limit} characters for the name.`,
 		ownerOnlyName: "Only an owner of this Pi can change its name at Radius.",
 		remoteFailed: "Radius refused this Pi. The details say what it answered.",
 		remoteNotEnabled:

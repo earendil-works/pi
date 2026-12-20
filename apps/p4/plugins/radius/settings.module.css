@@ -1,8 +1,7 @@
 /*
  * The Radius Settings parts (`account-settings.tsx`, `account-machines.tsx`, `machine-settings.tsx`): one column of
- * rows at every width, as close as on every Settings face; a machine row's label its name with its state on a muted
- * line under it; a row's end of a value and its button; Radius's models' status dot (`models-settings.tsx`). Elanor's
- * tokens only.
+ * rows at every width, as close as on every Settings face; a row's end of a value and its button; Radius's
+ * models' status dot (`models-settings.tsx`). Elanor's tokens only.
  */
 
 .part {
@@ -10,20 +9,6 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
 	min-inline-size: 0;
-}
-
-.lines {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 0;
-	padding-block: var(--semantic-dimension-space-padding-x-small);
-	/* The row's label keeps one line; the state line wraps under the name on a phone. */
-	white-space: normal;
-}
-
-.line {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
 }
 
 .end {

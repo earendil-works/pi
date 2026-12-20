@@ -3,14 +3,13 @@
 // (`useLockedFields`) is read only for everyone, the lock's words below the switches; while that loads, none is
 // offered.
 
-import { Notice } from "@earendil-works/elanor-react";
+import { Notice, Stack } from "@earendil-works/elanor-react";
 import { thingsMessages } from "@earendil-works/p4/v1";
 import {
 	type Access,
 	ActionRow,
 	ConfirmSheet,
 	LockIcon,
-	RowHeading,
 	RowList,
 	RowNote,
 	type ThingSettingsProps,
@@ -22,7 +21,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { AccountMachines } from "./account-machines.tsx";
-import { AccountRemote } from "./account-remote.tsx";
+import { AccountRemote, PortForwards } from "./account-remote.tsx";
 import { AccountSwitches } from "./account-switches.tsx";
 import { type AccountSwitch, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -45,8 +44,7 @@ export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsPr
 	const fixed = (field: AccountSwitch) => locks === "loading" || locks?.fields.has(field) === true;
 	const inUse = account.status === "signedIn" || (account.status === "signInAgain" && account.why === "sessionEnded");
 	return (
-		<div className={styles.part} data-radius-account={account.status}>
-			<RowHeading>{t("accountHeading")}</RowHeading>
+		<Stack align="stretch" data-radius-account={account.status} gap="xxSmall">
 			{account.status === "signInAgain" ? (
 				<Notice.Root
 					className={styles.notice}
@@ -89,8 +87,10 @@ export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsPr
 					<AccountRemote fixed={fixed} manage={manage} owner={owner} />
 					<AccountMachines fixed={fixed} manage={manage} owner={owner} />
 				</>
-			) : null}
-		</div>
+			) : (
+				<PortForwards heading />
+			)}
+		</Stack>
 	);
 }
 

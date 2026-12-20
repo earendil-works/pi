@@ -235,6 +235,34 @@ describe("Add a machine", () => {
 });
 
 describe("the switch and Add to Pi", () => {
+	it("keeps other machine rows available while adding one and shows errors under the affected machine", async () => {
+		const machines = standInRows(
+			"machines",
+			Rows,
+			[1, 2].map((n) => ({ ...machine(n), inPi: "none" as const })),
+		);
+		const adding = Promise.withResolvers<null>();
+		let calls = 0;
+		const on = await opened({
+			machines,
+			addMachine: async () => {
+				if (++calls === 1) return adding.promise;
+				throw new Error("Second machine unavailable.");
+			},
+		});
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-radius-add]").length, 2));
+		const [first, second] = document.querySelectorAll<HTMLButtonElement>("[data-radius-add]");
+		await on.user.click(first!);
+		await waitFor(() => assert.equal(first!.getAttribute("aria-busy"), "true"));
+		await on.user.click(second!);
+		await on.screen.findByText("Second machine unavailable.");
+		adding.reject(new Error("First machine unavailable."));
+		await waitFor(() =>
+			assert.deepEqual(errorLines(), ["First machine unavailable.", "Second machine unavailable."]),
+		);
+		assert.deepEqual(on.errors, []);
+	});
+
 	it("are separate acts: a switch under way leaves Add to press, and each refusal shows once", async () => {
 		const listed = standInRows("machines", Rows, [{ ...machine(1), inPi: "none" }]);
 		const switched = Promise.withResolvers<null>();

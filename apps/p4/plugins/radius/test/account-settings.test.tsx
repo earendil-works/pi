@@ -9,11 +9,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { PortsKind } from "@earendil-works/p4/v1/ports";
+import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standInRows } from "@earendil-works/p4/v1/testing/page";
 import { Settings } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import type { RadiusMachineRow } from "../contract.ts";
+import { RadiusAccount, type RadiusMachineRow } from "../contract.ts";
 import { AccountPart, account, accountPage, pi, Rows, readOnly, team } from "./account-stand-ins.tsx";
 
 /** Machine `name` of the listing at Radius, `inPi` as the sync left it. */
@@ -61,9 +62,70 @@ describe("Global → Radius under a lock from the config files", () => {
 	});
 });
 
+describe("Global → Radius, models and tools", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("keeps the saved switches and puts each failure by the switch that tried to save", async () => {
+		const pending = Promise.withResolvers<null>();
+		page = await accountPage({
+			owner: true,
+			answers: ({ method }) => {
+				if (method === "setModels") return pending.promise;
+				if (method === "setTools") throw new Error("Tools failed.");
+				return undefined;
+			},
+		});
+		page.render(<AccountPart />);
+		await page.user.click(await page.screen.findByText("Add Radius models to Pi"));
+		await waitFor(() => assert.ok(readOnly("[data-radius-models]")));
+		assert.ok(!readOnly("[data-radius-tools]"));
+		await page.user.click(page.screen.getByText("Add Radius tools to Pi"));
+		await page.screen.findByText("Tools failed.");
+		pending.reject(new Error("Models failed."));
+		await page.screen.findByText("Models failed.");
+		for (const [key, checked, error] of [
+			["models", "true", "Models failed."],
+			["tools", "false", "Tools failed."],
+		] as const) {
+			const control = document.querySelector(`[data-radius-${key}]`)!;
+			assert.equal(control.getAttribute("aria-checked"), checked);
+			assert.equal(control.closest("ul")?.nextElementSibling?.textContent, error);
+		}
+		assert.deepEqual(
+			page.log.calls.map(({ method, args }) => ({ method, args })),
+			[
+				{ method: "setModels", args: { on: false } },
+				{ method: "setTools", args: { on: true } },
+			],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("Global → Radius, read only", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
+
+	it("links to Global Port forwards only while readable, even signed out", async () => {
+		page = await accountPage({ owner: false, account: { status: "signedOut" } });
+		const ports = ids.thing("ports", PortsKind);
+		page.behavior.setThings(pi, [
+			{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] },
+			{ thing: ports, kind: PortsKind.name, name: "Port forwards", ticks: ["read"] },
+		]);
+		page.render(<AccountPart />);
+		const link = await page.screen.findByRole("link", { name: "Port forwards" });
+		assert.equal(link.getAttribute("href"), `/at/w/${pi}/t/${ports}/settings`);
+		page.behavior.setTicks(ports, ["edit"]);
+		await waitFor(() => assert.ok(page!.screen.queryByRole("link", { name: "Port forwards" }) === null));
+		page.behavior.setTicks(ports, ["read"]);
+		await page.screen.findByRole("link", { name: "Port forwards" });
+		page.behavior.setTicks(ports, []);
+		await waitFor(() => assert.ok(page!.screen.queryByRole("link", { name: "Port forwards" }) === null));
+		assert.ok(document.querySelector("[data-radius-owner-only]") !== null);
+		assert.deepEqual(page.errors, []);
+	});
 
 	it("tells an Admin who is no owner that only the owner signs in", async () => {
 		page = await accountPage({ owner: false, account: { status: "signedOut" } });
