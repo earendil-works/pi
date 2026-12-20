@@ -427,10 +427,14 @@ function seconds(ms: number): number {
 	return Math.max(0, Math.floor(ms / 1000));
 }
 
+/** The lines Elanor's `Ticker.Detail` shows before it scrolls (its viewport's `max-block-size: 5lh`). */
+const DETAIL_LINES = 5;
+
 /**
  * Keeps `element` at least as tall as it has been since it mounted (a running line's thought, mounted while the run goes
- * on): a thought shorter than the one before keeps the room, so the rows below stay. The thought's own frame caps it
- * (Elanor's `Ticker.Detail`, a few lines); the room goes with the thought once the run is over.
+ * on): a thought shorter than the one before keeps the room, so the rows below stay. Never more room than the thought's
+ * frame shows (Elanor's `Ticker.Detail`: five lines, then it scrolls): a long thought's whole height kept under a short
+ * one scrolled into blank lines. The room goes with the thought once the run is over.
  */
 function onlyGrows(element: HTMLDivElement): () => void {
 	let most = 0;
@@ -438,7 +442,7 @@ function onlyGrows(element: HTMLDivElement): () => void {
 		const height = entry!.borderBoxSize[0]!.blockSize;
 		if (height <= most) return;
 		most = height;
-		element.style.minBlockSize = `${height}px`;
+		element.style.minBlockSize = `min(${height}px, ${DETAIL_LINES}lh)`;
 	});
 	observer.observe(element);
 	return () => observer.disconnect();
