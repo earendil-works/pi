@@ -64,8 +64,8 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 }
 
 /** The make form over `start`, each change telling the frame. */
-function MakeForm({ blocked, onState, start }: Props & { readonly start: Fields }) {
-	const [fields, setFields] = useState(start);
+function MakeForm({ blocked, onState, prefill, start }: Props & { readonly start: Fields }) {
+	const [fields, setFields] = useState<Fields>({ ...start, ...prefill });
 	useMakeState(onState, () => ({ kind: "ready", input: fields }), [fields]);
 	return (
 		<CodemodeRows
@@ -85,16 +85,17 @@ export function CodemodeSettings({ held, readOnly }: ThingSettingsProps<typeof C
 	const maxOutputTokens = useWatch(held.can.read?.maxOutputTokens);
 	const disabled = useWatch(held.can.read?.disabled);
 	const edit = readOnly ? undefined : held.can.edit;
-	const action = useAction(held);
+	const scripts = useAction(held);
+	const manage = useAction(held);
 	const budget = useAction(held);
 	if (enabled === undefined || maxOutputTokens === undefined || disabled === undefined) return null;
-	const editing = edit === undefined || action.pending ? undefined : edit;
 	return (
-		<Stack aria-busy={action.pending || budget.pending} data-codemode-settings gap="xxSmall">
+		<Stack aria-busy={scripts.pending || manage.pending || budget.pending} data-codemode-settings gap="xxSmall">
 			<CodemodeRows
 				fields={{ enabled, maxOutputTokens, disabled }}
 				pending={budget.pending}
-				error={action.error}
+				switchError={scripts.error}
+				manageError={manage.error}
 				budgetError={budget.error}
 				onBudget={
 					edit === undefined
@@ -102,12 +103,14 @@ export function CodemodeSettings({ held, readOnly }: ThingSettingsProps<typeof C
 						: (maxOutputTokens) => budget.run((ctx) => edit.configure({ maxOutputTokens }, ctx))
 				}
 				onManage={
-					editing === undefined
+					edit === undefined || manage.pending
 						? undefined
-						: (on) => action.run((ctx) => editing.switchTool({ tool: MANAGE, on }, ctx))
+						: (on) => manage.run((ctx) => edit.switchTool({ tool: MANAGE, on }, ctx))
 				}
 				onSwitch={
-					editing === undefined ? undefined : (on) => action.run((ctx) => editing.switchCodemode({ on }, ctx))
+					edit === undefined || scripts.pending
+						? undefined
+						: (on) => scripts.run((ctx) => edit.switchCodemode({ on }, ctx))
 				}
 			/>
 		</Stack>
@@ -117,7 +120,8 @@ export function CodemodeSettings({ held, readOnly }: ThingSettingsProps<typeof C
 /** The note, the two switches and the budget; read only without the handlers. */
 function CodemodeRows({
 	fields,
-	error,
+	switchError,
+	manageError,
 	budgetError,
 	onSwitch,
 	onBudget,
@@ -126,7 +130,8 @@ function CodemodeRows({
 	row: Row = SwitchRow,
 }: {
 	readonly fields: Fields;
-	readonly error?: string;
+	readonly switchError?: string;
+	readonly manageError?: string;
 	readonly budgetError?: string;
 	readonly onSwitch: ((on: boolean) => void) | undefined;
 	readonly pending: boolean;
@@ -146,10 +151,15 @@ function CodemodeRows({
 					label={t("codemodeSwitch")}
 					onChange={onSwitch}
 				/>
-				<ManageRow row={Row} off={fields.disabled} onSwitch={onManage} />
-				{error === undefined ? null : (
+				{switchError === undefined ? null : (
 					<li>
-						<ErrorLine text={error} />
+						<ErrorLine text={switchError} />
+					</li>
+				)}
+				<ManageRow row={Row} off={fields.disabled} onSwitch={onManage} />
+				{manageError === undefined ? null : (
+					<li>
+						<ErrorLine text={manageError} />
 					</li>
 				)}
 				<LimitRow

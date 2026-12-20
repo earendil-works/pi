@@ -76,11 +76,12 @@ export const catalog = {
 		tickCodemodeUse: "Den Code-Modus verwenden, wenn er aktiv ist",
 		tickCodemodeEdit: "Den Code-Modus schalten und sein Budget ändern",
 		codemodeNote:
-			"Agenten rufen ihre Werkzeuge aus kleinen Skripten auf, die sie schreiben: viele Aufrufe in einem Schritt, nur das Nötige zurück. Die meisten Werkzeuge erreichen sie so.",
-		codemodeSwitch: "Code-Modus",
-		codemodeSwitchLine: "Ohne ihn erhalten die Agenten nur die Werkzeuge, die ihnen direkt angeboten werden.",
-		codemodeBudget: "Ausgabebudget",
-		codemodeBudgetLine: "Was ein Skript höchstens zurückgibt, wenn es selbst kein anderes Budget verlangt.",
+			"Agenten schreiben Skripte, um mehrere Werkzeuge in einem Schritt zu nutzen und nur die nötigen Ergebnisse zurückzugeben.",
+		codemodeSwitch: "Werkzeuge in Skripten nutzen",
+		codemodeSwitchLine:
+			"Die meisten Werkzeuge brauchen den Code-Modus. Ohne ihn bleiben nur direkt aufrufbare Werkzeuge.",
+		codemodeBudget: "Standardlimit für die Ausgabe",
+		codemodeBudgetLine: "Agenten können für jedes Skript ein anderes Limit anfordern.",
 		tokens: (count: number) => `${formatNumber(count)} Token`,
 		cardArchivedPlace: "Einen Ort archiviert",
 		cardArchivedTimes: (count: number) => (count === 1 ? "Einen archiviert" : `${count} archiviert`),

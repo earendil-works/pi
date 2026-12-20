@@ -6,11 +6,14 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { CodemodeKind, DEFAULT_MAX_OUTPUT_TOKENS } from "@earendil-works/p4/v1/harness";
-import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, Place } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
-import { ThingPart } from "@earendil-works/p4/v1/web";
+import { AddThing, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 
+import { CodemodeMake } from "../codemode-settings.tsx";
+
+const team = ids.workspace("team");
 const pi = ids.workspace("pi");
 const codemode = ids.thing("codemode", CodemodeKind);
 
@@ -18,7 +21,12 @@ let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
 /** A page with Pi's code mode on, switching off `off`, Anna an Editor of it; a flip lands as the value takes it. */
-async function open(off: "manage"[], budget = DEFAULT_MAX_OUTPUT_TOKENS): Promise<PageStandIns> {
+async function open(
+	off: "manage"[],
+	budget = DEFAULT_MAX_OUTPUT_TOKENS,
+	beforeSwitch?: () => Promise<void>,
+): Promise<PageStandIns> {
+	const enabled = standInValue<boolean>(true);
 	const disabled = standInValue<"manage"[]>(off);
 	const tokens = standInValue<number>(budget);
 	page = await pageStandIns(
@@ -32,14 +40,21 @@ async function open(off: "manage"[], budget = DEFAULT_MAX_OUTPUT_TOKENS): Promis
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
+				children: [{ workspace: team, kind: Place.name, name: "Team", makes: [CodemodeKind.name] }],
 				things: [{ thing: codemode, kind: CodemodeKind.name, name: "Code mode", ticks: ["read", "edit"] }],
 			},
+			answers: (call) =>
+				call.method === "makeThing" ? { kind: "thing", thing: ids.thing("made", CodemodeKind) } : undefined,
 			serve: [
 				standIn(CodemodeKind, ({ self }) => ({
-					enabled: () => standInValue(true).watch(self),
+					enabled: () => enabled.watch(self),
 					maxOutputTokens: () => tokens.watch(self),
 					disabled: () => disabled.watch(self),
-					switchCodemode: async ({ on }) => on,
+					switchCodemode: async ({ on }) => {
+						await beforeSwitch?.();
+						enabled.set(on);
+						return on;
+					},
 					configure: async ({ maxOutputTokens }) => {
 						if (maxOutputTokens !== undefined) tokens.set(maxOutputTokens);
 						return { maxOutputTokens: tokens.value };
@@ -90,6 +105,89 @@ describe("code mode's page on stand-ins", () => {
 			[],
 			"code mode's own switch untouched",
 		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("keeps the other controls available through a pending, refused and retried script switch", async () => {
+		const first = Promise.withResolvers<void>();
+		let attempts = 0;
+		const p = await open([], 12500, async () => {
+			if (++attempts === 1) await first.promise;
+		});
+		p.render(<ThingPart part="Settings" readOnly={false} thing={codemode} workspace={pi} />);
+		const scripts = await p.screen.findByRole("switch", { name: /Use tools in scripts/ });
+		await p.user.click(scripts);
+		try {
+			await waitFor(() => assert.ok(scripts.hasAttribute("data-disabled")));
+			assert.ok(scripts.hasAttribute("data-checked"));
+			assert.notEqual(p.screen.getByRole("combobox").getAttribute("aria-readonly"), "true");
+			const manage = p.screen.getByRole("switch", { name: /Agents pick/ });
+			assert.equal(manage.hasAttribute("data-disabled"), false);
+			await p.user.click(manage);
+			await waitFor(() => assert.ok(manage.hasAttribute("data-unchecked")));
+		} finally {
+			first.reject(new Error("Refused"));
+		}
+		await waitFor(() => assert.ok(scripts.closest("li")?.nextElementSibling?.querySelector("[data-error-line]")));
+		assert.ok(scripts.hasAttribute("data-checked"));
+		await p.user.click(scripts);
+		await waitFor(() => assert.ok(scripts.hasAttribute("data-unchecked")));
+		assert.ok(document.querySelector("[data-error-line]") === null);
+		assert.equal(p.screen.getByRole("combobox").textContent, "12,500 tokens");
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("starts Override here with inherited choices and submits checks and the budget only on Make", async () => {
+		const p = await open(["manage"], 12500);
+		p.render(
+			<AddThing
+				workspace={team}
+				start={{ kind: CodemodeKind.name, overrides: codemode }}
+				onAdded={() => {}}
+				onClose={() => {}}
+			/>,
+		);
+		const scripts = await p.screen.findByRole("checkbox", { name: "Use tools in scripts" });
+		assert.ok(scripts.hasAttribute("data-checked"));
+		assert.ok(p.screen.getByRole("checkbox", { name: "Agents pick their own tools" }).hasAttribute("data-unchecked"));
+		await p.user.click(scripts);
+		const budget = p.screen.getByRole("combobox");
+		assert.equal(budget.textContent, "12,500 tokens");
+		await p.user.click(budget);
+		await p.user.click(await p.screen.findByRole("option", { name: "5,000 tokens" }));
+		assert.deepEqual(
+			p.log.calls.filter(({ method }) =>
+				["configure", "switchTool", "switchCodemode", "makeThing"].includes(method),
+			),
+			[],
+		);
+		await p.user.click(p.screen.getByRole("button", { name: "Make" }));
+		await waitFor(() =>
+			assert.deepEqual(
+				p.log.calls
+					.filter(({ method }) => method === "makeThing")
+					.map(({ args }) => (args as { input: unknown }).input),
+				[{ enabled: false, disabled: ["manage"], maxOutputTokens: 5000 }],
+			),
+		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("starts a Make request with the suggested fields and keeps the other defaults", async () => {
+		const p = await open([]);
+		p.render(
+			<CodemodeMake
+				workspace={team}
+				blocked={false}
+				prefill={{ enabled: false, maxOutputTokens: 12500 }}
+				onState={() => {}}
+			/>,
+		);
+		assert.ok(
+			(await p.screen.findByRole("checkbox", { name: "Use tools in scripts" })).hasAttribute("data-unchecked"),
+		);
+		assert.ok(p.screen.getByRole("checkbox", { name: "Agents pick their own tools" }).hasAttribute("data-checked"));
+		assert.equal(p.screen.getByRole("combobox").textContent, "12,500 tokens");
 		assert.deepEqual(p.errors, []);
 	});
 
