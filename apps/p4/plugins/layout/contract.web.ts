@@ -19,6 +19,7 @@ import type { PaneEdge, PaneEdit, PaneGroupId, PaneId, PaneNode } from "./tree.t
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";
+export { PaneShown, usePaneShown } from "./pane-shown.ts";
 export {
 	activatePane,
 	applyPaneEdit,

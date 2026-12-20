@@ -134,8 +134,10 @@ const PreferenceChoiceToken = preferencesWeb.component<PreferenceChoiceProps<str
  * wins), a refusal under the row.
  */
 export const PreferenceChoice = PreferenceChoiceToken as ComponentToken<PreferenceChoiceProps<string | number>> &
-	// A token can't be generic; the choice hands `onPick` only values of `options`, the caller's `T`s.
-	(<T extends string | number>(props: PreferenceChoiceProps<T>) => ReactNode);
+	// A token can't be generic; the choice hands `onPick` only values of `options`, the caller's `T`s. Texts or numbers,
+	// never both: the row's values are texts, and `1` and `"1"` would be one.
+	(<T extends string>(props: PreferenceChoiceProps<T>) => ReactNode) &
+	(<T extends number>(props: PreferenceChoiceProps<T>) => ReactNode);
 
 /**
  * The person's live preference (its default until known, its last value while its provider is away) and a setter which

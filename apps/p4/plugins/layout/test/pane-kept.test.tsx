@@ -2,7 +2,7 @@
 // real page facet, on a desktop (one group's tabs) and on a phone (chips): one group of `k`, kept mounted, and `p`, not.
 // Each pane's content holds state of its own (a field's text). Showing `p` keeps `k`'s content mounted, hidden (the same
 // element, its text kept, never taken out of the document: a frame moved there loads anew), and showing `k` again shows
-// that mount; showing `k` unmounts `p`, whose text is gone when it
+// that mount, each knowing whether it shows (`usePaneShown`); showing `k` unmounts `p`, whose text is gone when it
 // shows again. The shown pane is the only body the layout marks as one (`data-pane-body` on a phone). Closed while
 // hidden, `k` is unmounted and its element gone.
 
@@ -19,6 +19,7 @@ import {
 	type PaneNode,
 	panesOf,
 	parsePaneTree,
+	usePaneShown,
 } from "@earendil-works/p4/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
@@ -26,10 +27,18 @@ import { useState } from "react";
 /** One group of two tabs, `k` shown. */
 const ONE_GROUP: PaneNode = parsePaneTree({ kind: "group", paneGroup: "g1", tabs: ["k", "p"], active: "k" })!;
 
-/** A pane's content with state of its own: a field's text. */
+/** A pane's content with state of its own (a field's text), saying whether its pane shows (`usePaneShown`). */
 function Field({ pane }: { readonly pane: string }) {
 	const [text, setText] = useState("");
-	return <input data-text={pane} onChange={(event) => setText(event.target.value)} value={text} />;
+	const shown = usePaneShown();
+	return (
+		<input
+			data-shown={shown ? "yes" : "no"}
+			data-text={pane}
+			onChange={(event) => setText(event.target.value)}
+			value={text}
+		/>
+	);
 }
 
 /** A host of `k` (kept mounted) and `p` (not), showing the pane the person picks, closing the ones they close. */
@@ -113,6 +122,8 @@ describe("a pane kept mounted", () => {
 			assert.ok(document.querySelector("[data-text='k']") === kept, "k's content is the same mount");
 			assert.ok(!drawn(kept), "k is hidden");
 			assert.equal(kept.value, "kept", "k's state survives");
+			await waitFor(() => assert.equal(kept.dataset.shown, "no", "k knows it is hidden"));
+			assert.equal(other.dataset.shown, "yes", "p knows it shows");
 			if (viewport === PHONE)
 				assert.deepEqual(
 					[...document.querySelectorAll("[data-pane-body]")].map((body) => body.getAttribute("data-pane")),
@@ -125,6 +136,7 @@ describe("a pane kept mounted", () => {
 			assert.ok(document.querySelector("[data-text='k']") === kept, "k shows the same mount again");
 			assert.ok(drawn(kept), "k shows");
 			assert.equal(kept.value, "kept");
+			await waitFor(() => assert.equal(kept.dataset.shown, "yes", "k knows it shows again"));
 			assert.equal(removal.removed(), false, "k never left the document");
 			removal.stop();
 			await page.user.click(document.querySelector(tab("p"))!);

@@ -85,6 +85,12 @@ describe("the current Pi's Start app in Preferences", () => {
 			),
 		);
 		await opened.user.click(choice);
+		await present(PICK);
+		assert.deepEqual(
+			[...document.querySelectorAll("[data-pick-option]")].map((option) => option.textContent),
+			["Launcher", "Tiles"],
+			"the placeholder no choice of its own",
+		);
 		await opened.user.click(await present(PICK));
 		await waitFor(() =>
 			assert.deepEqual(

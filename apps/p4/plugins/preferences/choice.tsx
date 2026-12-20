@@ -6,9 +6,14 @@ import { useMemo } from "react";
 import styles from "./choice.module.css";
 import type { PreferenceChoiceProps } from "./contract.web.ts";
 
+/** No value in the row: one no option has (theirs are names, language tags, numbers, ""), so the placeholder shows. */
+const NONE = "\u0000";
+
 /**
  * The choice (see `PreferenceChoice`): each pick of another value sent through an action of its own that lets picks
- * overlap, so the latest pick wins. A row's values are texts: a number value goes to the row as its text and back.
+ * overlap, so the latest pick wins. A row's values are texts: a number value goes to the row as its text and back (a
+ * choice's values are all texts or all numbers, so no two share one). No value: the placeholder stands as the value,
+ * never among the options.
  */
 export function PreferenceChoicePart({
 	label,
@@ -24,8 +29,6 @@ export function PreferenceChoicePart({
 		() => options.map((option) => ({ value: String(option.value), label: option.label })),
 		[options],
 	);
-	// No value: the placeholder stands as the chosen one, picking it changes nothing.
-	const shown = value === null ? [{ value: NONE, label: placeholder ?? "" }, ...offered] : offered;
 	return (
 		<>
 			<PickRow
@@ -36,7 +39,8 @@ export function PreferenceChoicePart({
 					const next = options.find((option) => String(option.value) === text)?.value;
 					if (next !== undefined && next !== value) action.overlap((ctx) => onPick(next, ctx));
 				}}
-				options={shown}
+				options={offered}
+				{...(placeholder === undefined ? {} : { placeholder })}
 				value={value === null ? NONE : String(value)}
 			/>
 			{action.error === undefined ? null : (
@@ -47,6 +51,3 @@ export function PreferenceChoicePart({
 		</>
 	);
 }
-
-/** The placeholder's value in the row: one no option has (theirs are names, language tags, numbers, ""). */
-const NONE = "\u0000";

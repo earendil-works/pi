@@ -535,7 +535,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			);
 
 			// Mario (p4.mariozechner.at): a queued follow-up could not be taken back.
-			// One run, the phone's (its menu, Edit's focus, the queue running on): the desktop's on page stand-ins.
+			// One run, the phone's (Edit and Cancel under the bubble, Edit's focus, the queue running on): the desktop's on
+			// page stand-ins.
 			it(
 				"the reader's own queued messages: Cancel and Edit each put one back in the composer; the rest runs",
 				{ skip: look.viewport.phone !== true },

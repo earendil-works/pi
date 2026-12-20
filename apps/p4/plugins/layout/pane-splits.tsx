@@ -64,6 +64,7 @@ import {
 	type Preview,
 	swallowClick,
 } from "./pane-drag.ts";
+import { PaneShown } from "./pane-shown.ts";
 import styles from "./pane-splits.module.css";
 import {
 	applyPaneEdit,
@@ -183,6 +184,9 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	useDefaultCommandScope(focused !== undefined && active.includes(focused) ? scopeOf(focused) : undefined);
 	const zoomedNow = zoomedGroup(tree);
 	const zoomed = zoomedNow !== undefined && shows(zoomedNow, panes) ? zoomedNow.paneGroup : undefined;
+	// What shows: each group's active pane, or a zoomed group's alone (the others are kept out of sight).
+	const zoomedActive = zoomed === undefined ? undefined : shownActive(zoomedNow!, panes);
+	const shownPanes = new Set(zoomedActive === undefined ? active : [zoomedActive]);
 	const shared: Shared = {
 		props,
 		latest,
@@ -213,7 +217,7 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 			{mounted.map((id) =>
 				createPortal(
 					<CommandScopeProvider scope={scopeOf(id)}>
-						{panes.get(id)!.content}
+						<PaneShown value={shownPanes.has(id)}>{panes.get(id)!.content}</PaneShown>
 						<SelectAllCommand pane={bodyOf(id)} />
 					</CommandScopeProvider>,
 					bodyOf(id),

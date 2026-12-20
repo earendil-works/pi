@@ -7,7 +7,7 @@
 // reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
 // the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
 // are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
-// the link is up; turned off, they are the Pi's own again. Who may reach the Pi is reported at every connect and
+// the link is up, and a copied address at the Pi's page in the Radius shell; turned off, they are the Pi's own again. Who may reach the Pi is reported at every connect and
 // change (the roster identities with a role, the owner's left out), no one once turned off (last, after a report under
 // way); a failed report is logged and repaired by the next change. Nothing of the report is followed while remote
 // access is off. The Pi's name at Radius is the device's until an owner names it (one line, within Radius's bound):

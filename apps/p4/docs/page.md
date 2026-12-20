@@ -139,10 +139,15 @@ shows "Not available" on a Settings face, it draws nothing there). Where the ord
 changed) declares `keepMounted: true` among its `views`. A pane grid unmounts a pane's view while another pane of its
 group (on a phone, another view) shows, and mounts it anew when it is back; a kept view is drawn hidden instead, as long
 as its pane is open, and comes back as it was (a hidden frame keeps its document). It costs what the view costs while
-hidden: its holds, its effects, its frame's document and scripts, per open pane. Leave it out for every other view:
-state worth keeping across a switch is a page slot or the view's piece of the address. A session's side entry declares
-it the same way (`sidePart`'s `keepMounted`) where drawing it again costs a round of reads (the Changes pane: the
-repository and its patches). A known limit: moving the pane to
+hidden: its holds, its effects, its frame's document and scripts, per open pane. A view declares it where drawing it
+again costs a round of reads or loses what the person was at: an HTML widget (its frame's document), a Markdown document
+(its scroll, an edit's place), a Canvas board (the board loaded anew, its pan and zoom). A session's side entry declares
+it the same way (`sidePart`'s `keepMounted`): Changes (the repository and its patches read anew), Files (every open
+folder listed anew, the scroll), Steps (the steps read anew, what is open, the scroll), Terminals (attached anew, the
+scrollback on the page). Leave it out for a view cheap to draw again (a Settings face): state worth keeping across a
+switch is a page slot or the view's piece of the address. A kept view reads whether its pane shows with
+`usePaneShown()` (`/v1/web/layout`, `true` outside a grid) and does only while shown what a person must see happen:
+count itself seen, act on an answer that came in for a press (a lookup, an open), hold a run shown. A known limit: moving the pane to
 another group (a drag, a split's collapse) moves its element, and a browser reloads an iframe that moves, so a kept
 frame starts over then.
 
@@ -1256,8 +1261,7 @@ Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts`
 of every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this
 device, under an invite link at `invite`, drawn by the things plugin's invite sheet, and in "Sign in another device" at
 `device`, drawn by the sign-in plugin's panel; by `order`, though no entry is the drawer's own, so that Radius's way,
-10,
-comes before Public address's, 20, whatever the folders' order).
+10, comes before Public address's, 20, whatever the folders' order).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);
@@ -1267,7 +1271,7 @@ composerPart(self, { slot: "controls", part: "acme.voice.dictate", component: Di
 
 A registry that describes a kind or an action rather than a place in a layout is no place registry and keeps a shape
 keyed by what it describes, drawn wherever that shows: `CodingRailRows` (how a kind's rows look), `CodingRailActions`
-(an item of a row's menu), `PreferenceViews` (a preference's control), `ToolCards` (a tool call's card),
+(an item of a row's menu), `PreferenceViews` (a preference's row), `ToolCards` (a tool call's card),
 `EntryRenderers` (an entry kind's look), `FileViewers` (how a file type shows), `MentionTypes` (what `@` names).
 Nor are registries whose entry's key is a piece of the address: `ModalRoutes` keeps its `id` (`?modal=<id>`) and
 `PreferenceSections` its `name` (`?modal=pi.chrome.me/<name>`, a section of the person's own modal route).

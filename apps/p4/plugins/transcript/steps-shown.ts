@@ -6,6 +6,7 @@
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { slotOf, useHost } from "@earendil-works/p4/v1/web";
+import { usePaneShown } from "@earendil-works/p4/v1/web/layout";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import { useSessionSide } from "./contract.web.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -30,17 +31,24 @@ const NONE: readonly ShownRun[] = [];
  */
 const StepsShown = transcriptWeb.pageSlot<readonly ShownRun[]>("steps-shown-in-areas", { initial: NONE });
 
-/** Marks `run` of `conversation` shown by the calling steps view of `session`, in its area, while it shows it. */
+/**
+ * Marks `run` of `conversation` shown by the calling steps view of `session`, in its area, while it shows it: not while
+ * its pane is kept mounted, hidden (`usePaneShown`).
+ */
 export function useShowRun(session: SessionId, conversation: ConversationKey, run: string): void {
 	const viewer = useId();
 	const area = useSessionSide()?.area ?? viewer;
+	const shown = usePaneShown();
 	// The setter alone, no subscription: a view showing a run renders not for another area's change.
 	const { set } = slotOf(useHost(), StepsShown, session);
 	// Its entry replaced in one set when it shows another run (the line it left and the line it shows render once each),
-	// taken away when the view goes.
+	// taken away while its pane is hidden and when the view goes.
 	useEffect(() => {
-		set((before) => [...before.filter((each) => each.viewer !== viewer), { viewer, area, conversation, run }]);
-	}, [set, viewer, area, conversation, run]);
+		set((before) => {
+			const others = before.filter((each) => each.viewer !== viewer);
+			return shown ? [...others, { viewer, area, conversation, run }] : others;
+		});
+	}, [set, viewer, area, conversation, run, shown]);
 	useEffect(
 		() => () => {
 			set((before) => before.filter((each) => each.viewer !== viewer));

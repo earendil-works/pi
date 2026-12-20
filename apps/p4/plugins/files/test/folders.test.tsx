@@ -20,6 +20,7 @@ import { entry, servedFolders } from "../../../test/folder-stand-in.ts";
 import { type FileEntry, FolderListing } from "../contract.ts";
 import { FileMention } from "../file-mention.ts";
 import { FilesTree } from "../files-tree.tsx";
+import { PaneScreen, useListings } from "../folders.ts";
 import type { Upload, UploadState, Uploads } from "../uploads.ts";
 
 const pi = ids.workspace("pi");
@@ -53,6 +54,17 @@ function Tree({
 		/>
 	);
 }
+
+/** Folder `/r` listed as the history entry's screen (a picker's way), drawing nothing. */
+function HistoryListing() {
+	useListings(pi, machine, ROOT, false);
+	return null;
+}
+
+const ROOT = ["/r"];
+
+/** A Files pane's own screen, as the pane gives it. */
+const PANE = "pi.files.pane:test";
 
 /** `uploads` standing as `states`, with no action. */
 const uploadsOf = (uploads: readonly Upload[], states: ReadonlyMap<number, UploadState>): Uploads => ({
@@ -108,14 +120,27 @@ describe("the Files pane's tree", () => {
 	// Mario: a tab shown in another group of the session's area (a history step) drew the tree again from loading.
 	it("keeps its listings across a history step: lists as the pane's own screen, never the history entry's", async () => {
 		await open(async (path) => [entry(path, "a.txt", "file")]);
-		page.render(<Tree expanded={[]} root="/r" uploads={uploadsOf([], new Map())} />);
+		page.render(
+			<>
+				<PaneScreen value={PANE}>
+					<Tree expanded={[]} root="/r" uploads={uploadsOf([], new Map())} />
+				</PaneScreen>
+				<HistoryListing />
+			</>,
+		);
 		await page.screen.findByText("a.txt");
-		// A listing held anew from here waits: its rows would go to loading.
+		// A listing held anew from here waits. A listing of the history entry's beside the tree is held anew at the step:
+		// once it is, the tree's would have been too, in the same commit.
 		page.frames.gate(FolderListing.name);
 		navigate("/elsewhere");
-		await waitFor(() => assert.ok(page.history.url.endsWith("/elsewhere")));
-		await new Promise((turn) => setTimeout(turn, 100));
-		assert.deepEqual(page.frames.held(), [], "no listing held anew");
+		await waitFor(() =>
+			assert.ok(page.frames.held().some((frame) => frame.kind === "hold" && frame.contract === FolderListing.name)),
+		);
+		const held = page.frames.held().flatMap((frame) => (frame.kind === "hold" ? [frame.params] : []));
+		assert.ok(
+			held.every((params) => !params.includes(PANE)),
+			`no listing of the pane's held anew: ${held.join(" ")}`,
+		);
 		assert.ok(page.screen.queryByText("a.txt") !== null, "its rows kept");
 		page.frames.release();
 		assert.deepEqual(page.errors, []);

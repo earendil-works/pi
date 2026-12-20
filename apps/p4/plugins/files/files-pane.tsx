@@ -30,6 +30,7 @@ import { parentPath, pathBelow, type SessionId, type WorkspaceId, withAbortSigna
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { FolderIcon, Menu, useAction, useMessages, useNarrowViewport, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { usePaneShown } from "@earendil-works/p4/v1/web/layout";
 import { ConversationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -41,6 +42,7 @@ import { useFailureText } from "./failure-text.ts";
 import styles from "./files.module.css";
 import { FilesRows } from "./files-rows.tsx";
 import { FilesTree, FolderMenu } from "./files-tree.tsx";
+import { PaneScreen, usePaneScreen } from "./folders.ts";
 import { HiddenMenu, ShowHiddenItem } from "./hidden-files.tsx";
 import { type FilesAccess, HOME_ACCESS, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
@@ -51,8 +53,13 @@ import { type Sending, useUploads } from "./uploads.ts";
 
 /** The pane for session `session`'s view of `conversation` at its route's view (none: the conversation's start). */
 export function FilesPane({ session, conversation, route }: SidePartProps<FilesView | undefined>) {
+	const screen = usePaneScreen();
 	// Keyed by the session: nothing it shows leaks into another session's pane.
-	return <SessionFiles key={session} own={conversation} route={route} session={session} />;
+	return (
+		<PaneScreen value={screen}>
+			<SessionFiles key={session} own={conversation} route={route} session={session} />
+		</PaneScreen>
+	);
 }
 
 /** How a file opens in the File pane: as the area's pending tab (a tap), or kept (a double-click). */
@@ -347,15 +354,17 @@ function Browser({
 		},
 		[onFile],
 	);
-	// The lookup of the link tapped last: a later tap, a move of the pane and its end drop it, so only the person's
-	// latest tap acts.
+	// The lookup of the link tapped last: a later tap, a move of the pane, its pane hidden (kept mounted while another view
+	// shows: an answer then would pull the person back to a file) and its end drop it, so only the person's latest tap
+	// acts, while they look.
 	const latest = useRef<AbortController>(undefined);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: drops the lookup at each move (`path`) and the end, by design.
+	const shown = usePaneShown();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: drops the lookup at each move (`path`), at a hide and at the end, by design.
 	useEffect(
 		() => () => {
 			latest.current?.abort();
 		},
-		[path],
+		[path, shown],
 	);
 	const opening = useCallback(
 		(entry: FileEntry, tab: FileTab) => {

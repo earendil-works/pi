@@ -121,8 +121,8 @@ token, only carries it.
 
 ## Coming in with a Radius identity
 
-1. The person opens the Pi from "Shared with you" in their Radius account, or follows a copied address
-   (`https://<label>.rdtun.com/w/…`). Radius checks the Pi's `users` set and sets its view cookie; the channel's
+1. The person opens the Pi from "Shared with you" in their Radius account, or follows a copied address (the Pi's page
+   in the Radius shell, `<shell>/pi/<organization>/<server>/w/…`). Radius checks the Pi's `users` set and sets its view cookie; the channel's
    principal is `{ kind: "user", id, organization_id }`. `id` is the Radius user ID (an opaque tagged string,
    `usr_…`); the organization is the Pi's, not the person's. Pi reads only `id`.
 2. `HostLink` admits the channel (it no longer refuses non-owners), and `remote-mark.ts` marks the request with the

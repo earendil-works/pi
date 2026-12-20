@@ -14,7 +14,8 @@
 //
 // The relay names the Pi's addresses at Radius at each connect (its origin and where its invite links start); they are
 // kept with the registration they belong to, so they hold across reconnects and restarts and go with a new server id,
-// and are this Pi's public addresses (`PublicAddresses`) while remote access is on and the Pi signed in.
+// and are this Pi's relay address (`PublicAddresses`) while remote access is on and the Pi signed in: invite links at
+// the join URL, a copied address at the Pi's page in the Radius shell (`relayAddress`), the origin only without one.
 //
 // While the link is kept, who may reach the Pi through Radius is reported at every connect and change
 // (`access-report.ts`), the set computed by `ReportedAccess` held only while the link is kept; turning remote access

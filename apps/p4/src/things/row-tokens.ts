@@ -146,6 +146,8 @@ export type PickRowProps<V extends string> = (
 	readonly description?: ReactNode;
 	readonly options: readonly PickOption<V>[];
 	readonly value: V;
+	/** Shown as the value while no option is `value` (a choice not made yet), never among the options. */
+	readonly placeholder?: string;
 	readonly onPick?: (value: V) => void;
 	readonly data?: RowData;
 };

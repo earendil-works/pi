@@ -26,6 +26,7 @@ import { type PaneLayoutProps, PaneTabMenu } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-chips.module.css";
 import { SelectAllCommand } from "./pane-commands.tsx";
+import { PaneShown } from "./pane-shown.ts";
 import { Unseen, UnseenLabel } from "./tab-menu.tsx";
 import { groupOf, groupsOf, type PaneId, panesOf } from "./tree.ts";
 
@@ -144,14 +145,16 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 						ref={bodyRef}
 					>
 						<CommandScopeProvider scope={scopeOf(pane.pane)}>
-							{pane.content}
+							<PaneShown value={true}>{pane.content}</PaneShown>
 							{shownBody === null ? null : <SelectAllCommand pane={shownBody} />}
 						</CommandScopeProvider>
 					</div>
 				) : pane.keepMounted === true ? (
 					// Kept mounted, hidden; a class of its own, so the chrome's scroll keeping counts only the shown body's place.
 					<div className={styles.kept} data-pane-kept={pane.pane} key={pane.pane}>
-						<CommandScopeProvider scope={scopeOf(pane.pane)}>{pane.content}</CommandScopeProvider>
+						<CommandScopeProvider scope={scopeOf(pane.pane)}>
+							<PaneShown value={false}>{pane.content}</PaneShown>
+						</CommandScopeProvider>
 					</div>
 				) : null,
 			)}

@@ -33,7 +33,7 @@ import { createContext, type DragEvent, type ReactNode, use, useCallback, useMem
 import type { FileEntry } from "./contract.ts";
 import { FileMention } from "./file-mention.ts";
 import styles from "./files.module.css";
-import { type ListingCalls, paneScreen, type Shown, useListings } from "./folders.ts";
+import { type ListingCalls, type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
 import { type UploadActions, UploadCard } from "./upload-card.tsx";
 import type { Sending, Upload, UploadState } from "./uploads.ts";
@@ -93,7 +93,7 @@ export function FilesTree({
 	// The folder files are dragged over (`null`: none).
 	const [over, setOver] = useState<string | null>(null);
 	const paths = useMemo(() => shownFolders(root, expanded), [root, expanded]);
-	const shown = useListings(workspace, machine, paths, false, paneScreen(workspace));
+	const shown = useListings(workspace, machine, paths, false);
 	const uploads = sending?.uploads;
 	const placed = uploads?.uploads ?? NO_UPLOADS;
 	const byPlace = useMemo(() => byFolder(placed), [placed]);

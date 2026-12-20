@@ -1,5 +1,5 @@
-// The Radius shell that frames this Pi's page at a gateway (`shellOf`), and the Pi's page there (`shellPageOf`). Which gateway this Pi uses is the base's one
-// rule (`radiusGateway`, `/v1/server`), shared with pi-ai's Radius provider.
+// The Radius shell that frames this Pi's page at a gateway (`shellOf`), and the Pi's page there (`shellPageOf`). Which
+// gateway this Pi uses is the base's one rule (`radiusGateway`, `/v1/server`), shared with pi-ai's Radius provider.
 
 /** Radius's own gateway, whose shell is Radius's own (`DEFAULT_SHELL`). */
 export const DEFAULT_GATEWAY = "https://radius.pi.dev";

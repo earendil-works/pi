@@ -18,8 +18,8 @@
 	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
-/* The kit's heading (an h3). */
-.group:first-of-type > h3 {
+/* The kit's heading (an h3), of a group at the section's very top: one under a line (Sign-ins' hint) keeps its room. */
+.group:first-child > h3 {
 	padding-block-start: 0;
 }
 

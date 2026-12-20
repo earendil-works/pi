@@ -303,13 +303,16 @@
 :is(.answerActions, .messageActions) > * {
 	min-inline-size: var(--semantic-dimension-size-small);
 	min-block-size: var(--semantic-dimension-size-small);
-	/* Elanor's 60%: dimmed, still read as live (its disabled 40% would read as off). */
-	opacity: var(--semantic-number-opacity-message-pending);
 	transition: opacity var(--semantic-transition-fade-content-duration)
 		var(--semantic-transition-fade-content-timing-function);
 }
 
-:is(.answerActions, .messageActions) > :is(:hover, :focus-visible, :active) {
+/* Elanor's 60%: dimmed, still read as live (its disabled 40%, which a disabled one keeps, reads as off). */
+:is(.answerActions, .messageActions) > :not(:disabled) {
+	opacity: var(--semantic-number-opacity-message-pending);
+}
+
+:is(.answerActions, .messageActions) > :not(:disabled):is(:hover, :focus-visible, :active) {
 	opacity: 1;
 }
 
@@ -321,32 +324,35 @@
 
 /*
  * On a touch screen the icons stay small (Mario: 48px squares with 20px icons read huge next to other chat apps'),
- * 12px apart; each one's finger target is an unseen area around it (page.md, "Phone and desktop"): 48px tall, and as
- * wide as the room to its neighbour, so targets never overlap.
+ * 12px apart; each of an answer's is a finger's target through an unseen area around it (page.md, "Phone and desktop"):
+ * 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above and below for
+ * the targets' halves: the answer's text above stays the text's to press, and a row clips what reaches past its end.
+ * A queued message's are Elanor's own targets (its footer's buttons 48px tall), without the margin that pulls them over
+ * the bubble's text.
  */
 @media (pointer: coarse) {
-	:is(.answerActions, .messageActions) {
-		gap: var(--semantic-dimension-space-gap-medium);
-	}
-
-	/* Room under the row for the targets' lower half: a row clips what reaches past its end. */
 	.answerFoot {
+		margin-block-start: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
-	.messageActions {
-		margin-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
+	.answerActions {
+		gap: var(--semantic-dimension-space-gap-medium);
 	}
 
-	:is(.answerActions, .messageActions) > * {
+	.answerActions > * {
 		position: relative;
 	}
 
-	:is(.answerActions, .messageActions) > *::after {
+	.answerActions > *::after {
 		content: "";
 		position: absolute;
 		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
 		inset-inline: calc(var(--semantic-dimension-space-gap-medium) / -2);
+	}
+
+	.messageActions {
+		margin-block: 0;
 	}
 }
 

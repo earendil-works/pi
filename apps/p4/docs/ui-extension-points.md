@@ -34,9 +34,8 @@ export default defineFacet((_host, self) => {
 
 **Add at a place.** A place registry (`CodingRailSections`, `SessionParts`, `ComposerParts`, `HomeParts`, `ProfileRows`,
 `PiSettings`, `MachineSettingsParts`, `PublicAddressParts`, or the helper that contributes to it: `composerPart`,
-`sidePart`, `homePart`,
-`profileRow`) takes each facet's entries, composed in plugin order: `self.contribute(Registry, [entry])`, each entry `{
-slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
+`sidePart`, `homePart`, `profileRow`) takes each facet's entries, composed in plugin order:
+`self.contribute(Registry, [entry])`, each entry `{ slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
 (`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
 keep a shape keyed by what they describe, and those keyed by a piece of the address (`ModalRoutes`,
 `PreferenceSections`) keep that key.

@@ -4,7 +4,7 @@
 // focus, previews and history.
 
 import { Tabs } from "@earendil-works/elanor-react";
-import type { Pane } from "@earendil-works/p4/v1/web/layout";
+import { type Pane, PaneShown } from "@earendil-works/p4/v1/web/layout";
 import { TRANSCRIPT } from "./area-grid.ts";
 import styles from "./coding.module.css";
 import { SessionStripView } from "./contract.web.ts";
@@ -31,7 +31,7 @@ export function SessionStrip({ panes, tabs }: { readonly panes: readonly Pane[];
 							key={id}
 							value={TRANSCRIPT}
 						>
-							{pane.content}
+							<PaneShown value={shown === TRANSCRIPT}>{pane.content}</PaneShown>
 						</Tabs.Panel>
 					);
 				return id === shown || pane.keepMounted === true ? (
@@ -43,7 +43,7 @@ export function SessionStrip({ panes, tabs }: { readonly panes: readonly Pane[];
 						key={id}
 						value={id}
 					>
-						{pane.content}
+						<PaneShown value={id === shown}>{pane.content}</PaneShown>
 					</Tabs.Panel>
 				) : null;
 			})}

@@ -1,9 +1,9 @@
 // This Pi's public addresses (`PublicAddresses`, `public-address-object.ts`, target §10) as a relay that is no Radius
 // and a host name contribute them (test plugins): an invite link starts at the relay's join URL with its token in the
-// path, and the page's `PublicOrigin` answers the relay's origin as `origin`; a host name's alone starts
-// the link at its own invite page, the token after `#`, and is `origin` and `host`; with both, the relay's ranks first
-// and the host name stays `host`; with none contributed, or one withdrawn (`null`), the link is the base's invite path with the
-// token after `#` and the origins `null`. A second contribution of a kind is reported, the first kept.
+// path, and the page's `PublicOrigin` answers the relay's base as `base`; a host name's alone starts the link at its own
+// invite page, the token after `#`, and its origin is `base` and `host`; with both, the relay's ranks first and the host
+// name stays `host`; with none contributed, or one withdrawn (`null`), the link is the base's invite path with the token
+// after `#` and `base` and `host` are `null`. A second contribution of a kind is reported, the first kept.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

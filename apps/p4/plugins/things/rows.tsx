@@ -332,13 +332,14 @@ export function PickRow<V extends string>({
 	description,
 	options,
 	value,
+	placeholder,
 	onPick,
 	data,
 	presentation,
 	pending,
 }: PickRowProps<V>) {
 	const narrow = useNarrowViewport();
-	const shown = options.find((option) => option.value === value)?.label ?? "";
+	const shown = options.find((option) => option.value === value)?.label ?? placeholder ?? "";
 	if (onPick === undefined) return <ValueRow data={data} description={description} label={label} value={shown} />;
 	const props = { label, description, options, value, onPick, shown, data };
 	if (presentation === "dropdown") return <PickDropdownRow {...props} pending={pending} />;
@@ -464,10 +465,12 @@ function PickMenuRow<V extends string>({ label, description, options, value, onP
 						<Menu.Popup>
 							{options.map((option) => (
 								<Menu.Item
+									aria-checked={option.value === value}
 									data-pick-option={option.value}
 									endAdornment={option.value === value ? <CheckIcon /> : undefined}
 									key={option.value}
 									onClick={() => onPick(option.value)}
+									role="menuitemradio"
 								>
 									{option.label}
 								</Menu.Item>
@@ -503,6 +506,7 @@ function PickSheetRow<V extends string>({ label, description, options, value, on
 							<RowList>
 								{options.map((option) => (
 									<ChoiceRow
+										current={option.value === value}
 										data={{ "data-pick-option": option.value }}
 										end={option.value === value ? <CheckIcon /> : undefined}
 										Icon={undefined}

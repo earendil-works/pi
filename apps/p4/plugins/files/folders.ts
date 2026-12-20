@@ -6,8 +6,9 @@
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { type Hold, type PlainAccess, useHeldEach, usePageSlot, useScreenId } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { type FolderEntry, FolderListing } from "./contract.ts";
+import { FilesPane } from "./contract.web.ts";
 import { useFailureText } from "./failure-text.ts";
 import { ShowHidden } from "./hidden-files.tsx";
 
@@ -35,19 +36,18 @@ export type FolderView =
 export type Shown = { readonly path: string; readonly view: FolderView };
 
 /**
- * Folders `paths` of machine `machine` from `workspace` as screen `screen` lists them (left out: this history entry's;
- * only their folders with `folders`; hidden entries as the person's `ShowHidden` says), in order: one array while every
- * listing is the same.
+ * Folders `paths` of machine `machine` from `workspace` as this screen lists them (a Files pane's own, `PaneScreen`,
+ * else the history entry's; only their folders with `folders`; hidden entries as the person's `ShowHidden` says), in
+ * order: one array while every listing is the same.
  */
 export function useListings(
 	workspace: WorkspaceId,
 	machine: MachineId,
 	paths: readonly string[],
 	folders: boolean,
-	screen?: string,
 ): readonly Shown[] {
 	const entry = useScreenId();
-	const at = screen ?? entry;
+	const at = useContext(PaneScreen) ?? entry;
 	const failureText = useFailureText();
 	const [hidden] = usePageSlot(ShowHidden);
 	const params = useMemo(
@@ -62,12 +62,21 @@ export function useListings(
 }
 
 /**
- * The screen a session's Files pane lists its folders as: the pane's own, the same across the page's history steps. A
- * history entry's would change at every step elsewhere in the session's area (a tab shown in another group is one),
- * and every listing the pane shows would be held anew, read again and drawn from loading.
+ * The screen a Files pane lists its folders as, its own for its life (`usePaneScreen`), the same across the page's
+ * history steps: a history entry's would change at every step elsewhere in the session's area (a tab shown in another
+ * group is one), and every listing the pane shows would be held anew, read again and drawn from loading. None outside
+ * a pane (a picker): the history entry's.
  */
-export function paneScreen(session: WorkspaceId): string {
-	return `pi.files.pane:${session}`;
+export const PaneScreen = createContext<string | undefined>(undefined);
+
+/**
+ * A Files pane's own screen, made once as it mounts from the history entry it mounts in (one per document and mount,
+ * so two panes elsewhere don't share a list's window).
+ */
+export function usePaneScreen(): string {
+	const entry = useScreenId();
+	const [screen] = useState(() => `${FilesPane.part}:${entry}`);
+	return screen;
 }
 
 const LOADING = { kind: "loading" } as const;

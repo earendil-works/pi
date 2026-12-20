@@ -1,32 +1,32 @@
 // The person's own modal route (`me-modal-route.tsx`, `me-profile.tsx`, `me-preferences.tsx`, `me-sign-ins.tsx`,
-// `?modal=pi.chrome.me[/<section>]`) on page stand-ins, over the chrome's frame, their sign-ins
-// (`MySignIns`) the case's and this page's own sign-in its token in this tab's storage, a preference and a section of
-// the case's own beside the chrome's. On a desktop: the person heads it on one line, the dialog's title (their initial
-// and their name, their role the profile's alone); its sections in groups under their headings (You: Profile; Your
-// preferences: Preferences, then each plugin's section; Sign-ins and security: Sign-ins), the start showing the
-// profile, the chosen section's link taking the focus as it opens; a section's plain link chooses it in place (a
-// replace, no step); a piece no section has (an old preference's) goes back to the start in place, a plugin's section
-// no plugin adds is "Not available"; a plugin's section gets its own segments and changes them in place. The profile as
-// the kit's rows (name, role: Owner or Person, groups, "None" for none), the name's field named as its row, then a
-// plugin's row (`profileRow`), none for a plugin with nothing to say; the name in a field of its row, saved as it is left: a changed name sent once, an unchanged or
-// empty one not (the field showing the name again), a refusal said under it with what was typed kept; Escape in it
-// taking back the edit alone, the next closing the modal route. The preferences as every preference's row under its
-// group's heading (the chrome's and the case's sharing Appearance, one of no group last), each drawn by its component
-// from its title and line; a pick from a choice's list saved. The sign-ins: this browser's first under its heading
-// wherever the server's order puts it, then the others in that order, each row its name and its facts (when last used,
-// when and how it signed in), no sheet; each row's one control its Sign out, named for its sign-in, asking in place
-// (Cancel focused): Cancel signs out nothing, the act revokes that sign-in once, its row goes, the focus moves to the
-// next row's Sign out (the section's heading after the last one, a line then saying none is left) and the page says it
-// was signed out; a refusal stays in the question, the row kept. Sign out neutral at the navigation's foot and asked in
-// this browser's row, one request for two clicks while its answer is on its way, its failure in the chrome's words; the
-// close button closes it in place for a page that came with it. On a phone: the head, the groups as rows, Sign out
-// below them (the same), a row chooses its section in place, its bar Back, the section's title, then the close button,
-// Back to the rows in place; a sign-in signed out in place as on a desktop. Where
-// the page's host keeps its sign-in: no Sign out at the navigation's foot, below the phone's rows or in this browser's
-// row, the other rows' kept. Sign in another device, above Sign-ins: the sign-in plugin's panel (its page facet's),
-// which asks for a link at the page's origin as the section opens, once, and shows it; the Sign-ins page has none. In a
-// browser (`me-modal-route.test.ts`): opened from the account at both widths and both colour schemes, Back and Forward,
-// the sign-ins listed and signed out, Escape, the focus after a reload, the sizes.
+// `?modal=pi.chrome.me[/<section>]`) on page stand-ins, over the chrome's frame, their sign-ins (`MySignIns`) the
+// case's and this page's own sign-in its token in this tab's storage, a preference and a section of the case's own
+// beside the chrome's. On a desktop: the person heads it on one line, the dialog's title (their initial and their name,
+// their role the profile's alone); its sections in groups under their headings (You: Profile; Your preferences:
+// Preferences, then each plugin's section; Sign-ins and security: Sign-ins), the start showing the profile, the chosen
+// section's link taking the focus as it opens; a section's plain link chooses it in place (a replace, no step); a piece
+// no section has (an old preference's) goes back to the start in place, a plugin's section no plugin adds is "Not
+// available"; a plugin's section gets its own segments and changes them in place. The profile as the kit's rows (name,
+// role: Owner or Person, groups, "None" for none), the name's field named as its row, then a plugin's row
+// (`profileRow`), none for a plugin with nothing to say; the name in a field of its row, saved as it is left: a changed
+// name sent once, an unchanged or empty one not (the field showing the name again), a refusal said under it with what
+// was typed kept; Escape in it taking back the edit alone, the next closing the modal route. The preferences as every
+// preference's row under its group's heading (the chrome's and the case's sharing Appearance, one of no group last),
+// each drawn by its component from its title and line; a pick from a choice's list saved. The sign-ins: this browser's
+// first under its heading wherever the server's order puts it, then the others in that order, each row its name and its
+// facts (when last used, when and how it signed in), no sheet; each row's one control its Sign out, named for its
+// sign-in, asking in place (Cancel focused): Cancel signs out nothing, the act revokes that sign-in once, its row goes,
+// the focus moves to the next row's Sign out (the section's heading after the last one, a line then saying none is
+// left) and the page says it was signed out; a refusal stays in the question, the row kept. Sign out neutral at the
+// navigation's foot and asked in this browser's row, one request for two clicks while its answer is on its way, its
+// failure in the chrome's words; the close button closes it in place for a page that came with it. On a phone: the
+// head, the groups as rows, Sign out below them (the same), a row chooses its section in place, its bar Back, the
+// section's title, then the close button, Back to the rows in place; a sign-in signed out in place as on a desktop.
+// Where the page's host keeps its sign-in: no Sign out at the navigation's foot, below the phone's rows or in this
+// browser's row, the other rows' kept. Sign in another device, above Sign-ins: the sign-in plugin's panel (its page
+// facet's), which asks for a link at the page's origin as the section opens, once, and shows it; the Sign-ins page has
+// none. In a browser (`me-modal-route.test.ts`): opened from the account at both widths and both colour schemes, Back
+// and Forward, the sign-ins listed and signed out, Escape, the focus after a reload, the sizes.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -605,10 +605,14 @@ describe("the preferences in the person's own modal route", () => {
 		assert.equal(theme.textContent, "ThemeSystem", "the chrome's choice: its title, the chosen value");
 	});
 
-	it("saves a choice picked from its list", async () => {
+	it("saves a choice picked from its list, the chosen one checked for a screen reader", async () => {
 		const page = await opened(at("preferences"));
 		const theme = await present('[data-preference-choice="pi.chrome.theme"]');
 		await page.user.click(theme);
+		const chosen = await present('[data-pick-option="system"]');
+		assert.equal(chosen.getAttribute("role"), "menuitemradio");
+		assert.equal(chosen.getAttribute("aria-checked"), "true", "the chosen one");
+		assert.equal(document.querySelector('[data-pick-option="dark"]')?.getAttribute("aria-checked"), "false");
 		await page.user.click(await present('[data-pick-option="dark"]'));
 		await waitFor(() =>
 			assert.deepEqual(
