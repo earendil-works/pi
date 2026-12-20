@@ -137,9 +137,9 @@ for (const viewport of [DESKTOP, PHONE]) {
 			);
 			assert.equal(buttons.length, 1);
 			assert.ok(buttons[0] === toggle);
-			assert.equal(
-				document.querySelector("[data-title-bar] :is([data-coding-inbox-entry], [data-command-menu-button])"),
-				null,
+			assert.ok(
+				document.querySelector("[data-title-bar] :is([data-coding-inbox-entry], [data-command-menu-button])") ===
+					null,
 			);
 			assert.deepEqual(page.errors, []);
 		});

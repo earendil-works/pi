@@ -49,7 +49,7 @@ import { useThingPlace } from "./thing-place.ts";
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
  * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things`,
  * and `transcript` the transcript with its composer. `extendIntoTitleBar` asks to use the
- * shared row; in native windows the grid stays below the bar.
+ * shared row for the desktop grid or the title slot for the phone strip.
  */
 export const SessionArea = memo(function SessionArea({
 	session,
@@ -154,7 +154,7 @@ export const SessionArea = memo(function SessionArea({
 					);
 				})}
 				{moves.narrow ? (
-					<SessionStrip panes={panes} tabs={tabs} />
+					<SessionStrip panes={panes} tabs={tabs} titleSession={extendIntoTitleBar ? session : undefined} />
 				) : (
 					<PaneLayout
 						extendIntoTitleBar={extendIntoTitleBar}

@@ -28,7 +28,7 @@
  * a hairline at its foot, as Elanor's top navigation: the lines below the bar (the rail's edge, the dividers between
  * panes) start from it.
  *
- * An app sharing the window's top row (`data-bar="row"` on desktop web or in the Radius shell) gets the row:
+ * An app sharing the window's top row (`data-bar="row"` in desktop windows) gets the row:
  * the bar draws no row of its own, no canvas and no hairline, and does not drag the window; it lies over the app's
  * top across the titlebar area's span (the window's in a browser), its slots alone taking presses, the items at the
  * row's left end, the title and the end items at its right (title-bar.module.css), and the main area starts at the row's top. In a browser the row is as tall as a
@@ -57,6 +57,7 @@
 .frame[data-bar="row"] {
 	--row-height: var(--titlebar-area-height, var(--semantic-dimension-size-x-large));
 	--title-row-block-size: max(
+		44px,
 		var(--row-height),
 		clamp(0px, (1px - var(--row-height)) * 1000, max(var(--semantic-dimension-size-top-navigation), 44px))
 	);
@@ -91,6 +92,9 @@
 
 .frame > header[data-top-bar="phone"] {
 	min-block-size: var(--semantic-dimension-size-x-large);
+	/* The flexible title can include tabs. Paint the rule behind them so a selected tab meets its content. */
+	border-block-end: none;
+	box-shadow: inset 0 calc(-1 * var(--semantic-dimension-border-width-default)) var(--semantic-color-border-secondary);
 }
 
 /* One line, as tall as its 48 px controls, as the desktop's row (`data-bar="row"`). */

@@ -6,9 +6,8 @@
 // collapses the sidebar to the compact rail and expands it again. While the rail is out of view (a phone, a collapsed
 // sidebar) the main area's screens name themselves in the title bar (`RailHidden`, `screen-title.tsx`); the expanded rail selects what shows, so the bar names nothing
 // then. With `extendIntoTitleBar`, the chrome's items sit at the row's start and its end items at its end if it grants
-// the request. A session's
-// tabs go up into the row where they have room. Other screens leave it empty (`TitleRowSpacer`). In a browser the
-// rail starts at the top if the row is free across its width. In a native window the entire app starts below the bar.
+// the request. A session's tabs share the row wherever they fit. Other screens leave it empty (`TitleRowSpacer`).
+// The sidebar and its resize grip start below the row in every host.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
@@ -127,8 +126,8 @@ export function AppFrame({
 					swipeDirection="left"
 				>
 					<Drawer.Portal keepMounted>
-						<Drawer.Backdrop ref={swipe.backdrop} />
-						<Drawer.Viewport>
+						<Drawer.Backdrop className={styles.drawerArea} ref={swipe.backdrop} />
+						<Drawer.Viewport className={styles.drawerArea}>
 							<Drawer.Popup
 								className={styles.drawer}
 								// The drawer while open; kept, hidden while closed (`data-coding-drawer-kept` either way).

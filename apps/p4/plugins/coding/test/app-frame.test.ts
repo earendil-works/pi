@@ -5,9 +5,9 @@
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
 // the sidebar's toggle. Search and Inbox sit below New in the sidebar or the phone drawer. In an app's window that row
 // lies in the titlebar area, beside the window's controls, and the phone's drawer starts its content below them. A
-// desktop browser or Radius shell shares the window's top row (`extendIntoTitleBar`): the bar lies over the app, its
+// desktop window shares the window's top row (`extendIntoTitleBar`): the bar lies over the app, its
 // items at the row's left end over the sidebar, which then starts below the row. The grid's placement is covered in
-// `title-row.test.ts`. Native windows keep a separate bar.
+// `title-row.test.ts`. Native controls reserve their part of the row.
 // The desktop's sidebar collapses to a rail and opens again by the toggle, which keeps the focus; the choice is kept
 // per person on the device; the collapsed rail keeps Settings over the Pi mark, Settings named in a tooltip, the things
 // switch left out, the list hidden with its scroll position and folds kept, the start screen's composer in place; the
@@ -421,11 +421,11 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(none(`${SIDEBAR} [data-account]`)), true, "the account is the bar's");
 			// By the keyboard, from the gear down to the mark and back, the gear showing its name in a tooltip.
 			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-coding-pi-settings]").focus()`);
-			await browser.wait(tip(gear));
 			await tab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-mark");
 			await backTab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
+			await browser.wait(tip(gear));
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
@@ -454,7 +454,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			assert.ok(scroll[0] > 0, "only the compact rail scrolls");
 			await browser.click(`${SIDEBAR} [data-coding-pi-settings]`);
 			await browser.wait(shown('[data-coding-pi-settings="on"]'));
-			await browser.evaluate(`document.querySelector("${TOGGLE}").focus()`);
+			await browser.evaluate(`document.querySelector(${JSON.stringify(TOGGLE)}).focus()`);
 			await browser.enter();
 			await browser.wait(shown("[data-coding-splitter]"));
 			assert.equal((await browser.box(SIDEBAR)).width, width);
@@ -764,10 +764,10 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 					["toggle"],
 					"the toggle alone leads the bar",
 				);
-				// Every button of the bar a touch target, as the chrome's own (phone-bar.test.ts).
+				// Check the chrome's touch targets here. session-strip.test.ts checks the strip’s compact controls.
 				assert.deepEqual(
 					await browser.evaluate(
-						`[...document.querySelectorAll(${JSON.stringify(`${BAR} button:not([hidden])`)})].filter((b) => b.checkVisibility()).filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((b) => b.getAttribute("aria-label") + ": " + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height))`,
+						`[...document.querySelectorAll(${JSON.stringify(`${BAR} button:not([hidden], [data-coding-strip] *)`)})].filter((b) => b.checkVisibility()).filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((b) => b.getAttribute("aria-label") + ": " + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height))`,
 					),
 					[],
 					"touch targets in the phone's bar",
@@ -827,7 +827,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 					}
 					// A desktop shares the row: the bar across the area's span at its top, the area's height where it has
 					// one, else the bar's own; the app under it from its top.
-					const height = area.height > 0 ? area.height : Math.max(await token(browser, TOP_NAVIGATION), 44);
+					const height =
+						area.height > 0 ? Math.max(44, area.height) : Math.max(await token(browser, TOP_NAVIGATION), 44);
 					assert.deepEqual(
 						[bar.x, bar.y, bar.width, bar.height],
 						[area.x, area.y, area.width, height],
@@ -847,7 +848,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("starts the drawer's content below an app window's controls, its background to the top (phone)", async () => {
+	it("starts the drawer below an app window's controls (phone)", async () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
@@ -858,7 +859,11 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-rail-toggle]");
 			const head = "[data-coding-drawer] [data-coding-new]";
 			await browser.wait(shown(head));
-			assert.equal((await browser.box("[data-coding-drawer]")).y, 0, "the drawer at the window's top");
+			assert.equal(
+				(await browser.box("[data-coding-drawer]")).y,
+				area.y + area.height,
+				"the drawer below the window's controls",
+			);
 			assert.ok(
 				(await browser.box(head)).y >= area.y + area.height,
 				"the drawer's head below the window's controls",

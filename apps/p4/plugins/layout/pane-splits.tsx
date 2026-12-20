@@ -24,9 +24,10 @@
 // down. A top group is one along the composition's top edge: the first shown child of every stacked split on its way
 // from the root, every child of one side by side (a zoomed group, shown alone, is one too). Up, the bands of the top
 // groups fill the row above their groups, their tabs standing on its bottom edge (tab-bar.module.css). Each top
-// group needs one continuous free span at least as wide as .bandMinimum and the row must fit a tab at the current
-// text size. Otherwise every band stays in its group, so the top edges stay aligned. Only geometry decides, never
-// the number or titles of the tabs. One observer follows the root and top groups; the row tells of its own changes
+// group first uses the free span over its own pane. A narrow group can borrow space from its neighbours along the
+// row, leaving every band its minimum. Only if the row itself cannot fit them do the tabs stay below it. Only
+// geometry decides, never the number or titles of the tabs. One observer follows the root and top groups, and
+// the row tells of its own changes
 // (TitleRow.watch). A pane's body takes the row's height away, so a nested layout never reserves it.
 
 import { Chip } from "@earendil-works/elanor-react";
@@ -314,16 +315,11 @@ function placeBands(
 	free: readonly RowSpan[],
 ): void {
 	const { width, height } = minimum.getBoundingClientRect();
-	const measured = [];
-	if (height <= Number.parseFloat(getComputedStyle(root).paddingBlockStart)) {
-		for (const { band, group } of bands) {
-			const { left, right } = group.getBoundingClientRect();
-			const span = widestFree(free, left, right);
-			if (span === undefined || span.right - span.left < width) break;
-			measured.push({ band, left: span.left - left, right: right - span.right });
-		}
-	}
-	const up = bands.size > 0 && measured.length === bands.size;
+	const groups = Array.from(bands, ({ band, group }) => ({ band, box: group.getBoundingClientRect() }));
+	const row = root.getBoundingClientRect();
+	const fits = height <= Number.parseFloat(getComputedStyle(root).paddingBlockStart);
+	const measured = fits ? groupSpans(groups, free, row, width) : undefined;
+	const up = measured !== undefined;
 	const place = up ? "up" : "down";
 	if (root.getAttribute("data-title-row") !== place) root.setAttribute("data-title-row", place);
 	if (!up) {
@@ -334,6 +330,45 @@ function placeBands(
 		setLength(band, "--band-clear-left", left);
 		setLength(band, "--band-clear-right", right);
 	}
+}
+
+/**
+ * Keep each strip over its pane wherever possible. When a splitter or a host control leaves too little room, use
+ * the nearest boundary that leaves this strip its minimum and still has space for the remaining strips. Only
+ * move the strips, never the panes or their resize targets. Coordinates are physical even in a right-to-left app.
+ */
+function groupSpans(
+	groups: { band: HTMLElement; box: DOMRect }[],
+	free: readonly RowSpan[],
+	row: RowSpan,
+	width: number,
+) {
+	if (groups.length === 0) return undefined;
+	const aligned = groups.flatMap(({ band, box }) => {
+		const span = widestFree(free, box.left, box.right);
+		return span === undefined || span.right - span.left < width
+			? []
+			: [{ band, left: span.left - box.left, right: box.right - span.right }];
+	});
+	if (aligned.length === groups.length) return aligned;
+	// The row can continue beyond the grid, for example above a sidebar. Borrow only what we need from
+	// that space, and only within the same uninterrupted span as the grid.
+	const needed = width * groups.length;
+	const available = free.filter((span) => span.right - span.left >= needed);
+	const space = widestFree(available, row.left, row.right);
+	if (space === undefined) return undefined;
+	const whole = available.find((span) => span.left <= space.left && span.right >= space.right)!;
+	let left = Math.max(whole.left, Math.min(space.left, space.right - needed));
+	const end = Math.max(space.right, left + needed);
+	return groups
+		.sort((a, b) => a.box.left - b.box.left)
+		.map(({ band, box }, index) => {
+			const after = groups.length - index - 1;
+			const right = after === 0 ? end : Math.min(Math.max(box.right, left + width), end - after * width);
+			const result = { band, left: left - box.left, right: box.right - right };
+			left = right;
+			return result;
+		});
 }
 
 /** Takes a band's clearances off: down, or no longer a top band. */
@@ -490,8 +525,6 @@ function SplitView(props: {
 				// The split's top edge is every child's side by side, the first shown child's stacked, and zoomed the one
 				// shown alone.
 				const top = props.top && !out && (split.direction === "row" || zoomed !== undefined || at === 0);
-				// In the shared row, a top child keeps its band's room, and a divider between two top children reaches up
-				// through the row between their bands where they are up (pane-splits.module.css).
 				const keepsBand = top && shared.topBand !== undefined;
 				return (
 					// A child keeps its identity by its first group while the tree around it changes.
@@ -504,7 +537,6 @@ function SplitView(props: {
 								room={room}
 								shared={shared}
 								split={split}
-								top={keepsBand}
 							/>
 						)}
 						<div
@@ -534,7 +566,7 @@ const KEY_STEP = 0.05;
 /**
  * The divider between children `first` and `second` of `split` (at `path`; `room` the shown children's shares
  * together), dragged or stepped with the arrow keys: each hands the host a resize naming the two children by a group of
- * each; `top`: between two top children in the shared row (`useTopBands`).
+ * each.
  */
 function Divider(props: {
 	readonly split: PaneSplit;
@@ -543,7 +575,6 @@ function Divider(props: {
 	readonly second: number;
 	readonly room: number;
 	readonly shared: Shared;
-	readonly top: boolean;
 }) {
 	const { split, path, first, second, room, shared } = props;
 	const { t } = useMessages(messages);
@@ -593,7 +624,6 @@ function Divider(props: {
 			className={styles.divider}
 			data-direction={split.direction}
 			data-pane-divider={[...path, first].join(".")}
-			data-top-band={props.top ? "" : undefined}
 			onKeyDown={(event) => {
 				const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
 				if (step === undefined) return;

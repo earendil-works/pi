@@ -5,24 +5,60 @@
 // with Radius there (a one-time link can't go through the relay, and the Pi's own origin at the relay signs no one in
 // outside Radius's page), else the same link. Nothing for anyone else, or while what they read loads.
 
-import { CopyButton, Input, Link, Stack } from "@earendil-works/elanor-react";
+import { ButtonLink, CopyButton, Input, Link, Stack } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	LinkBase,
 	RowNote,
 	useLinks,
 	useMe,
 	useMessages,
+	useNarrowViewport,
+	useRegistry,
 	useThing,
 	useThings,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { HostKeepsSignIn, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { QrCode } from "@earendil-works/p4/v1/web/things";
 import type { ReactNode } from "react";
 import styles from "./address-parts.module.css";
 import { RadiusAccount, type RadiusAccountId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SETTINGS } from "./own.ts";
+
+/** The owner's Pi name beside the app's controls. Native switchers supply their own name. */
+export function PiName() {
+	const narrow = useNarrowViewport();
+	const native = useRegistry(HostKeepsSignIn);
+	const framed = useRegistry(LinkBase) != null;
+	if (narrow || (native && !framed)) return null;
+	return <InPi>{(at) => <NameLink at={at} framed={framed} />}</InPi>;
+}
+
+/** As in Settings, only the owner can read the device name. In an ordinary browser show only an explicit name. */
+function NameLink({ at, framed }: { readonly at: At; readonly framed: boolean }) {
+	const links = useLinks();
+	const hold = useThing(RadiusAccount, at.pi, at.thing, NO_READ);
+	const name = useWatch(hold.kind === "ready" ? hold.held.can.manage?.remoteName : undefined);
+	const label = name?.chosen ?? (framed ? name?.device : undefined);
+	if (!label) return null;
+	return (
+		<TitleBarItem>
+			<ButtonLink
+				data-pi-name=""
+				density="compact"
+				hierarchy="tertiary"
+				href={links.href({ kind: "thing", workspace: at.pi, thing: at.thing }, SETTINGS)}
+			>
+				<span className={styles.name} title={label}>
+					{label}
+				</span>
+			</ButtonLink>
+		</TitleBarItem>
+	);
+}
 
 /** Under an invite link that works only on this device: an owner's link to turning remote access on. */
 export function RemoteOffer() {

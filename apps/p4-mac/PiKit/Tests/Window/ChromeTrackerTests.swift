@@ -5,7 +5,7 @@
 // once, a window followed again after `detach` from anew; a change of the content's layout with no resize measures the
 // window again. The Pi switcher's toolbar item is a region, the titlebar area after it, and a change of its frame alone
 // (its width follows the Pi's name) measures the window again. The window's bar has Back and Forward first, after the
-// window buttons, then Home, then the switcher: each a region in that order, the titlebar area after the switcher.
+// window buttons, then the switcher: each a region in that order, the titlebar area after the switcher.
 // Downloads comes at the bar's trailing end once the app has a download: a region last, the titlebar area ending before
 // it, the window measured again as it comes and as it goes.
 
@@ -253,7 +253,7 @@ extension OnScreen {
 		}
 
 		@Test
-		func `the window's bar has Back and Forward first, then Home, then the switcher, each a region in that order`()
+		func `the window's bar has Back and Forward first, then the switcher, each a region in that order`()
 			async throws
 		{
 			let directory = PiDirectory(sources: [StandInSource(.loaded([.standIn("dev")]))])
@@ -278,18 +278,17 @@ extension OnScreen {
 			let (tracker, _) = following(window)
 			defer { tracker.detach() }
 			try await until("all laid out and measured") {
-				tracker.current?.regions.count == 4 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
+				tracker.current?.regions.count == 3 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
 			}
 			let regions = try #require(tracker.current?.regions)
-			#expect(regions.map(\.id) == ["window-controls", "back-forward", "home", "pi-switcher"])
+			#expect(regions.map(\.id) == ["window-controls", "back-forward", "pi-switcher"])
 			let backForward = try pageRect(of: try #require(window.toolbarItemView(holding: .backForward)), in: window)
-			let home = try pageRect(of: try #require(window.toolbarItemView(holding: .home)), in: window)
+			let switcher = try pageRect(of: try #require(window.toolbarItemView(holding: .piSwitcher)), in: window)
 			#expect(regions[1].rect == backForward)
-			#expect(regions[2].rect == home)
+			#expect(regions[2].rect == switcher)
 			#expect(regions[0].rect.maxX < backForward.minX)
-			#expect(backForward.maxX <= home.minX)
-			#expect(home.maxX <= regions[3].rect.minX)
-			#expect(tracker.current?.titlebarArea.minX == regions[3].rect.maxX + SafeAreas.gap)
+			#expect(backForward.maxX <= switcher.minX)
+			#expect(tracker.current?.titlebarArea.minX == switcher.maxX + SafeAreas.gap)
 		}
 
 		@Test func `Downloads comes at the bar's trailing end with a download, the titlebar area ending before it`()
@@ -320,7 +319,7 @@ extension OnScreen {
 			let (tracker, _) = following(window)
 			defer { tracker.detach() }
 			try await until("the bar laid out and measured") {
-				tracker.current?.regions.count == 4 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
+				tracker.current?.regions.count == 3 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
 			}
 			#expect(tracker.current?.titlebarAreaInsetRight == 0, "nothing at the trailing end yet")
 			await downloads.started(
@@ -331,13 +330,13 @@ extension OnScreen {
 			}
 			let button = try pageRect(of: try #require(window.toolbarItemView(holding: .downloads)), in: window)
 			let areas = try #require(tracker.current)
-			#expect(areas.regions.map(\.id) == ["window-controls", "back-forward", "home", "pi-switcher", "downloads"])
+			#expect(areas.regions.map(\.id) == ["window-controls", "back-forward", "pi-switcher", "downloads"])
 			#expect(areas.titlebarArea.maxX == button.minX - SafeAreas.gap)
 			#expect(areas.titlebarAreaInsetRight == 800 - button.minX + SafeAreas.gap)
 			try await until("the download ended") { downloads.canClear }
 			downloads.clear()
 			try await until("measured again without it") {
-				tracker.current?.regions.count == 4 && tracker.current?.titlebarAreaInsetRight == 0
+				tracker.current?.regions.count == 3 && tracker.current?.titlebarAreaInsetRight == 0
 			}
 		}
 	}

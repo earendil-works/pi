@@ -43,8 +43,8 @@ export const HostRegions = chromeWeb.registry<readonly HostRegion[], readonly Ho
 });
 
 /**
- * Whether the host requires the desktop title bar above the app even when the app asks to share its row. The host
- * bridge contributes `true` for macOS and Windows, not the Radius shell. True once any contribution is.
+ * Whether the host requires the desktop title bar above the app even when the app asks to share its row. A host
+ * with a known safe area can share the row. True once any contribution requires a separate bar.
  */
 export const HostNeedsSeparateBar = chromeWeb.registry<boolean, boolean>("host-needs-separate-bar", { version: 1 });
 
@@ -174,6 +174,8 @@ export const TitleBarView = chromeWeb.component<TitleBarViewProps>("title-bar-vi
  */
 export const TitleBarTitle = chromeWeb.component<{
 	readonly title: ReactNode;
+	/** Compose the heading with controls sharing its flexible space, for example a phone's tabs. */
+	readonly render?: (heading: ReactNode) => ReactNode;
 	readonly subtitle?: ReactNode;
 	readonly icon?: ReactNode;
 }>("title-bar-title");

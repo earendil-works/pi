@@ -3,9 +3,9 @@
 // keeps one place in the tree whatever the frame shows around it, so it keeps its state. The bar holds the chrome's
 // statuses and the account at its end, the same for every app, and the items the page puts in it (`TitleBarItem`).
 // An app draws the main area to its edges and insets what it draws itself; a view and an app whose view failed are
-// inset by the main area's padding. On desktop web and in the Radius shell an app can share the window's top row
+// inset by the main area's padding. In a desktop window an app can share the window's top row
 // (`extendIntoTitleBar: true`): the bar overlays the row's ends, and the frame gives the app the
-// row's free space (`TitleRow`, `useTitleRow`). Native windows keep a separate bar even in full screen. The page's
+// row's free space (`TitleRow`, `useTitleRow`). The page's
 // holds (`pageHold`) render here, outside every view, for the page's life, inside the title bar's state and after the
 // chrome: a hold's `TitleBarItem` shows in the bar on every page, after the app's and the screen's items in tree order,
 // so it folds into ⋯ before them. The modal route the address names (`ModalRouteHost`) is drawn over whatever the frame

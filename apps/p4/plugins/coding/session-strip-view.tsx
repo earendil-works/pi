@@ -7,7 +7,7 @@
 import { IconButton, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { type PaneId, PaneTabMenu } from "@earendil-works/p4/v1/web/layout";
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { hasAddChoices } from "./add-view.tsx";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -15,13 +15,13 @@ import type { SessionTab, SessionTabs } from "./session-tabs.ts";
 import { StripPicker } from "./strip-picker.tsx";
 
 /** The strip over `tabs` (see the file's head): drawn while there is a view besides the transcript or one to add. */
-export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
+export function SessionStripViewImpl({ tabs, heading }: { readonly tabs: SessionTabs; readonly heading?: ReactNode }) {
 	const { t } = useMessages(messages);
 	const [chat, ...views] = tabs.views;
 	const row = useTabScroll(views, tabs.shown, chat?.pane);
 	const canAdd = hasAddChoices(tabs);
 	if (chat === undefined || (views.length === 0 && !canAdd)) return null;
-	const tab = (view: SessionTab) => (
+	const tab = (view: SessionTab, label?: ReactNode) => (
 		<span
 			className={styles.stripTab}
 			data-active={view.shown ? "" : undefined}
@@ -40,7 +40,7 @@ export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 				title={view.title}
 				value={view.pane}
 			>
-				<span className={styles.tabTitle}>{view.title}</span>
+				{label ?? <span className={styles.tabTitle}>{view.title}</span>}
 				{view.unseen ? (
 					<>
 						<span className={styles.unseenLabel}>, {t("unseen")}</span>
@@ -65,11 +65,11 @@ export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 		</span>
 	);
 	return (
-		<div className={styles.strip} data-coding-strip="">
+		<div className={styles.strip} data-coding-strip="" data-in-title={heading === undefined ? undefined : ""}>
 			<Tabs.List aria-label={t("views")} className={styles.stripList}>
-				{tab(chat)}
+				{tab(chat, views.length === 0 ? heading : undefined)}
 				<div className={styles.stripViews} data-coding-strip-views="" ref={row}>
-					{views.map(tab)}
+					{views.map((view) => tab(view))}
 				</div>
 			</Tabs.List>
 			{canAdd ? <StripPicker entries={tabs.entries} things={tabs.things} onAdd={tabs.open} /> : null}

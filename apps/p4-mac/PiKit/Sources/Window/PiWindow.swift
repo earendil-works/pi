@@ -2,8 +2,8 @@
 // relaunch ("SwiftUI persists the value of the binding for the purposes of state restoration, and reapplies the same
 // value when restoring the window", WindowGroup's documentation), so each window comes back on its Pi; the page of that
 // Pi (PiPage.swift), made anew for each Pi the window switches to (`.id`), the page before dropped; the transparent bar
-// with Back and Forward at its leading edge, after the window buttons (PageHistory.swift), then Home (PageHistory.swift)
-// and the Pi switcher (PiSwitcher.swift), and at its trailing edge the Downloads button once the app has a download
+// with Back and Forward at its leading edge, after the window buttons (PageHistory.swift), then the
+// Pi switcher (PiSwitcher.swift), and at its trailing edge the Downloads button once the app has a download
 // (DownloadsList.swift); its title, the Pi's name (the Window menu, Mission Control, the Dock's window list), hidden
 // in the bar. The bar holds a flexible space after the switcher, which makes it 52 points tall, as it will be with the
 // native controls to come (Share), so the page's top bar fits in it; the space lets left clicks through to the page but
@@ -94,7 +94,7 @@ final class WindowPage {
 	weak var model: PiWindowModel?
 }
 
-/// The window's bar, from its leading edge: Back and Forward, Home, the Pi switcher, then the flexible space; at its
+/// The window's bar, from its leading edge: Back and Forward, the Pi switcher, then the flexible space; at its
 /// trailing edge, Downloads once the app has a download.
 struct WindowToolbar: ToolbarContent {
 	/// The page the window shows.
@@ -106,7 +106,6 @@ struct WindowToolbar: ToolbarContent {
 
 	var body: some ToolbarContent {
 		ToolbarItem(placement: .navigation) { BackForwardControl(windowPage: windowPage) }
-		ToolbarItem(placement: .navigation) { HomeControl(windowPage: windowPage) }
 		ToolbarItem(placement: .navigation) { PiSwitcher(value: $value) }
 		ToolbarSpacer(.flexible)
 		if let downloads, !downloads.items.isEmpty {

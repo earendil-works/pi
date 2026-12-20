@@ -1,5 +1,5 @@
-// The session grid shares the title row only if each top group has a continuous free span wide enough for
-// its controls and the row fits the scaled tab height. All bands move together. Adding tabs never moves them.
+// The session grid shares one title row. A narrow split borrows room for its controls before all the bands
+// have to move together. Adding tabs never moves them.
 // Skipped without P4_BROWSER_TESTS=1 and CHROMIUM_BIN.
 
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ import { type Area, setTitlebarArea } from "../../../test/titlebar-area.ts";
 const VIEWPORT = { ...DESKTOP, width: 1440 } as const;
 
 /** Minimum continuous span per top group at the default text size (`.bandMinimum`). */
-const LEAST_FREE = 200;
+const LEAST_FREE = 140;
 
 /** The layout's tree as the area stores it: a group, or a split of shares. */
 type Node =
@@ -85,8 +85,6 @@ async function show(
 /** The row, the composition's decision and each top band with its group, as drawn. */
 type Drawn = {
 	readonly row: { readonly top: number; readonly bottom: number };
-	/** A tab's own height: a large control's less an x-small padding (tab-bar.module.css's `--tab-height`). */
-	readonly tabHeight: number;
 	readonly place: string | null;
 	readonly bands: readonly {
 		readonly top: number;
@@ -94,6 +92,8 @@ type Drawn = {
 		readonly groupTop: number;
 		/** Each of its tabs' top and bottom. */
 		readonly tabs: readonly { readonly top: number; readonly bottom: number }[];
+		readonly left: number;
+		readonly right: number;
 		readonly groupLeft: number;
 		readonly groupRight: number;
 		/** The controls' actual right edge, without clamping it to the band's bounds. */
@@ -112,14 +112,9 @@ function drawn(w: CodingWorld): Promise<Drawn> {
 			const controls = [...band.querySelectorAll("[data-coding-add], [data-pane-group-menu]")];
 			const controlsRight = Math.max(...controls.map(child => child.getBoundingClientRect().right));
 			const tabs = [...band.querySelectorAll("[data-pane-tab]")].map((tab) => { const own = tab.getBoundingClientRect(); return { top: own.top, bottom: own.bottom }; });
-			return { top: box.top, bottom: box.bottom, tabs, groupTop: group.top, groupLeft: group.left, groupRight: group.right, controlsRight };
+			return { top: box.top, bottom: box.bottom, left: box.left, right: box.right, tabs, groupTop: group.top, groupLeft: group.left, groupRight: group.right, controlsRight };
 		});
-		const probe = document.createElement("div");
-		probe.style.blockSize = "calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small))";
-		document.body.append(probe);
-		const tabHeight = probe.getBoundingClientRect().height;
-		probe.remove();
-		return { row: { top: bar.top, bottom: bar.bottom }, tabHeight, place: root.getAttribute("data-title-row"), bands };
+		return { row: { top: bar.top, bottom: bar.bottom }, place: root.getAttribute("data-title-row"), bands };
 	})()`);
 }
 
@@ -148,11 +143,15 @@ async function areaLeaving(w: CodingWorld, free: number): Promise<Area> {
 function assertUp(seen: Drawn, what: string): void {
 	assert.equal(seen.place, "up", what);
 	assert.ok(seen.bands.length > 0, `${what}: top bands`);
+	let end = 0;
 	for (const band of seen.bands) {
+		assert.ok(band.left >= end - 0.5, `${what}: adjacent bands never overlap`);
+		assert.ok(band.controlsRight <= band.right + 0.5, `${what}: the controls fit`);
+		end = band.right;
 		assert.equal(Math.round(band.top), Math.round(seen.row.top), `${what}: a band from the row's top`);
 		assert.equal(Math.round(band.bottom), Math.round(seen.row.bottom), `${what}: to the row's bottom`);
 		for (const tab of band.tabs) {
-			assert.equal(Math.round(tab.bottom - tab.top), Math.round(seen.tabHeight), `${what}: a tab of its own height`);
+			assert.equal(Math.round(tab.top), Math.round(seen.row.top), `${what}: a tab at the top of the row`);
 			assert.equal(Math.round(tab.bottom), Math.round(seen.row.bottom), `${what}: a tab at the band's bottom`);
 		}
 		assert.equal(Math.round(band.groupTop), Math.round(seen.row.bottom), `${what}: its group below the row`);
@@ -191,6 +190,7 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 			const areas: readonly (Area | undefined)[] = [
 				undefined,
 				{ x: 190, y: 0, width: VIEWPORT.width - 190, height: 52 },
+				{ x: 320, y: 0, width: VIEWPORT.width - 320, height: 52 },
 				{ x: 0, y: 0, width: VIEWPORT.width - 146, height: 48 },
 			];
 			await show(w, things, tree, "g-0000000000000003", undefined);
@@ -221,6 +221,25 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 			await show(w, things.slice(0, 2), tree, "g-0000000000000001", undefined);
 			const add = "[data-coding-add='g-0000000000000001']";
 			await browser.wait(`document.querySelector("${add}") !== null`);
+			const shared = await drawn(w);
+			assertUp(shared, "a narrow split borrows space");
+			assert.ok(shared.bands[0]!.right - shared.bands[0]!.left >= LEAST_FREE);
+			// With the host occupying the right, the row continues over the rail, up to the toggle.
+			await setTitlebarArea(browser, { x: 0, y: 0, width: shared.bands[0]!.groupLeft + LEAST_FREE * 2, height: 48 });
+			const borrowed = await drawn(w);
+			assertUp(borrowed, "the strips use the free space above the rail");
+			const first = borrowed.bands[0]!;
+			const toggle = await browser.box("[data-coding-rail-toggle]");
+			assert.ok(first.left < first.groupLeft && first.left >= toggle.x + toggle.width);
+			assert.equal(
+				await browser.evaluate(
+					`Boolean(document.elementFromPoint(${first.left + 8}, ${first.bottom / 2})?.closest("[data-pane-tab]"))`,
+				),
+				true,
+				"the tab takes presses above the rail",
+			);
+			// With no room for two strips even across the whole window, the split itself must scroll.
+			await setTitlebarArea(browser, { x: 0, y: 0, width: LEAST_FREE * 2, height: 48 });
 			const seen = await drawn(w);
 			assert.equal(seen.place, "down");
 			const band = seen.bands[0]!;
@@ -256,7 +275,7 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 		}
 	});
 
-	it("requires 200 px free above each top group, even when the rest of the row is empty", async () => {
+	it("keeps one row by sharing room when the host covers the last group's tabs", async () => {
 		const { w, things } = await world(2);
 		try {
 			const tree: Node = {
@@ -266,19 +285,16 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 				sizes: [0.6, 0.4],
 			};
 			await show(w, things, tree, "g-0000000000000002", undefined);
-			for (const [free, place] of [
-				[0, "down"],
-				[LEAST_FREE - 1, "down"],
-				[LEAST_FREE + 1, "up"],
-				[LEAST_FREE - 1, "down"],
-			] as const) {
+			for (const free of [0, LEAST_FREE - 1, LEAST_FREE + 1, LEAST_FREE - 1]) {
 				await setTitlebarArea(w.page.browser, await areaLeaving(w, free));
 				const left = await freeOverLastGroup(w);
 				assert.ok(Math.abs(left - free) < 1, `the row leaves ${free} px: ${left}`);
 				const seen = await drawn(w);
 				assert.equal(seen.bands.length, 2);
-				if (place === "up") assertUp(seen, `${free} px free`);
-				else assertDown(seen, `${free} px free`);
+				assertUp(seen, `${free} px free`);
+				const last = seen.bands[1]!;
+				assert.ok(last.right - last.left >= LEAST_FREE - 0.5);
+				assert.ok(last.right <= last.groupLeft + free + 1);
 			}
 			noErrors(w);
 		} finally {

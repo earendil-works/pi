@@ -20,7 +20,7 @@ import top from "./top-bar.module.css";
 
 /** The built-in bar over its model (see the file's head). */
 export function TitleBarViewImpl({ form, items, title, plugins, connection, account, home }: TitleBarViewProps) {
-	const { host, regions, items: mounted, row, setRow } = useTitleBar();
+	const { host, regions, items: mounted, row, setRow, titlePlace } = useTitleBar();
 	const sharedRow = useContext(BarRow);
 	const standalone = form === "phone" && host === "browser";
 	const [header, setHeader] = useState<HTMLElement | null>(null);
@@ -34,14 +34,14 @@ export function TitleBarViewImpl({ form, items, title, plugins, connection, acco
 		return mounted.filter((item) => given.has(item));
 	}, [items, mounted]);
 	const folded = useFold({
-		elements: { header, starting: itemsSlot, start: row, end: endRow, holder, ending },
+		elements: { header, title: titlePlace, starting: itemsSlot, start: row, end: endRow, holder, ending },
 		items: kept,
 		regions,
 	});
 	const more = <MoreItems folded={folded} form={form === "phone" ? "phone" : "desktop"} />;
 	useLayoutEffect(
-		() => (sharedRow === null || header === null ? undefined : sharedRow.place(header)),
-		[sharedRow, header],
+		() => (sharedRow === null || header === null ? undefined : sharedRow.place(header, regions)),
+		[sharedRow, header, regions],
 	);
 	// The chrome's region in the shared row: its items and its end items, each where it shows (the title's place marks
 	// its own).

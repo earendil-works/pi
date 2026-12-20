@@ -96,10 +96,12 @@ function itemContainer(): HTMLElement {
  */
 export function TitleBarTitlePart({
 	title,
+	render,
 	subtitle,
 	icon,
 }: {
 	readonly title: ReactNode;
+	readonly render?: (heading: ReactNode) => ReactNode;
 	readonly subtitle?: ReactNode;
 	readonly icon?: ReactNode;
 }) {
@@ -109,7 +111,7 @@ export function TitleBarTitlePart({
 	// Mounted before paint, so a screen's title replaces the last one in the frame it comes in.
 	useLayoutEffect(() => (hosted ? undefined : mountTitle(id)), [hosted, mountTitle, id]);
 	if (hosted || titlePlace === null || shown !== id) return null;
-	return createPortal(
+	const heading = (
 		<div className={styles.titleBlock} data-title-bar-title="">
 			{icon === undefined || icon === null ? null : <span className={styles.icon}>{icon}</span>}
 			<span className={styles.titleLine}>
@@ -122,7 +124,7 @@ export function TitleBarTitlePart({
 					{subtitle}
 				</span>
 			)}
-		</div>,
-		titlePlace,
+		</div>
 	);
+	return createPortal(render === undefined ? heading : render(heading), titlePlace);
 }

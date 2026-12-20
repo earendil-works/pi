@@ -27,21 +27,20 @@
 /* A top band (`data-top-band`: its group along the top of a layout drawing in the window's top row, the layout's
    `extendIntoTitleBar`) where the tabs go up (`data-title-row="up"` on the layout root, pane-splits.tsx): it fills the
    row over its group, its background from the row's top to its foot hairline on the row's bottom edge, which is the
-   composition's top (the composition starts at the row's bottom; `--title-row-block-size`, the chrome's). Its tabs and
-   controls keep their own height and shape and stand at its bottom: its top padding is the rest of the row, its own
-   background empty. The controls centre on the tabs except for the browser's ⋯ (below). They keep inside
-   the row's widest free span over the group. The layout writes the padding from the group's edges to that span
+   composition's top. Tabs fill the shared row, so their controls, the account and the host controls share a
+   centre line. A leading edge replaces the group divider above the body, even when a host control moves the first
+   tab away from the group's edge. The layout writes the margins from the group's edges to its free span
    (`--band-clear-left`, `--band-clear-right`; physical sides, as the host's area is the window's).
    The window drags from the band's empty parts (`--app-region`, the host bridge's), never from a tab. */
 [data-title-row="up"] .band[data-top-band] {
 	--app-region: drag;
+	--tab-height: var(--title-row-block-size);
 
-	block-size: var(--title-row-block-size, auto);
+	block-size: var(--tab-height);
 	box-sizing: border-box;
 	margin-block-start: calc(-1 * var(--title-row-block-size, 0px));
-	padding-block-start: max(0px, var(--title-row-block-size, 0px) - var(--tab-height));
-	padding-left: var(--band-clear-left, 0px);
-	padding-right: var(--band-clear-right, 0px);
+	margin-left: var(--band-clear-left, 0px);
+	margin-right: var(--band-clear-right, 0px);
 }
 
 .band::after {
@@ -354,6 +353,7 @@
 
 /* Up, the band must keep even a wide host's controls inside the free span. Tabs yield first. */
 [data-title-row="up"] .band[data-top-band] > .tabs {
+	border-inline-start: var(--tab-line) solid var(--tab-edge);
 	flex-shrink: 1000;
 }
 
@@ -372,10 +372,6 @@
 
 [data-title-row="up"] .band[data-top-band] > .menu {
 	margin-inline: min(25%, var(--semantic-dimension-space-padding-x-small));
-	/* Balance the band's top padding so ⋯ centres on the account in a browser. A shell supplies a
-	   height (even zero) and keeps ⋯ centred on the tabs. */
-	--host-menu-margin: calc(0 * var(--titlebar-area-height));
-	margin-block-end: var(--host-menu-margin, var(--semantic-dimension-space-padding-x-small));
 }
 
 /* A host button's halo would be clipped at the edges of the shrinking end slot. */

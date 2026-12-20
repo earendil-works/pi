@@ -9,7 +9,6 @@ import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/prefer
 import { LinkBase } from "@earendil-works/p4/v1/web";
 import {
 	HostKeepsSignIn,
-	HostNeedsSeparateBar,
 	type HostRegion,
 	HostRegions,
 	rememberedTheme,
@@ -21,7 +20,7 @@ import { DragMentions } from "./own.ts";
 import { hostBridgePlugin } from "./plugin.ts";
 import { removeSafeAreas } from "./safe-areas.ts";
 import { SignedInBridge } from "./signed-in.ts";
-import { appChannel, hostTransport } from "./transport.ts";
+import { hostTransport } from "./transport.ts";
 
 export default defineFacet((host) => {
 	host.serve(DragMentions, { compose: (table) => table[0]?.value });
@@ -31,8 +30,6 @@ export default defineFacet((host) => {
 		const transport = hostTransport();
 		if (transport === undefined) return;
 		self.contribute(HostKeepsSignIn, true);
-		// Only the native apps keep a separate title bar. The Radius shell keeps sign-in too, but shares the row.
-		if (appChannel() !== undefined) self.contribute(HostNeedsSeparateBar, true);
 		// The host's controls over the page: the title bar keeps its pieces clear of those over it.
 		const regions = self.writable<readonly HostRegion[]>([]);
 		self.contribute(HostRegions, regions);

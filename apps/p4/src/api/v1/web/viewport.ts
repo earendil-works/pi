@@ -20,8 +20,14 @@ function isNarrow(): boolean {
 /** Subscribes `changed` to the viewport crossing 48rem. */
 function subscribe(changed: () => void): () => void {
 	const list = narrowQuery();
+	// A host can post its new layout between resizing a frame and the browser delivering media changes.
+	// A query read in that interval can already match the new size without delivering a change event.
 	list.addEventListener("change", changed);
-	return () => list.removeEventListener("change", changed);
+	window.addEventListener("resize", changed);
+	return () => {
+		list.removeEventListener("change", changed);
+		window.removeEventListener("resize", changed);
+	};
 }
 
 /**

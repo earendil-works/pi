@@ -182,7 +182,7 @@
  * words, it is no container: its steps below don't apply, it truncates. */
 .bar[data-top-bar="row"] > .title {
 	flex: 0 1 auto;
-	max-inline-size: calc(8 * var(--semantic-dimension-size-large));
+	max-inline-size: min(25%, 8 * var(--semantic-dimension-size-large));
 	container-type: normal;
 }
 

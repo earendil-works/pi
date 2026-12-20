@@ -9,7 +9,6 @@
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
 // coding app's own session screen has not: the rail shows where it is, and while the rail is out of view the window's
 // title bar names the session (`SessionTitle`). Only the app's own screen sets `extendIntoTitleBar`.
-// In native windows the grid always starts below the bar.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -288,7 +287,7 @@ const FrameBody = memo(function FrameBody({
 				<div className={styles.frame} data-coding-session={session}>
 					{placed ? (
 						<SessionHeader conversation={main} items={parts.header} session={session} things={thingsButton} />
-					) : (
+					) : moves.narrow ? null : (
 						<SessionTitle session={session} />
 					)}
 					<SubagentAddress value={subagentReveal ?? null}>

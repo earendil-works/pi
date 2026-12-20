@@ -52,11 +52,11 @@ coding app's), target-api §18 (every component), §19 (registries).
 | --- | --- | --- |
 | `TitleBarView` | the window's title bar over its model: the page's items by `id` (`{ id, node }`), the title's place, `plugins`, `connection`, `account`, `home` (the Pi mark to Home at its start, where the app draws none), and `BuiltIn` | token |
 | `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
-| `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
+| `TitleBarTitle { title, subtitle?, icon?, render? }` | the latest mounted heading in the bar, optionally composed with controls in the same slot | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
 | `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
 | `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
-| `HostKeepsSignIn`, `HostRegions`, `HostNeedsSeparateBar` | what the page's host says (the host bridge contributes them): it keeps the sign-in, where its controls lie over the page (the bar keeps clear of them), it needs a separate bar | registry |
+| `HostKeepsSignIn`, `HostRegions`, `HostNeedsSeparateBar` | whether the host keeps sign-in, which regions its controls reserve and whether it opts out of a shared bar | registry |
 | `PageRoot` (`/v1/web/kit`) | the page's root, the chrome's frame: one plugin fills it | registry |
 
 Rules: [apps.md](apps.md) "The chrome around an app", [page.md](page.md) "Phone and desktop"; target-api §21 "The

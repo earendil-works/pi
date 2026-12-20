@@ -9,7 +9,7 @@
 import { Pi, type SessionId } from "@earendil-works/p4/v1";
 import { GroupIcon, PersonIcon, type Target, useKindIcon, useLocate, useNames } from "@earendil-works/p4/v1/web";
 import { TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
-import { type ComponentType, useContext, useMemo } from "react";
+import { type ComponentType, type ReactNode, useContext, useMemo } from "react";
 import { RailHidden } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { type CodingScreenShows, CodingScreenTitle, type CodingScreenTitleProps } from "./contract.web.ts";
@@ -46,11 +46,18 @@ function BuiltInTitle({ shows }: { readonly shows: CodingScreenShows }) {
 }
 
 /** The session's title: its status mark and name, the place it is in, from its `Locate`, which the page holds anyway. */
-function ShownSessionTitle({ session }: { readonly session: SessionId }) {
+export function ShownSessionTitle({
+	session,
+	render,
+}: {
+	readonly session: SessionId;
+	readonly render?: (heading: ReactNode) => ReactNode;
+}) {
 	const shown = useShown({ kind: "workspace", workspace: session });
 	return (
 		<TitleBarTitle
 			icon={<HeaderMark session={session} />}
+			render={render}
 			subtitle={shown.place}
 			title={
 				<span className={styles.titleName} data-coding-title="session">

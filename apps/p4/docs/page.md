@@ -756,7 +756,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) keeps its content below
   `max(var(--safe-area-inset-top, 0px), calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px)))`, so
-  the window's buttons never cover it (`plugins/things/sheet-frame.module.css`, the coding app's `.drawer`). The
+  the window's buttons never cover it (`plugins/things/sheet-frame.module.css`, the coding app's `.drawerArea`). The
   Radius shell reports the usable span and height of its bar (`titlebarArea`), normally 44px on desktop and 48px
   on phones, and where its own controls are (`regions`: its Radius mark, machine switcher and Home on desktop, its
   machine switcher and Radius mark on phones). The bar is the same as in every host: the bridge hands the regions to
@@ -765,12 +765,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   padding while it holds one, so the two never add up (`plugins/chrome/frame.module.css`; the transcript's
   `TranscriptDock`).
 
-  **The row an app shares** is as tall as a large control in a browser (40 px by default). In the Radius shell it
-  uses the reported desktop titlebar height, or the bar's usual height if the shell reports zero. What is taken in
-  it is the union of its **regions**: the host's (everything outside the titlebar area's span), the chrome's (its
-  slots at the row's right end, in either writing direction: the page's items, its title, the statuses and the
-  account) and any control an app's shell puts in the row. The row's **free space** is the row less its regions: the
-  only place for the app's controls. Read it with `useTitleRow()` (`/v1/web/chrome`): `free()` the free spans now, in
+  **The row an app shares** uses an x-large control's height in a browser (48 px by default). The native
+  apps and Radius report the titlebar area and control positions. The shared row is at least 44 px tall and uses
+  the usual navigation height if the host reports zero. The host's controls, including those inside the area,
+  the chrome's start and end slots, its title and controls registered by the app reserve space. The remaining
+  spans are where the app can draw its tabs. Read it with `useTitleRow()` (`/v1/web/chrome`): `free()` the free spans now, in
   the viewport's pixels, left to right; `watch(changed)` to hear when the host moves the titlebar area, the row or a
   region resizes, or a region comes or goes; `null` where no app shares the row (a phone, a bar of the chrome's own,
   a failed view). A control of your own in the row is a region: `useTitleRowRegion(element)` while it is mounted,
@@ -868,9 +867,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   another phone sheet. For a single write, `pending` prevents another pick without unmounting the focused
   trigger. Omit `onPick` for a plain value.
   Without `presentation`, the row still opens a desktop menu or a phone sheet.
-- The coding app's phone session strip matches the desktop tab height of 36 px by default.
-  Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when
-  inactive, so a second tap cannot land on a neighbouring tab. Its × and + buttons keep Elanor's own sizes.
+- The coding app's phone tabs share the title slot (`TitleBarTitle`'s optional `render` composes the heading
+  with the strip). Chat alone shows the session heading. Additional views scroll between Chat and the actions.
+  The built-in tabs fill the row height. A session embedded in another view keeps its own 36 px strip.
+  Only the selected view reserves space for ×. Add, close and the tab menu keep their 32 px touch targets.
   The + drawer uses the same `RowSheet` as New's ⋯ menu. Side entries and unopened session things share one
   scrolling `RowList` of `ChoiceRow`s.
   The ⋯ opens `PaneTabMenu` in the same `RowSheet`. Its `ChoiceRow` list scrolls independently so the header and
@@ -914,13 +914,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   In an app sharing the row, the page's top view uses `<PaneLayout extendIntoTitleBar />` at the window's
   top (the coding app's session screen). On a desktop the grid's composition (its splits and groups) lies below the
   row, the row above it empty and dragging the window, and one decision holds for the whole composition: its tabs go
-  **up** or stay **down**. Up only if the row fits the tab height at the current text size and has a continuous
-  free span above each top group at least five large controls wide (200 CSS px minimum). The top bands then
-  fill the row over their groups (their background from the row's top to its bottom
-  edge, where every top group's content starts). The tabs stand at the bottom. In a browser the band's ⋯ centres
-  on the whole row like the account; other controls centre on the tabs.
-  Each band's tabs and controls keep in the widest free span over its group. Tabs scroll there (a fade where
-  one is cut). The ⋯ lists all tabs in that group. The window drags from the band's empty parts, never from a tab.
+  **up** or stay **down**. Up, tabs fill the height of the row, with controls centred on the same line as the
+  account. The row must fit the tab height at the current text size and a short tab, Add and ⋯ per group (140 CSS
+  px at the default text size). Each band takes the widest free span over its own group first. If a split leaves
+  too little room, the bands share a continuous free span and can use spare space above the sidebar.
+  Tabs scroll there with a fade where one is cut. The ⋯ lists all tabs in that group. Empty space drags the window.
   Down, each band stays in its group. If even the controls alone don't fit, the band scrolls sideways to keep
   them reachable. Never one band up and another down, and the decision
   reads only geometry (the window, the splits, the rail, the regions), never the tabs: adding a tab never moves the
@@ -1494,7 +1492,7 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `held.can.<tick>` per row) |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/me-modal-route.tsx` (Sign out in `DesktopMe`, `PhoneMe`) |
 | The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/coding/area-grid.ts` (`Areas`, `parseAreaGrid`), `plugins/coding/session-frame.tsx` |
-| The window's title bar: items rendered where declared, shown in the chrome's bar in tree order (an inert marker each), what doesn't fit folded into ⋯ (a container per item, moved, never mounted again) | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`, `plugins/chrome/title-bar-fold.ts`, `plugins/chrome/title-bar-more.tsx`; an app's items, the sidebar's toggle and Inbox (start) and Search (end), `plugins/coding/app-frame.tsx`; a title only while the rail is out of view `plugins/coding/screen-title.tsx`; a control on every page `test/plugins/bar-hold/web.tsx`, the holds inside the bar's state `plugins/chrome/frame.tsx` (`Frame`) |
+| The window's title bar: items rendered where declared, shown in the chrome's bar in tree order (an inert marker each), what doesn't fit folded into ⋯ (a container per item, moved, never mounted again) | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`, `plugins/chrome/title-bar-fold.ts`, `plugins/chrome/title-bar-more.tsx`; an app's items, the sidebar's toggle (start), `plugins/coding/app-frame.tsx`; a title only while the rail is out of view `plugins/coding/screen-title.tsx`; a control on every page `test/plugins/bar-hold/web.tsx`, the holds inside the bar's state `plugins/chrome/frame.tsx` (`Frame`) |
 | The row an app shares: its regions and free space, measured when asked, watching host position and box sizes; a decision for a whole composition from geometry alone, written as attributes and lengths, no render | `plugins/chrome/title-row.ts` (`TitleRow`, `useTitleRowRegion`), `plugins/chrome/shared-row.ts` (`SharedRow`); `plugins/layout/pane-splits.tsx` (`useTopBands`, `placeBands`), `plugins/layout/tab-bar.module.css` (`.band[data-top-band]`) |
 | An app's chrome kept mounted (a drawer's `keepMounted`), each part holding what it draws; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-sections.tsx` (`OwnLevel`, `RowLevel`: a component per open level), `plugins/coding/rail-data.tsx` (`FRAME_LEVELS`) |
 | A list sorted once per change | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level) |

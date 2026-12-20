@@ -2,7 +2,7 @@
 
 The macOS app of Pi Roam, `Pi Roam.app`: native windows that show the page of a Pi running on this Mac, or of one of
 the Radius account the default Pi is signed in to, each signed in as its owner, with the window buttons, Back and
-Forward, Home and the Pi switcher floating over the page and the page told where they are (its safe areas); File > New
+Forward and the Pi switcher floating over the page and the page told where they are (its safe areas); File > New
 Window opens another, the switcher switches a window to another of this Mac's Pis or of the account's. The plan and the
 decisions are in ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's
 `WebView`, macOS 26.2 or newer (the first with WebKit 26.2, whose Navigation API Pi Roam's page needs), Apple Silicon
@@ -587,7 +587,7 @@ Each window shows one Pi and can be switched to another in place:
   "Shared with you"; Sign In to Radius… while the account is signed out, in the person's browser (above); no Radius
   section while Radius does not offer Pi to the account or the default Pi has no Radius commands; a Pi the app cannot
   show disabled, with a line saying so, its item's subtitle) in the switcher (`PiSwitcher.swift`: a toolbar menu after
-  the window buttons and Back and Forward and Home, the window's Pi checked; the page gets it as the region
+  the window buttons and Back and Forward, the window's Pi checked; the page gets it as the region
   `pi-switcher`, its titlebar area after it) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick brings
   forward a window showing the Pi, else opens one). ⌥ held as a Pi is picked opens it in a new window, read from the
   pick's own event (`NSApp.currentEvent`). File › New Window ⌘N (`PiCommands.swift`) opens a window on the front
@@ -613,7 +613,7 @@ Each window shows one Pi and can be switched to another in place:
 ## The menu bar item
 
 AppKit's status item and its menu (`MenuBarItem.swift`, ERNDL-1220), laid out as the Wi-Fi menu (owner, 2026-12-18),
-its button the Pi logo (`pi.logo`, the template symbol of Home in the bar), named "Pi Roam" for VoiceOver:
+its button the Pi logo (`pi.logo`, the template Pi symbol), named "Pi Roam" for VoiceOver:
 
 ```
 This Mac
@@ -750,7 +750,7 @@ no Pi) and puts back the user defaults it wrote.
 
 ## History: Back, Forward and Home
 
-The bar's first item, after the window buttons and before Home and the switcher, is Back and Forward, as Finder's and
+The bar's first item, after the window buttons and before the switcher, is Back and Forward, as Finder's and
 Safari's: one group of two buttons (`PageHistory.swift`, with the History menu; the mouse's side buttons:
 `SideButtons.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
 history inside its Pi, the person's Back that a browser's button gives, which Pi Roam's page already follows (an open
@@ -769,14 +769,6 @@ list has it, so also a traversal (whose address may change before the list) and 
 (Back off a sheet), which no address change tells. The window holds its page's model weakly (`WindowPage`,
 PiWindow.swift): the view graph keeps a strong one past a switch and a close, and the page before would stay.
 
-- **Home in the bar**, right before the switcher (`HomeControl`, PageHistory.swift): the History menu's Home as a
-  button, always shown and disabled as that item is. Its image is the Pi logo, Elanor's monochrome mark (its logos
-  package, `sources/pi/mark-monochrome.svg`) as a custom symbol, `pi.logo` in PiKit's asset catalog
-  (`PiKit/Sources/Resources/Assets.xcassets`), so the bar tints it as the system's chevrons: the label colour, dimmed
-  while disabled, light or dark with the window. Its geometry is the mark's, unchanged; its size puts it 16 points tall
-  in the bar, each cell 4 points, so the pixel mark stays sharp (the symbol's file says how it was measured). macOS
-  draws it in one glass capsule with the switcher, as it groups adjacent toolbar items, and so it stays (owner,
-  2026-12-16; a fixed `ToolbarSpacer` in the navigation area would not part them anyway: measured).
 - **The History menu**, as Safari's: Home ⇧⌘H, Back ⌘[ and Forward ⌘] for the window in front. Home shows the Pi's home
   (`/`), as a window switched to the Pi shows it, through the bridge's `navigate`: no reload, a new history entry. Its
   keys are the menu's (SwiftUI's `keyboardShortcut`), which a page cannot keep: WebKit gives a key equivalent the main
@@ -788,8 +780,8 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
 - **The mouse's side buttons** over the window and its full-screen bar, the fourth Back, the fifth Forward; the page no
   longer gets them as its own mouse events. SwiftUI has no API for them and no menu item takes them: the app's look at
   the events does (`SideButtons.swift`).
-- **The page keeps clear** of the group and of Home as of the switcher (`ToolbarControl.swift`): the regions
-  `back-forward` and `home`, the titlebar area after the last control.
+- **The page keeps clear** of the group and the switcher (`ToolbarControl.swift`): the regions
+  `back-forward` and `pi-switcher`, the titlebar area after the last control.
 - No history menu on a long press yet: Pi Roam's documents are all titled "Pi Roam", so a list of them would say nothing.
 
 ## Reload

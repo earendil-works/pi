@@ -7,8 +7,8 @@
  * Where the chrome shares the window's title row (`extendIntoTitleBar: true`), the main area starts at the
  * row's top, the chrome lays its items over the row's end and publishes the row's height (`--title-row-block-size`); a
  * session's top bands of tabs go up into the row where it has room. Other screens keep the row empty (`.titleRow`);
- * the sidebar starts below it, the row above it the bar's. On phones and in native apps the chrome
- * draws its own bar and publishes no row. A session's transcript scrolls inside the app. The rail and settings styles
+ * the sidebar starts below it, the row above it the bar's. On phones the session strip uses the
+ * title slot inside the bar. A session's transcript scrolls inside the app. The rail and settings styles
  * are rail.module.css and settings.module.css. Elanor's tokens only. */
 
 .app {
@@ -46,7 +46,6 @@
 /* Collapsed, the sidebar is as wide as its foot's column. */
 .sidebar[data-collapsed] {
 	inline-size: auto;
-	padding-block-start: var(--semantic-dimension-space-gap-small);
 	/* In a short window, reaching the footer must scroll the rail, not the main area beside it. */
 	overflow-y: auto;
 	scrollbar-width: none;
@@ -101,6 +100,8 @@
 }
 
 .sidebar[data-collapsed] .railContent {
+	/* Let the gap above the foot scroll with it when the title row leaves very little height. */
+	min-block-size: var(--semantic-dimension-space-gap-small);
 	content-visibility: hidden;
 }
 
@@ -395,9 +396,16 @@
 	}
 }
 
-/* The drawer reaches the window's top; in an app its content starts below the top inset and the titlebar area, so the
- * window's own buttons never cover its head (as the chrome's sheets: things/sheet-frame.module.css). Its rows' fills
- * stand as the sidebar's do, a row's icon 16 px from its edge. */
+/* A host can draw its controls over the page. Both the sheet and its backdrop start below that row. */
+.drawerArea {
+	inset-block-start: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	min-block-size: 0;
+}
+
+/* The rows' fills stand as the sidebar's do, a row's icon 16 px from its edge. */
 .drawer {
 	--rail-row-start: var(--rail-row-end);
 
@@ -406,13 +414,8 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
 	padding-inline: 0;
-	padding-block-start: max(
-		var(--semantic-dimension-space-padding-medium),
-		var(--safe-area-inset-top, 0px),
-		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
-	);
 	inline-size: min(20rem, 85vw);
-	block-size: 100dvh;
+	block-size: 100%;
 	border-radius: 0;
 }
 
@@ -591,6 +594,53 @@
 	isolation: isolate;
 }
 
+/* The built-in phone strip shares the flexible title slot. Keep the single chat's heading, switch to
+ * short tab labels when more views open and give the scrollable tabs what the two actions leave. */
+.strip[data-in-title] {
+	flex: 1;
+	min-inline-size: 0;
+	container: session-tabs / inline-size;
+	overflow-x: auto;
+	scrollbar-width: none;
+
+	.stripList,
+	.stripTab,
+	.tabButton {
+		block-size: 100%;
+	}
+
+	.stripList {
+		border-inline-start: var(--line) solid var(--edge);
+	}
+
+	&:has(.stripViews:empty) {
+		background: transparent;
+
+		.stripList,
+		.stripTab,
+		.tabButton {
+			flex: 1;
+			min-inline-size: 0;
+			border: none;
+			padding: 0;
+		}
+
+		.stripTab::before,
+		&::after {
+			content: none;
+		}
+	}
+}
+
+/* Only a slice of the row may be free between a host's controls. Keep the actions accessible even
+ * there. The open tabs drawer always includes Chat and every view. */
+@container session-tabs (width < 10rem) {
+	.stripList:has(.stripViews > *) > .stripTab:not([data-active]),
+	.stripList:has(> .stripTab[data-active]) > .stripViews {
+		display: none;
+	}
+}
+
 /* Enlarge only the touch targets. Elanor's compact density keeps the icons and fills small. */
 .strip [data-icon-button] {
 	min-inline-size: var(--semantic-dimension-size-medium);
@@ -686,6 +736,23 @@
 @container coding-session (width < 24rem) {
 	.stripViews .stripTab {
 		max-inline-size: min(12rem, 100% - 2 * var(--fade));
+	}
+}
+
+/* Inside a title slot, cap labels against the scroller itself. It can be much narrower than the phone. */
+@container session-tabs (width < 24rem) {
+	.stripList:has(.stripViews > *) {
+		flex: 1;
+	}
+
+	.stripViews {
+		flex: 1;
+		container-type: inline-size;
+		--fade: min(var(--semantic-dimension-size-scroll-area-fade), 5cqi);
+	}
+
+	.stripViews .stripTab {
+		max-inline-size: min(12rem, 100cqi - 2 * var(--fade));
 	}
 }
 

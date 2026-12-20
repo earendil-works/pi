@@ -1,7 +1,7 @@
 // Measures what the window's native controls cover and turns it into the page's safe areas (SafeAreas.swift).
 //
 // The controls are the system's own: the window buttons in the title bar, which the page fills (a full-size content
-// view with a transparent title bar), and the app's toolbar controls (ToolbarControl.swift: Back and Forward, Home, the
+// view with a transparent title bar), and the app's toolbar controls (ToolbarControl.swift: Back and Forward, the
 // Pi switcher; at the bar's trailing edge, the Downloads button). The system lays them out and animates them (full
 // screen, the menu bar sliding in over a full-screen window, the window buttons fading in and out there), so the
 // tracker never computes positions: it reads the frames AppKit ended up with, in screen coordinates, because in full

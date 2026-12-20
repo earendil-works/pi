@@ -615,7 +615,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1311 polish: the viewport's form follows the viewport across 48rem",
 		file: "src/api/v1/web/viewport.ts",
-		find: 'list.addEventListener("change", changed);',
+		find: 'list.addEventListener("change", changed);\n\twindow.addEventListener("resize", changed);',
 		replace: "",
 		// The pane grid's case: nothing else re-renders it as the viewport changes (the chrome's frame is re-rendered by
 		// other hooks then, so its case passes without the subscription).

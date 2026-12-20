@@ -5,11 +5,13 @@
 // on its own without resizing is read anew at the next change.
 
 import { useLayoutEffect, useState } from "react";
+import type { HostRegion } from "./contract.web.ts";
 import type { RowSpan, TitleRow } from "./title-row.ts";
 
 /** The row of one frame: the bar the frame lays over it and the regions taken in it. */
 export class SharedRow implements TitleRow {
 	#bar: HTMLElement | null = null;
+	#host: readonly HostRegion[] = [];
 	readonly #regions = new Set<HTMLElement>();
 	readonly #watchers = new Set<() => void>();
 	/** Watching the boxes while the frame shows the row (`start`). */
@@ -22,7 +24,7 @@ export class SharedRow implements TitleRow {
 		const row = bar.getBoundingClientRect();
 		// The bar's gap, its items' distance from the row's other contents (a length: `normal` only outside the frame).
 		const gap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
-		const taken: RowSpan[] = [];
+		const taken = regionsOver(row, this.#host);
 		for (const region of this.#regions) {
 			// A region drawn nowhere (`display: none`, an empty slot) takes nothing.
 			if (region.getClientRects().length === 0) continue;
@@ -54,14 +56,16 @@ export class SharedRow implements TitleRow {
 	};
 
 	/** The bar laid over the row, `bar`, from now; the answer lets it go. */
-	place(bar: HTMLElement): () => void {
+	place(bar: HTMLElement, host: readonly HostRegion[]): () => void {
 		this.#bar = bar;
+		this.#host = host;
 		this.#observer?.observe(bar);
 		this.#changed();
 		return () => {
 			if (this.#bar !== bar) return;
 			this.#observer?.unobserve(bar);
 			this.#bar = null;
+			this.#host = [];
 			this.#changed();
 		};
 	}
@@ -105,8 +109,23 @@ export function useSharedRow(shown: boolean): SharedRow | null {
 	return shown ? row : null;
 }
 
+/** The controls that intersect this row, clipped to its physical edges. */
+export function regionsOver(row: DOMRect, regions: readonly HostRegion[]): RowSpan[] {
+	return regions
+		.filter(
+			(region) =>
+				region.width > 0 &&
+				region.height > 0 &&
+				region.x < row.right &&
+				region.x + region.width > row.left &&
+				region.y < row.bottom &&
+				region.y + region.height > row.top,
+		)
+		.map((region) => ({ left: Math.max(row.left, region.x), right: Math.min(row.right, region.x + region.width) }));
+}
+
 /** `row` less every span of `taken` (they may overlap and come in any order), left to right. */
-function freeOf(row: RowSpan, taken: readonly RowSpan[]): readonly RowSpan[] {
+export function freeOf(row: RowSpan, taken: readonly RowSpan[]): readonly RowSpan[] {
 	const free: RowSpan[] = [];
 	let from = row.left;
 	for (const span of [...taken].sort((a, b) => a.left - b.left)) {

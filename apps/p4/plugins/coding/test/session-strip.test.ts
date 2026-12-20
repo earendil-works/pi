@@ -59,7 +59,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await checkSides("[data-coding-start] [data-composer-field]", 12);
 			const doc = await makeDocument(w, "Release notes");
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await checkSides("[data-coding-strip]", 0);
+			await browser.wait('document.querySelector("[data-title-bar] [data-coding-strip]") !== null');
 			const column = "[data-transcript-scroller] [data-selectable]";
 			await checkSides(column, 0);
 			assert.equal(
@@ -71,7 +71,9 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 0);
 			const strip = await browser.box("[data-coding-strip]");
 			const view = await browser.box(`[data-coding-view='${thingPane(doc)}']`);
-			assert.equal(view.y, strip.y + strip.height, "the view right under the strip");
+			const bar = await browser.box("[data-title-bar]");
+			assert.ok(strip.y >= bar.y && strip.y + strip.height <= bar.y + bar.height, "the strip shares the row");
+			assert.equal(view.y, bar.y + bar.height, "the view right under the row");
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -196,7 +198,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				"[data-coding-chip][data-active] [role=tab]",
 			]) {
 				const { width, height } = await page.browser.box(selector);
-				assert.equal(height, 36, selector);
+				assert.equal(height, (await page.browser.box("[data-coding-strip]")).height, selector);
 				assert.ok(width > 0, `${selector} has room beside the controls`);
 			}
 			for (const selector of ["[data-coding-chip-close]", "[data-coding-add]", "[data-pane-group-menu]"]) {

@@ -124,11 +124,11 @@ export type PaneLayoutProps = {
 	 * when its app requests `extendIntoTitleBar: true` in `appView`. Without a shared row (`useTitleRow`,
 	 * `/v1/web/chrome`) the layout stays below the bar. From 48rem only: the chips ignore it.
 	 *
-	 * The bands rise together only if the row fits the tab height and each top group has one free span at least
-	 * five large controls wide (never less than 200 CSS px). Otherwise all stay below the row. Only geometry
+	 * The bands fill the row together when there is room for the tab height and a short tab and controls per
+	 * group. Each strip prefers the space over its group and can borrow adjacent free space. Only geometry
 	 * decides, never the tabs. Top groups are the first shown child of each stacked split, every child of a
-	 * side-by-side split along the top edge, or the zoomed group. Raised tabs stand at the row's bottom edge
-	 * and scroll in the widest free span over their group. Empty space drags the window.
+	 * side-by-side split along the top edge, or the zoomed group. Tabs scroll inside each strip. Empty space
+	 * drags the window.
 	 */
 	readonly extendIntoTitleBar?: true;
 };

@@ -21,6 +21,8 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { HostRegion, TitleBarEntry, TitleBarMenuEntry } from "./contract.web.ts";
+import { freeOf, regionsOver } from "./shared-row.ts";
+import { type RowSpan, widestFree } from "./title-row.ts";
 
 /**
  * One item: the entry a bar's view gets (its id, its place, its `node` placing it), its key, its marker where it is
@@ -37,6 +39,7 @@ export type BarItem = TitleBarEntry & {
 /** The bar's elements the fold reads and fills; `null` while not drawn. */
 export type FoldElements = {
 	readonly header: HTMLElement | null;
+	readonly title: HTMLElement | null;
 	/** Where the start's shown items stand, and the end's. */
 	readonly start: HTMLElement | null;
 	readonly end: HTMLElement | null;
@@ -69,7 +72,7 @@ export function useFold({
 		const next = layOut(elements, items, regions, widths.current);
 		setFolded((now) => (sameItems(now, next) ? now : next));
 	};
-	const { header, starting, ending } = elements;
+	const { header, starting, ending, title } = elements;
 	useLayoutEffect(() => lay.current());
 	useLayoutEffect(() => {
 		if (header === null) return;
@@ -83,12 +86,13 @@ export function useFold({
 				});
 		});
 		for (const element of [header, starting, ending]) if (element !== null) observer.observe(element);
+		if (title !== null && regions.length > 0) observer.observe(title);
 		for (const item of items) observer.observe(item.container);
 		return () => {
 			observer.disconnect();
 			cancelAnimationFrame(frame);
 		};
-	}, [header, starting, ending, items]);
+	}, [header, starting, ending, title, items, regions]);
 	return folded;
 }
 
@@ -118,10 +122,12 @@ function layOut(
 	const gap = gapOf(ending);
 	const more = moreWidth(ending);
 	const sizes = foldable.map((item) => widths.get(item.container) ?? 0);
-	const blocking = regionsOver(header, regions);
+	const bar = header.getBoundingClientRect();
+	const blocking = regionsOver(bar, regions);
+	const free = freeOf(bar, blocking);
 	const primaryWidth = primary === undefined ? 0 : (widths.get(primary.container) ?? 0);
-	const room =
-		roomOf(header, starting, ending, primaryWidth) - blocking.reduce((sum, region) => sum + region.width, 0);
+	const reserved = bar.width - free.reduce((sum, span) => sum + span.right - span.left, 0);
+	const room = roomOf(header, starting, ending, primaryWidth) - reserved;
 	const count = header.clientWidth === 0 ? 0 : foldCount(sizes, room, gap, more);
 	const shown = foldable.slice(0, foldable.length - count);
 	place(start, [...(primary === undefined ? [] : [primary]), ...shown.filter((item) => item.place === "start")]);
@@ -132,22 +138,29 @@ function layOut(
 	const folded = foldable.slice(foldable.length - count);
 	place(holder, folded);
 	clearRegions(elements, blocking);
+	if (elements.title !== null) fitTitle(elements.title, free, blocking.length > 0);
 	return folded;
 }
 
-/** The host's `regions` that lie over the bar `header`, left to right. */
-function regionsOver(header: HTMLElement, regions: readonly HostRegion[]): HostRegion[] {
-	const bar = header.getBoundingClientRect();
-	return regions
-		.filter(
-			(region) =>
-				region.width > 0 &&
-				region.x < bar.right &&
-				region.x + region.width > bar.left &&
-				region.y < bar.bottom &&
-				region.y + region.height > bar.top,
-		)
-		.sort((a, b) => a.x - b.x);
+/**
+ * A title is flexible, unlike the buttons. Let CSS size it between the buttons, then give it the widest continuous
+ * part of that space left by the host. The shared row packs the title against the end, so cap its width too.
+ */
+function fitTitle(title: HTMLElement, free: readonly RowSpan[], blocked: boolean): void {
+	title.style.marginLeft = "";
+	title.style.marginRight = "";
+	title.style.maxWidth = "";
+	if (!blocked || title.childElementCount === 0) return;
+	const box = title.getBoundingClientRect();
+	const span = widestFree(free, box.left, box.right);
+	if (span === undefined) {
+		title.style.maxWidth = "0px";
+		return;
+	}
+	if (span.left === box.left && span.right === box.right) return;
+	title.style.marginLeft = `${span.left - box.left}px`;
+	title.style.marginRight = `${box.right - span.right}px`;
+	title.style.maxWidth = `${span.right - span.left}px`;
 }
 
 /**
@@ -156,7 +169,7 @@ function regionsOver(header: HTMLElement, regions: readonly HostRegion[]): HostR
  * abutting it as the bar's controls abut each other. Physical sides, as the host's regions are the window's. A
  * margin set by an earlier layout goes first.
  */
-function clearRegions({ starting, start, end, holder, ending }: FoldElements, blocking: readonly HostRegion[]): void {
+function clearRegions({ starting, start, end, holder, ending }: FoldElements, blocking: readonly RowSpan[]): void {
 	if (starting === null || start === null || end === null || holder === null || ending === null) return;
 	const starts = [
 		...[...starting.children].filter((child) => child !== start && inFlow(child)),
@@ -173,16 +186,16 @@ function clearRegions({ starting, start, end, holder, ending }: FoldElements, bl
 	for (const piece of starts)
 		for (let tries = 0; tries <= blocking.length; tries += 1) {
 			const box = piece.getBoundingClientRect();
-			const hit = blocking.find((region) => region.x < box.right && region.x + region.width > box.left);
+			const hit = blocking.find((region) => region.left < box.right && region.right > box.left);
 			if (box.width === 0 || hit === undefined) break;
-			piece.style.marginLeft = `${(Number.parseFloat(piece.style.marginLeft) || 0) + hit.x + hit.width - box.left}px`;
+			piece.style.marginLeft = `${(Number.parseFloat(piece.style.marginLeft) || 0) + hit.right - box.left}px`;
 		}
 	for (const piece of ends.reverse())
 		for (let tries = 0; tries <= blocking.length; tries += 1) {
 			const box = piece.getBoundingClientRect();
-			const hit = blocking.find((region) => region.x < box.right && region.x + region.width > box.left);
+			const hit = blocking.find((region) => region.left < box.right && region.right > box.left);
 			if (box.width === 0 || hit === undefined) break;
-			piece.style.marginRight = `${(Number.parseFloat(piece.style.marginRight) || 0) + box.right - hit.x}px`;
+			piece.style.marginRight = `${(Number.parseFloat(piece.style.marginRight) || 0) + box.right - hit.left}px`;
 		}
 }
 

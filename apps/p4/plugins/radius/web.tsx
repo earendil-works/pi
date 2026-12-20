@@ -6,12 +6,12 @@
 // Settings (`MachineSettingsParts`). Machines and models have no make form: the sync and the plugin make them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, ComputerIcon, componentOf, thingPage } from "@earendil-works/p4/v1/web";
+import { Components, ComputerIcon, componentOf, pageHold, thingPage } from "@earendil-works/p4/v1/web";
 import { MachineSettingsParts } from "@earendil-works/p4/v1/web/environments";
 import { profileRow } from "@earendil-works/p4/v1/web/preferences";
 import { PublicAddressParts } from "@earendil-works/p4/v1/web/things";
 import { RadiusAccountSettings } from "./account-settings.tsx";
-import { RemoteDevicePart, RemoteOffer } from "./address-parts.tsx";
+import { PiName, RemoteDevicePart, RemoteOffer } from "./address-parts.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModels } from "./contract.ts";
 import { RadiusMark, RadiusSignIn } from "./contract.web.ts";
 import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
@@ -49,6 +49,7 @@ export default defineFacet((_host, self) => {
 		status: { component: RadiusModelsStatus, read: STATUS_READ },
 	});
 	self.contribute(Components, [componentOf(RadiusMark, RadiusSymbol), componentOf(RadiusSignIn, RadiusSignInView)]);
+	pageHold(self, PiName);
 	profileRow(self, { slot: "profile", part: radiusPlugin.id("profile"), component: RadiusProfileRow });
 	self.contribute(PublicAddressParts, [
 		{ slot: "invite", part: radiusPlugin.id("invite-offer"), order: 10, component: RemoteOffer },
