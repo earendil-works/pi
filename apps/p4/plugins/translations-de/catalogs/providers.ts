@@ -39,6 +39,7 @@ export const catalog = {
 		signInAgain: "Erneut anmelden",
 		finishSignIn: "Schließe zuerst die Anmeldung ab.",
 		models: "Modelle",
+		hideModels: "Modelle ausblenden",
 		noModels: "Keine Modelle für dieses Konto.",
 		modelsUnlisted: "Die Modelle lassen sich gerade nicht auflisten.",
 		modelsRefreshedLabel: "Modelle zuletzt aktualisiert",

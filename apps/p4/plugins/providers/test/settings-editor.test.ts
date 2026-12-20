@@ -88,15 +88,17 @@ describe("editing a provider in Settings", { skip: BROWSER_SKIP }, () => {
 				await b.settled("[data-providers-model-reasoning]");
 				await shot("detail");
 				assert.equal((await b.history()).index, before + 1);
-				await press(w, "[data-providers-models-back]");
-				assert.equal(await b.evaluate("document.activeElement?.matches('[data-providers-model]')"), true);
+				await b.back();
+				await b.wait("document.activeElement?.matches('[data-providers-model]')");
+				assert.equal((await b.history()).index, before);
 				assert.equal(await b.evaluate(`document.querySelector('${search}').value`), "sonnet");
 				await press(w, "[data-providers-add-model]");
 				await b.settled("[data-providers-new-model-id]");
 				await shot("add");
-				await press(w, "[data-providers-models-back]");
 				await b.back();
 				await b.wait('document.querySelector("[data-providers-models-sheet]")===null');
+				assert.equal(await b.evaluate(`document.querySelector('${search}').value`), "sonnet");
+				await press(w, "[data-providers-models-hide]");
 				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 				if (viewport.phone) {
 					await press(w, "[data-coding-rail-open]");
@@ -117,8 +119,11 @@ describe("editing a provider in Settings", { skip: BROWSER_SKIP }, () => {
 				await press(w, "[data-providers-models-open]");
 				await b.settled(search);
 				assert.equal(await b.evaluate('document.querySelector("[data-providers-add-model]")===null'), true);
-				await b.back();
+				await press(w, "[data-providers-model]");
+				await b.settled("[data-providers-models-back]");
+				await press(w, "[data-providers-models-back]");
 				await b.wait('document.querySelector("[data-providers-models-sheet]")===null');
+				await press(w, "[data-providers-models-hide]");
 				if (viewport.phone) await b.back();
 				else await b.click("[data-coding-session-settings-back]");
 				await b.wait("document.querySelector('[data-providers-settings]')===null");

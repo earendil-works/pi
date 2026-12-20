@@ -563,6 +563,39 @@ describe("a compatible endpoint", () => {
 });
 
 describe("a model's sheet", () => {
+	it("returns from detail and Add to the same filtered list on browser Back", async () => {
+		models.set([
+			summary("sonnet", "Sonnet"),
+			...Array.from({ length: 12 }, (_, i) => summary(`other-${i}`, `Other ${i}`)),
+		]);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		const before = p.history.index;
+		await p.user.click(await shown("[data-providers-models-open]"));
+		const search = (await p.screen.findByLabelText("Search models")) as HTMLInputElement;
+		await p.user.type(search, "sonnet");
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-providers-model]").length, 1));
+		for (const [trigger, inside] of [
+			['[data-providers-model="sonnet"]', "[data-providers-model-sheet]"],
+			["[data-providers-add-model]", "[data-providers-new-model-id]"],
+		] as const) {
+			const opener = await shown(trigger);
+			await p.user.click(opener);
+			await shown(inside);
+			assert.equal(p.history.index, before + 1);
+			p.back();
+			await waitFor(() => assert.ok(document.querySelector("[data-providers-models-sheet]") === null));
+			await waitFor(() => assert.ok(document.activeElement === opener));
+			assert.ok(search.isConnected);
+			assert.equal(search.value, "sonnet");
+			assert.equal(document.querySelectorAll("[data-providers-model]").length, 1);
+			assert.equal(p.history.index, before);
+		}
+		await p.user.click(await shown("[data-providers-models-hide]"));
+		assert.ok(!search.isConnected);
+		assert.deepEqual(p.errors, []);
+	});
+
 	it("shows a model's effective values with the catalog's under an override, and resets one field", async () => {
 		models.set([summary("sonnet", "Sonnet"), summary("mine", "Mine")]);
 		const p = await opened(["read", "configure"]);

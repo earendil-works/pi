@@ -1,5 +1,5 @@
 // A configurable model provider's models in its Settings, for whoever holds Configure: "Models 16 ›" opens the list
-// (searched when long), a model opens a step in the list's drawer or modal with its effective values and, under a value an override changed,
+// (searched when long), a model opens a drawer or modal with its effective values and, under a value an override changed,
 // the catalog's ("Default: …"). With the configuration writable (`change`), a catalog model's name, context window, max
 // output and reasoning are overridden there, each field reset on its own (`setOverride`, `null` removes it); a custom
 // model says "Added here" and is removed; "+ Add model" adds one by id, name, API and limits (`setModel`). Anything
@@ -13,6 +13,7 @@ import {
 	CheckRow,
 	ConfirmPopover,
 	ErrorLine,
+	ExpandLessIcon,
 	InputRow,
 	NeurologyIcon,
 	type Owned,
@@ -58,9 +59,9 @@ const FIELDS = [
 	{ field: "maxTokens", label: "fieldMaxTokens", kind: "number" },
 ] as const;
 
-type Step = { kind: "list" } | { kind: "model"; model: ModelId } | { kind: "add" };
+type Editor = { kind: "model"; model: ModelId } | { kind: "add" };
 
-/** One surface for the catalog, including its detail and creation steps. */
+/** Keep a browsable list on the Settings page: the first sheet is the only history step in a stack. */
 export function ConfiguredModelsRow({
 	models,
 	providerName,
@@ -75,96 +76,104 @@ export function ConfiguredModelsRow({
 	readonly route: RouteChoice;
 }) {
 	const { t } = useMessages(messages);
-	const [step, setStep] = useState<Step>();
-	const list = useRef<HTMLDivElement>(null);
-	const back = useRef<HTMLButtonElement>(null);
+	const [expanded, setExpanded] = useState(false);
+	const [editor, setEditor] = useState<Editor>();
+	const list = useRef<HTMLLIElement>(null);
+
 	const opener = useRef<HTMLElement | null>(null);
-	const editing = step?.kind === "add" || step?.kind === "model";
 	useLayoutEffect(() => {
-		if (editing) {
-			back.current?.focus();
-		} else if (step?.kind === "list" && opener.current !== null) {
-			const target = opener.current;
-			opener.current = null;
-			if (target.isConnected) target.focus();
-			else list.current?.focus();
-		}
-	}, [editing, step]);
-	const open = (next: Exclude<Step, { kind: "list" }>) => {
+		if (editor !== undefined || opener.current === null) return;
+		const target = opener.current;
+		opener.current = null;
+		if (target.isConnected) target.focus();
+		else list.current?.focus();
+	}, [editor]);
+	const open = (next: Editor) => {
 		opener.current =
-			list.current?.querySelector<HTMLElement>(
-				next.kind === "model" ? `[data-providers-model="${CSS.escape(next.model)}"]` : "[data-providers-add-model]",
-			) ?? null;
-		setStep(next);
+			next.kind === "model"
+				? (list.current?.querySelector<HTMLElement>(`[data-providers-model="${CSS.escape(next.model)}"]`) ?? null)
+				: (list.current?.querySelector<HTMLElement>("[data-providers-add-model]") ?? null);
+		setEditor(next);
 	};
-	const toList = () => setStep((now) => (now === step ? { kind: "list" } : now));
-	const title =
-		step?.kind === "model"
-			? (models.find(({ model }) => model === step.model)?.name ?? step.model)
-			: step?.kind === "add"
-				? t("addModel")
-				: t("models");
-	return (
-		<>
-			<ValueRow
-				data={{ "data-providers-models-open": "" }}
-				label={t("models")}
-				onChoose={toList}
-				value={String(models.length)}
-			/>
-			{step === undefined ? null : (
+	const overview = (
+		<ValueRow
+			data={{ "data-providers-models-open": "" }}
+			label={t("models")}
+			onChoose={() => setExpanded(true)}
+			value={String(models.length)}
+		/>
+	);
+	if (!expanded) return overview;
+	// A list without any detail or creation steps is already a single task (including managed Radius).
+	if (inspect === undefined)
+		return (
+			<>
+				{overview}
 				<RowSheet
 					Icon={NeurologyIcon}
-					title={title}
+					title={t("models")}
 					line={providerName}
-					onClose={() => {
-						opener.current = null;
-						setStep(undefined);
-					}}
 					data={{ "data-providers-models-sheet": "" }}
+					onClose={() => setExpanded(false)}
 				>
-					{() => (
-						<>
-							<div hidden={editing} ref={list} tabIndex={-1}>
-								<Stack align="stretch" gap="small">
-									<ModelList
-										models={models}
-										providerName={providerName}
-										onChoose={inspect === undefined ? undefined : (model) => open({ kind: "model", model })}
-									/>
-									{change === undefined ? null : (
-										<RowList>
-											<ActionRow
-												data={{ "data-providers-add-model": "" }}
-												label={t("addModel")}
-												onChoose={() => open({ kind: "add" })}
-											/>
-										</RowList>
-									)}
-								</Stack>
+					{() => <ModelList models={models} providerName={providerName} />}
+				</RowSheet>
+			</>
+		);
+	return (
+		<>
+			<ActionRow
+				Icon={ExpandLessIcon}
+				label={t("hideModels")}
+				data={{ "data-providers-models-hide": "" }}
+				onChoose={() => setExpanded(false)}
+			/>
+			<li ref={list} tabIndex={-1} data-providers-models-list="">
+				<ModelList
+					models={models}
+					providerName={providerName}
+					onChoose={(model) => open({ kind: "model", model })}
+				/>
+				{change === undefined ? null : (
+					<RowList>
+						<ActionRow
+							data={{ "data-providers-add-model": "" }}
+							label={t("addModel")}
+							onChoose={() => open({ kind: "add" })}
+						/>
+					</RowList>
+				)}
+			</li>
+			{editor === undefined ? null : (
+				<RowSheet
+					Icon={NeurologyIcon}
+					title={
+						editor.kind === "add"
+							? t("addModel")
+							: (models.find(({ model }) => model === editor.model)?.name ?? editor.model)
+					}
+					line={providerName}
+					data={{ "data-providers-models-sheet": "" }}
+					onClose={() => setEditor(undefined)}
+				>
+					{({ close }) => (
+						<Stack align="stretch" gap="small">
+							<div>
+								<Button
+									hierarchy="tertiary"
+									iconStart={<ArrowBackIcon />}
+									data-providers-models-back
+									onClick={close}
+								>
+									{t("models")}
+								</Button>
 							</div>
-							{editing ? (
-								<Stack align="stretch" gap="small">
-									<div>
-										<Button
-											ref={back}
-											hierarchy="tertiary"
-											iconStart={<ArrowBackIcon />}
-											data-providers-models-back
-											onClick={toList}
-										>
-											{t("models")}
-										</Button>
-									</div>
-									{step.kind === "model" && inspect !== undefined ? (
-										<ModelSheet change={change} inspect={inspect} model={step.model} onRemoved={toList} />
-									) : null}
-									{step.kind === "add" && change !== undefined ? (
-										<AddModel change={change} route={route} onDone={toList} />
-									) : null}
-								</Stack>
-							) : null}
-						</>
+							{editor.kind === "model" ? (
+								<ModelSheet change={change} inspect={inspect} model={editor.model} onRemoved={close} />
+							) : change === undefined ? null : (
+								<AddModel change={change} route={route} onDone={close} />
+							)}
+						</Stack>
 					)}
 				</RowSheet>
 			)}

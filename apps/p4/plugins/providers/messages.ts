@@ -40,6 +40,7 @@ export const messages = providersPlugin.messages({
 		signInAgain: "Sign in again",
 		finishSignIn: "Finish signing in first.",
 		models: "Models",
+		hideModels: "Hide models",
 		noModels: "No models for this account.",
 		/** A model provider whose models can't be listed now (its provider's module won't load, say). */
 		modelsUnlisted: "Its models can't be listed right now.",

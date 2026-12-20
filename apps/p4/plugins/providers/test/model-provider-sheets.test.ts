@@ -1,7 +1,7 @@
 // A configurable model provider's Settings in a browser (`model-provider-settings.tsx`, `config-sheets.tsx`,
 // `model-sheet.tsx`, `key-sheet.tsx`), at the phone's and the desktop's widths, on the real server: Anthropic kept from
 // the Pi's models.json with an address and a key command, its Settings face seen by the owner. Its address shows read
-// only (its rows as wide as the part's others), its key as from a command in models.json (never the command's text), no Edit as JSON; the models' sheet and the
+// only (its rows as wide as the part's others), its key as from a command in models.json (never the command's text), no Edit as JSON; a model's sheet and the
 // headers' sheet each open visible (a bottom drawer on a phone, a modal on a desktop) and Back closes each. What the
 // rows decide (who sees what, the calls a change makes) is the page stand-ins' (`config-sheets.test.tsx`). Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -63,8 +63,9 @@ describe("a kept model provider's Settings", { skip: BROWSER_SKIP }, () => {
 					false,
 					"never the command's text",
 				);
+				await press(w, "[data-providers-models-open]");
 				for (const [open, inside] of [
-					["[data-providers-models-open]", "[data-providers-model]"],
+					["[data-providers-model]", "[data-providers-model-sheet]"],
 					["[data-providers-headers-open]", '[data-providers-header="x-team"]'],
 				] as const) {
 					const before = (await w.page.browser.history()).index;
