@@ -34,6 +34,7 @@ import {
 	type ReactNode,
 	type RefObject,
 	useCallback,
+	useContext,
 	useEffect,
 	useImperativeHandle,
 	useLayoutEffect,
@@ -43,6 +44,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Attachers, PARTS_LOADING, type PartsReport, useAttachParts } from "./attachers.tsx";
+import { ChatPending } from "./chat-mode.tsx";
 import { ChatToggle } from "./chat-toggle.tsx";
 import { useChipScopes } from "./chip-scopes.ts";
 import {
@@ -114,9 +116,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	useEffect(() => uploads.follow(), [uploads]);
 	const actions = useRef<ComposerActions<MessageChip>>(null);
 	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
-	const latest = useRef({ props, overlap });
+	const chatPending = useContext(ChatPending);
+	const latest = useRef({ props, overlap, chatPending });
 	useLayoutEffect(() => {
-		latest.current = { props, overlap };
+		latest.current = { props, overlap, chatPending };
 	});
 	const stoppable = props.stop !== undefined;
 	const stop = useCallback(() => {
@@ -136,6 +139,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const picked = useRef<{ readonly whenBusy: WhenBusy; readonly to: SendTo | undefined } | undefined>(undefined);
 	const onSubmit = useCallback(
 		(value: Message, details: ComposerSubmitDetails) => {
+			// A shortcut or form can submit even with Send disabled. Don't clear or queue this draft.
+			if (latest.current.chatPending) return;
 			const at = named.current;
 			named.current = undefined;
 			// Elanor sends on no key of its own (`onPromptKey`): a press of Send and a form's submit steer, to whom chat mode
@@ -607,6 +612,7 @@ function SendOrStop({
 }) {
 	const { t } = useMessages(messages);
 	const { empty } = Composer.useStatus();
+	const disabled = useContext(ChatPending) || empty;
 	if (stop !== undefined && empty) {
 		// Stop owns the focus handoff but fixes its hierarchy to primary. Give its button Send's hierarchy instead.
 		return (
@@ -621,9 +627,9 @@ function SendOrStop({
 		);
 	}
 	return sendAs === undefined ? (
-		<Composer.Submit aria-label={t("send")} data-composer-send="" disabled={empty} key="send" />
+		<Composer.Submit aria-label={t("send")} data-composer-send="" disabled={disabled} key="send" />
 	) : (
-		<SendMenu disabled={empty} key="send" other={other} sendAs={sendAs} />
+		<SendMenu disabled={disabled} key="send" other={other} sendAs={sendAs} />
 	);
 }
 

@@ -60,7 +60,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { DecideChatMode, useChatMode } from "./chat-mode.tsx";
+import { ChatPending, DecideChatMode, useChatMode, useOtherSender } from "./chat-mode.tsx";
 import { compactAsked } from "./compact-command.ts";
 import { ComposerFooterImpl } from "./composer-footer.tsx";
 import {
@@ -222,8 +222,23 @@ function Wired(
 		() => compactor && ((args) => compacting((ctx) => compactor.compact(args, ctx))),
 		[compactor, compacting],
 	);
+	const reader = useMe();
+	const person = reader?.kind === "person" ? reader.person : undefined;
+	// The reader's own queued messages a Stop withdrew come back into this draft.
+	const draft = conversationDraft(session, conversation);
+	useTakenBack(session, conversation, sender, person, draft);
+	// Chat mode, the reader's own: in the main conversation only (a subagent's has a name), where people talk.
+	const mode = useChatMode(session, person);
+	const main = known !== undefined && known.name === null;
+	// Keep the choice, but don't send to people or offer the switch while only the reader can send.
+	const access = useOtherSender(session, main ? person : undefined);
+	const chat = access.kind === "shared" ? mode : undefined;
+	// A pending check isn't a solo session. Keep the composer mounted so typing, focus and uploads survive it.
+	const pending = mode?.on === true && access.kind === "loading";
 	const send = useCallback(
 		async (parts: readonly SendPart[], { whenBusy, to }: SendHow, ctx: Context) => {
+			// A replacement Composer may submit even while the built-in one disables Send.
+			if (pending) throw new Error(t("loading"));
 			// Without Configure the text goes to the agent as typed.
 			const asked = compactAsked(parts);
 			if (asked !== undefined && compact !== undefined) {
@@ -239,7 +254,7 @@ function Wired(
 			// The send's request id (the worker drops a repeat of it), no stored id.
 			return sender.submit({ parts: [...parts], whenBusy, to, requestId: uuidv7() }, ctx);
 		},
-		[sender, restore, conversation, compact, host, session],
+		[sender, restore, conversation, compact, host, session, pending, t],
 	);
 	const mentions = useHeld(Mentions, { session, conversation }, NO_READ);
 	// Send's `check`: the reference's own method, one function while Send stays.
@@ -259,15 +274,6 @@ function Wired(
 		[refused, choice.notice],
 	);
 	useCompactContext(compact, setRefused);
-	const reader = useMe();
-	const person = reader?.kind === "person" ? reader.person : undefined;
-	// The reader's own queued messages a Stop withdrew come back into this draft.
-	const draft = conversationDraft(session, conversation);
-	useTakenBack(session, conversation, sender, person, draft);
-	// Chat mode, the reader's own: in the main conversation only (a subagent's has a name), where people talk.
-	const mode = useChatMode(session, person);
-	const main = known !== undefined && known.name === null;
-	const chat = main ? mode : undefined;
 	// A subagent's composer names it.
 	const placeholder = name === undefined ? undefined : t("placeholderTo", name);
 	// Where the composer goes, a refused or failed agent thing or choice says so (the transcript's hold is ready).
@@ -276,6 +282,8 @@ function Wired(
 	if (missing?.kind === "unavailable") return <ErrorLine text={missing.why ?? t("composerUnavailable")} />;
 	// Both held first: the field never shows before what the reader may do there is known (Configure, Archive).
 	if (hold.kind !== "ready" || restore === undefined) return null;
+	if (mode?.on && access.kind === "failed") return <ErrorLine text={access.error} />;
+	if (mode?.on && access.kind === "unavailable") return <ErrorLine text={access.why ?? t("composerUnavailable")} />;
 	return (
 		<>
 			{setter === undefined ? null : (
@@ -288,19 +296,21 @@ function Wired(
 			{configure === undefined ? null : (
 				<LocationCommand conversation={conversation} kind="conversation" session={session} />
 			)}
-			<Composer
-				draft={draft}
-				where={where}
-				send={send}
-				check={check}
-				stop={busy ? stop : undefined}
-				footer={footer}
-				notice={notice}
-				placeholder={chat?.on === true ? t("placeholderChat") : placeholder}
-				chat={chat}
-				header={header}
-				ref={onField}
-			/>
+			<ChatPending value={pending}>
+				<Composer
+					draft={draft}
+					where={where}
+					send={send}
+					check={check}
+					stop={busy ? stop : undefined}
+					footer={footer}
+					notice={notice}
+					placeholder={pending ? t("loading") : chat?.on === true ? t("placeholderChat") : placeholder}
+					chat={chat}
+					header={header}
+					ref={onField}
+				/>
+			</ChatPending>
 		</>
 	);
 }

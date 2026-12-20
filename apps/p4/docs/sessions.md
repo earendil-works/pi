@@ -679,6 +679,13 @@ With more than one person in a session, people talk to each other in its transcr
 ([ERNDL-952 Chat mode](https://linear.app/earendil/issue/ERNDL-952)). Whom a message goes to is the sender's own
 choice, not the session's: two people may be in different modes at once.
 
+- **When chat is available** (`useOtherSender` in `transcript/chat-mode.tsx`): only in the main conversation when
+  another person has Send on the session's agent thing. An offline participant counts; a viewer, an agent or an empty
+  group does not. `ChatMember` checks the actual grants of the people listed in Share and of group members,
+  starting with one per group and checking further only where needed. Without another sender the switch and alternate
+  send actions disappear and sends go to Pi. Sharing again restores the person's choice. If that choice is chat,
+  the field stays editable while access loads, but Send and its shortcuts wait for a known recipient. Nothing is
+  queued: the person presses Send once the check finishes.
 - **The choice** (`transcript/chat-mode.tsx`): per person, session and device, a stored page slot. It is decided once,
   the first time the person's composer shows the session's main conversation: on when someone else is here then
   (`SessionPresence`, waiting until it counts the reader), off when they are alone. From then on only the person
