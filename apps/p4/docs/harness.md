@@ -20,7 +20,9 @@ In `plugins/harness/`: `contract.ts` (`ConversationKey`, `Location`, `ModelChoic
 the agent, from `harness-part.ts` (what a part and a tool are made of): `thingHarness` and its parts' registries (`thing-harness.ts`), `thingTools` and
 `KindTools` (`thing-tools.ts`), `SessionObjects`, `defineTool`, `getThing`, `makeAsAgents`), the agents' things tools
 (`agent-tools.ts`, `open-tool.ts`, `rename-tool.ts`, `remove-tool.ts`, `archive-tool.ts`, `move-tool.ts`
-(`parent-move.ts`: a workspace's parent with Move): the places and things tools, given through `pi.harness.places`
+(`parent-move.ts`: a workspace's parent with Move), `hide-tools.ts`, `share-tools.ts`, `invite-tools.ts`,
+`group-tools.ts` (`place-with.ts`: a place's `Workspace` with the tick a tool needs; `list-reads.ts`: lists read for
+one call, a page of a paged one): the places and things tools, given through `pi.harness.places`
 (`places-kind.ts`), their cards in `web.tsx`), the agent tools pieces (`agent-tools-interface.ts`: `AgentToolsV1` and its
 heading; `tool-switches.ts`, `tool-switches-server.ts`, `tool-switches-worker.ts`, `tool-switches-page.tsx`: the block
 of a kind that only switches tools; `managed-tools.ts`, `manage-row.tsx`: the `manage` switch's part, guard and row), `shown-things.ts` (what the agents show the people viewing the session: the worker's `Shows`, which `open`
@@ -163,12 +165,14 @@ function edit() {
   interface (`toolsIn`): any such tool the kind's extension or its interface's installs makes it one, `thingTools`'
   verbs and a part's own `tools` alike (the model providers' `models` comes from the interface-wide part, so every
   provider row has `toolsIn: "pi__providers__model_provider"`).
-- **No rename, remove, archive or move tool per kind:** the harness's things tools' `pi__things__workspace__rename({
+- **No rename, remove, archive, move, hide or share tool per kind:** the harness's things tools' `pi__things__workspace__rename({
   name, workspace?, thing? })` and `__remove({ thing?, workspace? })` rename and delete the session (rename only), a
   place, or a thing living at a place, for every kind, `__archive({ workspace })` and `__restore({ workspace })` archive
   a place and bring it back by its id alone, and `__move({ to, workspace?, thing? })` moves a place (the session or one
   above it too) or a thing living at a place into `to`, its report read first with `__preview_move({ workspace, to })`
-  (target §6); a kind's tools leave them to it. The one exception: the agents' own session, which `__archive` refuses,
+  (target §6); `__hide` and `__show_things` hide what comes down to a place; Share is theirs too (`__roles`,
+  `__candidates`, `__set_role`, `__set_role_extra`, `__unset_role`, `__set_private`, invite links and groups: target
+  §6). A kind's tools leave all of it to them. The one exception: the agents' own session, which `__archive` refuses,
   is archived by the session kind's `pi__sessions__session__archive` once their run answered (target §9, "Archiving its
   own session").
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
@@ -180,6 +184,10 @@ function edit() {
   | `machine` (a project's) | a row's `thing` from `pi__things__workspace__things({ kind: "pi__environments__machine" })` |
   | `under` (`workspaces`) | a row's `workspace` |
   | `to` (`move`, `preview-move`) | `pi__things__workspace__workspaces` (a row's `workspace`) |
+  | `party` (the Share tools) | `pi__things__workspace__candidates` or `__roles` (a row's `party`) |
+  | `group` | `pi__things__workspace__groups` (a row's `group`) or `__make_group`'s answer |
+  | `person` (`add_member`, `remove_member`) | a `candidates` row's party's `person`, or a `group` member's |
+  | `invite` | `pi__things__workspace__invite`'s answer or `__invites` (a row's `invite`) |
 
 ### A part (shaping)
 
@@ -813,11 +821,8 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `pi__things__workspace__request` (target §13,
-  [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280))
-  and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the
-  harness's things tools' namespace (`pi__things__workspace`). Once they land, `getThingWith`'s refusal names them as
-  its fix (today "ask a person for a role there"), one place for every kind's tools.
+- `getThingWith`'s refusal naming `pi__things__workspace__ask_role` beside "ask a person for a role there", as the things
+  tools' own refusals do (`place-with.ts`), one place for every kind's tools.
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's
   sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).

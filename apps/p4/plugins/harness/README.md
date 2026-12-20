@@ -2,8 +2,9 @@
 
 The harness is a session's agents' runtime on the session's worker: it runs their conversations, installs the tools,
 prompt sections and hooks every kind gives them, and offers most tools through code mode. It also gives the agents
-their things tools (`pi__things__workspace`): find things and places, show a thing to people, rename, move, archive or
-remove one, and ask people questions; each given through the places and things tools thing in effect (`pi.harness.places`,
+their things tools (`pi__things__workspace`): find things and places, show a thing to people, rename, move, archive,
+hide or remove one, who has a role and giving roles, Private, invite links and groups (Share, where the agents are
+Admin), and ask people questions; each given through the places and things tools thing in effect (`pi.harness.places`,
 one of the agent tools: a switch per tool). It declares the agent tools interface (Settings groups every tools kind
 under "Agent tools") and the building blocks of a kind that switches a plugin's tools (`toolSwitches`,
 `serveToolSwitches`, `switchedTools`, `switchesTools`, `switchesPage`; docs/harness.md, "Agent tools").
@@ -27,7 +28,9 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
 - **Prompt sections**: `senders` (how to read the `<sender>` block each input starts with) and `where` (the session, its
   place, and the make tools the agent may use there).
 - **Tool cards** in the transcript for the things tools ("Renamed to “Release plan”", "Moved a place", a shown
-  thing's card with Open).
+  thing's card with Open, "Set a role", "Made an invite link “for Kim”", "Made the group “Family”", "Hid a thing from
+  above"). An invite link's address is in the call's answer, which the agent passes on: a settled script's call keeps
+  only its arguments, so no card shows the address.
 
 ## For agents
 
@@ -46,9 +49,14 @@ the target is decides (each tool is refused, saying why, where it gives no right
   thing, into `to` (Move where it is and in `to`, and Admin of what moves: what you made). Read the preview first; when the move takes anything (things,
   people's roles), tell the person and ask before moving. A moved session keeps its location and model.
 - `archive({ workspace })` and `restore({ workspace })`: archive a place with everything in it, or bring an archived
-  one back (Move in its parent). Never your own session or a place above it.
+  one back (Move in its parent). Never your own session or a place above it. `archived({ workspace?, after? })` lists
+  what a restore brings back below a place, the newest first, 50 at a time (`next`).
 - `remove({ thing?, workspace? })`: deletes for good a thing (where it lives, the session by default) or a place with
   everything in it (Move). Never your own session or a place above it.
+- `hide({ thing, shown, workspace? })` and `show_things({ shown, workspace? })`: hide a thing coming down from above
+  at a place (there and below) or show it again, and whether things from above show there at all (a quiet place); Hide,
+  which agents have at Admin.
+
 - `ask({ question, choices?, why?, to? })`: asks people in this session a question (`choices`: 2 to 10 offered
   answers, else a written reply; `to`: eligible people, else the session's recipients) and answers a receipt
   `{ request, status }` at once. Keep working: the answer comes to this conversation, readable by anyone with Read on
@@ -61,6 +69,28 @@ the target is decides (each tool is refused, saying why, where it gives no right
   `{ request, status }` at once.
 - `requests({ request? } | { closed?, after?, limit? })`: this session's open or settled requests, or one by id.
 - `withdraw({ request })`: closes an open request this session raised, answering its status.
+
+Share, where the agents are Admin (`workspace` is the session when left out, where they are only Editor). Each write
+changes only what it names, applied on the row as stored, so calls of one script at once all hold:
+- `roles({ workspace?, thing? })`: who has a role there, or on a thing there: `{ rows: [{ party, name, role, extras,
+  from, here, owner }], offered? }` (`offered`: the plugin roles `set_role_extra` may give there, with Share);
+  `candidates({ workspace?, query?, after? })`: persons and groups matching `query`, then sessions' agents 50 at a
+  time (`next`): each row's `party` is what the writes take.
+- `set_role({ party, role, workspace?, thing? })` (`none`: out of here and below; the plugin roles stay),
+  `set_role_extra({ party, extra, on, workspace?, thing? })` (one plugin role; a party whose role comes from above gets
+  a row of its own), `unset_role({ party, workspace?, thing? })` (its role from above applies again). A role for
+  another session's agents outside their session makes that session Private.
+- `preview_private({ workspace? })` (who would lose their role, changing nothing) and `set_private({ private,
+  workspace? })`: read the preview and ask the person first.
+- `invite({ role, workspace?, thing?, uses?, expires?, note?, group? })`: an invite link (`{ url, invite, local? }`;
+  `local`: the Pi has no public address, so the link is a path on this machine); `preview_invite({ workspace? })`: the
+  machines a newcomer to a session would reach through its agents (tell the person before inviting into a session);
+  `invites({ workspace? })`, `invite_link({ invite, workspace? })` (its address again) and `revoke_invite({ invite,
+  removePeople, workspace? })`.
+- `groups({ workspace? })` (the groups one may give a role there), `group({ group })` (its manager and members),
+  `make_group({ name, workspace? })`, `rename_group({ group, name })`, `remove_group({ group, workspace? })` (for good:
+  its roles go, its members stay), `add_member({ group, person })`, `remove_member({ group, person })`: the agents see
+  and change the groups they manage alone (Share at the group's place).
 
 `pi__harness__codemode` (behind code mode): `make({ workspace?, enabled?, maxOutputTokens?, disabled? })`,
 `config({ thing })`, `switch({ thing, tool?, on })` and `configure({ thing, maxOutputTokens? })` (make answers
@@ -75,6 +105,11 @@ const docs = await tools.pi__things__workspace__things({
 	kind: "pi__markdown_documents__document",
 });
 await tools.pi__things__workspace__open({ thing: docs[0].thing });
+
+// Where the agents are Admin of `webshop`: Kim as Editor, and a one-use link for Leo.
+const found = await tools.pi__things__workspace__candidates({ workspace: webshop, query: "Kim" });
+await tools.pi__things__workspace__set_role({ workspace: webshop, party: found.rows[0].party, role: "editor" });
+const { url, local } = await tools.pi__things__workspace__invite({ workspace: webshop, role: "participant", note: "for Leo" });
 ```
 
 ## Rules

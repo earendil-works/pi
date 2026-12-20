@@ -550,6 +550,7 @@ export {
 	ManagedBy,
 	NO_KIND,
 	NO_THING,
+	NO_WORKSPACE,
 	OpensWith,
 	Party,
 	PersonView,
@@ -591,6 +592,7 @@ export {
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
 	AgentPickRow,
+	AgentsPicker,
 	AgentsThing,
 	AllPeople,
 	ArchivedList,
@@ -599,6 +601,7 @@ export {
 	ChildRow,
 	InheritedRole,
 	InviteAgents,
+	InviteLinks,
 	InviteUses,
 	LinkPerson,
 	LinkRow,
@@ -606,16 +609,19 @@ export {
 	ManagedThingsList,
 	PartyInherited,
 	PersonRoleRow,
+	PickerList,
 	PickerRow,
 	PiGroupRow,
 	PiLinkRow,
 	PiPersonRow,
 	PrivateLeaving,
+	PrivatePreview,
 	QUERY_MAX,
 	RolePlaceRow,
 	RolePlaces,
 	RowAccess,
 	SelectionList,
+	ShareList,
 	ShareRow,
 	ShareSetter,
 	ThingListRow,
@@ -629,6 +635,7 @@ export { Me, type MeValue } from "../../things/me.ts";
 // The things layer's texts (its refusals, its words), for its pages and for translations.
 export { messages as thingsMessages } from "../../things/messages.ts";
 export { MovePreview, MoveReport } from "../../things/moves.ts";
+export type { InviteId } from "../../things/people.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
 // What every signed-in person sees of the plugins: one plugin's manifest by name, the names of those off.
 export {

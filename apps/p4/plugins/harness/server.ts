@@ -1,18 +1,26 @@
 // The harness plugin on the server: the agent tools interface registered with the things layer (`thingInterface`,
 // target §7), the code mode kind served (`thingServer`, target §4) over its value per thing, and the places and things
-// tools (`serveToolSwitches`, their switches a value per thing).
+// tools (`serveToolSwitches`, their switches a value per thing, version 1's holders given its switches alone).
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
 import { AgentToolsV1 } from "./agent-tools-interface.ts";
 import { CodemodeKind, CodemodeState, FIRST_CODEMODE } from "./codemode-kind.ts";
-import { PLACES_SWITCHES, PlacesToolsKind } from "./places-kind.ts";
+import { PLACES_SWITCHES, PLACES_SWITCHES_V1, PlacesToolsKind } from "./places-kind.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { MANAGE, switchesValue } from "./tool-switches.ts";
 import { serveToolSwitches } from "./tool-switches-server.ts";
 
-/** The places and things tools' switches, a value per thing (`switchesValue`). */
-const PlacesSwitches = harnessPlugin.thingValue(PlacesToolsKind, "switches", switchesValue(PLACES_SWITCHES));
+/** The places and things tools' switches, a value per thing (`switchesValue`): version 2 knows the kind's version 2's. */
+const PlacesSwitches = harnessPlugin.thingValue(
+	PlacesToolsKind,
+	"switches",
+	switchesValue(PLACES_SWITCHES, {
+		version: 2,
+		// Version 1's switches are all switches of version 2: its value, a list of them, is version 2's as it is.
+		migrate: (old) => old as string[],
+	}),
+);
 
 /**
  * Each code mode thing's switch, values and switches off, a value per thing: written by the kind's `making` from its
@@ -32,7 +40,7 @@ function offOf(names: readonly string[]): (typeof MANAGE)[] {
 
 export default defineFacet((host) => {
 	thingInterface(host, AgentToolsV1);
-	serveToolSwitches(host, PlacesToolsKind, PLACES_SWITCHES, PlacesSwitches);
+	serveToolSwitches(host, PlacesToolsKind, PLACES_SWITCHES, PlacesSwitches, { 1: PLACES_SWITCHES_V1 });
 	thingServer(host, CodemodeKind, {
 		values: [CodemodeValue],
 		implement: ({ thing, self }) => {

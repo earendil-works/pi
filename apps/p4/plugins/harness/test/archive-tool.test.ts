@@ -3,7 +3,9 @@
 // alone (`{ restored: true }`); each call's details carry the name read before the write. Refused: archiving their own
 // session (naming the sessions plugin's tool) or a place above it (Pi), a place where their role at the parent gives no Move (Viewer), and one they have no
 // role in (one refusal, existing or not); restoring one that is live, inside an archived one, gone or never theirs (one
-// refusal for every case), and one whose parent gives them no Move. Mutation rules: `test/mutations.ts` (`ARCHIVE`).
+// refusal for every case), and one whose parent gives them no Move. `archived` lists what a restore brings back below a
+// place, the newest first, a page of 50 at a time (`next`), and no place they have no role in. Mutation rules:
+// `test/mutations.ts` (`ARCHIVE`).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -199,5 +201,46 @@ describe("archive and restore from a script", () => {
 			"restoring without Move at the parent refused",
 		);
 		assert.deepEqual([await archived(inside), await archived(away), await archived(shelved)], [true, true, true]);
+	});
+});
+
+describe("the archived list from a script", () => {
+	it("lists the archived places below a place a page at a time, the newest first; refuses a place without a role", async () => {
+		const shelf = await placeWithAgents("Shelf", "editor");
+		const inner = await place(shelf, "Inner");
+		const made: WorkspaceId[] = [];
+		for (let i = 0; i < 51; i++) made.push(await place(inner, `Old ${i}`));
+		for (const workspace of made) await setArchived(inner, workspace, true);
+		const unseen = await place(pi, "Elsewhere");
+		const answer = await script(`
+			const archived = tools.pi__things__workspace__archived;
+			const first = await archived({ workspace: "${shelf}" });
+			const second = await archived({ workspace: "${shelf}", after: first.next });
+			const away = await archived({ workspace: "${unseen}" }).then(() => "listed", (e) => e.message);
+			return { first, second, away };
+		`);
+		type Page = { rows: { workspace: string; name: string; parent: string; kind: string }[]; next?: number };
+		const first = answer.first as Page;
+		const second = answer.second as Page;
+		assert.deepEqual(
+			[first.rows.length, first.next, second.rows.length, second.next],
+			[50, 50, 1, undefined],
+			"a page of 50, then the last one",
+		);
+		const listed = [...first.rows, ...second.rows];
+		assert.deepEqual(
+			listed.map(({ workspace }) => workspace),
+			[...made].reverse(),
+			"every archived place once, the newest first",
+		);
+		assert.deepEqual(
+			[listed[0]!.parent, listed[0]!.kind, listed[0]!.name],
+			[inner, "pi__test_places__place", "Old 50"],
+			"its parent, kind and name",
+		);
+		assert.equal(
+			answer.away,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
+		);
 	});
 });

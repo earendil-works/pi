@@ -11,7 +11,11 @@
 // (`open-tool.ts`); `rename` renames the session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing
 // or a workspace (`remove-tool.ts`); `archive` and `restore` archive a workspace and bring it back (`archive-tool.ts`);
 // `move` moves a workspace or a thing to another place, `preview-move` reads what a workspace's move would take
-// (`move-tool.ts`);
+// (`move-tool.ts`); `archived` lists what a restore brings back (`archive-tool.ts`); `hide` and `show_things` hide what
+// comes down to a place (`hide-tools.ts`); `roles`, `candidates`, `set_role`, `set_role_extra`, `unset_role`,
+// `set_private` and `preview_private` are Share (`share-tools.ts`), `invite`, `preview_invite`, `invites`,
+// `invite_link` and `revoke_invite` its invite links (`invite-tools.ts`), and `groups`, `group`, `make_group`,
+// `rename_group`, `remove_group`, `add_member` and `remove_member` its groups (`group-tools.ts`);
 // `ask`, `requests` and `withdraw` handle this session's questions for people (`request-tools.ts`);
 // the section `where` says where the session is and what the agents may make there
 // with a make tool the model can use. Every field of an answer is described in its schema
@@ -63,7 +67,6 @@ import {
 	type ThingListRow,
 	ThingsList,
 	union,
-	type Watchable,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -77,16 +80,21 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
-import { archiveTool, restoreTool } from "./archive-tool.ts";
+import { archivedTool, archiveTool, restoreTool } from "./archive-tool.ts";
 import { HarnessPlugins, SessionHarness, shownText } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
+import { groupTools } from "./group-tools.ts";
 import { answered, type CodeModeTool, defineTool } from "./harness-part.ts";
+import { hideTools } from "./hide-tools.ts";
+import { inviteTools } from "./invite-tools.ts";
+import { readOnce } from "./list-reads.ts";
 import { moveTool, previewMoveTool } from "./move-tool.ts";
 import { openTool } from "./open-tool.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
 import { requestTools } from "./request-tools.ts";
+import { shareTools } from "./share-tools.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
 export const WORKSPACE_TOOLS = agentKind(Workspace.name);
@@ -197,10 +205,19 @@ export type PlaceRow = Static<typeof PlaceRow>;
 export const PLACES_NAMESPACE = {
 	name: WORKSPACE_TOOLS,
 	description:
-		"What you can reach: things here and from above, and the workspaces you have a role in; " +
-		"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
-		"place or a thing; archiving and restoring a place; moving a place or a thing to another place; asking " +
-		"people questions, for a role or for a thing, and checking request status.",
+		"What you can reach: things here and from above, and the workspaces you have a role in; showing a thing to " +
+		"the people viewing the session; renaming, moving, archiving, restoring and removing places and things; hiding " +
+		"things from above; who has a role, giving roles, Private, invite links and groups (Share); asking people " +
+		"questions, for a role or for a thing, and checking request status.",
+	instructions:
+		"Ids come from reads: a place's `workspace` from `workspaces`, a thing's from `things`, a party (a person, a " +
+		"group, a session's agents) from `candidates` or `roles`, a group from `groups` or `make_group`, an invite link " +
+		"from `invite` or `invites`. A tool's `workspace` is your session when left out. Your role where a tool acts " +
+		"decides, checked at each call: you are Editor of your own session; renaming and moving need Editor, hiding and " +
+		"Share (roles, Private, invite links, groups) Admin. A refusal names what your role lacks: ask a person for the " +
+		"role, or `ask_role` for one at a place above your session. A role you give another session's agents outside " +
+		"their session makes that session Private. Before a change that takes something from someone (a move, Private, " +
+		"a group deleted, a link revoked with its people), read its preview where there is one and ask the person first.",
 };
 
 /** The tools of `pi__things__workspace` for session `session`'s agents, in the order the switches list them. */
@@ -213,8 +230,13 @@ export function placesTools(session: SessionId): CodeModeTool[] {
 		removeTool(session),
 		archiveTool(session),
 		restoreTool(),
+		archivedTool(session),
 		moveTool(),
 		previewMoveTool(),
+		...hideTools(session),
+		...shareTools(session),
+		...inviteTools(session),
+		...groupTools(session),
 		...requestTools(session),
 	];
 }
@@ -504,17 +526,6 @@ function kindNamed(form: string, what: string, known: (name: KindName) => boolea
 	if (name === undefined || !known(name))
 		throw invalid("args", `${form} is no ${what} here: use a row's \`kind\`, or leave \`kind\` out`);
 	return name;
-}
-
-/** A whole list's rows as they are now: followed for one look, then let go (a list is sent only while followed). */
-async function readOnce<R>(
-	list: Watchable<{ readonly rows: readonly R[] }>,
-	ctx: Ctx<P4Principal>,
-): Promise<readonly R[]> {
-	const listed = await list.watch(ctx);
-	const rows = listed.value.rows;
-	await listed.stop();
-	return rows;
 }
 
 /**

@@ -8,6 +8,20 @@ import { AgentToolsV1 } from "./agent-tools-interface.ts";
 import { ARCHIVE_CARD, ARCHIVE_TOOL, RESTORE_CARD, RESTORE_TOOL } from "./archive-card.ts";
 import { CodemodeKind } from "./codemode-kind.ts";
 import { CodemodeMake, CodemodeSettings } from "./codemode-settings.tsx";
+import {
+	ADD_MEMBER_CARD,
+	ADD_MEMBER_TOOL,
+	MAKE_GROUP_CARD,
+	MAKE_GROUP_TOOL,
+	REMOVE_GROUP_CARD,
+	REMOVE_GROUP_TOOL,
+	REMOVE_MEMBER_CARD,
+	REMOVE_MEMBER_TOOL,
+	RENAME_GROUP_CARD,
+	RENAME_GROUP_TOOL,
+} from "./group-cards.ts";
+import { HIDE_CARD, HIDE_TOOL, SHOW_THINGS_CARD, SHOW_THINGS_TOOL } from "./hide-cards.ts";
+import { INVITE_CARD, INVITE_TOOL, REVOKE_INVITE_CARD, REVOKE_INVITE_TOOL } from "./invite-cards.ts";
 import { messages } from "./messages.ts";
 import { MOVE_CARD, MOVE_TOOL } from "./move-card.ts";
 import { OPEN_CARD } from "./open-card.tsx";
@@ -15,6 +29,16 @@ import { OPEN_TOOL } from "./open-shown.ts";
 import { PLACES_SWITCHES, PlacesToolsKind } from "./places-kind.ts";
 import { REMOVE_CARD, REMOVE_TOOL } from "./remove-card.ts";
 import { RENAME_CARD, RENAME_TOOL } from "./rename-card.ts";
+import {
+	SET_PRIVATE_CARD,
+	SET_PRIVATE_TOOL,
+	SET_ROLE_CARD,
+	SET_ROLE_EXTRA_CARD,
+	SET_ROLE_EXTRA_TOOL,
+	SET_ROLE_TOOL,
+	UNSET_ROLE_CARD,
+	UNSET_ROLE_TOOL,
+} from "./share-cards.ts";
 import { switchesPage } from "./tool-switches-page.tsx";
 
 export default defineFacet((_host, self) => {
@@ -49,11 +73,42 @@ export default defineFacet((_host, self) => {
 			remove: { label: messages.message("placesRemove"), line: messages.message("placesRemoveLine") },
 			archive: { label: messages.message("placesArchive") },
 			restore: { label: messages.message("placesRestore") },
+			archived: { label: messages.message("placesArchived") },
 			move: { label: messages.message("placesMove") },
 			preview_move: {
 				label: messages.message("placesPreviewMove"),
 				line: messages.message("placesPreviewMoveLine"),
 			},
+			hide: { label: messages.message("placesHide"), line: messages.message("placesHideLine") },
+			show_things: { label: messages.message("placesShowThings"), line: messages.message("placesShowThingsLine") },
+			roles: { label: messages.message("placesRoles") },
+			candidates: { label: messages.message("placesCandidates") },
+			set_role: { label: messages.message("placesSetRole"), line: messages.message("placesSetRoleLine") },
+			set_role_extra: { label: messages.message("placesSetRoleExtra") },
+			unset_role: { label: messages.message("placesUnsetRole") },
+			set_private: { label: messages.message("placesSetPrivate") },
+			preview_private: {
+				label: messages.message("placesPreviewPrivate"),
+				line: messages.message("placesPreviewPrivateLine"),
+			},
+			invite: { label: messages.message("placesInvite"), line: messages.message("placesInviteLine") },
+			preview_invite: {
+				label: messages.message("placesPreviewInvite"),
+				line: messages.message("placesPreviewInviteLine"),
+			},
+			invites: { label: messages.message("placesInvites") },
+			invite_link: { label: messages.message("placesInviteLink") },
+			revoke_invite: { label: messages.message("placesRevokeInvite") },
+			groups: { label: messages.message("placesGroups") },
+			group: { label: messages.message("placesGroup") },
+			make_group: { label: messages.message("placesMakeGroup") },
+			rename_group: { label: messages.message("placesRenameGroup") },
+			remove_group: {
+				label: messages.message("placesRemoveGroup"),
+				line: messages.message("placesRemoveGroupLine"),
+			},
+			add_member: { label: messages.message("placesAddMember") },
+			remove_member: { label: messages.message("placesRemoveMember") },
 			ask: { label: messages.message("placesAsk") },
 			ask_role: { label: messages.message("placesAskRole"), line: messages.message("placesAskRoleLine") },
 			request: { label: messages.message("placesRequest") },
@@ -68,4 +123,17 @@ export default defineFacet((_host, self) => {
 	toolCard(self, ARCHIVE_TOOL, ARCHIVE_CARD);
 	toolCard(self, RESTORE_TOOL, RESTORE_CARD);
 	toolCard(self, MOVE_TOOL, MOVE_CARD);
+	toolCard(self, HIDE_TOOL, HIDE_CARD);
+	toolCard(self, SHOW_THINGS_TOOL, SHOW_THINGS_CARD);
+	toolCard(self, SET_ROLE_TOOL, SET_ROLE_CARD);
+	toolCard(self, SET_ROLE_EXTRA_TOOL, SET_ROLE_EXTRA_CARD);
+	toolCard(self, UNSET_ROLE_TOOL, UNSET_ROLE_CARD);
+	toolCard(self, SET_PRIVATE_TOOL, SET_PRIVATE_CARD);
+	toolCard(self, INVITE_TOOL, INVITE_CARD);
+	toolCard(self, REVOKE_INVITE_TOOL, REVOKE_INVITE_CARD);
+	toolCard(self, MAKE_GROUP_TOOL, MAKE_GROUP_CARD);
+	toolCard(self, RENAME_GROUP_TOOL, RENAME_GROUP_CARD);
+	toolCard(self, REMOVE_GROUP_TOOL, REMOVE_GROUP_CARD);
+	toolCard(self, ADD_MEMBER_TOOL, ADD_MEMBER_CARD);
+	toolCard(self, REMOVE_MEMBER_TOOL, REMOVE_MEMBER_CARD);
 });

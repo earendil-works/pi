@@ -308,8 +308,9 @@ describe("kind tools behind code mode", () => {
 				"- pi__harness__places: Places and things tools: which tools of `pi__things__workspace` the agents at and " +
 				"below their place get.\n" +
 				"- pi__things__workspace: What you can reach: things here and from above, and the workspaces you have " +
-				"a role in; showing a thing to the people viewing the session; renaming the session, a place or a thing; " +
-				"removing a place or a thing; archiving and restoring a place; moving a place or a thing to another place; " +
+				"a role in; showing a thing to the people viewing the session; renaming, moving, archiving, restoring and " +
+				"removing places and things; hiding things from above; who has a role, giving roles, Private, invite links " +
+				"and groups (Share); " +
 				"asking people questions, for a role or for a thing, and checking request status.\n" +
 				"</codemode>",
 		);

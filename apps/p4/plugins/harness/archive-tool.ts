@@ -5,24 +5,39 @@
 // session names the sessions plugin's `archive`, which archives it once their run ends. An archived workspace is no
 // place anyone can read, so a restore finds its parent by its id alone (`ArchivedPlace`): only where an archive list
 // would show it to the agents, one refusal for every other case. Each name is read before the write, for its card.
+// `archived` lists what a restore brings back: the archived places below a place whose parent is live, as its archive
+// list shows them to the agents, the newest first, a page at a time.
 
 import {
+	ArchivedList,
 	ArchivedPlace,
+	agentKind,
 	agentTool,
+	arr,
 	type Ctx,
+	described,
+	EpochMs,
 	forbidden,
+	int,
 	lit,
 	thingsMessages as messages,
 	obj,
+	opt,
 	type P4Principal,
+	type Static,
+	str,
+	uuidv7,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
+import { noPlace } from "./agent-make.ts";
 import { ARCHIVE_TOOL, type ArchivedDetails, RESTORE_TOOL } from "./archive-card.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
+import { pageOf } from "./list-reads.ts";
 import { moveAt, offOwnPath, parentWithMove } from "./parent-move.ts";
+import { PLACE_FROM } from "./place-with.ts";
 
 /** The tool archiving the agents' own session once their run ends, as the descriptions name it (the sessions plugin's). */
 const SESSION_ARCHIVE = "pi__sessions__session__archive";
@@ -50,7 +65,7 @@ export function restoreTool() {
 	return defineTool({
 		name: RESTORE_TOOL,
 		description:
-			"Restores an archived workspace by its id (from the `archive` call that archived it, or from a person). Needs " +
+			"Restores an archived workspace by its id (an `archived` row's, the `archive` call's, or a person's). Needs " +
 			"Move in its parent. Answers `{ restored: true }`.",
 		parameters: obj({ workspace: WorkspaceId }),
 		structuredOutputSchema: obj({ restored: lit(true) }),
@@ -59,6 +74,52 @@ export function restoreTool() {
 			await api.details(details, context);
 			return { ...answered({ restored: true as const }), details };
 		},
+	});
+}
+
+/** How many archived places an `archived` page holds. */
+const ARCHIVED_PAGE = 50;
+
+/** What `archived` answers. */
+const Archived = obj({
+	rows: arr(
+		obj({
+			workspace: described(WorkspaceId, "The archived place's id: what `restore` takes."),
+			kind: described(str(), "Its workspace kind, as code-mode names write it."),
+			name: described(str(), "Its name."),
+			parent: described(WorkspaceId, "The live place right above it, where `restore` puts it back."),
+			archivedAt: described(EpochMs, "When it was archived (epoch ms)."),
+		}),
+	),
+	next: opt(described(int(), "Where the next page starts: pass it as `after`.")),
+});
+
+/** `archived`: the archived places below a place that a restore brings back, a page at a time. */
+export function archivedTool(session: WorkspaceId) {
+	return defineTool({
+		name: agentTool(Workspace.name, "archived"),
+		description:
+			`Archived places anywhere below a place (${PLACE_FROM}) that \`restore\` brings back (those inside an ` +
+			`archived one come back with it), the newest first, ${ARCHIVED_PAGE} at a time: pass \`next\` as \`after\` ` +
+			"for more. Answers `{ rows, next? }`.",
+		parameters: obj({
+			workspace: opt(described(WorkspaceId, `The place: ${PLACE_FROM}.`)),
+			after: opt(described(int({ min: 0 }), "A page's `next`: the places from there on.")),
+		}),
+		structuredOutputSchema: Archived,
+		replay: "safe",
+		execute: async ({ workspace, after = 0 }, _api, context) =>
+			answered(
+				await chord(async (ctx): Promise<Static<typeof Archived>> => {
+					const at = workspace ?? session;
+					// A screen of its own: the list's window is one per screen, and this call's is the call's alone.
+					const list = await unlessNotGiven(ctx.get(ArchivedList, { workspace: at, screen: uuidv7() }));
+					if (list === undefined) throw noPlace(at);
+					const page = await pageOf(list, after, ARCHIVED_PAGE, ctx);
+					const rows = page.rows.map((row) => ({ ...row, kind: agentKind(row.kind) }));
+					return page.next === undefined ? { rows } : { rows, next: page.next };
+				}, context),
+			),
 	});
 }
 

@@ -3584,6 +3584,50 @@ const REMOVE: readonly Mutation[] = [
 	},
 ];
 
+/** The agents' Share, invite, group, hide and archived-list tools (`share-tools.ts`, `place-with.ts`, `list-reads.ts`). */
+const SHARE_TOOLS: readonly Mutation[] = [
+	{
+		rule: "the things tools' Share and Hide need that tick where they act, refused naming it",
+		file: "plugins/harness/place-with.ts",
+		find: "\tif (granted === undefined) throw mayNotAt(at, tick, doing);\n",
+		replace: "",
+		tests: ["plugins/harness/test/share-tools.test.ts"],
+		fails: "refused without Share, naming it",
+	},
+	{
+		rule: "candidates offers the persons and groups matching the query's words",
+		file: "plugins/harness/share-tools.ts",
+		find: '\t\t\tif (query !== "" && !matchesWords(row.name, query)) continue;\n',
+		replace: "",
+		tests: ["plugins/harness/test/share-tools.test.ts"],
+		fails: "candidates finds Kim by her name",
+	},
+	{
+		rule: "an invite link without a public address says it is local",
+		file: "plugins/harness/invite-tools.ts",
+		find: 'return url.startsWith("/") ? { local: true } : {};',
+		replace: "return {};",
+		tests: ["plugins/harness/test/invite-tools.test.ts"],
+		fails: "the link is local: no public address",
+	},
+	{
+		rule: "a page of a paged list grows the list's window until it holds the page",
+		file: "plugins/harness/list-reads.ts",
+		find: "while (value.rows.length < after + size && value.moreAfter) {",
+		replace: "while (false) {",
+		tests: ["plugins/harness/test/archive-tool.test.ts"],
+		fails: "a page of 50, then the last one",
+	},
+	{
+		rule: "a page of a paged list says where the next starts while rows follow",
+		file: "plugins/harness/list-reads.ts",
+		find: "const more = value.rows.length > after + size || value.moreAfter;",
+		replace: "const more = false;",
+		tests: ["plugins/harness/test/archive-tool.test.ts"],
+		fails: "a page of 50, then the last one",
+	},
+];
+
 const ARCHIVE: readonly Mutation[] = [
 	{
 		rule: "archive never takes the agents' own session or a place above it",
@@ -8020,6 +8064,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...RENAME,
 	...REMOVE,
 	...ARCHIVE,
+	...SHARE_TOOLS,
 	...MOVE,
 	...ROLE_PLACES_ACTIVITY,
 	...KEPT,
