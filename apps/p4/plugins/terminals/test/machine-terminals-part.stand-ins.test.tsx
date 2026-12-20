@@ -77,6 +77,21 @@ describe("a machine's terminals in its Settings", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("asks beside the Kill button and returns focus there on Cancel", async () => {
+		page.render(<MachineTerminalsPart machine={machine} readOnly={false} workspace={pi} />);
+		const kill = await page.screen.findByRole("button", { name: "Kill Terminal 1" });
+		await page.user.click(kill);
+		await waitFor(() =>
+			assert.ok(document.querySelector('[data-things-confirm-popover][data-terminals-kept-confirm="k1"]')),
+		);
+		const cancel = await page.screen.findByRole("button", { name: "Cancel" });
+		await waitFor(() => assert.ok(document.activeElement === cancel));
+		await page.user.click(cancel);
+		await waitFor(() => assert.ok(document.activeElement === kill));
+		await waitFor(() => assert.ok(document.querySelector("[data-terminals-kept-confirm]") === null));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("shows the inherited list without Kill", async () => {
 		page.render(<MachineTerminalsPart machine={machine} readOnly workspace={pi} />);
 		await page.screen.findByText("Terminal 1");

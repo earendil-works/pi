@@ -4,7 +4,7 @@
 import { Button, Link } from "@earendil-works/elanor-react";
 import { type FolderPath, formatTime, type SessionId } from "@earendil-works/p4/v1";
 import {
-	ConfirmSheet,
+	ConfirmPopover,
 	ErrorLine,
 	type PlainAccess,
 	RowHeading,
@@ -18,7 +18,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import type { MachineSettingsPartProps } from "@earendil-works/p4/v1/web/environments";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import { folderWords, useHome } from "./location-words.ts";
 import styles from "./machine-terminals.module.css";
 import { messages } from "./messages.ts";
@@ -146,31 +146,28 @@ function Kill({
 }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
-	const [asking, setAsking] = useState(false);
 	return (
-		<>
-			<Button
-				aria-label={t("killKept", name)}
-				className={styles.kill}
-				data-narrow={narrow ? "" : undefined}
-				data-terminals-kept-kill={kept}
-				hierarchy="secondary"
-				onClick={() => setAsking(true)}
-				semantic="negative"
-			>
-				{t("killAct")}
-			</Button>
-			{asking ? (
-				<ConfirmSheet
-					act={t("killAct")}
-					data={{ "data-terminals-kept-confirm": kept }}
-					onClose={() => setAsking(false)}
-					onConfirm={(ctx) => kill({ kept }, ctx)}
-					text={session === undefined ? t("killKeptText") : t("killKeptSession", session)}
-					title={t("killKeptTitle", name)}
-				/>
-			) : null}
-		</>
+		<ConfirmPopover
+			trigger={
+				<Button
+					aria-label={t("killKept", name)}
+					className={styles.kill}
+					data-narrow={narrow ? "" : undefined}
+					data-terminals-kept-kill={kept}
+					hierarchy="secondary"
+					semantic="negative"
+				>
+					{t("killAct")}
+				</Button>
+			}
+			act={t("killAct")}
+			data={{ "data-terminals-kept-confirm": kept }}
+			onConfirm={async (ctx) => {
+				await kill({ kept }, ctx);
+			}}
+			text={session === undefined ? t("killKeptText") : t("killKeptSession", session)}
+			title={t("killKeptTitle", name)}
+		/>
 	);
 }
 
