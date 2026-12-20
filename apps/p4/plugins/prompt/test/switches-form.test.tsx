@@ -10,8 +10,10 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import type { MakeState } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { AgentsFilesMake } from "../agents-files-form.tsx";
 import { SkillsKind, type SkillsSwitches } from "../contract.ts";
 import { SkillsMake } from "../skills-form.tsx";
+import { TemplatesMake } from "../templates-form.tsx";
 
 const pi = ids.workspace("pi");
 const team = ids.workspace("team");
@@ -74,6 +76,25 @@ describe("the switch kinds' make form overriding a thing", () => {
 		assert.deepEqual(
 			page.log.calls.filter(({ method }) => method === "set"),
 			[],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps every source checkbox on the submitted draft while Make is blocked", async () => {
+		page = await opened(["read"]);
+		page.render(
+			<>
+				<AgentsFilesMake blocked workspace={team} prefill={{ workingFolder: false }} onState={() => {}} />
+				<SkillsMake blocked workspace={team} overrides={skills} onState={() => {}} />
+				<TemplatesMake blocked workspace={team} prefill={{ project: false }} onState={() => {}} />
+			</>,
+		);
+		await waitFor(() => assert.equal(page!.screen.getAllByRole("checkbox").length, 7));
+		const choices = page.screen.getAllByRole("checkbox");
+		assert.ok(choices.every((choice) => choice.hasAttribute("data-disabled")));
+		assert.deepEqual(
+			choices.map((choice) => choice.hasAttribute("data-checked")),
+			[true, true, false, true, false, false, true],
 		);
 		assert.deepEqual(page.errors, []);
 	});

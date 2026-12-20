@@ -203,13 +203,13 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 				thing: thingAtPi(skills, SkillsKind.name, ["read", "edit"]),
 				viewport,
 				serve: [
-					standIn(SkillsKind, ({ self, answer }) => ({
+					standIn(SkillsKind, ({ self }) => ({
 						user: () => switches.user.watch(self),
 						project: () => switches.project.watch(self),
-						set: async (args, ctx) => {
+						set: async (args) => {
 							if (args.user !== undefined) switches.user.set(args.user);
 							if (args.project !== undefined) switches.project.set(args.project);
-							return answer("set", args, ctx);
+							return null;
 						},
 					})),
 					...lists.served,
@@ -293,6 +293,8 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 				[{ user: false }],
 				"the user's switch turned off",
 			);
+			await waitFor(() => assert.ok(!document.querySelector("[data-skills-switch][data-disabled]")));
+			assert.ok(!document.querySelector("[data-error-line]"));
 			assert.deepEqual(p.errors, []);
 		});
 

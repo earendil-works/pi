@@ -6,15 +6,11 @@
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
-	CheckRow,
-	ErrorLine,
 	type MakeProps,
 	RowList,
 	RowNote,
-	SwitchRow,
 	TextRow,
 	type ThingSettingsProps,
-	useAction,
 	useHeld,
 	useMakeState,
 	useMessages,
@@ -25,6 +21,7 @@ import { AgentsFilesList, applied } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
+import { SourceRows } from "./switches-form.tsx";
 
 /** What the make form hands over. */
 type Props = MakeProps<AgentsFilesSwitches>;
@@ -54,14 +51,22 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
-function MakeForm({ onState, start, prefill }: Props & { readonly start: AgentsFilesSwitches }) {
+function MakeForm({ blocked, onState, start, prefill }: Props & { readonly start: AgentsFilesSwitches }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState(() => ({ ...start, ...prefill }));
 	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
 	return (
 		<div data-agents-files-make="">
 			<RowNote>{t("agentsFilesNote")}</RowNote>
-			<Switches onTurn={(switch_, on) => setShown({ ...shown, [switch_]: on })} values={shown} row={CheckRow} />
+			<SourceRows
+				names={FILE_SWITCHES}
+				prefix="agents-files"
+				label={(name) => t(name)}
+				values={shown}
+				kind="draft"
+				blocked={blocked}
+				onTurn={(name, on) => setShown({ ...shown, [name]: on })}
+			/>
 		</div>
 	);
 }
@@ -76,20 +81,21 @@ export function AgentsFilesSettings({
 	held,
 	readOnly,
 }: ThingSettingsProps<typeof AgentsFilesKind, typeof FILE_SWITCHES>) {
-	const action = useAction(held);
 	const { t } = useMessages(messages);
 	const switches = held.data;
-	const edit = readOnly ? undefined : held.can.edit;
-	const set = edit?.set;
+	const set = readOnly ? undefined : held.can.edit?.set;
 	return (
 		<Stack gap="xxSmall">
 			<RowNote data={{ "data-agents-files-note": "" }}>{t("agentsFilesNote")}</RowNote>
-			<Switches
-				disabled={action.pending}
-				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
+			<SourceRows
+				names={FILE_SWITCHES}
+				prefix="agents-files"
+				label={(name) => t(name)}
 				values={switches}
+				kind="saved"
+				held={held}
+				save={set === undefined ? undefined : (name, on, ctx) => set({ [name]: on }, ctx)}
 			/>
-			<ErrorLine text={action.error} />
 			<PlaceList
 				kind={AgentsFilesKind}
 				Line={Line}
@@ -156,32 +162,3 @@ function Line({ line }: { readonly line: PlaceLine }) {
 
 /** The switches, in the order the agent reads their files: what the part's and the form's holds read. */
 export const FILE_SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
-
-/** The three switch rows showing `values`; without `onTurn` they can't be turned. */
-function Switches({
-	values,
-	onTurn,
-	disabled = false,
-	row: Row = SwitchRow,
-}: {
-	readonly values: AgentsFilesSwitches;
-	readonly onTurn: ((name: keyof AgentsFilesSwitches, on: boolean) => void) | undefined;
-	readonly disabled?: boolean;
-	readonly row?: typeof CheckRow;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<RowList>
-			{FILE_SWITCHES.map((name) => (
-				<Row
-					checked={values[name]}
-					data={{ "data-agents-files-switch": name }}
-					disabled={disabled}
-					key={name}
-					label={t(name)}
-					onChange={onTurn === undefined ? undefined : (on) => onTurn(name, on)}
-				/>
-			))}
-		</RowList>
-	);
-}

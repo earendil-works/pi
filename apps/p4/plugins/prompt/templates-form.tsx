@@ -4,14 +4,11 @@
 
 import { Stack } from "@earendil-works/elanor-react";
 import {
-	CheckRow,
-	ErrorLine,
 	type MakeProps,
 	RowList,
 	RowNote,
 	TextRow,
 	type ThingSettingsProps,
-	useAction,
 	useHeld,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
@@ -33,7 +30,7 @@ const LOOK: SwitchesLook = {
 
 /** The make form (`SwitchesMake`). */
 export function TemplatesMake(props: MakeProps<TemplatesSwitches>) {
-	return <SwitchesMake {...props} kind={TemplatesKind} look={LOOK} row={CheckRow} />;
+	return <SwitchesMake {...props} kind={TemplatesKind} look={LOOK} />;
 }
 
 /**
@@ -46,21 +43,13 @@ export function TemplatesSettings({
 	held,
 	readOnly,
 }: ThingSettingsProps<typeof TemplatesKind, typeof SWITCHES>) {
-	const action = useAction(held);
 	const { t } = useMessages(messages);
 	const switches = held.data;
-	const edit = readOnly ? undefined : held.can.edit;
-	const set = edit?.set;
+	const set = readOnly ? undefined : held.can.edit?.set;
 	return (
 		<Stack gap="xxSmall">
 			<RowNote data={{ "data-templates-note": "" }}>{t("templatesNote")}</RowNote>
-			<SwitchRows
-				disabled={action.pending}
-				look={LOOK}
-				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
-				values={switches}
-			/>
-			<ErrorLine text={action.error} />
+			<SwitchRows held={held} look={LOOK} set={set} values={switches} />
 			<PlaceList
 				kind={TemplatesKind}
 				Line={Line}

@@ -56,12 +56,17 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 	const open = async (
 		place: WorkspaceId,
 		viewport: Viewport,
-		options: { readonly workingFolder?: boolean; readonly global?: boolean; readonly nearer?: boolean } = {},
+		options: {
+			readonly workingFolder?: boolean;
+			readonly global?: boolean;
+			readonly nearer?: boolean;
+			readonly beforeGlobal?: () => Promise<void>;
+		} = {},
 	) => {
 		const switches = {
-			serverGlobal: standInValue(true),
-			machineGlobal: standInValue(true),
-			workingFolder: standInValue(options.workingFolder ?? true),
+			serverGlobal: standInValue<boolean>(true),
+			machineGlobal: standInValue<boolean>(true),
+			workingFolder: standInValue<boolean>(options.workingFolder ?? true),
 		};
 		const global = options.global === false ? [] : [{ path: GLOBAL, source: "serverGlobal" as const, same: 0 }];
 		const foundAt = (folder: string): FoundFiles => {
@@ -84,11 +89,18 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 				...(nearer === undefined ? {} : { nearer }),
 				viewport,
 				serve: [
-					standIn(AgentsFilesKind, ({ self, answer }) => ({
+					standIn(AgentsFilesKind, ({ self }) => ({
 						serverGlobal: () => switches.serverGlobal.watch(self),
 						machineGlobal: () => switches.machineGlobal.watch(self),
 						workingFolder: () => switches.workingFolder.watch(self),
-						set: (args, ctx) => answer("set", args, ctx),
+						set: async (args) => {
+							if (args.serverGlobal !== undefined) await options.beforeGlobal?.();
+							for (const name of FILE_SWITCHES) {
+								const value = args[name];
+								if (value !== undefined) switches[name].set(value);
+							}
+							return null;
+						},
 					})),
 					...lists.served,
 					{
@@ -140,6 +152,39 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 			.holds()
 			.filter((hold) => hold.contract === AgentsFilesList.name)
 			.map((hold) => JSON.parse(hold.params));
+
+	it("keeps the saved files during a pending or refused change and retries only that source", async () => {
+		const first = Promise.withResolvers<void>();
+		let attempts = 0;
+		const p = await open(PI, DESKTOP, {
+			beforeGlobal: async () => {
+				if (++attempts === 1) await first.promise;
+			},
+		});
+		await listing(GLOBAL);
+		const [global, machine, folder] = p.screen.getAllByRole("switch");
+		await p.user.click(global!);
+		await waitFor(() => assert.ok(global!.hasAttribute("data-disabled")));
+		assert.equal(machine!.hasAttribute("data-disabled"), false, "another source can still save");
+		await p.user.click(machine!);
+		await waitFor(() => assert.equal(machine!.getAttribute("aria-checked"), "false"));
+		assert.equal(global!.getAttribute("aria-checked"), "true");
+		first.reject(new Error("Refused"));
+		const refusal = () => global!.closest("li")?.nextElementSibling?.querySelector("[data-error-line]");
+		await waitFor(() => assert.ok(refusal(), "refusal by the source that failed"));
+		await p.user.click(folder!);
+		await waitFor(() => assert.equal(folder!.getAttribute("aria-checked"), "false"));
+		assert.ok(refusal(), "saving another source keeps the refusal");
+		assert.deepEqual(await listing(GLOBAL), [GLOBAL]);
+		await p.user.click(global!);
+		await line("none", "the global file leaves on retry");
+		assert.ok(!refusal());
+		assert.deepEqual(
+			p.log.calls.filter((call) => call.method === "set").map((call) => call.args),
+			[{ serverGlobal: false }, { machineGlobal: false }, { workingFolder: false }, { serverGlobal: false }],
+		);
+		assert.deepEqual(p.errors, []);
+	});
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
