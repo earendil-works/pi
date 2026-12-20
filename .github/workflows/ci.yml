@@ -77,7 +77,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
+          # The newest Node 26, not the runner image's cached one, which can lag behind p4's floor (`engines.node`).
           node-version: 26
+          check-latest: true
           cache: npm
 
       - name: Install dependencies
