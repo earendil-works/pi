@@ -61,6 +61,10 @@ describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
 			const chosen = '[data-open] [data-pick-option][aria-selected="true"]';
 			const { browser } = w.page;
 			await browser.settled(chosen);
+			// The popup scales in. The option can already receive a press before it reaches its layout height.
+			await browser.wait(
+				`(() => { const option = document.querySelector('${chosen}'); return option && option.getBoundingClientRect().height === option.offsetHeight; })()`,
+			);
 			assert.ok(await w.gone("[data-pick-sheet]"));
 			for (const target of [trigger, chosen]) {
 				const { width, height } = await browser.box(target);
