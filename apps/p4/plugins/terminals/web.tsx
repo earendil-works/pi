@@ -27,6 +27,9 @@ export default defineFacet((_host, self) => {
 			// A terminal works beside the conversation it serves: under it, the transcript keeping most of the height.
 			placement: "below",
 			commands: TerminalsCommands,
+			// Drawing it again attaches to the terminal anew and drops its scrollback on the page: kept mounted while another
+			// view shows.
+			keepMounted: true,
 		}),
 	]);
 	self.contribute(MachineSettingsParts, [

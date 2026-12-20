@@ -119,6 +119,9 @@ export default defineFacet((host, self) => {
 			component: (props: SidePartProps<StepsSpot | undefined>) => <StepsView {...props} models={models} />,
 			route: stepsRoute,
 			opens: "open",
+			// Drawing it again reads the steps anew and drops the scroll and what is open: kept mounted while another view
+			// shows.
+			keepMounted: true,
 		}),
 		sidePart({
 			token: SummaryPane,
