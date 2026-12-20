@@ -694,9 +694,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   names itself with `TitleBarTitle { title, subtitle?, icon? }` after the items. The title truncates in the room the
   items leave. On a standalone phone the bar shows `subtitle / title` on one line. The subtitle takes at most a third
   of that room. At 11rem or less it disappears with the slash. Below 4rem only the icon remains, so an active session
-  keeps its status mark. Other separate bars put the subtitle below the title, drop the icon below 8rem and hide the
-  whole title below 4rem. In a shared desktop row the title takes its content's width up to eight large control heights
-  (20rem) and truncates without either cutoff. Below one large control's height (2.5rem) it omits the subtitle. The latest
+  keeps its status mark. Other bars show no subtitle, the title alone centred on the bar; a separate one drops the icon
+  below 8rem and hides the whole title below 4rem. In a shared desktop row the title takes its content's width up to
+  eight large control heights (20rem) and truncates without either cutoff. The latest
   mounted title shows; with none the bar has no title. Both items and titles render where you declare them, so they
   keep your context. The bar shows the items in tree order, your frame's before
   your screen's; what doesn't fit folds into ⋯ from the end, the deepest and last declared first, at both widths: no

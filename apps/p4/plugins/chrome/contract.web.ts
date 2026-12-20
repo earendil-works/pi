@@ -149,12 +149,11 @@ export type TitleBarViewProps = {
 export const TitleBarView = chromeWeb.component<TitleBarViewProps>("title-bar-view");
 
 /**
- * What the page shows, named in the title bar after its items: its `icon`, its `title` (a heading) on the bar's text
- * baseline and a `subtitle` in the secondary colour; any content (a link to another place, a control). The title never
- * makes an item fold. A standalone phone shows `subtitle / title` on one line, omitting the subtitle and slash at
- * 11rem or less of room and the heading below 4rem. Other separate bars put the subtitle below the title, drop the
- * icon below 8rem and hide the whole title below 4rem. A shared desktop row lifts the title to fit the subtitle,
- * omitting the subtitle below 2.5rem of height. It takes its content's width up to eight large control heights (20rem)
+ * What the page shows, named in the title bar after its items: its `icon` and its `title` (a heading) centred on the
+ * bar; any content (a link to another place, a control). The title never makes an item fold. Only a standalone phone
+ * shows the `subtitle`: `subtitle / title` on one line, omitting the subtitle and slash at 11rem or less of room and
+ * the heading below 4rem. Other separate bars drop the icon below 8rem and hide the whole title below 4rem. A shared
+ * desktop row takes its content's width up to eight large control heights (20rem)
  * and truncates without either width cutoff. The shared phone bar omits the title. The latest mounted shows; with none mounted
  * the bar has no title. Not inside a hosted view, as `TitleBarItem`.
  */

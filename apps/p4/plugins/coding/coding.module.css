@@ -15,6 +15,8 @@
 	/* Keep the whole shared row when the shell supplies a height (even 0px). Only in a browser
 	 * is the height absent, making this variable invalid so the free rail below falls back to zero. */
 	--host-title-row: calc(var(--title-row-block-size) + 0 * var(--titlebar-area-height));
+	/* The row's whole height, also where the rail takes the row's room (`data-row-free`, below). */
+	--app-title-row: var(--title-row-block-size, 0px);
 
 	display: flex;
 	flex: 1;
@@ -277,6 +279,29 @@
 	inset-block-start: 0;
 	z-index: 1;
 	background: inherit;
+}
+
+/* Beside a session's tabs gone up into the row (`data-title-row="up"`, the layout's), the compact rail's room in the
+ * row takes the tabs' band fill and their foot hairline, and its border starts at that hairline, so the row reads as
+ * one bar across the window: in a shell its mark stands on that bar; in a browser the rail's top lies in the row
+ * itself. A border can't be covered by content, so fill, hairline and border are the rail's own backgrounds; the
+ * spacer inherits them (sized to its box, the row's height) to cover what scrolls under it, and the rail's top gap
+ * moves below the spacer to keep the two flush. The border's image is one vertical gradient, sliced 1px at the sides
+ * only, so it draws on whichever side is the inline end. */
+.app:has([data-title-row="up"]) .sidebar[data-collapsed] {
+	--band: var(--semantic-color-background-surface);
+	--foot: calc(var(--app-title-row) - var(--semantic-dimension-border-width-default));
+	padding-block-start: 0;
+	background:
+		linear-gradient(var(--semantic-color-border-secondary), var(--semantic-color-border-secondary)) 0 var(--foot) /
+		100% var(--semantic-dimension-border-width-default) no-repeat,
+		linear-gradient(var(--band), var(--band)) top / 100% var(--foot) no-repeat,
+		var(--semantic-color-background-canvas);
+	border-image: linear-gradient(var(--band) var(--foot), var(--semantic-color-border-secondary) var(--foot)) 0 1;
+}
+
+.app:has([data-title-row="up"]) .sidebar[data-collapsed] > .titleRow {
+	margin-block-end: var(--semantic-dimension-space-gap-small);
 }
 
 /* The rail's swipe (drawer-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one

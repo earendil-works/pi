@@ -4,8 +4,8 @@
  * is cut but the title. On a desktop the chrome's end items normally keep to half the bar, the Plugins label and the
  * account's name (capped itself) truncating. In the shared desktop row the slots and title sit on the right in either
  * writing direction, leaving the rest of the row to the app.
- * The title: the icon, the title in a heading's type on the bar's text baseline, the subtitle under it in a smaller
- * type or before it on a standalone phone. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
+ * The title: the icon and the title in a heading's type on the bar's text baseline, centred on the bar; the subtitle
+ * only before it on a standalone phone. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
 .bar {
 	flex-wrap: nowrap;
@@ -106,7 +106,6 @@
 
 /* In the row's form, the end items keep to the end, the items and the title packed beside them. */
 .bar[data-top-bar="row"] {
-	container: title-bar-row / size;
 	overflow: clip;
 	justify-content: flex-end;
 }
@@ -204,31 +203,13 @@
 	container-type: normal;
 }
 
-/* Equal space above and below centres the title and its icon on the bar. The subtitle sits below the title's text. */
+/* Equal space above and below centres the title and its icon on the bar. */
 .titleBlock {
 	display: grid;
 	flex: 1 1 auto;
 	grid-template-columns: auto minmax(0, 1fr);
 	grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
 	min-inline-size: 0;
-}
-
-/* The subtitle borrows space above the title in a short row. Below a large control's height
- * (2.5rem), enlarged text no longer fits both lines in a fixed shell row. */
-.bar[data-top-bar="row"] .titleBlock {
-	grid-template-rows: minmax(0, 1fr) auto minmax(min-content, 1fr);
-}
-
-@container title-bar-row (height < 2.5rem) {
-	.titleBlock .subtitle {
-		display: none;
-	}
-}
-
-/* A narrow window's bar under a shell is too short for a second line: it shows the title alone. The phone browser's
- * bar keeps its subtitle inline (below). */
-.bar[data-top-bar="phone"]:not([data-standalone-phone-bar]) .titleBlock .subtitle {
-	display: none;
 }
 
 /*
@@ -282,26 +263,10 @@
 	white-space: nowrap;
 }
 
-/*
- * The subtitle: Elanor's smallest UI type in the secondary colour, one line under the title's text, truncated. It starts
- * at the title line's descent, not under its leading (the strut's half-leading taken back).
- */
+/* The subtitle (the place) shows on a standalone phone bar only (below). A desktop bar names the title alone, centred
+ * on the bar beside the app's tabs, and a phone bar under a shell is too short for it. */
 .subtitle {
-	display: flex;
-	grid-row: 3;
-	grid-column: 2;
-	align-self: start;
-	min-inline-size: 0;
-	margin-block-start: calc(
-		var(--semantic-typography-ui-primary-font-size) *
-		(1 - var(--semantic-typography-ui-primary-line-height)) /
-		2
-	);
-	overflow: hidden;
-	font: var(--semantic-typography-ui-tertiary);
-	letter-spacing: var(--semantic-typography-ui-tertiary-letter-spacing);
-	color: var(--semantic-color-text-secondary);
-	white-space: nowrap;
+	display: none;
 }
 
 /* A phone browser has one line. The subtitle takes at most a third; the heading gets the rest.
@@ -330,10 +295,12 @@
 		flex: none;
 		align-self: center;
 		max-inline-size: 33%;
-		margin: 0;
+		overflow: hidden;
 		font: var(--semantic-typography-ui-primary);
 		letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
+		color: var(--semantic-color-text-secondary);
 		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.titleLine {
