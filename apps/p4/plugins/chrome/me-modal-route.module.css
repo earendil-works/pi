@@ -158,15 +158,15 @@
  * face): a grouped list instead, its lines between rows only, none under a heading or after the last row, each where
  * the rows' text starts and ends (a row's padding in from its box).
  */
-:is(.group, .groups) > ul {
-	border-block-start: 0;
+:is(.group, .phoneSignOut) > ul {
+	border-block: 0;
 }
 
-:is(.group, .groups) > ul > li {
+:is(.group, .phoneSignOut) > ul > li {
 	border-block-end: 0;
 }
 
-:is(.group, .groups) > ul > li + li::before {
+:is(.group, .phoneSignOut) > ul > li + li::before {
 	position: absolute;
 	inset-block-start: 0;
 	inset-inline: var(--semantic-dimension-space-padding-small);
@@ -176,8 +176,8 @@
 }
 
 /* A row's fill (hovered, focused) takes the place of the lines at its edges. */
-:is(.group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible))::before,
-:is(.group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible)) + li::before {
+:is(.group, .phoneSignOut) > ul > li:has(> :is(a, button):is(:hover, :focus-visible))::before,
+:is(.group, .phoneSignOut) > ul > li:has(> :is(a, button):is(:hover, :focus-visible)) + li::before {
 	visibility: hidden;
 }
 
@@ -224,11 +224,20 @@
 	white-space: nowrap;
 }
 
-/* The list's page: the head, the groups of sections, then Sign out, the gap between groups of rows. */
+/*
+ * The list's page: the head, the groups of sections, then Sign out. No gap of its own: each group's heading brings the
+ * room above it (the kit's), and Sign out, a list of no heading, as much room above it.
+ */
 .groups {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+.phoneSignOut {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
 }
 
 /* The head's initial where the rows' icons start. */

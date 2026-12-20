@@ -1,8 +1,8 @@
 /*
  * The person's own modal route's own sections (me-profile.tsx, me-preferences.tsx, me-sign-ins.tsx): a column of
  * groups of rows, as wide as a medium content column at most, a little room above it (the pane leaves a section's top
- * to it); a group's small heading close over its rows, the groups set apart by room above each heading, no line.
- * Elanor's tokens only.
+ * to it); a group's small heading close over its rows, the groups set apart by the room the kit's heading keeps above
+ * it (none above the first: the section's own room is there), no line. Elanor's tokens only.
  */
 .body {
 	display: flex;
@@ -18,8 +18,9 @@
 	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
-.group + .group {
-	margin-block-start: var(--semantic-dimension-space-gap-large);
+/* The kit's heading (an h3). */
+.group:first-of-type > h3 {
+	padding-block-start: 0;
 }
 
 /* More sign-ins: under the rows, its text where theirs starts. */

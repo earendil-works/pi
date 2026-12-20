@@ -366,7 +366,7 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 											</section>
 										))}
 										{signOut === undefined ? null : (
-											<>
+											<div className={styles.phoneSignOut}>
 												<RowList>
 													<ActionRow
 														data={{ "data-me-sign-out": "" }}
@@ -378,7 +378,7 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 													/>
 												</RowList>
 												<ErrorLine text={signOut.error} />
-											</>
+											</div>
 										)}
 									</div>
 								) : chosen === undefined ? (
