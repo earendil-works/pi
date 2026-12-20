@@ -7506,8 +7506,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   if it also has no things.
 
   With things on, each level lists its things after its places, at the same indent. At Pi they appear under
-  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings and
-  under **Things here** in its area's "+" menu. The rail lists only the session itself.
+  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings.
+  Its area's "+" menu offers those without an open tab. The rail lists only the session itself.
 
   The rail groups things that live here by kind, as the place's Settings face does. The headless model gets the
   grouping from the page's `useKindGrouping()` through `useGrouping` on its level source. `groupRows` puts groups
@@ -7726,7 +7726,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   there lets them in, else seen from the session where its `Locate` does (a guest of the session, a thing from above;
   a hidden row never counts: it says what a Hide holder would get were it shown), by the view order as a tab
   resolves it (its kind's view, else its Settings face), "Not available", naming nothing, while the reader may not see
-  it, until closed (the agent's `open`, a card's Open, Things here, a placed frame's Things · N). `useSessionSide()` opens them (section 18).
+  it, until closed (the agent's `open`, a card's Open, the "+" menu, a placed frame's Things · N). `useSessionSide()` opens them (section 18).
   - **Where a view opens:** a view open already stays where it is; a side entry the person picks from a pane's "+" menu
     opens from that pane by its placement: placed `below` (Terminals) in a pane split under it, which keeps 65 % of the
     height; placed `beside` (Files, the default) as a tab of the pane directly right of it, else in a pane split off to
@@ -7746,11 +7746,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "+" opens a menu of the side entries `opens: "menu"` (the Files pane, Terminals), each by its icon and title: an
     entry with one tab only while it isn't open anywhere in the area (a pick never closes one), one with a tab per piece
     always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step).
-    **Things here** at the end of the menu opens a second page listing the session's things except its fixed parts
-    (as Things · N lists them), each by its kind's icon and name. A checkmark at the end of the row marks a
-    thing open anywhere in the area. Opening or closing a tab leaves the list order unchanged.
-    A pick focuses its existing tab or opens it beside that pane. The back arrow returns to the first page.
-    The row stays hidden while the list loads or is empty. A failed listing shows the error on the second page.
+    After the side entries, the same menu lists the session's things except fixed parts and things open in
+    any pane. Each row shows the kind's icon and the thing's name. A pick opens it beside that pane.
+    Closing its tab returns the thing to its place in the list.
+    While the list loads or is empty, only the side entries appear. A failed listing shows the error in the menu.
     Nothing to offer, no "+". Closing the last view gives the
     transcript the whole area. On desktop web and in the Radius shell the grid shares the window's top row
     (section 21, "The pane grid", `extendIntoTitleBar`): its top bands of tabs go up into the row only when every
@@ -7759,8 +7758,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
     between panes.
   - **Phone:** no grid: one view full screen under a flat strip of tabs. Chat (the transcript) stays at the start,
-    "+" and ⋯ at the end. The "+" offers the same choices as on desktop in one bottom sheet, with **Things here** on its
-    second page. Back dismisses the sheet from either page. The ⋯ opens the tabs sheet (`PaneTabMenu` below) whenever
+    "+" and ⋯ at the end. The "+" offers the same choices in the same order as on desktop in one bottom sheet.
+    Back dismisses the sheet. The ⋯ opens the tabs sheet (`PaneTabMenu` below) whenever
     there is a view besides Chat. Between Chat and the controls the open views scroll sideways, each with a
     readable name and a dot while unseen. Only the shown view has a ×, and only while its whole tab is in sight.
     Changing views scrolls the new tab into view; a view opened unseen scrolls into view so its dot is seen.

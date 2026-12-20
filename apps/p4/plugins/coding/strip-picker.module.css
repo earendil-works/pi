@@ -8,10 +8,6 @@
 	margin-block: var(--semantic-dimension-space-gap-x-small);
 }
 
-:is(.menu, .choices) .openCheck {
-	color: var(--semantic-color-icon-information);
-}
-
 /* As in Share, scroll long lists inside the sheet so its header stays in reach. */
 .choices {
 	max-block-size: min(60dvh, 36rem);

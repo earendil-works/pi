@@ -8,8 +8,8 @@
 // script's, while it runs and once it settled (an item card: "Plan", "Shown", Open), at the same row; a thing
 // the reader isn't let in on reads "Showed something", "Not available", no Open; Things · N in a placed frame's header
 // (`test/plugins/coding-frame-probe`) counts the session's things but its fixed parts (its agent thing) and lists them as
-// Settings does, a popover on a desktop and a sheet on a phone; Things here in "+" lists them all,
-// marking the open ones and focusing a pick in its existing tab; Settings, its own path, lists a place's fixed part of another kind (a crew's badge).
+// Settings does, a popover on a desktop and a sheet on a phone. The "+" lists only unopened things.
+// Settings, its own path, lists a place's fixed part of another kind (a crew's badge).
 // In a browser on the real server: `session-things.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -289,8 +289,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 		});
 	});
 
-	describe(`Things here in + (${form})`, () => {
-		it("keeps the session's things in order, marking open tabs and focusing a pick in its existing tab", async () => {
+	describe(`Session things in + (${form})`, () => {
+		it("keeps the session's things in order, leaving out open tabs until closed", async () => {
 			const p = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport }, context);
 			page = p;
 			await present("[data-coding-session]");
@@ -302,21 +302,17 @@ for (const viewport of [PHONE, DESKTOP]) {
 				{ thing: two, kind: DocumentKind.name, name: "Document two", ticks: ["read"] },
 			]);
 			const item = (thing: string) => `[data-coding-add-thing='${thing}']`;
-			async function list() {
+			async function list(first: string, ...rest: string[]) {
 				await p.user.click(await present("[data-coding-add]"));
-				const row = await present("[data-coding-things-here]");
+				const row = await present(item(first));
 				if (viewport.phone) assert.ok(p.screen.getByRole("dialog", { name: "Add" }).contains(row));
-				assert.equal(row.textContent, "Things here");
-				assert.ok(document.querySelector("[data-coding-add-thing]") === null, "no documents at the top level");
-				await p.user.click(row);
-				const first = await present(item(plan));
-				if (viewport.phone) assert.ok(p.screen.getByRole("dialog", { name: "Things here" }).contains(first));
+				assert.ok(p.screen.queryByText("Things here") === null);
 				assert.deepEqual(
 					[...document.querySelectorAll<HTMLElement>("[data-coding-add-thing]")].map(
 						(row) => row.dataset.codingAddThing,
 					),
-					[plan, two],
-					"same order with the fixed agent left out",
+					[first, ...rest],
+					"only unopened things in session order",
 				);
 			}
 			async function pick(thing: string) {
@@ -324,25 +320,16 @@ for (const viewport of [PHONE, DESKTOP]) {
 				await present(`[data-coding-area='thing:${thing}']`);
 				await waitFor(() => assert.ok(document.querySelector("[data-coding-add-menu]") === null));
 			}
-			await list();
-			assert.ok(document.querySelector("[data-coding-open-thing]") === null);
-			await p.user.click(p.screen.getByLabelText("Back to Add a view"));
-			await waitFor(() => assert.ok(document.querySelector(item(plan)) === null));
-			await p.user.click(await present("[data-coding-things-here]"));
+			await list(plan, two);
 			await pick(plan);
-			await list();
-			const role = viewport.phone ? "button" : "menuitem";
-			assert.ok(
-				p.screen.getByRole(role, { name: "Plan, Already open in a tab" }) === document.querySelector(item(plan)),
-			);
-			assert.ok(p.screen.getByRole(role, { name: "Document two" }) === document.querySelector(item(two)));
+			await list(two);
 			await pick(two);
-			await list();
-			assert.equal(document.querySelectorAll("[data-coding-open-thing]").length, 2);
-			await pick(plan);
-			const tab = viewport.phone ? "data-coding-chip" : "data-pane-tab";
-			assert.equal(document.querySelectorAll(`[${tab}='thing:${plan}']`).length, 1, "one tab for Plan");
-			await present(`[${tab}='thing:${two}']`);
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-add]") === null, "nothing left to add"));
+			const close = viewport.phone ? "data-coding-chip-close" : "data-pane-close";
+			await p.user.click(await present(`[${close}='thing:${two}']`));
+			await present("[data-coding-add]");
+			await p.user.click(await present(`[${close}='thing:${plan}']`));
+			await list(plan, two);
 			assert.deepEqual(p.errors, []);
 		});
 	});

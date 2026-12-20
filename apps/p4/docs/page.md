@@ -862,8 +862,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - The coding app's phone session strip matches the desktop tab height of 36 px by default.
   Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when
   inactive, so a second tap cannot land on a neighbouring tab. Its × and + buttons keep Elanor's own sizes.
-  The + drawer uses the same `RowSheet` as New's ⋯ menu, with `RowList` and `ChoiceRow` on both pages.
-  On the second page, Back takes the place of the + icon beside the title.
+  The + drawer uses the same `RowSheet` as New's ⋯ menu. Side entries and unopened session things share one
+  scrolling `RowList` of `ChoiceRow`s.
   The ⋯ opens `PaneTabMenu` in the same `RowSheet`. Its `ChoiceRow` list scrolls independently so the header and
   `ActionRow` close commands stay in reach. The current choice opens in view.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no

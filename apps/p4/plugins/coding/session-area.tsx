@@ -33,7 +33,7 @@ import {
 import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { type Pane, type PaneGroupId, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AddViewButton, addable, ThingsHere } from "./add-view.tsx";
+import { AddViewButton, addable, hasAddChoices } from "./add-view.tsx";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
@@ -77,14 +77,9 @@ export const SessionArea = memo(function SessionArea({
 	const names = useReported<string>();
 	const kept = useReported<boolean>();
 	const offered = useMemo(() => addable(menu, moves.openParts), [menu, moves.openParts]);
-	// Plugins get the things missing from tabs.views. The built-in "+" lists the whole inventory in session order.
 	const unopened = useMemo(() => {
 		if (things.kind !== "ready") return things;
 		return { kind: "ready" as const, rows: things.rows.filter((row) => !moves.openThings.has(row.thing)) };
-	}, [things, moves.openThings]);
-	const inventory = useMemo(() => {
-		if (things.kind === "loading" || (things.kind === "ready" && things.rows.length === 0)) return undefined;
-		return { ...things, open: moves.openThings };
 	}, [things, moves.openThings]);
 	// Each view with its entry (a side entry's; none for a thing), found once per change of the area: the panes, the
 	// tabs' model and the names use it.
@@ -136,8 +131,10 @@ export const SessionArea = memo(function SessionArea({
 	const area = useRef<HTMLDivElement>(null);
 	const tabs = useSessionTabsOf(panes, grid.tree, focused, kinds, offered, unopened, act, area);
 	const groupEnd = useCallback(
-		(group: PaneGroupId) => <AddViewButton entries={tabs.entries} group={group} onAdd={act.add} />,
-		[tabs.entries, act],
+		(group: PaneGroupId) => (
+			<AddViewButton entries={tabs.entries} things={tabs.things} group={group} onAdd={act.add} />
+		),
+		[tabs.entries, tabs.things, act],
 	);
 	return (
 		<SessionTabsProvider value={tabs}>
@@ -157,22 +154,20 @@ export const SessionArea = memo(function SessionArea({
 						/>
 					);
 				})}
-				<ThingsHere value={inventory}>
-					{moves.narrow ? (
-						<SessionStrip panes={panes} tabs={tabs} />
-					) : (
-						<PaneLayout
-							extendIntoTitleBar={extendIntoTitleBar}
-							focused={focused}
-							groupEnd={groupEnd}
-							onChange={act.arrange}
-							onClose={act.close}
-							onFocus={act.focus}
-							panes={panes}
-							tree={grid.tree}
-						/>
-					)}
-				</ThingsHere>
+				{moves.narrow ? (
+					<SessionStrip panes={panes} tabs={tabs} />
+				) : (
+					<PaneLayout
+						extendIntoTitleBar={extendIntoTitleBar}
+						focused={focused}
+						groupEnd={hasAddChoices(tabs) ? groupEnd : undefined}
+						onChange={act.arrange}
+						onClose={act.close}
+						onFocus={act.focus}
+						panes={panes}
+						tree={grid.tree}
+					/>
+				)}
 			</div>
 		</SessionTabsProvider>
 	);

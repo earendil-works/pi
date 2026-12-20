@@ -234,8 +234,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   row, all of them or none (`<PaneLayout extendIntoTitleBar />`); a session frame another app places never does.
   On a phone one view shows under a strip of tabs, Back from a view landing on Chat (target §20, "The session's area").
   Chat stays pinned as the open views scroll. The "+" sheet offers the same choices as the desktop menu.
-  **Things here** lists the session's things and shows a trailing checkmark for those open in any pane.
-  A pick focuses the existing tab or opens a new one. The area hands the grid its whole stored tree (a view whose
+  The session's unopened things follow the side entries. Closing a tab returns its thing to the list.
+  The area hands the grid its whole stored tree (a view whose
   entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id (`arranged`,
   `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden, while
   another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order picked

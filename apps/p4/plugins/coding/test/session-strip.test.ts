@@ -35,10 +35,8 @@ import { BY } from "../../../test/things/kind-server.ts";
 async function recall(w: CodingWorld, thing: ThingId, frame = ""): Promise<void> {
 	await press(w, `${frame} [data-coding-add]`);
 	const { browser } = w.page;
-	await browser.settled("[role=dialog]:has([data-coding-things-here])");
-	await press(w, "[data-coding-things-here]");
 	const item = `[data-coding-add-thing='${thing}']`;
-	await browser.settled(item);
+	await browser.settled(`[role=dialog]:has(${item})`);
 	await press(w, item);
 }
 
@@ -62,7 +60,12 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			const doc = await makeDocument(w, "Release notes");
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await checkSides("[data-coding-strip]", 0);
-			await checkSides("[data-transcript-spacer='top']", 12);
+			const column = "[data-transcript-scroller] [data-selectable]";
+			await checkSides(column, 0);
+			assert.equal(
+				await browser.evaluate(`getComputedStyle(document.querySelector("${column}")).paddingInline`),
+				"12px",
+			);
 			await checkSides("[data-coding-session] [data-composer-field]", 12);
 			await recall(w, doc);
 			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 0);

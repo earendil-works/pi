@@ -209,7 +209,7 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 		}
 	});
 
-	it("keeps the bands down and Things here reachable by scrolling a group narrower than its controls", async () => {
+	it("keeps the bands down and the + menu reachable by scrolling a group narrower than its controls", async () => {
 		const { w, things } = await world(3);
 		try {
 			const tree: Node = {
@@ -246,13 +246,12 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 					&& button.contains(document.elementFromPoint(box.left + box.width / 2, ${y}));
 			})()`);
 			await browser.click(add);
-			await browser.wait(`document.querySelector("[data-coding-things-here]") !== null`);
-			await browser.click("[data-coding-things-here]");
-			await browser.wait(`document.querySelector("[data-coding-add-thing='${things[2]}']") !== null`);
-			// The first two are already open. Select an inactive one without adding another tab.
-			await browser.click(`[data-coding-add-thing='${things[0]}']:has([data-coding-open-thing])`);
-			await browser.wait(`document.querySelector("[data-coding-area='${thingPane(things[0]!)}']") !== null`);
-			assert.equal(await browser.evaluate(`document.querySelectorAll("[data-pane-tab]").length`), 3);
+			const unopened = `[data-coding-add-thing='${things[2]}']`;
+			await browser.settled(unopened);
+			assert.equal(await browser.evaluate(`document.querySelectorAll("[data-coding-add-thing]").length`), 1);
+			await browser.click(unopened);
+			await browser.wait(`document.querySelector("[data-coding-area='${thingPane(things[2]!)}']") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelectorAll("[data-pane-tab]").length`), 4);
 			noErrors(w);
 		} finally {
 			await w.close();

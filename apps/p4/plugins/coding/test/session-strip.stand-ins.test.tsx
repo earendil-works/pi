@@ -312,10 +312,9 @@ describe("a session's area on a phone, on stand-ins", () => {
 		// The closed thing can be recalled again.
 		assert.deepEqual(chips(), [CHAT]);
 		await page.user.click(await present("[data-coding-strip] [data-coding-add]"));
-		await page.user.click(await present("[data-coding-things-here]"));
+		await present(`[data-coding-add-item='${NOTES}']`);
 		const closed = await present(`[data-coding-add-thing='${plan}']`);
 		assert.equal(closed.textContent, "Plan");
-		assert.ok(closed.querySelector("[data-coding-open-thing]") === null, "closing Plan cleared its open state");
 		assert.deepEqual(page.errors, []);
 	});
 });

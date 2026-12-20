@@ -5,7 +5,7 @@
 // phone's width (400 px) and a desktop's (1300 px); a guest not let in on a document made in another session sees
 // "Showed something", "Not available" and no Open (one run, a desktop's). The card's rows live and settled, Things · N
 // and Settings' fixed parts on page stand-ins: `session-things.stand-ins.test.tsx` (ERNDL-1768).
-// In Things here open things keep their icon and get a trailing checkmark. Long names fit on one line at both widths.
+// In the + menu only unopened things appear. Long names fit on one line at both widths.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -53,49 +53,38 @@ function shown(
 
 for (const { name, viewport } of LOOKS) {
 	describe(`open on a session's page at ${name} px`, { skip: BROWSER_SKIP }, () => {
-		it("keeps the kind icon and fits a trailing checkmark after long names in Things here", async () => {
+		it("keeps the kind icon and fits long names in the + menu, leaving out things open in any pane", async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
 				const title = `Release-${"abcdefghij".repeat(18)}`;
 				const long = await madeDocument(w, w.deployFix, title);
 				const short = await madeDocument(w, w.deployFix, "Plan");
-				await w.page.open(address([w.pi, w.p3, w.deployFix], ["~thing", long]));
-				await browser.settled(`[data-coding-view='${thingPane(long)}']`);
+				const open = await madeDocument(w, w.deployFix, "Notes");
+				await w.page.open(address([w.pi, w.p3, w.deployFix], ["~thing", open]));
+				await browser.settled(`[data-coding-view='${thingPane(open)}']`);
 				await press(w, "[data-coding-add]");
-				if (viewport.phone) {
-					await browser.settled("[role=dialog]:has([data-coding-things-here])");
-					assert.equal((await browser.box("[data-coding-things-here]")).height, 48, "a phone choice row");
-				}
-				await press(w, "[data-coding-things-here]");
 				const row = `[data-coding-add-thing='${long}']`;
-				await browser.settled(row);
+				// The opening animation runs on the popup or sheet, not the row we measure.
+				const popup = viewport.phone ? "[role=dialog]" : "[data-coding-add-menu]";
+				await browser.settled(`${popup}:has(${row})`);
+				assert.ok(await browser.evaluate(`document.querySelector("[data-coding-add-thing='${open}']") === null`));
 				const menu = await browser.box("[data-coding-add-menu]");
 				if (!viewport.phone) assert.ok(menu.width < viewport.width / 2, "the menu stays compact");
 				const item = await browser.box(row);
-				if (viewport.phone) assert.equal(item.height, 48, "the same target inside Things here");
+				const entry = await browser.box("[data-coding-add-menu] [data-coding-add-item]");
+				assert.ok(entry.y + entry.height <= item.y, "things follow side entries in the same menu");
+				if (viewport.phone) assert.equal(item.height, 48, "a phone choice row");
 				const other = `[data-coding-add-thing='${short}']`;
-				const closed = await browser.box(other);
-				assert.equal(item.height, closed.height);
-				const look = (selector: string, name: string) =>
-					browser.evaluate<{
-						label: { weight: string; color: string; start: number };
-						trailing: boolean;
-					}>(`(() => {
-						const row = document.querySelector("${selector}");
-						const label = [...row.querySelectorAll("span")].findLast(el => el.textContent === ${JSON.stringify(name)});
-						const text = getComputedStyle(label);
-						const box = label.getBoundingClientRect();
-						const check = row.querySelector("[data-coding-open-thing]")?.getBoundingClientRect();
-						return {
-							label: { weight: text.fontWeight, color: text.color, start: box.x },
-							trailing: !!check && check.width > 0 && check.left >= box.right && check.right <= row.getBoundingClientRect().right,
-						};
-					})()`);
-				const openLook = await look(row, title);
-				const closedLook = await look(other, "Plan");
-				assert.deepEqual(openLook.label, closedLook.label, "same label position and styling");
-				assert.ok(openLook.trailing && !closedLook.trailing, "only the open name has a trailing checkmark");
+				const otherItem = await browser.box(other);
+				assert.equal(item.height, otherItem.height);
+				assert.ok(
+					await browser.evaluate(`(() => {
+						const menu = document.querySelector("[data-coding-add-menu]");
+						return menu.scrollWidth <= menu.clientWidth;
+					})()`),
+					"the long name does not widen the scroll area",
+				);
 				assert.ok(
 					await browser.evaluate(
 						`document.querySelector("${row} svg").isEqualNode(document.querySelector("${other} svg"))`,
@@ -105,7 +94,7 @@ for (const { name, viewport } of LOOKS) {
 				const icon = await browser.box(`${row} svg`);
 				const otherIcon = await browser.box(`${other} svg`);
 				assert.equal(icon.x, otherIcon.x);
-				assert.equal(icon.y - item.y, otherIcon.y - closed.y);
+				assert.equal(icon.y - item.y, otherIcon.y - otherItem.y);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
