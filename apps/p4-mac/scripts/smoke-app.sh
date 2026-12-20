@@ -3,11 +3,10 @@
 # -i`: no Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the
 # builder's. CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from
 # DEVELOPMENT_TEAM (scripts/release-env.sh: the environment, else apps/p4-mac/.env). It needs `swiftc`, perl and the
-# checkout of the app's own commit, installed and built (`npm ci --ignore-scripts`, `npm run hydrate:model-data`, `npm
-# run build`): the probe, p4's socket client and the release test come from the checkout, so a checkout of another
-# commit (by build.json) is refused, and for a release (a team) also one with changes, or an app built with them; the
-# release test reaches pi-ai's built `dist/utils/` through Durable, which has no source export (the release build of
-# p4's build, `pieces:p4:local`, leaves it behind locally, a fresh checkout lacks it).
+# checkout of the app's own commit, installed (`npm ci --ignore-scripts`; no build): the app's copy code
+# (Runtime.swift), p4's test probe and its socket client, run from source, come from the checkout, so a checkout of
+# another commit (by build.json) is refused, and for a release (a team) also one with changes, or an app built with
+# them. Pi Roam's release test runs against the pieces the app ships, where they are built (`pieces:p4:trial`).
 #
 #   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
 #      (scripts/pins/payload-code.txt's, each there and of its one architecture) is valid, with sign-app.sh's identifier
@@ -22,8 +21,7 @@
 #      `pi-roam status` says its server and its supervisor run on the copy's Node, the owner link p4 prints signs in,
 #      the page answers, `pi-roam stop` stops it;
 #   3. a session's worker of that p4 (p4's test probe, a plugin of the Pi's user root) runs the release's worker bundle
-#      on the copy's Node, fits an image and runs a code-mode script;
-#   4. p4's release test (apps/p4/test/release) runs against the copy's p4, on the copy's Node.
+#      on the copy's Node, fits an image and runs a code-mode script.
 #
 #   ./scripts/smoke-app.sh "build/Pi Roam.app"   DEVELOPMENT_TEAM: the Team ID a release must be signed by
 #                                               (CI: 6R72WLY85S)
@@ -63,7 +61,7 @@ else
 			exit 1
 		}
 fi
-# Short paths: a Pi's socket paths must fit macOS's 103 bytes, and the release test makes data directories in $TMPDIR.
+# Short paths: a Pi's socket paths must fit macOS's 103 bytes.
 work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")
 mkdir -p "$work/home" "$work/tmp"
@@ -245,8 +243,7 @@ done
 # the Pi's socket as `pi-roam` asks it: `probe.start` makes a session and holds its worker, which must run the release's
 # worker bundle on the copy's Node; `probe.image` and `probe.script` have that worker fit an image (pi-images' wasm,
 # found from the bundle) and run a code-mode script (quickjs-wasi's wasm, in a thread of the shipped
-# `codemode-worker.js`), under the hardened runtime and Node's entitlements of a release. The release test's own case
-# for this is skipped below.
+# `codemode-worker.js`), under the hardened runtime and Node's entitlements of a release.
 probed="$work/pw"
 mkdir -m 700 "$probed"
 ditto "$p4_dir/test/plugins/probe" "$probed/plugins/probe"
@@ -283,22 +280,3 @@ ask probe.image '{"width":1,"height":1,"collected":true}' >/dev/null
 ask probe.script '{"ok":true,"text":"2,4,6"}' >/dev/null
 [ "$(pi_roam stop --dir "$probed")" = stopped ] || fail "pi-roam stop did not stop the probed Pi"
 echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted an image and ran a script"
-
-# 4. The release test, from the checkout (it reads the checkout's test support and tsc), against the copy, on its
-# Node, with test:release's flags. Not through `node --run test:release -- …`: an option after its file names is no
-# option to the test runner. Three cases are skipped:
-# - "forks a session's worker" finds the server's children through /proc (`childrenOf`, apps/p4/test/support.ts),
-#   which macOS lacks, until the test support finds them on macOS too (written up for Mario on ERNDL-1376). Step 3
-#   checks what it checks.
-# - "under a nested install too" installs the release again from its tarballs with npm: a test of npm's layouts, not
-#   of this install. Neither is here: the tarballs are removed after the build (install-pieces.ts), and the bare PATH
-#   has no npm.
-# - "`pi-roam plugin new --p4`" makes a plugin against a local release's tarballs and installs it with npm: none here
-#   either (`--p4` reads `install/package.json` of a `release:p4:local` folder).
-(cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" \
-	TMPDIR="$work/tmp" P4_RELEASE="$copy/pi-roam" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
-	--test-concurrency=1 --test-timeout=900000 --test-force-exit \
-	--test-skip-pattern="forks a session's worker" --test-skip-pattern="under a nested install too" \
-	--test-skip-pattern="own \`pi-roam plugin new --p4\`" \
-	"test/release/release.test.ts")
-echo "smoke: the release test passed against the copy"

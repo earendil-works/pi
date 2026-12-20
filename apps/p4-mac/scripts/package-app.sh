@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds Pi Roam.app as it ships, locally (ERNDL-1375): this commit's p4 build (`npm run pieces:p4:local`, as CI's
-# pi-roam-build job makes it, without its trial), the payload assembled from it, the unsigned app, its signature from
+# build-pi-roam job makes it, without its trial), the payload assembled from it, the unsigned app, its signature from
 # the inside out and the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089); then the app
 # starting its own Pi end to end (the PackagedApp test plan, AppTests/LaunchTests.swift's start test, ERNDL-1198, and
 # its start of a named Pi picked in the menu bar item, ERNDL-1220: it takes the screen briefly). scripts/dmg.sh packs

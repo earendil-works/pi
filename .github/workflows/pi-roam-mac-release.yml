@@ -8,24 +8,26 @@
 #                   for), and the commit newer than the channel's (scripts/channel.sh). A scheduled run that publishes
 #                   nothing builds nothing.
 #   model-data      pi-ai's model data (`hydrate:model-data`), fetched once for the whole run and tried up to 3 times,
-#                   as the artifact `pi-roam-model-data`, which test, build-pi-roam, test-pi-roam and verify or
-#                   verify-ad-hoc take.
-#   test            the scripts linted, PiKit's tests, the app and its tests compiled, contents.ts checked, the release
-#                   scripts' tests.
+#                   as the artifact `pi-roam-model-data`, which test-app and build-pi-roam take.
+#   test-app        the app's code: swift-format and PiKit's tests (scripts/test-pikit.sh), the app and its tests
+#                   compiled.
+#   test-scripts    the release scripts: linted, contents.ts checked, their tests (scripts/test-scripts.sh).
 #   build-daemons   env-daemons.yml with `stamp`: every system's pi-env daemon, as artifacts named `pi-env-*`.
-#   build-pi-roam   pi-roam-build.yml: Pi Roam's build of those daemons, which the app and the command-line install
-#                   ship, tried as installed, as one tar.
-#   test-pi-roam    pi-roam-release.yml: Pi Roam's release test on this commit.
-#   build-app       pi-roam-mac-build.yml: the unsigned app of that build, with the channel's feed and key when the run
-#                   publishes (an app with no updater otherwise), its contents report.
-#   sign            when the run publishes, after test, build-app and test-pi-roam: the app signed (sign-app.sh),
+#   build-pi-roam   Pi Roam's pieces with those daemons, which the app and the command-line install ship, tried as
+#                   installed with Pi Roam's release test, as the artifact `pi-roam-build.tar`.
+#   build-app       the unsigned app of that build, with the channel's feed and key when the run publishes (an app with
+#                   no updater otherwise), its contents report, as the artifact `Pi-Roam-unsigned.zip`.
+#   sign            when the run publishes, after test-app, test-scripts and build-app: the app signed (sign-app.sh),
 #                   notarized and stapled; the DMG of the stapled app signed, notarized and stapled.
 #   verify          after sign: both as Gatekeeper sees them, every signature and the app's Pi (smoke-app.sh with the
 #                   team), the contents report of the signed app.
 #   verify-ad-hoc   when the run does not publish: the app signed ad hoc, smoke-app.sh without a team, the DMG packed.
 #   publish-app     after verify: the channel's next appcast and deltas (appcast.sh), uploaded to dl (publish.sh).
-#   publish-cli     the nightly only, after test and test-pi-roam: the pieces and their manifest uploaded to dl's
-#                   pi-roam (publish-pieces.sh).
+#   publish-cli     the nightly only, after test-app, test-scripts and build-pi-roam: the pieces and their manifest
+#                   uploaded to dl's pi-roam (publish-pieces.sh).
+#
+# Pi Roam's release test runs once, in build-pi-roam, against the pieces this run ships. The npm form is tested where
+# it is published (build-binaries.yml).
 #
 # Keys: sign, publish-app and publish-cli run in the environment p2-mac-release, which deploys from main only, and only
 # when check says the run publishes. sign holds the certificate and the notary key, publish-app the channel's Sparkle
@@ -35,8 +37,8 @@
 #
 # A run of any other ref builds, tests and checks the app the same way, signed ad hoc: `gh workflow run
 # pi-roam-mac-release.yml --ref <branch or tag>`. Pull requests and pushes can be added as triggers (`pull_request` and
-# `push` with the paths apps/p4-mac/**, apps/p4/**, packages/**, package.json, package-lock.json and the workflows this
-# one calls): check publishes only for main's schedule and dispatch.
+# `push` with the paths apps/p4-mac/**, apps/p4/**, packages/**, package.json, package-lock.json and
+# env-daemons.yml): check publishes only for main's schedule and dispatch.
 
 name: pi-roam-mac-release
 
@@ -67,7 +69,6 @@ env:
   # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
   # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. Every macOS job runs on macOS 27 only; a second
   # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746).
-  # pi-roam-mac-build.yml names its own, the same.
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
   # The Apple team a release is signed by and verified against, and the kind of its certificate (ERNDL-1089):
   # Earendil Works GmbH's (ERNDL-1611). The steps that need them set them as DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY,
@@ -227,8 +228,61 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  test:
+  # The app's code. PiKit's tests start the checkout's real Pi Roam from source on the payload's Node (`P4_NODE`), which
+  # needs the checkout installed and built.
+  test-app:
     needs: [check, model-data]
+    if: needs.check.outputs.build == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/pins/pins.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # The run's model data, which pi-ai's build needs (model-data).
+      - name: Download the model data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pi-roam-model-data
+          path: packages/ai/src/providers/data
+
+      - name: Install and build the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run build:offline
+
+      # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
+      - name: PiKit's tests
+        run: P4_NODE="$(command -v node)" ./scripts/test-pikit.sh
+
+      # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
+      # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
+      # own Pi Roam (UITests/Support/P4.swift).
+      - name: Build the app and its tests
+        run: |
+          xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            -destination 'platform=macOS,arch=arm64'
+
+  # The release scripts. contents.ts's check takes the checkout's tsc and Biome; no test needs the checkout built.
+  test-scripts:
+    needs: check
     if: needs.check.outputs.build == 'true'
     runs-on: xcode-27
     # The release scripts' tests make and mount a few dozen small DMGs (scripts/test/appcast.sh): about 9 minutes on an
@@ -267,8 +321,7 @@ jobs:
           "$bin/shellcheck" scripts/*.sh scripts/test/*.sh
           "$bin/shfmt" -d scripts
 
-      # The payload's Node, which Pi Roam accepts: PiKit's test of the checkout's real Pi Roam runs on it (`P4_NODE`),
-      # and contents.ts's checks and tests below. The runner's login shell has an older one.
+      # The payload's Node: contents.ts and its tests run on it. The runner's login shell has an older one.
       - name: Read the payload's Node version
         id: node
         run: |
@@ -281,31 +334,9 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
-      # The run's model data, which pi-ai's build needs (model-data).
-      - name: Download the model data
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pi-roam-model-data
-          path: packages/ai/src/providers/data
-
-      # Pi Roam from source needs the checkout installed and built.
-      - name: Install and build the checkout
+      - name: Install the checkout
         working-directory: .
-        run: |
-          npm ci --ignore-scripts
-          npm run build:offline
-
-      # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
-      - name: PiKit's tests
-        run: P4_NODE="$(command -v node)" ./scripts/test-pikit.sh
-
-      # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
-      # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
-      # own Pi Roam (UITests/Support/P4.swift).
-      - name: Build the app and its tests
-        run: |
-          xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
-            -destination 'platform=macOS,arch=arm64'
+        run: npm ci --ignore-scripts
 
       # contents.ts's types, lint and format, with the checkout's tsc and Biome. It goes when F4 moves contents.ts to
       # Swift.
@@ -325,44 +356,201 @@ jobs:
     permissions:
       contents: read
 
+  # Pi Roam's pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts), the pi-env pieces of
+  # build-daemons' daemons, tried as installed (`pieces:p4:trial`, install-trial.ts: Pi Roam run through its launcher,
+  # then its release test against the build), then packed as one tar, checked as its takers check it
+  # (scripts/unpack-build.sh). Always this runner, Linux x64: a piece's bytes depend on the system that writes it
+  # (apps/p4/docs/install.md, "The pieces").
   build-pi-roam:
     needs: [check, model-data, build-daemons]
-    uses: ./.github/workflows/pi-roam-build.yml # zizmor: ignore[self-repository]
-    with:
-      sha: ${{ github.sha }}
-      model-data: pi-roam-model-data
-      retention-days: ${{ needs.check.outputs.publish == 'true' && 30 || 7 }}
+    runs-on: ubuntu-latest
+    # Two release builds' worth of installs, about 400 MB of downloads and the release test: well below this.
+    timeout-minutes: 60
     permissions:
       contents: read
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-  # Its daemons are build-daemons' (`daemons-built`), its model data model-data's.
-  test-pi-roam:
-    needs: [check, model-data, build-daemons]
-    uses: ./.github/workflows/pi-roam-release.yml # zizmor: ignore[self-repository]
-    with:
-      sha: ${{ github.sha }}
-      daemons-built: true
-      model-data: pi-roam-model-data
-    permissions:
-      contents: read
+      # The pieces' Node also runs the scripts: the archives are written by its zlib.
+      - name: Read the pinned Node version
+        id: node
+        run: |
+          source apps/p4-mac/scripts/pins/pins.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      - name: Install the checkout
+        run: npm ci --ignore-scripts
+
+      # The run's model data, which the build of pi-ai (`build:offline`) and the release test need (model-data).
+      - name: Download the model data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pi-roam-model-data
+          path: packages/ai/src/providers/data
+
+      # The pi-env pieces are made of the commit's daemons, and release:p4:local refuses to build without every one in
+      # packages/env/bin (the Pi Roam piece leaves them out). Artifacts lose the files' modes.
+      - name: Download pi-env's daemons
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pi-env-*
+          path: packages/env/bin
+
+      - name: Make the daemons executable
+        run: chmod -R 755 packages/env/bin
+
+      # dl takes a manifest only with the publish's commit as its `sha`: a checkout the install changed would say
+      # `-dirty`.
+      - name: Build the pieces
+        run: |
+          npm run pieces:p4:local -- --out "$RUNNER_TEMP/pieces"
+          built="$(jq -r .sha "$RUNNER_TEMP/pieces/manifest.json")"
+          [ "$built" = "$GITHUB_SHA" ] || { echo "::error::The manifest names $built, not $GITHUB_SHA"; exit 1; }
+          # The daemons are this build's: their version names it (env-daemons.yml's `stamp`).
+          want="$(jq -r .version packages/env/package.json)-build.$(jq -r .build "$RUNNER_TEMP/pieces/manifest.json")"
+          got="$(jq -r .piEnv "$RUNNER_TEMP/pieces/manifest.json")"
+          [ "$got" = "$want" ] || { echo "::error::The daemons are pi-env $got, not $want"; exit 1; }
+
+      # This runner's pieces installed as the installer lays them out, Pi Roam run through its launcher (start, apply, a
+      # session's worker, stop; none of its processes has PI_ROAM_PI_ENV_DAEMONS or ESBUILD_BINARY_PATH), then Pi
+      # Roam's release test against the build, on its Node. On Linux every case runs but the nested install's and
+      # `pi-roam plugin new --p4`'s (the build has no package.json to install again, nor a local release's tarballs to
+      # scaffold against).
+      - name: Try the pieces as installed
+        run: npm run pieces:p4:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
+
+      # With this runner's GNU tar: a tar the takers would refuse fails its maker.
+      - name: Pack the pieces
+        id: pack
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          tar -cf "$RUNNER_TEMP/out/pi-roam-build.tar" -C "$RUNNER_TEMP/pieces" manifest.json files
+          sha256="$(sha256sum "$RUNNER_TEMP/out/pi-roam-build.tar" | cut -c1-64)"
+          apps/p4-mac/scripts/unpack-build.sh "$RUNNER_TEMP/out/pi-roam-build.tar" "$sha256" "$RUNNER_TEMP/unpacked"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Pi Roam's pieces"
+            echo
+            echo "| Piece | Bytes |"
+            echo "| --- | --- |"
+            jq -r '[.pieces["pi-roam"]] + [.pieces.node[]] + [.pieces.piEnv[]] | .[]
+              | "| \(.file) | \(.size) |"' \
+              "$RUNNER_TEMP/pieces/manifest.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # `archive: false` names the artifact after the file.
+      - name: Upload the pieces
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/pi-roam-build.tar
+          archive: false
+          retention-days: ${{ needs.check.outputs.publish == 'true' && 30 || 7 }}
+          if-no-files-found: error
+
+  # The unsigned app of build-pi-roam's tar, with the channel's feed and Sparkle key when the run publishes
+  # (build-app.sh writes them into the app, sign-app.sh checks them); without them the app has no updater. No npm and no
+  # build of Pi Roam: the app ships the build the command-line install ships.
   build-app:
     needs: [check, build-pi-roam]
-    uses: ./.github/workflows/pi-roam-mac-build.yml # zizmor: ignore[self-repository]
-    with:
-      sha: ${{ github.sha }}
-      pi-roam-build: ${{ needs.build-pi-roam.outputs.artifact }}
-      pi-roam-build-sha256: ${{ needs.build-pi-roam.outputs.sha256 }}
-      feed: ${{ needs.check.outputs.feed }}
-      public-key: ${{ needs.check.outputs.public-key }}
+    runs-on: xcode-27
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: read # the last signed build's contents report
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download Pi Roam's build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pi-roam-build.tar
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Build the payload
+        env:
+          SHA256: ${{ needs.build-pi-roam.outputs.sha256 }}
+        run: |
+          ./scripts/unpack-build.sh "$RUNNER_TEMP/in/pi-roam-build.tar" "$SHA256" "$RUNNER_TEMP/pi-roam-build"
+          ./scripts/payload.sh "$RUNNER_TEMP/pi-roam-build"
+
+      - name: Build the app, unsigned
+        env:
+          PI_FEED_URL: ${{ needs.check.outputs.feed }}
+          PI_SPARKLE_PUBLIC_KEY: ${{ needs.check.outputs.public-key }}
+        run: ./scripts/build-app.sh
+
+      # The contents report runs scripts/contents.ts on the payload's Node version.
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/pins/pins.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # The unsigned app's contents and their diff against the last signed build's Pi-contents-build report, before
+      # anything of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or
+      # uploads it.
+      - name: Report the contents
+        id: contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/contents.sh "build/Pi Roam.app" "$RUNNER_TEMP/contents" Pi-contents-build
+
+      # Also when the report failed, so it can be read. It holds no app. Kept 90 days: a signed run's report is a later
+      # build's baseline (scripts/previous-contents.sh).
+      - name: Upload the contents report
+        if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi-contents-build
+          path: ${{ runner.temp }}/contents
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Pack the app
+        id: pack
+        run: |
+          sha256="$(./scripts/app-zip.sh pack "build/Pi Roam.app" "$RUNNER_TEMP/out/Pi-Roam-unsigned.zip")"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      # `archive: false` names the artifact after the file.
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/Pi-Roam-unsigned.zip
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
 
   # Holds the certificate and the notary key, of one environment (owner, 2026-12-08). It runs only Apple's tools and
   # this checkout's scripts on the app, nothing of the app itself.
   sign:
-    needs: [check, test, build-daemons, build-app, test-pi-roam]
+    needs: [check, test-app, test-scripts, build-app]
     if: needs.check.outputs.publish == 'true'
     runs-on: xcode-27
     environment: p2-mac-release
@@ -381,15 +569,14 @@ jobs:
       - name: Download the app
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.build-app.outputs.artifact }}
+          name: Pi-Roam-unsigned.zip
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
       - name: Unpack the app
         env:
-          ZIP: ${{ needs.build-app.outputs.artifact }}
           SHA256: ${{ needs.build-app.outputs.sha256 }}
-        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app"
+        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam-unsigned.zip" "$SHA256" "$RUNNER_TEMP/app"
 
       # The daemons the app must carry, as build-daemons built them: sign-app.sh signs the app's daemons only when they
       # are these, byte for byte. Only files are read here; nothing of them runs.
@@ -488,7 +675,7 @@ jobs:
           if-no-files-found: error
 
   verify:
-    needs: [check, model-data, sign]
+    needs: [check, sign]
     runs-on: xcode-27
     timeout-minutes: 60
     permissions:
@@ -543,22 +730,11 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
-      # The run's model data, which pi-ai's build needs (model-data).
-      - name: Download the model data
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pi-roam-model-data
-          path: packages/ai/src/providers/data
-
-      # The smoke test's release test imports the checkout's test support, whose packages resolve to their built
-      # `dist/` (pi-ai's utils have no source export). `build:offline`, as release:p4:local builds: `build` would
-      # regenerate pi-ai's tracked model files from today's catalogs, and the smoke test refuses a changed checkout. The
-      # app's Pi itself runs on the app's own Node.
-      - name: Install and build the checkout
+      # The smoke test asks the app's Pi with the checkout's socket client, run from source on the app's Node: its
+      # workspace imports need the install, not a build.
+      - name: Install the checkout
         working-directory: .
-        run: |
-          npm ci --ignore-scripts
-          npm run build:offline
+        run: npm ci --ignore-scripts
 
       - name: Check every signature and run the app's Pi
         env:
@@ -590,7 +766,7 @@ jobs:
   # verify's counterpart for a run that signs nothing: a job of its own rather than a second mode of verify, so each
   # reads straight through, and no job without keys waits for one with keys.
   verify-ad-hoc:
-    needs: [check, model-data, build-daemons, build-app]
+    needs: [check, build-app]
     if: needs.check.outputs.publish != 'true'
     runs-on: xcode-27
     timeout-minutes: 60
@@ -605,15 +781,14 @@ jobs:
       - name: Download the app
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.build-app.outputs.artifact }}
+          name: Pi-Roam-unsigned.zip
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
       - name: Unpack the app
         env:
-          ZIP: ${{ needs.build-app.outputs.artifact }}
           SHA256: ${{ needs.build-app.outputs.sha256 }}
-        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app"
+        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam-unsigned.zip" "$SHA256" "$RUNNER_TEMP/app"
 
       - name: Download pi-env's daemons
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -639,19 +814,10 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
-      # The run's model data, which pi-ai's build needs (model-data).
-      - name: Download the model data
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pi-roam-model-data
-          path: packages/ai/src/providers/data
-
-      # As in verify: the release test needs the packages' `dist/`, built offline so the checkout stays unchanged.
-      - name: Install and build the checkout
+      # As in verify: the checkout's socket client needs the install.
+      - name: Install the checkout
         working-directory: .
-        run: |
-          npm ci --ignore-scripts
-          npm run build:offline
+        run: npm ci --ignore-scripts
 
       - name: Run the app's Pi
         run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
@@ -742,7 +908,7 @@ jobs:
   # build-pi-roam's tar, checked by its sha256 and its entries. One publish of pi-roam's nightly at a time, never cut
   # off: dl's guarantees assume it. It does not wait for the app's publish, nor the app's for it.
   publish-cli:
-    needs: [check, test, build-pi-roam, test-pi-roam]
+    needs: [check, test-app, test-scripts, build-pi-roam]
     if: needs.check.outputs.publish == 'true' && needs.check.outputs.channel == 'nightly'
     runs-on: ubuntu-latest
     environment: p2-mac-release
@@ -780,7 +946,7 @@ jobs:
         if: steps.channel.outputs.publish == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.build-pi-roam.outputs.artifact }}
+          name: pi-roam-build.tar
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
@@ -789,9 +955,8 @@ jobs:
       - name: Check and unpack the pieces
         if: steps.channel.outputs.publish == 'true'
         env:
-          TAR: ${{ needs.build-pi-roam.outputs.artifact }}
           SHA256: ${{ needs.build-pi-roam.outputs.sha256 }}
-        run: ./scripts/unpack-build.sh "$RUNNER_TEMP/in/$TAR" "$SHA256" "$RUNNER_TEMP/pieces"
+        run: ./scripts/unpack-build.sh "$RUNNER_TEMP/in/pi-roam-build.tar" "$SHA256" "$RUNNER_TEMP/pieces"
 
       - name: Publish
         if: steps.channel.outputs.publish == 'true'

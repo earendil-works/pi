@@ -89,7 +89,7 @@ The checks of the sources, which CI's test job runs too:
   `scripts/test/*.sh`, whose `$scratch`, `$feed`, `$key` and `$dl` are `test/lib.sh`'s, which `test-scripts.sh` sources
   first; ShellCheck checks each file alone.
 - **Swift:** swift-format (Xcode's, `.swift-format`: its defaults, tabs, 120 columns, the documentation rules on), over
-  `PiKit`, `App`, `UITests`, `AppTests` and `scripts` (its Swift programs, until they move into `p4mac`).
+  `PiKit`, `App`, `UITests`, `AppTests` and `scripts` (its one Swift program, `copy-runtime.swift`).
   `test-pikit.sh` lints with `--strict` before the tests and fails on any finding, as on a lint that cannot run.
   swift-format breaks no comment or string literal: those stay within 120 columns by hand (a comment reflowed, a
   literal split with `+` or a multi-line literal's line continuation), except a string catalog's key, which stays
@@ -196,8 +196,9 @@ test plan ("Starting the Pi", below):
 
 - `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds Pi Roam as CI's `build-pi-roam` job does, into
   a temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
-  pieces"), the Pi Roam piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the
-  smoke test runs that against the app. It makes every platform's pieces, about 360 MB, where the app takes three kinds.
+  pieces"), the Pi Roam piece from `release:p4:local` built by the pinned Node. Not its trial, which runs Pi Roam's
+  release test against the pieces (`npm run pieces:p4:trial`, CI's `build-pi-roam`). It makes every platform's pieces,
+  about 360 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
   v26.15.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
   piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
@@ -214,9 +215,10 @@ test plan ("Starting the Pi", below):
   the payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: each signature and its entitlements (with
   `DEVELOPMENT_TEAM`, CI's, that they are that team's Developer ID with the hardened runtime and a secure timestamp),
-  the payload copied with the app's own code and checked against every hash, that Pi Roam started in a bare environment
-  and Pi Roam's release test run against it. It runs the checkout's probe and release test, so the checkout must be the
-  app's commit (checked). Its header lists every step.
+  the payload copied with the app's own code and checked against every hash, that Pi Roam starts in a bare environment
+  and signs in, and that a session's worker runs the shipped worker bundle with its WebAssembly. It runs the checkout's
+  copy code, test probe and socket client (installed, not built), so the checkout must be the app's commit (checked).
+  Its header lists every step.
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
 manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
@@ -306,22 +308,24 @@ own commit, and on main signs and publishes it. Its jobs, in order, each on a fr
   by its version (`scripts/channel.sh`). Otherwise the run publishes nothing and says why in a notice; it never signs an
   older commit in its place (owner, 2026-12-08). A scheduled run that publishes nothing builds nothing.
 - `model-data` fetches pi-ai's gitignored model data (`npm run hydrate:model-data`, from the model catalogs upstream)
-  once for the run, tried up to 3 times, as the artifact `pi-roam-model-data`: `test`, `build-pi-roam`, `test-pi-roam`
-  and `verify` or `verify-ad-hoc` build with that data, so one run builds and tests one snapshot of it, and one refused
-  request upstream costs a retry, not the run.
-- `test` lints the scripts, runs PiKit's tests, compiles the app, its UI tests and the packaged app's tests without
-  running them, checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests.
+  once for the run, tried up to 3 times, as the artifact `pi-roam-model-data`: `test-app` and `build-pi-roam` build
+  with that data, so one run builds and tests one snapshot of it, and one refused request upstream costs a retry, not
+  the run.
+- `test-app` tests the app's code: swift-format and PiKit's tests (`test-pikit.sh`), and the app, its UI tests and the
+  packaged app's tests compiled without running them.
+- `test-scripts` tests the release scripts: ShellCheck and shfmt, `contents.ts` (`check-ts.sh`) and the release
+  scripts' tests (`test-scripts.sh`).
 - `build-daemons` builds every system's pi-env daemon (`env-daemons.yml`).
-- `build-pi-roam` builds Pi Roam (`pi-roam-build.yml`): a run's one build, which the app and Pi Roam's command-line
-  install both ship (`apps/p4/docs/install.md`, "The build"), tried as installed, as one tar, `pi-roam-build.tar`.
-- `test-pi-roam` runs Pi Roam's release test on the commit (`pi-roam-release.yml`); nothing is signed or published
-  unless it passed (owner, 2026-12-12).
-- `build-app` makes the unsigned app (`pi-roam-mac-build.yml`): `scripts/unpack-build.sh` checks the tar by its sha256
+- `build-pi-roam` builds Pi Roam: a run's one build, which the app and Pi Roam's command-line install both ship
+  (`apps/p4/docs/install.md`, "The build"), tried as installed with Pi Roam's release test, as one tar,
+  `pi-roam-build.tar`. That trial is the one run of the release test: against the pieces this run ships. The npm form
+  is tested where it is published (`build-binaries.yml`).
+- `build-app` makes the unsigned app: `scripts/unpack-build.sh` checks the tar by its sha256
   and its names, `payload.sh` assembles the payload from it, then `build-app.sh`, the contents report, and the app as
   `scripts/app-zip.sh`'s zip. When the run publishes, the app carries the channel's feed and public Sparkle key
   (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`: the nightly's `nightly`, a dispatch's `channel`, `nightly` or `test`) and
   has an updater; otherwise it has none.
-- `sign`, when the run publishes and `test`, `build-app` and `test-pi-roam` passed: signs the app (`sign-app.sh`),
+- `sign`, when the run publishes and `test-app`, `test-scripts` and `build-app` passed: signs the app (`sign-app.sh`),
   notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled in
   turn.
 - `verify` checks both as Gatekeeper sees them (`verify-release.sh`), runs the smoke test with the expected team and
@@ -329,8 +333,8 @@ own commit, and on main signs and publishes it. Its jobs, in order, each on a fr
 - `verify-ad-hoc`, when the run does not publish: signs the app ad hoc, smoke-tests it without a team and packs it
   (`dmg.sh`). A job of its own rather than a mode of `verify`, so each reads straight through.
 - `publish-app` puts the DMG on its channel ("Publishing an update").
-- `publish-cli`, for `nightly` only, publishes the same build's pieces to dl's `pi-roam` (`apps/p4/docs/install.md`,
-  "The build"); neither publish waits for the other.
+- `publish-cli`, for `nightly` only and once `test-app`, `test-scripts` and `build-pi-roam` passed, publishes the same
+  build's pieces to dl's `pi-roam` (`apps/p4/docs/install.md`, "The build"); neither publish waits for the other.
 
 A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days. A run that fails
 after the app published (`publish-cli`, say) is red, and the next contents diff skips it as its baseline
@@ -365,9 +369,9 @@ and `publish-cli` check the same way with `scripts/unpack-build.sh` (only the ma
 signing keychain is `scripts/keychain.sh`'s. A run leaves `pi-roam-build.tar` (30 days when it publishes, else 7),
 `Pi-Roam-unsigned.zip` (7 days), `pi-roam-model-data` (3 days) and `Pi-contents-build` (90 days); a run that signs
 also `Pi-Roam.zip` (the stapled app) and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days); every run `build-daemons`'
-`pi-env-*` daemons (the repository's default retention), which `build-pi-roam`, the release test, `sign` and
-`verify-ad-hoc` take. The files have no space in their names, unlike the app: dl takes none (earendil-pkg's
-`src/dl/names.ts`), and one name serves the build, CI and dl.
+`pi-env-*` daemons (the repository's default retention), which `build-pi-roam`, `sign` and `verify-ad-hoc` take. The
+files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`), and one name
+serves the build, CI and dl.
 
 ### The contents report
 

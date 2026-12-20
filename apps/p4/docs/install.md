@@ -90,10 +90,10 @@ Node piece holds `bin/node`, `bin/esbuild` (both `.exe` on Windows), `LICENSE` a
 a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on Windows, still `.tar.gz`: "both" unpacks every system's
 with `tar`); the Pi Roam piece `bin/pi-roam` and `node_modules/`, its links dangling until the `sh` installer makes
 the build's `node` and `pi-env` links. The archives are
-always made on one runner (Linux x64, `pi-roam-build.yml`'s, below); on that runner an archive's bytes depend only on
-what it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755
-or 644, gzip level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset 9) is `0x03` on
-Linux and `0x13` on macOS, the only byte measured to differ.
+always made on one runner (Linux x64, the Mac workflow's `build-pi-roam`, below); on that runner an archive's bytes
+depend only on what it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and
+group 0, modes 755 or 644, gzip level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset
+9) is `0x03` on Linux and `0x13` on macOS, the only byte measured to differ.
 
 ### Platforms
 
@@ -158,7 +158,7 @@ installer reads. Any other reader parses it as JSON.
 
 `format` changes when a reader must know: format 1 named the build's piece `p4` (`p4-<build>.tar.gz`), format 2 names it
 `pi-roam`. Format 1 is no longer published: the channel holds a build of format 2, and a commit CI publishes is newer
-than the channel's, so `publish-pieces.sh` and `pi-roam-build.yml` read only format 2 (`publish-pieces.sh` refuses any
+than the channel's, so `publish-pieces.sh` and `build-pi-roam` read only format 2 (`publish-pieces.sh` refuses any
 other). The installer, in pi.dev's repository, still reads both (the key by the format) and refuses any other with "run
 the current one"; dl still takes both.
 
@@ -194,16 +194,16 @@ the 100 MB a request body may carry (a Node piece about 50 MB, the Pi Roam piece
 
 ## The build
 
-A run builds Pi Roam once, and the Mac app and the command ship that one build (`pi-roam-release.yml` still builds its
-own for its release test). `pi-roam-build.yml`'s job `pi-roam` (Linux x64, no environment, no key) runs steps 1 and 2
-and hands the channel folder on as one tar, `pi-roam-build.tar`, which every job that takes it checks by its sha256 and
-its entries before it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). The Mac app's release workflow,
-`pi-roam-mac-release.yml`, calls it for the run's own commit, beside `pi-roam-release.yml`'s release test on that
-commit. Its `build-app` job assembles the app's runtime from the tar (`apps/p4-mac/scripts/payload.sh`: the Pi Roam
-piece, the darwin-arm64 Node piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links
-replaced by what they name); for the nightly, when its `check` job says the run publishes (main, `ci.yml` passed, newer
-than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and the release test passed too,
-`publish-cli` runs step 3.
+A run of the Mac app's workflow, `pi-roam-mac-release.yml`, builds Pi Roam once for its own commit, and the Mac app and
+the command ship that one build. Its job `build-pi-roam` (Linux x64, no environment, no key) runs steps 1 and 2, step 2
+being the one run of Pi Roam's release test (the npm form is tested where it is published, `build-binaries.yml` with
+`pi-roam-release.yml`), and hands the channel folder on as one tar, `pi-roam-build.tar`, which every job that takes it
+checks by its sha256 and its entries before it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). Its `build-app` job
+assembles the app's runtime from the tar (`apps/p4-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node
+piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links replaced by what they name);
+for the nightly, when its `check` job says the run publishes (main, `ci.yml` passed, newer than the channel's:
+`apps/p4-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests passed too, `publish-cli` runs
+step 3.
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
@@ -215,7 +215,7 @@ than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and t
      pin. A hash mismatch at either source fails the build. When updating the GCC pins, check that the snapshot
      contains both `libatomic1` packages and `gcc-12-base` and update its timestamp if needed;
    - the pi-env pieces from the daemons in `packages/env/bin/`: in CI the run's own build of them from the commit
-     (`env-daemons.yml` with `stamp`, the artifacts `pi-env-*`, which `pi-roam-build.yml` checks name this build),
+     (`env-daemons.yml` with `stamp`, the artifacts `pi-env-*`, which `build-pi-roam` checks name this build),
      locally the latest nightly's (`apps/p4-mac/scripts/nightly-daemons.sh`);
    - the Pi Roam piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every
      daemon (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the
@@ -225,7 +225,7 @@ than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and t
    has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`) and Pi Roam's release test on its Node.
    On Linux it checks the server's memory map for the packaged libatomic, so a system copy can't hide a broken runtime;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
-   pi-roam's channel under that lock (pick asked the app's; only a commit newer than pi-roam's publishes), then
+   pi-roam's channel under that lock (`check` asked the app's; only a commit newer than pi-roam's publishes), then
    `apps/p4-mac/scripts/publish-pieces.sh`, `publish.sh`'s sibling for a manifest, checks every piece against the
    manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
    that dl serves the manifest byte for byte. It is a job of its own in the Mac app's environment (`p2-mac-release`),

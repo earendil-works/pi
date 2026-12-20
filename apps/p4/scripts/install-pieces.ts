@@ -592,7 +592,7 @@ if (import.meta.main) {
 	const node = nodePins(await readFile(join(pins, "pins.env"), "utf8"));
 	const daemons = join(REPOSITORY, "packages", "env", "bin");
 	// The host's daemon says the version: CI's carry their build's (`<version>-build.<build>`), as every system's of one
-	// run does; pi-roam-build.yml checks it names this build.
+	// run does; the Mac workflow's build-pi-roam checks it names this build.
 	const piEnvVersion = daemonVersion(
 		execFileSync(join(daemons, daemonPath(platform)), ["--version"], { encoding: "utf8", timeout: 60_000 }),
 	);
