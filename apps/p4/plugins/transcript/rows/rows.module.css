@@ -323,6 +323,11 @@
 		gap: var(--semantic-dimension-space-gap-medium);
 	}
 
+	/* Room under the row for the targets' lower half: a row clips what reaches past its end. */
+	.answerFoot {
+		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
+	}
+
 	.answerActions > * {
 		position: relative;
 	}
