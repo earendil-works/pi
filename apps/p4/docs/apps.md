@@ -172,7 +172,7 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row). In the shared phone
   bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
   The button goes before the host's switcher.
-- **The rail's foot** (`coding/rail-foot.tsx`) keeps a monochrome Pi mark at the bottom left, a link to Home (`/`,
+- **The rail's foot** (`coding/rail-foot.tsx`) keeps the Pi mark in its brand colours at the bottom left (Mario, 2026-12-20), a link to Home (`/`,
   tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail.
   Things and Settings sit at the right on an expanded desktop and in the
   phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account

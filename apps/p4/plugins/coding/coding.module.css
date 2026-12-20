@@ -136,11 +136,6 @@
 	block-size: var(--semantic-dimension-size-icon);
 }
 
-/* Only the rail uses PiMark in monochrome. */
-.footMark [fill] {
-	fill: currentColor;
-}
-
 .collapse {
 	margin: 0;
 }

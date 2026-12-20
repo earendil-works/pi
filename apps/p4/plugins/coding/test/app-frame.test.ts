@@ -321,13 +321,12 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 				const main = await browser.box(MAIN);
 				assert.deepEqual(await browser.evaluate(CONTROL), ["Collapse sidebar", "true", null]);
 				assert.equal(await browser.evaluate(MARK_SHOWN), true, "the Pi mark is visible in the sidebar");
-				const monochrome = await browser.evaluate(`(() => {
+				const coloured = await browser.evaluate(`(() => {
 					const mark = document.querySelector("${MARK}");
-					const color = getComputedStyle(mark).color;
-					const cells = [...mark.querySelectorAll("svg > *")];
-					return cells.length > 0 && cells.every(cell => getComputedStyle(cell).fill === color);
+					const cells = [...mark.querySelectorAll("svg > [fill]")];
+					return cells.length > 0 && cells.every(cell => getComputedStyle(cell).fill !== getComputedStyle(mark).color);
 				})()`);
-				assert.equal(monochrome, true, "the Pi mark follows the rail's icon colour");
+				assert.equal(coloured, true, "the Pi mark keeps its brand colours");
 				await collapse(browser);
 				assert.deepEqual(await browser.evaluate(CONTROL), ["Expand sidebar", "false", null]);
 				assert.equal(await browser.evaluate(shown(RAIL)), false, "the collapsed rail shows no list");
