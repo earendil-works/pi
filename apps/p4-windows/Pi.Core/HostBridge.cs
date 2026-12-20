@@ -16,9 +16,12 @@
 //   only from the Pi's origin (`PageReading.Admit`) and reads them as the spec has it (`PageReading.Parse`, section 8):
 //   `version` first, and in another version only a `hello` counts (`Foreign`: the page speaks a bridge the app does
 //   not), anything else is ignored quietly, as is a kind the spec does not name (the earlier form's `show` and
-//   `controls`); a kind the spec names is read by its shape, also `route`, which the app does not speak (then dropped),
-//   and one that does not fit is reported. Objects are closed. Numbers are read as JavaScript has them: doubles, a
-//   sequence an integer from 1 to 2^53 - 1, a length from 0 to 100,000; a text's length in code points.
+//   `controls`); a kind the spec names is read by its shape, also those of capabilities the app does not speak (then
+//   dropped): `route`, and `drag` and `download` (`fileDrag`: the window carries no drag out of the page yet), and one
+//   that does not fit is reported. Objects are closed. Numbers are read as JavaScript has them: doubles, a sequence an
+//   integer from 1 to 2^53 - 1, a length from 0 to 100,000; a text's length in code points. A text the app keeps (a
+//   file's id and name, a download address) with a lone surrogate, which .NET cannot decode (JavaScript keeps it), is
+//   reported: the app could not hold it as the page wrote it.
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -71,7 +74,27 @@ public abstract record PageMessage
 	/// The page's route (the capability <c>route</c>, which the app does not speak): read, then dropped.
 	/// </summary>
 	public sealed record Route : PageMessage;
+
+	/// <summary>
+	/// The drag starting in the document carries <paramref name="Files"/>, 1 to 100 (the capability <c>fileDrag</c>,
+	/// which the app does not offer: no page sends it, and one that does is read, then dropped).
+	/// </summary>
+	public sealed record Drag(IReadOnlyList<DraggedFile> Files) : PageMessage;
+
+	/// <summary>
+	/// The page's answer to the app's <c>download</c> numbered <paramref name="Ask"/>: the file's single-use download
+	/// address <paramref name="Url"/>, or none (the capability <c>fileDrag</c>, which the app does not offer: read, then
+	/// dropped).
+	/// </summary>
+	public sealed record Download(long Ask, string? Url) : PageMessage;
 }
+
+/// <summary>
+/// A file a drag out of the page carries: <paramref name="File"/>, its id within the drag (the page's, opaque to the
+/// app), and <paramref name="Name"/>, the name it would be written as (1 to 255 code points, no <c>/</c> or NUL, never
+/// <c>.</c> or <c>..</c>).
+/// </summary>
+public sealed record DraggedFile(string File, string Name);
 
 /// <summary>
 /// How the app takes what the page posted (ERNDL-1474, section 8): a message it takes, one it ignores quietly, one it
@@ -104,6 +127,11 @@ public abstract record PageReading
 
 	/// <summary>The longest route key and title, in code points (as JSON Schema counts a text's length).</summary>
 	const int MaxKey = 2_048, MaxTitle = 256;
+
+	/// <summary>
+	/// The most files one drag carries, and the longest file id, file name and download address, in code points.
+	/// </summary>
+	const int MaxFiles = 100, MaxFileId = 64, MaxFileName = 255, MaxUrl = 8_192;
 
 	/// <summary>
 	/// How the window takes the message a document at <paramref name="source"/> posted as <paramref name="json"/>: from
@@ -169,6 +197,8 @@ public abstract record PageReading
 			"signedOut" => Closed(fields, "sequence") && Sequence(fields["sequence"]) is { } answered
 				? new PageMessage.SignedOut(answered)
 				: null,
+			"drag" => Closed(fields, "files") ? ReadDrag(fields["files"]) : null,
+			"download" => ReadDownload(fields),
 			// The last of `Kinds`: route.
 			_ => IsRoute(fields) ? new PageMessage.Route() : null,
 		};
@@ -176,11 +206,15 @@ public abstract record PageReading
 	}
 
 	/// <summary>The kinds of the page's messages the spec names.</summary>
-	static readonly string[] Kinds = ["hello", "ready", "appearance", "bye", "pointer", "signedOut", "route"];
+	static readonly string[] Kinds =
+		["hello", "ready", "appearance", "bye", "pointer", "signedOut", "drag", "download", "route"];
 
 	/// <summary>The names of the fields of the page's messages.</summary>
 	static readonly string[] Names =
-		["kind", "version", "appearance", "sequence", "preference", "ask", "control", "key", "title", "entry"];
+	[
+		"kind", "version", "appearance", "sequence", "preference", "ask", "control", "key", "title", "entry", "files",
+		"url",
+	];
 
 	/// <summary>
 	/// The fields of <paramref name="value"/>, an object, by those of <paramref name="names"/> they have, the last of a
@@ -213,6 +247,60 @@ public abstract record PageReading
 		var control = fields["control"];
 		if (control.ValueKind == JsonValueKind.Null) return new PageMessage.Pointer(sequence, ask, null);
 		return ReadRect(control) is { } box ? new PageMessage.Pointer(sequence, ask, box) : null;
+	}
+
+	/// <summary>The names of the fields of a file a drag carries.</summary>
+	static readonly string[] FileFields = ["file", "name"];
+
+	/// <summary>
+	/// A drag's <paramref name="files"/> as the spec has them: 1 to 100, each a closed object of an id of 1 to 64 code
+	/// points and a name of 1 to 255, no <c>/</c> or NUL, never <c>.</c> or <c>..</c>.
+	/// </summary>
+	static PageMessage.Drag? ReadDrag(JsonElement files)
+	{
+		if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() is < 1 or > MaxFiles) return null;
+		var read = new List<DraggedFile>(files.GetArrayLength());
+		foreach (var file in files.EnumerateArray())
+		{
+			if (file.ValueKind != JsonValueKind.Object) return null;
+			var fields = Fields(file, FileFields, out bool other);
+			if (other || fields.Count != FileFields.Length) return null;
+			if (Text(fields["file"], 1, MaxFileId) is not { } id) return null;
+			if (Text(fields["name"], 1, MaxFileName) is not { } name) return null;
+			if (name is "." or ".." || name.Contains('/') || name.Contains('\0')) return null;
+			read.Add(new DraggedFile(id, name));
+		}
+		return new PageMessage.Drag(read);
+	}
+
+	/// <summary>
+	/// A message's <paramref name="fields"/> as a <c>download</c>, if they are one as the spec has it: the app's number,
+	/// and an address of 1 to 8,192 code points or none.
+	/// </summary>
+	static PageMessage.Download? ReadDownload(Dictionary<string, JsonElement> fields)
+	{
+		if (!Closed(fields, "ask", "url") || Sequence(fields["ask"]) is not { } ask) return null;
+		var url = fields["url"];
+		if (url.ValueKind == JsonValueKind.Null) return new PageMessage.Download(ask, null);
+		return Text(url, 1, MaxUrl) is { } address ? new PageMessage.Download(ask, address) : null;
+	}
+
+	/// <summary>
+	/// <paramref name="value"/>'s text if it is one of <paramref name="min"/> to <paramref name="max"/> code points
+	/// (<see cref="Fits"/>) that .NET can decode: none with a lone surrogate (JavaScript keeps it), which the app could
+	/// not hold as the page wrote it.
+	/// </summary>
+	static string? Text(JsonElement value, int min, int max)
+	{
+		if (!Fits(value, min, max)) return null;
+		try
+		{
+			return value.GetString();
+		}
+		catch (InvalidOperationException)
+		{
+			return null;
+		}
 	}
 
 	/// <summary>
@@ -338,7 +426,8 @@ public static class HostBridge
 
 	/// <summary>
 	/// The capabilities the app speaks: the page answers its pointer in the titlebar area (<c>pointer</c>), and a page
-	/// with no sign-in says so (<c>signIn</c>).
+	/// with no sign-in says so (<c>signIn</c>). Not <c>fileDrag</c>: the window carries no drag out of the page to
+	/// another app yet, so the page must not offer it files.
 	/// </summary>
 	static readonly string[] Capabilities = ["pointer", "signIn"];
 

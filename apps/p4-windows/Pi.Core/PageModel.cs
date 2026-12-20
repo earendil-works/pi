@@ -409,7 +409,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 				view.Report(report.Why);
 				break;
 			default:
-				// A route (a capability the app does not speak), or a message ignored quietly.
+				// A route, a drag or a download (capabilities the app does not speak: `fileDrag` waits for the window to
+				// carry a drag out of the page to another app), or a message ignored quietly.
 				break;
 		}
 	}

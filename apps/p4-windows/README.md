@@ -451,6 +451,9 @@ continue from `gh run watch`. The release publishes to the nightly channel: it i
   that replaces them can stay inert once shown, or reachable under the cover.
 - Downloads, permission prompts and script dialogs (`alert`, `beforeunload`) are WebView2's own, also while the cover
   is up: downloads are ERNDL-1233, the permissions ERNDL-1225.
+- A drag out of the page carries what WebView2 gives it, never the page's files themselves: the app does not offer the
+  host bridge's `fileDrag` (carrying them out to Explorer is a feature of its own), so the page sends no `drag`; one
+  that does is read as the shared cases say (`PageReading`) and dropped, as is a `download`.
 - A page's `requestFullscreen` is not handled: WebView2 fills the window with the element but the window stays as it
   is (its caption buttons over the page, no full screen). Out of scope until a view asks for it (ERNDL-1211).
 

@@ -3,10 +3,11 @@
 // to no Pi), and read as JavaScript reads them (a number written as `3.0` or `1e2` is an integer, a version `1.0` the
 // bridge's, a hello's other version any safe integer, negative too, and none past 2^53 - 1; a text's length in code
 // points, as the page's reader counts it, a lone surrogate one and a character beyond the BMP one; a pointer's box
-// closed and bounded); what is no object, no JSON or of an unknown kind is ignored, a message nested however deep read
-// as any other, a known kind that does not fit reported; the app's hello, values and pointer go, with their numbers,
-// only to a document on the Pi's origin, dispatched as `pi-host`, with the bridge's fields in its order and nothing set
-// on `window`.
+// closed and bounded; a drag's files and a download's address read as the page wrote them, a text the app keeps with
+// a lone surrogate reported); what is no object, no JSON or of an unknown kind is ignored, a message nested however
+// deep read as any other, a known kind that does not fit reported; the app's hello, values and pointer go, with their
+// numbers, only to a document on the Pi's origin, dispatched as `pi-host`, with the bridge's fields in its order, its
+// capabilities without `fileDrag`, and nothing set on `window`.
 using System.Text.Json;
 using Pi.Core;
 
@@ -137,6 +138,39 @@ public sealed class HostBridgeTests
 			Assert.IsInstanceOfType<PageReading.Report>(
 				PageReading.Parse($$"""{"kind":"pointer","version":1,"sequence":2,"ask":9,"control":{{control}}}"""),
 				control);
+	}
+
+	[TestMethod]
+	public void ReadsADragsFilesAndADownloadsAddressAsThePageWroteThem()
+	{
+		var drag = PageReading.Parse(
+			"""{"kind":"drag","version":1,"files":[{"name":"a\\b.md","file":"1.1"},{"file":"1.2","name":"e\u0301 😀"}]}""");
+		var files = ((PageMessage.Drag)((PageReading.Take)drag).Message).Files;
+		CollectionAssert.AreEqual(
+			new[] { new DraggedFile("1.1", "a\\b.md"), new DraggedFile("1.2", "e\u0301 😀") }, files.ToArray());
+		Assert.AreEqual(
+			Take(new PageMessage.Download(2, "http://127.0.0.1:8789/a?s=1")),
+			PageReading.Parse("""{"kind":"download","version":1,"ask":2,"url":"http://127.0.0.1:8789/a?s=1"}"""));
+		Assert.AreEqual(
+			Take(new PageMessage.Download(3, null)),
+			PageReading.Parse("""{"kind":"download","version":1,"ask":3,"url":null}"""));
+		// A file id, a name or an address with a lone surrogate, which JavaScript keeps and .NET cannot decode: the app
+		// could not hold it as the page wrote it. Nor are files that are no array of closed objects, or a download's
+		// number 0 or its address past 8,192 code points.
+		foreach (var json in new[]
+		{
+			"""{"kind":"drag","version":1,"files":[{"file":"1.1","name":"a\ud800"}]}""",
+			"""{"kind":"drag","version":1,"files":[{"file":"\ud800","name":"a"}]}""",
+			"""{"kind":"download","version":1,"ask":2,"url":"http://x/\ud800"}""",
+			"""{"kind":"drag","version":1,"files":[{"file":"1.1","name":"a"},"b"]}""",
+			"""{"kind":"drag","version":1,"files":{"file":"1.1","name":"a"}}""",
+			"""{"kind":"download","version":1,"ask":0,"url":null}""",
+			$$"""{"kind":"download","version":1,"ask":2,"url":"{{new string('u', 8_193)}}"}""",
+		})
+			Assert.IsInstanceOfType<PageReading.Report>(PageReading.Parse(json), json);
+		Assert.AreEqual(
+			Take(new PageMessage.Download(2, new string('u', 8_192))),
+			PageReading.Parse($$"""{"kind":"download","version":1,"ask":2,"url":"{{new string('u', 8_192)}}"}"""));
 	}
 
 	[TestMethod]
