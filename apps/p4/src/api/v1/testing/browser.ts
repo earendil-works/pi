@@ -640,6 +640,8 @@ class Chromium {
 				"--no-zygote",
 				"--disable-gpu",
 				"--disable-dev-shm-usage",
+				// With RenderDocument, DevTools loses the old page's pagehide warnings as leave() opens about:blank.
+				"--disable-features=RenderDocument",
 				"--hide-scrollbars",
 				// No OS keychain for the throwaway profile: on macOS it would prompt "Keychain Not Found", also for a test
 				// that points HOME elsewhere.
