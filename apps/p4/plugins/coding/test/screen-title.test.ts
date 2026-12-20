@@ -1,5 +1,5 @@
-// The coding app's title in a phone browser: the place before the heading on one line unless crowded;
-// the idle session icon omitted, not a status or a focus's icon. A framing host keeps its two lines. A plugin replacing
+// A phone browser shows the place before the heading on one line unless crowded and omits only the idle session icon.
+// A narrow shell bar keeps the heading and idle icon and hides the place. A plugin replacing
 // the bar's view and the title (`test/plugins/coding-phone-bar`, apps.md's example): on a phone at a session, no ☰
 // (`RailOpenItem` left out) and no account, the session's name over the machine and folder it works in; the rail still
 // opens by its swipe.
@@ -32,14 +32,16 @@ describe("the screen title on a phone", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("${IDLE}")`);
 			assert.equal(await browser.evaluate(`document.querySelector("${IDLE}").checkVisibility()`), true);
 			await browser.wait(`document.querySelector("${PLACE}")?.textContent === "p3"`);
-			assert.ok((await browser.box(PLACE)).y > (await browser.box(NAME)).y, "place below the heading in a host");
+			assert.equal(await browser.text(NAME), "Deploy fix");
+			assert.equal(await browser.evaluate(`document.querySelector("${NAME}").checkVisibility()`), true);
+			assert.equal(await browser.evaluate(`document.querySelector("${PLACE}").checkVisibility()`), false);
 			assert.equal((await browser.box(ACCOUNT)).width, 48);
 			assert.ok((await browser.box(`${ACCOUNT} svg`)).width > 0, "a host keeps the account icon");
 			await browser.evaluate(changeBase(null));
 			await browser.wait(`document.querySelector("${IDLE}")?.checkVisibility() === false`);
 			const place = await browser.box(PLACE);
 			const name = await browser.box(NAME);
-			assert.ok(place.x + place.width < name.x, "place before the heading");
+			assert.ok(place.width > 0 && place.x + place.width < name.x, "place before the heading");
 			assert.ok(Math.abs(place.y - name.y) < 2, "on one line");
 			assert.equal(await browser.text(NAME), "Deploy fix");
 			const account = await browser.box(ACCOUNT);

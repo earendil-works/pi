@@ -518,7 +518,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				assert.equal(inbox.x + inbox.width / 2, more.x + more.width / 2, "Inbox is centered over ⋯");
 				const toolbar = await browser.box("[data-coding-rail-actions]");
 				assert.equal(inbox.x + inbox.width, toolbar.x + toolbar.width);
-				assert.equal(create.y - (toolbar.y + toolbar.height), 16, "Space between the icons and New");
+				assert.equal(create.y - (toolbar.y + toolbar.height), phone ? 16 : 4, "Space between the icons and New");
 				assert.ok(create.x + create.width <= more.x && create.y + create.height / 2 === more.y + more.height / 2);
 				assert.equal(await browser.evaluate(absent(`[data-title-bar] ${ENTRY}`)), true);
 				await browser.wait(label(ENTRY, "Inbox, 0 requests waiting"));
