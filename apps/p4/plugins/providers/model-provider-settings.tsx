@@ -7,7 +7,7 @@
 // "Models last refreshed" with Refresh models (`ModelsRefreshedRow`) are also any model provider kind's
 // (`/v1/web/providers`).
 
-import { CodeSnippet, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import { CodeSnippet, Collapsible, CopyButton, Notice, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import type { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
@@ -155,17 +155,25 @@ function ModelProviderSettings({
 			</RowList>
 			<ErrorLine text={refreshing.error} />
 			{info.catalog.kind === "failed" ? (
-				<Notice.Root semantic="negative" live={false}>
+				<Notice.Root semantic="negative" live={false} defaultOpen>
 					<Notice.Icon />
-					{info.catalog.details === "" ? (
-						<Notice.Title>{text(info.catalog.message)}</Notice.Title>
-					) : (
-						<>
-							<Notice.Trigger data-providers-catalog-problem>{text(info.catalog.message)}</Notice.Trigger>
-							<Notice.Detail>
-								<CodeSnippet>{info.catalog.details}</CodeSnippet>
-							</Notice.Detail>
-						</>
+					<Notice.Title>{text(info.catalog.message)}</Notice.Title>
+					{info.catalog.details === "" ? null : (
+						<Notice.Detail>
+							<Collapsible.Root>
+								<Collapsible.Trigger data-providers-catalog-problem>{t("details")}</Collapsible.Trigger>
+								<Collapsible.Panel>
+									<Stack align="start" gap="xxSmall">
+										<CodeSnippet>{info.catalog.details}</CodeSnippet>
+										<CopyButton
+											aria-label={t("details")}
+											copiedLabel={t("copied")}
+											value={info.catalog.details}
+										/>
+									</Stack>
+								</Collapsible.Panel>
+							</Collapsible.Root>
+						</Notice.Detail>
 					)}
 				</Notice.Root>
 			) : null}

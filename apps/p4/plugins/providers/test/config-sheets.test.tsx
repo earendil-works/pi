@@ -169,6 +169,10 @@ const KEYS: StandIn = {
 				return {
 					values: async (args) => {
 						record("values", args);
+						if (refusal === "values")
+							throw new PluginError("pi.providers.config-stale", "providers: read refused", {
+								message: messages.message("changedMeanwhile"),
+							});
 						return { key: "$OLD_KEY", headers: { "x-token": "!cat token" } };
 					},
 					setKey: async (args) => {
@@ -372,6 +376,19 @@ describe("built-in Settings registrations", () => {
 });
 
 describe("a provider's configuration", () => {
+	it("opens the connection by default when a configuration problem arrives", async () => {
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		const trigger = await shown("[data-providers-advanced]");
+		assert.equal(trigger.getAttribute("aria-expanded"), "false");
+		config.set({
+			...VIEW,
+			problems: [{ at: "baseUrl", message: messages.message("checkAddress") }],
+		} as ProviderConfigView & JsonValue);
+		await waitFor(() => assert.equal(trigger.getAttribute("aria-expanded"), "true"));
+		await p.user.click(trigger);
+		assert.equal(trigger.getAttribute("aria-expanded"), "false");
+	});
 	it("shows Configure its rows, each change one call of its setter", async () => {
 		const p = await opened(["read", "manage", "configure"]);
 		p.render(<Provider thing={proxy} />);
@@ -494,6 +511,29 @@ describe("the status line", () => {
 });
 
 describe("a compatible endpoint", () => {
+	it("follows remote changes after both parts of the connection were reverted", async () => {
+		const initial = { baseUrl: "http://localhost:11434/v1", api: "openai-completions" };
+		config.set({ ...VIEW, connection: initial } as ProviderConfigView & JsonValue);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={local} />);
+		const field = (await shown("[data-providers-address-field]")) as HTMLInputElement;
+		await p.user.type(field, "test{Backspace}{Backspace}{Backspace}{Backspace}");
+		for (const api of ["openai-responses", initial.api]) {
+			await p.user.click(await shown("[data-providers-api-pick] [role=combobox]"));
+			await p.user.click(await shown(`[data-open] [data-pick-option="${api}"]`));
+		}
+		const save = await shown("[data-providers-address-save]");
+		assert.ok(save.matches(":disabled"));
+		const remote = { baseUrl: "https://other.example/v1", api: "anthropic-messages" };
+		config.set({ ...VIEW, connection: remote, revision: own.revision("r2") } as ProviderConfigView & JsonValue);
+		await waitFor(() => assert.equal(field.value, remote.baseUrl));
+		await shown('[data-providers-api-pick="anthropic-messages"]');
+		assert.ok(save.matches(":disabled"));
+		await p.user.type(field, "{Enter}");
+		assert.deepEqual(callsOf("setConnection"), []);
+		assert.deepEqual(p.errors, []);
+	});
+
 	it("saves address and API together, only after validation, retrying a refused draft", async () => {
 		config.set({
 			...VIEW,
@@ -501,7 +541,7 @@ describe("a compatible endpoint", () => {
 		} as ProviderConfigView & JsonValue);
 		const p = await opened(["read", "configure"]);
 		p.render(<Provider thing={local} />);
-		await p.user.click(await shown("[data-providers-advanced]"));
+		assert.equal((await shown("[data-providers-advanced]")).getAttribute("aria-expanded"), "true");
 		const save = await shown("[data-providers-address-save]");
 		assert.ok(save.matches(":disabled"));
 		const field = await shown("[data-providers-address-field]");
@@ -659,6 +699,45 @@ describe("the Key row", () => {
 		assert.match((await shown('[data-providers-key="config-value"]')).textContent ?? "", /From \$PROXY_KEY/);
 		await p.user.click(await shown("[data-providers-key]"));
 		assert.ok(document.querySelector("[data-providers-key-sheet]") === null, "no sheet for a non-owner");
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("retries a failed read after either committed write without resending it or adopting a remote revision", async () => {
+		const p = await opened(["read", "configure"], null, true);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-key-opens]"));
+		const key = await shown("[data-providers-key-value]");
+		const retry = async () => {
+			await p.screen.findByText("Saved, but the updated values couldn't be loaded.");
+			assert.ok(p.screen.queryByRole("button", { name: "Save" }) === null);
+			refusal = undefined;
+			await p.user.click(await p.screen.findByRole("button", { name: "Reload values" }));
+			await waitFor(() =>
+				assert.ok(p.screen.queryByText("Saved, but the updated values couldn't be loaded.") === null),
+			);
+			await waitFor(() => assert.ok(key.closest("[inert], [hidden]") === null));
+		};
+		refusal = "values";
+		await p.user.clear(key);
+		await p.user.type(key, "$NEW_KEY{Enter}");
+		config.set({ ...VIEW, revision: own.revision("elsewhere") } as ProviderConfigView & JsonValue);
+		await retry();
+		assert.deepEqual(callsOf("setKey"), [{ provider: "proxy", value: "$NEW_KEY", revision: "r1" }]);
+		refusal = "values";
+		await p.user.type(await shown("[data-providers-header-value-name]"), "x-other");
+		await p.user.type(await shown("[data-providers-header-value-text]"), "$TOKEN{Enter}");
+		await retry();
+		assert.deepEqual(callsOf("setHeader"), [
+			{ provider: "proxy", name: "x-other", value: "$TOKEN", revision: "r-key" },
+		]);
+		await p.user.clear(key);
+		await p.user.type(key, "$FINAL{Enter}");
+		await waitFor(() =>
+			assert.deepEqual(callsOf("setKey"), [
+				{ provider: "proxy", value: "$NEW_KEY", revision: "r1" },
+				{ provider: "proxy", value: "$FINAL", revision: "r-header" },
+			]),
+		);
 		assert.deepEqual(p.errors, []);
 	});
 

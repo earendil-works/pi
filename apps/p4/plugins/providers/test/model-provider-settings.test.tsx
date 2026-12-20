@@ -179,10 +179,11 @@ describe("a Radius model provider", () => {
 			...info.value,
 			catalog: { kind: "failed", message: messages.message("modelsUnlisted"), details: "its module won't load" },
 		});
-		const notice = await page.screen.findByText("Its models can't be listed right now.");
+		await page.screen.findByText("Its models can't be listed right now.");
 		assert.ok(page.screen.queryByText("its module won't load") === null);
-		await page.user.click(notice);
+		await page.user.click(await page.screen.findByRole("button", { name: "Details" }));
 		await page.screen.findByText("its module won't load");
+		assert.equal((await page.screen.findAllByRole("button", { name: "Details" })).length, 2, "toggle and copy");
 		assert.deepEqual(page.errors, []);
 	});
 

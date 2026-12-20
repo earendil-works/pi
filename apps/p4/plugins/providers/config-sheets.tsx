@@ -73,7 +73,8 @@ export function ConfigRows({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const sheet = useSheet();
-	const [expanded, setExpanded] = useState(false);
+	const [disclosed, setExpanded] = useState<boolean>();
+	const expanded = disclosed ?? (route === "compatible" || config.problems.length > 0);
 	const [headers, setHeaders] = useState(false);
 	const action = useAction(configure);
 	const { baseUrl, api, authHeader } = config.connection;
@@ -188,10 +189,15 @@ function AddressForm({
 	const [address, setAddress] = useState<string>();
 	const [api, setApi] = useState<string>();
 	const saved = config.connection;
-	const shown = address ?? saved.baseUrl ?? "";
+	const savedAddress = saved.baseUrl ?? "";
+	const savedApi = saved.api ?? COMPATIBLE_APIS[0];
+	const shown = address ?? savedAddress;
 	const typed = shown.trim();
-	const selected = api ?? saved.api ?? COMPATIBLE_APIS[0];
-	const dirty = typed !== (saved.baseUrl ?? "") || (compatible && selected !== (saved.api ?? COMPATIBLE_APIS[0]));
+	const selected = api ?? savedApi;
+	// A reverted field follows the live configuration again, even while the other field is being edited.
+	if (address !== undefined && typed === savedAddress) setAddress(undefined);
+	if (api !== undefined && api === savedApi) setApi(undefined);
+	const dirty = typed !== savedAddress || (compatible && selected !== savedApi);
 	// A compatible configuration can supply the URL per model instead.
 	const invalid =
 		compatible &&

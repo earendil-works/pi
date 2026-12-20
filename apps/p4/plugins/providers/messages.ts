@@ -154,6 +154,10 @@ export const messages = providersPlugin.messages({
 		// A provider's configuration in its Settings (`config-sheets.tsx`), under its heading.
 		connection: "Connection",
 		advanced: "Advanced",
+		retryRead: "Reload values",
+		savedReadFailed: "Saved, but the updated values couldn't be loaded.",
+		details: "Details",
+		copied: "Copied",
 		signInNeeded: "Sign-in required",
 		loading: "Loading…",
 		positiveInteger: "Enter a whole number above 0.",

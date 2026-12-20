@@ -116,14 +116,26 @@ function KeyValues({
 			current = false;
 		};
 	}, [keys, provider, reading.overlap]);
-	if (read === undefined)
-		return reading.error === undefined ? <RowNote>{t("loading")}</RowNote> : <ErrorLine text={reading.error} />;
-	// Update the bound revision and the values together before letting either editor submit again.
+	const reload = async () => {
+		const answer = await reading.run((ctx) => keys.values({ provider }, ctx));
+		if (answer.kind === "done") setRead(answer.value);
+	};
+	const failure =
+		reading.error === undefined ? null : (
+			<Stack align="start" gap="small">
+				{read === undefined ? null : <RowNote>{t("savedReadFailed")}</RowNote>}
+				<ErrorLine text={reading.error} />
+				<Button hierarchy="secondary" onClick={() => void reload()}>
+					{t("retryRead")}
+				</Button>
+			</Stack>
+		);
+	if (read === undefined) return failure ?? <RowNote>{t("loading")}</RowNote>;
+	// The write committed even if the next read fails. A retry only reads and never adopts another writer's revision.
 	const write = async (call: (ctx: Context) => Promise<{ readonly revision: ConfigRevision }>, ctx: Context) => {
 		const done = await call(ctx);
-		const updated = await keys.values({ provider }, ctx);
 		setBound(done.revision);
-		setRead(updated);
+		await reload();
 	};
 	const keyDraft = key ?? read.key ?? "";
 	const typed = keyDraft.trim();
@@ -137,37 +149,44 @@ function KeyValues({
 	};
 	return (
 		<Stack align="stretch" data-providers-key-sheet="" gap="small">
-			<RowNote>{t("keyValueHint")}</RowNote>
-			<Form aria-label={t("keyValue")} onFormSubmit={() => void save()}>
+			{failure}
+			{reading.pending ? <RowNote>{t("loading")}</RowNote> : null}
+			{/* Preserve an unrelated draft without offering stale values for editing. */}
+			<div hidden={reading.pending || failure !== null} inert={reading.pending || failure !== null}>
 				<Stack align="stretch" gap="small">
-					<div inert={action.pending}>
-						<RowList>
-							<InputRow
-								data={{ "data-providers-key-value": "" }}
-								label={t("keyValue")}
-								onChange={setKey}
-								placeholder="$ANTHROPIC_API_KEY"
-								value={keyDraft}
-							/>
-						</RowList>
-					</div>
-					<ErrorLine text={action.error} />
-					<Stack align="end">
-						<Button type="submit" data-providers-key-save disabled={!dirty} pending={action.pending}>
-							{t("save")}
-						</Button>
-					</Stack>
+					<RowNote>{t("keyValueHint")}</RowNote>
+					<Form aria-label={t("keyValue")} onFormSubmit={() => void save()}>
+						<Stack align="stretch" gap="small">
+							<div inert={action.pending}>
+								<RowList>
+									<InputRow
+										data={{ "data-providers-key-value": "" }}
+										label={t("keyValue")}
+										onChange={setKey}
+										placeholder="$ANTHROPIC_API_KEY"
+										value={keyDraft}
+									/>
+								</RowList>
+							</div>
+							<ErrorLine text={action.error} />
+							<Stack align="end">
+								<Button type="submit" data-providers-key-save disabled={!dirty} pending={action.pending}>
+									{t("save")}
+								</Button>
+							</Stack>
+						</Stack>
+					</Form>
+					<RowHeading>{t("headerValues")}</RowHeading>
+					<HeadersForm
+						headers={Object.entries(read.headers).map(([name, value]) => ({ name, value, kind: "plain" }))}
+						edit={{
+							kind: "reference",
+							write: (name, value, ctx) =>
+								write((c) => keys.setHeader({ provider, name, value, revision: bound }, c), ctx),
+						}}
+					/>
 				</Stack>
-			</Form>
-			<RowHeading>{t("headerValues")}</RowHeading>
-			<HeadersForm
-				headers={Object.entries(read.headers).map(([name, value]) => ({ name, value, kind: "plain" }))}
-				edit={{
-					kind: "reference",
-					write: (name, value, ctx) =>
-						write((c) => keys.setHeader({ provider, name, value, revision: bound }, c), ctx),
-				}}
-			/>
+			</div>
 		</Stack>
 	);
 }
