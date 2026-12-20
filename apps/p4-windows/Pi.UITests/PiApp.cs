@@ -62,9 +62,7 @@ sealed partial class PiApp : IDisposable
 		{
 			looking = new UIA3Automation();
 			launched = launch();
-			Window = launched.GetMainWindow(looking, Patience)
-				?? throw new InvalidOperationException("the app showed no window");
-			Handle = Window.Properties.NativeWindowHandle.Value;
+			(Window, Handle) = MainWindow(launched, looking);
 		}
 		catch
 		{
@@ -73,6 +71,34 @@ sealed partial class PiApp : IDisposable
 		}
 		app = launched;
 		automation = looking;
+	}
+
+	/// <summary>
+	/// The main window of <paramref name="app"/> and its handle, asked again while UI Automation times out, all within
+	/// one <see cref="Patience"/>: the first answer of a cold start can come later than UI Automation waits for it (an
+	/// ARM64 runner), and a look it gave up on is no answer, not "no window".
+	/// </summary>
+	static (Window Window, nint Handle) MainWindow(Application app, UIA3Automation automation)
+	{
+		var clock = Stopwatch.StartNew();
+		(Window, nint)? found = null;
+		Until(() => "the app's window, answered by UI Automation", () =>
+		{
+			try
+			{
+				// What is left of the patience, never below zero: FlaUI waits forever on a negative timeout.
+				var left = Patience - clock.Elapsed;
+				var window = app.GetMainWindow(automation, left > TimeSpan.Zero ? left : TimeSpan.Zero)
+					?? throw new InvalidOperationException("the app showed no window");
+				found = (window, window.Properties.NativeWindowHandle.Value);
+				return true;
+			}
+			catch (Exception error) when (error is COMException or TimeoutException)
+			{
+				return false;
+			}
+		});
+		return found!.Value;
 	}
 
 	/// <summary>
