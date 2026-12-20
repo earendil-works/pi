@@ -11,10 +11,12 @@
 }
 
 /* The document is the window's height (the chrome's frame) and never scrolls, yet WebKit (the macOS app's web view,
- * Safari) rubber-bands it on a trackpad or touch drag: the whole UI bounced. A view's own scrollers contain theirs. */
+ * Safari) rubber-bands it on a trackpad or touch drag: the whole UI bounced. A view's own scrollers contain theirs.
+ * Vertically only: on the root, `overscroll-behavior-x: none` also turns off Chrome's two-finger swipe back and
+ * forward on a trackpad (a phone's coding app turns that off itself, for its rail's swipe). */
 html,
 body {
-	overscroll-behavior: none;
+	overscroll-behavior-y: none;
 }
 
 html {
