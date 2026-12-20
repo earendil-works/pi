@@ -63,12 +63,13 @@ export const HostNeedsSeparateBar = chromeWeb.registry<boolean, boolean>("host-n
 
 /**
  * A section of the person's own modal route: their profile (their name, role and groups), their preferences (every
- * `preferenceView`'s control, by group), their sign-ins, or a section a plugin adds under "Your preferences"
- * (`preferenceSection`), by its name.
+ * `preferenceView`'s control, by group), signing in another device (a one-time link), their sign-ins, or a section a
+ * plugin adds under "Your preferences" (`preferenceSection`), by its name.
  */
 export type MeSection =
 	| { readonly kind: "profile" }
 	| { readonly kind: "preferences" }
+	| { readonly kind: "another-device" }
 	| { readonly kind: "sign-ins" }
 	| { readonly kind: "section"; readonly name: string };
 
@@ -79,7 +80,7 @@ export type MeSection =
 export type MeRoute = { readonly kind: "start" } | MeSection;
 
 /** The modal route's own sections by their one segment, in the order it lists them. */
-const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "sign-ins"];
+const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "another-device", "sign-ins"];
 
 /** A plugin's section's name: kebab case, as every short name. */
 const SECTION_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;

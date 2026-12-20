@@ -309,6 +309,7 @@ export const messages = chromePlugin.messages({
 		owner: "Owner",
 		// The Sign-ins section (`me-sign-ins.tsx`): its groups, each sign-in's facts, its Sign out and that one's question.
 		signIns: "Sign-ins",
+		anotherDevice: "Sign in another device",
 		signInsHint: "Every browser and device signed in as you.",
 		thisBrowser: "This browser",
 		otherSignIns: "Other sign-ins",

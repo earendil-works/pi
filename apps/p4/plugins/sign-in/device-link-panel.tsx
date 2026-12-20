@@ -1,6 +1,6 @@
 // "Sign in another device" (`SignInAnotherDevice`, the plugin's page contract): what a one-time link does and the
 // button that makes one for the person on this page (`MySignIns.linkDevice`, at this page's origin as the server
-// decides it). Made, the link shows in a field with Copy, its QR code to scan with the other device, until when it
+// decides it), or, opened to show one (`start: "link"`), a link made at once, once per mount. Made, the link shows in a field with Copy, its QR code to scan with the other device, until when it
 // works, and on a loopback address that it works only on this device; the button then makes a new one, which replaces
 // it. Once it expired, it goes and a line says so. A refusal (no address a link could open) shows under the button.
 
@@ -17,7 +17,8 @@ import {
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { QrCode } from "@earendil-works/p4/v1/web/things";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { DeviceLinkStart } from "./contract.web.ts";
 import styles from "./device-link-panel.module.css";
 import { messages } from "./messages.ts";
 
@@ -28,7 +29,7 @@ const NO_READ = [] as const;
 type Made = { readonly url: string; readonly expiresAt: EpochMs };
 
 /** `SignInAnotherDevice`'s implementation (see the file's head). */
-export function DeviceLinkPanel() {
+export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLinkStart }) {
 	const hold = useHeld(MySignIns, {}, NO_READ);
 	switch (hold.kind) {
 		case "loading":
@@ -38,12 +39,18 @@ export function DeviceLinkPanel() {
 		case "failed":
 			return <ErrorLine text={hold.error} />;
 		case "ready":
-			return <Maker held={hold.held} />;
+			return <Maker held={hold.held} start={start} />;
 	}
 }
 
 /** The hint or the link made, then the button making one (see the file's head). */
-function Maker({ held }: { readonly held: Held<typeof MySignIns, typeof NO_READ> }) {
+function Maker({
+	held,
+	start,
+}: {
+	readonly held: Held<typeof MySignIns, typeof NO_READ>;
+	readonly start: DeviceLinkStart;
+}) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [made, setMade] = useState<Made>();
@@ -52,6 +59,13 @@ function Maker({ held }: { readonly held: Held<typeof MySignIns, typeof NO_READ>
 		const result = await action.run((ctx) => linkDevice({ origin: location.origin }, ctx));
 		if (result.kind === "done") setMade(result.value);
 	};
+	// Asked once per mount: StrictMode's replayed mount keeps the ref, so it makes no second link (nor a busy run).
+	const asked = useRef(false);
+	useLayoutEffect(() => {
+		if (start !== "link" || asked.current) return;
+		asked.current = true;
+		void make();
+	});
 	return (
 		<Stack align="stretch" className={styles.panel} data-device-link="" gap="small">
 			{made === undefined ? <RowNote>{t("deviceLinkHint")}</RowNote> : <Link key={made.url} made={made} />}

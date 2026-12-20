@@ -13,8 +13,8 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   `owner-link`.
 - **The device link** (provider `link`, "Sign-in link", at `/_pi-roam/sign-in/link/`): a one-time link a signed-in
   person makes for themself on their page (`MySignIns.linkDevice`), which signs one more browser or device in as them.
-  Its page and the button making it (`SignInAnotherDevice`, the page contract's) are behind **Your settings** →
-  **Sign-ins and security** → **Sign-ins**, and in the public address's Settings.
+  What shows it (`SignInAnotherDevice`, the page contract's) is **Your settings** → **Sign-ins and security** → **Sign
+  in another device**, and the public address's Settings.
 - **The invite page** (provider `invite`, at `/_pi-roam/invite/`): where an invite link made in a place's Share leads.
   It makes the newcomer (asking their name) or gives a signed-in person the link's role, then signs them in.
 - **Your sign-ins** (`MySignIns`): a person's own list, behind **Your settings** → **Sign-ins and security** →
@@ -31,8 +31,8 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
 ## For people
 - **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there. A used or
   expired link in a browser still signed in says "You're already signed in as <name>." and offers **Continue to Pi**.
-- **Another device**: in **Your settings** → **Sign-ins and security** → **Sign-ins** (or This Pi's Public address),
-  press **Sign in another device**. Open the link it shows on the other device (Copy it, or scan its QR code) before
+- **Another device**: open **Your settings** → **Sign-ins and security** → **Sign in another device** (it makes a link
+  as it opens), or press **Sign in another device** in This Pi's Public address. Open the link it shows on the other device (Copy it, or scan its QR code) before
   the time it says; it signs that browser in as you, and its sign-in shows in your list ("with Sign-in link"), where
   you can sign it out. **Make a new link** replaces the one shown. On `localhost` with no public address the link works
   only on this machine (the page says so); on a page that came through Radius, with no public address, none is made.

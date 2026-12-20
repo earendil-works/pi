@@ -4848,8 +4848,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   public address's, `Http`'s `hosts`), else the first of them (as https), else the page's loopback origin; a page
   that came through a relay on a Pi with no host name is refused (`linkNoAddress`): a sign-in through a relay counts
   only as the identity the relay names (Rule 2 above), which a link's isn't. The sign-in plugin's page contract
-  offers it as `SignInAnotherDevice` (`/v1/web/sign-in`): what a link does and a button making one, shown with Copy,
-  its QR code and until when it works; Your settings' Sign-ins and the public address's Settings draw it.
+  offers it as `SignInAnotherDevice` (`/v1/web/sign-in`): what a link does and a button making one (`start: "link"`:
+  a link made as it mounts), shown with Copy, its QR code and until when it works; Your settings' Sign in another
+  device section (opened, it makes a link) and the public address's Settings draw it.
 
 ---
 
@@ -8716,8 +8717,8 @@ export const MeModalRoute = chromeWeb.modalRoute("me");   // `pi.chrome.me`, a `
   its end a link to their account's settings there)), Your preferences (`preferences`: every `preferenceView`'s row, by its
   group, with Start app under This Pi for its owners, then each plugin's `preferenceSection`, the keys editor's
   Keyboard shortcuts among them, section 16) and
-  Sign-ins and security (`sign-ins`: the sign-in plugin's `SignInAnotherDevice` over the person's sign-ins, section
-  10), then Sign out (neutral; a sign-in's own Sign out, on its row, asks first and
+  Sign-ins and security (`another-device`: the sign-in plugin's `SignInAnotherDevice`, a link made as it opens,
+  section 10; `sign-ins`), then Sign out (neutral; a sign-in's own Sign out, on its row, asks first and
   its act is in the danger colour, section 10; none where the page's host keeps its sign-in, `HostKeepsSignIn`). Every row of its sections is one of its own on Elanor's grid of four
   columns: a label (its line under it) over two, a column of room, the control or the value at the end (a sign-in's row
   its name and facts over three, its Sign out at the end); where the grid is narrower than 40rem (a phone) a control

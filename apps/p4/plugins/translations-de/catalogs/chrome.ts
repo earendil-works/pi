@@ -295,6 +295,7 @@ export const catalog = {
 		unavailableLanguage: (locale: string) => `${locale} (nicht verfügbar)`,
 		owner: "Eigentümer",
 		signIns: "Anmeldungen",
+		anotherDevice: "Weiteres Gerät anmelden",
 		signInsHint: "Alle Browser und Geräte, auf denen du angemeldet bist.",
 		thisBrowser: "Dieser Browser",
 		otherSignIns: "Andere Anmeldungen",

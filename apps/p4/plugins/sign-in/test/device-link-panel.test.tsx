@@ -1,8 +1,8 @@
-// "Sign in another device" (`device-link-panel.tsx`) on page stand-ins, the person's sign-ins (`MySignIns`) the
-// case's: what a link does and the button; a press asks for a link at the page's origin and shows it in a field with
-// Copy, until when it works and its QR code, then offers a new one, which replaces it (one call each); a link on a
-// loopback address says it works only on this device, one at a host name doesn't; an expired link goes, a line saying
-// so; a refusal shows its words under the button.
+// "Sign in another device" (`device-link-panel.tsx`) on page stand-ins, the person's sign-ins (`MySignIns`) the case's:
+// what a link does and the button, or, opened to show one, a link made at once, one call; a press asks for a link at
+// the page's origin and shows it in a field with Copy, until when it works and its QR code, then offers a new one,
+// which replaces it (one call each); a link on a loopback address says it works only on this device, one at a host name
+// doesn't; an expired link goes, a line saying so; a refusal shows its words under the button.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -16,6 +16,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { MySignIn, MySignIns } from "../contract.ts";
+import type { DeviceLinkStart } from "../contract.web.ts";
 import { DeviceLinkPanel } from "../device-link-panel.tsx";
 import { messages } from "../messages.ts";
 
@@ -45,8 +46,8 @@ const link = (origin: string, n: number, expiresAt = (Date.now() + 10 * 60_000) 
 	expiresAt,
 });
 
-/** The panel on a page whose `linkDevice` calls `answer` answers (a throw refuses). */
-async function opened(answer: (call: StandInCall) => unknown): Promise<PageStandIns> {
+/** The panel, opening as `start` says, on a page whose `linkDevice` calls `answer` answers (a throw refuses). */
+async function opened(answer: (call: StandInCall) => unknown, start?: DeviceLinkStart): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
 			// The plugin's own page facet: its texts, which a refusal's message names.
@@ -56,8 +57,8 @@ async function opened(answer: (call: StandInCall) => unknown): Promise<PageStand
 		},
 		context,
 	);
-	page.render(<DeviceLinkPanel />);
-	await page.screen.findByText(/A one-time link signs one more browser or device in as you/);
+	page.render(<DeviceLinkPanel {...(start === undefined ? {} : { start })} />);
+	if (start === undefined) await page.screen.findByText(/A one-time link signs one more browser or device in as you/);
 	return page;
 }
 
@@ -91,6 +92,15 @@ describe("Sign in another device", () => {
 		await on.user.click(on.screen.getByRole("button", { name: "Make a new link" }));
 		await waitFor(async () => assert.equal(await shown(), "https://pi.example.com/_pi-roam/sign-in/link/#p.secret2"));
 		assert.equal(asked().length, 2, "one call a press");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("opened to show a link, makes one at once, once (StrictMode's replayed mount makes none more)", async () => {
+		let n = 0;
+		const on = await opened(() => link("https://pi.example.com", ++n), "link");
+		assert.equal(await shown(), "https://pi.example.com/_pi-roam/sign-in/link/#p.secret1");
+		await on.screen.findByRole("button", { name: "Make a new link" });
+		assert.deepEqual(asked(), [window.location.origin]);
 		assert.deepEqual(on.errors, []);
 	});
 

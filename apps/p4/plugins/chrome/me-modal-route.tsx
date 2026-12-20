@@ -1,17 +1,18 @@
 // The person's own modal route (target §10, §21 "Modal routes"): their profile, their preferences, the sections plugins
 // add to those (the keys editor's Keyboard shortcuts) and their sign-ins, over whatever page shows, and Sign out; only
-// they see it. The account opens it. Its head is the person on one line (their initial, their name, the dialog's
-// title; their role is the profile's); its sections are listed in groups under small headings: You (Profile), Your
-// preferences (Preferences, then each plugin's section: `PreferenceSections`), Sign-ins and security (Sign-ins), then
-// Sign out. On a desktop a modal of one size whatever its section: the head, the groups in a side navigation and Sign
-// out at its foot, the chosen section beside them under its heading and the close button, the section's link focused
-// as it opens. On a phone a sheet at the window's height, in pages: the head, the groups as rows and Sign out below
-// them, then a section with Back to them. A failed Sign out shows under it, kept while the modal route shows: the page
-// stays signed in and Sign out stays offered. Where the page's host keeps its sign-in (`useSignOutOffered`) neither form
-// has Sign out. The section is the modal route's piece of the address (a plugin's section
-// followed by its own segments), chosen in place (the modal route is one history entry) at both widths, so a reload, a
-// copied link and a change of width keep it; a change of width swaps the modal for the sheet, and what a section drew
-// (an open sheet, its scroll) goes with it. A plugin's section no plugin offers (any more) is "Not available" there.
+// they see it. The account opens it. Its head is the person on one line (their initial, their name, the dialog's title;
+// their role is the profile's); its sections are listed in groups under small headings: You (Profile), Your preferences
+// (Preferences, then each plugin's section: `PreferenceSections`), Sign-ins and security (Sign in another device,
+// Sign-ins), then Sign out. On a desktop a modal of one size whatever its section: the head, the groups in a side
+// navigation and Sign out at its foot, the chosen section beside them under its heading and the close button, the
+// section's link focused as it opens. On a phone a sheet at the window's height, in pages: the head, the groups as rows
+// and Sign out below them, then a section with Back to them. A failed Sign out shows under it, kept while the modal
+// route shows: the page stays signed in and Sign out stays offered. Where the page's host keeps its sign-in
+// (`useSignOutOffered`) neither form has Sign out. The section is the modal route's piece of the address (a plugin's
+// section followed by its own segments), chosen in place (the modal route is one history entry) at both widths, so a
+// reload, a copied link and a change of width keep it; a change of width swaps the modal for the sheet, and what a
+// section drew (an open sheet, its scroll) goes with it. A plugin's section no plugin offers (any more) is "Not
+// available" there.
 
 import { Button, Drawer, Heading, IconButton, Modal, SideNavigation } from "@earendil-works/elanor-react";
 import {
@@ -23,6 +24,7 @@ import {
 	CloseIcon,
 	ErrorLine,
 	KeyIcon,
+	LinkIcon,
 	LogoutIcon,
 	NotAvailable,
 	type OnPiece,
@@ -56,6 +58,7 @@ import {
 	useState,
 } from "react";
 import { MeModalRoute, type MeRoute, type MeSection, meRoute, PersonInitial } from "./contract.web.ts";
+import { AnotherDevice } from "./me-another-device.tsx";
 import styles from "./me-modal-route.module.css";
 import { Preferences } from "./me-preferences.tsx";
 import { Profile } from "./me-profile.tsx";
@@ -70,7 +73,7 @@ import { ViewBoundary } from "./view-boundary.tsx";
  * (its key in lists and test hooks), its title and icon.
  */
 type Listed = (
-	| { readonly kind: "profile" | "preferences" | "sign-ins" }
+	| { readonly kind: "profile" | "preferences" | "another-device" | "sign-ins" }
 	| { readonly kind: "section"; readonly entry: PreferenceSection }
 ) & { readonly key: string; readonly title: string; readonly Icon: ComponentType };
 
@@ -129,7 +132,10 @@ function useGroups(sections: readonly PreferenceSection[] | undefined): readonly
 			},
 			{
 				heading: t("signInsAndSecurity"),
-				sections: [{ kind: "sign-ins", key: "sign-ins", title: t("signIns"), Icon: KeyIcon }],
+				sections: [
+					{ kind: "another-device", key: "another-device", title: t("anotherDevice"), Icon: LinkIcon },
+					{ kind: "sign-ins", key: "sign-ins", title: t("signIns"), Icon: KeyIcon },
+				],
 			},
 		],
 		[t, text, sections],
@@ -418,6 +424,8 @@ function Body({
 			return <Profile />;
 		case "preferences":
 			return <Preferences />;
+		case "another-device":
+			return <AnotherDevice />;
 		case "sign-ins":
 			return <SignIns heading={heading} />;
 		case "section":

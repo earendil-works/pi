@@ -9,9 +9,9 @@
 // chosen in place (a replace: one entry whatever the sections chosen), kept over a reload, the chosen section's link
 // focused again on a desktop; one Back goes to the page under it, Forward opens it again at the last section; a phone's
 // bar has Back and the close button as touch targets of 48 px, a desktop's section heading and close button share one
-// line; its close goes back to the page below it, the focus left on something. On a desktop: a device link made there
-// (on loopback, so it says it works only on this device, its QR code shown) signs another browser in, whose sign-in
-// then shows in the list "with Sign-in link"; Tab to a sign-in's Sign out shows its tooltip; Escape closes its question, returning focus without the tooltip, then closes the modal. A
+// line; its close goes back to the page below it, the focus left on something. On a desktop: Sign in another device,
+// the row above Sign-ins, makes a device link as it opens (on loopback, so it says it works only on this device, its QR
+// code shown), which signs another browser in, whose sign-in then shows in Sign-ins "with Sign-in link"; Tab to a sign-in's Sign out shows its tooltip; Escape closes its question, returning focus without the tooltip, then closes the modal. A
 // narrower window swaps it for the sheet at the same section. The profile: the name typed in place (Escape in its
 // field takes the edit back alone; Enter saves it, the head following), the field bounded, their groups. On page
 // stand-ins (`me-modal-route.stand-ins.test.tsx`): the head, the groups and sections, the start, an old preference's
@@ -263,8 +263,7 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await browser.wait(visible("[data-this-browser] [data-sign-in-out]"));
 				await browser.wait(`document.activeElement.matches('[data-me-section="sign-ins"]')`);
-				// The control before this browser's Sign out: the sign-in plugin's Sign in another device.
-				await browser.evaluate(`document.querySelector("[data-device-link-make]").focus()`);
+				await browser.evaluate(`document.querySelector("[data-me-close]").focus()`);
 				for (const type of ["keyDown", "keyUp"])
 					await browser.call("Input.dispatchKeyEvent", {
 						type,
@@ -290,7 +289,9 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 				await page.open(meOver(pathTo([pi, A], "/settings"), "sign-ins"));
 				await shows(page, "sign-ins");
 				await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 1`);
-				await page.browser.click("[data-device-link-make]");
+				// Sign in another device, the row above Sign-ins: its link made as it opens.
+				await page.browser.click('[data-me-section="another-device"]');
+				await shows(page, "another-device");
 				await page.browser.wait(visible("[data-device-link] [data-things-qr]"));
 				const url = await page.browser.evaluate<string>(`document.querySelector("[data-device-link-url]").value`);
 				assert.ok(url.startsWith(`${page.origin}/_pi-roam/sign-in/link/#`), url);
@@ -304,6 +305,8 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 				} finally {
 					await other.close();
 				}
+				await page.browser.click('[data-me-section="sign-ins"]');
+				await shows(page, "sign-ins");
 				await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 2`);
 				const rows = await page.browser.evaluate<{ name: string; current: boolean; facts: string[] }[]>(ROWS);
 				assert.match(rows[1]?.facts.at(-1) ?? "", / with Sign-in link$/, JSON.stringify(rows));

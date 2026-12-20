@@ -23,8 +23,8 @@
 // below them (the same), a row chooses its section in place, its bar Back, the section's title, then the close button,
 // Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. Where
 // the page's host keeps its sign-in: no Sign out at the navigation's foot, below the phone's rows or in this browser's
-// row, the other rows' kept. Above the sign-ins, the sign-in plugin's "Sign in another device" (its page facet's),
-// whose press asks for a link at the page's origin and shows it. In a
+// row, the other rows' kept. Sign in another device, above Sign-ins: the sign-in plugin's panel (its page facet's),
+// which asks for a link at the page's origin as the section opens, once, and shows it; the Sign-ins page has none. In a
 // browser (`me-modal-route.test.ts`): opened from the account at both widths and both colour schemes, Back and Forward,
 // the sign-ins listed and signed out, Escape, the focus after a reload, the sizes.
 
@@ -413,7 +413,7 @@ describe("the person's own modal route on a desktop", () => {
 		await waitFor(() =>
 			assert.deepEqual(
 				[...document.querySelectorAll<HTMLElement>("[data-me-section]")].map((link) => link.dataset.meSection),
-				["profile", "preferences", "probe", "sign-ins"],
+				["profile", "preferences", "probe", "another-device", "sign-ins"],
 			),
 		);
 		assert.deepEqual(
@@ -424,7 +424,7 @@ describe("the person's own modal route on a desktop", () => {
 			[
 				["You", ["Profile"]],
 				["Your preferences", ["Preferences", "Probe"]],
-				["Sign-ins and security", ["Sign-ins"]],
+				["Sign-ins and security", ["Sign in another device", "Sign-ins"]],
 			],
 		);
 		await waitFor(() => assert.equal(shown(), "profile"));
@@ -660,20 +660,22 @@ describe("the person's own modal route's sign-ins, Sign out and close on a deskt
 });
 
 describe("the person's own sign-ins in their modal route", () => {
-	it("offers to sign in another device above them: a press shows a link made at the page's origin", async () => {
-		const page = await opened(at("sign-ins"));
-		const offer = await present("[data-sign-ins] [data-device-link]");
-		assert.ok(
-			offer.compareDocumentPosition(await present("[data-sign-in-group='here']")) & Node.DOCUMENT_POSITION_FOLLOWING,
-			"above this browser's sign-in",
-		);
-		await page.user.click(page.screen.getByRole("button", { name: "Sign in another device" }));
+	it("signs in another device in a section of its own: a link made at the page's origin as it opens, once", async () => {
+		const page = await opened(at("another-device"));
 		await waitFor(() =>
 			assert.equal(
-				document.querySelector<HTMLInputElement>("[data-device-link-url]")?.value,
+				document.querySelector<HTMLInputElement>("[data-another-device] [data-device-link-url]")?.value,
 				`${window.location.origin}/_pi-roam/sign-in/link/#anna.secret`,
 			),
 		);
+		assert.equal(page.log.calls.filter(({ method }) => method === "linkDevice").length, 1, "one link");
+		await page.screen.findByRole("button", { name: "Make a new link" });
+	});
+
+	it("offers no device link on the Sign-ins page: it has its own section", async () => {
+		await opened(at("sign-ins"));
+		await present("[data-sign-ins] [data-this-browser]");
+		assert.ok(document.querySelector("[data-sign-ins] [data-device-link]") === null, "none");
 	});
 
 	it("lists this browser first under its heading, then the others in the server's order, each one's facts in its row", async () => {

@@ -19,11 +19,17 @@ import { signInOf } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /**
- * "Sign in another device": what a one-time link does and a button making one for the person on the page
- * (`MySignIns.linkDevice`), shown with Copy and a QR code to take to the other device. Drawn by Your settings' Sign-ins
- * and the public address's Settings.
+ * "Sign in another device": a one-time link for the person on the page (`MySignIns.linkDevice`), shown with Copy and a
+ * QR code to take to the other device, and a button making a new one. `start` says how it opens: `"hint"` (the
+ * default) with what a link does and a button making the first, `"link"` with a link made at once (a screen opened to
+ * show one). Drawn by Your settings' Sign in another device and the public address's Settings.
  */
-export const SignInAnotherDevice = plugin(signInPlugin.name).component<Record<never, never>>("sign-in-another-device");
+export const SignInAnotherDevice = plugin(signInPlugin.name).component<{ readonly start?: DeviceLinkStart }>(
+	"sign-in-another-device",
+);
+
+/** How "Sign in another device" opens (see `SignInAnotherDevice`). */
+export type DeviceLinkStart = "hint" | "link";
 
 /**
  * Ends the page's sign-in on the server, then forgets its token (unless another tab kept a new one) and loads the page
