@@ -74,7 +74,7 @@ type Followed = RegistryValue<WorkerSettings | undefined | null>;
 export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
 	return {
 		description:
-			"Sessions: places with an agent of their own; make one in a workspace, read and change your own settings or another session's (config, configure), archive your own.",
+			"Sessions: make one, read and change settings (name, model, the machine and folder it works in), archive.",
 		tools: ({ here, agent }) => [
 			makeSession(here),
 			readSession(here, agent, settings),
