@@ -337,6 +337,11 @@
 	margin-inline-start: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
 }
 
+/* A queued message's (the reader's own, at the end side) pulled out the same way: its last icon ends where the text does. */
+.messageActions {
+	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+}
+
 /* Every icon at the row's size: Copy's sit inside spans of their own, out of reach of the icon button's own sizing. */
 :is(.answerActions, .messageActions) svg {
 	inline-size: var(--semantic-dimension-size-icon);
@@ -379,8 +384,9 @@
 		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
+	/* Above, the bubble's padding and the footer's margin already hold a target's upper half. */
 	.messageActions {
-		margin-block: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
+		margin-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
 	.answerActions > * {
