@@ -1,7 +1,7 @@
 // A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words.
 // A mention whose type this page doesn't have, or whose subject its type's schema refuses (a type changed since it was
 // sent), shows as its words, `@<label>`, and opens nothing. The chips of one list share one registry read, one tooltip
-// and one read of the Pi's public origin (`ChipsProvider`): a long transcript mounts no tooltip or hold per chip. A
+// and one read of the Pi's public base (`ChipsProvider`): a long transcript mounts no tooltip or hold per chip. A
 // dragged chip's address is at that origin once the page knows it (`usePublicHref`), the page's own meanwhile. A sent
 // chip whose type has a quick look for it (`MentionTypePage.look`: a picture's file) shows that on a press instead of
 // opening it; the look is mounted beside the rows by the list's `ChipsProvider`, so a row the list lets go meanwhile
@@ -86,7 +86,7 @@ export type ChipCheck =
 /**
  * What the chips of one list share: the mention types, read once, the one tooltip every chip opens, where a chip
  * shows its quick look (`showLook`), and a link's `href` as the full address a dragged chip carries (`address`: at the
- * Pi's public origin once known, the page's own meanwhile, so a drag is never held back).
+ * Pi's public base once known, the page's own meanwhile, so a drag is never held back).
  */
 type ChipsShared = {
 	readonly types: ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined;

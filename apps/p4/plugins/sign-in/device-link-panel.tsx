@@ -32,7 +32,7 @@ const NO_READ = [] as const;
 /** A link made: where it leads and when it stops working. */
 type Made = { readonly url: string; readonly expiresAt: EpochMs };
 
-/** What the panel reads of the Pi's public origins: its host name's. */
+/** What the panel reads of the Pi's public addresses: its host name's. */
 const HOST = ["host"] as const;
 
 /** `SignInAnotherDevice`'s implementation (see the file's head). */

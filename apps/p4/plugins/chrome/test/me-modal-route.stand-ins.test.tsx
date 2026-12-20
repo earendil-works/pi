@@ -561,8 +561,7 @@ describe("the person's name in their own modal route", () => {
 		assert.equal(field.getAttribute("aria-invalid"), "false");
 	});
 
-	// Astra, review round 2: typing while a name was on its way was left unsaved; a refusal after Escape marked the name.
-	it("holds the field while a name is on its way; taken back meanwhile, its refusal marks nothing", async () => {
+	it("holds the field and its name while the name is on its way; Escape then closes nothing", async () => {
 		const page = await opened(at("profile"));
 		const answer = Promise.withResolvers<never>();
 		renamed = () => answer.promise;
@@ -571,11 +570,17 @@ describe("the person's name in their own modal route", () => {
 		await page.user.type(field, "Bo{Enter}");
 		await waitFor(() => assert.equal(field.readOnly, true, "read only while it is on its way"));
 		await page.user.keyboard("{Escape}");
-		await waitFor(() => assert.equal(field.value, "Anna", "the edit taken back"));
+		assert.equal(field.value, "Bo", "the name on its way kept");
+		assert.ok(document.querySelector("[data-me]") !== null, "the modal route stays");
 		answer.reject(new Error("That name is taken."));
 		await waitFor(() => assert.equal(field.readOnly, false, "editable once it answered"));
-		assert.ok(field.closest("ul")!.querySelector("[data-error-line]") === null, "no refusal said");
-		assert.equal(field.getAttribute("aria-invalid"), "false");
+		await waitFor(() =>
+			assert.equal(
+				field.closest("ul")!.querySelector("[data-error-line]")?.textContent,
+				"That didn't work: That name is taken.",
+			),
+		);
+		assert.equal(field.value, "Bo", "the refused name shown, under its refusal");
 		assert.deepEqual(renames(), ["Bo"]);
 	});
 

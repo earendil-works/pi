@@ -9158,12 +9158,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the independent field pushed",
 	},
 	{
-		rule: "a link to share waits for the Pi's public origin",
+		rule: "a link to share waits for the Pi's public base",
 		file: "src/things/public-href.ts",
 		find: 'const base = hold.kind === "ready" ? hold.held.data.base : undefined;',
 		replace: 'const base = hold.kind === "ready" ? hold.held.data.base : null;',
 		tests: ["test/public-href.test.tsx"],
-		fails: "nothing before the public origin answered",
+		fails: "nothing before the public base answered",
 	},
 	{
 		rule: "the security review: a workspace moves only for who may share it (no Editor's Admin of a place they made)",

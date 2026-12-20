@@ -142,8 +142,8 @@ export type PageStandInsOptions = {
 	 */
 	readonly filePolicy?: readonly FilePolicyRow[];
 	/**
-	 * Where the Pi's links to share start (`PublicBase`'s `base`: a relay's page of the Pi, an origin; by default its
-	 * host name's origin, else none: links use the page's origin).
+	 * Where the Pi's links to share start (`PublicBase`'s `base`: a relay's page of the Pi or a host name's origin; by
+	 * default its host name's origin, else none: links use the page's origin).
 	 */
 	readonly publicBase?: string;
 	/** The Pi's host name's origin (`PublicBase`'s `host`; by default none). */
@@ -167,8 +167,9 @@ export type PageStandInsOptions = {
 	/** What `localStorage` holds when the page starts (a stored slot's record). */
 	readonly storage?: Readonly<Record<string, string>>;
 	/**
-	 * Sizes of the elements their selectors match (`{ selector, height?, width? }`: their `clientHeight` and `clientWidth`;
-	 * by default every element's are 0): a virtual list's scroller given a height draws its rows. Sizes only, no layout.
+	 * Sizes of the elements their selectors match (`{ selector, height?, width? }`: their `clientHeight` and
+	 * `clientWidth`; by default every element's are 0): a virtual list's scroller given a height draws its rows. Sizes
+	 * only, no layout.
 	 */
 	readonly sizes?: readonly ElementSize[];
 	/**
@@ -409,9 +410,9 @@ function personOf(options: PageStandInsOptions): StandInPerson {
 }
 
 /**
- * The page's window at `address` (`window.ts`), its history recorded (`RecordedWindow`, its landings moving the window's
- * address) and started as the page's entry starts it; their closes added to `closers` (the window's last, after its
- * history let go of every traversal under way).
+ * The page's window at `address` (`window.ts`), its history recorded (`RecordedWindow`, its landings moving the
+ * window's address) and started as the page's entry starts it; their closes added to `closers` (the window's last,
+ * after its history let go of every traversal under way).
  */
 function pageWindow(
 	address: string,
@@ -439,11 +440,11 @@ function pageWindow(
 }
 
 /**
- * The stand-in server (the things layer's objects and the test's own, `served`), the stand-in worker host of each session
- * a stand-in names, and the page's host linked to the server as the person, with the base's page facets, the built-ins'
- * real page facets, the test's facets and its component stand-ins, their errors to `report` and their closes in
- * `closers`; throws naming the plugins that failed to load. Acquired workers first, then the server, then the page, so
- * the close (the last first) ends the page's holds, then the server and its route, and the workers last: no route
+ * The stand-in server (the things layer's objects and the test's own, `served`), the stand-in worker host of each
+ * session a stand-in names, and the page's host linked to the server as the person, with the base's page facets, the
+ * built-ins' real page facets, the test's facets and its component stand-ins, their errors to `report` and their closes
+ * in `closers`; throws naming the plugins that failed to load. Acquired workers first, then the server, then the page,
+ * so the close (the last first) ends the page's holds, then the server and its route, and the workers last: no route
  * resolves a closed worker again for a hold still there.
  */
 async function hosts(
@@ -578,10 +579,10 @@ const NO_ANSWERS: StandInAnswers = () => undefined;
 
 /**
  * `node` as the page's content: under React's StrictMode, `host`, its `engines` (Markdown's, the code colors'), the
- * page-level command scope (the page's entry's) and the page's holds (the chrome's frame's), mounted anew at each plugin
- * apply's end as the page's entry mounts its root (`RemountAtApplies`). StrictMode renders every component twice and
- * replays each mount (its effects run, clean up and run again), so a write during render, a side effect run twice and
- * an effect that doesn't clean up show in the case; the renders counted stay one per commit (`renders.ts`).
+ * page-level command scope (the page's entry's) and the page's holds (the chrome's frame's), mounted anew at each
+ * plugin apply's end as the page's entry mounts its root (`RemountAtApplies`). StrictMode renders every component twice
+ * and replays each mount (its effects run, clean up and run again), so a write during render, a side effect run twice
+ * and an effect that doesn't clean up show in the case; the renders counted stay one per commit (`renders.ts`).
  */
 function page(host: Host<P4Principal>, engines: PageEngines, node: ReactNode): ReactNode {
 	return createElement(

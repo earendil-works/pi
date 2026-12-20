@@ -166,7 +166,7 @@ export function admitOwner(_params: unknown, _principal: P4Principal, self: Admi
 
 /**
  * Serves the things layer's objects from `model` on `host`, the person `person`, their methods through `calls`, the
- * kinds, file policy and public origin as the test seeds them.
+ * kinds, file policy and public base as the test seeds them.
  */
 export function serveStandIns(
 	host: FacetHost<P4Principal>,

@@ -11,7 +11,6 @@ import { thingsPlugin } from "./plugin.ts";
  * the best one, the page's path after it (`null`: none, the page's own origin is the start); `host`, its host name's
  * origin (`null`: none). One object for every holder, the server's.
  */
-// `PublicOrigin` before: an `origin` field, which a relay's page of the Pi, under a path, is not.
 export const PublicBase = thingsPlugin.remote("public-base", {
 	version: 1,
 	params: {},

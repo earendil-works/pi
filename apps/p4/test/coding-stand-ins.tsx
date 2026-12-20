@@ -247,7 +247,7 @@ export async function codingStandIns(
 		readonly pluginsStatus?: StandInValue<PluginsStatus>;
 		/** The Inbox's own server object, empty unless the case supplies it. */
 		readonly requestInbox?: StandIn;
-		/** The Pi's public origin (`PublicBase`; by default none: links at the page's own). */
+		/** The Pi's public base (`PublicBase`; by default none: links at the page's own). */
 		readonly publicBase?: string;
 		/** The contracts whose holds fail from the page's first render (`behavior.failHolds`), with the test's words. */
 		readonly failHolds?: readonly { readonly name: string }[];

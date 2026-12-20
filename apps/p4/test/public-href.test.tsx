@@ -46,15 +46,15 @@ describe("usePublicHref", () => {
 		await waitFor(() =>
 			assert.ok(
 				page!.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicBase.name),
-				"the public origin's hold held back",
+				"the public base's hold held back",
 			),
 		);
-		assert.equal(shown(), "none", "nothing before the public origin answered");
+		assert.equal(shown(), "none", "nothing before the public base answered");
 		page.frames.release();
 		await waitFor(() => assert.equal(shown(), `${origin}${PATH} ${FRAMED}`));
 	});
 
-	it("makes a path the page's own address where the Pi names no public origin", async () => {
+	it("makes a path the page's own address where the Pi names no public base", async () => {
 		page = await pageStandIns({}, context);
 		page.render(<Probe />);
 		await waitFor(() => assert.equal(shown(), `${location.origin}${PATH} ${FRAMED}`));

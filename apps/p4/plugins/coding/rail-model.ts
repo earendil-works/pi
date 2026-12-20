@@ -166,7 +166,7 @@ export type RailActs = {
 	readonly setSwitches: (switches: RailSwitches) => void;
 	readonly toggle: (workspace: WorkspaceId, open: boolean) => void;
 	/**
-	 * Copies a link's `href` as a full address; `undefined` until the Pi's public origin is known (`usePublicHref`): no
+	 * Copies a link's `href` as a full address; `undefined` until the Pi's public base is known (`usePublicHref`): no
 	 * Copy link item meanwhile.
 	 */
 	readonly copyLink: ((href: string) => Promise<void>) | undefined;
@@ -205,7 +205,7 @@ export type RailInputs = {
 	readonly source: LevelSource;
 	readonly act: RailActs;
 	/**
-	 * A link's `href` as the full address a drag of its row carries: at the Pi's public origin once the page knows it
+	 * A link's `href` as the full address a drag of its row carries: at the Pi's public base once the page knows it
 	 * (`usePublicHref`), the page's own meanwhile (a drag is never held back); one function while the origin stays.
 	 */
 	readonly address: (href: string) => string;

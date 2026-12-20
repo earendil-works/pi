@@ -649,7 +649,7 @@ function fixture(state: State): RailFixture {
 		links: { href: fixtureHref, open: record("open"), replace: record("open") },
 		source,
 		act,
-		// A Pi with no public origin: a drag carries the page's own address.
+		// A Pi with no public base: a drag carries the page's own address.
 		address: (href: string) => new URL(href, location.href).href,
 	} satisfies Partial<RailInputs>;
 	const inputs: RailFixture["inputs"] = {

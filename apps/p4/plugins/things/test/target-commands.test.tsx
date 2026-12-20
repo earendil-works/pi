@@ -1,7 +1,7 @@
 // The commands on a hosted view's target (`target-commands.tsx`) on page stand-ins: a hosted view of `C` (the test
 // app's child place, `HostedView` in a main area drawn as the chrome's frame draws it: with nothing focused a press goes
 // into the view), the commands plugin loaded, run from the command menu: Copy link copies the target's link,
-// absolute, at the Pi's public origin when one is named (`PublicBase`), offered only once that origin answered (the
+// absolute, at the Pi's public base when one is named (`PublicBase`), offered only once that base answered (the
 // menu open meanwhile offers it then, never copying the page's own address before); Share… opens the place's Share in its sheet once the menu closed, on an entry of its own, Back closing it;
 // Copy invite link… lists the roles a link may give, and a pick makes an invite link to the place (`Workspace.invite`)
 // and copies it, absolute; a reader without Share there isn't offered it; none of them where no view is shown. A refused
@@ -158,8 +158,8 @@ describe("the commands on a hosted view's target", () => {
 		});
 	});
 
-	describe("Copy link at a public origin", () => {
-		it("copies the shown target's link at the Pi's public origin", async () => {
+	describe("Copy link at a public base", () => {
+		it("copies the shown target's link at the Pi's public base", async () => {
 			const origin = "https://pi.relay.test";
 			page = await opened({ publicBase: origin });
 			await openMenu(page, "Copy link");
@@ -172,17 +172,17 @@ describe("the commands on a hosted view's target", () => {
 		});
 	});
 
-	describe("Copy link while the public origin is pending", () => {
+	describe("Copy link while the public base is pending", () => {
 		// Astra, review 2: copied before `PublicBase` answered, the link named the page's own address.
-		it("offers Copy link only once the public origin answered, then copies at it", async () => {
+		it("offers Copy link only once the public base answered, then copies at it", async () => {
 			const origin = "https://pi.relay.test";
-			// The commands alone: the page holds the public origin before a hosted view's own holds, which the gate (holding
+			// The commands alone: the page holds the public base before a hosted view's own holds, which the gate (holding
 			// every frame after the first it names) would hold back too.
 			page = await opened({ shown: "commands", publicBase: origin, gate: PublicBase.name });
 			await waitFor(() =>
 				assert.ok(
 					page!.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicBase.name),
-					"the public origin's hold held back",
+					"the public base's hold held back",
 				),
 			);
 			// Share… offered: the target's commands are handled, Copy link not among them.

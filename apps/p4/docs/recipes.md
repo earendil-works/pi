@@ -3623,7 +3623,7 @@ import { TallyKind } from "./contract.ts";
 
 To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
 as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
-targets take (target §18, "Mentions on a drag"): at the Pi's public origin once the page knows it (`usePublicHref`,
+targets take (target §18, "Mentions on a drag"): at the Pi's public base once the page knows it (`usePublicHref`,
 read once in the list and handed to its rows), the page's own address meanwhile, so the drag is never held back:
 
 ```tsx

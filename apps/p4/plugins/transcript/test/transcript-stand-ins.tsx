@@ -139,7 +139,7 @@ export async function transcriptWorld(
 		readonly storage?: Readonly<Record<string, string>>;
 		/** Holds every session's agent thing loading until it settles. */
 		readonly agentOpens?: Promise<void>;
-		/** The Pi's public origin (`PublicBase`; by default none: links at the page's own). */
+		/** The Pi's public base (`PublicBase`; by default none: links at the page's own). */
 		readonly publicBase?: string;
 	},
 	context: Context,

@@ -1,6 +1,6 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`) in the coding app on
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
-// one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public origin once
+// one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public base once
 // known, the page's own while it isn't, the drag never held back); a project's + with Session
 // opening the start screen there, Back returning; Search and Inbox below + New, no headings, each session once,
 // sessions, places, Archive and things (on by the rail foot's things switch); + New opens the add sheet at once
@@ -93,7 +93,7 @@ describe("the rail", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("drags a row with its address at the Pi's public origin (desktop)", async () => {
+	it("drags a row with its address at the Pi's public base (desktop)", async () => {
 		const origin = "https://pi.relay.test";
 		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, publicBase: origin }, context);
 		const row = await present(`[data-coding-row='${P3}']`);
@@ -109,7 +109,7 @@ describe("the rail", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("drags a row with the page's own address while the public origin isn't known (desktop)", async () => {
+	it("drags a row with the page's own address while the public base isn't known (desktop)", async () => {
 		page = await codingStandIns(
 			{ address: at([PI]), viewport: DESKTOP, publicBase: "https://pi.relay.test", failHolds: [PublicBase] },
 			context,

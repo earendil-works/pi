@@ -97,8 +97,8 @@ address Pi Roam hands to someone else is made from the first:
   read through `PublicBase` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
   host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicBase` answered, and
   Copy link is offered only then: a link made before could name the page's loopback address on a Pi that has a
-  Radius one. Only an answer of `null` (no public origin) makes it the page's own.
-- A dragged link (a coding rail row's, a sent mention chip's) takes the same public origin once `usePublicHref`
+  Radius one. Only an answer of `null` (no public base) makes it the page's own.
+- A dragged link (a coding rail row's, a sent mention chip's) takes the same public base once `usePublicHref`
   answers a function; before, the drag carries the page's own address rather than wait.
 
 When the server answers a relative link and the page is on a loopback address, the invite sheet says the link works

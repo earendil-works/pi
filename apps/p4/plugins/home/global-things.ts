@@ -68,7 +68,7 @@ const ACCOUNT = ["account"] as const;
 const BACKUP = ["enabled", "target"] as const;
 
 /** What Home reads of the Pi's public base. */
-const ORIGIN = ["base"] as const;
+const BASE = ["base"] as const;
 
 /** Global's things at Pi `pi`. */
 export function useGlobalThings(pi: WorkspaceId): GlobalThings {
@@ -80,13 +80,13 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 	const backupId = rows?.map((row) => idOf(BackupKind, row)).find(Boolean);
 	const radius = useThing(RadiusAccount, pi, radiusId, ACCOUNT);
 	const backup = useThing(BackupKind, pi, backupId, BACKUP);
-	const origin = useHeld(PublicBase, {}, ORIGIN);
+	const base = useHeld(PublicBase, {}, BASE);
 	const account = radius.kind === "ready" ? radius.held.data.account.status : undefined;
 	// Both read on every path (a member read and never used is warned of).
 	const backupEnabled = backup.kind === "ready" ? backup.held.data.enabled : undefined;
 	const backupTarget = backup.kind === "ready" ? backup.held.data.target : undefined;
 	const backupOff = backupEnabled === false ? t("comingSoon") : backupTarget === null ? t("notSetUp") : undefined;
-	const publicBase = origin.kind === "ready" ? origin.held.data.base : undefined;
+	const publicBase = base.kind === "ready" ? base.held.data.base : undefined;
 	const addressOff = publicBase === null ? t("onlyThisDevice") : undefined;
 	return useMemo((): GlobalThings => {
 		if (listed.kind === "loading") return LOADING;

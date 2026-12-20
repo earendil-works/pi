@@ -154,7 +154,7 @@ export default defineFacet((host, self) => {
 	]);
 	personView(self, { id: PersonView, title: page.message("personView"), component: PersonScreen });
 	groupView(self, { id: GroupView, title: page.message("groupView"), component: GroupScreen });
-	pageHold(self, PublicOriginHold);
+	pageHold(self, PublicBaseHold);
 	targetCommands(self);
 	requestForm(self, Question, QuestionForm, {
 		title: page.message("questionCard"),
@@ -190,7 +190,7 @@ function RequestBrowserView(props: ComponentProps<typeof RequestBrowser>) {
 const NO_READ = [] as const;
 
 /** Hold Copy link's origin from the first wave. Only its readers (`usePublicHref`) render when it changes. */
-function PublicOriginHold(): null {
+function PublicBaseHold(): null {
 	useHeld(PublicBase, {}, NO_READ);
 	return null;
 }

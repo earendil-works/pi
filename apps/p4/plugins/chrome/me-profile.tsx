@@ -2,9 +2,9 @@
 // their role (owner or person) and their groups, then the rows plugins add (`ProfileRows`: a linked account), as the
 // kit's rows, as on a Settings face. The name is saved as its field is left
 // (or on Enter): only a changed name that isn't empty; an empty or unchanged one saves nothing and the field shows the
-// name again. While a name is on its way the field is read only. A refusal shows under the field, which keeps what was
-// typed, unless the edit was taken back meanwhile; Escape takes the edit back and stops there, so the next Escape
-// closes the modal route.
+// name again. While a name is on its way the field is read only and keeps it (Escape takes nothing back then). A
+// refusal shows under the field, which keeps what was typed; Escape takes the edit back and stops there, so the next
+// Escape closes the modal route.
 
 import { Input } from "@earendil-works/elanor-react";
 import { NAME_MAX, type Person, thingsMessages } from "@earendil-works/p4/v1";
@@ -20,7 +20,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { ProfileRows } from "@earendil-works/p4/v1/web/preferences";
-import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useId, useMemo, useState } from "react";
 import styles from "./me-sections.module.css";
 import { messages } from "./messages.ts";
 
@@ -85,8 +85,6 @@ function NameRow({
 	// The name refused last and why, shown until the field changes; it is not sent again as it stands.
 	const [refused, setRefused] = useState<{ readonly name: string; readonly why: string } | undefined>(undefined);
 	const errorId = useId();
-	// Counts the edits taken back (Escape), so a refusal of a name sent before one knows it came too late.
-	const takenBack = useRef(0);
 	const save = async () => {
 		if (draft === undefined || action.pending) return;
 		const next = draft.trim();
@@ -95,10 +93,8 @@ function NameRow({
 			return;
 		}
 		if (next === refused?.name) return;
-		const asked = takenBack.current;
 		const saved = await action.run((ctx) => rename.renamePerson({ name: next }, ctx));
-		// An edit taken back (Escape) while the name was on its way: its refusal says nothing of the name shown now.
-		if (saved.kind === "failed" && asked === takenBack.current) setRefused({ name: next, why: saved.error });
+		if (saved.kind === "failed") setRefused({ name: next, why: saved.error });
 		// The field shows the name again, unless the person typed on meanwhile.
 		if (saved.kind === "done") setDraft((now) => (now === draft ? undefined : now));
 	};
@@ -106,8 +102,12 @@ function NameRow({
 		// An input method's Enter confirms what is composed, never the name.
 		if (event.key === "Enter" && !event.nativeEvent.isComposing) void save();
 		if (event.key !== "Escape" || draft === undefined) return;
+		// A name on its way can't be taken back: the field keeps it until the answer, and Escape stops here.
+		if (action.pending) {
+			event.stopPropagation();
+			return;
+		}
 		const edited = draft !== name;
-		takenBack.current += 1;
 		setDraft(undefined);
 		setRefused(undefined);
 		// The innermost active thing takes Escape: an edit taken back stops it there, never also closing the modal route
@@ -128,12 +128,12 @@ function NameRow({
 						maxLength={NAME_MAX}
 						onBlur={() => void save()}
 						onKeyDown={onKeyDown}
-						// While a name is on its way: what is typed then would be left unsaved.
-						readOnly={action.pending}
 						onValueChange={(next: string) => {
 							setDraft(next);
 							setRefused(undefined);
 						}}
+						// While a name is on its way: what is typed then would be left unsaved.
+						readOnly={action.pending}
 						value={draft ?? name}
 					/>
 				}

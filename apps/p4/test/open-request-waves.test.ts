@@ -338,7 +338,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			const second = pathTo([tree.pi, tree.team], `/t/${tree.documents[1]}?view=pi.markdown-documents.document`);
 			seen.second = await waves(page, moveTo(JSON.stringify(second)), drawn);
 			const held = heldPerWave(await page.browser.evaluate<Frame[]>("window.__frames"));
-			assert.ok(held[0]?.includes(PublicBase.name), "Copy link holds the public origin in the first wave");
+			assert.ok(held[0]?.includes(PublicBase.name), "Copy link holds the public base in the first wave");
 			assert.equal(held.flat().filter((name) => name === PublicBase.name).length, 1, "one hold across both opens");
 			// The document's address names its view: a reload holds it with the page's first holds.
 			seen.reload = await annasLoad(page, drawn);

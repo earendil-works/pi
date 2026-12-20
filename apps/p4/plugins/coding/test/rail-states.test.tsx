@@ -6,7 +6,7 @@
 // one with rows and the root never; a fixed thing's menu starts with saying so (target §20); a plugin action answering
 // after its menu was dismissed closes no menu opened since; a menu Back closed lets go of the levels it held; the start
 // opener changing with a move in the app renders no row. A row's menu over the model it is given (not the app frame's)
-// runs its item, at both widths; Copy link is offered only once the frame has the Pi's public origin (`RailActs`'
+// runs its item, at both widths; Copy link is offered only once the frame has the Pi's public base (`RailActs`'
 // `copyLink`), in the menu open meanwhile too.
 
 import assert from "node:assert/strict";
@@ -228,7 +228,7 @@ describe("the rail's menu", () => {
 
 describe("the rail's Copy link", () => {
 	// Astra, review 2: a link copied before `PublicBase` answered named the page's own address.
-	it("offers Copy link only once the public origin is known, in the menu open meanwhile", async () => {
+	it("offers Copy link only once the public base is known, in the menu open meanwhile", async () => {
 		const fixture = railFixtures.tree();
 		// The frame's acts while `usePublicHref` answers nothing, and once it answered.
 		const pending = modelOf(fixture, { act: { ...fixture.inputs.act, copyLink: undefined } });
@@ -249,7 +249,7 @@ describe("the rail's Copy link", () => {
 		await page.user.click(more);
 		const copy = "[data-coding-action='pi.coding.copy-link']";
 		await waitFor(() => assert.ok(document.querySelector("[data-coding-action='pi.coding.settings']") !== null));
-		assert.ok(document.querySelector(copy) === null, "no Copy link before the public origin is known");
+		assert.ok(document.querySelector(copy) === null, "no Copy link before the public base is known");
 		answer();
 		const offered = await waitFor(() => {
 			const found = document.querySelector<HTMLElement>(copy);

@@ -1,8 +1,8 @@
 // Preferences' page contract (`@earendil-works/p4/v1/web/preferences`): bindings, the rows the person's own modal route
 // (the chrome's) puts in its Preferences section by group (`PreferenceViews`), the sections a plugin adds under
 // "Your preferences" (`PreferenceSections`), the rows a plugin adds to its profile (`ProfileRows`, drawn with the kit's
-// `ValueRow`), and the one choice row those preferences draw
-// (`PreferenceChoice`, a token: its implementation comes with the plugin's web facet).
+// `ValueRow`), and the one choice row those preferences draw (`PreferenceChoice`, a token: its implementation comes
+// with the plugin's web facet).
 
 import {
 	type Context,
@@ -24,9 +24,9 @@ import { preferencesPlugin } from "./plugin.ts";
  * A personal preference in the person's own modal route: its title, the group it is listed in (a heading over the
  * group's rows; none: with the others of none, last) and a line saying what it means, as data, and its row. The modal
  * route groups and orders the rows, each group a list of rows (`RowList`), as a Settings face's; the plugin's
- * `component` draws the preference's row in it from its title and line (`PreferenceControlProps`): a choice among values
- * is `PreferenceChoice`, any other editor a row of the kit's (`SwitchRow`, `ValueRow` with a `control`), its failure
- * under it.
+ * `component` draws the preference's row in it from its title and line (`PreferenceControlProps`): a choice among
+ * values is `PreferenceChoice`, any other editor a row of the kit's (`SwitchRow`, `ValueRow` with a `control`), its
+ * failure under it.
  */
 export type PreferenceView = {
 	readonly preference: Preference;

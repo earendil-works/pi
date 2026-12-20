@@ -4546,14 +4546,14 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   redeemed by the secret's hash, the secret kept too
   (`pi.things.invites` version 2's `secret`, read by key only, never in the World's cache) so
   **`Workspace.inviteLink({ invite })`** (Share) answers an open link's `{ url }` again, the same way; `null` for one
-  gone, expired or made before version 2. The page reads the public origins through
+  gone, expired or made before version 2. The page reads the public base through
   `PublicBase` (`/v1`: `base`, where a copied address starts at the best one, a relay's page of the Pi or a host
   name's origin; `host`, the host name's origin; `null` for none) and takes `base` for the addresses it copies: `usePublicHref()` (`/v1/web`) answers `undefined` until
   `PublicBase` answered (loading, failed or unavailable), then a function making a link's `href` absolute (an absolute
   one, a framing host's, as it is; a path after the public base, at the page's own origin where the answer is `null`), so Copy
   link (the target command and the coding rail's item) is offered only once that function is there and never copies
   the page's local address on a Pi that has a public one; a drag carrying a link (a rail row's, a sent chip's: section
-  18, "Mentions on a drag") takes the public origin once that function is there and the page's own address before,
+  18, "Mentions on a drag") takes the public base once that function is there and the page's own address before,
   never held back; `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
   a rung (`"viewer"`, `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone
   who opens it becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or
@@ -7147,7 +7147,7 @@ which path an answer wrote names one of its subjects.
   subject checked against its type's schema where it is used, as a draft's chips are. The Files pane's tree drags a
   file's or a folder's row as its `pi.files.file` mention, labelled by its name (a folder's ending in a slash); the
   coding rail drags a row's link as the row's mention (`RailModel.mentionOf`), labelled by its name, from the row's
-  workspace, its text and `text/uri-list` the row's full address (`RailModel.addressOf`: at the Pi's public origin
+  workspace, its text and `text/uri-list` the row's full address (`RailModel.addressOf`: at the Pi's public base
   once the page knows it, the page's own meanwhile, the drag never held back; section 10): a place's `WorkspaceMention`, a session's
   `SessionMention`, a thing's its kind's (`thingMentionType`) where the kind registered a page side (`MentionTypes`;
   else the link drags as a plain link); every
@@ -7567,7 +7567,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   | 20 | New in W… | A place. |
   | 30 | Rename | In place, in the sheet's head on a phone or a rename-only `RowSheet` on a desktop. |
   | 40 | Move… | Never for a thing the reader isn't let in on. |
-  | 50 | Copy link | A place, once the Pi's public origin is known (`usePublicHref`, section 10). |
+  | 50 | Copy link | A place, once the Pi's public base is known (`usePublicHref`, section 10). |
   | 60 | Share… | A place. |
   | 65 | Disable here or Enable here | A thing from above. |
   | 90 | Settings | |
