@@ -12,6 +12,7 @@ import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { AddThing, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { piKeysStandIn } from "../../../test/pi-keys-stand-in.ts";
 import { SubagentToolsKind } from "../contract.ts";
 
 const pi = ids.workspace("pi");
@@ -52,6 +53,7 @@ async function open(
 				children: [{ workspace: team, kind: Place.name, name: "Team", makes: [SubagentToolsKind.name] }],
 			},
 			serve: [
+				piKeysStandIn(),
 				standIn(SubagentToolsKind, ({ self }) => ({
 					enabled: () => value.watch(self),
 					disabled: () => off.watch(self),
@@ -125,7 +127,18 @@ function Override() {
 /** Makes from the open make form, once its Make is drawn: the `makeThing` call's input. */
 async function make(p: PageStandIns): Promise<unknown> {
 	await waitFor(() => assert.ok(document.querySelector("[data-things-make-go]") !== null, "Make"));
-	await p.user.click(document.querySelector<HTMLElement>("[data-things-make-go]")!);
+	p.frames.gate("");
+	try {
+		await p.user.click(await p.screen.findByRole("button", { name: "Make" }));
+		await waitFor(() => assert.ok(p.frames.held().length > 0));
+		const choices = p.screen.getAllByRole("checkbox");
+		assert.ok(
+			choices.every((box) => box.hasAttribute("data-disabled")),
+			"the submitted choices stay fixed",
+		);
+	} finally {
+		p.frames.release();
+	}
 	await waitFor(() => assert.equal(calls(p, "makeThing").length, 1, "made"));
 	return (calls(p, "makeThing")[0] as { readonly input: unknown }).input;
 }
@@ -161,6 +174,24 @@ describe("the subagent tools' page side on stand-ins", () => {
 			assert.deepEqual(p.errors, []);
 		});
 	}
+
+	it("keeps the management switch available while a change to subagents is pending", async () => {
+		const p = await open(DESKTOP, true, ["read", "edit"]);
+		p.render(<Part readOnly={false} />);
+		const start = await p.screen.findByRole("switch", { name: "Start and message subagents" });
+		p.frames.gate("");
+		try {
+			await p.user.click(start);
+			await switchShows(true, false);
+			assert.deepEqual(manageShown(), [true, false]);
+			await p.user.click(p.screen.getByRole("switch", { name: /Agents pick/ }));
+		} finally {
+			p.frames.release();
+		}
+		await switchShows(false, true);
+		await manageShows(false, true);
+		assert.deepEqual(p.errors, []);
+	});
 
 	it("shown read-only, an Editor sees the switches and can't switch them", async () => {
 		const p = await open(DESKTOP, false, ["read", "edit"], false);

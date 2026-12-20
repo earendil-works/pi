@@ -67,6 +67,7 @@ const SWITCHES = ["enabled", "disabled"] as const;
  * starts all on), for a page test.
  */
 function MakeForm({
+	blocked,
 	onState,
 	prefill,
 	start,
@@ -80,8 +81,8 @@ function MakeForm({
 			<Switch
 				enabled={enabled}
 				off={off}
-				onManage={(on) => setOff(on ? [] : [MANAGE])}
-				onSwitch={setEnabled}
+				onManage={blocked ? undefined : (on) => setOff(on ? [] : [MANAGE])}
+				onSwitch={blocked ? undefined : setEnabled}
 				row={CheckRow}
 			/>
 		</div>
@@ -97,25 +98,27 @@ export function SubagentToolsSettings({ held, readOnly }: ThingSettingsProps<typ
 	const enabled = useWatch(held.can.read?.enabled);
 	const off = useWatch(held.can.read?.disabled);
 	const edit = readOnly ? undefined : held.can.edit;
-	const action = useAction(held);
+	const start = useAction(held);
+	const manage = useAction(held);
 	if (enabled === undefined || off === undefined) return null;
-	// One flip at a time on this page; each switches only its own switch in the store's commit.
-	const editing = edit === undefined || action.pending ? undefined : edit;
 	return (
-		<Stack aria-busy={action.pending} data-subagents-settings gap="xxSmall">
+		<Stack aria-busy={start.pending || manage.pending} data-subagents-settings gap="xxSmall">
 			<Switch
 				enabled={enabled}
 				off={off}
+				error={start.error}
 				onManage={
-					editing === undefined
+					edit === undefined || manage.pending
 						? undefined
-						: (on) => action.run((ctx) => editing.switchTool({ tool: MANAGE, on }, ctx))
+						: (on) => manage.run((ctx) => edit.switchTool({ tool: MANAGE, on }, ctx))
 				}
 				onSwitch={
-					editing === undefined ? undefined : (on) => action.run((ctx) => editing.set({ enabled: on }, ctx))
+					edit === undefined || start.pending
+						? undefined
+						: (on) => start.run((ctx) => edit.set({ enabled: on }, ctx))
 				}
 			/>
-			<ErrorLine text={action.error} />
+			<ErrorLine text={manage.error} />
 		</Stack>
 	);
 }
@@ -126,12 +129,14 @@ export function SubagentToolsSettings({ held, readOnly }: ThingSettingsProps<typ
  */
 function Switch({
 	enabled,
+	error,
 	off,
 	onSwitch,
 	onManage,
 	row: Row = SwitchRow,
 }: {
 	readonly enabled: boolean;
+	readonly error?: string;
 	readonly off: readonly string[];
 	readonly onSwitch: ((on: boolean) => void) | undefined;
 	readonly onManage: ((on: boolean) => void) | undefined;
@@ -148,6 +153,11 @@ function Switch({
 					label={t("switchLabel")}
 					onChange={onSwitch}
 				/>
+				{error === undefined ? null : (
+					<li>
+						<ErrorLine text={error} />
+					</li>
+				)}
 				<ManageRow row={Row} off={off} onSwitch={onManage} />
 			</RowList>
 		</>

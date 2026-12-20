@@ -13,8 +13,8 @@ export const messages = subagentsPlugin.messages({
 		tickUse: "Start and message subagents",
 		tickEdit: "Turn the switches on and off",
 		// The Settings part and the make form: what the agents do with the subagent tool, then its switch.
-		toolsNote: "Agents start helper agents for parts of their work, message them and get their reports.",
-		switchLabel: "Subagents",
+		toolsNote: "Agents delegate parts of a task to subagents and receive their reports.",
+		switchLabel: "Start and message subagents",
 		// The summary above the main conversation's composer and its tray.
 		listTitle: "Subagents",
 		runningCount: (count: number) => `${count} running`,
