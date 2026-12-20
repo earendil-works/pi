@@ -64,6 +64,11 @@ export type Opening = {
 	readonly cols: number;
 	readonly rows: number;
 	readonly scheme: "light" | "dark";
+	/**
+	 * The caller's cut (a person's call Chord answered already, its caller gone from the session): checked before the
+	 * row is written, the point from which the host finishes the open on its own.
+	 */
+	readonly cut?: AbortSignal;
 };
 
 /** The host as the plugin's objects reach it: live, or restarting (a reload). */
@@ -272,7 +277,8 @@ export class TerminalHost {
 	/**
 	 * Opens a terminal as `opening` says: its row first (numbered), then its program on the machine, kept; refused,
 	 * and its row removed, when the machine can't be reached or can't keep terminals. Under the host's own context: a
-	 * caller giving up halfway (a worker's restart) leaves no half-opened terminal.
+	 * caller giving up halfway (a worker's restart) leaves no half-opened terminal; one cut before its row is written
+	 * (`cut`) opens none.
 	 */
 	async open(opening: Opening): Promise<RunningTerminal> {
 		const ctx = this.#own();
@@ -285,6 +291,7 @@ export class TerminalHost {
 		const ghostty = await this.#vtModule();
 		// A terminal's id is made here.
 		const terminal = uuidv7() as TerminalId;
+		opening.cut?.throwIfAborted();
 		const row = await this.#store.insert({ session, terminal, name, location, opener }, ctx);
 		ctx.abortSignal?.throwIfAborted();
 		const running = this.#hold(row, ghostty, { cols, rows });

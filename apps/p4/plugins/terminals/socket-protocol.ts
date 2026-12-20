@@ -63,8 +63,9 @@ export const CLOSE_FORBIDDEN = 4403;
 export const CLOSE_GONE = 4404;
 
 /**
- * The close code when the person's access to the terminal's machine changed between Use and Read: the page attaches
- * again, and the new socket carries what the new access lets it.
+ * The close code when the person's access to the terminal's machine changed between Use and Read, or can't be followed
+ * any more (its watch failed or ended): the page attaches again, and the new socket carries what the access read anew
+ * lets it.
  */
 export const CLOSE_ACCESS = 4409;
 

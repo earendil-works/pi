@@ -1,10 +1,10 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the terminals plugin's rules of who may do what: a
 // person with Read alone on a terminal's machine watches it (their keys, sizes and colours dropped, their
-// acknowledgements kept), attaches with Read but opens, closes and renames only with Use, and an attached socket ends
-// when every access goes and is attached again when the access changes; the pane's view starts over at a change of
-// access, and a watcher pans over a screen larger than the pane. Its server cases need the pi-env daemon
-// (`npm --prefix packages/env run build:daemon`), its pane cases `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by
-// hand, not by `npm test`:
+// acknowledgements kept), attaches with Read but opens, closes and renames only with Use, a close or open cut while it
+// waited does nothing, and an attached socket ends when every access goes and is attached again when the access changes
+// or can't be followed; the pane's view starts over at a change of access, and a watcher pans over a screen larger than
+// the pane. Its server cases need the pi-env daemon (`npm --prefix packages/env run build:daemon`), its pane cases
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/terminals/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -14,6 +14,7 @@ const VIEWER = [`${T}/test/viewer.test.ts`];
 const OBJECT = [`${T}/test/terminals-object.test.ts`];
 // In a browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 const WATCHING = [`${T}/test/pane-watching.test.ts`];
+const ATTACH = [`${T}/test/attach.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -93,6 +94,38 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'area.toggleAttribute("data-pans", area.scrollWidth > area.clientWidth || area.scrollHeight > area.clientHeight);',
 		replace: "",
 		tests: WATCHING,
+	},
+	{
+		rule: "a close cut while it asked the machine kills nothing",
+		file: `${T}/terminals-object.ts`,
+		find: `// Cut while the machine was asked: the call was answered already, nothing is killed.
+					ctx.abortSignal?.throwIfAborted();`,
+		replace: "",
+		tests: OBJECT,
+	},
+	{
+		rule: "an attached socket is attached again when a read of the rule fails",
+		file: `${T}/attach.ts`,
+		find: `if (call.kind === "failed") {
+			socket.close(CLOSE_ACCESS, "access");`,
+		replace: 'if (call.kind === "failed") {',
+		tests: ATTACH,
+		fails: "a failed read left the socket open",
+	},
+	{
+		rule: "an attached socket is attached again when its watch of the rule ended",
+		file: `${T}/attach.ts`,
+		find: 'if (ended.kind !== "stopped") socket.close(CLOSE_ACCESS, "access");',
+		replace: "",
+		tests: ATTACH,
+		fails: "an ended watch left the socket open",
+	},
+	{
+		rule: "an open cut before its row is written opens nothing",
+		file: `${T}/host.ts`,
+		find: "opening.cut?.throwIfAborted();",
+		replace: "",
+		tests: OBJECT,
 	},
 ];
 
