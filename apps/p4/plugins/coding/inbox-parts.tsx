@@ -1,6 +1,6 @@
 // Requester and place labels, feedback and timestamps shared by the Inbox views.
 
-import { EmptyState, IconButton, SearchDialog, Stack, Strong, Text } from "@earendil-works/elanor-react";
+import { EmptyState, Heading, IconButton, SearchDialog, Stack, Strong, Text } from "@earendil-works/elanor-react";
 import { checkValue, type EpochMs, type RequestView } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
@@ -11,6 +11,7 @@ import {
 	InboxIcon,
 	PlugConnectIcon,
 	RowList,
+	TaskAltIcon,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
@@ -187,17 +188,26 @@ export function InboxError({ children, onRetry }: { readonly children: string; r
 	);
 }
 
-/** The same empty state after the last request clears in the list, pane or drawer. */
+/** The empty state for the Inbox list. */
 export function NoRequests() {
 	const { t } = useMessages(messages);
 	return (
-		<div data-coding-inbox-empty="">
-			<InboxEmpty icon={<InboxIcon />}>{t("inboxEmpty")}</InboxEmpty>
-		</div>
+		<EmptyState.Root data-coding-inbox-empty="" role="status">
+			<EmptyState.Body>
+				<Stack align="center">
+					<Stack align="center" direction="row" gap="small">
+						<TaskAltIcon aria-hidden />
+						<Heading level={3} size={6}>
+							{t("inboxEmpty")}
+						</Heading>
+					</Stack>
+				</Stack>
+			</EmptyState.Body>
+		</EmptyState.Root>
 	);
 }
 
-/** An empty list or a request that is no longer available. */
+/** An unavailable Inbox or request. */
 export function InboxEmpty({ icon, children }: { readonly icon: ReactNode; readonly children: ReactNode }) {
 	return (
 		<EmptyState.Root>

@@ -200,7 +200,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   history entry at `~inbox`. Back closes the detail.
   `RequestBrowser` from `/v1/web/things` remembers each Question's draft until the detail closes.
   When the selected request leaves the list, the next waiting request opens, falling back to
-  the preceding one. Clearing the last request shows the empty state in the pane or drawer.
+  the preceding one. Clearing the last request closes the desktop pane or phone drawer and returns
+  to the empty Inbox, which shows a checkmark beside **All caught up**.
   **Waiting for me** lists requests from all workspaces together, newest first. Loading more appends older requests.
   The icon or initial, requester, visible session and age or menu align on the first line.
   A named workspace sits below the text. Sessions in Global omit this line entirely.
@@ -214,8 +215,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   as the detail when the reader has access. **Decline** appears for requests the person can still answer.
   Rows without actions omit ⋯. Declining from ⋯ updates the count and Inbox badge immediately. The Coding frame
   allows five seconds to undo, then checks the request again and submits the decline. Other recipients may still have a decision to make.
-  The list checks for one closed request. **Waiting for me** is a plain heading until **History** is available,
-  when the two become tabs. Opening History continues
+  The list checks for one closed request. Without history, **Waiting for me** appears only when requests are waiting.
+  When **History** is available, the two become tabs. Opening History continues
   from that first row, newest requests first. Rows show the outcome, who responded when visible, and the time
   since closure. Only waiting requests contribute to the badge.
   Each tab keeps its loaded pages across tab switches and request details until the Inbox changes.

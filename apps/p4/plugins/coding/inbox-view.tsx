@@ -83,12 +83,14 @@ export function InboxView({
 	} else if (inbox.hold.kind === "failed") {
 		content = <InboxError onRetry={inbox.retake}>{t("inboxLoadFailed")}</InboxError>;
 	} else {
+		const count = inbox.count ?? 0;
+		const showHeading = count > 0 || (waiting.current?.kind === "ready" && waiting.current.page.rows.length > 0);
 		const label = (
 			<span className={styles.waiting}>
 				{t("inboxWaiting")}
-				{inbox.count !== undefined && inbox.count > 0 && (
-					<span className={shell.inboxBadge} data-coding-inbox-count={inbox.count}>
-						{inbox.count.toLocaleString(locale)}
+				{count > 0 && (
+					<span className={shell.inboxBadge} data-coding-inbox-count={count}>
+						{count.toLocaleString(locale)}
 					</span>
 				)}
 			</span>
@@ -98,7 +100,7 @@ export function InboxView({
 				{inbox.countFailed && <InboxError onRetry={inbox.retryCount}>{t("inboxCountFailed")}</InboxError>}
 				<InboxList
 					list={waiting}
-					showEmpty={!browsing}
+					showEmpty={!browsing && count === 0}
 					selected={browsing ? selected : undefined}
 					declines={inbox.declines}
 					state={state}
@@ -129,18 +131,19 @@ export function InboxView({
 			</Tabs.Root>
 		) : (
 			<>
-				<RowHeading>{label}</RowHeading>
+				{showHeading && <RowHeading>{label}</RowHeading>}
 				{pending}
 			</>
 		);
 	}
-	const detail = !browsing ? null : tab === "waiting" ? (
-		<WaitingSheet request={selected} select={setSelected} inbox={inbox} list={waiting} onClose={sheet.close} />
-	) : historyRequest !== undefined ? (
-		<RequestBrowser onClose={sheet.close} title={t("inboxHistory")}>
-			<InboxDetail key={historyRequest} request={historyRequest} state={state} />
-		</RequestBrowser>
-	) : null;
+	const detail =
+		!browsing || selected === undefined ? null : tab === "waiting" ? (
+			<WaitingSheet request={selected} select={setSelected} inbox={inbox} list={waiting} onClose={sheet.close} />
+		) : (
+			<RequestBrowser onClose={sheet.close} title={t("inboxHistory")}>
+				<InboxDetail key={selected} request={selected} state={state} />
+			</RequestBrowser>
+		);
 	return (
 		<SplitScreen detail={detail}>
 			<section className={shell.hosted} data-coding-inbox="" aria-label={title} ref={page} tabIndex={-1}>

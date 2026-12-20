@@ -95,7 +95,7 @@ export const messages = codingPlugin.messages({
 		inboxTime: (at: number) => formatTime(at, WHEN),
 		inboxClosedAt: (at: number) => `Closed ${formatTime(at, WHEN)}`,
 		inboxResponses: (count: number, total: number) => `${formatNumber(count)} of ${formatNumber(total)} responded`,
-		inboxEmpty: "No requests are waiting for you.",
+		inboxEmpty: "All caught up",
 		inboxUnavailable: "The Inbox is unavailable.",
 		inboxLoadFailed: "Couldn't load the Inbox.",
 		inboxCountFailed: "Couldn't load the Inbox count.",

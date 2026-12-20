@@ -83,7 +83,7 @@ export const catalog = {
 		inboxTime: (at: number) => formatTime(at, WHEN),
 		inboxClosedAt: (at: number) => `Abgeschlossen am ${formatTime(at, WHEN)}`,
 		inboxResponses: (count: number, total: number) => `${formatNumber(count)} von ${formatNumber(total)} Antworten`,
-		inboxEmpty: "Keine Anfrage wartet auf deine Antwort.",
+		inboxEmpty: "Alles erledigt",
 		inboxUnavailable: "Der Posteingang ist nicht verfügbar.",
 		inboxLoadFailed: "Der Posteingang konnte nicht geladen werden.",
 		inboxCountFailed: "Die Anzahl der Anfragen konnte nicht geladen werden.",
