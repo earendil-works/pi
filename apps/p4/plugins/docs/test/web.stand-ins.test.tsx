@@ -69,10 +69,10 @@ describe("the docs tools' page on stand-ins", () => {
 		const p = await open(["read"]);
 		p.render(<ThingPart part="Settings" readOnly={false} thing={docs} workspace={pi} />);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-switch]").length, 3, "the rows drawn"));
-		assert.match(document.body.textContent ?? "", /Agents read Pi Roam's documentation and every plugin's/);
+		assert.match(document.body.textContent ?? "", /documentation for Pi Roam and its plugins/);
 		assert.deepEqual(rows(), [
-			["list", "List docs", true],
-			["read", "Read docs", false],
+			["list", "List docs and summaries", true],
+			["read", "Read docs and sections", false],
 			[
 				"manage",
 				"Agents pick their own toolsWhere a person made them Admin, agents can switch these tools on or off, including ones turned off here.",
@@ -95,11 +95,11 @@ describe("the docs tools' page on stand-ins", () => {
 			if (tool === "list" && ++attempts === 1) await first.promise;
 		});
 		p.render(<ThingPart part="Settings" readOnly={false} thing={docs} workspace={pi} />);
-		const list = await p.screen.findByRole("switch", { name: "List docs" });
+		const list = await p.screen.findByRole("switch", { name: "List docs and summaries" });
 		await p.user.click(list);
 		await waitFor(() => assert.ok(list.hasAttribute("data-disabled"), "only the pending switch waits"));
 		assert.ok(list.hasAttribute("data-checked"));
-		const read = p.screen.getByRole("switch", { name: "Read docs" });
+		const read = p.screen.getByRole("switch", { name: "Read docs and sections" });
 		try {
 			assert.equal(read.hasAttribute("data-disabled"), false, "other switches stay available");
 			await p.user.click(read);
@@ -126,7 +126,7 @@ describe("the docs tools' page on stand-ins", () => {
 				workspace={team}
 			/>,
 		);
-		await p.user.click(await p.screen.findByRole("checkbox", { name: "List docs" }));
+		await p.user.click(await p.screen.findByRole("checkbox", { name: "List docs and summaries" }));
 		assert.deepEqual(
 			p.log.calls.filter(({ method }) => method === "switchTool" || method === "makeThing"),
 			[],

@@ -468,7 +468,7 @@ switchesPage(self, DocsToolsKind, {
 	title: messages.message("kindTitle"),
 	icon: DescriptionIcon,
 	makeRow: CheckRow,
-	note: messages.message("toolsNote"), // "Agents read Pi Roam's documentation and every plugin's, to learn …"
+	note: messages.message("toolsNote"), // "Agents can look up documentation for Pi Roam and its plugins."
 	hiddenLine: messages.message("toolsHidden"), // "Disabled here: agents here and below get no docs tools."
 	switches: DOCS_SWITCHES,
 	labels: { list: { label: messages.message("toolList") }, read: { label: messages.message("toolRead") } },
