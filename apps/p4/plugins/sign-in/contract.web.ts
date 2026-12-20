@@ -1,4 +1,5 @@
-// The sign-in plugin's page contract (`@earendil-works/p4/v1/web/sign-in`, target §10): signing the page out.
+// The sign-in plugin's page contract (`@earendil-works/p4/v1/web/sign-in`, target §10): signing the page out, and
+// "Sign in another device" for the screens that offer it.
 // It ends the sign-in this page started with (kept in this tab's `PAGE_SIGN_IN_STORAGE`), not what the origin's storage
 // keeps now: another tab may have kept a new token since, or forgotten it. The sign-in ends on the server first, over
 // HTTP (ending it closes the page's link, so an answer over that link would be lost); then the page forgets its token,
@@ -13,7 +14,16 @@ import {
 	SIGN_OUT_PATH,
 	type SignInId,
 } from "@earendil-works/p4/v1";
+import { plugin } from "@earendil-works/p4/v1/web";
 import { signInOf } from "./contract.ts";
+import { signInPlugin } from "./plugin.ts";
+
+/**
+ * "Sign in another device": what a one-time link does and a button making one for the person on the page
+ * (`MySignIns.linkDevice`), shown with Copy and a QR code to take to the other device. Drawn by Your settings' Sign-ins
+ * and the public address's Settings.
+ */
+export const SignInAnotherDevice = plugin(signInPlugin.name).component<Record<never, never>>("sign-in-another-device");
 
 /**
  * Ends the page's sign-in on the server, then forgets its token (unless another tab kept a new one) and loads the page

@@ -23,7 +23,8 @@
 // below them (the same), a row chooses its section in place, its bar Back, the section's title, then the close button,
 // Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. Where
 // the page's host keeps its sign-in: no Sign out at the navigation's foot, below the phone's rows or in this browser's
-// row, the other rows' kept. In a
+// row, the other rows' kept. Above the sign-ins, the sign-in plugin's "Sign in another device" (its page facet's),
+// whose press asks for a link at the page's origin and shows it. In a
 // browser (`me-modal-route.test.ts`): opened from the account at both widths and both colour schemes, Back and Forward,
 // the sign-ins listed and signed out, Escape, the focus after a reload, the sizes.
 
@@ -92,6 +93,8 @@ const SIGN_INS: StandIn = {
 			list: SIGN_IN_ROWS.list(self, "list").value,
 			more: async () => null,
 			revoke: (args, ctx) => calls.answer({ contract: "pi.sign-in.mine", params: {}, method: "revoke", args }, ctx),
+			linkDevice: (args, ctx) =>
+				calls.answer({ contract: "pi.sign-in.mine", params: {}, method: "linkDevice", args }, ctx),
 		}));
 	},
 };
@@ -333,7 +336,7 @@ async function opened(
 			people: [row],
 			groups: [KIDS],
 			serve: [SIGN_INS],
-			builtIns: ["chrome", "things", "layout", "preferences"],
+			builtIns: ["chrome", "things", "layout", "preferences", "sign-in"],
 			facets: host === undefined ? [preferences] : [preferences, host],
 			address,
 			viewport,
@@ -343,7 +346,12 @@ async function opened(
 					? renamed((call.args as { readonly name: string }).name)
 					: call.method === "revoke"
 						? revoking((call.args as { readonly signIn: SignInId }).signIn)
-						: undefined,
+						: call.method === "linkDevice"
+							? {
+									url: `${(call.args as { readonly origin: string }).origin}/_pi-roam/sign-in/link/#anna.secret`,
+									expiresAt: Date.now() + 10 * 60_000,
+								}
+							: undefined,
 		},
 		context,
 	);
@@ -652,6 +660,22 @@ describe("the person's own modal route's sign-ins, Sign out and close on a deskt
 });
 
 describe("the person's own sign-ins in their modal route", () => {
+	it("offers to sign in another device above them: a press shows a link made at the page's origin", async () => {
+		const page = await opened(at("sign-ins"));
+		const offer = await present("[data-sign-ins] [data-device-link]");
+		assert.ok(
+			offer.compareDocumentPosition(await present("[data-sign-in-group='here']")) & Node.DOCUMENT_POSITION_FOLLOWING,
+			"above this browser's sign-in",
+		);
+		await page.user.click(page.screen.getByRole("button", { name: "Sign in another device" }));
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector<HTMLInputElement>("[data-device-link-url]")?.value,
+				`${window.location.origin}/_pi-roam/sign-in/link/#anna.secret`,
+			),
+		);
+	});
+
 	it("lists this browser first under its heading, then the others in the server's order, each one's facts in its row", async () => {
 		SIGN_IN_ROWS.set([OWN, SAFARI, UNNAMED]);
 		await opened(at("sign-ins"));

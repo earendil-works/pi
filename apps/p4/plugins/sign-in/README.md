@@ -1,8 +1,8 @@
 # Sign-in
 
 Who someone is on this Pi: the sign-ins of every browser and device, the owner link that signs in the machine's owner,
-and the invite page that lets a new person join. A person sees and ends their own sign-ins; the owners end those of
-anyone who isn't an owner. Pi can't start without this plugin, and agents get no tools from it.
+the device link a signed-in person makes to sign in another browser or device as themself, and the invite page that
+lets a new person join. A person sees and ends their own sign-ins; the owners end those of anyone who isn't an owner. Pi can't start without this plugin, and agents get no tools from it.
 
 ## What it adds
 - **Sign-ins** (`SignIns`, on the server): one per browser or device a person signed in on, each with its provider,
@@ -11,6 +11,10 @@ anyone who isn't an owner. Pi can't start without this plugin, and agents get no
 - **The owner link** (provider `owner`, at `/_pi-roam/sign-in/owner/`): a one-time link that signs in the machine's
   owner. `pi-roam` (or `pi-roam start`) prints a fresh one with the server's port, through the server command
   `owner-link`.
+- **The device link** (provider `link`, "Sign-in link", at `/_pi-roam/sign-in/link/`): a one-time link a signed-in
+  person makes for themself on their page (`MySignIns.linkDevice`), which signs one more browser or device in as them.
+  Its page and the button making it (`SignInAnotherDevice`, the page contract's) are behind **Your settings** →
+  **Sign-ins and security** → **Sign-ins**, and in the public address's Settings.
 - **The invite page** (provider `invite`, at `/_pi-roam/invite/`): where an invite link made in a place's Share leads.
   It makes the newcomer (asking their name) or gives a signed-in person the link's role, then signs them in.
 - **Your sign-ins** (`MySignIns`): a person's own list, behind **Your settings** → **Sign-ins and security** →
@@ -27,6 +31,11 @@ anyone who isn't an owner. Pi can't start without this plugin, and agents get no
 ## For people
 - **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there. A used or
   expired link in a browser still signed in says "You're already signed in as <name>." and offers **Continue to Pi**.
+- **Another device**: in **Your settings** → **Sign-ins and security** → **Sign-ins** (or This Pi's Public address),
+  press **Sign in another device**. Open the link it shows on the other device (Copy it, or scan its QR code) before
+  the time it says; it signs that browser in as you, and its sign-in shows in your list ("with Sign-in link"), where
+  you can sign it out. **Make a new link** replaces the one shown. On `localhost` with no public address the link works
+  only on this machine (the page says so); on a page that came through Radius, with no public address, none is made.
 - **Joining by invite**: open the link someone sent; give **Your name** ("The name the others here see.") and press
   **Join**. Refused links say why: used up, expired, the place gone, the inviter no longer able to invite, the group
   gone.
@@ -38,7 +47,12 @@ anyone who isn't an owner. Pi can't start without this plugin, and agents get no
   **End sign-ins**, which ends all of theirs. They stay a person and may sign in again by a link.
 
 ## Rules
-- An owner link lasts 10 minutes and is used once; a fresh one makes the previous invalid. Any process of the owner's
+- An owner link lasts 10 minutes and is used once; a fresh one makes the previous invalid. A device link too, one per
+  person; only the person makes one, for themself, from their page: a session's agents (a worker) and the server are
+  refused, and no agent tool makes one. Its secret is kept only as its hash, and a removed person's goes with them.
+- A device link opens at the page's own address when that is one of the Pi's host names (the public address), else
+  at the first of them (https), else at the page's loopback address. Through a relay (Radius) a sign-in counts only
+  as the identity the relay names, so a page that came through one gets no link while the Pi has no host name. Any process of the owner's
   OS user may ask the server for one over the data directory's socket: Pi trusts that user.
 - A valid owner link always signs in, whoever the browser is signed in as. On an invite link, a browser signed in as a
   person who exists keeps its sign-in and gets the invite's role as that person.

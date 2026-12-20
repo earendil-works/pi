@@ -33,6 +33,7 @@ export const catalog = {
 		notHost:
 			"Kein Hostname: Buchstaben, Ziffern, Punkte und Bindestriche, ein Port nach einem Doppelpunkt (example.com:8443).",
 		already: "Schon in der Liste.",
+		signInElsewhere: "Von einem anderen Gerät anmelden",
 		tooMany: "Höchstens 32 Hostnamen.",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

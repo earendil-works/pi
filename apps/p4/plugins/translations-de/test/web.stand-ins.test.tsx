@@ -41,6 +41,9 @@ const SIGN_INS: StandIn = (() => {
 				list: rows.list(self, "list").value,
 				more: async () => null,
 				revoke: async () => true,
+				linkDevice: async () => {
+					throw new Error("no device link in this case");
+				},
 			}));
 		},
 	};

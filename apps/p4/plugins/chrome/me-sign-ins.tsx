@@ -1,11 +1,12 @@
 // The Sign-ins section of the person's own modal route: every browser and device signed in as them, as the modal
-// route's rows. This browser's sign-in (the token the page started with, wherever the server's order puts it) first
-// under its own heading, then the others in the server's order (the latest used first, more by More), or a line saying
-// there are none. A row shows its sign-in's name and its facts under it (when last used, when and how it signed in) and
-// ends with Sign out, an icon button asking in place (`ConfirmPopover`): this browser's signs the page out (as the
-// modal route's own Sign out), another's ends that sign-in; where the page's host keeps its sign-in (`useSignOutOffered`)
-// this browser's row has none. Once another one is signed out its row goes, the focus
-// moves to the next row's Sign out (else to the section's heading) and the page says it was signed out.
+// route's rows, under the sign-in plugin's "Sign in another device" (a one-time link for the person). This browser's
+// sign-in (the token the page started with, wherever the server's order puts it) first under its own heading, then the
+// others in the server's order (the latest used first, more by More), or a line saying there are none. A row shows its
+// sign-in's name and its facts under it (when last used, when and how it signed in) and ends with Sign out, an icon
+// button asking in place (`ConfirmPopover`): this browser's signs the page out (as the modal route's own Sign out),
+// another's ends that sign-in; where the page's host keeps its sign-in (`useSignOutOffered`) this browser's row has
+// none. Once another one is signed out its row goes, the focus moves to the next row's Sign out (else to the section's
+// heading) and the page says it was signed out.
 
 import { announce, Button, IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
 import type { Context, SignInId } from "@earendil-works/p4/v1";
@@ -25,7 +26,7 @@ import {
 	useMessageText,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { pageSignIn } from "@earendil-works/p4/v1/web/sign-in";
+import { pageSignIn, SignInAnotherDevice } from "@earendil-works/p4/v1/web/sign-in";
 import { memo, type RefObject, useCallback, useMemo, useState } from "react";
 import sections from "./me-sections.module.css";
 import styles from "./me-sign-ins.module.css";
@@ -58,6 +59,7 @@ export function SignIns({ heading }: { readonly heading: RefObject<HTMLElement |
 	return (
 		<div className={sections.body} data-sign-ins="">
 			<RowNote>{t("signInsHint")}</RowNote>
+			<SignInAnotherDevice />
 			<Listed heading={heading} hold={hold} />
 		</div>
 	);

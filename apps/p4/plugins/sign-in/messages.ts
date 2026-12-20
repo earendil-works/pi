@@ -1,13 +1,18 @@
-// The sign-in plugin's texts people see: the providers' titles, a sign-in link's page, a relay's sign-in page and End
-// sign-ins' refusals.
+// The sign-in plugin's texts people see: the providers' titles, a sign-in link's page, a relay's sign-in page, End
+// sign-ins' refusals and "Sign in another device".
 
+import { formatTime } from "@earendil-works/p4/v1";
 import { signInPlugin } from "./plugin.ts";
+
+/** When a device link stops working: its hour and minute. */
+const UNTIL: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
 /** The sign-in plugin's texts, by key. */
 export const messages = signInPlugin.messages({
 	en: {
 		owner: "Owner link",
 		invite: "Invite link",
+		link: "Sign-in link",
 		signingIn: "Signing in…",
 		linkUsed: "This link is used up or expired.",
 		stillSignedIn: (name: string) => `You're already signed in as ${name}.`,
@@ -25,5 +30,17 @@ export const messages = signInPlugin.messages({
 		ownerNotSignedOut: "Owners can't be signed out here.",
 		noAccess: (owner: string) => `You don't have access to this Pi. Ask ${owner} to share it with you.`,
 		relayedSignInFailed: "Couldn't sign you in to this Pi. Reload to try again.",
+		signInAnotherDevice: "Sign in another device",
+		deviceLinkHint: "A one-time link signs one more browser or device in as you. Open it there, or scan its QR code.",
+		newDeviceLink: "Make a new link",
+		deviceLinkOpen: (until: number) =>
+			`Open this link on the other device before ${formatTime(until, UNTIL)}. It works once; a new link replaces it.`,
+		deviceLinkLabel: "Sign-in link",
+		deviceLinkQr: "The sign-in link as a QR code",
+		deviceLinkLocal: "This link works only on this device: this Pi has no address other devices reach.",
+		deviceLinkExpired: "The link expired. Make a new one.",
+		copy: "Copy",
+		linkNoAddress:
+			"A sign-in link needs this Pi's own address, and this page comes through a relay. Give the Pi a public address, or make the link where Pi runs.",
 	},
 });

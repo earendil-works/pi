@@ -1,7 +1,10 @@
 // German catalog for pi.sign-in.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/sign-in";
+
+/** When a device link stops working: its hour and minute. */
+const UNTIL: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
 export const catalog = {
 	namespace: "pi.sign-in",
@@ -9,6 +12,7 @@ export const catalog = {
 	messages: {
 		owner: "Eigentümer-Link",
 		invite: "Einladungslink",
+		link: "Anmeldelink",
 		signingIn: "Anmeldung läuft…",
 		linkUsed: "Dieser Link ist aufgebraucht oder abgelaufen.",
 		stillSignedIn: (name: string) => `Du bist bereits als ${name} angemeldet.`,
@@ -28,5 +32,19 @@ export const catalog = {
 		ownerNotSignedOut: "Eigentümer können hier nicht abgemeldet werden.",
 		noAccess: (owner: string) => `Du hast keinen Zugriff auf dieses Pi. Bitte ${owner}, es mit dir zu teilen.`,
 		relayedSignInFailed: "Anmeldung bei diesem Pi fehlgeschlagen. Lade neu, um es erneut zu versuchen.",
+		signInAnotherDevice: "Weiteres Gerät anmelden",
+		deviceLinkHint:
+			"Ein einmaliger Link meldet einen weiteren Browser oder ein weiteres Gerät als dich an. Öffne ihn dort oder scanne seinen QR-Code.",
+		newDeviceLink: "Neuen Link erstellen",
+		deviceLinkOpen: (until: number) =>
+			`Öffne diesen Link vor ${formatTime(until, UNTIL)} auf dem anderen Gerät. Er funktioniert einmal; ein neuer Link ersetzt ihn.`,
+		deviceLinkLabel: "Anmeldelink",
+		deviceLinkQr: "Der Anmeldelink als QR-Code",
+		deviceLinkLocal:
+			"Dieser Link funktioniert nur auf diesem Gerät: Dieses Pi hat keine Adresse, die andere Geräte erreichen.",
+		deviceLinkExpired: "Der Link ist abgelaufen. Erstelle einen neuen.",
+		copy: "Kopieren",
+		linkNoAddress:
+			"Ein Anmeldelink braucht die eigene Adresse dieses Pi, und diese Seite kommt über ein Relay. Gib dem Pi eine öffentliche Adresse oder erstelle den Link dort, wo Pi läuft.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

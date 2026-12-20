@@ -42,12 +42,14 @@ export type MySignIn = Static<typeof MySignIn>;
 
 /**
  * A person's own sign-ins, for themselves: `list`, all of them, the latest used first (pages of it loaded with
- * `more`); `revoke({ signIn })` ends one of them (its links close). One object per person, whichever device holds it,
- * so it says nothing of the device's own: a page knows its sign-in by its token (`pageSignIn`). A person's only: a
- * worker or the server is refused.
+ * `more`); `revoke({ signIn })` ends one of them (its links close); `linkDevice({ origin })` makes a one-time link that
+ * signs another device in as them. One object per person, whichever device holds it, so it says nothing of the
+ * device's own: a page knows its sign-in by its token (`pageSignIn`). A person's only: a worker (a session's agents)
+ * or the server is refused.
  */
 export const MySignIns = signInPlugin.remote("mine", {
-	version: 1,
+	// 2: `linkDevice`.
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	state: { list: listOf(MySignIn) },
@@ -56,6 +58,14 @@ export const MySignIns = signInPlugin.remote("mine", {
 		more: method(),
 		/** Ends sign-in `signIn` of the caller's: true when it ended one, false for an id the caller has none of. */
 		revoke: method(obj({ signIn: SignInId }), bool()),
+		/**
+		 * A new device link for the caller, made on their page at `origin` (`location.origin`): `url`, which signs one
+		 * browser in as them once within 10 minutes (until `expiresAt`), replacing their previous unused one. At the
+		 * page's origin when it is one of the Pi's host names besides loopback (its public address), else at the first
+		 * of them, else at the page's loopback origin; refused (`linkNoAddress`) on a page a relay serves when the Pi
+		 * has no host name.
+		 */
+		linkDevice: method(obj({ origin: str({ min: 1 }) }), obj({ url: str(), expiresAt: EpochMs })),
 	},
 });
 

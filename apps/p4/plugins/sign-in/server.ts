@@ -1,6 +1,7 @@
 // The sign-in plugin on the server: who someone is.
 
 import { defineFacet } from "@earendil-works/p4/v1";
+import { serveDeviceLinks } from "./device-link.ts";
 import { serveFlow } from "./flow.ts";
 import { serveInvite } from "./invite.ts";
 import { serveMine } from "./mine.ts";
@@ -17,6 +18,7 @@ export default defineFacet((host) => {
 	serveProviders(host);
 	serveRelayed(host);
 	serveOwner(host);
+	serveDeviceLinks(host);
 	serveInvite(host);
 	serveMine(host);
 	servePeople(host);

@@ -4755,7 +4755,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   their own modal route's sign-ins (section 21, "Modal routes") through `MySignIns` (`/v1/sign-in`, the page's object
   beside the server's `SignIns`: `list`, all their sign-ins, the latest used first (`rows.ofPersonByLastUse`, paged by
   `more`), each with its label, its provider and that provider's title as people read it (`via`, from the providers
-  there now); and `revoke({ signIn })`, which ends one of theirs and closes its links). It is one object per person,
+  there now); `revoke({ signIn })`, which ends one of theirs and closes its links; and `linkDevice({ origin })`, a
+  device link, below). It is one object per person,
   held by all their devices, so it says nothing of one device's: a page knows its own sign-in by the token it started
   with (`pageSignIn()`, `/v1/web/sign-in`, beside `signOut`: the id of the token `<id>.<secret>` this tab keeps, read
   with the server's own parse). A browser's sign-in is labelled at the sign-in by its browser and system, read from the
@@ -4835,7 +4836,20 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   with it (a joiner's); the owner and a request naming no one are refused. The `owner` provider is built in: `pi-roam`
   asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the data directory's
   socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the link's page
-  posts the fragment's token, which never reaches a server log.
+  posts the fragment's token, which never reaches a server log. **Signing in another device:** the built-in `link`
+  provider ("Sign-in link") signs one more browser in as a person who is signed in already. Only the person makes one,
+  for themself, on their page: `MySignIns.linkDevice({ origin })` (a worker, so a session's agents, and the server are
+  refused, as everywhere on `MySignIns`; no agent tool makes one) answers `{ url, expiresAt }`, a link
+  `<origin>/_pi-roam/sign-in/link/#<person>.<secret>` that signs in one browser once within 10 minutes; a newer one
+  replaces the person's previous unused one; it is kept only as its secret's hash, one row per person, and goes when
+  the person is removed. Its page and post are the owner link's (`linkPage`; a refusal names the person still signed
+  in); the sign-in is the identity (`link`, the person's id), labelled by its browser, listed in the person's sign-ins
+  and ended there. Its origin is the page's own when the page is at one of the Pi's host names besides loopback (the
+  public address's, `Http`'s `hosts`), else the first of them (as https), else the page's loopback origin; a page
+  that came through a relay on a Pi with no host name is refused (`linkNoAddress`): a sign-in through a relay counts
+  only as the identity the relay names (Rule 2 above), which a link's isn't. The sign-in plugin's page contract
+  offers it as `SignInAnotherDevice` (`/v1/web/sign-in`): what a link does and a button making one, shown with Copy,
+  its QR code and until when it works; Your settings' Sign-ins and the public address's Settings draw it.
 
 ---
 
@@ -8702,7 +8716,8 @@ export const MeModalRoute = chromeWeb.modalRoute("me");   // `pi.chrome.me`, a `
   its end a link to their account's settings there)), Your preferences (`preferences`: every `preferenceView`'s row, by its
   group, with Start app under This Pi for its owners, then each plugin's `preferenceSection`, the keys editor's
   Keyboard shortcuts among them, section 16) and
-  Sign-ins and security (`sign-ins`), then Sign out (neutral; a sign-in's own Sign out, on its row, asks first and
+  Sign-ins and security (`sign-ins`: the sign-in plugin's `SignInAnotherDevice` over the person's sign-ins, section
+  10), then Sign out (neutral; a sign-in's own Sign out, on its row, asks first and
   its act is in the danger colour, section 10; none where the page's host keeps its sign-in, `HostKeepsSignIn`). Every row of its sections is one of its own on Elanor's grid of four
   columns: a label (its line under it) over two, a column of room, the control or the value at the end (a sign-in's row
   its name and facts over three, its Sign out at the end); where the grid is narrower than 40rem (a phone) a control

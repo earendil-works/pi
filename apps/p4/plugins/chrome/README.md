@@ -40,7 +40,8 @@ also gives the page its theme, language and text size.
   - **Preferences**: Theme (System, Light, Dark) under Appearance, Language (the browser's, or an installed
     translation) under Language and region, and other plugins' rows. An owner also sets Start app under This Pi: the
     app everyone lands on by default.
-  - **Sign-ins**: every browser and device signed in as you, when each was last used; Sign out of any of them.
+  - **Sign-ins**: **Sign in another device** (a one-time link for you, with Copy and a QR code: the sign-in
+    plugin's), then every browser and device signed in as you, when each was last used; Sign out of any of them.
   - **Sign out** of this browser. Not offered in the desktop apps or the Radius shell, which keep the page signed in.
 - **Switch app**: the command menu's Switch app… or the corner button's menu moves the place shown into another app.
 - **Text size**: Bigger text, Smaller text and Actual text size scale the page as a zoom does, kept per device.

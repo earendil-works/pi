@@ -128,8 +128,9 @@ describe("a sign-in's token", () => {
 	it("ends with its step for removed persons: every sign-in of its persons", async () => {
 		const ada = await signedIn("Ada");
 		const kim = await signedIn("Kim");
-		const [end] = (await w.host.registry(PersonsRemoved, context)).value.values();
-		await end!.value([ada.person], context);
+		// The plugin's every step (its device links' too), as the things store's job runs them.
+		for (const { value: end } of (await w.host.registry(PersonsRemoved, context)).value.values())
+			await end([ada.person], context);
 		assert.equal(await status(request("/_pi-roam/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_pi-roam/signed-in", { token: kim.token })), 200);
 		assert.deepEqual(closedNow(), [ada.signIn]);

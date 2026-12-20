@@ -9,3 +9,8 @@ Admin of Pi adds, changes and removes them (a person in Settings, an agent with 
 a session's own agents only read them, `__config`). A change applies from the next request on. Changing or removing
 the name the page is open on asks first: the page stops working. It says nothing about TLS, DNS or the forwarding:
 those are the proxy's.
+
+Under the host names, **Sign in from another device** offers the sign-in plugin's **Sign in another device** to
+everyone who sees the Settings: a one-time link that signs one more browser in as the person asking, at the first
+host name here (as https) unless the page is open on one of them; with none, at the page's own address
+(`plugins/sign-in/README.md`).

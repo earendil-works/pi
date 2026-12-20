@@ -1,0 +1,15 @@
+/* "Sign in another device" (device-link-panel.tsx): a column at the section's start, as its rows; the link's field at
+ * the column's whole width. Elanor's tokens. */
+
+.panel {
+	min-inline-size: 0;
+}
+
+.make {
+	align-self: start;
+}
+
+.url {
+	align-self: stretch;
+	text-align: start;
+}

@@ -1,9 +1,11 @@
-// `MySignIns` on the server: a person's own sign-ins, served from `SignIns`' rows of that person.
-// One object per person, held by every device of theirs: nothing in it is one device's.
+// `MySignIns` on the server: a person's own sign-ins, served from `SignIns`' rows of that person, and their device
+// links (`device-link.ts`). One object per person, held by every device of theirs: nothing in it is one device's.
 
 import { type FacetHost, forbidden, mapShared, type P4Principal } from "@earendil-works/p4/v1";
+import { Http } from "@earendil-works/p4/v1/server";
 import { type SignInProvider, SignInProviders, SignIns } from "./contract.server.ts";
 import { type MySignIn, MySignIns } from "./contract.ts";
+import { DeviceLinks, deviceLinkOrigin, deviceLinkUrl } from "./device-link.ts";
 
 /** Serves `MySignIns` on `host`. */
 export function serveMine(host: FacetHost<P4Principal>): void {
@@ -11,6 +13,8 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 		if (principal.kind !== "person") throw forbidden("sign-in: `MySignIns` is a person's own");
 		const signIns = self.get(SignIns, {});
 		const providers = self.registry(SignInProviders);
+		const links = self.get(DeviceLinks, {});
+		const router = self.registry(Http);
 		const person = principal.person;
 		// A `listOf` member: Chord follows the list only while the caller watches it.
 		const list = self.list("mine", [[signIns.rows.ofPersonByLastUse, { person }]], { first: PAGE });
@@ -26,6 +30,12 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 			}),
 			more: (ctx) => list.more(ctx),
 			revoke: ({ signIn }, ctx) => signIns.revoke({ person, signIn }, ctx),
+			linkDevice: async ({ origin }, ctx) => {
+				// Where the link opens is decided first: a page that can't have one leaves the previous link as it was.
+				const at = deviceLinkOrigin(origin, router.value.hosts);
+				const { token, expiresAt } = await links.mint({ person }, ctx);
+				return { url: deviceLinkUrl(at, token), expiresAt };
+			},
 		};
 	});
 }

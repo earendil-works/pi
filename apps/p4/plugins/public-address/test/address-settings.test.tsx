@@ -2,13 +2,22 @@
 // page's own marked; what is typed is added as a host name (a URL cut to its host), something else refused in words
 // with nothing sent; a row's ✕ asks first, then removes; its ✎ opens a sheet changing the name (one change: the old
 // removed, the new added); the names other plugins allow are said under them. A reader sees the names and no
-// control.
+// control. Under them, for the reader too, the sign-in plugin's "Sign in another device" (its page facet's), whose
+// press asks for a link at the page's origin.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/p4/v1";
+import { MySignIn, MySignIns } from "@earendil-works/p4/v1/sign-in";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { AddressSettings, SETTINGS_READ } from "../address-settings.tsx";
@@ -31,6 +40,23 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 /** A change the part sent. */
 type Change = { readonly add?: readonly string[]; readonly remove?: readonly string[] };
 
+/** The person's sign-ins, none listed; `linkDevice` recorded and answered with a link at the origin asked. */
+const ROWS = standInRows("my-sign-ins", ordered(MySignIn, { key: ["signIn"] }), []);
+
+/** The person's sign-ins, as `ROWS` and `linkDevice`'s answer say. */
+const SIGN_INS: StandIn = {
+	serve: (host, calls) => {
+		ROWS.serve(host);
+		host.serve(MySignIns, (_params, _principal, self) => ({
+			list: ROWS.list(self, "list").value,
+			more: async () => null,
+			revoke: async () => false,
+			linkDevice: (args, ctx) =>
+				calls.answer({ contract: "pi.sign-in.mine", params: {}, method: "linkDevice", args }, ctx),
+		}));
+	},
+};
+
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
@@ -43,7 +69,14 @@ async function opened(ticks: readonly string[] = ["read", "edit"]): Promise<{
 	const changes: Change[] = [];
 	const on = await pageStandIns(
 		{
-			builtIns: ["things"],
+			builtIns: ["things", "sign-in"],
+			answers: (call) =>
+				call.method === "linkDevice"
+					? {
+							url: `${(call.args as { readonly origin: string }).origin}/_pi-roam/sign-in/link/#p.secret`,
+							expiresAt: (Date.now() + 10 * 60_000) as EpochMs,
+						}
+					: undefined,
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -51,6 +84,7 @@ async function opened(ticks: readonly string[] = ["read", "edit"]): Promise<{
 				things: [{ thing: address, kind: PublicAddressKind.name, name: "Public address", ticks }],
 			},
 			serve: [
+				SIGN_INS,
 				standIn(PublicAddressKind, ({ self }) => ({
 					hosts: () => hosts.watch(self),
 					others: () => standInValue<string[]>(["other.example"]).watch(self),
@@ -128,5 +162,17 @@ describe("the public address's Settings", () => {
 		assert.ok(document.querySelector("[data-public-address-new]") === null, "no field adding one");
 		assert.ok(on.screen.queryByRole("button", { name: "Remove a.example" }) === null, "no remove");
 		assert.ok(on.screen.queryByRole("button", { name: "Change a.example" }) === null, "no change");
+	});
+
+	it("offers a reader too to sign in another device, a link at the page's origin", async () => {
+		const { on } = await opened(["read"]);
+		await on.screen.findByText("Sign in from another device");
+		await on.user.click(await on.screen.findByRole("button", { name: "Sign in another device" }));
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector<HTMLInputElement>("[data-device-link-url]")?.value,
+				`${window.location.origin}/_pi-roam/sign-in/link/#p.secret`,
+			),
+		);
 	});
 });

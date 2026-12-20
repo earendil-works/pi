@@ -1,7 +1,8 @@
 // The public address's Settings part: what its host names do, a row per host name (its ✎ opens a sheet changing it,
 // its ✕ asks before removing it), a row adding one, then the host names other plugins allow (else that no other name is
 // answered). Changing or removing the page's own host name warns that the page stops working. A reader sees the names
-// and no controls.
+// and no controls. Last, for everyone, the sign-in plugin's "Sign in another device": a one-time link at the address
+// set here, for whoever came to sign in from elsewhere.
 
 import { IconButton, Stack } from "@earendil-works/elanor-react";
 import {
@@ -21,6 +22,7 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { SignInAnotherDevice } from "@earendil-works/p4/v1/web/sign-in";
 import { useState } from "react";
 import type { PublicAddressKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -123,6 +125,8 @@ export function AddressSettings({
 			</RowList>
 			<ErrorLine text={problem ?? action.error} />
 			<RowNote>{others.length === 0 ? t("onlyLocal") : t("others", others.join(", "))}</RowNote>
+			<RowHeading>{t("signInElsewhere")}</RowHeading>
+			<SignInAnotherDevice />
 			{edit === undefined || changing === undefined ? null : (
 				<ConfirmSheet
 					data={{ "data-public-address-change": changing }}
