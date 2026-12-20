@@ -72,6 +72,7 @@ async function press(browser: Browser, key: Key, modifiers = 0): Promise<void> {
 type Key = { readonly key: string; readonly code: string; readonly keyCode: number };
 
 const KEY_K: Key = { key: "k", code: "KeyK", keyCode: 75 };
+const TAB: Key = { key: "Tab", code: "Tab", keyCode: 9 };
 const DOWN: Key = { key: "ArrowDown", code: "ArrowDown", keyCode: 40 };
 const UP: Key = { key: "ArrowUp", code: "ArrowUp", keyCode: 38 };
 /** DevTools' modifier bits. */
@@ -120,9 +121,12 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 					assert.equal(box.width, viewport.width);
 				}
 				assert.ok(
-					await browser.evaluate(`[...document.querySelectorAll("[data-command-group] [data-command-row]")].every(
-						row => row.querySelector("svg")?.getBoundingClientRect().width > 0
-					)`),
+					await browser.evaluate(`(() => {
+						const rows = document.querySelectorAll("[data-command-group] [data-command-row]");
+						return rows.length > 0 && [...rows].every(
+							row => row.querySelector(":scope > [aria-hidden] > svg")?.getBoundingClientRect().width > 0
+						);
+					})()`),
 					"every command has a visible icon",
 				);
 				const row = await browser.box("[data-command-row][data-highlighted]");
@@ -141,8 +145,6 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 					await browser.screenshot(`${SHOTS}commands-hover-${name}-${colorScheme}.png`);
 					await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
 					await browser.wait(`!${visible}`);
-					await browser.evaluate('document.querySelector("[data-command-more]").focus()');
-					assert.equal(await browser.evaluate(visible), true, "keyboard focus reveals the menu button");
 				}
 				await browser.type("[data-command-menu] input", "deploy");
 				await browser.wait(GO_TO_SHOWN);
@@ -259,6 +261,45 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(NONE), true, "the coding app");
 			assert.deepEqual(browser.errors, []);
 		});
+
+	it("Enter on a focused ⋯ opens that menu instead of running the highlighted command", async () => {
+		const { browser } = (await opened(DESKTOP)).page;
+		await press(browser, KEY_K, await modOf(browser));
+		await browser.wait(OPEN);
+		await browser.settled("[data-command-menu]");
+		const second = `document.querySelectorAll("[data-command-more]")[1]`;
+		// Tab through the form and the first two rows. The scroll area can itself be a tab stop.
+		for (let step = 0; step < 6; step++) {
+			await press(browser, TAB);
+			if (await browser.evaluate(`document.activeElement === ${second}`)) break;
+		}
+		assert.equal(await browser.evaluate(`document.activeElement === ${second}`), true);
+		assert.equal(await browser.evaluate(`${second}.checkVisibility({ opacityProperty: true })`), true);
+		await browser.enter();
+		await browser.wait(`document.querySelector("[data-command-change-keys]") !== null`);
+		assert.equal(await browser.evaluate(`${second}.getAttribute("aria-expanded")`), "true");
+		assert.deepEqual(browser.errors, []);
+	});
+
+	it("moving directly between ⋯ buttons highlights the command under the pointer", async () => {
+		const { browser } = (await opened(DESKTOP)).page;
+		await press(browser, KEY_K, await modOf(browser));
+		await browser.wait(OPEN);
+		await browser.settled("[data-command-menu]");
+		const buttons = await browser.evaluate<{ x: number; y: number }[]>(`
+			[...document.querySelectorAll("[data-command-more]")].slice(0, 2).map(button => {
+				const { x, y, width, height } = button.getBoundingClientRect();
+				return { x: x + width / 2, y: y + height / 2 };
+			})
+		`);
+		assert.equal(buttons.length, 2);
+		for (const [index, point] of buttons.entries()) {
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+			await browser.wait(`document.querySelector("[data-command-row][data-highlighted] + [data-command-more]") ===
+				document.querySelectorAll("[data-command-more]")[${index}]`);
+		}
+		assert.deepEqual(browser.errors, []);
+	});
 
 	it("a swipe down dismisses the phone drawer and its history entry", async () => {
 		const { browser } = (await opened(PHONE)).page;

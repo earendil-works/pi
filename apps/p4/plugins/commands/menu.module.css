@@ -41,11 +41,6 @@
 	padding-inline-end: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-padding-large));
 }
 
-/* Leave room for the icon and key caps even when a translated command title is long. */
-.line > [data-command-row] > [data-command-label] {
-	flex-shrink: 1;
-}
-
 .more {
 	grid-area: 1 / 1;
 	justify-self: end;

@@ -1,5 +1,5 @@
-// The command menu (target §21, "Commands and keys"): Elanor's search dialog over a stack of pages, the top one drawn
-// with the query typed, inside the dialog's one list (`menu-parts.tsx`), the dialog's popup the menu's modal command
+// The command menu (target §21, "Commands and keys"): Elanor's search dialog on desktop, its field and results in a
+// drawer on phones. The top page of a stack draws one list (`menu-parts.tsx`), the popup the menu's modal command
 // scope (a key pressed in it walks on to the page level, never into the view under it). The root page lists the
 // commands handled on the walk from where the focus was when the menu opened (`commandsAt` beneath the menu's own
 // overlay: the nearest handler of each, the page level's last), read again whenever the page's scopes change, so a menu
@@ -485,6 +485,17 @@ function RowMore({ command, title }: { readonly command: string; readonly title:
 						data-command-more={command}
 						density="default"
 						hierarchy="tertiary"
+						onKeyDown={(event) => {
+							// The list takes Enter as a click on its highlighted command, not on this button.
+							if (event.key === "Enter") event.stopPropagation();
+						}}
+						onMouseMove={(event) => {
+							// The button covers this part of the result. Let the list track the pointer here too.
+							const row = event.currentTarget.previousElementSibling;
+							if (row && !row.hasAttribute("data-highlighted")) {
+								row.dispatchEvent(new MouseEvent("mousemove", event.nativeEvent));
+							}
+						}}
 					/>
 				}
 			>

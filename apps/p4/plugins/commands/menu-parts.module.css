@@ -66,6 +66,11 @@
 	white-space: nowrap;
 }
 
+/* A command without a hint gives up title space to keep the icon and key caps in view. */
+.row > .title:has(+ .end) {
+	flex-shrink: 1;
+}
+
 .hint {
 	flex: 0 1 auto;
 	min-inline-size: 0;

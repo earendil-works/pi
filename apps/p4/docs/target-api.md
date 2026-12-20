@@ -248,7 +248,7 @@ its own copy, which may not be what runs. The versions are the `dependencies` of
 Pi Roam is installed; a Pi Roam upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare
 `@base-ui/react`) or another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a
 second copy, so a build refuses it (`"@base-ui/react/menu": not a host package; the app shares ...`, wherever it is
-imported, a dependency's file too), and the page offers it like the six on request, a base change. Any other package is
+imported, a dependency's file too), and sharing it on request is a base change. Any other package is
 the plugin's own dependency, bundled into its facet.
 
 **Typed ids.** Every id, key, registry name, time, path and view id has a brand: a type-only name on a `string` or
