@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
 import { ListedProvider, ModelProviderV5, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind, FIRST_DEFAULTS, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -102,7 +102,6 @@ function defaults(model: boolean): StandIn {
  */
 function onboarding(tracks: readonly TrackProgress[]): StandIn {
 	const value = standInValue<TrackProgress[]>([...tracks]);
-	const startedAt = standInValue<EpochMs | null>(null);
 	const changed = (track: TrackProgress["track"], change: (row: TrackProgress) => TrackProgress) => {
 		const row = value.value.find((each) => each.track === track) ?? {
 			track,
@@ -118,7 +117,6 @@ function onboarding(tracks: readonly TrackProgress[]): StandIn {
 				Onboarding,
 				(_params, _principal, _admitted, self) => ({
 					tracks: value.watch(self),
-					startedAt: startedAt.watch(self),
 					open: async (args) => {
 						calls.record({ contract: Onboarding.name, params: {}, method: "open", args });
 						return ids.workspace("session");

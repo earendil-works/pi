@@ -1,7 +1,7 @@
 // The owner's onboarding on the server (`server.ts`, `store.ts`, `Onboarding`): only owners hold it; each owner's
 // progress is their own; `open` makes the track's session in Global once (also when two tabs open it at once),
 // answers the same one while it is live, and makes it anew once it was archived or removed; `reach` and `finish`
-// record per track; the first hold stamps when the owner's onboarding began (`startedAt`), and a later one keeps it.
+// record per track.
 // One server for the file: every case has its own owners, so no case reads another's rows. A session is archived only
 // once its make ran `made`: archiving it retries until then (`eventually`).
 
@@ -64,20 +64,6 @@ describe("the owner's onboarding", () => {
 		await as(ann, (onboarding) => onboarding.reach({ track: "coding", step: "tools" }, context));
 		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: null, step: "tools", finished: false }]);
 		assert.deepEqual(await tracksOf(kim), []);
-	});
-
-	it("stamps when the onboarding began at its first hold, and keeps it", async () => {
-		const ann = await newOwner();
-		const before = Date.now();
-		const startedOf = () => as(ann, async (onboarding) => onboarding.startedAt.value);
-		const first = await eventually(async () => {
-			const at = await startedOf();
-			assert.ok(at !== null, "stamped");
-			return at;
-		});
-		assert.ok(first >= before && first <= Date.now(), "now");
-		await new Promise((resolve) => setTimeout(resolve, 5));
-		assert.equal(await startedOf(), first, "kept");
 	});
 
 	it("records the step reached and the end", async () => {

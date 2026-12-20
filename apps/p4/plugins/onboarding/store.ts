@@ -1,12 +1,10 @@
 // The owners' progress through the tracks (`OnboardingStore`): one row per person and track in the table `progress`,
-// and when each person's onboarding began (`started`, one row per person), read per person through named queries,
-// written one transaction each. Server code of this plugin only: it checks no caller (`Onboarding` admits owners and
+// read per person through a named query, written one transaction each. Server code of this plugin only: it checks no caller (`Onboarding` admits owners and
 // names the person).
 
 import {
 	and,
 	bool,
-	EpochMs,
 	eq,
 	evolveTable,
 	type FacetHost,
@@ -55,32 +53,17 @@ const MOVED: Readonly<Record<string, TourStep>> = {
  */
 const Progress = evolveTable(ProgressV1, (t) => t.rows((row) => ({ step: MOVED[row.step] ?? row.step })));
 
-/**
- * When a person's onboarding began: the first time their `Onboarding` was held (Show me around's chip or tile, or the
- * tour), written once. Show me around is offered for `SHOW_AROUND_FOR` from then (`show-around-window.ts`). A person
- * whose progress predates this table starts when it is first held after the upgrade.
- */
-const Started = onboardingPlugin.table("started", {
-	version: 1,
-	columns: { person: PersonId, at: EpochMs },
-	key: ["person"],
-});
-
 /** A person and a track: one row's key. */
 const Key = obj({ person: PersonId, track: Track });
 
 /** The store's members (see the file's head). */
 export const OnboardingStore = onboardingPlugin.local("store", {
-	// 2: `started` and `start`.
-	version: 2,
+	// 2: `started` and `start`. 3: both gone (the table `started` with them).
+	version: 3,
 	params: {},
 	members: {
 		/** A person's rows, by track. */
 		progress: queries(TrackProgress, { ofPerson: obj({ person: PersonId }) }),
-		/** When a person's onboarding began (no row: not yet). */
-		started: queries(obj({ at: EpochMs }), { ofPerson: obj({ person: PersonId }) }),
-		/** Stores `at` as when the person's onboarding began, unless it began already. */
-		start: method(obj({ person: PersonId, at: EpochMs })),
 		/** The track's session as stored (`null`: none). */
 		workspaceOf: method(Key, nullable(WorkspaceId)),
 		/** Stores `workspace` as the track's session (the row made at the first step where there was none). */
@@ -96,18 +79,7 @@ export const OnboardingStore = onboardingPlugin.local("store", {
 export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(OnboardingStore, (_params, self) => {
 		const rows = self.table(Progress);
-		const started = self.table(Started);
 		return {
-			started: self.queries(
-				started,
-				{ reads: ["at"], map: ({ at }) => ({ at }) },
-				{ ofPerson: ({ person }: { person: PersonId }) => query(Started).where((row) => eq(row.person, person)) },
-			),
-			start: ({ person, at }, ctx) =>
-				self.tx(async (tx) => {
-					if ((await tx.get(started, { person })) === undefined) tx.put(started, { person, at });
-					return null;
-				}, ctx),
 			progress: self.queries(
 				rows,
 				{
