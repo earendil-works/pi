@@ -255,6 +255,16 @@
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 }
 
+/* On a phone the footer is as tall as its buttons' touch targets, with or without one: Fit coming and going must not
+   move the terminal's box, which decides whether Fit shows (terminal-session.ts). */
+.footer[data-narrow] {
+	min-block-size: calc(
+		var(--semantic-dimension-size-x-large) +
+		var(--semantic-dimension-space-padding-xx-small) +
+		var(--semantic-dimension-border-width-small)
+	);
+}
+
 /* Elanor's text in the line's size and colour; the place cut with an ellipsis. */
 .footer .where {
 	min-inline-size: 0;
@@ -276,14 +286,15 @@
 	flex: none;
 }
 
-.footer .again {
+/* The footer's buttons (Start again here, Fit to window): text-sized, as the line around them. */
+.footer .action {
 	flex: none;
 	min-block-size: 0;
 	padding-block: 0;
 	font-size: inherit;
 }
 
-.footer .again[data-narrow] {
+.footer .action[data-narrow] {
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 

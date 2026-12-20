@@ -35,7 +35,7 @@ import { terminalsPlugin } from "./plugin.ts";
  */
 export type TerminalAccess = Exclude<MachineAccess, "none">;
 
-/** A terminal's size in cells: its fields, which the attach socket's `resize` checks too. */
+/** A terminal's size in cells: its fields, which `Terminals.resize` takes too. */
 export const TERMINAL_SIZE = { cols: int({ min: 1, max: 1000 }), rows: int({ min: 1, max: 1000 }) };
 
 /** A terminal's size in cells. */
@@ -116,17 +116,32 @@ export const Closed = union([obj({ kind: lit("closed") }), obj({ kind: lit("busy
 export type Closed = Static<typeof Closed>;
 
 /**
+ * Who sizes a terminal: the driving page, by its drive's number, or a Fit (a person's, or a page about to send its
+ * person's input; see `Terminals.resize`).
+ */
+export const ResizeBy = union([obj({ kind: lit("drive"), drive: int({ min: 1 }) }), obj({ kind: lit("fit") })]);
+
+/** Who sizes a terminal (see `ResizeBy`). */
+export type ResizeBy = Static<typeof ResizeBy>;
+
+/** A page's colours as the server takes them: its text's and its canvas's, each 0xRRGGBB. */
+const PAGE_COLORS = {
+	foreground: int({ min: 0, max: 0xffffff }),
+	background: int({ min: 0, max: 0xffffff }),
+};
+
+/**
  * A session's terminals for a person or an agent present in the session (the page's pane). `terminals` lists them,
  * oldest first; `screens` every held terminal's screen (an ended one's until its row goes), each changed row told on
- * its own. Opening, closing and renaming check the machine rule on the terminal's machine in the session for the caller
- * (`checkMachine`: Use for a person, Work for the agents); attaching needs only Read (`machineAccess`), and a person
- * with Read alone watches: their socket carries no keys, sizes or colours. `open` takes its place (`at`), never the
- * server's choice.
+ * its own. Opening, closing, renaming, sizing and colouring check the machine rule on the terminal's machine in the
+ * session for the caller (`checkMachine`: Use for a person, Work for the agents); attaching needs only Read
+ * (`machineAccess`), and a person with Read alone watches: their socket carries no keys. `open` takes its place
+ * (`at`), never the server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
 	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`
-	// asked).
-	version: 3,
+	// asked). 4: `resize` and `theme` methods (they were the attach socket's messages).
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -138,7 +153,7 @@ export const Terminals = terminalsPlugin.remote("terminals", {
 	methods: {
 		/**
 		 * A new terminal, a login shell at `at` (a machine and folder the session may use: where the pane says New opens,
-		 * "New terminal on…", "Start again here"), at `size` until a viewer resizes it; `scheme` (dark when left out)
+		 * "New terminal on…", "Start again here"), at `size` until a page resizes it; `scheme` (dark when left out)
 		 * tells programs that read only their environment (`COLORFGBG`) whether the page is light or dark.
 		 */
 		open: method(
@@ -159,6 +174,17 @@ export const Terminals = terminalsPlugin.remote("terminals", {
 		close: method(obj({ terminal: TerminalId, force: opt(bool()) }), Closed),
 		/** Renames `terminal` (`""`: no name). */
 		rename: method(obj({ terminal: TerminalId, name: union([TerminalName, lit("")]) })),
+		/**
+		 * Sizes `terminal`'s program's terminal, every attached page hearing the size: for the driving page (`drive`, the
+		 * number its socket was told: nothing once someone else typed since) or a Fit (`fit`, always: a person's, or a page's
+		 * before its person's input).
+		 */
+		resize: method(obj({ terminal: TerminalId, ...TERMINAL_SIZE, by: ResizeBy })),
+		/**
+		 * Gives `terminal` a page's colours: the server makes the terminal's palette from them (`terminalPalette`, as the
+		 * page does), which answers the program's colour queries; its light or dark reaches programs that follow it.
+		 */
+		theme: method(obj({ terminal: TerminalId, ...PAGE_COLORS })),
 	},
 });
 

@@ -1,5 +1,8 @@
 // A terminal's screen in the DOM: its rows, the cursor, and a scrollbar while the rows shown are up in the scrollback.
-// It knows which cells hold text: a long press there is the browser's selection, elsewhere the field's Paste menu.
+// It knows which cells hold text: a long press there is the browser's selection, elsewhere the field's Paste menu. A
+// terminal larger than the box (another page drives its size) is drawn scaled down to fit it, never up, for a person
+// with Use (a watcher's pans instead, `terminal-session.ts`): the rows and the cursor at `--term-scale`, so a shown
+// cell is the measured one times the scale.
 // A row libghostty reports changed is drawn again only when its cells differ from what it shows: programs that repaint
 // their whole screen at each key (or scroll it by a line) rewrite rows with what they held, and rebuilding a row's
 // boxes, then laying them out and painting them, is most of a frame's cost.
@@ -23,6 +26,8 @@ export class Screen {
 	readonly #cursor: HTMLElement;
 	readonly #scrollbar: HTMLElement;
 	#cell: CellSize = { width: 8, height: 16 };
+	/** How much the rows are scaled down to fit the box (1: not at all). */
+	#scale = 1;
 	/** The cells each row shows, by row, at `#drawnWidth` pixels a cell (boxes beyond ASCII take that width). */
 	#drawn: (readonly Cell[])[] = [];
 	#drawnWidth = 0;
@@ -50,6 +55,11 @@ export class Screen {
 		return this.#cell;
 	}
 
+	/** A cell as drawn now: the measured one, scaled (see the file's head). */
+	get shownCell(): CellSize {
+		return { width: this.#cell.width * this.#scale, height: this.#cell.height * this.#scale };
+	}
+
 	/** Measures the cell in the screen's font (again after a font or zoom change). */
 	measure(): void {
 		this.#cell = cellOf(this.#content);
@@ -57,9 +67,25 @@ export class Screen {
 		this.#content.style.setProperty("--cell-height", `${this.#cell.height}px`);
 	}
 
-	/** How many columns and rows fit the screen. */
+	/** How many columns and rows fit the screen, unscaled. */
 	size(): { readonly cols: number; readonly rows: number } {
 		return cellsIn(this.#content, this.#cell);
+	}
+
+	/**
+	 * Scales the rows down so a terminal of `cols` by `rows` fits the box, or not at all where it fits; whether the
+	 * scale changed.
+	 */
+	scaleTo(cols: number, rows: number): boolean {
+		const { width, height } = innerOf(this.#content);
+		const scale = Math.min(1, width / (cols * this.#cell.width), height / (rows * this.#cell.height));
+		// Scaled, the rows keep the terminal's whole width: each row clips at its box before it is scaled.
+		this.#rows.style.inlineSize = scale === 1 ? "" : `${cols * this.#cell.width}px`;
+		if (scale === this.#scale) return false;
+		this.#scale = scale;
+		if (scale === 1) this.#content.style.removeProperty("--term-scale");
+		else this.#content.style.setProperty("--term-scale", String(scale));
+		return true;
 	}
 
 	/** Draws `frame` of `vt`; the cursor's place is handed to `onCursor` (the field follows it). */
@@ -107,8 +133,9 @@ export class Screen {
 	 */
 	textAt(x: number, y: number): boolean {
 		const box = this.#rows.getBoundingClientRect();
-		const row = this.#rows.children[Math.floor((y - box.top) / this.#cell.height)];
-		const column = Math.floor((x - box.left) / this.#cell.width);
+		const shown = this.shownCell;
+		const row = this.#rows.children[Math.floor((y - box.top) / shown.height)];
+		const column = Math.floor((x - box.left) / shown.width);
 		let start = 0;
 		for (const span of row?.children ?? []) {
 			const text = span.textContent ?? "";
@@ -129,11 +156,12 @@ export class Screen {
 		if (cursor === undefined) return;
 		const left = cursor.x * this.#cell.width;
 		const top = cursor.y * this.#cell.height;
+		// The cursor's translation is scaled with it (`--term-scale`); the field follows where it is drawn.
 		this.#cursor.style.transform = `translate(${left}px, ${top}px)`;
 		this.#cursor.dataset.style = cursor.style;
 		if (cursor.color === undefined) this.#cursor.style.removeProperty("--cursor");
 		else this.#cursor.style.setProperty("--cursor", `#${cursor.color.toString(16).padStart(6, "0")}`);
-		onCursor(left, top);
+		onCursor(left * this.#scale, top * this.#scale);
 	}
 
 	#drawScrollbar(vt: VtTerminal): void {
@@ -141,8 +169,10 @@ export class Screen {
 		const back = length > 0 && offset + length < total;
 		this.#scrollbar.hidden = !back;
 		if (!back) return;
-		this.#scrollbar.style.top = `${(offset / total) * 100}%`;
-		this.#scrollbar.style.height = `${Math.max((length / total) * 100, 4)}%`;
+		// Along the rows as drawn: scaled down, they don't reach the box's foot.
+		const shown = vt.rows * this.shownCell.height;
+		this.#scrollbar.style.top = `${(offset / total) * shown}px`;
+		this.#scrollbar.style.height = `${Math.max(length / total, 0.04) * shown}px`;
 	}
 }
 
@@ -171,11 +201,18 @@ function cellOf(element: HTMLElement): CellSize {
 	return { width: box.width / 100 || 8, height: Number.isFinite(lineHeight) ? lineHeight : box.height || 16 };
 }
 
+/** `element`'s content box in pixels: its client box less its padding. */
+function innerOf(element: HTMLElement): { readonly width: number; readonly height: number } {
+	const style = getComputedStyle(element);
+	return {
+		width: element.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+		height: element.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom),
+	};
+}
+
 /** How many cells of `cell` fit `element`'s content box, within a terminal's bounds. */
 function cellsIn(element: HTMLElement, cell: CellSize): { readonly cols: number; readonly rows: number } {
-	const style = getComputedStyle(element);
-	const width = element.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-	const height = element.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
+	const { width, height } = innerOf(element);
 	return {
 		cols: Math.max(MIN_COLS, Math.min(MAX_CELLS, Math.floor(width / cell.width))),
 		rows: Math.max(MIN_ROWS, Math.min(MAX_CELLS, Math.floor(height / cell.height))),
@@ -183,8 +220,8 @@ function cellsIn(element: HTMLElement, cell: CellSize): { readonly cols: number;
 }
 
 /**
- * How many cells fit `element` in the terminal's font: a pane with no terminal shown sizes a new one so (its view
- * resizes it to its own box at once).
+ * How many cells fit `element` in the terminal's font: a pane with no terminal shown sizes a new one so, its opener's
+ * box.
  */
 export function cellsFor(element: HTMLElement): { readonly cols: number; readonly rows: number } {
 	const probe = document.createElement("div");

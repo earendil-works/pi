@@ -1,8 +1,8 @@
 // The attach socket (`/x/pi.terminals/attach/<session>/<terminal>`): a page's live view of one terminal. Signed in by
 // the single-use address `Terminals.attach` answered (a URL token for that path only), it is the person's: it follows
 // `Machines { workspace: session }` as them for the whole connection. Their access to the terminal's machine decides
-// what the socket carries: Use, the terminal both ways; Read, its screen alone (the viewer drops their keys, sizes
-// and colours). Losing every access closes it for good (`CLOSE_FORBIDDEN`); a change between Use and Read, or a
+// what the socket carries: Use, the terminal both ways; Read, its screen alone (the viewer drops their keys, and never
+// drives the size). Losing every access closes it for good (`CLOSE_FORBIDDEN`); a change between Use and Read, or a
 // rule that can't be followed any more (a failed or ended watch), closes it so the page attaches again and the access
 // is read anew (`CLOSE_ACCESS`). A reload of this plugin terminates it (Chord), and the page attaches again.
 

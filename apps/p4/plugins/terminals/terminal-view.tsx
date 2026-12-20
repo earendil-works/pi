@@ -2,7 +2,8 @@
 // Keyed by its terminal and the person's access to its machine: another terminal or another access is another session,
 // its failure gone with it. A memo component: the pane's renders (a screen update elsewhere, a refusal) leave it alone.
 // A person who may only watch gets no key row, no Paste and no focus in the field (a phone's keyboard would come up for
-// nothing), and pans over the program's screen where it is larger than the pane (`terminal-session.ts`).
+// nothing), and pans over the program's screen where it is larger than the pane; a person with Use sees it scaled down
+// (`terminal-session.ts`).
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
@@ -29,8 +30,8 @@ import type { ViewState } from "./view-connection.ts";
 
 /**
  * What a terminal view shows: the session's `Terminals`, the terminal, its program's run and what the person may do
- * with it; `onState` hears how its connection goes (the pane's footer says it), with the terminal it is of: one
- * function for the pane.
+ * with it; `onState` hears how its connection goes and `offerFit` its Fit (the pane's footer says both), with the
+ * terminal it is of: one function each for the pane.
  */
 export type TerminalViewProps = {
 	readonly terminals: PlainAccess<typeof Terminals>;
@@ -38,6 +39,7 @@ export type TerminalViewProps = {
 	readonly run: TerminalRun;
 	readonly access: TerminalAccess;
 	readonly onState: (terminal: TerminalId, state: ViewState) => void;
+	readonly offerFit: (terminal: TerminalId, fit: (() => void) | undefined) => void;
 };
 
 /** One terminal, live (see the file's head). */
@@ -47,6 +49,7 @@ export const TerminalView = memo(function TerminalView({
 	run,
 	access,
 	onState,
+	offerFit,
 }: TerminalViewProps) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
@@ -90,6 +93,9 @@ export const TerminalView = memo(function TerminalView({
 				return now;
 			},
 			takes: (event) => latestTakes.current(event),
+			resize: (size, by, ctx) => terminals.resize({ terminal, ...size, by }, ctx),
+			theme: (colors, ctx) => terminals.theme({ terminal, ...colors }, ctx),
+			offerFit: (fit) => offerFit(terminal, fit),
 			onState: (next) => {
 				setState(next);
 				onState(terminal, next);
@@ -105,8 +111,8 @@ export const TerminalView = memo(function TerminalView({
 			started.stop();
 			session.current = undefined;
 		};
-		// `onState` is the pane's one reporter (`useViewConnection`'s `tell`): it starts no new session.
-	}, [terminals, terminal, access, onState]);
+		// `onState` and `offerFit` are the pane's reporters (`useViewConnection`'s): they start no new session.
+	}, [terminals, terminal, access, onState, offerFit]);
 	const typing = access === "use";
 	useFocusOnTap(area, field, session, typing);
 	useFocusFromAround(area, field, typing && !touch);

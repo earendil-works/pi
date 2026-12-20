@@ -114,11 +114,6 @@ export class AttachSocket {
 		if (this.open) this.#socket!.send(bytes as Uint8Array<ArrayBuffer>);
 	}
 
-	/** Sends a message to the server. */
-	message(message: ViewerMessage): void {
-		if (this.open) this.#socket!.send(JSON.stringify(message));
-	}
-
 	/** `bytes` the socket delivered are drawn or dropped: acknowledged at `ACK_BATCH`, else after `ACK_DELAY_MS`. */
 	acknowledge(bytes: number): void {
 		this.#unacked += bytes;
@@ -130,7 +125,8 @@ export class AttachSocket {
 		clearTimeout(this.#ackTimer);
 		this.#ackTimer = undefined;
 		if (this.#unacked === 0) return;
-		this.message({ type: "ack", bytes: this.#unacked });
+		const ack: ViewerMessage = { type: "ack", bytes: this.#unacked };
+		if (this.open) this.#socket!.send(JSON.stringify(ack));
 		this.#unacked = 0;
 	}
 

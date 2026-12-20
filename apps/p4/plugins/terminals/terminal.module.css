@@ -74,6 +74,15 @@
 	position: relative;
 }
 
+/* A terminal larger than the box (another page drives its size) is drawn scaled down to fit it for a person with Use
+   (screen.ts); a watcher pans instead (above). The `scale` property goes before the cursor's own `transform`, so its
+   translation is scaled too. */
+.rows,
+.cursor {
+	scale: var(--term-scale, 1);
+	transform-origin: 0 0;
+}
+
 /* Selected output: the palette's selection behind it, the text keeping its colours. */
 .rows ::selection {
 	background: var(--term-selection, var(--semantic-color-background-fill-selected));
@@ -123,6 +132,8 @@
 	inset-block-start: calc(var(--cell-height) - var(--semantic-dimension-border-width-medium));
 	block-size: var(--semantic-dimension-border-width-medium);
 	opacity: 1;
+	/* Scaled from its row's top, not its own: its inset is scaled with the row then. */
+	transform-origin: 0 calc(var(--semantic-dimension-border-width-medium) - var(--cell-height));
 }
 
 .cursor[data-style="hollow"],

@@ -41,6 +41,8 @@ export const catalog = {
 		exited: (code: number) => `Mit Code ${code} beendet`,
 		exitedUnknown: "Beendet",
 		startAgain: "Hier neu starten",
+		fit: "An Fenster anpassen",
+		fitTitle: "Das Terminal an dieses Fenster anpassen",
 		running: "Läuft",
 		watching: "Nur zuschauen",
 		watchingWhy: "Nur wer diese Sitzung bearbeiten darf, tippt in ihre Terminals.",

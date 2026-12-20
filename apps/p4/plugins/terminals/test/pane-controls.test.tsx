@@ -125,6 +125,8 @@ describe("the Terminals pane's actions", () => {
 								closes.push({ terminal, answer });
 							}),
 						rename: (_args, ctx) => untilAborted(ctx),
+						resize: (_args, ctx) => untilAborted(ctx),
+						theme: (_args, ctx) => untilAborted(ctx),
 					}),
 					{ admit: () => constant(allow({})) },
 				),

@@ -1,14 +1,14 @@
-// `Terminals { session }` (`terminals-object.ts`) and the attach socket (`attach.ts`), on p4's real server through
-// this machine's pi-env daemon. Pins: admission is presence in the session (an outsider is denied); opening, closing
-// and renaming need Use on the terminal's machine there, attaching Read (refused with the machine rule's message); a
-// person with Read alone watches: their keys never reach the program; every access withdrawn while attached closes the
-// socket for good (`CLOSE_FORBIDDEN`), a change between Use and Read closes it to be attached again (`CLOSE_ACCESS`);
-// the attach address signs in once, for its terminal only; opening at a place takes its folder or the machine's home,
-// by the machine rule; closing a
-// terminal with a job in front of its shell answers busy until forced, then kills it and removes its row, and one on a
-// machine that can't tell what is in front (Windows) answers busy with no program, telling the agents so, and one cut
-// while it asked the machine (its caller left the session) kills nothing, as an open cut while it placed its folder
-// opens nothing; a rename shows in the list. Its declaration changes only with its version.
+// `Terminals { session }` (`terminals-object.ts`) and the attach socket (`attach.ts`), on p4's real server through this
+// machine's pi-env daemon. Pins: admission is presence in the session (an outsider is denied); opening, closing,
+// renaming, sizing and colouring need Use on the terminal's machine there, attaching Read (refused with the machine
+// rule's message); a person with Read alone watches: their keys never reach the program; every access withdrawn while
+// attached closes the socket for good (`CLOSE_FORBIDDEN`), a change between Use and Read closes it to be attached again
+// (`CLOSE_ACCESS`); the attach address signs in once, for its terminal only; opening at a place takes its folder or the
+// machine's home, by the machine rule; closing a terminal with a job in front of its shell answers busy until forced,
+// then kills it and removes its row, and one on a machine that can't tell what is in front (Windows) answers busy with
+// no program, telling the agents so, and one cut while it asked the machine (its caller left the session) kills
+// nothing, as an open cut while it placed its folder opens nothing; a rename shows in the list; a resize reaches every
+// attached page. Its declaration changes only with its version.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -59,7 +59,7 @@ describe("admission", () => {
 });
 
 describe("the machine rule", () => {
-	it("lets a person with Read alone attach, and refuses them opening, renaming and closing", async () => {
+	it("lets a person with Read alone attach, and refuses them opening, renaming, closing, sizing and colouring", async () => {
 		const terminal = await open();
 		const ann = await signedIn(w, await someone(w, "Ann"));
 		await access(w, ann, "read");
@@ -68,6 +68,9 @@ describe("the machine rule", () => {
 			await refused(terminals.open({ at: here(w), size: { cols: 80, rows: 24 } }, ctx), "forbidden", "noUse");
 			await refused(terminals.rename({ terminal, name: "mine" }, ctx), "forbidden", "noUse");
 			await refused(terminals.close({ terminal, force: true }, ctx), "forbidden", "noUse");
+			const fit = { kind: "fit" } as const;
+			await refused(terminals.resize({ terminal, cols: 100, rows: 30, by: fit }, ctx), "forbidden", "noUse");
+			await refused(terminals.theme({ terminal, foreground: 0, background: 0xffffff }, ctx), "forbidden", "noUse");
 			assert.ok((await terminals.attach({ terminal }, ctx)).url.includes(terminal));
 		});
 	});
@@ -346,10 +349,29 @@ describe("renaming", () => {
 	});
 });
 
+describe("resizing", () => {
+	it("sizes the terminal for every attached page, a watcher's too", async () => {
+		const terminal = await open();
+		const ann = await signedIn(w, await someone(w, "Ann"));
+		await access(w, ann, "read");
+		const page = await attachAs(ann, terminal);
+		await as(w, w.owner, (terminals, ctx) =>
+			terminals.resize({ terminal, cols: 100, rows: 30, by: { kind: "fit" } }, ctx),
+		);
+		await eventually(
+			() =>
+				page.messages.some((message) => {
+					const sent = message as { readonly type?: string; readonly cols?: number; readonly rows?: number };
+					return sent.type === "size" && sent.cols === 100 && sent.rows === 30;
+				}),
+			(yes) => yes,
+		);
+	});
+});
+
 describe("the declaration", () => {
-	it("changes only with its version: 3 took a location of either system's spelling", () => {
-		// Astra A, round 1: the fingerprint changed with the Windows locations, its version not (2 is main's own list).
+	it("changes only with its version: 4 took the resize and theme methods", () => {
 		const { name, version, fingerprint } = Terminals;
-		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 3, "c594cf2686859565"]);
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 4, "c80403a6f00180c1"]);
 	});
 });

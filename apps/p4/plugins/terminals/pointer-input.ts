@@ -1,21 +1,34 @@
 // A terminal's mouse, wheel and fingers, as in a terminal (Shift keeps the browser's text selection; scrolling is
 // Ghostty's). A long press on output text is the browser's own (word selection, handles, Copy); on a blank spot the
 // hidden field goes under the finger first, so the browser offers Paste into it. Never cancel a touch's pointerdown or
-// contextmenu: that takes the long press's selection and menus away.
+// contextmenu: that takes the long press's selection and menus away. Mouse reports are sent at the terminal's size now
+// (a person's press is no typing that resizes first: it is encoded on the grid shown), and the mouse merely moving goes
+// out only from the page that drives the size. For a person who only watches nothing goes to the program: no mouse
+// reports, no field under a finger; the wheel and fingers scroll the page's own scrollback, or pan a screen larger
+// than its box.
 
 import type { MouseInput, VtTerminal } from "./ghostty.ts";
 import type { Screen } from "./screen.ts";
 
-/** What the pointer acts on: the shown terminal, its screen, the hidden field, and how input and scrolls go out. */
+/** How a person with Use reaches the program: the hidden field, and how input goes out. */
+export type PointerActing = {
+	readonly kind: "act";
+	readonly field: HTMLTextAreaElement;
+	/** Sends a mouse report the person made (a press, a release, a drag, the wheel), at the terminal's size now. */
+	readonly report: (bytes: Uint8Array) => void;
+	/** Sends a report of the mouse merely moving (no button held): only while this page drives the size. */
+	readonly hover: (bytes: Uint8Array) => void;
+	/** Sends an arrow key, for a full-screen program's scrolling. */
+	readonly arrow: (code: "ArrowUp" | "ArrowDown") => void;
+};
+
+/** What the pointer acts on: the shown terminal, its screen, the person's input (or none), and how scrolls go out. */
 export type PointerSink = {
 	readonly vt: () => VtTerminal | undefined;
 	readonly screen: Screen;
 	/** The element the terminal's content is drawn in (mouse positions are relative to it). */
 	readonly content: HTMLElement;
-	readonly field: HTMLTextAreaElement;
-	readonly send: (bytes: Uint8Array) => void;
-	/** Sends an arrow key, for a full-screen program's scrolling. */
-	readonly arrow: (code: "ArrowUp" | "ArrowDown") => void;
+	readonly input: PointerActing | { readonly kind: "watch" };
 	/** Whether output is selected now (a touch leaves it to the browser's Copy). */
 	readonly selected: () => boolean;
 	/** Whether the browser scrolls the screen itself (a watcher's, larger than its box): the wheel is then its. */
@@ -91,7 +104,8 @@ export class PointerInput {
 
 	/** Whether the field sits under a finger for the browser's Paste menu (it then doesn't follow the cursor). */
 	get menu(): boolean {
-		return this.#sink.field.hasAttribute("data-native-menu");
+		const { input } = this.#sink;
+		return input.kind === "act" && input.field.hasAttribute("data-native-menu");
 	}
 
 	/** Stops a fling (typing returns to the bottom). */
@@ -111,21 +125,22 @@ export class PointerInput {
 	scroll(pixels: number, at: { readonly x: number; readonly y: number }, mods: Mods): void {
 		const vt = this.#sink.vt();
 		if (vt === undefined) return;
-		const height = this.#sink.screen.cell.height;
+		const height = this.#sink.screen.shownCell.height;
 		this.#scrolled += pixels;
 		const rows = Math.trunc(this.#scrolled / height);
 		this.#sink.scrolled();
 		if (rows === 0) return;
 		this.#scrolled -= rows * height;
 		const steps = Math.min(Math.abs(rows), MAX_STEPS);
-		if (vt.mouseTracking()) {
+		const { input } = this.#sink;
+		if (input.kind === "act" && vt.mouseTracking()) {
 			const button = rows < 0 ? "wheelUp" : "wheelDown";
 			for (let step = 0; step < steps; step++)
 				this.#mouse({ action: "press", button }, { clientX: at.x, clientY: at.y, ...modsOf(mods) });
 			return;
 		}
-		if (vt.alternateScreen() && vt.mode(1007)) {
-			for (let step = 0; step < steps; step++) this.#sink.arrow(rows < 0 ? "ArrowUp" : "ArrowDown");
+		if (input.kind === "act" && vt.alternateScreen() && vt.mode(1007)) {
+			for (let step = 0; step < steps; step++) input.arrow(rows < 0 ? "ArrowUp" : "ArrowDown");
 			return;
 		}
 		vt.scroll(rows);
@@ -149,22 +164,31 @@ export class PointerInput {
 		},
 	): boolean {
 		const vt = this.#sink.vt();
-		if (vt === undefined || !vt.mouseTracking()) return false;
+		const acting = this.#sink.input;
+		if (vt === undefined || acting.kind !== "act" || !vt.mouseTracking()) return false;
 		const box = this.#sink.content.getBoundingClientRect();
-		const { cell } = this.#sink.screen;
+		const cell = this.#sink.screen.shownCell;
+		// libghostty takes the cell in whole pixels, so a fractional one (any font, or scaled down) would drift by a
+		// column every few: the pointer's cell is found here and handed over at its middle, in a grid of whole pixels.
+		const column = Math.min(vt.cols - 1, Math.max(0, Math.floor((at.clientX - box.left) / cell.width)));
+		const row = Math.min(vt.rows - 1, Math.max(0, Math.floor((at.clientY - box.top) / cell.height)));
+		const grid = { width: Math.max(1, Math.round(cell.width)), height: Math.max(1, Math.round(cell.height)) };
 		const bytes = vt.encodeMouse({
 			...input,
-			x: at.clientX - box.left,
-			y: at.clientY - box.top,
-			width: box.width,
-			height: box.height,
-			cellWidth: cell.width,
-			cellHeight: cell.height,
+			x: (column + 0.5) * grid.width,
+			y: (row + 0.5) * grid.height,
+			width: vt.cols * grid.width,
+			height: vt.rows * grid.height,
+			cellWidth: grid.width,
+			cellHeight: grid.height,
 			shift: at.shiftKey,
 			ctrl: at.ctrlKey,
 			alt: at.altKey,
 		});
-		if (bytes !== undefined) this.#sink.send(bytes);
+		if (bytes === undefined) return true;
+		// Passing over another person's terminal is no taking it: the server makes whoever sends input its driver.
+		if (input.action === "motion" && input.button === undefined) acting.hover(bytes);
+		else acting.report(bytes);
 		return true;
 	}
 
@@ -173,7 +197,7 @@ export class PointerInput {
 			this.#touchDown(event);
 			return;
 		}
-		if (event.shiftKey || this.#sink.vt()?.mouseTracking() !== true) return;
+		if (event.shiftKey || this.#sink.input.kind !== "act" || this.#sink.vt()?.mouseTracking() !== true) return;
 		const button = (["left", "middle", "right"] as const)[event.button];
 		if (button === undefined) return;
 		// No text selection while the program has the mouse.
@@ -209,12 +233,13 @@ export class PointerInput {
 		// field and offers only Paste. On a blank spot the field goes under the finger before the browser's long-press
 		// deadline.
 		const text = this.#sink.screen.textAt(x, y);
-		if (!text) this.#menuAt(x, y);
+		const { input } = this.#sink;
+		if (!text && input.kind === "act") this.#menuAt(input.field, x, y);
 		// A long press neither scrolls when the finger then moves (it extends the selection) nor taps on lifting.
 		this.#longPress = setTimeout(() => {
 			if (this.#touch !== touch || touch.moved || this.#sink.selected()) return;
 			touch.longPressed = true;
-			if (!text) this.#sink.field.focus({ preventScroll: true });
+			if (!text && input.kind === "act") input.field.focus({ preventScroll: true });
 		}, LONG_PRESS_MS);
 	}
 
@@ -273,7 +298,7 @@ export class PointerInput {
 	 */
 	#contextMenu(event: PointerEvent): void {
 		if (event.pointerType === "touch" || this.menu || this.#sink.selected() || event.shiftKey) return;
-		if (this.#sink.vt()?.mouseTracking() === true) event.preventDefault();
+		if (this.#sink.input.kind === "act" && this.#sink.vt()?.mouseTracking() === true) event.preventDefault();
 	}
 
 	/** A finger lifted while moving keeps scrolling, slowing down, until the next touch or input. */
@@ -295,9 +320,8 @@ export class PointerInput {
 		this.#fling = requestAnimationFrame(step);
 	}
 
-	/** Puts the field under the point `x`, `y` of the window, hit-testable for the browser's Paste menu. */
-	#menuAt(x: number, y: number): void {
-		const field = this.#sink.field;
+	/** Puts `field` under the point `x`, `y` of the window, hit-testable for the browser's Paste menu. */
+	#menuAt(field: HTMLTextAreaElement, x: number, y: number): void {
 		const box = this.#area.getBoundingClientRect();
 		field.toggleAttribute("data-native-menu", true);
 		// The field is 44 px square there: its middle under the finger.
@@ -306,7 +330,8 @@ export class PointerInput {
 
 	/** The field goes back to following the cursor. */
 	#endMenu(): void {
-		this.#sink.field.removeAttribute("data-native-menu");
+		const { input } = this.#sink;
+		if (input.kind === "act") input.field.removeAttribute("data-native-menu");
 	}
 }
 

@@ -5,24 +5,29 @@
 // echo shows; a reload lands on the same terminal with its screen; a second terminal is a step, the list on the pane's
 // edge shows both and switches (a step, also pressed with the transcript focused: Back returns to the transcript), and
 // Back returns to the one before; Open terminal from the menu, the composer focused, gives the terminal's field the
-// focus; the list's border drags it wider, kept over a reload. × kills a terminal, asking
-// first while a job runs in it. A hidden terminal that prints or ends marks its row until the person looks. After a
-// server restart a new page shows the same terminal and screen (an open page can't follow: the next server listens on
-// another port); after an apply of the plugin the open pane reconnects on a new attach socket to them. An ended
-// terminal keeps its screen, its footer says its exit code (and where it ran, the whole path as a tooltip), Start again
-// here replaces it, × removes it. A machine's Settings list its terminals, a session's name opening it in the app
-// drawing the page, and kill one (at a phone's width; the desktop's run on page stand-ins,
-// `machine-terminals-part.stand-ins.test.tsx`). On a 375 px phone a switcher at the top instead of the list, the key
-// row above the footer, full touch targets: Ctrl from the row and "c" interrupt a job, the switcher's menu kills. The
-// terminal's colours are the palette over the page's rendered text and canvas, light and dark, as the theme switches
-// (an `ls` in colour). Screenshots, dark and light, go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and
+// focus; the list's border drags it wider, kept over a reload. × kills a terminal, asking first while a job runs in it.
+// A hidden terminal that prints or ends marks its row until the person looks. After a server restart a new page shows
+// the same terminal and screen (an open page can't follow: the next server listens on another port); after an apply of
+// the plugin the open pane reconnects on a new attach socket to them. An ended terminal keeps its screen, its footer
+// says its exit code (and where it ran, the whole path as a tooltip), Start again here replaces it, × removes it. A
+// machine's Settings list its terminals, a session's name opening it in the app drawing the page, and kill one (at a
+// phone's width; the desktop's run on page stand-ins, `machine-terminals-part.stand-ins.test.tsx`). On a 375 px phone a
+// switcher at the top instead of the list, the key row above the footer, full touch targets: Ctrl from the row and "c"
+// interrupt a job, the switcher's menu kills. The terminal's colours are the palette over the page's rendered text and
+// canvas, light and dark, as the theme switches (an `ls` in colour). Two people at one terminal: a Viewer of the
+// session watches its output in a smaller pane, panning over it (no row cut), typing nowhere, with no New and no Kill,
+// and attaching changes nobody's size; a person alone at a terminal drives it without typing (their window's changes, a
+// reload); of two who act, the one who typed last drives the size (their box), the other's page shows it scaled and
+// offers Fit, which takes it back once: the Fit's box changes move nothing, the typist's next key takes it back, and a
+// page whose socket reconnected takes nothing back from the person who typed since; the mouse merely moving over a page
+// takes no size, a press does. Screenshots, dark and light, go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { address, moved, settledArea } from "../../../test/coding-area.ts";
 import { addView, at, historyMoves, pathTo } from "../../../test/page-tools.ts";
 import { terminalPalette } from "../terminal-palette.ts";
@@ -32,6 +37,7 @@ import {
 	countAttachOpens,
 	inScheme,
 	noErrors,
+	otherBrowser,
 	PANE,
 	pageShots,
 	piece,
@@ -395,6 +401,251 @@ describe("a hidden terminal's activity", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+/** The shown terminal's rows drawn now: its size's rows. */
+const ROWS = `document.querySelector("[data-terminal-screen] > div").children.length`;
+
+/** The scale the shown terminal is drawn at (1: its size fits the box). */
+const SCALE = `Number(document.querySelector("[data-terminal-screen]").style.getPropertyValue("--term-scale") || 1)`;
+
+/** Waits until `browser`'s pane shows terminal `terminal`, live. */
+function liveIn(browser: Browser, terminal: string): Promise<void> {
+	return browser.wait(
+		`document.querySelector(${JSON.stringify(`[data-terminal="${terminal}"][data-terminal-state="connected"]`)}) !== null`,
+	);
+}
+
+/** Types `text` and Enter into the terminal `browser` shows (as an input method inserts it). */
+async function typeIn(browser: Browser, text: string): Promise<void> {
+	await browser.click("[data-terminal-screen]");
+	await browser.wait(`document.activeElement?.matches("[data-terminal-input]") === true`);
+	await browser.call("Input.insertText", { text });
+	await browser.enter();
+}
+
+/** A desktop smaller than the owner's: its pane holds fewer rows. */
+const SMALL = { ...DESKTOP, width: 1000, height: 640 };
+
+describe("two people at one terminal", { skip: BROWSER_SKIP }, () => {
+	it("lets a Viewer watch it in a smaller pane, panning over it, with nothing to type into, and resizes nothing", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		let mia: Browser | undefined;
+		try {
+			const { page } = w;
+			await w.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			// A mark at the last column of the owner's terminal: its row must not be cut at the Viewer's box.
+			await typeLine(w, "printf '%*s\\n' $(($(stty size | cut -d' ' -f2)-1)) watch-$((6*7))");
+			await screenShows(w, "watch-42");
+			const rows = await page.browser.evaluate<number>(ROWS);
+			mia = await otherBrowser(w, "Mia", "viewer", SMALL);
+			await mia.open(`${page.origin}${address(w.path, piece(terminal))}`);
+			await liveIn(mia, terminal);
+			await mia.wait(`document.querySelector("[data-terminal-screen]")?.textContent.includes("watch-42") === true`);
+			// Mia's pane is smaller: her screen pans over the terminal at its size, unscaled.
+			await mia.wait(`document.querySelector("[data-terminal-screen]").parentElement.hasAttribute("data-pans")`);
+			assert.equal(await mia.evaluate<number>(SCALE), 1, "a watcher's screen is not scaled");
+			assert.deepEqual(
+				await mia.evaluate(`(() => ({
+					readOnly: document.querySelector("[data-terminal-input]")?.readOnly,
+					offered: ["[data-terminals-new]", "[data-terminals-kill]", "[data-terminals-fit]"]
+						.filter((selector) => document.querySelector(selector) !== null),
+					footer: document.querySelector("[data-terminals-watching]")?.textContent,
+					rows: ${ROWS},
+				}))()`),
+				{ readOnly: true, offered: [], footer: "Watching only", rows },
+				"Mia watches the owner's terminal at its size, with nothing to act with",
+			);
+			assert.equal(
+				await mia.evaluate<number>(
+					`[...document.querySelector("[data-terminal-screen] > div").children].filter((row) => row.scrollWidth > row.clientWidth + 1).length`,
+				),
+				0,
+				"no row cut",
+			);
+			assert.deepEqual(
+				await page.browser.evaluate(
+					`({ rows: ${ROWS}, fit: document.querySelector("[data-terminals-fit]") !== null })`,
+				),
+				{ rows, fit: false },
+				"the owner's terminal keeps its size, and fits the owner's box",
+			);
+			assert.deepEqual([mia.errors, page.browser.errors, w.server().errors], [[], [], []]);
+		} finally {
+			await mia?.close();
+			await w.close();
+		}
+	});
+
+	it("takes the size of whoever typed last; the other page shows it scaled and offers Fit, which takes it back", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		let ben: Browser | undefined;
+		try {
+			const { page } = w;
+			await w.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			const big = await page.browser.evaluate<number>(ROWS);
+			ben = await otherBrowser(w, "Ben", "editor", SMALL);
+			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
+			await liveIn(ben, terminal);
+			// Attaching resizes nothing: Ben sees Anna's size, scaled, and Fit.
+			await ben.wait(`${SCALE} < 1 && document.querySelector("[data-terminals-fit]") !== null`);
+			assert.equal(await ben.evaluate<number>(ROWS), big);
+			// Ben types: the terminal takes his box before his line runs (the shell reads his size); Anna's page shows it
+			// smaller and offers Fit.
+			await typeIn(ben, "echo ben-$(stty size)");
+			await ben.wait(`${SCALE} === 1 && document.querySelector("[data-terminals-fit]") === null`);
+			const small = await ben.evaluate<number>(ROWS);
+			assert.ok(small < big, `Ben's box holds fewer rows (${small} < ${big})`);
+			await page.browser.wait(`${ROWS} === ${small} && document.querySelector("[data-terminals-fit]") !== null`);
+			await screenShows(w, `ben-${small} `);
+			// Anna's Fit takes it back to her box.
+			await page.browser.click("[data-terminals-fit]");
+			await page.browser.wait(`${ROWS} === ${big} && document.querySelector("[data-terminals-fit]") === null`);
+			await ben.wait(
+				`${ROWS} === ${big} && ${SCALE} < 1 && document.querySelector("[data-terminals-fit]") !== null`,
+			);
+			assert.deepEqual([ben.errors, page.browser.errors, w.server().errors], [[], [], []]);
+		} finally {
+			await ben?.close();
+			await w.close();
+		}
+	});
+	it("takes no size from a person merely moving the mouse over it; a press makes them drive it", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		let ben: Browser | undefined;
+		try {
+			const { page } = w;
+			await w.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			// The program asks for every move of the mouse (mode 1003); the shell's echo shows what reached it.
+			await typeLine(w, "printf '\\033[?1003h'; sleep 60");
+			const big = await page.browser.evaluate<number>(ROWS);
+			ben = await otherBrowser(w, "Ben", "editor", SMALL);
+			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
+			await liveIn(ben, terminal);
+			await ben.wait(`${SCALE} < 1 && document.querySelector("[data-terminals-fit]") !== null`);
+			const box = await ben.evaluate<{ x: number; y: number }>(
+				`(() => { const r = document.querySelector("[data-terminal-screen]").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+			);
+			for (const step of [0, 20, 40]) {
+				await ben.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + step, y: box.y + step });
+			}
+			// Nothing to wait for when nothing happens: a resize here takes milliseconds.
+			await ben.evaluate("new Promise((done) => setTimeout(done, 500))");
+			assert.equal(await page.browser.evaluate<number>(ROWS), big, "a move of Ben's mouse took the size");
+			// A press is the person's: it reaches the program, and Ben drives from then on.
+			await ben.call("Input.dispatchMouseEvent", {
+				type: "mousePressed",
+				x: box.x,
+				y: box.y,
+				button: "left",
+				clickCount: 1,
+			});
+			await ben.call("Input.dispatchMouseEvent", {
+				type: "mouseReleased",
+				x: box.x,
+				y: box.y,
+				button: "left",
+				clickCount: 1,
+			});
+			await page.browser.wait(`${ROWS} < ${big}`);
+			assert.deepEqual([ben.errors, page.browser.errors, w.server().errors], [[], [], []]);
+		} finally {
+			await ben?.close();
+			await w.close();
+		}
+	});
+
+	it("follows the window of the one person at a terminal without their typing, also after a reload", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await w.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			const tall = await page.browser.evaluate<number>(ROWS);
+			await page.browser.size({ ...DESKTOP, height: 760 });
+			await page.browser.wait(`${ROWS} < ${tall} && document.querySelector("[data-terminals-fit]") === null`);
+			await w.open(address(w.path, piece(terminal)));
+			await showing(w, terminal);
+			await page.browser.size(DESKTOP);
+			await page.browser.wait(`${ROWS} === ${tall} && document.querySelector("[data-terminals-fit]") === null`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("sizes the terminal once on Fit: the Fit's box changes don't move it, the typist's next key takes it back", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		let ben: Browser | undefined;
+		try {
+			const { page } = w;
+			await w.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			const big = await page.browser.evaluate<number>(ROWS);
+			ben = await otherBrowser(w, "Ben", "editor", SMALL);
+			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
+			await liveIn(ben, terminal);
+			await typeIn(ben, "echo ben-$((6*7))");
+			await ben.wait(`document.querySelector("[data-terminals-fit]") === null`);
+			const small = await ben.evaluate<number>(ROWS);
+			await page.browser.wait(`${ROWS} === ${small} && document.querySelector("[data-terminals-fit]") !== null`);
+			await page.browser.click("[data-terminals-fit]");
+			await ben.wait(`${ROWS} === ${big}`);
+			// Anna's window shrinks: she doesn't drive, so the terminal keeps the size her Fit gave it.
+			await page.browser.size({ ...DESKTOP, height: 760 });
+			await page.browser.wait(`document.querySelector("[data-terminals-fit]") !== null`);
+			assert.equal(await ben.evaluate<number>(ROWS), big, "Anna's box change resized nothing");
+			// Ben types: his box again.
+			await typeIn(ben, "echo again-$((6*7))");
+			await ben.wait(`${ROWS} === ${small} && document.querySelector("[data-terminals-fit]") === null`);
+			assert.deepEqual([ben.errors, page.browser.errors, w.server().errors], [[], [], []]);
+		} finally {
+			await ben?.close();
+			await w.close();
+		}
+	});
+
+	it("takes nothing back after its socket reconnects from the person who typed since", async () => {
+		const w = await terminalsWorld(DESKTOP, { copy: true });
+		let ben: Browser | undefined;
+		try {
+			const { page } = w;
+			await w.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			await typeLine(w, "echo anna-$((6*7))");
+			await screenShows(w, "anna-42");
+			ben = await otherBrowser(w, "Ben", "editor", SMALL);
+			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
+			await liveIn(ben, terminal);
+			// A server-only edit: the attach sockets close and the pages attach again, their views as they were.
+			await countAttachOpens(w);
+			// The facet's own file: an export there stays in its build (one in a file it imports would be dropped).
+			await w.apply("server.ts", (text) => `${text}\nexport const RELOADED = 1;\n`);
+			await page.browser.wait("window.attachOpened >= 1");
+			await showing(w, terminal);
+			await typeIn(ben, "echo ben-$((6*7))");
+			await ben.wait(`document.querySelector("[data-terminals-fit]") === null && ${SCALE} === 1`);
+			const small = await ben.evaluate<number>(ROWS);
+			await page.browser.wait(`${ROWS} === ${small}`);
+			// Anna's window shrinks: Ben typed last, so the terminal keeps his size.
+			await page.browser.size({ ...DESKTOP, height: 760 });
+			await page.browser.wait(`document.querySelector("[data-terminals-fit]") !== null`);
+			assert.equal(await ben.evaluate<number>(ROWS), small, "Anna's box change resized nothing");
+			assert.deepEqual([ben.errors, page.browser.errors, w.server().errors], [[], [], []]);
+		} finally {
+			await ben?.close();
+			await w.close();
+		}
+	});
+});
+
 describe("a machine's terminals in its Settings", { skip: BROWSER_SKIP }, () => {
 	// The desktop's run, on page stand-ins: `machine-terminals-part.stand-ins.test.tsx`.
 	it("lists the session's terminal with its session, and kills it after asking (phone)", async () => {
@@ -532,7 +783,11 @@ describe("the Terminals pane on a phone", { skip: BROWSER_SKIP }, () => {
 				{ switcher: true, list: true, keysAboveFooter: true },
 				"the switcher a full touch target at the top, no list, the key row above the footer",
 			);
+			// The terminal opened at the pane's size, before the key row took its share: alone at it, the page drives it to
+			// the view's box, and the footer offers no Fit.
+			await page.browser.wait(`document.querySelector("[data-terminals-fit]") === null`);
 			await typeLine(w, "sleep 100");
+			await page.browser.settled(`[data-terminal-key="ctrl"]`);
 			await page.browser.click(`[data-terminal-key="ctrl"]`);
 			await page.browser.call("Input.insertText", { text: "c" });
 			await typeLine(w, "echo p4-$((6*7))");

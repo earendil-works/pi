@@ -2,10 +2,10 @@
 // session view with a side area (`SessionCommands`) in its command scope, so they act on the view around the focus.
 // Open terminal shows the Terminals pane in that view's area (where it was, else its newest running terminal). New
 // terminal opens one where the session works, as the pane's New does (`Terminals.open`, at the pane's default size
-// until its viewer resizes it, in the page's light or dark), then shows it in the pane; it has a handler only once the
-// session's terminals are held, where it works is known and the person may use its machine there (a session working
-// nowhere, or a person who may only watch, gets no New terminal). Both open the pane as a person's open: the address
-// and the DOM's focus.
+// until the page driving it sizes it, in the page's light or dark), then shows it in the pane; it has a handler only
+// once the session's terminals are held, where it works is known and the person may use its machine there (a session
+// working nowhere, or a person who may only watch, gets no New terminal). Both open the pane as a person's open: the
+// address and the DOM's focus.
 
 import { useAction, useCommand, useHeld } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";

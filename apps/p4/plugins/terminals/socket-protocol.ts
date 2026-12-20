@@ -1,6 +1,7 @@
 // The attach socket's messages (`attachPath`), between a page's terminal view and the server: binary frames are the
-// terminal's bytes (both ways); text frames are these JSON messages. Control (open, close, rename, the list, titles)
-// is `Terminals`' over Chord; the socket carries only what is per byte.
+// terminal's bytes (output to every page; input from a page whose person has Use on its machine, dropped from a
+// watcher's); text frames are these JSON messages. Control (open, close, rename, resize, colours, the list, titles) is
+// `Terminals`' over Chord; the socket carries only what is per byte.
 //
 // - **Address:** `Terminals.attach` answers a path whose token signs in once, within 60 s, for that terminal only.
 // - **Attaching:** `snapshot`, the screen as one binary frame, then live output; for an ended program `snapshot` and
@@ -12,15 +13,15 @@
 //   until its lag is at most a quarter of it, then a fresh `snapshot`: a flood costs a slow page one screen, never a
 //   buffer without bound.
 // - **Size:** `size` is sent on every change of the terminal's size, the page's own resize included; a `snapshot`
-//   carries it too.
+//   carries it too. `driving` says whether this page drives the terminal's size (its person typed last, or it is the
+//   only page there with Use: `drive`, the number its resizes name) or no longer does (`null`).
 // - **Watching:** a socket of a person with Read alone on the terminal's machine carries the terminal one way: the
-//   server drops its binary frames, `resize` and `theme`, and keeps its `ack`s.
+//   server drops its binary frames and keeps its `ack`s; it never drives.
 // - **Closing:** a socket closed with another code than `CLOSE_ENDED`, `CLOSE_FORBIDDEN` or `CLOSE_GONE` (a reload of
 //   the plugin, the server's restart, a lost network, the person's access changed: `CLOSE_ACCESS`) is opened again by
 //   the page, with a new address.
 
-import { int, lit, obj, type Static, union } from "@earendil-works/p4/v1";
-import { TERMINAL_SIZE } from "./own.ts";
+import { int, lit, obj, type Static } from "@earendil-works/p4/v1";
 
 /** What the server sends as text. */
 export type ServerMessage =
@@ -28,27 +29,18 @@ export type ServerMessage =
 	| { readonly type: "snapshot"; readonly cols: number; readonly rows: number }
 	/** The terminal's size changed (any viewer's resize, this page's own included): the page follows. */
 	| { readonly type: "size"; readonly cols: number; readonly rows: number }
+	/** This page drives the terminal's size now, as drive `drive` (see "Size"), or no longer (`null`: someone else typed). */
+	| { readonly type: "driving"; readonly drive: number | null }
 	/** The program ended; the socket closes after it (`CLOSE_ENDED`). */
 	| { readonly type: "ended"; readonly exitCode: number | null }
 	/** The server's keepalive: a socket silent for three of them is replaced by the page. */
 	| { readonly type: "ping" };
 
 /**
- * What the page sends as text, checked by the server (its trust boundary): binary bytes its socket delivered since
- * its last `ack` (snapshots included); its terminal box changed (`resize`: the program's terminal takes its size, the
- * last resize wins); its colors (`theme`: the server makes the terminal's palette from its text and background
- * colours, `terminalPalette`, as the page does; it answers the program's color queries, and its light or dark reaches
- * programs that follow it).
+ * What the page sends as text, checked by the server (its trust boundary): the binary bytes its socket delivered since
+ * its last `ack` (snapshots included).
  */
-export const ViewerMessage = union([
-	obj({ type: lit("ack"), bytes: int({ min: 0 }) }),
-	obj({ type: lit("resize"), ...TERMINAL_SIZE }),
-	obj({
-		type: lit("theme"),
-		foreground: int({ min: 0, max: 0xffffff }),
-		background: int({ min: 0, max: 0xffffff }),
-	}),
-]);
+export const ViewerMessage = obj({ type: lit("ack"), bytes: int({ min: 0 }) });
 
 /** What the page sends as text (see `ViewerMessage`). */
 export type ViewerMessage = Static<typeof ViewerMessage>;

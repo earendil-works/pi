@@ -64,14 +64,19 @@ A call that opens a terminal shows its card in the transcript, even inside a scr
 - **Watching only**: with Read alone on a terminal's machine (a session's Viewers and Participants) you see the
   session's terminals and the shown one live, its footer saying "Watching only"; there is no New, no ×, no Start again
   here, no key row and no Paste, and what you type goes nowhere.
+- **One size for everyone:** a terminal takes the size of the window whose person typed into it last, and follows
+  that window as it changes; a person with Use alone at a terminal (no other window shows it) drives it without typing.
+  Opening it beside another window changes nothing. A window it doesn't fit shows it scaled down, with Fit to window in
+  its footer, which gives the terminal that window's size until the person who typed last types again or their window
+  changes. A watcher's window doesn't scale: it pans over a terminal larger than it.
 - **A machine's Settings** lists "Terminals in sessions" and "Terminals not in a session", each with its folder and
   since when it runs, and Kill.
 
 ## Rules
-- The machine rule applies at every open, close and rename: a person needs Use on the machine in the session, the
-  agents Work. Attaching needs only Read: a person with Read alone gets the terminal one way, the server dropping their
-  keys, sizes and colours. The Terminals pane is for people and agents present in the session, and terminals open only
-  in a signed-in browser.
+- The machine rule applies at every open, close, rename, resize and change of colours: a person needs Use on the
+  machine in the session, the agents Work. Attaching needs only Read: a person with Read alone gets the terminal one
+  way, the server dropping their keys; their window never drives its size. The Terminals pane is for people and agents
+  present in the session, and terminals open only in a signed-in browser.
 - An attached view follows the person's access live: losing it ends the view for good; a change between Use and Read
   ends it and the page attaches again with the new access.
 - A machine's Settings list its terminals only to people with Use on it.

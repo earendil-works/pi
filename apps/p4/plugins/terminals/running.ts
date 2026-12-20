@@ -2,6 +2,12 @@
 // Output arrives at the machine's absolute offsets: bytes before what it has are dropped (a reattach repeats them), a
 // gap is skipped. Bytes that only replay what the machine kept from before the attachment (after a restart or a reload)
 // draw the screen but never make the headless terminal answer the program: those queries were answered long ago.
+// The viewer whose person typed last drives it: its page sizes the terminal to its box, every other page shows the
+// terminal at the driver's size. A viewer alone at the terminal whose person has Use drives it too, typing or not (a
+// reload, a dragged split follow the one page there); attaching beside another never drives, so opening a terminal on
+// a phone doesn't reflow a desktop's. A watcher (Read alone) never drives: its input never comes.
+// Each drive has a number of its own, which the driver's resizes name: one a page asked while it drove, landing after
+// someone else typed, resizes nothing (the socket and the resize call race on separate connections).
 
 import { type EpochMs, epochNow, NO_TIME } from "@earendil-works/p4/v1";
 import type { RemoteTerminal } from "@earendil-works/p4/v1/server";
@@ -22,6 +28,10 @@ export type ViewerSink = {
 	resync(): void;
 	/** The terminal's new size (whoever set it). */
 	size(cols: number, rows: number): void;
+	/** This viewer drives the terminal now, as drive `drive` (its person typed last), or no longer (`undefined`). */
+	driving(drive: number | undefined): void;
+	/** Whether its person has Use on the terminal's machine (fixed for the viewer: another access is another socket). */
+	readonly uses: boolean;
 	/** The program ended (`exitCode` `null`: unknown): the viewer goes. */
 	end(exitCode: number | null): void;
 	/** The terminal closed (its row removed): the viewer goes. */
@@ -53,6 +63,10 @@ export class RunningTerminal {
 	row: StoredTerminal;
 	readonly ring = new OutputRing(RING_BYTES);
 	readonly #viewers = new Set<ViewerSink>();
+	/** The viewer whose person typed last, while it is attached, and its drive (see the file's head). */
+	#driver: { readonly viewer: ViewerSink; readonly drive: number } | undefined;
+	/** The drives so far: the next one's number is one more. */
+	#drives = 0;
 	readonly #waiters = new Set<() => void>();
 	readonly #events: RunningEvents;
 	readonly #ghostty: Ghostty;
@@ -99,8 +113,7 @@ export class RunningTerminal {
 		if (!this.#replayPending || this.row.run.kind !== "ended") return;
 		this.#replayPending = false;
 		const { exitCode } = this.row.run;
-		for (const viewer of this.#viewers) viewer.end(exitCode);
-		this.#viewers.clear();
+		this.#letViewers((viewer) => viewer.end(exitCode));
 	}
 
 	/** Whether the machine's kept terminal is attached now. */
@@ -206,9 +219,24 @@ export class RunningTerminal {
 		while (this.#pendingBytes > PENDING_INPUT) this.#pendingBytes -= this.#pending.shift()?.length ?? 0;
 	}
 
-	/** Resizes the terminal (the last resize wins); every viewer hears the new size, the one that asked included. */
+	/** A viewer's person's input: that viewer drives the terminal from now on, in a drive of its own (the file's head). */
+	input(viewer: ViewerSink, bytes: Uint8Array): void {
+		if (this.#closed || this.ended) return;
+		if (this.#driver?.viewer !== viewer) this.#drive(viewer);
+		this.write(bytes);
+	}
+
+	/** Resizes the terminal for drive `drive`, only while it is the current one (see the file's head). */
+	resizeFor(drive: number, cols: number, rows: number): void {
+		if (this.#driver?.drive === drive) this.resize(cols, rows);
+	}
+
+	/**
+	 * Resizes the terminal (the last resize wins); every viewer hears the new size, the one that asked included. An ended
+	 * program's final screen keeps its size.
+	 */
 	resize(cols: number, rows: number): void {
-		if (this.#closed || (this.#vt.cols === cols && this.#vt.rows === rows)) return;
+		if (this.#closed || this.ended || (this.#vt.cols === cols && this.#vt.rows === rows)) return;
 		this.#vt.resize(cols, rows);
 		this.#attachment?.resize(cols, rows);
 		for (const viewer of this.#viewers) viewer.size(cols, rows);
@@ -231,14 +259,31 @@ export class RunningTerminal {
 		}
 	}
 
-	/** Adds a viewer; it gets the screen first (`resync`, its own business). */
+	/** Adds a viewer; it gets the screen first (`resync`, its own business); alone, it drives (see the file's head). */
 	addViewer(viewer: ViewerSink): void {
 		this.#viewers.add(viewer);
+		this.#driveAlone();
 	}
 
-	/** Removes a viewer. */
+	/** Removes a viewer (a driver among them: nobody drives until someone types, or one is left alone). */
 	removeViewer(viewer: ViewerSink): void {
 		this.#viewers.delete(viewer);
+		if (this.#driver?.viewer === viewer) this.#driver = undefined;
+		this.#driveAlone();
+	}
+
+	/** `viewer` drives the terminal from now on, in a drive of its own; the driver before hears it no longer does. */
+	#drive(viewer: ViewerSink): void {
+		this.#driver?.viewer.driving(undefined);
+		this.#driver = { viewer, drive: ++this.#drives };
+		viewer.driving(this.#driver.drive);
+	}
+
+	/** While nobody drives, the one viewer at a running terminal drives it if its person has Use. */
+	#driveAlone(): void {
+		if (this.#driver !== undefined || this.#closed || this.ended || this.#viewers.size !== 1) return;
+		const [alone] = this.#viewers;
+		if (alone?.uses) this.#drive(alone);
 	}
 
 	/** The program ended with `exitCode` (`null`: unknown): viewers go, waits end. */
@@ -246,8 +291,7 @@ export class RunningTerminal {
 		this.row = row;
 		this.#replayPending = false;
 		this.#attachment = undefined;
-		for (const viewer of this.#viewers) viewer.end(exitCode);
-		this.#viewers.clear();
+		this.#letViewers((viewer) => viewer.end(exitCode));
 		this.#events.screenChanged(this);
 		this.#poke();
 	}
@@ -273,10 +317,16 @@ export class RunningTerminal {
 		this.#closed = true;
 		this.#attachment = undefined;
 		clearTimeout(this.#outputPause);
-		for (const viewer of this.#viewers) tell(viewer);
-		this.#viewers.clear();
+		this.#letViewers(tell);
 		this.#poke();
 		this.#vt.free();
+	}
+
+	/** Tells every viewer `tell` and lets them all go: nobody drives. */
+	#letViewers(tell: (viewer: ViewerSink) => void): void {
+		for (const viewer of this.#viewers) tell(viewer);
+		this.#viewers.clear();
+		this.#driver = undefined;
 	}
 
 	/**

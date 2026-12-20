@@ -153,6 +153,8 @@ async function openedPane(
 					attach: (_args, ctx) => untilAborted(ctx),
 					close: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "close", args }, ctx),
 					rename: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "rename", args }, ctx),
+					resize: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "resize", args }, ctx),
+					theme: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "theme", args }, ctx),
 				}),
 				{ admit: () => constant(allow({})) },
 			),

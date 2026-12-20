@@ -1,10 +1,11 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the terminals plugin's rules of who may do what: a
-// person with Read alone on a terminal's machine watches it (their keys, sizes and colours dropped, their
-// acknowledgements kept), attaches with Read but opens, closes and renames only with Use, a close or open cut while it
-// waited does nothing, and an attached socket ends when every access goes and is attached again when the access changes
-// or can't be followed; the pane's view starts over at a change of access, and a watcher pans over a screen larger than
-// the pane. Its server cases need the pi-env daemon (`npm --prefix packages/env run build:daemon`), its pane cases
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand, not by `npm test`:
+// person with Read alone on a terminal's machine watches it (their keys dropped, their acknowledgements kept, never
+// driving the size), attaches with Read but opens, closes, renames, sizes and colours only with Use, a resize of an
+// ended drive sizes nothing, an ended program's screen keeps its size, a close or open cut while it waited does
+// nothing, the mouse merely moving takes no size, and an attached socket ends when every access goes and is attached
+// again when the access changes or can't be followed; the pane's view starts over at a change of access, and a watcher
+// pans over a screen larger than the pane. Its server cases need the pi-env daemon (`npm --prefix packages/env run
+// build:daemon`), its pane cases `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/terminals/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -14,6 +15,7 @@ const VIEWER = [`${T}/test/viewer.test.ts`];
 const OBJECT = [`${T}/test/terminals-object.test.ts`];
 // In a browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 const WATCHING = [`${T}/test/pane-watching.test.ts`];
+const PANE = [`${T}/test/pane.test.ts`];
 const ATTACH = [`${T}/test/attach.test.ts`];
 
 /** The mutations, one per rule. */
@@ -21,28 +23,48 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a watcher's keys never reach the program",
 		file: `${T}/viewer.ts`,
-		find: 'if (this.#access === "use") this.#terminal.write(data);',
-		replace: "this.#terminal.write(data);",
+		find: 'if (this.#access === "use") this.#terminal.input(this, data);',
+		replace: "this.#terminal.input(this, data);",
 		tests: VIEWER,
 		fails: "a watcher's keys reached the program",
 	},
 	{
-		rule: "a watcher's resize never sizes the terminal",
-		file: `${T}/viewer.ts`,
-		find: 'if (this.#access === "use") this.#terminal.resize(message.cols, message.rows);',
-		replace: "this.#terminal.resize(message.cols, message.rows);",
+		rule: "a watcher never drives the terminal's size",
+		file: `${T}/running.ts`,
+		find: "if (alone?.uses) this.#drive(alone);",
+		replace: "if (alone !== undefined) this.#drive(alone);",
 		tests: VIEWER,
-		fails: "a watcher's resize sized the terminal",
+		fails: "a watcher drove the terminal",
 	},
 	{
-		rule: "a watcher's colours never make the terminal's palette",
-		file: `${T}/viewer.ts`,
-		find: `if (this.#access === "use") {
-					this.#terminal.theme`,
-		replace: `if (this.#access === "read" || this.#access === "use") {
-					this.#terminal.theme`,
+		rule: "a resize of an ended drive sizes nothing",
+		file: `${T}/running.ts`,
+		find: "if (this.#driver?.drive === drive) this.resize(cols, rows);",
+		replace: "this.resize(cols, rows);",
 		tests: VIEWER,
-		fails: "a watcher's colours made the palette",
+		fails: "a resize of an ended drive sized the terminal",
+	},
+	{
+		rule: "a resize needs Use on the machine",
+		file: `${T}/terminals-object.ts`,
+		find: "const resizing = await usable(terminal, ctx);",
+		replace: "const resizing = find(terminal);",
+		tests: OBJECT,
+	},
+	{
+		rule: "colours need Use on the machine",
+		file: `${T}/terminals-object.ts`,
+		find: "(await usable(terminal, ctx)).theme({ foreground, background });",
+		replace: "find(terminal).theme({ foreground, background });",
+		tests: OBJECT,
+	},
+	{
+		rule: "a close cut while it asked the machine kills nothing",
+		file: `${T}/terminals-object.ts`,
+		find: `// Cut while the machine was asked: the call was answered already, nothing is killed.
+					ctx.abortSignal?.throwIfAborted();`,
+		replace: "",
+		tests: OBJECT,
 	},
 	{
 		rule: "a person with Read attaches, one with no access is refused",
@@ -96,14 +118,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: WATCHING,
 	},
 	{
-		rule: "a close cut while it asked the machine kills nothing",
-		file: `${T}/terminals-object.ts`,
-		find: `// Cut while the machine was asked: the call was answered already, nothing is killed.
-					ctx.abortSignal?.throwIfAborted();`,
-		replace: "",
-		tests: OBJECT,
-	},
-	{
 		rule: "an attached socket is attached again when a read of the rule fails",
 		file: `${T}/attach.ts`,
 		find: `if (call.kind === "failed") {
@@ -126,6 +140,22 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "opening.cut?.throwIfAborted();",
 		replace: "",
 		tests: OBJECT,
+	},
+	{
+		rule: "an ended program's final screen keeps its size",
+		file: `${T}/running.ts`,
+		find: "if (this.#closed || this.ended || (this.#vt.cols === cols && this.#vt.rows === rows)) return;",
+		replace: "if (this.#closed || (this.#vt.cols === cols && this.#vt.rows === rows)) return;",
+		tests: VIEWER,
+		fails: "an ended terminal was resized",
+	},
+	{
+		rule: "the mouse merely moving takes no size",
+		file: `${T}/terminal-session.ts`,
+		find: "if (this.#drive !== undefined) this.#report(bytes);",
+		replace: "this.#report(bytes);",
+		tests: PANE,
+		fails: "a move of Ben's mouse took the size",
 	},
 ];
 

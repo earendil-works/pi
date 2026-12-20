@@ -1,9 +1,10 @@
 // The Terminals pane's page tests' world (test code): a page on a session whose location is a folder of the case's own
 // on This device (its terminals plain `/bin/sh`), read by the owner (or a guest of the session, `as: "guest"`, whose
-// access to This device a case sets, with terminals the owner opens and the agents type into), with the server restarted under it (the page
-// signed in again on the next server's origin: a restart listens on a new port) or a copy of the plugin to edit and
-// apply; and the helpers the pane's cases share (the pane's piece, typing into the shown terminal, what its screen
-// shows, the attach sockets opened).
+// access to This device a case sets, with terminals the owner opens and the agents type into), with the server
+// restarted under it (the page signed in again on the next server's origin: a restart listens on a new port) or a copy
+// of the plugin to edit and apply; another person's browser on the same session at a role of the case's; and the
+// helpers the pane's cases share (the pane's piece, typing into the shown terminal, what its screen shows, the attach
+// sockets opened).
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
+	type PersonId,
 	type SessionId,
 	SIGN_IN_STORAGE,
 	sessionOf,
@@ -25,6 +27,7 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
+	Browser,
 	ids,
 	owner as machineOwner,
 	type OpenedPage,
@@ -151,20 +154,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 		restart: async () => {
 			server = await server.restart(context);
 			origin = `http://127.0.0.1:${server.port}`;
-			const { person, name } = page.as;
-			const { token } = await server.host.root(
-				async (ctx) =>
-					(await ctx.get(SignIns, {})).issue(
-						{ person, name, provider: "test", subject: person, label: "browser test", kind: "browser" },
-						ctx,
-					),
-				context,
-			);
-			// Storage is the origin's: one document of the next origin keeps the token, as `openPage` signs in.
-			await page.browser.open(`${origin}/_pi-roam/signed-in`);
-			await page.browser.evaluate(
-				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`,
-			);
+			await signIn(server, page.browser, page.as);
 		},
 		apply: async (file, edit) => {
 			if (copy === undefined) throw new Error("terminals world: no copy to apply");
@@ -217,6 +207,49 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 			}
 		},
 	};
+}
+
+/**
+ * Another person's browser at `viewport`, signed in on the world's server, given `role` in its session (an Editor uses
+ * This device there, a Viewer watches its terminals). The case closes it.
+ */
+export async function otherBrowser(
+	w: TerminalsWorld,
+	name: string,
+	role: "editor" | "viewer",
+	viewport: Viewport,
+): Promise<Browser> {
+	const server = w.server();
+	const who = await person(server, { name, in: [w.path[2]!], role }, context);
+	const browser = await Browser.start();
+	try {
+		await browser.size(viewport);
+		await signIn(server, browser, who);
+		return browser;
+	} catch (error) {
+		await browser.close();
+		throw error;
+	}
+}
+
+/** Signs `browser` in as `who` on `server`'s origin, as `openPage` signs in. */
+async function signIn(
+	server: TestServer,
+	browser: Browser,
+	who: { readonly person: PersonId; readonly name: string },
+): Promise<void> {
+	const { person, name } = who;
+	const { token } = await server.host.root(
+		async (ctx) =>
+			(await ctx.get(SignIns, {})).issue(
+				{ person, name, provider: "test", subject: person, label: "browser test", kind: "browser" },
+				ctx,
+			),
+		context,
+	);
+	// Storage is the origin's: one document of the origin keeps the token, then every page there signs in with it.
+	await browser.open(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`);
+	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
 }
 
 /** The pane's piece showing `terminal` (none: the pane's start). */
