@@ -137,7 +137,7 @@ describe("the skills a place's Settings list, on the page", () => {
 		page = await opened(standInRows("skills", SkillOrder, [entry, duplicate]), standInValue(true));
 		page.render(<Part />);
 		await page.screen.findByText("No skills apply here.");
-		assert.equal(page.screen.getByRole("heading").textContent, "Left out:");
+		assert.equal(page.screen.getByRole("heading").textContent, "Skipped skills");
 		assert.deepEqual(
 			[...document.querySelectorAll("[data-skills-skipped]")].map((row) => row.textContent),
 			[
@@ -289,10 +289,10 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 			"Writes commits.",
 			COMMIT,
 		]);
-		assert.equal(await heading(), "This session's agent gets:");
+		assert.equal(await heading(), "Skills for this session");
 		assert.deepEqual(
 			p.screen.getAllByRole("heading").map((item) => item.textContent),
-			["This session's agent gets:", "Left out:"],
+			["Skills for this session", "Skipped skills"],
 		);
 		assert.ok(p.screen.getAllByRole("switch").every((row) => row.hasAttribute("data-disabled")));
 		assert.deepEqual(await rowLines(`[data-skills-skipped="${BARE}"]`), [
@@ -318,7 +318,7 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 		it(`at Global, lists the home's skills and takes the user's out once their switch is turned off (${form})`, async () => {
 			const p = await open(PI, viewport);
 			await rowLines('[data-skills-skill="commit"]');
-			assert.equal(await heading(), "New sessions here get:");
+			assert.equal(await heading(), "Skills for new sessions");
 			assert.deepEqual(
 				listedAt(p),
 				[{ workspace: PI, machine: MACHINE, folder: HOME_FOLDER }],
@@ -339,7 +339,7 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 		it(`lists what new sessions get at a project, where its defaults start them (${form})`, async () => {
 			const p = await open(PROJECT, viewport);
 			await rowLines('[data-skills-skill="review"]');
-			assert.equal(await heading(), "New sessions here get:");
+			assert.equal(await heading(), "Skills for new sessions");
 			assert.deepEqual(
 				listedAt(p),
 				[{ workspace: PROJECT, machine: MACHINE, folder: WORK }],

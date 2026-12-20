@@ -154,10 +154,10 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 			"Writes commits.",
 			COMMIT,
 		]);
-		assert.equal(await heading(), "This session offers:");
+		assert.equal(await heading(), "Templates for this session");
 		assert.deepEqual(
 			p.screen.getAllByRole("heading").map((item) => item.textContent),
-			["This session offers:", "Left out:"],
+			["Templates for this session", "Skipped templates"],
 		);
 		assert.ok(p.screen.getAllByRole("switch").every((row) => row.hasAttribute("data-disabled")));
 		assert.deepEqual(await rowLines(`[data-templates-skipped="${TAKEN}"]`), [
@@ -194,7 +194,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 			"The user's review.",
 			TAKEN,
 		]);
-		assert.equal(p.screen.getByRole("heading").textContent, "This session offers:");
+		assert.equal(p.screen.getByRole("heading").textContent, "Templates for this session");
 		switches.user.set(false);
 		await rowLines('[data-templates-state="none"]');
 		assert.equal(p.screen.queryAllByRole("heading").length, 0);
@@ -227,7 +227,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		it(`at Global, lists the home's templates and takes the user's out once their switch is turned off (${form})`, async () => {
 			const p = await open(PI, viewport);
 			await rowLines('[data-templates-template="commit"]');
-			assert.equal(await heading(), "New sessions here offer:");
+			assert.equal(await heading(), "Templates for new sessions");
 			assert.deepEqual(
 				listedAt(p),
 				[{ workspace: PI, machine: MACHINE, folder: HOME_FOLDER }],
@@ -248,7 +248,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		it(`lists what new sessions offer at a project, where its defaults start them (${form})`, async () => {
 			const p = await open(PROJECT, viewport);
 			await rowLines('[data-templates-template="review"]');
-			assert.equal(await heading(), "New sessions here offer:");
+			assert.equal(await heading(), "Templates for new sessions");
 			assert.deepEqual(
 				listedAt(p),
 				[{ workspace: PROJECT, machine: MACHINE, folder: WORK }],

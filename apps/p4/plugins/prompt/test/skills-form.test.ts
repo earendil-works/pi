@@ -1,5 +1,5 @@
 // The skills' Settings part in a browser (`skills-form.tsx`), in the coding app on a phone, Pi's skills opened from a
-// session's Settings: the skills its agent gets under the switches, under "This session's agent gets:", each its name,
+// session's Settings: the skills its agent gets under the switches, under "Skills for this session", each its name,
 // its description and its file's full path, project ones first; a skill file left out listed with why; as the real
 // server finds them, the session working on This device in a folder of the case's own, the user's skills in This
 // device's home. The desktop's run and the project's and Global's lists are `skills-form.test.tsx`'s (ERNDL-1768).
@@ -192,7 +192,7 @@ describe("the skills a place's Settings list", { skip: BROWSER_SKIP }, () => {
 					"Writes commits.",
 					w.commit,
 				]);
-				assert.equal(await heading(w), "This session's agent gets:");
+				assert.equal(await heading(w), "Skills for this session");
 				assert.deepEqual(await rowLines(w, `[data-skills-skipped="${w.bare}"]`), [
 					`Project skills · ${w.bare}`,
 					"No description.",

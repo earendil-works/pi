@@ -161,7 +161,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 		assert.equal(await line("reading", "initial read"), "Reading…");
 		assert.equal(p.screen.queryAllByRole("heading").length, 0);
 		status.set("found");
-		await p.screen.findByRole("heading", { name: "This session's agent gets:" });
+		await p.screen.findByRole("heading", { name: "Files for this session" });
 		assert.deepEqual(await listing(WORK_FILE), [GLOBAL, WORK_FILE]);
 		status.set("failed");
 		assert.equal(await line("failed", "machine disconnected"), "The AGENTS.md files could not be read.");
@@ -215,7 +215,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 		it(`lists the session's files, leaving a switch's files out of the row when it is off (${form})`, async () => {
 			const p = await open(SESSION, viewport, { workingFolder: false });
 			assert.deepEqual(await listing(GLOBAL), [GLOBAL], "the working folder's file gone with its switch");
-			assert.equal(await heading(), "This session's agent gets:", "the session's heading");
+			assert.equal(await heading(), "Files for this session", "the session's heading");
 			assert.deepEqual(
 				listedAt(p),
 				[{ workspace: SESSION, machine: MACHINE, folder: WORK }],
@@ -242,7 +242,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 		it(`lists what new sessions get at a project, where its defaults start them (${form})`, async () => {
 			const p = await open(PROJECT, viewport);
 			assert.deepEqual(await listing(WORK_FILE), [GLOBAL, WORK_FILE], "the files");
-			assert.equal(await heading(), "New sessions here get:", "the new sessions' heading");
+			assert.equal(await heading(), "Files for new sessions", "the new sessions' heading");
 			assert.deepEqual(
 				listedAt(p),
 				[{ workspace: PROJECT, machine: MACHINE, folder: WORK }],

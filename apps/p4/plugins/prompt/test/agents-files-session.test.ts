@@ -1,6 +1,6 @@
 // The AGENTS.md files' Settings part in a browser (`agents-files-form.tsx`), in the coding app, at the phone's and the
 // desktop's widths, Pi's AGENTS.md files opened from a session's Settings: the files the session's agent gets in one
-// row under the switches, under "This session's agent gets:", one full path a line, in prompt order, each path whole
+// row under the switches, under "Files for this session", one full path a line, in prompt order, each path whole
 // and wrapped in the row (a long one too), the row as wide as the list; as the real server finds them, the session
 // working on This device in a folder of the case's own, the server's machine's home in a short folder of its own. A
 // switch's files left out, no file at all, a nearer thing above, and the project's and Global's lists are
@@ -213,7 +213,7 @@ describe("the AGENTS.md files a place's Settings list", { skip: BROWSER_SKIP }, 
 				const paths = ownPaths(w, row.text);
 				assert.equal(paths[0], w.global, "the global file first");
 				assert.equal(paths.at(-1), workFile, "the working folder's file last");
-				assert.equal(await heading(w), "This session's agent gets:", "the session's heading");
+				assert.equal(await heading(w), "Files for this session", "the session's heading");
 				assert.equal(row.underSwitches, true, "the row under the switches");
 				assert.equal(row.visible, true, "the row visible");
 				assert.equal(row.fitsRow, true, "the paths inside the row");
