@@ -1,7 +1,7 @@
 // The app as an MSIX package (ERNDL-1387): the bundle `PI_BUNDLE` names, packed with the channel feed `PI_FEED` (a
 // directory address; `tools/vm package-test`, test-signed). The bundle holds a package for x64 and one for ARM64, and
 // Windows installs this PC's. It installs for the person signed in, without admin rights (the tests run with the
-// desktop session's limited token), as "Pi Roam" by "Earendil Inc."; the package carries its channel's App Installer
+// desktop session's limited token), as "Pi Roam" by "Earendil Inc"; the package carries its channel's App Installer
 // file, naming the feed and this very bundle, where the app reads its feed (ERNDL-1388). Launched as Start launches it
 // (its AUMID) on a PC where Pi Roam never ran, it shows its page, and its data lands in the real
 // %LocalAppData%\Earendil.PiDev, not in the package's private folder: the manifest's win32App (packagedClassicApp
@@ -85,10 +85,10 @@ public sealed class PackageTests
 			new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
 			"the bundle was installed with an administrator's token");
 		Assert.AreEqual("Pi Roam", installed!.DisplayName);
-		// App Installer names the publisher by the signer's CN (the package's Publisher, which is the signer's subject),
-		// Start and Settings by the manifest's PublisherDisplayName.
+		// App Installer names the publisher by the signer's CN (the package's Publisher, which is the signer's subject:
+		// the test certificate's CN is the release's), Start and Settings by the manifest's PublisherDisplayName.
 		Assert.IsTrue(
-			installed.Id.Publisher.StartsWith("CN=Earendil Inc., ", StringComparison.Ordinal), installed.Id.Publisher);
+			installed.Id.Publisher.StartsWith("CN=Earendil Inc, ", StringComparison.Ordinal), installed.Id.Publisher);
 		Assert.AreEqual("Earendil Inc.", installed.PublisherDisplayName);
 	}
 

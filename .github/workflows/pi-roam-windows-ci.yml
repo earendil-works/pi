@@ -48,9 +48,9 @@ concurrency:
 
 env:
   # The publisher, as tools/vm package's test certificate: App Installer names the publisher by the signer's CN, so it
-  # is the real one's; its O makes its packages another identity than the real ones (README, "The package"). Its
-  # channel never resolves, so a test package finds no update.
-  TEST_PUBLISHER: CN=Earendil Inc., O=Earendil Inc. (test signing), C=US
+  # is the real one's (pi-roam-windows-release.yml's RELEASE_PUBLISHER); its O makes its packages another identity than
+  # the real ones (README, "The package"). Its channel never resolves, so a test package finds no update.
+  TEST_PUBLISHER: "CN=Earendil Inc, O=Earendil Inc (test signing), C=US"
   TEST_CHANNEL_URL: https://feed.invalid/pi-windows-dev/unsigned/
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"

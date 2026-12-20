@@ -19,14 +19,16 @@ public sealed class BundleManifestTests
 	const string Manifest = """
 		<?xml version="1.0" encoding="UTF-8"?>
 		<Bundle xmlns="http://schemas.microsoft.com/appx/2013/bundle" SchemaVersion="5.0">
-		  <Identity Name="Earendil.PiDev" Publisher="CN=Earendil Inc., O=Earendil Inc., C=US"
+		  <Identity Name="Earendil.PiDev" Publisher="CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
 		    Version="2026.1208.1700.0" />
 		  <Packages />
 		</Bundle>
 		""";
 
 	static readonly BundleIdentity Pi = new(
-		"Earendil.PiDev", "CN=Earendil Inc., O=Earendil Inc., C=US", new PackageVersion(2026, 1208, 1700, 0));
+		"Earendil.PiDev",
+		"CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US",
+		new PackageVersion(2026, 1208, 1700, 0));
 
 	/// <summary>
 	/// A zip as a bundle is laid out: a package first, the manifest, then the block map, and

@@ -297,6 +297,8 @@ test_status_names_what_is_set_up() {
 		<<<"$said" || fail "no credential: $said"
 	grep -qxF "  role Artifact Signing Certificate Profile Signer on earendil-public: assigned" <<<"$said" ||
 		fail "no assignment: $said"
+	# The real workflow's constants, which are the profile's and the account's.
+	[ "$(grep -c "^  the workflow's [A-Z_]* is that$" <<<"$said")" = 4 ] || fail "the workflow's constants: $said"
 	[ "$(calls " create ")" = 4 ] && [ "$(calls "variable set")" = 3 ] ||
 		fail "status changed: $(cat "$scratch/state/log")"
 }

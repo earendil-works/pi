@@ -8,9 +8,8 @@
 # must have passed both: a commit CI rejected is never signed, and a signed build has passed Pi.Core's tests,
 # `dotnet format --verify-no-changes` and the publishing scripts' lint and tests, which this workflow does not run (it
 # does run the package's tests, in verify, on the signed bundle). It signs only a commit newer than the channel's
-# (ci/channel.sh): a nightly with nothing newer builds nothing, a dispatch of a commit not newer fails at once. It waits
-# for Earendil Inc.'s certificate profile (ERNDL-1353): until RELEASE_PUBLISHER and ARTIFACT_SIGNING_PROFILE are set
-# below, pick refuses to run.
+# (ci/channel.sh): a nightly with nothing newer builds nothing, a dispatch of a commit not newer fails at once. It signs
+# with Earendil Inc.'s certificate profile earendil-public (ERNDL-1353), whose subject is every package's publisher.
 #
 # Each job runs on a fresh runner and gets only the environment it names:
 #   pick      the commit the jobs build and check (still on main), its version (ci/version.sh, from GitHub's record of
@@ -36,10 +35,11 @@
 # controls what the app does, and release signs that. sign-pack.ps1 and verify.ps1 check the package's shape (its
 # identity, its programs' signers), not the app's code.
 #
-# The environments (owner, 2026-12-11), deploying from the branch main only, created by Armin once the identity
-# validation is complete; the Azure side (an Entra app with a federated credential for
+# The environments (owner, 2026-12-11), deploying from the branch main only, created by an admin of the repository
+# (Armin); the Azure side (an Entra app with a federated credential for
 # repo:earendil-works/pi:environment:pi-windows-release, the role Artifact Signing Certificate Profile Signer on the
-# profile) by Jakob; both with apps/p4-windows/ci/release-setup.sh, whose header says who runs which part:
+# profile) by someone with rights in the tenant (Jakob); both with apps/p4-windows/ci/release-setup.sh, whose header
+# says who runs which part:
 #   pi-windows-release          variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID: whom azure/login
 #                               signs in as. No secret. What is signed with (the account and the profile) and what
 #                               verify accepts (the publisher) are this file's, so changing an environment alone
@@ -79,12 +79,13 @@ env:
   # The app's update channels on dl.earendil.com (ERNDL-1608): each channel is a folder of it, its feed
   # <channel>/Pi.appinstaller, its files <channel>/files/, and the channel itself answers its current build as JSON.
   DL_APP: https://dl.earendil.com/pi-windows-dev
-  # Earendil Inc.'s certificate profile (ERNDL-1353): its subject, which is every package's Publisher and part of its
-  # identity, and its account. Empty until the profile exists: pick refuses to run until then.
-  RELEASE_PUBLISHER: ""
+  # Earendil Inc.'s Artifact Signing account (its URI and name) and certificate profile (PublicTrust, ERNDL-1353), and
+  # the profile's certificate subject, which is every package's Publisher and part of its identity. They are Azure's:
+  # ci/release-setup.sh azure prints them and checks these against them (status too).
+  RELEASE_PUBLISHER: "CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
   ARTIFACT_SIGNING_ENDPOINT: https://eus.codesigning.azure.net
   ARTIFACT_SIGNING_ACCOUNT: earendilcodesigning
-  ARTIFACT_SIGNING_PROFILE: ""
+  ARTIFACT_SIGNING_PROFILE: earendil-public
   # signtool's Artifact Signing plugin (NuGet Microsoft.ArtifactSigning.Client; it runs on the .NET 10 runtime the
   # runner has), pinned by the package's SHA-256.
   ARTIFACT_SIGNING_CLIENT: 1.0.151
@@ -143,8 +144,6 @@ jobs:
           INPUT_SHA: ${{ inputs.sha }}
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::A signed build runs on main only"; exit 1; }
-          [ -n "$RELEASE_PUBLISHER" ] && [ -n "$ARTIFACT_SIGNING_PROFILE" ] ||
-            { echo "::error::No certificate profile yet (ERNDL-1353): RELEASE_PUBLISHER and ARTIFACT_SIGNING_PROFILE are empty"; exit 1; }
           filter=""
           if [ -n "$INPUT_SHA" ]; then
             [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $INPUT_SHA"; exit 1; }

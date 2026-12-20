@@ -13,14 +13,14 @@ public sealed class UpdateFeedTests
 	static readonly ChannelFeed Pi = new(
 		new("https://dl.earendil.com/pi-windows-dev/nightly/Pi.appinstaller"),
 		"Earendil.PiDev",
-		"CN=Earendil Inc., O=Earendil Inc., C=US");
+		"CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US");
 	static readonly PackageVersion Running = new(2026, 1208, 1614, 0);
 
 	/// <summary>A feed as the channel publishes it, with the given attributes of its bundle.</summary>
 	static string Feed(
 		string version = "2026.1208.1700.0",
 		string name = "Earendil.PiDev",
-		string publisher = "CN=Earendil Inc., O=Earendil Inc., C=US",
+		string publisher = "CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US",
 		string bundle = "https://dl.earendil.com/pi-windows-dev/nightly/files/Pi_2026.1208.1700.0.msixbundle",
 		string feed = "https://dl.earendil.com/pi-windows-dev/nightly/Pi.appinstaller",
 		string ns = "http://schemas.microsoft.com/appx/appinstaller/2021") => $"""
@@ -93,7 +93,8 @@ public sealed class UpdateFeedTests
 	}
 
 	static string Bundle() =>
-		"<MainBundle Name=\"Earendil.PiDev\" Publisher=\"CN=Earendil Inc., O=Earendil Inc., C=US\" " +
+		"<MainBundle Name=\"Earendil.PiDev\" " +
+		"Publisher=\"CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US\" " +
 		"Version=\"2026.1208.1800.0\" Uri=\"https://dl.earendil.com/pi-windows-dev/nightly/files/b.msixbundle\" />";
 
 	[TestMethod]
@@ -116,7 +117,7 @@ public sealed class UpdateFeedTests
 		Assert.AreEqual(other, Read(Feed(name: "Earendil.Pi")));
 		Assert.AreEqual(other, Read(Feed(name: "earendil.pidev")), "told apart as written");
 		Assert.AreEqual(other, Read(Feed(publisher: "CN=Someone Else")));
-		Assert.AreEqual(other, Read(Feed(publisher: "CN=Earendil Inc., O=Earendil Inc. (test signing), C=US")));
+		Assert.AreEqual(other, Read(Feed(publisher: "CN=Earendil Inc, O=Earendil Inc (test signing), C=US")));
 	}
 
 	[TestMethod]

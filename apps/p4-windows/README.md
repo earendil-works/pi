@@ -187,14 +187,14 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   `tools/vm`'s timeout leaves them changed.
 - **The package** (`PackageTests.cs`, category Package, `tools/vm package-test` on the bundle `PI_BUNDLE` names,
   packed with the feed `PI_FEED`; the other commands leave them out): the bundle holds x64 and ARM64 and installs
-  this PC's, for the person with the desktop session's limited token, as "Pi Roam" by Earendil Inc. (the signer's CN
-  and the manifest's publisher name); the package carries its channel's `Pi.appinstaller`, naming the feed and this
-  very bundle; launched from its AUMID on a PC where Pi Roam never ran, it shows its page and writes its data to
-  `%LocalAppData%\Earendil.PiDev`, nothing to the package's `LocalCache` (mutation-checked: `packagedClassicApp` fails
-  it); started through its alias `pi-app` with `--dir` naming a directory where no Pi runs, it waits for
-  that Pi instead of showing the stand-in's page. The tests touch only packages of the bundle's family (its name and
-  signer: a release-signed `Earendil.PiDev` stays), remove those installed before and the bundle's at their end. The
-  person's data folder waits at `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed
+  this PC's, for the person with the desktop session's limited token, as "Pi Roam" by Earendil Inc (the signer's CN,
+  which App Installer shows) and Earendil Inc. (the manifest's publisher name, which Start and Settings show); the
+  package carries its channel's `Pi.appinstaller`, naming the feed and this very bundle; launched from its AUMID on a
+  PC where Pi Roam never ran, it shows its page and writes its data to `%LocalAppData%\Earendil.PiDev`, nothing to the
+  package's `LocalCache` (mutation-checked: `packagedClassicApp` fails it); started through its alias `pi-app` with
+  `--dir` naming a directory where no Pi runs, it waits for that Pi instead of showing the stand-in's page. The tests
+  touch only packages of the bundle's family (its name and signer: a release-signed `Earendil.PiDev` stays), remove
+  those installed before and the bundle's at their end. The person's data folder waits at `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed
   meanwhile leaves it there, and the next run puts it back; a data folder found in its place is kept as
   `Earendil.PiDev.package-test-<time>` (named in the test's output), never deleted.
 - **The updates** (`UpdateTests.cs`, category Update, `tools/vm update-test` on the packages `PI_UPDATE` names, made
@@ -223,7 +223,8 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 
 Builds for people are MSIX (ERNDL-1219, ERNDL-1387): one package per architecture, packed from its `dotnet publish`
 folder, in one `.msixbundle` that installs for the person without admin rights and that App Installer shows as "Pi Roam"
-by Earendil Inc. (the manifest's `DisplayName`; its identity, `Earendil.PiDev`, stays, so an installed package updates
+by Earendil Inc (the manifest's `DisplayName` and the signer's CN; Start and Settings name the publisher by the
+manifest's `PublisherDisplayName`, Earendil Inc.; its identity, `Earendil.PiDev`, stays, so an installed package updates
 in place and only its name in Start and Settings changes). Development builds stay unpackaged, with the same data
 folder.
 
@@ -272,9 +273,12 @@ folder.
 - The version is `YYYY.MMDD.HHMM.0`, the commit's UTC minute, its parts written as numbers (09:05 on 8 January 2027
   is `2027.108.905.0`). CI takes it from GitHub's record of the commit (`ci/version.sh`); `tools/vm package` takes
   HEAD's commit's minute, or now's when the app's files differ from HEAD's.
-- `tools/vm package` signs with the VM's test certificate (`CN=Earendil Inc., O=Earendil Inc. (test signing), C=US`),
-  made at the first run and trusted by that VM only (Trusted People). Its CN is the real one's, because App Installer
-  names the publisher by the signer's CN; its O keeps its packages a different identity from the real ones.
+- `tools/vm package` signs with the VM's test certificate (`CN=Earendil Inc, O=Earendil Inc (test signing), C=US`, the
+  subject of CI's throwaway certificate too), made at the first run and trusted by that VM only (Trusted People). Its CN
+  is the real one's (the release's subject is `CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US`),
+  because App Installer names the publisher by the signer's CN; its O keeps its packages a different identity from the
+  real ones. A test certificate of another subject (`tools/vm`'s, made before its subject changed) is retired at the
+  next `package`, `package-test` or `update-test`: its packages removed for every user, then the certificate.
 - Sizes (ARM64 VM, 2026-12-11, `Pi.exe` signed): 27.4 MB ARM64, 27.6 MB x64, 55.0 MB the bundle of both.
 
 ## Updates
@@ -342,7 +346,10 @@ Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's:
   `pi-windows-release` (`ci/sign-pack.ps1`: each `Pi.exe`, `pack.ps1`, the bundle), verified, and published to
   `https://dl.earendil.com/pi-windows-dev/nightly/` from `pi-windows-nightly-publish` (`ci/channel.sh`,
   `ci/publish.sh`). Signing and publishing run the workflow revision's scripts, and sign a commit only when its
-  `Package`, `ci` and `global.json` are that revision's. It waits for the certificate profile (ERNDL-1353).
+  `Package`, `ci` and `global.json` are that revision's. It signs with Earendil Inc.'s certificate profile
+  `earendil-public` (PublicTrust, ERNDL-1353) in the account `earendilcodesigning`, as the profile's subject
+  `CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US`: the workflow's constants, which
+  `ci/release-setup.sh azure` and `status` check against Azure's.
 
 `pick` takes the newest commit that main holds (its tip or behind it), whose `ci.yml` run for a push to main succeeded
 and whose `pi-roam-windows-ci.yml` run for a push or a dispatch, from any branch, succeeded (a pull request's run does
@@ -374,11 +381,20 @@ trades the release job's GitHub OIDC token for the token of an Entra app registr
 for `repo:earendil-works/pi:environment:pi-windows-release`, so `pi-windows-release` holds three IDs. An admin of the
 repository runs `ci/release-setup.sh environments` (both environments, deploying from main only); someone with rights
 in the Azure tenant and subscription runs `ci/release-setup.sh azure` after `az login`: it checks that the certificate
-profile is Active, prints its subject and the account's URI and compares them with the workflow's `RELEASE_PUBLISHER`
-and `ARTIFACT_SIGNING_ENDPOINT`, makes or reuses the app registration, its service principal, the federated credential
-and the role Artifact Signing Certificate Profile Signer on the profile, and prints the `variables` command with the
-three IDs, which the admin runs. `ci/release-setup.sh status` shows what is set up; every part can run again and
-changes only what is missing.
+profile is Active, prints its subject and the account's URI and compares them, the account and the profile with the
+workflow's `RELEASE_PUBLISHER`, `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT` and `ARTIFACT_SIGNING_PROFILE`,
+makes or reuses the app registration, its service principal, the federated credential and the role Artifact Signing
+Certificate Profile Signer on the profile, and prints the `variables` command with the three IDs, which the admin
+runs. `ci/release-setup.sh status` shows what is set up, and compares the workflow's
+constants as `azure` does; every part can run again and changes only what is missing.
+
+The Azure side is set up: the profile, the app registration, its federated credential and its role on the profile.
+What remains is the admin's part, the environments and the release environment's variables:
+
+```sh
+ci/release-setup.sh environments
+ci/release-setup.sh variables 74167ed3-882b-42be-85f7-58c5a681c304 719ef8a9-bfdc-47f3-92e7-139c47bac5d9 f6e5abbb-4f4e-4c0b-865b-6c5a4ff0ada5
+```
 
 - `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by
   entry before anything is written.

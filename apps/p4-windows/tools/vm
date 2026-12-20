@@ -447,16 +447,28 @@ if (Test-Path -LiteralPath \$folder) { Remove-Item -Recurse -Force -LiteralPath 
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
 
-# The test certificate's subject, a stand-in for Earendil Inc.'s (ERNDL-1327), trusted in this VM only. Its CN is the
-# real one's: App Installer names the publisher by the signer's CN, not by the manifest's PublisherDisplayName
-# (measured). Its O tells it apart: the subject is part of the package's identity, so a test package never updates a
-# real one, nor the other way.
-TEST_SUBJECT='CN=Earendil Inc., O=Earendil Inc. (test signing), C=US'
+# The test certificate's subject, a stand-in for Earendil Inc.'s (the release's certificate profile, ERNDL-1327),
+# trusted in this VM only. Its CN is the real one's: App Installer names the publisher by the signer's CN, not by the
+# manifest's PublisherDisplayName (measured). Its O tells it apart: the subject is part of the package's identity, so a
+# test package never updates a real one, nor the other way. pi-roam-windows-ci.yml's TEST_PUBLISHER is the same.
+TEST_SUBJECT='CN=Earendil Inc, O=Earendil Inc (test signing), C=US'
 
 # The VM's test certificate in the SSH user's store (the desktop user's: one account), made the first time (or once
 # the last expired) and trusted by the machine for packages (Trusted People; the SSH session is an administrator's),
-# as Microsoft's signing guide makes one (code signing, no CA): a PowerShell statement leaving it in $cert.
-TEST_CERTIFICATE="\$cert = @(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { \$_.Subject -eq '$TEST_SUBJECT' -and \$_.NotAfter -gt (Get-Date).AddDays(1) })[0]
+# as Microsoft's signing guide makes one (code signing, no CA): a PowerShell statement leaving it in $cert. A test
+# certificate of another subject (this script's friendly name: one made before TEST_SUBJECT changed) is retired first:
+# its Earendil.PiDev packages removed for every user, then it is trusted no more and deleted, so no package of an old
+# test identity stays beside the current one's (with the same app execution alias) and a run makes the new one.
+TEST_CERTIFICATE="\$retired = @(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { \$_.FriendlyName -eq 'Pi test packages' -and \$_.Subject -ne '$TEST_SUBJECT' })
+if (\$retired) {
+	Get-AppxPackage -AllUsers -Name Earendil.PiDev | Where-Object { \$_.Publisher -in \$retired.Subject } | Remove-AppxPackage -AllUsers
+	foreach (\$old in \$retired) {
+		Remove-Item -ErrorAction SilentlyContinue ('Cert:\\LocalMachine\\TrustedPeople\\' + \$old.Thumbprint)
+		Remove-Item \$old.PSPath
+		'retired the test certificate ' + \$old.Subject + ' (' + \$old.Thumbprint + ')'
+	}
+}
+\$cert = @(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { \$_.Subject -eq '$TEST_SUBJECT' -and \$_.NotAfter -gt (Get-Date).AddDays(1) })[0]
 if (-not \$cert) {
 	\$cert = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject '$TEST_SUBJECT' -FriendlyName 'Pi test packages' -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 }

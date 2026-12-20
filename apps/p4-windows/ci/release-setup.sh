@@ -16,7 +16,8 @@
 #                                          then make or reuse the app registration, its service principal, its
 #                                          federated credential for pi-windows-release and its role on the profile
 #   anyone:
-#     ci/release-setup.sh status           what is set up, by name (with az signed in, the Azure side too)
+#     ci/release-setup.sh status           what is set up, by name (with az signed in, the Azure side too, and
+#                                          whether the workflow's constants are the account's and the profile's)
 #
 # Each part can run again: what is set up already stays, and it says so. REPO overrides the repository (default
 # earendil-works/pi), ARTIFACT_SIGNING_ACCOUNT and ARTIFACT_SIGNING_PROFILE the account and the profile (default
@@ -132,10 +133,7 @@ azure() {
 	signing
 	[ "$profile_status" = Active ] || fail "certificate profile $PROFILE is $profile_status, not Active"
 	[ -n "$subject" ] || fail "certificate profile $PROFILE has no active certificate"
-	workflow_has RELEASE_PUBLISHER "$subject"
-	workflow_has ARTIFACT_SIGNING_ENDPOINT "$endpoint"
-	workflow_has ARTIFACT_SIGNING_ACCOUNT "$ACCOUNT"
-	workflow_has ARTIFACT_SIGNING_PROFILE "$PROFILE"
+	workflow_constants
 	role_definition
 
 	find_app
@@ -203,6 +201,14 @@ signing() {
 	subject="$subjects"
 	echo "account $ACCOUNT: URI $endpoint"
 	echo "certificate profile $PROFILE: $profile_status, $(jq -r .profileType <<<"$profile"), subject ${subject:-none}"
+}
+
+# Says whether the workflow's constants are what signing found: the subject, the account's URI and name, the profile.
+workflow_constants() {
+	workflow_has RELEASE_PUBLISHER "$subject"
+	workflow_has ARTIFACT_SIGNING_ENDPOINT "$endpoint"
+	workflow_has ARTIFACT_SIGNING_ACCOUNT "$ACCOUNT"
+	workflow_has ARTIFACT_SIGNING_PROFILE "$PROFILE"
 }
 
 # Says whether the workflow's constant $1 is $2, the value Azure gave.
@@ -275,6 +281,7 @@ status() {
 		return
 	fi
 	signing
+	workflow_constants
 	find_app
 	if [ -z "$app_id" ]; then echo "app registration \"$APP_NAME\": missing" && return; fi
 	echo "app registration \"$APP_NAME\": client ID $app_id"
