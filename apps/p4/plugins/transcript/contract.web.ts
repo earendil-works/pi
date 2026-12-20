@@ -164,8 +164,8 @@ export type AnswerFootProps = {
 };
 
 /**
- * The row under a finished answer in every transcript (the built-in: Copy and Quote at its start, the time at its end,
- * a large gap under the text, fading in after a written-in answer's last letter). A replacement draws the whole row:
+ * The row under a finished answer in every transcript (the built-in: tight under the text, Copy and Quote small and
+ * dimmed until used, the time right after them, fading in after a written-in answer's last letter). A replacement draws the whole row:
  * from the data, from the pieces, or `BuiltIn` with a piece left out (`<BuiltIn {...props} quoteButton={null} />`).
  */
 export const AnswerFoot = transcriptWeb.component<AnswerFootProps>("answer-foot");

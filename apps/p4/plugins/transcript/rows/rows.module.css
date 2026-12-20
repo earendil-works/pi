@@ -267,18 +267,14 @@
 }
 
 /*
- * Below a finished answer: actions at the start, time at the end. 16px above to the icons, so the line reads as the
- * answer's foot, not its last line (the button is 4px taller than its icon at either end). After an answer written in,
- * it fades in once the last letter shows (`data-arrived`).
+ * Below a finished answer, tight under its last line, at every width: Copy and Quote, small and dimmed until a pointer,
+ * a press or the focus is on one, the first icon starting where the text does, and the time right after them. After
+ * an answer written in, it fades in once the last letter shows (`data-arrived`).
  */
 .answerFoot {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
-	margin-block-start: var(--semantic-dimension-space-padding-large);
-	/* Line up the time with Message.Info inside the reader's bubble. */
-	padding-inline-end: var(--semantic-dimension-space-padding-x-large);
+	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-icon-secondary);
 }
 
@@ -287,15 +283,28 @@
 		var(--semantic-transition-fade-content-timing-function) backwards;
 }
 
-/* Icons 8px apart, one small group: the gap subtracts what each button adds around its icon, so the buttons touch. */
+/*
+ * The icons drawn small (Elanor's icon size, which the buttons inside take), each button at least Elanor's small size,
+ * the group pulled in by half the room around an icon so the first starts where the text does; the buttons touch.
+ */
 .answerActions {
-	/* `IconButton`'s `quiet` icon size; the touch targets' overhang is measured from it. */
-	--answer-icon: var(--semantic-dimension-size-x-small);
-	--answer-action-gap: var(--semantic-dimension-space-gap-small);
-
+	--semantic-dimension-size-icon: var(--semantic-dimension-size-x-small);
 	display: flex;
 	align-items: center;
-	gap: calc(var(--answer-action-gap) - (var(--semantic-dimension-size-small) - var(--answer-icon)));
+	margin-inline-start: calc((var(--semantic-dimension-size-x-small) - var(--semantic-dimension-size-small)) / 2);
+}
+
+.answerActions > * {
+	min-inline-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	/* Elanor's 60%: dimmed, still read as live (its disabled 40% would read as off). */
+	opacity: var(--semantic-number-opacity-message-pending);
+	transition: opacity var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function);
+}
+
+.answerActions > :is(:hover, :focus-visible, :active) {
+	opacity: 1;
 }
 
 .answerTime {
@@ -305,15 +314,11 @@
 }
 
 /*
- * On a touch screen the icons keep their size (Mario: 48px squares with 20px icons read huge next to other chat apps'),
- * 12px further apart than on a desktop; each one's finger target is an unseen area around it (page.md, "Phone and
- * desktop"): 48px tall, and as wide as the room to its neighbour, so targets never overlap.
+ * On a touch screen the icons stay small (Mario: 48px squares with 20px icons read huge next to other chat apps'),
+ * 12px apart; each one's finger target is an unseen area around it (page.md, "Phone and desktop"): 48px tall, and as
+ * wide as the room to its neighbour, so targets never overlap.
  */
 @media (pointer: coarse) {
-	.answerFoot {
-		margin-block-start: var(--semantic-dimension-space-gap-medium);
-	}
-
 	.answerActions {
 		gap: var(--semantic-dimension-space-gap-medium);
 	}
