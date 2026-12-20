@@ -146,10 +146,15 @@
 	margin: 0;
 }
 
-/* Leave a large gap after the mark and push the switch and Settings to the end. */
+/* Set the mark a medium gap apart from the controls (after it in the row, above it in the compact column), and push
+ * the switch and Settings to the end. */
 .sidebar:not([data-collapsed]) .collapse {
-	margin-inline-start: calc(var(--semantic-dimension-space-gap-large) - var(--semantic-dimension-space-gap-small));
+	margin-inline-start: calc(var(--semantic-dimension-space-gap-medium) - var(--semantic-dimension-space-gap-small));
 	margin-inline-end: auto;
+}
+
+.sidebar[data-collapsed] .footMark {
+	margin-block-start: calc(var(--semantic-dimension-space-gap-medium) - var(--semantic-dimension-space-gap-small));
 }
 
 /* In the compact rail this is an action to expand, not a selected destination. */

@@ -28,6 +28,12 @@
 	display: none;
 }
 
+/* The rail's tertiary buttons (Search, New) fill neutral on hover and press, as the rows do, not with the brand's tint. */
+.controls {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
 /* Match the Things toggle's selected square and the sidebar trigger. Only the hit target grows on a phone. */
 .controls > [data-icon-button]::before {
 	inline-size: var(--semantic-dimension-size-small);
