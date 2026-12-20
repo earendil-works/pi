@@ -331,7 +331,15 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (picked !== undefined) return openPicked({ ...grid, views, unseen }, pane, picked, options);",
 		replace: "",
 		tests: AREA_GRID,
-		fails: "the picked group split",
+		fails: "placed below: a tab of the picked group",
+	},
+	{
+		rule: "a view picked from the + menu of a group without the transcript is a tab of that group",
+		file: `${C}/area-grid.ts`,
+		find: "if (!picked.tabs.includes(TRANSCRIPT))",
+		replace: "if (picked.tabs.length < 0)",
+		tests: AREA_GRID,
+		fails: "placed below: a tab of the picked group",
 	},
 	{
 		rule: "the + menu offers an entry with one tab only while it isn't open",

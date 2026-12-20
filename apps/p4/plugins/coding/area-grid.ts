@@ -9,9 +9,10 @@
 // session) and read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
 // group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed
 // `grouped` (an open file) with its entry's other tabs, else in a group split off right beside the transcript's; every
-// other view beside the transcript. A view the person adds from a group's "+" menu takes its entry's placement from
-// that group instead: `below` in a group split under it, any other beside it (a tab of the group right of it, else a
-// group split off to its right). Where the person moves a view afterwards is kept. Plain data and pure functions:
+// other view beside the transcript. A view the person adds from a group's "+" menu goes into that group as a tab,
+// except from the transcript's group, which keeps the transcript to itself: there it takes its entry's placement from
+// that group, `below` in a group split under it, any other beside it (a tab of the group right of it, else a group
+// split off to its right). Where the person moves a view afterwards is kept. Plain data and pure functions:
 // where a view opens (`openView`, the placement rule), what the layout's edit changes (`arranged`, applied to the whole
 // stored tree, views whose entry the registry lacks included), what a close leaves and where the focus goes back to
 // (`closeViews`), what the address's focused view makes of the grid (`withFocused`).
@@ -169,10 +170,11 @@ export function openView(
 
 /**
  * `grid` (holding the view of `pane` already) with `pane` opened from group `picked`, the person's pick from its "+"
- * menu, kept: `placement`d `below` in a new group split under `picked` (`belowGroup`, `picked` keeping
- * `TRANSCRIPT_ABOVE_SHARE`); `grouped` as a tab of `picked`; any other beside it: a tab of the group directly right of
- * it (`rightOf`), else in a new group split off to its right (`besideGroup`), that group then the one that last took a
- * view. Its tab is active as `openView` says.
+ * menu, kept: a tab of `picked` unless it holds the transcript (the chat stays alone in its group, and a view added
+ * from it goes as its entry's `placement` says): `below` in a new group split under it (`belowGroup`, `picked`
+ * keeping `TRANSCRIPT_ABOVE_SHARE`); `grouped` as a tab of it; any other beside it: a tab of the group directly right
+ * of it (`rightOf`), else in a new group split off to its right (`besideGroup`). A view placed beside makes its group
+ * the one that last took a view. Its tab is active as `openView` says.
  */
 function openPicked(
 	grid: AreaGrid,
@@ -186,6 +188,9 @@ function openPicked(
 ): AreaGrid {
 	const from = picked.paneGroup;
 	const tab = (group: PaneGroupId) => withTab(grid.tree, group, pane, options.focus || group !== options.focusedGroup);
+	const beside = options.placement === undefined || options.placement === "beside";
+	if (!picked.tabs.includes(TRANSCRIPT))
+		return { ...grid, tree: tab(from), lastThing: beside ? from : grid.lastThing };
 	switch (options.placement) {
 		case "below":
 			return { ...grid, tree: belowGroup(grid.tree, pane, from) };

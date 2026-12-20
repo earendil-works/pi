@@ -3,7 +3,7 @@
 // Deploy fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a pick
 // from the "+" after Chat's tab opens its entry split off to the transcript's right at 60/40 (a push), the menu offering
 // it no more while it is open, the entry's `go` pushes and its `replace` replaces, its × closes in place (the transcript
-// whole again) and Back reopens it; a pick from the "+" of a group with none right of it splits off to its right; a
+// whole again) and Back reopens it; a pick from the "+" of a group without the transcript opens as a tab of it; a
 // thing opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of
 // it to the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while
 // a thing is focused is that card's open alone (the card a button: one push, no focus of the transcript before it), so
@@ -127,15 +127,15 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await at(page, address(deployFix, ["~side", NOTES]));
 			await page.browser.wait(`document.querySelector("[data-side-page='start']") !== null`);
 			assert.equal(await groups(page), 2, "split off");
-			// The "+" of Notes' group, with no group right of it, splits off to its right.
+			// The "+" of Notes' group, which has no transcript, opens the pick as a tab of it.
 			await addView(page, OTHER, `[data-coding-add='${await groupOf(page, sidePane(NOTES))}']`);
 			await at(page, address(deployFix, ["~side", OTHER]));
 			assert.deepEqual(
 				await page.browser.evaluate(
 					`[...document.querySelectorAll("[data-coding-area] [data-pane-group]")].map((group) => [...group.querySelectorAll("[data-pane-tab]")].map((tab) => tab.dataset.paneTab))`,
 				),
-				[[TRANSCRIPT], [sidePane(NOTES)], [sidePane(OTHER)]],
-				"right of Notes",
+				[[TRANSCRIPT], [sidePane(NOTES), sidePane(OTHER)]],
+				"a tab of Notes' group",
 			);
 			noErrors(w);
 		} finally {

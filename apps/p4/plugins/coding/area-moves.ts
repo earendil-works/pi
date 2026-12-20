@@ -87,7 +87,7 @@ export type AreaActions = {
 	seen(pane: PaneId): void;
 	/**
 	 * `pick` (a side entry or a thing) picked from a "+" menu: opens it with the focus, placed from group `group` (the
-	 * band the menu is on: below it, or beside it), or by the area's rule where no group is named (the phone's strip);
+	 * band the menu is on: a tab of it, or from the transcript's below or beside it), or by the area's rule where no group is named (the phone's strip);
 	 * one open already is focused where it is.
 	 */
 	add(pick: AddPick, group?: PaneGroupId): void;
