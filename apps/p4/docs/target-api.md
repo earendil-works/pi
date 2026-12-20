@@ -6760,8 +6760,8 @@ its files.
 At every place, the AGENTS.md files' Settings part also shows, in one row under the switches (`TextRow` with
 `whole`), the files an agent there gets, one full path a line (as the prompt names them), in prompt order, each path
 whole: in a session, its main conversation's agent, where it works now (its run's place while it runs), under
-"This session's agent gets:"; at a project or Global, a new session's, where new sessions there start (the nearest
-Session defaults' folder, a scratch folder's machine's home, else This device's home), under "New sessions here get:". One line under the switches
+"Files for this session"; at a project or Global, a new session's, where new sessions there start (the nearest
+Session defaults' folder, a scratch folder's machine's home, else This device's home), under "Files for new sessions". One line under the switches
 instead for "Reading…", "The AGENTS.md files could not be read." (the machine can't be reached), "No AGENTS.md files
 apply here." (none found, or every one's switch off), "A nearer AGENTS.md files setting applies here." (the thing in
 effect at the place, as the reader sees it, is another: the place's things of the kind, the last let in on and not
@@ -6820,9 +6820,9 @@ keeper's change only when the location's machine was reached anew or its last lo
 says nothing about this one), lingering a minute after its last holder; only an absence means nothing there; each look
 is counted (`pi.prompt.location-looks`). The part is ready once each
 place's list had its first look. At every place the skills' Settings part lists under the switches the skills an agent
-there gets, as the AGENTS.md files' part does (in a session its main conversation's agent, "This session's agent
-gets:"; at a project or Global a new session's, "New sessions here get:"; the same one-line states): one row per skill,
-its name, description and file (one the agent gets only when mentioned says so), then "Left out:" with each file left
+there gets, as the AGENTS.md files' part does (in a session its main conversation's agent, "Skills for this session";
+at a project or Global a new session's, "Skills for new sessions"; the same one-line states): one row per skill,
+its name, source, description and file (one the agent gets only when mentioned says so), then "Skipped skills" with each file left
 out and why (no description, a name taken, a name too long for a mention to take). A mention type `pi.prompt.skill`
 (subject `{ name }`) names a skill in a message: the composer's `@` lists, in its own place only, the skills where that
 place's agent works (in a session where the composer's conversation works; before one, on the start screen, where the
@@ -6846,13 +6846,13 @@ as the skills' is, version 2: `status` as the skills' and `templates`
 a list of each template (its place, name, description, argument hint when given, full path, source), several of one
 name too; never a template's text, which is read from its file when a send fills it in. A name `/` can't type (a
 space in it, or none: `review all.md`) is never offered, nor one named `compact` (the composer's own `/compact`, which
-wins as pi's built-ins do), and Settings lists either under "Left out:" saying why.
+wins as pi's built-ins do), and Settings lists either under "Skipped templates" saying why.
 Behind it one server-local `TemplatesAt { machine, kind, folder }` per location, following it as `SkillsAt` does, the
 two folders watched (their entries, not below), and the files their links reach. The session's worker holds no list of templates; a send holds the
 one it needs (below). At
-every place the templates' Settings part lists under the switches the templates offered there ("This session offers:"
-in a session, "New sessions here offer:" at a project or Global; the skills' one-line states): one row per template,
-its name, description, argument hint and file, then "Left out:". On the page templates are no chips: a `/` typed at the
+every place the templates' Settings part lists under the switches the templates offered there ("Templates for this session"
+in a session, "Templates for new sessions" at a project or Global; the skills' one-line states): one row per template,
+its name, source, description, argument hint and file, then "Skipped templates". On the page templates are no chips: a `/` typed at the
 very start of a message (`{ character: "/", position: "start" }`, a plain completion of the composer's parts, above;
 a `/` after text or a leading space offers nothing) lists the templates an agent of the composer gets, where the
 skills' `@` looks (`template-completion.tsx`: its own place, the start screen's new session's location before a
