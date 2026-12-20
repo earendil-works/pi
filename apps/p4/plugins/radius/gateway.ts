@@ -1,4 +1,4 @@
-// The Radius shell that frames this Pi's page at a gateway (`shellOf`). Which gateway this Pi uses is the base's one
+// The Radius shell that frames this Pi's page at a gateway (`shellOf`), and the Pi's page there (`shellPageOf`). Which gateway this Pi uses is the base's one
 // rule (`radiusGateway`, `/v1/server`), shared with pi-ai's Radius provider.
 
 /** Radius's own gateway, whose shell is Radius's own (`DEFAULT_SHELL`). */
@@ -21,4 +21,12 @@ export function shellOf(gateway: string): string | undefined {
 		throw new Error(`radius: PI_ROAM_RADIUS_SHELL must be an origin, not ${configured}`);
 	}
 	return configured;
+}
+
+/**
+ * The Pi's page in Radius shell `shell`: server `server` of organization `organization` (the shell resolves an
+ * organization's id as its slug); a page's path after it opens that page there.
+ */
+export function shellPageOf(shell: string, organization: string, server: string): string {
+	return `${shell}/pi/${encodeURIComponent(organization)}/${server}`;
 }

@@ -29,7 +29,11 @@ import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.relay") };
 
-const RELAYED: PublicAddress = { kind: "relay", origin: "https://pi.relay.test", joinUrl: "https://relay.test/j/abc" };
+const RELAYED: PublicAddress = {
+	kind: "relay",
+	base: "https://relay.test/pi/example/server",
+	joinUrl: "https://relay.test/j/abc",
+};
 
 const HOSTED: PublicAddress = { kind: "host", origin: "https://pi.example.test" };
 
@@ -84,7 +88,7 @@ function invite(pi: WorkspaceId, principal: P4Principal): Promise<string> {
 function originUntil(
 	principal: P4Principal,
 	done: (origin: string | null) => boolean,
-	member: "origin" | "host" = "origin",
+	member: "base" | "host" = "base",
 ): Promise<string | null> {
 	return w!.host.root(
 		async (ctx) => until((await ctx.get(PublicOrigin, {}))[member], done, within(`the public ${member}`, ctx)),
@@ -103,7 +107,7 @@ describe("the public addresses", () => {
 		assert.ok(url.startsWith(`${join}/`), url);
 		assert.match(url.slice(join.length + 1), /^[0-9a-f-]{36}\.[\w-]+$/, "the token in the path");
 		assert.equal(await originUntil(principal, () => true, "host"), null, "no host name");
-		assert.equal(await originUntil(principal, () => true), RELAYED.origin);
+		assert.equal(await originUntil(principal, () => true), RELAYED.base);
 		contributed.set(null);
 		assert.equal(await originUntil(principal, (origin) => origin === null), null, "withdrawn: no origin");
 		assert.ok((await invite(pi, principal)).startsWith(`${INVITE_PATH}#`), "withdrawn: the base's invite path");
@@ -122,7 +126,7 @@ describe("the public addresses", () => {
 		w = await world(context, [contributor("test-host", HOSTED).plugin, relayed.plugin]);
 		const { pi, principal } = await admin();
 		assert.ok((await invite(pi, principal)).startsWith("https://relay.test/j/abc/"), "the relay's link");
-		assert.equal(await originUntil(principal, () => true), RELAYED.origin);
+		assert.equal(await originUntil(principal, () => true), RELAYED.base);
 		assert.equal(await originUntil(principal, () => true, "host"), HOSTED.origin, "the host name kept");
 		relayed.set(null);
 		assert.equal(await originUntil(principal, (origin) => origin === HOSTED.origin), HOSTED.origin);
@@ -140,10 +144,10 @@ describe("the public addresses", () => {
 	it("are one contribution's of each kind: a second is reported and the first kept", async () => {
 		w = await world(context, [
 			contributor("test-relay-a", RELAYED).plugin,
-			contributor("test-relay-b", { ...RELAYED, origin: "https://b.test" }).plugin,
+			contributor("test-relay-b", { ...RELAYED, base: "https://b.test" }).plugin,
 		]);
 		const { principal } = await admin();
-		assert.equal(await originUntil(principal, () => true), RELAYED.origin);
+		assert.equal(await originUntil(principal, () => true), RELAYED.base);
 		assert.ok(
 			w.errors.some((error) => error.kind === "registry_conflict"),
 			"the second contribution reported",

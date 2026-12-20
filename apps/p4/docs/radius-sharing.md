@@ -75,8 +75,10 @@ it is what makes signing out and revoking agree at both layers.
 The relay's answer to the host link's upgrade already carries forward templates Pi Roam reads (`relay-origins.ts`,
 `originsOf`). With host v6 it also carries two addresses, and Pi Roam never makes a host name or a Radius URL itself:
 
-- `x-radius-origin: https://<label>.rdtun.com`, the Pi's own origin at Radius: what a copied address of a workspace
-  or thing starts with.
+- `x-radius-origin: https://<label>.rdtun.com`, the Pi's own origin at Radius. A copied address of a workspace or
+  thing starts instead at the Pi's page in the Radius shell (`<shell>/pi/<organization>/<server>`, the shell known by
+  gateway: `shellOf`), where Radius signs the reader in; opened outside the shell, the origin signs no one in. Only a
+  gateway with no shell known falls back to the origin.
 - `x-radius-join-url: https://radius.earendil.com/j/<handle>`, the start of every invite link. The handle is short,
   random and the Pi's own: it stays across reconnects, and a Pi registered again under another account gets a new
   one, which ends the old links.
@@ -85,13 +87,13 @@ The radius plugin keeps both with the registration they belong to (`remote.ts`, 
 they hold across reconnects and restarts and go with a new server id; they are this Pi's public addresses while
 remote access is on and the Pi signed in to Radius (whether the link is up at this moment or not). The things layer
 offers one place to ask for them, the registry `PublicAddresses` (`/v1/server`, one contribution of each kind, best
-first): the radius plugin's is the `relay` address (`{ kind: "relay", origin, joinUrl }`) and ranks before the public
+first): the radius plugin's is the `relay` address (`{ kind: "relay", base, joinUrl }`) and ranks before the public
 address plugin's `host` address (its first host name, as https), so a Pi with both hands out its Radius address. Every
 address Pi Roam hands to someone else is made from the first:
 
 - `Workspace.invite` answers `<join url>/<id>.<secret>` for a relay's, `<host origin>/_pi-roam/invite/#<id>.<secret>`
   for a host name's, else the relative address as before, which the page completes with `location.origin`.
-- The page's Copy link of a workspace or thing (the command and the coding rail's) uses the Pi's public origin,
+- The page's Copy link of a workspace or thing (the command and the coding rail's) starts at the Pi's public base,
   read through `PublicOrigin` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
   host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicOrigin` answered, and
   Copy link is offered only then: a link made before could name the page's loopback address on a Pi that has a
@@ -233,8 +235,8 @@ work.
 | radius plugin | host link, cortex protocol, roster sync, access report | contributes to both registries (`remote-identities.ts`); follows its provider's identities (`SignInFlow.identities`), `RolePersons` and the admissions' sign-ins (`SignIns.rows.ofProvider`) for the report (`access-report.ts`); adds `x-radius-admit` (`remote-http.ts`); `remote-sign-in.ts` went |
 | Chord | `HttpRelay` (which relay verified a request, its origin) | nothing |
 
-**`PublicAddresses`** (base registry, one contribution of each kind, best first): a relay's `{ kind: "relay", origin,
-joinUrl }` (where others reach this Pi through it and where its invite links start), then a host name's `{ kind:
+**`PublicAddresses`** (base registry, one contribution of each kind, best first): a relay's `{ kind: "relay", base,
+joinUrl }` (where a copied address of a page starts and where its invite links start), then a host name's `{ kind:
 "host", origin }`.
 
 **`RolePersons`** (`/v1/server`, a local object of the things layer, `{ workspace }`, Pi for all): the persons with a

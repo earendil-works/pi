@@ -242,7 +242,7 @@ export function serveStandIns(
 	}));
 	host.serve(FilePolicy, () => ({ kinds: constant([...seed.filePolicy]) }));
 	host.serve(PublicOrigin, () => ({
-		origin: constant(seed.publicOrigin),
+		base: constant(seed.publicOrigin),
 		host: constant(seed.publicHost),
 	}));
 	host.serve(

@@ -163,12 +163,16 @@ describe("the Pi's public address", () => {
 		);
 		await until(
 			addresses,
-			(now) => now[0]?.origin === "https://first.example",
+			(now) => now[0]?.kind === "host" && now[0].origin === "https://first.example",
 			within("first.example the address", context),
 		);
 		assert.deepEqual(addresses.value, [{ kind: "host", origin: "https://first.example" }]);
 		await editing(admin, (edit, ctx) => edit.change({ remove: ["first.example"] }, ctx));
-		await until(addresses, (now) => now[0]?.origin === "https://next.example", within("then next.example", context));
+		await until(
+			addresses,
+			(now) => now[0]?.kind === "host" && now[0].origin === "https://next.example",
+			within("then next.example", context),
+		);
 		await editing(admin, (edit, ctx) => edit.change({ remove: ["next.example"] }, ctx));
 		await until(addresses, (now) => now.length === 0, within("no address with no name", context));
 	});

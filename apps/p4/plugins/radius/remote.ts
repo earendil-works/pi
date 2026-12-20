@@ -46,7 +46,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
-import { effectsOpen, Http, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { effectsOpen, Http, type PublicAddress, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { RelayedIdentities, SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
 import {
@@ -62,7 +62,7 @@ import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { MAX_REMOTE_NAME_LENGTH, RadiusAccount, RadiusServerId, RemoteName, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
 import { DeviceForwardsStore, MAX_FORWARDS, type StoredForward } from "./device-forwards.ts";
-import { shellOf } from "./gateway.ts";
+import { shellOf, shellPageOf } from "./gateway.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
@@ -240,7 +240,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 				registration.addresses === null ||
 				!sameOwner(registration, current)
 					? null
-					: { kind: "relay", ...registration.addresses },
+					: relayAddress(registration, registration.addresses),
 			),
 		);
 		/** The server id for `owner` at `gateway`: the one kept, or a new one when another account or gateway signs in. */
@@ -456,4 +456,16 @@ function sameProblem(a: Problem, b: Problem): boolean {
 		a.message.params.length === b.message.params.length &&
 		a.message.params.every((param, at) => Object.is(param, b.message.params[at]))
 	);
+}
+
+/**
+ * The Pi's relay address for `registration` with its `addresses` at Radius: a copied address starts at the Pi's page in
+ * the Radius shell, where Radius signs the reader in (its own origin at the relay signs no one in outside the shell),
+ * else, with no shell known for the gateway, at that origin.
+ */
+function relayAddress(registration: Registration, addresses: RadiusAddresses): PublicAddress {
+	const shell = shellOf(registration.gateway);
+	const base =
+		shell === undefined ? addresses.origin : shellPageOf(shell, registration.organization, registration.server);
+	return { kind: "relay", base, joinUrl: addresses.joinUrl };
 }

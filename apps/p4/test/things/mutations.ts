@@ -9137,8 +9137,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a link to share waits for the Pi's public origin",
 		file: "src/things/public-href.ts",
-		find: 'const origin = hold.kind === "ready" ? hold.held.data.origin : undefined;',
-		replace: 'const origin = hold.kind === "ready" ? hold.held.data.origin : null;',
+		find: 'const base = hold.kind === "ready" ? hold.held.data.base : undefined;',
+		replace: 'const base = hold.kind === "ready" ? hold.held.data.base : null;',
 		tests: ["test/public-href.test.tsx"],
 		fails: "nothing before the public origin answered",
 	},

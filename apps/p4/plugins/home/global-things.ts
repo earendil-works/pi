@@ -68,7 +68,7 @@ const ACCOUNT = ["account"] as const;
 const BACKUP = ["enabled", "target"] as const;
 
 /** What Home reads of the Pi's public origin. */
-const ORIGIN = ["origin"] as const;
+const ORIGIN = ["base"] as const;
 
 /** Global's things at Pi `pi`. */
 export function useGlobalThings(pi: WorkspaceId): GlobalThings {
@@ -86,8 +86,8 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 	const backupEnabled = backup.kind === "ready" ? backup.held.data.enabled : undefined;
 	const backupTarget = backup.kind === "ready" ? backup.held.data.target : undefined;
 	const backupOff = backupEnabled === false ? t("comingSoon") : backupTarget === null ? t("notSetUp") : undefined;
-	const publicOrigin = origin.kind === "ready" ? origin.held.data.origin : undefined;
-	const addressOff = publicOrigin === null ? t("onlyThisDevice") : undefined;
+	const publicBase = origin.kind === "ready" ? origin.held.data.base : undefined;
+	const addressOff = publicBase === null ? t("onlyThisDevice") : undefined;
 	return useMemo((): GlobalThings => {
 		if (listed.kind === "loading") return LOADING;
 		if (listed.kind === "unavailable") return UNAVAILABLE;

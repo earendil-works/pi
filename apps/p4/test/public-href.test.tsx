@@ -1,6 +1,7 @@
 // `usePublicHref` (`src/things/public-href.ts`) on page stand-ins: `undefined` until `PublicOrigin` answered, then a
-// function making a link's `href` absolute: a path at the Pi's public origin, at the page's own where the answer is
-// `null`; an absolute `href` (a framing host's link base) as it is, either way.
+// function making a link's `href` absolute: a path after the Pi's public base (a relay's page of the Pi keeps its own
+// path), at the page's own origin where the answer is `null`; an absolute `href` (a framing host's link base) as it is,
+// either way.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -36,8 +37,9 @@ describe("usePublicHref", () => {
 		}
 	});
 
-	it("answers nothing until the public origin answered, then a path at that origin", async () => {
-		const origin = "https://pi.relay.test";
+	it("answers nothing until the public base answered, then a path after that base", async () => {
+		// A relay's page of the Pi, under a path: the path goes after it, never in its place.
+		const origin = "https://relay.test/pi/example/server";
 		page = await pageStandIns({ publicOrigin: origin }, context);
 		page.frames.gate(PublicOrigin.name);
 		page.render(<Probe />);

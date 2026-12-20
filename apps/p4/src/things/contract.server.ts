@@ -148,13 +148,14 @@ export const PluginGroupSources = thingsPlugin.registry<
 >("plugin-group-sources", { version: 2 });
 
 /**
- * Where others reach this Pi, as a plugin names it. `relay`: through a plugin that relays it, `origin` the Pi's own
- * origin there (a copied address starts with it), `joinUrl` where its invite links start (`<joinUrl>/<invite>.<secret>`,
- * no trailing `/`). `host`: a host name the Pi answers on itself, `origin` its address there (`https://<host>`), where
- * the base's own addresses are (the invite page).
+ * Where others reach this Pi, as a plugin names it. `relay`: through a plugin that relays it, `base` where a copied
+ * address of a page starts, the page's path after it (the relay's page of the Pi, as a framing host's link base, or the
+ * Pi's origin there; no trailing `/`), `joinUrl` where its invite links start (`<joinUrl>/<invite>.<secret>`, no
+ * trailing `/`). `host`: a host name the Pi answers on itself, `origin` its address there (`https://<host>`), where the
+ * base's own addresses are (the invite page) and a copied address starts.
  */
 export type PublicAddress =
-	| { readonly kind: "relay"; readonly origin: string; readonly joinUrl: string }
+	| { readonly kind: "relay"; readonly base: string; readonly joinUrl: string }
 	| { readonly kind: "host"; readonly origin: string };
 
 /**
@@ -162,10 +163,10 @@ export type PublicAddress =
  * withdraws a contribution; a second of a kind is reported, the first kept), empty with none. The invite links and the
  * page's copied addresses take the first.
  */
-// 2: contributions tagged by `kind`, a relay's and a host name's both kept, best first.
+// 2: contributions tagged by `kind`, a relay's and a host name's both kept, best first; 3: a relay's `base`.
 export const PublicAddresses = thingsPlugin.registry<PublicAddress | null, readonly PublicAddress[]>(
 	"public-addresses",
-	{ version: 2 },
+	{ version: 3 },
 );
 
 /** A verified group snapshot. Memberships name the subjects enrolled in the same scope. */

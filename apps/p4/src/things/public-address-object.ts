@@ -18,10 +18,15 @@ export function servePublicAddresses(host: FacetHost<P4Principal>): void {
 	host.serve(PublicOrigin, (_params, _principal, self) => {
 		const addresses = self.registry(PublicAddresses);
 		return {
-			origin: self.derive([addresses], ([now]) => now[0]?.origin ?? null),
+			base: self.derive([addresses], ([now]) => (now[0] === undefined ? null : baseOf(now[0]))),
 			host: self.derive([addresses], ([now]) => now.find((address) => address.kind === "host")?.origin ?? null),
 		};
 	});
+}
+
+/** Where a copied address of a page at `address` starts. */
+function baseOf(address: PublicAddress): string {
+	return address.kind === "relay" ? address.base : address.origin;
 }
 
 /** The kinds of address, best first: a relay reaches the Pi from anywhere, a host name where its name resolves. */

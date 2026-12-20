@@ -142,8 +142,8 @@ export type PageStandInsOptions = {
 	 */
 	readonly filePolicy?: readonly FilePolicyRow[];
 	/**
-	 * The Pi's public origin for links to share (`PublicOrigin`'s `origin`; by default its host name's, else none: links
-	 * use the page's origin).
+	 * Where the Pi's links to share start (`PublicOrigin`'s `base`: a relay's page of the Pi, an origin; by default its
+	 * host name's origin, else none: links use the page's origin).
 	 */
 	readonly publicOrigin?: string;
 	/** The Pi's host name's origin (`PublicOrigin`'s `host`; by default none). */

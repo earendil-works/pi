@@ -30,6 +30,7 @@ import { WebSocket } from "@earendil-works/p4/v1/server";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import type { RemoteStatus } from "./contract.ts";
 import type { StoredForward } from "./device-forwards.ts";
+import { shellPageOf } from "./gateway.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { problemOf, redacted } from "./problems.ts";
@@ -546,11 +547,11 @@ class HostLink implements ChannelSink {
 		this.#channels.clear();
 	}
 
-	/** The Pi's page in the Radius shell (the shell resolves an organization's id as its slug), `null` without one. */
+	/** The Pi's page in the Radius shell, `null` without one. */
 	#shellUrl(): string | null {
 		const shell = this.#parts.shell;
 		const { owner, server } = this.#connected;
-		return shell === undefined ? null : `${shell}/pi/${encodeURIComponent(owner.organization)}/${server}`;
+		return shell === undefined ? null : shellPageOf(shell, owner.organization, server);
 	}
 }
 

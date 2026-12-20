@@ -24,6 +24,7 @@ import {
 	INVITE_PATH,
 	isChordError,
 	type PersonId,
+	PublicOrigin,
 	until,
 	Workspace,
 	withTicks,
@@ -209,6 +210,16 @@ describe("the Pi's addresses at Radius", () => {
 		assert.match(linked.slice(JOIN_URL.length + 1), TOKEN, "the token in the path");
 		await w.setRemote(false);
 		assert.ok((await invite()).startsWith(`${INVITE_PATH}#`), "turned off: the Pi's own address");
+	});
+
+	it("start a copied address at the Pi's page in the Radius shell, where Radius signs the reader in", async () => {
+		await w.online();
+		const base = await w.t.host.root(
+			async (ctx) => until((await ctx.get(PublicOrigin, {})).base, (now) => now !== null, within("the base", ctx)),
+			context,
+			{ principal: await owner(w.t, context) },
+		);
+		assert.match(base ?? "", new RegExp(`^${SHELL}/pi/${ORGANIZATION}/[0-9a-f-]{36}$`), "the shell's page of the Pi");
 	});
 
 	it("are kept across a restart, before the link is up again", async () => {

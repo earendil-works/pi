@@ -61,7 +61,7 @@ function relaying() {
 			contribute(host, named.id("relay"), (self) =>
 				self.contribute(PublicAddresses, {
 					kind: "relay",
-					origin: "https://pi.relay.example.net",
+					base: "https://pi.relay.example.net",
 					joinUrl: "https://relay.example.net/j/pi",
 				}),
 			),
