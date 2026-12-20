@@ -232,7 +232,9 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 				async (page, { pi, A }) => {
 					const { browser } = page;
 					const width = viewport.width;
-					// The bar's start: the screen's first item (`FIRST`), its end: the account.
+					// The bar's start: the Pi mark to Home in a browser tab (`HOME`), the screen's first item (`FIRST`) in a
+					// host, which draws its own Home button; its end: the account.
+					const start = size === "phone-host" ? FIRST : HOME;
 					await page.open(`/?app=${TestFilledApp}`);
 					await browser.wait(`document.querySelector("[data-top-bar] [data-account]") !== null`);
 					await browser.wait(`document.querySelector("[data-top-bar] [data-filled-bar]") !== null`);
@@ -257,7 +259,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 					const own = await browser.box("[data-top-bar]");
 					const height = standalone ? 52 : await token(browser, "--semantic-dimension-size-top-navigation");
 					assert.deepEqual([own.y, own.width, own.height], [0, width, height]);
-					assert.equal((await browser.box(FIRST)).x, padding);
+					assert.equal((await browser.box(start)).x, padding);
 					assert.equal(await end("[data-top-bar] [data-account]"), width - padding);
 					assert.equal(
 						await browser.evaluate(
@@ -275,14 +277,14 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						assert.deepEqual([bar.y, bar.height], [area.y, Math.max(area.height, least)], where);
 						assert.equal((await browser.box("[data-frame] > main")).y, bar.y + bar.height, where);
 						// The content inside the area: the bar's own padding only where the area reaches the window's edge.
-						assert.equal((await browser.box(FIRST)).x, Math.max(padding, area.x), where);
+						assert.equal((await browser.box(start)).x, Math.max(padding, area.x), where);
 						assert.equal(
 							await end("[data-top-bar] [data-account]"),
 							Math.min(width - padding, area.x + area.width),
 							where,
 						);
 						// The content in the bar's middle, which is the area's row where the area is high enough.
-						for (const selector of [FIRST, "[data-top-bar] [data-account]"]) {
+						for (const selector of [start, "[data-top-bar] [data-account]"]) {
 							const off = Math.abs((await middle(selector)) - (bar.y + bar.height / 2));
 							assert.ok(off <= 2, `${where}: ${selector}`);
 						}
@@ -417,6 +419,9 @@ const OVER_UNKNOWN = "/no-such-screen?modal=pi.chrome.me";
 
 /** The title bar's first item, at the bar's start. */
 const FIRST = "[data-top-bar] [data-title-bar-item]";
+
+/** The Pi mark to Home at the bar's start in a browser tab. */
+const HOME = "[data-top-bar] [data-title-bar-home]";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 
