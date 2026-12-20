@@ -44,6 +44,11 @@ const TRIM_PAST = 100;
 const STEP_ROWS = 10;
 /** Within this many viewports of the top, rows let go of are drawn again, or earlier entries load. */
 const EARLIER_WITHIN = 3;
+/**
+ * The same where the browser keeps no row (`keep-row.ts`): rows come only at rest there, so a larger store above lets
+ * a flick end before the top instead of waiting there for the rest.
+ */
+const EARLIER_WITHIN_HELD = 10;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
@@ -309,7 +314,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			// Where the browser keeps no row, rows above wait while the reader scrolls: asking for more meanwhile, the
 			// reader still near the top, would ask page after page.
-			if (top >= EARLIER_WITHIN * view || (s.fallback && gestured())) return;
+			if (top >= (s.fallback ? EARLIER_WITHIN_HELD : EARLIER_WITHIN) * view || (s.fallback && gestured())) return;
 			if (top < 1) {
 				if (room >= 1 && !gestured() && (above || latest.current.earlier)) write(1);
 			} else if (above) drawFrom(s.from - STEP_ROWS);
@@ -661,7 +666,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (s.owner.kind === "end" && !atEnd && unpinned) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
 		else if (reader && s.owner.kind === "place" && atEnd) own(END);
-		readKept();
+		// Not on our own write's scroll: the fallback read the reader's rows as it wrote, and a row above changing height
+		// before this event came (a long message folding under Show more) is what it still has to put back.
+		if (!ours) readKept();
 		check(reader && element.dataset.restoring === undefined && s.owner.kind !== "glide");
 	};
 
