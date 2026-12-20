@@ -2,7 +2,7 @@
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
 // one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public origin once
 // known, the page's own while it isn't, the drag never held back); a project's + with Session
-// opening the start screen there, Back returning; Search and Inbox above + New, no headings, each session once,
+// opening the start screen there, Back returning; Search and Inbox below + New, no headings, each session once,
 // sessions, places, Archive and things (on by the rail foot's things switch); + New opens the add sheet at once
 // (Recommended first), Back closes it; a place opening with another app: its icon labelled, a click on it leaves the
 // coding app for that app in one step, Back returns, a session below it stays in the coding app with no "Open in" in
@@ -171,7 +171,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws Search and Inbox above New, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws Search and Inbox below New, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -188,15 +188,15 @@ for (const viewport of [DESKTOP, PHONE]) {
 				? "[data-coding-drawer] [data-coding-rail]"
 				: "[data-coding-sidebar] [data-coding-rail]";
 			await present(`${rail} [data-coding-row='${P3}']`);
-			const toolbar = `${rail} [data-coding-rail-actions]`;
-			const search = await present(`${toolbar} [data-command-menu-button]`);
-			const inbox = await present(`${toolbar} [data-command-menu-button] + [data-coding-inbox-entry]`);
-			assert.equal(search.textContent, "");
-			assert.equal(inbox.textContent, "");
-			const create = await present(`${rail} [data-coding-new]`);
-			const more = await present(`${rail} [data-coding-new] + [data-coding-new-more]`);
-			search.focus();
-			for (const next of [inbox, create, more]) {
+			const actions = `${rail} [data-coding-rail-actions]`;
+			const create = await present(`${actions} [data-coding-new]`);
+			const more = await present(`${actions} [data-coding-new] + [data-coding-new-more]`);
+			const search = await present(`${actions} [data-command-menu-button]`);
+			const inbox = await present(`${actions} [data-command-menu-button] + [data-coding-inbox-entry]`);
+			assert.equal(search.textContent, "Search");
+			assert.equal(inbox.textContent, "Inbox");
+			create.focus();
+			for (const next of [more, search, inbox]) {
 				await page.user.keyboard("{Tab}");
 				assert.ok(document.activeElement === next, "Tab follows the displayed order");
 			}

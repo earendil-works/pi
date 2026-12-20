@@ -67,6 +67,7 @@ export const messages = codingPlugin.messages({
 		sessionSettings: "Session Settings",
 		sessionSettingsShare: "Share",
 		sessionSettingsManage: "Manage",
+		search: "Search",
 		inbox: "Inbox",
 		inboxSubtitle: "Requests from your workspaces",
 		inboxCount: (count: string, single: boolean) =>

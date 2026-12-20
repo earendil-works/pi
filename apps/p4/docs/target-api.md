@@ -7455,22 +7455,23 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```
 
   Coding contributes Search (2) and Inbox (4) to the header, Pinned (10) and Places (50) to the body and
-  the look of session rows. Header components draw labelled Elanor icon buttons. Search opens Cmd+K.
+  the look of session rows. Header components draw Elanor buttons with a leading icon and a label. Search opens Cmd+K.
   The header stays mounted while the menu is open.
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
   The `line` shows the session's last activity. A place's settings are no registry: they are its Settings face
   ("A place's Settings", below).
-- **The rail** shows Search and Inbox as icons at the top right. Below them, "+ New" appears where the root's
+- **The rail** starts with "+ New" where the root's
   `makes` offers the reader anything (`rail-new.tsx`). A press opens the start screen at the root (the add sheet
   there where the root makes no session). Its ⋯ opens a menu on desktop and a row sheet on a phone.
   It lists "New <kind>" for each kind `Recommended` puts first at
   the root in the coding app that the reader may make there (Pi: Session and Project, section 19), a session opening the
   start screen and another kind the add sheet on its make step (`AddThing`'s `start`), then "New Thing…", the add sheet
-  at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then
-  the body sections from `CodingRailSections` in order, a plugin's own under its title. A section that draws
+  at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there).
+  The header actions follow New, each on its own row, Search before Inbox. Then come the body sections from
+  `CodingRailSections` in order, a plugin's own under its title. A section that draws
   nothing takes no room.
 
-  **Inbox** remains available even when the reader has no New action. The toolbar icon opens `~inbox` in the main
+  **Inbox** remains available even when the reader has no New action. Its row opens `~inbox` in the main
   area and stays pressed while it is open. A second press returns to the last ordinary screen, including its
   focused tab. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
   the Inbox row instead and its button shows the dot. Requests open beside the list on desktop and in a
@@ -7586,8 +7587,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
   mark and never holds an agent thing or a transcript, so it never starts a worker.
 
-  Rows are 32 px high on a desktop and 40 px on a phone. At the default text size, the phone drawer's header
-  and footer buttons measure 32 × 32 CSS px with 8 px between them.
+  Rows are 32 px high on a desktop and 40 px on a phone. At the default text size, the phone drawer's
+  footer buttons measure 32 × 32 CSS px with 8 px between them.
   There are no gaps between rows in the same group. The gap between the last
   row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
   Elanor's type and colour and a row's height and padding. Each row is one grid at every depth: its lead
@@ -7605,8 +7606,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   words), as a fixed thing's starts with saying so. A level nests one icon and its gap (28 px), so a place's rows line
   up under its name. At the root, session names, place icons and the Pinned and Global labels start 22 px from the
   rail's edge: 8 px for Elanor's sidebar inset and 14 px for the row's padding. A row's end (the mark, the time or
-  ⋯'s glyph) sits 16 px from the other edge. The foot's controls use the same columns. A thin line spans the
-  phone drawer below the header buttons. No lines separate the tree rows.
+  ⋯'s glyph) sits 16 px from the other edge. The foot's controls use the same columns. No lines separate the tree rows.
   The "Inherited" and "Disabled" folds and every row below them are a step quieter than a row living here (a local
   mix of Elanor's secondary text toward the canvas, still
   4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
@@ -9910,7 +9910,8 @@ runs it, and so does a pick of a choice without `onPick`), reads the query with 
 on that page, untitled (the base hands no title). A control opens the menu on a titled page of its own with
 `useOpenCommandMenu()` (the commands plugin's `CommandMenuOpener`; `undefined` while the plugin is off): the location
 pill opens it on its location page. **Its button** is the token `CommandMenuButton`, placed by an app where its
-navigation is. The coding app places a single Search button in the rail header on desktop and phone. Its desktop
+navigation is. Its children supply a visible label beside the search icon. With no children it renders an icon button.
+The coding app places a single Search button in the rail header on desktop and phone. Its desktop
 tooltip names the menu and its key. On a phone, `onPress` closes the drawer before opening the menu.
 **The key log** (`LogKeys`, `pi.commands.log-keys`, Cmd+K: "Log key presses") switches a line per
 press in the console on and off for the page (an attribute on the document's root holds the switch; the plugin

@@ -3,7 +3,7 @@
 // takes the focus from the composer behind (a phone's caret handle would float over the drawer); the desktop's sidebar
 // resizes by its border, its width kept in the browser. The window's title bar holds the chrome's end items (the
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
-// only ☰ on a phone, a touch target opening the drawer with Search and Inbox above New. A desktop's bar
+// only ☰ on a phone, a touch target opening the drawer with Search and Inbox below New. A desktop's bar
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
 // the phone's drawer starts its content below them. A desktop browser or Radius shell shares the window's top row
 // (`extendIntoTitleBar`): the bar lies over the app, and a browser's sidebar uses the row when free. The grid's
@@ -55,35 +55,39 @@ const SEARCH = "[data-command-menu-button]";
 const INBOX = "[data-coding-inbox-entry]";
 const NEW_MORE = "[data-coding-new-more]";
 
-/** Search and Inbox share the footer's two icon columns on desktop and phone. */
-async function checkRailIcons(browser: Browser) {
+/** The header's rows line up with New. The footer keeps its compact icon buttons. */
+async function checkRailActions(browser: Browser) {
 	assert.equal(await browser.evaluate(`document.querySelectorAll("${SEARCH}").length`), 1, "one search button");
-	assert.equal(await browser.evaluate(shown(`[data-coding-rail-actions] ${SEARCH}`)), true, "in the rail header");
+	const actions = await browser.box("[data-coding-rail-actions]");
+	const create = await browser.box("[data-coding-new]");
+	const plus = await browser.box("[data-coding-new] svg");
+	const label = await browser.box("[data-coding-new-label]");
 	const color = (selector: string) =>
 		browser.evaluate<string>(`getComputedStyle(document.querySelector("${selector} svg")).color`);
-	for (const [action, foot] of [
-		[SEARCH, "[data-coding-things-switch]"],
-		[INBOX, "[data-coding-pi-settings]"],
-	] as const) {
+	for (const action of [SEARCH, INBOX]) {
 		const button = await browser.box(action);
-		const footerButton = await browser.box(foot);
-		assert.deepEqual([button.width, button.height], [footerButton.width, footerButton.height], "matching targets");
 		const icon = await browser.box(`${action} svg`);
-		const below = await browser.box(`${foot} svg`);
-		assert.equal(await color(action), await color(foot), action);
-		assert.deepEqual([icon.x, icon.width, icon.height], [below.x, below.width, below.height], action);
+		const name = await browser.box(`${action} > span:last-child`);
+		assert.deepEqual([button.x, button.width, button.height], [actions.x, actions.width, create.height], action);
+		assert.deepEqual([icon.x, icon.width, icon.height], [plus.x, plus.width, plus.height], action);
+		assert.equal(await color(action), await color("[data-coding-new]"), action);
+		assert.equal(name.x, label.x, action);
+		assert.equal(icon.y + icon.height / 2, button.y + button.height / 2, action);
+		assert.equal(name.y + name.height / 2, button.y + button.height / 2, action);
+	}
+	for (const selector of ["[data-coding-things-switch]", "[data-coding-pi-settings]"]) {
+		const button = await browser.box(selector);
+		const icon = await browser.box(`${selector} svg`);
 		assert.equal(button.width, button.height, "square target");
 		assert.equal(icon.x + icon.width / 2, button.x + button.width / 2);
 		assert.equal(icon.y + icon.height / 2, button.y + button.height / 2);
-		for (const selector of [action, foot]) {
-			const { density, fill } = await browser.evaluate<{ density: string; fill: number[] }>(`(() => {
-				const button = document.querySelector("${selector}");
-				const style = getComputedStyle(button, "::before");
-				return { density: button.dataset.density, fill: [parseFloat(style.width), parseFloat(style.height)] };
-			})()`);
-			assert.equal(density, "compact", selector);
-			assert.deepEqual(fill, [icon.width + 4, icon.height + 4], `${selector} leaves 2px around the glyph`);
-		}
+		const { density, fill } = await browser.evaluate<{ density: string; fill: number[] }>(`(() => {
+			const button = document.querySelector("${selector}");
+			const style = getComputedStyle(button, "::before");
+			return { density: button.dataset.density, fill: [parseFloat(style.width), parseFloat(style.height)] };
+		})()`);
+		assert.equal(density, "compact", selector);
+		assert.deepEqual(fill, [icon.width + 4, icon.height + 4], `${selector} leaves 2px around the glyph`);
 	}
 }
 
@@ -177,6 +181,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			for (const control of [
 				"[data-coding-new]",
 				SEARCH,
+				INBOX,
 				NEW_MORE,
 				"[data-coding-things-switch]",
 				"[data-coding-pi-settings]",
@@ -670,11 +675,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				);
 				const chat = `[data-pane-tab="${TRANSCRIPT}"] [role=tab]`;
 				await browser.wait(shown(chat));
-				await checkRailIcons(browser);
-				const chatTab = await browser.box(chat);
-				const center = chatTab.y + chatTab.height / 2;
-				const inbox = await browser.box(INBOX);
 				await browser.wait(shown("[data-coding-new]"));
+				await checkRailActions(browser);
 				const create = await browser.box("[data-coding-new]");
 				assert.equal(await browser.evaluate(shown(NEW_MORE)), false, "New's ⋯ is hidden at rest");
 				await browser.screenshot(join(SHOTS, `rail-desktop-${colorScheme}.png`));
@@ -685,28 +687,20 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				});
 				await browser.wait(shown(NEW_MORE));
 				assert.deepEqual(await browser.box("[data-coding-new]"), create, "revealing ⋯ keeps New in place");
-				// The gap between compact targets belongs to neither button.
+				// Each header row responds across its full width without highlighting its neighbour.
 				const background = (selector: string) =>
-					browser.evaluate<string>(
-						`getComputedStyle(document.querySelector("${selector}"), "::before").backgroundColor`,
-					);
+					browser.evaluate<string>(`getComputedStyle(document.querySelector("${selector}")).backgroundColor`);
 				const idle = await background(INBOX);
-				const search = await browser.box(SEARCH);
-				const searchEnd = search.x + search.width;
-				await browser.call("Input.dispatchMouseEvent", {
-					type: "mouseMoved",
-					x: (searchEnd + inbox.x) / 2,
-					y: center,
-				});
-				assert.equal(await background(SEARCH), idle);
-				assert.equal(await background(INBOX), idle);
-				for (const [action, other, x] of [
-					[SEARCH, INBOX, searchEnd - 1],
-					[INBOX, SEARCH, inbox.x],
+				for (const [action, other] of [
+					[SEARCH, INBOX],
+					[INBOX, SEARCH],
 				] as const) {
-					const icon = await browser.box(`${action} svg`);
-					assert.equal(icon.y + icon.height / 2, center, "icon centered on the tab row");
-					await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: center });
+					const row = await browser.box(action);
+					await browser.call("Input.dispatchMouseEvent", {
+						type: "mouseMoved",
+						x: row.x + row.width - 2,
+						y: row.y + row.height / 2,
+					});
 					await browser.wait(shown(`${action}:hover`));
 					assert.notEqual(await background(action), idle);
 					assert.equal(await background(other), idle);
@@ -753,7 +747,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	}
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`opens the drawer from ☰ with Search and Inbox at the top (phone, ${colorScheme})`, async () => {
+		it(`opens the drawer from ☰ with Search and Inbox below New (phone, ${colorScheme})`, async () => {
 			const w = await codingWorld(PHONE, colorScheme);
 			try {
 				const { browser } = w.page;
@@ -782,14 +776,13 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				// The drawer slides in: a tap aimed while it moves lands elsewhere.
 				await browser.settled("[data-coding-drawer]");
 				const foot = "[data-coding-drawer] [data-coding-rail-foot]";
-				await checkRailIcons(browser);
 				await browser.wait(shown(NEW_MORE));
-				const search = await browser.box(SEARCH);
+				await checkRailActions(browser);
 				const settings = await browser.box(`${foot} [data-coding-pi-settings]`);
 				const things = await browser.box(`${foot} [data-coding-things-switch]`);
 				const actions = await browser.box("[data-coding-rail-actions]");
 				assert.equal(actions.y, (await browser.box("[data-coding-rail-scroll]")).y);
-				assert.equal(search.y + search.height / 2, actions.y + actions.height / 2);
+				assert.equal((await browser.box("[data-coding-new]")).y, actions.y);
 				assert.equal(settings.x - (things.x + things.width), 8);
 				await browser.screenshot(join(SHOTS, `rail-phone-${colorScheme}.png`));
 				assert.equal(

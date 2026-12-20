@@ -1,5 +1,5 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
- * rail-dialogs.tsx, name-and-confirm.tsx): the toolbar, "+ New", the sections, a row's one line on one grid at every
+ * rail-dialogs.tsx, name-and-confirm.tsx): "+ New", the header actions, the sections, a row's one line on one grid at every
  * depth (its lead, its name with the app it opens in, its end; a session's no lead, its status mark or time at its end),
  * highlighted across the rail's whole width while hovered or selected, its content indented one icon and its gap per
  * level (`--rail-depth`, rail-sections.tsx), so what opens below a place starts under its name, the menus and dialogs.
@@ -19,34 +19,13 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* Center the controls on the adjacent tab band (layout/tab-bar.module.css). */
+/* Header actions stack directly under New, like the rows in the tree. */
 .actions {
-	min-block-size: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
-}
-
-.actions {
-	justify-content: flex-end;
+	gap: 0;
 }
 
 .actions:empty {
 	display: none;
-}
-
-@media (width >= 48rem) {
-	/* Center the last compact button on the same column as the footer and row menus. */
-	.actions {
-		margin-inline-end: calc(
-			var(--rail-row-end) -
-			(var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) /
-			2
-		);
-	}
-
-	/* The toolbar already has room above and below its icons (its min-block-size above); the phone drawer's rule
-	 * under it needs the stack's medium gap, the desktop rail does not. */
-	.head {
-		gap: var(--semantic-dimension-space-gap-x-small);
-	}
 }
 
 /* Match the Things toggle's selected square and the sidebar trigger. Only the hit target grows on a phone. */
@@ -62,36 +41,26 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
+/* An inset outline keeps the selected action's icon and text in their columns. */
+.actions > [data-icon-start][aria-pressed="true"]:not(:focus-visible) {
+	outline: var(--semantic-dimension-border-width-default) solid var(--toggle-edge, transparent);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-default));
+}
+
 @media (prefers-contrast: more) {
-	.controls > [data-icon-button][aria-pressed="true"] {
+	.controls > [aria-pressed="true"] {
 		--toggle-edge: var(--semantic-color-border-primary);
 	}
 }
 
 /* Forced colours edge every button: the one left on takes the selection's colour, as a band's tab in use does. */
 @media (forced-colors: active) {
-	.controls > [data-icon-button][aria-pressed="true"] {
+	.controls > [aria-pressed="true"] {
 		--toggle-edge: Highlight;
 	}
 }
 
 @media (width < 48rem) {
-	/* Center the last button over the wider row menus. */
-	.actions {
-		position: relative;
-		margin-inline-end: var(--semantic-dimension-space-gap-small);
-	}
-
-	/* Span both rail insets and the actions' end margin without moving New. */
-	.actions::after {
-		content: "";
-		position: absolute;
-		inset-block-start: calc(100% + var(--semantic-dimension-space-padding-small));
-		inset-inline-start: calc(-1 * var(--rail-inset));
-		inset-inline-end: calc(-1 * var(--rail-inset) - var(--semantic-dimension-space-gap-small));
-		border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	}
-
 	.controls > [data-icon-button] {
 		block-size: var(--semantic-dimension-size-medium);
 		inline-size: var(--semantic-dimension-size-medium);
@@ -128,7 +97,7 @@
 }
 
 .top [data-icon-button],
-.newAction svg {
+.actions :where([data-icon-start]) svg {
 	color: var(--semantic-color-icon-secondary);
 }
 
@@ -186,7 +155,7 @@
 
 @media (width < 48rem) {
 	.line,
-	.newAction {
+	.actions [data-icon-start] {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
 }
@@ -198,7 +167,8 @@
 }
 
 /* The whole line is the selected row's, not only its name. */
-.line:has([data-active]) {
+.line:has([data-active]),
+.actions > [data-icon-start][aria-pressed="true"] {
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
@@ -276,6 +246,11 @@
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 	color: var(--semantic-color-icon-secondary);
+}
+
+/* A header badge belongs to its icon. */
+.actions .lead {
+	position: relative;
 }
 
 .lead > svg,
@@ -570,15 +545,19 @@
 	padding-inline: var(--rail-row-start) var(--rail-row-end);
 }
 
-/* The row supplies the shared hover fill and focus ring. Align Button's icon and text with the tree. */
-.newAction {
-	flex: 1;
+/* Align each header button's icon and text with the tree. */
+.actions [data-icon-start] {
 	justify-content: flex-start;
 	gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
 	padding-inline-start: var(--rail-row-start);
-	background: transparent;
 	color: var(--semantic-color-text-secondary);
+}
+
+/* New shares its hover fill and focus ring with its menu. */
+.newAction {
+	flex: 1;
+	background: transparent;
 }
 
 .newAction:focus-visible {

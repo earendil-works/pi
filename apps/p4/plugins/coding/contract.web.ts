@@ -93,8 +93,8 @@ export type RailRow =
 	  };
 
 /**
- * A part of the rail at its slot: in the header, draw an Elanor IconButton with an accessible label; in the body, draw
- * rows through `RailRowView` so they open and have the row menu. A supplied title always draws above a body group.
+ * A header action draws an Elanor tertiary Button with iconStart and a visible label below New. A body group
+ * draws rows through `RailRowView` so they open and have the row menu. A supplied title always draws above a body group.
  * Pinned draws its own label only when there are pins.
  *
  * A section holds what it draws. The rail stays mounted for the app's whole life, so the phone drawer reopens

@@ -83,7 +83,7 @@ Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
 | --- | --- | --- |
 | `RailView { model }`, `RailRowView { row, model }` | the rail and one row over the rail's headless model | token |
 | `RailFootView { model }` | the rail's foot: `frame` (the sidebar, `collapsed`: Elanor's `Sidebar.Trigger` collapses it; or the drawer with `close`), `settings`, `things` | token |
-| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a part of the rail at its `slot` (`"header"`: an icon button in its header; `"body"`: a group of rows); how a kind's rows look; a row menu's item | registry |
+| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a labelled action below New (`"header"`) or a group of rows (`"body"`), the appearance of a kind's rows, and a row menu's item | registry |
 | `CodingScreenTitle { shows, BuiltIn }` | the title in the bar while the rail is out of view: the session or the focus | token |
 | `SessionStripView { tabs }` | a session's tabs on a phone (the strip above the view) | token |
 | `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, area | hook |

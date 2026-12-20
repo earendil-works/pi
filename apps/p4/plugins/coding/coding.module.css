@@ -194,7 +194,7 @@
 	padding-inline-end: var(--foot-start);
 }
 
-/* Center Settings under Inbox and the row menus. */
+/* Center Settings under the row menus. */
 .drawer .railFoot {
 	flex-wrap: wrap;
 	padding-inline-end: calc(var(--rail-inset) + var(--semantic-dimension-space-gap-small));
@@ -217,13 +217,11 @@
 	pointer-events: none;
 }
 
-/* Inset the dot 1px from the glyph's top and right edges on every button size. */
+/* Anchor the dot to the glyph, independent of the width of the Inbox row. */
 .unseen.inboxDot {
-	--dot-inset: calc(50% - var(--semantic-dimension-size-icon) / 2 + var(--semantic-dimension-border-width-small));
-
 	position: absolute;
-	inset-block-start: var(--dot-inset);
-	inset-inline-end: var(--dot-inset);
+	inset-block-start: var(--semantic-dimension-border-width-small);
+	inset-inline-end: var(--semantic-dimension-border-width-small);
 	inline-size: var(--semantic-dimension-space-padding-small);
 	block-size: var(--semantic-dimension-space-padding-small);
 	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);

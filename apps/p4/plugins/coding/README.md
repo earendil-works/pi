@@ -21,7 +21,7 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   Hide sidebar, Show things, Hide things, Close side panel and Open row menu (Shift+F10 or the ContextMenu key on
   a focused rail row).
 - **Extension points** for other plugins' pages (`/v1/web/coding`; all of Pi Roam's: `pi:ui-extension-points`): rail
-  sections (use `slot: "header"` for an icon button, omit it for a group below New), row looks and menu items
+  sections (use `slot: "header"` for a labelled action below New and `slot: "body"` for a group), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
   `RailFootView` (the rail's foot over its model), `SessionStripView` (a session's tabs on a phone, over
   `useSessionTabs()`, the area's tabs every part of it reads; `useDrawerSwipe` for a drawer of its own),
@@ -47,14 +47,15 @@ return workspace;
 ```
 
 ## For people
-- **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) has **Search** and **Inbox** at
-  the top right. Search opens the same menu as Cmd+K. Type to find commands, sessions across projects and local
+- **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) starts with
+  **+ New** when you can create things. It starts a session at the rail's root. Its ⋯ offers New Project,
+  other recommended kinds and **New Thing…**. **Search** and **Inbox** each have a row below it.
+  Search opens the same menu as Cmd+K. Type to find commands, sessions across projects and local
   destinations. With Session search enabled, choose **Search messages for “…”** to search all sessions you can read.
   Session results show the containing workspace name when available. Message results show when the message was sent.
   A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
-  Below, **+ New** starts a session at the rail's root. Its ⋯ offers New Project, other recommended kinds and
-  **New Thing…**. **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
+  **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
   place's sessions newest first, then its places by name. The root's **Archive** lists archived places and
   sessions with Restore and Delete.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
@@ -86,7 +87,7 @@ return workspace;
   Open settings.
 - **Inbox** (its rail button, or Cmd+K's Open inbox) opens in the main area and brings together requests from your
   workspaces.
-  Its toolbar icon stays highlighted while open. Press it again to return to the tab you were using.
+  Its row stays highlighted while open. Press it again to return to the tab you were using.
   **Waiting for me** lists requests from all workspaces together, newest first. The badge appears when at least
   one request is waiting. The first line shows the request type's icon and session name. When a person
   asks, their initial and name come before the session in place of the icon. A named workspace appears

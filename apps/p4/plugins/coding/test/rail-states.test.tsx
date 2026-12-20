@@ -88,7 +88,7 @@ const NO_THINGS: WholeHold<ManagedRow> = { kind: "ready", rows: [] };
 const below = (workspace: string) => document.querySelector(`[data-coding-item="${workspace}"]`)?.textContent ?? "";
 
 describe("the rail's levels", () => {
-	it("keeps the focused Inbox beside Search as the root loads or fails", async () => {
+	it("keeps the focused Inbox below Search as the root loads or fails", async () => {
 		page = await railPage(DESKTOP);
 		const sections: CodingRailSection[] = [
 			{ slot: "header", part: "pi.coding.search", order: 2, component: SearchSection },

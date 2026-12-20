@@ -1,6 +1,7 @@
 // Inbox sits in the rail header or, in the shared phone bar, in the host's right menu. Cmd+K's Open inbox opens it as
 // they do, handled by the app's frame (`InboxCommand`) while the reader is a person and the Inbox isn't shown already.
 
+import { Button } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { type Command, command, InboxIcon, namedContext, useCommand, useMessages } from "@earendil-works/p4/v1/web";
 import { usePhoneNavigation, useSharedPhoneBar } from "@earendil-works/p4/v1/web/chrome";
@@ -10,7 +11,6 @@ import shell from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
 import styles from "./rail.module.css";
-import { RailIconButton } from "./rail-icon-button.tsx";
 
 type RailInboxEntry = {
 	readonly count: number | undefined;
@@ -41,7 +41,7 @@ export function InboxCommand() {
 	return null;
 }
 
-/** Both entries announce the exact count, including when the menu shows 99+ or the toolbar shows a dot. */
+/** Both entries announce the exact count, including when the menu shows 99+ or the rail shows a dot. */
 function useRailInbox() {
 	const inbox = useContext(RailInbox);
 	const { t, locale } = useMessages(messages);
@@ -66,31 +66,35 @@ export function SharedNavigation({ rail }: { readonly rail: ReactNode }) {
 	return null;
 }
 
-/** The toolbar's Inbox button and its dot disappear together when the sidebar collapses. */
+/** The Inbox row and its dot disappear together when the sidebar collapses. */
 export function InboxSection() {
 	const display = useContext(RailDisplay);
 	const inbox = useRailInbox();
 	const shared = useSharedPhoneBar();
 	if (inbox === undefined || (inbox.narrow ? shared : display.kind === "hidden")) return null;
 	return (
-		<RailIconButton
+		<Button
 			aria-current={inbox.close ? "page" : undefined}
 			aria-label={inbox.label}
 			aria-pressed={inbox.close !== undefined}
 			data-coding-inbox-entry=""
-			label={inbox.name}
+			hierarchy="tertiary"
+			iconStart={
+				<span className={styles.lead}>
+					<InboxIcon />
+					{inbox.badge !== undefined ? (
+						<span aria-hidden="true" className={`${shell.unseen} ${shell.inboxDot}`} data-coding-inbox-badge="" />
+					) : null}
+				</span>
+			}
 			onClick={() => {
 				if (inbox.close === undefined) return inbox.open();
 				if (display.kind === "drawer") display.close();
 				inbox.close();
 			}}
-			side="bottom"
 		>
-			<InboxIcon />
-			{inbox.badge !== undefined ? (
-				<span aria-hidden="true" className={`${shell.unseen} ${shell.inboxDot}`} data-coding-inbox-badge="" />
-			) : null}
-		</RailIconButton>
+			<span className={styles.name}>{inbox.name}</span>
+		</Button>
 	);
 }
 

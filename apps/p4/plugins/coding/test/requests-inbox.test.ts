@@ -493,7 +493,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					await browser.click(RAIL);
 					await browser.settled(DRAWER);
 					const entry = await browser.box(ENTRY);
-					assert.deepEqual([entry.width, entry.height], [32, 32], "Inbox target on a phone");
+					assert.equal(entry.height, 40, "Inbox has a full row's touch target on a phone");
 					await moved("pushState");
 				};
 				if (phone) await openDrawer();
@@ -514,20 +514,14 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				const inbox = await browser.box(ENTRY);
 				const create = await browser.box("[data-coding-new]");
 				const more = await browser.box("[data-coding-new-more]");
-				assert.equal(inbox.x - (find.x + find.width), 8, "Search and Inbox spacing");
-				assert.equal(find.y, inbox.y);
-				assert.equal(inbox.x + inbox.width / 2, more.x + more.width / 2, "Inbox is centered over ⋯");
-				const toolbar = await browser.box("[data-coding-rail-actions]");
-				assert.equal(inbox.x + inbox.width, toolbar.x + toolbar.width);
-				assert.equal(create.y - (toolbar.y + toolbar.height), phone ? 16 : 4, "Space between the icons and New");
+				assert.equal(find.y, create.y + create.height, "Search immediately follows New");
+				assert.equal(inbox.y, find.y + find.height, "Inbox immediately follows Search");
+				assert.equal(inbox.width, (await browser.box("[data-coding-rail-actions]")).width);
 				assert.ok(create.x + create.width <= more.x && create.y + create.height / 2 === more.y + more.height / 2);
 				assert.equal(await browser.evaluate(absent(`[data-title-bar] ${ENTRY}`)), true);
 				await browser.wait(label(ENTRY, "Inbox, 0 requests waiting"));
 				const entryFill = () =>
-					browser.evaluate(`(() => {
-						const button = document.querySelector("${ENTRY}");
-						return [getComputedStyle(button).backgroundColor, getComputedStyle(button, "::before").backgroundColor];
-					})()`);
+					browser.evaluate(`getComputedStyle(document.querySelector("${ENTRY}")).backgroundColor`);
 				const idle = await entryFill();
 				await browser.click(ENTRY);
 				await browser.wait(visible(EMPTY));
@@ -568,7 +562,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				if (phone) await openDrawer();
 				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 				await browser.wait(visible(`${ENTRY}[aria-current="page"]`));
-				assert.notDeepEqual(await entryFill(), idle, "Inbox stays highlighted when the pointer leaves");
+				assert.notEqual(await entryFill(), idle, "Inbox stays highlighted when the pointer leaves");
+				assert.deepEqual(await browser.box(ENTRY), inbox, "Selecting Inbox leaves the row in place");
 				if (!phone) {
 					await browser.click(COLLAPSE);
 					await browser.wait(absent(ENTRY));
@@ -582,7 +577,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				if (phone) await openDrawer();
 				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 				await browser.wait(visible(`${ENTRY}[aria-pressed="false"]`));
-				assert.deepEqual(await entryFill(), idle, "closing Inbox clears its highlight");
+				assert.equal(await entryFill(), idle, "closing Inbox clears its highlight");
 
 				const { request } = await server.host.root(async (ctx) => {
 					const things = await ctx.get(Things, {});
@@ -621,7 +616,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					);
 				};
 				await checkInboxDot();
-				assert.deepEqual(await browser.box(ENTRY), inbox, "A new request leaves the toolbar in place");
+				assert.deepEqual(await browser.box(ENTRY), inbox, "A new request leaves the Inbox row in place");
 				if (!phone) {
 					await browser.click(COLLAPSE);
 					await browser.wait(absent(ENTRY));

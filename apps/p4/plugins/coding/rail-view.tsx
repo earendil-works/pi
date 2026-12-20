@@ -34,18 +34,9 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	}
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={root}>
-			<Stack align="stretch" className={styles.head} gap="medium">
-				<Stack
-					align="center"
-					className={`${styles.controls} ${styles.actions}`}
-					data-coding-rail-actions=""
-					direction="row"
-					gap="small"
-					wrap="wrap"
-				>
-					{header}
-				</Stack>
+			<Stack align="stretch" className={`${styles.controls} ${styles.actions}`} data-coding-rail-actions="">
 				<RailNew model={model} />
+				{header}
 			</Stack>
 			<Stack align="stretch" data-coding-browse="" gap="small">
 				{body}

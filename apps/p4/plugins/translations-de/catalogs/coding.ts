@@ -54,6 +54,7 @@ export const catalog = {
 		sessionSettings: "Sitzungseinstellungen",
 		sessionSettingsShare: "Freigeben",
 		sessionSettingsManage: "Verwalten",
+		search: "Suchen",
 		inbox: "Posteingang",
 		openInbox: "Posteingang öffnen",
 		inboxSubtitle: "Anfragen aus deinen Arbeitsbereichen",

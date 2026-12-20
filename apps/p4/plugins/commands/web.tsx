@@ -49,8 +49,8 @@ export default defineFacet((host, self) => {
 		componentOf(CommandGroup, CommandGroupPart),
 		componentOf(CommandItem, CommandItemPart),
 		componentOf(CommandResultContent, CommandResultContentPart),
-		componentOf(CommandMenuButton, function CommandMenuButtonPart(props: { readonly onPress?: () => void }) {
-			return <MenuButton channel={channel} onPress={props.onPress} />;
+		componentOf(CommandMenuButton, function CommandMenuButtonPart(props) {
+			return <MenuButton channel={channel} {...props} />;
 		}),
 	]);
 	preferenceSection(self, {

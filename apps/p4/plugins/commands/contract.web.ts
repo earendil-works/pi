@@ -65,10 +65,14 @@ export type CommandItemProps = {
 );
 
 /**
- * The command menu's button, for an app to place in its navigation (the coding app's rail header). A drawer
- * closes itself in `onPress` before the menu opens, so the menu's sheet stays open when the drawer closes.
+ * The command menu's button for an app's navigation. Children supply a label beside the search icon.
+ * Without children it renders an icon button. A drawer closes itself in `onPress` before the menu opens
+ * so the menu's sheet stays open when the drawer closes.
  */
-export const CommandMenuButton = commandsWeb.component<{ readonly onPress?: (() => void) | undefined }>("menu-button");
+export const CommandMenuButton = commandsWeb.component<{
+	readonly children?: ReactNode;
+	readonly onPress?: (() => void) | undefined;
+}>("menu-button");
 
 /** The query typed in the command menu: what a page it shows filters its choices by; `""` outside the menu. */
 export function useCommandMenuQuery(): string {

@@ -142,11 +142,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
   Settings above Expand, each named in a tooltip. The list stays mounted while hidden to preserve its folds and
   scroll position. The main area takes the extra space without animation or a history step. In the
-  expanded sidebar and phone drawer, Search and Inbox sit at the top right in the same columns as Things
-  and Settings. Header and footer controls use 20 px icons with matching 24 px hover and selected fills.
-  Desktop targets are 24 px wide with an 8 px gap. Phone targets are 48 px wide and touch. On desktop
-  their centers line up with the tabs. **+ New** sits 16 px below the toolbar with ⋯ directly under Inbox.
-  Its "+" aligns with the root's rows and its label with a place's name. Like the other rows, **+ New**
+  expanded sidebar and phone drawer, **+ New**, **Search** and **Inbox** each have a row, in that order.
+  Their icons align with the root's rows and their labels with a place's name. Like the other rows, **+ New**
   shows ⋯ on hover, on keyboard focus and while the menu is open. Escape restores keyboard focus.
   Clicking outside the menu leaves focus off ⋯. On phones and devices without hover, ⋯ stays visible.
   Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
@@ -181,13 +178,13 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-- **Inbox** (`coding/rail-inbox.tsx`) sits beside Search even when the reader cannot create sessions.
+- **Inbox** (`coding/rail-inbox.tsx`) sits below Search even when the reader cannot create sessions.
   In the phone bar shared with Radius, the right menu takes the Inbox row instead of the rail. Its menu
   button shows a dot for waiting requests, and the row shows the count up to 99, then 99+.
   A 6 px blue dot overlaps the icon's top right corner while requests are waiting. The button and dot disappear
   together when the sidebar collapses. The frame's `useInbox(person)` keeps the count up to date. Screen readers
   announce the exact count on Inbox, and **Waiting for me** shows it when at least one request is waiting.
-  Inbox opens in the main area at `~inbox`. The toolbar button stays pressed while Inbox is open.
+  Inbox opens in the main area at `~inbox`. Its row stays pressed while Inbox is open.
   A second press returns to the last ordinary screen, including the focused session tab, as Settings does.
   Inbox uses `TitledPage` from `/v1/web/things` for the Settings column
   and header. The page announces its name without moving focus to the title. Back returns to the previous
@@ -213,7 +210,7 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   On desktop, hovering over or focusing a row swaps the time for ⋯, which opens a menu. On phones ⋯ stays
   beside the time and opens a bottom drawer. **Open in session** goes to the same committed conversation entry
   as the detail when the reader has access. **Decline** appears for requests the person can still answer.
-  Rows without actions omit ⋯. Declining from ⋯ updates the count and toolbar immediately. The Coding frame
+  Rows without actions omit ⋯. Declining from ⋯ updates the count and Inbox badge immediately. The Coding frame
   allows five seconds to undo, then checks the request again and submits the decline. Other recipients may still have a decision to make.
   The list checks for one closed request. **Waiting for me** is a plain heading until **History** is available,
   when the two become tabs. Opening History continues
@@ -620,12 +617,13 @@ starts with the requested workspace and role, even if you previously picked a br
 and holding what it draws. The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
 full ordered list in `model.sections`. The rail stays mounted even when the phone drawer closes.
 
-- **A header control** uses `{ slot: "header", part, order, component }`. Render an Elanor `IconButton` with
-  its default compact density and a localized `aria-label`. Search (`pi.coding.search`) has order 2 and Inbox
-  (`pi.coding.inbox`) has order 4. Order 3 places your button between them. The rail supplies alignment and
-  click and touch targets. Search renders the commands plugin's `CommandMenuButton` with the phone drawer's
+- **A header control** uses `{ slot: "header", part, order, component }`. Render an Elanor `Button` with
+  `hierarchy="tertiary"`, an `iconStart` and a localized label. The rail stacks these buttons below **+ New**
+  and aligns their icons and labels. Search (`pi.coding.search`) has order 2 and Inbox (`pi.coding.inbox`)
+  has order 4. Order 3 places your button between them.
+  Search renders the commands plugin's `CommandMenuButton` with its label as children and the phone drawer's
   `close` as its `onPress`. Header contributions stay mounted while the menu is open.
-- **A group** uses `{ slot: "body", part, order, component, title? }`, below **+ New**. Pinned
+- **A group** uses `{ slot: "body", part, order, component, title? }`, below the header actions. Pinned
   (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
   `RailRowView` so they open and have the menu.
 
