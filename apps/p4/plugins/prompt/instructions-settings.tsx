@@ -131,7 +131,7 @@ function Editor({
 		saves.stored === value &&
 		text === value;
 	return (
-		<Stack gap="xSmall">
+		<Stack align="stretch" gap="xSmall">
 			<Field.Root className={styles.field}>
 				<Field.Label>{t("text")}</Field.Label>
 				<TextArea
@@ -154,19 +154,19 @@ function Editor({
 				</Field.Description>
 			</Field.Root>
 			{saves?.error === undefined ? null : (
-				<Stack direction="row" align="center" gap="small" wrap="wrap">
+				<>
 					<ErrorLine text={saves.error} />
-					<Button
-						density="compact"
-						hierarchy="secondary"
-						onClick={() => {
-							field.current?.focus();
-							send(value);
-						}}
-					>
-						{t("retry")}
-					</Button>
-				</Stack>
+					<Stack align="end">
+						<Button
+							onClick={() => {
+								field.current?.focus();
+								send(value);
+							}}
+						>
+							{t("retry")}
+						</Button>
+					</Stack>
+				</>
 			)}
 		</Stack>
 	);
