@@ -254,9 +254,7 @@ export const catalog = {
 		revokeTitle: (name: string) => `„${name}“ widerrufen?`,
 		revokeText: "Niemand kann ihn mehr verwenden.",
 		revokePeople: (count: number) =>
-			count === 1
-				? "Auch die Person entfernen, die darüber beigetreten ist?"
-				: `Auch die ${count} Personen entfernen, die darüber beigetreten sind?`,
+			count === 1 ? "Auch 1 Person Zugriff entziehen" : `Auch ${count} Personen Zugriff entziehen`,
 		revokePeopleLine: (names: string) =>
 			`Für ${names} entfällt nur, was dieser Link gegeben hat: eine Rolle, die sie sonst haben, bleibt.`,
 		revokePeopleGroupLine: (names: string, group: string) =>

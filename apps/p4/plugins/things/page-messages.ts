@@ -270,9 +270,7 @@ export const page = thingsPlugin.messages(
 			revokeTitle: (name: string) => `Revoke “${name}”?`,
 			revokeText: "Nobody can use it any more.",
 			revokePeople: (count: number) =>
-				count === 1
-					? "Also remove the person who came through it?"
-					: `Also remove the ${count} people who came through it?`,
+				count === 1 ? "Also revoke access for 1 person" : `Also revoke access for ${count} people`,
 			revokePeopleLine: (names: string) =>
 				`${names} lose only what this link added: a role they have otherwise stays.`,
 			revokePeopleGroupLine: (names: string, group: string) =>
