@@ -143,7 +143,6 @@
 .sourceText,
 .path,
 .secondary,
-.requestContext,
 .actions {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -153,11 +152,6 @@
 .summary,
 .secondary {
 	text-wrap: pretty;
-}
-
-/* A long session name can otherwise leave just the timestamp on the last line. */
-.detail .sourceText {
-	text-wrap: balance;
 }
 
 .item .name,
@@ -170,7 +164,6 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
-/* Give the requester and session one line and the optional workspace its own. Detail shows both in full. */
 .item .sourceText {
 	display: flex;
 	align-items: baseline;

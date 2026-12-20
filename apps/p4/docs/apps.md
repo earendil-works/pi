@@ -205,7 +205,9 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   The icon or initial, requester, visible session and age or menu align on the first line.
   A named workspace sits below the text. Sessions in Global omit this line entirely.
   With no visible session, the row uses the most specific visible workspace as its title.
-  Long names truncate in the list and appear in full in the detail. The request and reason wrap below.
+  Long names truncate in the list. In the detail, a title longer than two lines has a button to expand or collapse it.
+  The subtitle shows the workspace when relevant, the time and **Open in session** when available.
+  The request and reason wrap below.
   Group decisions show how many recipients have responded.
   On desktop, hovering over or focusing a row swaps the time for ⋯, which opens a menu. On phones ⋯ stays
   beside the time and opens a bottom drawer. **Open in session** goes to the same committed conversation entry
@@ -588,7 +590,7 @@ The transcript opens with ordinary Read admission and says when a message cannot
 
 ### Opening the conversation from the Inbox
 
-A request with a committed card and transcript Read offers **Open conversation**. It follows the exact
+A request with a committed card and transcript Read offers **Open in session**. It follows the exact
 entry in the conversation that asked and highlights the card. For a subagent, this opens its tab. The conversation
 takes the request detail's history entry, so Back returns to the Inbox list on desktop and phone.
 On a Question card, an eligible recipient can type a reply or select a choice and
@@ -596,8 +598,9 @@ press **Submit**. **Decline** closes the question for everyone without
 sending an answer. A recipient without transcript Read can still answer in the Inbox.
 
 The [request form](target-api.md#13-requests-and-the-inbox) registered by the type's plugin appears in both
-places. The card and sheet use the type's `waiting` text for the open status chip, falling back to the
-translated default when the text is missing or blank. A card can open the full sheet for a decision that
+places. An open card shows the type's `waiting` text or the translated default. The detail omits the default
+when the form already asks for an answer. For a yes-or-no request, **No** sends a negative answer and
+**Decline** sends no answer. A card can open the full sheet for a decision that
 needs more information. **Give role…** opens the workspace and role choices. The Inbox detail, transcript
 card and its approval sheet show who would receive the role, for example **Role recipient: Juniper's agent**.
 Without transcript Read the session's name and link stay hidden; the role recipient is shown as an agent

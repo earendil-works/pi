@@ -1,14 +1,23 @@
 // Requester and place labels, feedback and timestamps shared by the Inbox views.
 
-import { EmptyState, Text } from "@earendil-works/elanor-react";
+import { EmptyState, IconButton, SearchDialog, Stack, Strong, Text } from "@earendil-works/elanor-react";
 import { checkValue, type EpochMs, type RequestView } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ActionRow, ErrorLine, InboxIcon, PlugConnectIcon, RowList, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	ActionRow,
+	ErrorLine,
+	ExpandLessIcon,
+	ExpandMoreIcon,
+	InboxIcon,
+	PlugConnectIcon,
+	RowList,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
 import type { EntryId } from "@earendil-works/pi-durable";
-import { type ComponentType, type ReactNode, useCallback } from "react";
+import { type ComponentType, type ReactNode, useCallback, useState } from "react";
 import styles from "./inbox.module.css";
 import { messages } from "./messages.ts";
 
@@ -68,16 +77,35 @@ export function InboxSource({
 	source: { title, session, context, by },
 	icon,
 	id,
-	time,
+	metadata,
 }: {
 	readonly source: RequestSource;
 	readonly icon: ComponentType | undefined;
 	readonly id?: string;
-	readonly time?: ReactNode;
+	/** In detail, show the timestamp and session link below the expandable title. */
+	readonly metadata?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
+	const detail = metadata !== undefined;
 	const plugin = by === "Plugin";
 	const Icon = icon ?? (plugin ? PlugConnectIcon : InboxIcon);
+	const name = (
+		<>
+			{by && (
+				<>
+					{plugin ? (
+						<span data-coding-inbox-plugin="">{t("inboxPlugin")}</span>
+					) : (
+						<Strong className={styles.person}>{by}</Strong>
+					)}
+					<span aria-hidden="true"> · </span>
+				</>
+			)}
+			<span className={styles.name} data-coding-inbox-title="" data-coding-inbox-session={session ? "" : undefined}>
+				{title}
+			</span>
+		</>
+	);
 	return (
 		<div className={styles.source} id={id}>
 			{by && !plugin ? (
@@ -87,37 +115,60 @@ export function InboxSource({
 					<Icon />
 				</span>
 			)}
-			<Text className={styles.sourceText}>
-				{by && (
-					<>
-						{plugin ? (
-							<span data-coding-inbox-plugin="">{t("inboxPlugin")}</span>
-						) : (
-							<strong className={styles.person}>{by}</strong>
-						)}
-						<span aria-hidden="true"> · </span>
-					</>
-				)}
-				<span
-					className={styles.name}
-					data-coding-inbox-title=""
-					data-coding-inbox-session={session ? "" : undefined}
-				>
-					{title}
-				</span>
-				{time && (
-					<>
-						<span aria-hidden="true"> · </span>
-						{time}
-					</>
-				)}
-			</Text>
-			{context && (
-				<Text className={styles.path} data-coding-inbox-workspace="">
-					{context}
+			{detail ? <TwoLineTitle key={title}>{name}</TwoLineTitle> : <Text className={styles.sourceText}>{name}</Text>}
+			{detail ? (
+				<Text className={styles.path} data-coding-inbox-subtitle="">
+					{context && (
+						<>
+							<span data-coding-inbox-workspace="">{context}</span>
+							<span aria-hidden="true"> · </span>
+						</>
+					)}
+					{metadata}
 				</Text>
+			) : (
+				context && (
+					<Text className={styles.path} data-coding-inbox-workspace="">
+						{context}
+					</Text>
+				)
 			)}
 		</div>
+	);
+}
+
+/** Only offer a disclosure when the name actually overflows the current pane or drawer. */
+function TwoLineTitle({ children }: { readonly children: ReactNode }) {
+	const { t } = useMessages(messages);
+	const [clipped, setClipped] = useState(false);
+	const [expanded, setExpanded] = useState(false);
+	const measure = useCallback((node: HTMLSpanElement | null) => {
+		if (!node) return;
+		const observer = new ResizeObserver(() => setClipped(node.scrollHeight > node.clientHeight));
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, []);
+	return (
+		<Stack direction="row" align="center" gap="xSmall">
+			<Text
+				className={styles.sourceText}
+				data-coding-inbox-byline=""
+				render={expanded ? undefined : <SearchDialog.ResultExcerpt ref={measure} />}
+			>
+				{children}
+			</Text>
+			{clipped && (
+				<IconButton
+					hierarchy="tertiary"
+					aria-label={t(expanded ? "inboxCollapseTitle" : "inboxExpandTitle")}
+					aria-expanded={expanded}
+					data-coding-inbox-expand=""
+					onClick={() => setExpanded(!expanded)}
+				>
+					{expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+				</IconButton>
+			)}
+		</Stack>
 	);
 }
 

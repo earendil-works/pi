@@ -14,18 +14,6 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
-.answerField {
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-	overflow-wrap: anywhere;
-}
-
-.choice {
-	align-items: center;
-	min-block-size: var(--semantic-dimension-size-x-large);
-}
-
 .icon,
 .icon > svg {
 	flex: none;
@@ -46,22 +34,4 @@
 	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
-}
-
-.detailHeader,
-.form {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.detailTitle {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.detailTitle > h2 {
-	flex: 1 1 13rem;
 }

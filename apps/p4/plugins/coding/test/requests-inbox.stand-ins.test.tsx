@@ -328,7 +328,7 @@ it("uses the replacement transcript link for both the request menu and the detai
 	await page.user.keyboard("{Escape}");
 	await waitFor(() => assert.ok(document.querySelector("[data-coding-inbox-menu]") === null));
 	await page.user.click(await present(rowSelector(FIRST)));
-	const link = await page.screen.findByRole("link", { name: "Open conversation" });
+	const link = await page.screen.findByRole("link", { name: "Open in session" });
 	assert.equal(link.getAttribute("href"), href);
 	assert.deepEqual(page.errors, []);
 });
@@ -1068,7 +1068,7 @@ it("offers the committed address only on a fresh projection, even while the draf
 	const world = fixture([waiting]);
 	const shown = await world.open(DESKTOP, LIST.replace("?", `/${FIRST}?`));
 	page = shown;
-	const link = () => shown.screen.queryByRole("link", { name: "Open conversation" });
+	const link = () => shown.screen.queryByRole("link", { name: "Open in session" });
 	const draft = await shown.screen.findByRole("textbox", { name: "Your answer" });
 	await shown.user.type(draft, "Tuesday");
 	assert.ok(link() === null);
@@ -1085,7 +1085,7 @@ it("offers the committed address only on a fresh projection, even while the draf
 	}
 	world.changed([placed]);
 	assert.equal(
-		(await shown.screen.findByRole("link", { name: "Open conversation" })).getAttribute("href"),
+		(await shown.screen.findByRole("link", { name: "Open in session" })).getAttribute("href"),
 		`/at/w/${LOOSE}/-/~c/37/~entry/80?app=pi.coding.app`,
 	);
 	const late = replyLater(placed);
@@ -1115,7 +1115,7 @@ it("offers the committed address only on a fresh projection, even while the draf
 	assert.equal((draft as HTMLTextAreaElement).value, "Tuesday");
 	assert.equal(shown.screen.getByRole<HTMLButtonElement>("button", { name: "Submit" }).disabled, false);
 	world.changed([placed]);
-	await shown.screen.findByRole("link", { name: "Open conversation" });
+	await shown.screen.findByRole("link", { name: "Open in session" });
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -1287,8 +1287,16 @@ for (const surface of ["Inbox", "transcript"]) {
 			await form.findByRole("heading", { name: input.subject });
 		}
 		const no = await form.findByRole("button", { name: "No" });
-		assert.ok(form.getByRole("button", { name: "Yes" }));
-		assert.ok(form.getByRole("button", { name: "Decline" }));
+		assert.deepEqual(
+			form
+				.getAllByRole("button", { name: /^(Decline|No|Yes)$/ })
+				.map((button) => [button.textContent, button.dataset.hierarchy]),
+			[
+				["Decline", "tertiary"],
+				["No", "secondary"],
+				["Yes", "primary"],
+			],
+		);
 		const result = { accepted: false };
 		const at = epochNow();
 		const answers = [{ person: ids.person("anna"), name: "Anna", at, answer: result }];
@@ -1698,7 +1706,7 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 	page = shown;
 	// The provider's tab is `provider-tab.ts`'s to test: none here.
 	window.open = () => null;
-	await shown.screen.findByRole("link", { name: "Open conversation" });
+	await shown.screen.findByRole("link", { name: "Open in session" });
 	// A make step's sign-in has no Sign in button: its way's row starts it.
 	await shown.user.click(await shown.screen.findByRole("button", { name: /Sign in with your browser/ }));
 	const providerLink = await shown.screen.findByRole("link", { name: /Open Anthropic to sign in/ });
@@ -1713,7 +1721,7 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 	world.behavior.read = () => fresh.promise;
 	world.changed([withoutTranscript, question(SECOND)]);
 	await waitFor(() => {
-		assert.ok(shown.screen.queryByRole("link", { name: "Open conversation" }) === null);
+		assert.ok(shown.screen.queryByRole("link", { name: "Open in session" }) === null);
 		assert.ok(shown.screen.queryByRole("link", { name: /Open Anthropic to sign in/ }) === null);
 	});
 	assert.ok(providerLink.isConnected, "the sign-in remains mounted");
@@ -1722,7 +1730,7 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 	world.behavior.read = read;
 	fresh.resolve(withoutTranscript);
 	assert.ok((await shown.screen.findByRole("link", { name: /Open Anthropic to sign in/ })) === providerLink);
-	assert.ok(shown.screen.queryByRole("link", { name: "Open conversation" }) === null);
+	assert.ok(shown.screen.queryByRole("link", { name: "Open in session" }) === null);
 	assert.deepEqual(cancelled(), []);
 
 	world.grant.set("view");
@@ -1858,7 +1866,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 				await shown.user.click(await present(viewport === PHONE ? `[data-coding-drawer] ${ENTRY}` : ENTRY));
 				await shown.user.click(await present(rowSelector(FIRST)));
 				assert.equal(shown.history.url, LIST);
-				const link = await shown.screen.findByRole("link", { name: "Open conversation" });
+				const link = await shown.screen.findByRole("link", { name: "Open in session" });
 				const piece = `/-/~c/${key}/~entry/${anchor}?app=pi.coding.app`;
 				const destination = pathTo([PI, LOOSE], piece);
 				const href = link.getAttribute("href");

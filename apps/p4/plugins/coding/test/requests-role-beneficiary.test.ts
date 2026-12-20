@@ -132,7 +132,7 @@ it(
 			assert.equal(
 				await browser.evaluate(`document.querySelector(${JSON.stringify(`${DETAIL} a`)}) === null`),
 				true,
-				"Open conversation is no longer offered",
+				"Open in session is no longer offered",
 			);
 		};
 		// Moving off the Admin's path revokes transcript Read, not Respond. Hold back the refresh to check both states.

@@ -4,6 +4,7 @@ import {
 	Button,
 	Field,
 	Fieldset,
+	Form,
 	Radio,
 	SelectionControlAndLabel,
 	Separator,
@@ -66,72 +67,66 @@ export function QuestionForm({
 	const valid = choices === undefined ? text.trim() !== "" && !tooLong : choices.includes(text);
 	const error = canAnswer && (invalid || tooLong || failed);
 	return (
-		<form
-			className={styles.form}
-			noValidate
-			onSubmit={(event) => {
-				event.preventDefault();
+		<Form
+			onFormSubmit={() => {
 				if (!canAnswer || pending) return;
 				if (!valid) setInvalid(true);
 				else void answer({ text });
 			}}
 		>
-			{!compact && <Separator />}
-			{choices === undefined ? (
-				<Field.Root className={styles.answerField} invalid={invalid || tooLong}>
-					{!compact && <Field.Label>{t("questionAnswer")}</Field.Label>}
-					<TextArea
-						aria-describedby={error ? errorId : undefined}
-						aria-label={t("questionAnswer")}
-						placeholder={compact ? t("questionAnswer") : undefined}
-						disabled={pending}
-						onValueChange={change}
-						rows={compact ? 2 : 4}
-						value={text}
-					/>
-				</Field.Root>
-			) : (
-				<Fieldset.Root
-					className={styles.answerField}
-					disabled={pending}
-					render={
-						<Radio.Group
-							aria-label={t("questionAnswer")}
+			<Stack align="stretch" gap={compact ? "small" : "medium"}>
+				{choices === undefined ? (
+					<Field.Root invalid={invalid || tooLong}>
+						<TextArea
 							aria-describedby={error ? errorId : undefined}
-							aria-invalid={invalid}
+							aria-label={t("questionAnswer")}
+							placeholder={t("questionAnswer")}
+							disabled={pending}
 							onValueChange={change}
+							rows={compact ? 2 : 4}
 							value={text}
 						/>
-					}
-				>
-					{!compact && <Fieldset.Legend>{t("questionAnswer")}</Fieldset.Legend>}
-					<Stack align="stretch" gap="xxSmall">
-						{choices.map((choice, index) => (
-							<SelectionControlAndLabel
-								className={styles.choice}
-								key={choice}
-								control={
-									<Radio.Root data-coding-answer={choice} value={choice}>
-										<Radio.Indicator />
-									</Radio.Root>
-								}
-							>
-								{labels?.[index]}
-							</SelectionControlAndLabel>
-						))}
-					</Stack>
-				</Fieldset.Root>
-			)}
-			{error && (
-				<ResponseError>
-					<span id={errorId}>{t(invalid || tooLong ? "requestInvalidAnswer" : "requestAnswerFailed")}</span>
-				</ResponseError>
-			)}
-			<RequestActions pending={pending || !canAnswer} decline={decline}>
-				<Button disabled={!canAnswer || tooLong || (compact && !valid)} pending={pending} type="submit">
-					{t(pending ? "questionSubmitting" : "questionSubmit")}
-				</Button>
-			</RequestActions>
-		</form>
+					</Field.Root>
+				) : (
+					<Fieldset.Root
+						disabled={pending}
+						render={
+							<Radio.Group
+								aria-label={t("questionAnswer")}
+								aria-describedby={error ? errorId : undefined}
+								aria-invalid={invalid}
+								onValueChange={change}
+								value={text}
+							/>
+						}
+					>
+						<Stack align="stretch" gap={compact ? "xxSmall" : "small"}>
+							{choices.map((choice, index) => (
+								<SelectionControlAndLabel
+									key={choice}
+									control={
+										<Radio.Root data-coding-answer={choice} value={choice}>
+											<Radio.Indicator />
+										</Radio.Root>
+									}
+								>
+									{labels?.[index]}
+								</SelectionControlAndLabel>
+							))}
+						</Stack>
+					</Fieldset.Root>
+				)}
+				{error && (
+					<ResponseError>
+						<span id={errorId}>{t(invalid || tooLong ? "requestInvalidAnswer" : "requestAnswerFailed")}</span>
+					</ResponseError>
+				)}
+				<RequestActions pending={pending || !canAnswer} decline={decline}>
+					<Button disabled={!canAnswer || tooLong || (compact && !valid)} pending={pending} type="submit">
+						{t(pending ? "questionSubmitting" : "questionSubmit")}
+					</Button>
+				</RequestActions>
+			</Stack>
+		</Form>
 	);
 }

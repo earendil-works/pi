@@ -13,6 +13,7 @@ import {
 	ThingKindsView,
 } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
 	InputRow,
 	type MakeState,
 	PickRow,
@@ -115,12 +116,12 @@ function RoleFields({ session, workspace, input, pending, refreshing, failed, an
 				/>
 				<PickRow
 					label={t("roleLabel")}
+					description={t("pickerAgentScope")}
 					value={grant.role}
 					options={RUNGS.map((value) => ({ value, label: t(RUNG_WORD[value]) }))}
 					onPick={blocked ? undefined : (role) => setGrant({ ...grant, role })}
 				/>
 			</RowList>
-			<Text>{t("pickerAgentScope")}</Text>
 			<Notice.Root live={false} semantic="warning">
 				<Notice.Icon />
 				<Notice.Title>{t("addAgentPrivate")}</Notice.Title>
@@ -238,7 +239,7 @@ function MakeFields({ form, offer }: { form: MakeProps; offer: MakeOffer }) {
 					/>
 				</SignInResume>
 			)}
-			{nameError ? <Text>{nameError}</Text> : state.kind === "missing" && <Text>{state.line}</Text>}
+			{nameError ? <ErrorLine text={nameError} /> : state.kind === "missing" && <Text>{state.line}</Text>}
 			{form.failed && <ResponseError />}
 			<RequestActions pending={form.pending} decline={form.decline}>
 				<Button disabled={!ready} pending={form.pending} onClick={make}>

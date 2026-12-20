@@ -4,7 +4,7 @@
 // (`asksSignIn`, as its Settings decide). A sign-in here answers the request once the server connects. A server already
 // connected (signed in from its Settings, or reached somewhere that needs none) offers Done. One the person may not
 // sign in to (no Edit there, no web address, a sign-in source's) says so, leaving Decline. A reply that fails says so
-// under the buttons. The request grants nothing: the sign-in goes through the server's own Edit, admitted as for its
+// above the buttons. The request grants nothing: the sign-in goes through the server's own Edit, admitted as for its
 // Settings. The description names the server through the target names, holding nothing live.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
@@ -145,7 +145,7 @@ function Unavailable({ form }: { readonly form: Props }) {
 	);
 }
 
-/** `children`, then Decline (and `done`, when given) at the end, and a line when the last reply failed. */
+/** The sign-in step and any reply error, followed by the same action order as other requests. */
 function Replies({
 	form,
 	done,
@@ -157,17 +157,17 @@ function Replies({
 }) {
 	const { t } = useMessages(messages);
 	return (
-		<Stack align="stretch" gap="small">
+		<Stack align="stretch" gap={form.compact ? "small" : "medium"}>
 			{children}
+			{form.failed ? <ErrorLine text={t("signInRequestFailed")} /> : null}
 			<Stack align="end">
-				<Stack direction="row" gap="small">
+				<Stack align="center" direction="row" gap="small" wrap="wrap">
 					<Button disabled={form.pending} hierarchy="tertiary" onClick={() => void form.decline()}>
 						{t("signInRequestDecline")}
 					</Button>
 					{done}
 				</Stack>
 			</Stack>
-			{form.failed ? <ErrorLine text={t("signInRequestFailed")} /> : null}
 		</Stack>
 	);
 }

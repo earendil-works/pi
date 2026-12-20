@@ -80,6 +80,8 @@ export const messages = codingPlugin.messages({
 		inboxUndo: "Undo",
 		inboxPlugin: "Plugin",
 		inboxOpenSession: "Open in session",
+		inboxExpandTitle: "Show full title",
+		inboxCollapseTitle: "Collapse title",
 		inboxHistory: "History",
 		inboxAnswered: "You answered",
 		inboxAnsweredBy: (name: string) => `Answered by ${name}`,
@@ -102,7 +104,6 @@ export const messages = codingPlugin.messages({
 		inboxBack: "Back to Inbox",
 		inboxPrevious: "Previous request",
 		inboxNext: "Next request",
-		requestOpenConversation: "Open conversation",
 		requestUnavailable: "This request is unavailable.",
 		requestLoadFailed: "Couldn't load the request.",
 		// The rail's top row.

@@ -5255,7 +5255,7 @@ Question form can show the reader's own validated answer from `mine` on a fresh 
 The list opens in Coding's main area. Selecting a row opens the request in the right pane on desktop
 or in a bottom drawer on a phone. The desktop layout follows Global Settings and shows only the detail
 when the two panes no longer fit.
-**Open conversation** needs transcript Read and
+**Open in session** needs transcript Read and
 a committed entry in the current projection. Transcript draws one card for `pi.things.request`.
 The built-in asking tools show call summaries separate from their stored cards. For an inline response,
 `Request.read({ at: { session, conversation, entry } })` requires transcript Read and a matching committed placement.
