@@ -2,18 +2,18 @@
 # it from npm (`npm run release:p4:local`, apps/p4/scripts/release-local.ts), then the test run against the install.
 # On Linux, where every case of it runs: `childrenOf` (apps/p4/test/support.ts) reads /proc.
 #
-# It tests one commit, `sha`: the Mac release workflow calls it with the commit it signs, and signs only when it passed;
-# build-binaries.yml calls it with a release's commit and `keep-tarball`, and publishes the p4 tarball it tested;
-# a dispatch tests its input, or the dispatched ref's commit without one. A caller grants each of its jobs
-# `contents: read` at least: the jobs here ask for no more, and a called workflow can't have more than its caller gave.
+# It tests one commit, `sha`: build-binaries.yml calls it with a release's commit and `keep-tarball`, and publishes the
+# p4 tarball it tested; a dispatch tests its input, or the dispatched ref's commit without one. The Mac app's workflow
+# runs the same test against the pieces it ships (its build-pi-roam's trial), not this npm form. A caller grants each of
+# its jobs `contents: read` at least: the jobs here ask for no more, and a called workflow can't have more than its
+# caller gave.
 #
 #   daemons  every system's pi-env daemon, built from the commit (env-daemons.yml): what an npm release of it ships in
 #            pi-env's bin/, and what release-local.ts refuses to build without. build-binaries.yml builds them once for
-#            the whole run (its publish-npm takes the same artifacts), and pi-roam-mac-release.yml once with its build's
-#            version (the app and dl's pieces ship them); both pass `daemons-built`: none built again.
+#            the whole run (its publish-npm takes the same artifacts) and passes `daemons-built`: none built again.
 #   release  the checkout installed with pi-ai's model data (the caller's artifact `model-data`, fetched once for its
-#            whole run, as pi-roam-mac-release.yml does; without one, hydrate:model-data here), the daemons in
-#            packages/env/bin/ with mode 755 again (artifacts lose it), then release:p4:local, which builds p4 and the
+#            whole run; without one, hydrate:model-data here), the daemons in packages/env/bin/ with mode 755 again
+#            (artifacts lose it), then release:p4:local, which builds p4 and the
 #            workspace packages it ships, installs the tarballs in a temporary folder and runs the release test against
 #            it, its device policy case included (`P4_RELEASE_ETC_PI=1`: the runner's passwordless sudo writes a bad
 #            /etc/pi/pi.json for that case alone and the case removes it; a step after the test removes it again

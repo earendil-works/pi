@@ -1,16 +1,16 @@
 #!/bin/bash
-# Unpacks a p4 build's tar, `pi-roam-build.tar` (.github/workflows/pi-roam-build.yml: the folder
+# Unpacks a p4 build's tar, `pi-roam-build.tar` (pi-roam-mac-release.yml's build-pi-roam: the folder
 # `npm run pieces:p4:local` writes, `manifest.json` and `files/<piece>`), as a job unpacks another job's artifact. First
 # its sha256, the one the building job gave; then that it is a tar (the ustar magic, which GNU tar and bsdtar both
 # write) whose entries are exactly one regular `manifest.json`, one folder `files/` and one or more regular pieces in
 # it, `<name>.tar.gz` in lowercase (no `/` and so no `..`, no name twice), with the modes `pieces:p4:local` writes them
-# with (its umask is 022), which pi-roam-build.yml packs as they are: 644, the folder 755 (a folder without its search
+# with (its umask is 022), which build-pi-roam packs as they are: 644, the folder 755 (a folder without its search
 # bit would hide what is in it from the check below); then it unpacks into a fresh folder of its own and refuses a file
 # with more than one link (bsdtar lists a hard link whose header carries a size as a regular file), so nothing lands
 # elsewhere or names another file. Whoever takes a piece checks it against the manifest (payload.sh, publish-pieces.sh).
 # Not bounded: the tar's size or its entries' count, as in app-zip.sh: a huge one fails the job (a full disk), which is
-# a matter of availability, not of what lands where. CI's p4 build, its Mac build job and publish-cli (Ubuntu) run it:
-# bash, tar and shasum of either system.
+# a matter of availability, not of what lands where. build-pi-roam and publish-cli (Ubuntu) and build-app (macOS) run
+# it: bash, tar and shasum of either system.
 #
 #   ./scripts/unpack-build.sh <tar> <sha256> <folder>   → prints <folder>; the folder must not exist
 set -euo pipefail

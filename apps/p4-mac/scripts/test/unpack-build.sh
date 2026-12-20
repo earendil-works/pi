@@ -5,7 +5,7 @@
 # a name twice, a tar whose manifest has another name and one whose files/ has another mode each fail before anything
 # is unpacked; a hard link that lists as a regular file fails after, and leaves nothing.
 
-# The modes pi-roam-build.yml packs with, whatever the harness's umask.
+# The modes build-pi-roam packs with, whatever the harness's umask.
 umask 022
 
 # $scratch/build.tar of a folder as `pieces:p4:local` writes it (the manifest and one piece), made of tar's arguments
