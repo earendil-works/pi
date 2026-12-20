@@ -1095,10 +1095,10 @@
 	content: "";
 	position: absolute;
 	z-index: -1;
-	inset-block: calc(-1 * var(--semantic-dimension-space-padding-large)) 0;
+	inset-block: calc(-1 * var(--semantic-dimension-space-padding-xxx-large)) 0;
 	inset-inline: calc(-1 * var(--transcript-column-padding, 0px));
 	background-color: var(--semantic-color-background-canvas);
-	mask-image: linear-gradient(transparent, #000 70%);
+	mask-image: linear-gradient(transparent, #000);
 	pointer-events: none;
 }
 
