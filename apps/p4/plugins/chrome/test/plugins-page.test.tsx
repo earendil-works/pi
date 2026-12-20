@@ -564,13 +564,13 @@ describe("the owner's Plugins page", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	// Opus, post-landing review of 1c-3a: on a phone's home screen the app had no way out.
-	it("goes up from the list to Home, a link, at both widths", async () => {
+	// Mario: "‹ Home" took a person who came from a session to Home. Back goes where they came from, and the frame's
+	// menu (the corner's, a phone's ☰) offers Home at both widths, also in an app on a phone's home screen.
+	it("has no way up of its own from the list, at both widths", async () => {
 		for (const viewport of [DESKTOP, PHONE]) {
 			const shown = await open(LIST, viewport);
 			await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-list]") !== null));
-			assert.equal(document.querySelector("[data-chrome-plugin-up]")?.getAttribute("href"), "/");
-			assert.equal(document.querySelector("[data-chrome-plugin-up]")?.textContent, "Home");
+			assert.ok(document.querySelector("[data-chrome-plugin-up]") === null);
 			assert.deepEqual(shown.errors, []);
 			page = undefined;
 			await shown.close(context);

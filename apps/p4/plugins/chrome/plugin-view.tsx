@@ -435,7 +435,7 @@ function useRead<T, P extends string | undefined>(
 	};
 }
 
-/** "‹ <label>": a page's way up, a link (the Plugins app's list up to Home, a view up to the list). */
+/** "‹ <label>": a page's way up, a link (a plugin's view up to the list, a topic up to its plugin's view). */
 export function Up({ href, label }: { readonly href: string; readonly label: string }) {
 	return (
 		<ButtonLink

@@ -9083,8 +9083,8 @@ eviction bounds the rest (a session never opened again).
 The owner's Plugins page, the chrome's own Plugins app (`PluginsApp`, `pi.chrome.plugins`, unlisted: no Switch app, tile
 or Opens with offers it; `/?app=pi.chrome.plugins`; opened by the Plugins chip, Pi's Settings ("This Pi → Plugins"),
 ⌘K's Plugins, and, for an owner, Plugins in the corner button's menu and the phone's apps sheet, and "Open Plugins" on
-home with nothing to show; "‹ Home" at its top goes up to home, as an app on a phone's home screen has no Back of its
-own; it shows no target: an address focusing one in it, as ⌘K's Go to from it makes, goes in place to where the
+home with nothing to show; no way up of its own: Back goes where the person came from (a session's card, Settings),
+and the frame's menu offers Home, also in an app on a phone's home screen; it shows no target: an address focusing one in it, as ⌘K's Go to from it makes, goes in place to where the
 target's defaults show it): the rows in two groups, Yours (the owner's folders and the plugins installed from npm or git, whose line starts with their source's label) and Earendil, one row per plugin
 by its manifest's title (in the reader's language through `PluginTexts`, `usePluginWords`; a folder without a manifest
 its name in words), failed first, then by title. A plugin with a switch shows it with a muted line (its state when it
