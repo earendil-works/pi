@@ -24,12 +24,16 @@
 }
 
 /* A phone: upright, 70% of the window's height in a phone's proportions (60% and slimmer in a window over 1400px high),
- * squircle corners, the card on its whole screen (`.sheet`), inside its edge (`.chrome`). */
+ * at most the tour's room (the frame's size container, `100cqb`) so the tour's bar under it stands where it stands on
+ * the other steps; squircle corners, the card on its whole screen (`.sheet`), inside its edge (`.chrome`). The width is
+ * set, not taken from `aspect-ratio`: its content is all out of flow, and WebKit (Safari, the Mac app) sizes such a box
+ * in a shrink-to-fit column to nothing, a bare line. */
 .phone {
+	--phone-height: min(70vh, 100cqb);
 	position: relative;
 	display: flex;
-	block-size: 70vh;
-	aspect-ratio: 10 / 18;
+	block-size: var(--phone-height);
+	inline-size: calc(var(--phone-height) * 10 / 18);
 	max-inline-size: 100%;
 	padding: 3px;
 	overflow: hidden;
@@ -53,8 +57,8 @@
 
 @media (height > 1400px) {
 	.phone {
-		block-size: 60vh;
-		aspect-ratio: 9 / 18;
+		--phone-height: min(60vh, 100cqb);
+		inline-size: calc(var(--phone-height) * 9 / 18);
 	}
 }
 

@@ -302,29 +302,33 @@ function TourPage({ pi, shown, progress, opening, moves, back, open, rewind, bar
 			)}
 		</TourChat>
 	);
+	// On the anywhere step the bar sits right under the phone, and before the first ask on the make step under the
+	// composer, as out of a talk under the card; else at the window's bottom, under the session.
+	if (step === "anywhere")
+		return (
+			<TourFrame
+				bar={<TourBar {...bar} nav={null} />}
+				box={null}
+				card={
+					<div className={styles.phoneStep}>
+						<div className={styles.phone} data-tour-phone="">
+							<div className={styles.sheet} data-tour-sheet="">
+								{card}
+							</div>
+							<div aria-hidden="true" className={styles.chrome} data-tour-phone-chrome="" />
+						</div>
+					</div>
+				}
+				layout="phone"
+				step={step}
+			/>
+		);
+	if (asking)
+		return <TourFrame bar={<TourBar {...bar} nav={null} />} box={box} card={chat} layout="ask" step={step} />;
 	return (
 		<>
 			<TourBar {...bar} nav={null} />
-			{step === "anywhere" ? (
-				<TourFrame
-					bar={null}
-					box={null}
-					card={
-						<div className={styles.phoneStep}>
-							<div className={styles.phone} data-tour-phone="">
-								<div className={styles.sheet} data-tour-sheet="">
-									{card}
-								</div>
-								<div aria-hidden="true" className={styles.chrome} data-tour-phone-chrome="" />
-							</div>
-						</div>
-					}
-					layout="phone"
-					step={step}
-				/>
-			) : (
-				<TourFrame bar={null} box={box} card={chat} layout={asking ? "ask" : "talk"} step={step} />
-			)}
+			<TourFrame bar={null} box={box} card={chat} layout="talk" step={step} />
 		</>
 	);
 }

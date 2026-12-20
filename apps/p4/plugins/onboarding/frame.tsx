@@ -9,7 +9,9 @@
 // place; with none, the slot goes), the control. Back and Next (`TourNav`), Back left and Next right: out of a talk in
 // the tour's bar, around its presses; in the session under the card. The lockup, the map and the card carry view
 // transition names: a step change (`morph`) glides them. The tour's bar (`TourBar`), End the tour in it: out of a talk
-// right under the card (the frame draws it), else at the window's bottom.
+// right under the card's room; before the first ask on the make step and on the anywhere step the frame keeps the same
+// room, unseen, the session or the phone in its middle, so the bar stands where it stands on every other step; else
+// at the window's bottom.
 
 import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { HomeApp } from "@earendil-works/p4/v1/home";
@@ -35,7 +37,7 @@ export type TourFrameProps = {
 	readonly layout: TourLayout;
 	readonly box: ReactNode;
 	readonly card: ReactNode;
-	/** The tour's bar (`TourBar`) under the card, out of a talk (`null`: the page draws it at the window's bottom). */
+	/** The tour's bar (`TourBar`) under the card's room (`null`: the page draws it at the window's bottom). */
 	readonly bar: ReactNode;
 };
 
@@ -48,31 +50,52 @@ export type TourLayout = "page" | "talk" | "ask" | "phone";
 /** The frame (see the file's head). */
 export function TourFrame({ step, layout, box, card, bar }: TourFrameProps) {
 	const talking = layout !== "page";
+	const alone = layout === "ask" || layout === "phone";
+	const body = (
+		<div className={styles.body}>
+			{alone ? null : (
+				<div className={styles.stage} data-tour-box="">
+					{box}
+				</div>
+			)}
+			<div className={styles.panel}>{card}</div>
+		</div>
+	);
 	return (
 		<div
 			className={styles.tour}
-			data-asking={layout === "ask" || layout === "phone" ? "" : undefined}
+			data-asking={alone ? "" : undefined}
 			data-phone={layout === "phone" ? "" : undefined}
 			data-talking={talking ? "" : undefined}
 			data-tour-frame={step}
 		>
-			{talking ? null : (
-				<header className={styles.head}>
-					<div className={styles.logo}>
-						<Hero />
+			{talking ? null : <Head />}
+			{alone ? (
+				// The page's room (its head and the box's and card's room, unseen), the session or the phone in its middle:
+				// the tour's bar under it stands where Back and Next stand on every other step.
+				<div className={styles.room}>
+					<div aria-hidden="true" className={styles.roomHead} data-tour-room-head="" inert>
+						<Head />
 					</div>
-				</header>
+					<div className={styles.roomRest} />
+					{body}
+				</div>
+			) : (
+				body
 			)}
-			<div className={styles.body}>
-				{layout === "ask" || layout === "phone" ? null : (
-					<div className={styles.stage} data-tour-box="">
-						{box}
-					</div>
-				)}
-				<div className={styles.panel}>{card}</div>
-			</div>
 			{bar}
 		</div>
+	);
+}
+
+/** The head: Home's lockup with its tagline. */
+function Head() {
+	return (
+		<header className={styles.head}>
+			<div className={styles.logo}>
+				<Hero />
+			</div>
+		</header>
 	);
 }
 

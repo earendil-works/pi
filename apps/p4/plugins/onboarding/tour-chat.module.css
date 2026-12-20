@@ -14,9 +14,10 @@
 	border-radius: var(--semantic-dimension-radius-medium);
 }
 
-/* Before the first ask on the make step: no frame, the intro and the composer under it in the middle of the screen. */
+/* Before the first ask on the make step: no frame, the intro and the composer under it, as tall as they are (the frame
+ * puts them in the middle of the screen, the tour's bar right under them). */
 .chat[data-asking] {
-	justify-content: center;
+	block-size: auto;
 	gap: var(--semantic-dimension-space-gap-x-large);
 	border-color: transparent;
 }

@@ -395,7 +395,8 @@ describe("the onboarding app's shell", () => {
 		});
 		await waitFor(() => assert.ok(shown().talking, "talking"), { timeout: 4000 });
 		assert.deepEqual([shown().sentence, shown().next], [null, "none"]);
-		assert.ok(document.querySelector("[data-hero]") === null, "no head");
+		// The frame keeps the head's room, unseen (`data-tour-room-head`): no head shows.
+		assert.ok(document.querySelector("[data-hero]:not([data-tour-room-head] *)") === null, "no head");
 	});
 
 	it("ends in the phone: the bar's End the tour opens the session in Coding and records the end", async () => {
