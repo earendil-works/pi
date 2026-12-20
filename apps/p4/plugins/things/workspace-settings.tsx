@@ -856,6 +856,7 @@ function Manage({
 										: (next) => action.overlap((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
 								}
 								opensWith={opensWith}
+								pending={action.pending}
 								target={target}
 							/>
 						) : null}

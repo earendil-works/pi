@@ -68,10 +68,12 @@ export function OpensWithRow({
 	choices: all,
 	opensWith,
 	onChoose,
+	pending,
 }: {
 	readonly target: SettingsTarget;
 	readonly choices: readonly OpensWithChoice[];
 	readonly opensWith: OpensWith;
+	readonly pending: boolean;
 	readonly onChoose: ((next: OpensWith) => void) | undefined;
 }) {
 	const { t } = useMessages(page);
@@ -94,6 +96,8 @@ export function OpensWithRow({
 				{ value: "", label: fallback },
 				...all.map((choice) => ({ value: choice.key, label: choice.label })),
 			]}
+			pending={pending}
+			presentation="dropdown"
 			value={chosen}
 		/>
 	);

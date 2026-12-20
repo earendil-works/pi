@@ -515,6 +515,7 @@ function Manage({
 										)
 						}
 						opensWith={opensWith}
+						pending={action.pending}
 						target={target}
 					/>
 				) : null}

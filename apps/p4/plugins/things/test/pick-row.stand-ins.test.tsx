@@ -1,17 +1,12 @@
-// A PickRow on page stand-ins: the default desktop menu over Opens with (the things probe's settings), and
-// the opt-in dropdown on desktop and phone. The default phone sheet and Back run in pick-row.test.ts.
+// A PickRow on page stand-ins: the default menu and sheet, and the opt-in dropdown on desktop and phone.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { PickRow, RowList } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import testApp from "../../../test/plugins/test-app/web.tsx";
-import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
-
-const ROW = "[data-things-opens-with]";
 
 let page: PageStandIns | undefined;
 
@@ -35,46 +30,43 @@ function present(selector: string): Promise<HTMLElement> {
 	});
 }
 
-describe("a pick row on stand-ins (desktop)", () => {
-	it("picks a value from its menu, sent at once", async () => {
-		page = await thingsProbe(
-			"settings",
-			{},
-			{
-				tree: {
-					workspace: PI,
-					kind: ids.kind("pi.things.pi"),
-					name: "Root",
-					children: [{ workspace: TEAM, kind: PLACE, name: "Team", ticks: ["move", "rename", "hide"] }],
-				},
-				facets: [{ name: "test-app", facet: testApp }],
-				answers: ({ method }) => (method === "setOpensWith" ? null : undefined),
-				viewport: DESKTOP,
-			},
-		);
-		// Words alone until the Rename tick is known: pressed once it is a button.
-		const row = await waitFor(() => {
-			const found = document.querySelector<HTMLElement>(ROW);
-			assert.equal(found?.tagName, "BUTTON", "a button");
-			return found!;
+describe("a pick row's default presentation", () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`picks from a ${viewport.phone ? "sheet" : "menu"} and closes`, async () => {
+			page = await pageStandIns({ builtIns: ["things"], viewport }, context);
+			const picks: string[] = [];
+			page.render(
+				<RowList>
+					<PickRow
+						label="Role"
+						options={[
+							{ value: "viewer", label: "Viewer" },
+							{ value: "editor", label: "Editor" },
+						]}
+						value="viewer"
+						onPick={(value) => picks.push(value)}
+					/>
+				</RowList>,
+			);
+			const before = page.history.index;
+			await page.user.click(await present("li button"));
+			const option = await present('[data-pick-option="editor"]');
+			if (viewport.phone) {
+				assert.ok(option.closest("[data-pick-sheet]") !== null);
+				assert.equal(page.history.index, before + 1);
+				page.back();
+				await waitFor(() => assert.ok(document.querySelector("[data-pick-sheet]") === null));
+				assert.deepEqual(picks, []);
+				await page.user.click(await present("li button"));
+			} else {
+				assert.equal(option.getAttribute("role"), "menuitemradio");
+				assert.equal(page.history.index, before);
+			}
+			await page.user.click(await present('[data-pick-option="editor"]'));
+			await waitFor(() => assert.ok(document.querySelector("[data-pick-option]") === null));
+			assert.deepEqual(picks, ["editor"]);
 		});
-		await page.user.click(row);
-		const option = await present('[data-pick-option="app p4-test-app.global"]');
-		assert.ok(document.querySelector("[data-pick-sheet]") === null, "a menu, no sheet");
-		await page.user.click(option);
-		await waitFor(() => assert.ok(document.querySelector("[data-pick-option]") === null, "the menu closed"));
-		assert.deepEqual(
-			page.log.calls.map(({ method, params, args }) => ({ method, params, args })),
-			[
-				{
-					method: "setOpensWith",
-					params: { workspace: TEAM },
-					args: { opensWith: { kind: "app", app: "p4-test-app.global" } },
-				},
-			],
-			"the pick sent at once",
-		);
-	});
+	}
 });
 
 describe("a pick row with a dropdown", () => {

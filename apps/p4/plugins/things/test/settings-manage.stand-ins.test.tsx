@@ -141,6 +141,10 @@ describe("a workspace's Settings without Rename on stand-ins", () => {
 		await present(`${FACE} [data-things-head] [data-things-name]`);
 		const opensWith = await present("[data-things-opens-with]");
 		assert.ok(document.querySelector("[data-things-rename-open]") === null, "no Rename");
-		assert.notEqual(opensWith.tagName, "BUTTON", "Opens with is words alone without Rename");
+		assert.equal(
+			opensWith.querySelector('[role="combobox"]') === null,
+			true,
+			"Opens with is words alone without Rename",
+		);
 	});
 });

@@ -18,7 +18,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	it("a workspace's Opens with offers its kind's views, those offered on its kind and the all-workspace views; a choice sets it on itself", async () => {
 		await paging("anna", async (page, { pi, A, C }) => {
 			await page.open(`/w/${pi}/${A}/${C}/settings`);
-			await press({ page }, "[data-things-opens-with]");
+			await press({ page }, '[data-things-opens-with] [role="combobox"]');
 			for (const view of ["p4-test-app.child", "p4-test-app.kids", "p4-test-app.wide"])
 				await page.browser.wait(`document.querySelector('[data-pick-option="view ${view}"]') !== null`);
 			await press({ page }, `[data-pick-option="view p4-test-app.child"]`);
@@ -34,7 +34,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	it("a workspace's Opens with offers the apps too; one chosen holds below: Default reads As above there", async () => {
 		await paging("anna", async (page, { pi, A, C }) => {
 			await page.open(`/w/${pi}/${A}/settings`);
-			await press({ page }, "[data-things-opens-with]");
+			await press({ page }, '[data-things-opens-with] [role="combobox"]');
 			await page.browser.wait(`document.querySelector('[data-pick-option="app p4-test-app.global"]') !== null`);
 			// An app not listed (ERNDL-1550) isn't offered.
 			assert.equal(
@@ -52,7 +52,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 			await eventually(opensWith, (value) => value?.kind === "app" && value.app === "p4-test-app.global");
 			// At A, its own app is no "Inherited": Default is what A would open with without it.
 			await page.browser.wait(`document.querySelector("[data-things-opens-with]")?.textContent.endsWith("Global")`);
-			await press({ page }, "[data-things-opens-with]");
+			await press({ page }, '[data-things-opens-with] [role="combobox"]');
 			await page.browser.wait(`document.querySelector('[data-pick-option=""]') !== null`);
 			assert.equal(
 				await page.browser.text(`[data-pick-option=""]`),
