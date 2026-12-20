@@ -21,7 +21,8 @@ publish() {
 		<?xml version="1.0" encoding="utf-8"?>
 		<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="$version"
 		  Uri="$channel/Pi.appinstaller">
-		  <MainBundle Name="Earendil.PiDev" Publisher="CN=Earendil Inc." Version="$version" Uri="$channel/files/$bundle" />
+		  <MainBundle Name="Earendil.PiDev" Publisher="CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
+		    Version="$version" Uri="$channel/files/$bundle" />
 		</AppInstaller>
 	FEED
 	echo "$version" >"$scratch/dl/version"

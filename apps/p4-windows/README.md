@@ -188,7 +188,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 - **The package** (`PackageTests.cs`, category Package, `tools/vm package-test` on the bundle `PI_BUNDLE` names,
   packed with the feed `PI_FEED`; the other commands leave them out): the bundle holds x64 and ARM64 and installs
   this PC's, for the person with the desktop session's limited token, as "Pi Roam" by Earendil Inc (the signer's CN,
-  which App Installer shows) and Earendil Inc. (the manifest's publisher name, which Start and Settings show); the
+  which App Installer shows, and the manifest's publisher name, which Start and Settings show: one spelling); the
   package carries its channel's `Pi.appinstaller`, naming the feed and this very bundle; launched from its AUMID on a
   PC where Pi Roam never ran, it shows its page and writes its data to `%LocalAppData%\Earendil.PiDev`, nothing to the
   package's `LocalCache` (mutation-checked: `packagedClassicApp` fails it); started through its alias `pi-app` with
@@ -224,7 +224,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 Builds for people are MSIX (ERNDL-1219, ERNDL-1387): one package per architecture, packed from its `dotnet publish`
 folder, in one `.msixbundle` that installs for the person without admin rights and that App Installer shows as "Pi Roam"
 by Earendil Inc (the manifest's `DisplayName` and the signer's CN; Start and Settings name the publisher by the
-manifest's `PublisherDisplayName`, Earendil Inc.; its identity, `Earendil.PiDev`, stays, so an installed package updates
+manifest's `PublisherDisplayName`, spelled as the CN; its identity, `Earendil.PiDev`, stays, so an installed package updates
 in place and only its name in Start and Settings changes). Development builds stay unpackaged, with the same data
 folder.
 

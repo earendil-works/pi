@@ -13,7 +13,7 @@
   <Identity Name="Earendil.PiDev" Publisher="CN=set by pack.ps1" Version="0.0.0.0" ProcessorArchitecture="neutral" />
   <Properties>
     <DisplayName>Pi Roam</DisplayName>
-    <PublisherDisplayName>Earendil Inc.</PublisherDisplayName>
+    <PublisherDisplayName>Earendil Inc</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>

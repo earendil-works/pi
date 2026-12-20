@@ -86,10 +86,11 @@ public sealed class PackageTests
 			"the bundle was installed with an administrator's token");
 		Assert.AreEqual("Pi Roam", installed!.DisplayName);
 		// App Installer names the publisher by the signer's CN (the package's Publisher, which is the signer's subject:
-		// the test certificate's CN is the release's), Start and Settings by the manifest's PublisherDisplayName.
+		// the test certificate's CN is the release's), Start and Settings by the manifest's PublisherDisplayName: one
+		// spelling for both.
 		Assert.IsTrue(
 			installed.Id.Publisher.StartsWith("CN=Earendil Inc, ", StringComparison.Ordinal), installed.Id.Publisher);
-		Assert.AreEqual("Earendil Inc.", installed.PublisherDisplayName);
+		Assert.AreEqual("Earendil Inc", installed.PublisherDisplayName);
 	}
 
 	[TestMethod]
