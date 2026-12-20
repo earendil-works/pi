@@ -4,16 +4,28 @@
 // the tools and the address as a value, nothing to press; a Viewer sees the status and the tools, no field (both moved
 // from `web.test.ts`, ERNDL-1768). One action saves the changed alias and transport. A server kept from this Pi's
 // mcp.json shows its address read only with the file's line, its alias and sign-in as any server's; seen read only, no
-// sign-in. The part in a browser on the real server: `web.test.ts`.
+// sign-in. A managed server links to the account only while it is visible. A refused transport stays editable without
+// repeating an alias write that already landed. The part in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, type KeptFrom, type PluginName } from "@earendil-works/p4/v1";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type KeptFrom,
+	type MessageData,
+	Pi,
+	type PluginName,
+	Translations,
+} from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { RadiusAccount, messages as radiusMessages } from "@earendil-works/p4/v1/radius";
+import { ids, PHONE } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
+	type StandInAnswers,
 	type StandInValue,
 	standIn,
 	standInValue,
@@ -28,6 +40,7 @@ import mcpWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const server = ids.thing("files", McpServerKind);
+const account = ids.thing("account", RadiusAccount);
 
 /** A part's route: none. */
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
@@ -141,27 +154,47 @@ function FakeSignIn({ onDone }: SignInFormProps) {
 async function editable(
 	transport: StandInValue<McpTransport | null>,
 	status: StandInValue<McpStatus>,
-	{ ticks = ["read", "use", "edit"], listed = [] }: { readonly ticks?: string[]; readonly listed?: McpTool[] } = {},
+	{
+		ticks = ["read", "use", "edit"],
+		listed = [],
+		source = null,
+		answers = ({ method }) => (method === "setAlias" || method === "setTransport" ? null : undefined),
+	}: {
+		readonly ticks?: string[];
+		readonly listed?: McpTool[];
+		readonly source?: { readonly label: MessageData } | null;
+		readonly answers?: StandInAnswers;
+	} = {},
 ): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			builtIns: ["things"],
 			tree: {
 				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
+				kind: Pi.name,
 				name: "Pi",
-				things: [{ thing: server, kind: McpServerKind.name, name: "Files", ticks }],
+				things: [
+					{ thing: server, kind: McpServerKind.name, name: "Files", ticks },
+					{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] },
+				],
 			},
 			components: [componentOf(SignInForm, FakeSignIn)],
-			// The plugin's page facet: its texts.
-			facets: [{ name: "mcp", facet: mcpWeb }],
-			answers: ({ method }) => (method === "setAlias" || method === "setTransport" ? null : undefined),
+			facets: [
+				{ name: "mcp", facet: mcpWeb },
+				{
+					name: "radius",
+					facet: defineFacet((_host, self) => {
+						self.contribute(Translations, radiusMessages.translations);
+					}),
+				},
+			],
+			answers,
 			serve: [
 				standIn(McpServerKind, ({ self, answer }) => ({
 					transport: () => transport.watch(self),
 					status: () => status.watch(self),
 					tools: () => constant(listed),
-					source: () => constant(null),
+					source: () => constant(source),
 					alias: () => constant(""),
 					inputSchemas: () => constant({}),
 					outputSchemas: () => constant({}),
@@ -247,6 +280,85 @@ describe("an MCP server's Settings with Edit", () => {
 			]),
 		);
 		await waitFor(() => assert.equal(save.disabled, true, "both drafts saved"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("picks a program in place on a phone and retries only the refused transport", async () => {
+		const first = Promise.withResolvers<null>();
+		let attempts = 0;
+		page = await editable(standInValue<McpTransport | null>(AT_A), standInValue<McpStatus>({ kind: "connected" }), {
+			answers: ({ method }) => {
+				if (method === "setTransport" && ++attempts === 1) return first.promise;
+				return null;
+			},
+		});
+		page.behavior.setViewport(PHONE);
+		page.render(<EditPart />);
+		await page.user.click(await shown('[data-mcp-kind] [role="combobox"]'));
+		await shown('[data-open] [data-pick-option="http"][aria-selected="true"]');
+		await page.user.click(await shown('[data-open] [data-pick-option="stdio"]'));
+		const command = (await shown("input[data-mcp-command]")) as HTMLInputElement;
+		await page.user.type(command, "server --local");
+		await page.user.type(await shown("input[data-mcp-folder]"), "/work");
+		await page.user.type(await shown("input[data-mcp-alias]"), "local");
+		assert.deepEqual(writes(page), []);
+		const save = await shown("[data-mcp-save]");
+		await page.user.click(save);
+		await waitFor(() => assert.equal(attempts, 1));
+		await shown("[data-mcp-reconnect]:disabled");
+		first.reject(new Error("Refused"));
+		await shown("[data-error-line]");
+		assert.equal(command.value, "server --local");
+		await page.user.click(save);
+		await shown("[data-mcp-save]:disabled");
+		const transport = [
+			"setTransport",
+			{ transport: { kind: "stdio", command: "server", args: ["--local"], folder: "/work" } },
+		];
+		assert.deepEqual(writes(page), [["setAlias", { alias: "local" }], transport, transport]);
+		assert.ok(document.querySelector("[data-error-line]") === null);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps a sign-in requirement visible in the empty Tools drawer and reconnects from Settings", async () => {
+		page = await editable(
+			standInValue<McpTransport | null>(AT_A),
+			standInValue<McpStatus>({
+				kind: "signIn",
+				problem: { message: messages.message("signInNeeded"), details: "" },
+			}),
+			{ answers: ({ method }) => (method === "reconnect" ? null : undefined) },
+		);
+		page.behavior.setViewport(PHONE);
+		page.render(<EditPart />);
+		await page.user.click(await shown("[data-mcp-tools-open]"));
+		await shown('[data-things-row-sheet] [data-mcp-status="signIn"]');
+		await page.screen.findByText("No tools available.");
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(document.querySelector("[data-things-row-sheet]") === null));
+		await page.user.click(await shown("[data-mcp-reconnect]"));
+		await waitFor(() => assert.equal(page!.log.calls.filter(({ method }) => method === "reconnect").length, 1));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("links a managed server to the visible Radius account, not to a local sign-in", async () => {
+		page = await editable(
+			standInValue<McpTransport | null>(AT_A),
+			standInValue<McpStatus>({
+				kind: "signIn",
+				problem: { message: radiusMessages.message("mcpSignedOut"), details: "" },
+			}),
+			{ source: { label: radiusMessages.message("mcpSource") } },
+		);
+		page.render(<EditPart />);
+		const link = await shown("a[data-mcp-account]");
+		assert.equal(link.getAttribute("href"), `/at/w/${pi}/t/${account}/settings`);
+		assert.ok(document.querySelector("[data-mcp-sign-in], [data-mcp-alias], [data-mcp-save]") === null);
+		await shown("[data-mcp-reconnect]");
+		page.behavior.setTicks(account, []);
+		await waitFor(() => assert.ok(document.querySelector("[data-mcp-account]") === null));
+		assert.equal((await shown("[data-mcp-source]")).textContent, "Address and sign-in: this Pi's Radius account");
+		await shown("[data-mcp-tools-open]");
 		assert.deepEqual(page.errors, []);
 	});
 

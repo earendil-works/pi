@@ -31,7 +31,7 @@ export const messages = mcpPlugin.messages({
 		aliasLine: "Agents see this server’s tools as mcp__alias__tool.",
 		reconnect: "Reconnect",
 		tools: "Tools",
-		noTools: "The server offers no tools.",
+		noTools: "No tools available.",
 		connecting: "Connecting…",
 		connected: "Connected",
 		connectedTools: (count: number) => (count === 1 ? "Connected · 1 tool" : `Connected · ${count} tools`),
@@ -73,7 +73,7 @@ export const messages = mcpPlugin.messages({
 		sourceGoneProblem: "The account Pi signs in to this server with is no longer in Pi.",
 		// A change of the address of a server kept from an mcp.json file (this Pi's or its administrator's), refused.
 		keptField: (file: string) => `Its address is set in ${file} and can't be changed here.`,
-		signedInThrough: (label: string) => `Signed in through ${label}`,
+		managedBy: (label: string) => `Address and sign-in: ${label}`,
 		filesTitle: "mcp.json",
 		filesTickRead: "See which files' servers run",
 		filesTickEdit: "Change which files' servers run",

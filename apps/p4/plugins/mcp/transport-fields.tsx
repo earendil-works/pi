@@ -30,6 +30,7 @@ export function TransportFields({
 					label={t("connectsThrough")}
 					onPick={(kind) => onChange({ ...value, kind })}
 					options={options}
+					presentation="dropdown"
 					value={value.kind}
 				/>
 				{value.kind === "http" ? (
