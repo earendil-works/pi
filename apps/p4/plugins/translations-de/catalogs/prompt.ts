@@ -59,9 +59,10 @@ export const catalog = {
 		nameTaken: (by: string) => `Der Name ist schon vergeben an ${by}.`,
 		skillMention: "Skill",
 		templatesTitle: "Prompt-Vorlagen",
-		templatesHidden: "Hier deaktiviert: Hier und darunter werden keine Prompt-Vorlagen angeboten.",
+		templatesHidden:
+			"Wenn du diese Einstellung deaktivierst, werden hier und darunter keine Prompt-Vorlagen angeboten.",
 		templatesNote:
-			"Bietet die Prompt-Vorlagen auf dem Rechner der Sitzung zur Auswahl mit / am Anfang einer Nachricht an.",
+			"Gib am Anfang einer Nachricht / ein, um eine Vorlage vom Rechner der Sitzung zu wählen. Bei gleichem Namen haben Vorlagen des Projekts Vorrang.",
 		templatesUser: "Vorlagen des Benutzers",
 		templatesProject: "Vorlagen des Projekts",
 		templatesReading: "Wird gelesen…",

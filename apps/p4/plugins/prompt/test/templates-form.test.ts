@@ -185,19 +185,19 @@ describe("the prompt templates a place's Settings list", { skip: BROWSER_SKIP },
 			try {
 				await openFromSettings(w, 2);
 				assert.deepEqual(await rowLines(w, `[data-templates-template="review"]`), [
-					"review",
+					"/review · Project templates",
 					"Reviews code.",
 					"Arguments: [focus]",
 					w.review,
 				]);
 				assert.deepEqual(await rowLines(w, `[data-templates-template="commit"]`), [
-					"commit",
+					"/commit · User templates",
 					"Writes commits.",
 					w.commit,
 				]);
 				assert.equal(await heading(w), "This session offers:");
 				assert.deepEqual(await rowLines(w, `[data-templates-skipped="${w.taken}"]`), [
-					w.taken,
+					`User templates · ${w.taken}`,
 					`Its name is taken by ${w.review}.`,
 				]);
 				const order = await w.page.browser.evaluate<string[]>(
@@ -223,7 +223,7 @@ describe("the prompt templates a place's Settings list", { skip: BROWSER_SKIP },
 				);
 				await w.page.browser.wait(`document.querySelector("[data-templates-skipped]") === null`);
 				assert.deepEqual(await rowLines(w, `[data-templates-template="review"]`), [
-					"review",
+					"/review · User templates",
 					"The user's review.",
 					w.taken,
 				]);

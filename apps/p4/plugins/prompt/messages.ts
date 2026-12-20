@@ -57,8 +57,9 @@ export const messages = promptPlugin.messages({
 		skillMention: "skill",
 		templatesTitle: "Prompt templates",
 		// What hiding the prompt templates from above means at a place (`thingPage`'s `hiddenLine`).
-		templatesHidden: "Disabled here: no prompt templates are offered here and below.",
-		templatesNote: "Offers the prompt templates on the session's machine to pick with / at the start of a message.",
+		templatesHidden: "If you disable this setting, prompt templates won’t appear here or below.",
+		templatesNote:
+			"Type / at the start of a message to pick a template from the session’s machine. If names match, project templates take priority.",
 		templatesUser: "User templates",
 		templatesProject: "Project templates",
 		templatesReading: "Reading…",

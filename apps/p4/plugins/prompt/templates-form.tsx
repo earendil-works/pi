@@ -5,6 +5,7 @@
 import { Stack } from "@earendil-works/elanor-react";
 import {
 	type MakeProps,
+	RowHeading,
 	RowList,
 	RowNote,
 	TextRow,
@@ -19,7 +20,7 @@ import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { type SWITCHES, type SwitchesLook, SwitchesMake, SwitchRows } from "./switches-form.tsx";
 import { unpickable } from "./template-file.ts";
-import { type Template, TemplatesList } from "./templates-list.ts";
+import { type Template, type TemplateSource, TemplatesList } from "./templates-list.ts";
 
 /** The templates' texts and data attributes in the shared switch parts. */
 const LOOK: SwitchesLook = {
@@ -85,12 +86,14 @@ const Templates = memo(function Templates({
 	// A name no person can pick (`/` can't type it, or the composer's own command takes it): left out, saying why.
 	const templates = kept.filter(({ name }) => unpickable(name) === undefined);
 	const skipped = [
-		...kept.flatMap(({ name, path }) => {
+		...kept.flatMap(({ name, path, source }) => {
 			const why = unpickable(name);
 			if (why === undefined) return [];
-			return [{ path, why: why === "untypable" ? t("templateNameUnusable") : t("templateNameCommand", name) }];
+			return [
+				{ path, source, why: why === "untypable" ? t("templateNameUnusable") : t("templateNameCommand", name) },
+			];
 		}),
-		...taken.map(({ path, by }) => ({ path, why: t("nameTaken", by) })),
+		...taken.map(({ path, source, by }) => ({ path, source, why: t("nameTaken", by) })),
 	];
 	return (
 		<>
@@ -98,15 +101,18 @@ const Templates = memo(function Templates({
 				<Line line="none" />
 			) : (
 				<>
-					<RowNote data={{ "data-templates-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
+					<RowHeading>
+						<span data-templates-heading="">{t(HEADINGS[heading])}</span>
+					</RowHeading>
 					<RowList>
-						{templates.map(({ name, description, argumentHint, path }) => (
+						{templates.map(({ name, description, argumentHint, path, source }) => (
 							<TemplateRow
 								argumentHint={argumentHint}
 								description={description}
 								key={path}
 								name={name}
 								path={path}
+								source={source}
 							/>
 						))}
 					</RowList>
@@ -114,10 +120,12 @@ const Templates = memo(function Templates({
 			)}
 			{skipped.length === 0 ? null : (
 				<>
-					<RowNote data={{ "data-templates-skipped-heading": "" }}>{t("templatesSkipped")}</RowNote>
+					<RowHeading>
+						<span data-templates-skipped-heading="">{t("templatesSkipped")}</span>
+					</RowHeading>
 					<RowList>
-						{skipped.map(({ path, why }) => (
-							<SkippedRow key={path} path={path} why={why} />
+						{skipped.map(({ path, source, why }) => (
+							<SkippedRow key={path} path={path} source={source} why={why} />
 						))}
 					</RowList>
 				</>
@@ -126,21 +134,38 @@ const Templates = memo(function Templates({
 	);
 });
 
-/** A template file left out: its path, and why. */
-const SkippedRow = memo(function SkippedRow({ path, why }: { readonly path: string; readonly why: string }) {
-	return <TextRow data={{ "data-templates-skipped": path }} empty="" text={`${path}\n${why}`} whole />;
+/** A template file left out: its source, path and reason. */
+const SkippedRow = memo(function SkippedRow({
+	path,
+	source,
+	why,
+}: {
+	readonly path: string;
+	readonly source: TemplateSource;
+	readonly why: string;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<TextRow
+			data={{ "data-templates-skipped": path }}
+			empty=""
+			text={`${t(LOOK.labels[source])} · ${path}\n${why}`}
+			whole
+		/>
+	);
 });
 
-/** A template's row, one line each: its name, its description and argument hint where it has them, its file. */
+/** A template's row, one line each: its command and source, its description and argument hint where it has them, its file. */
 const TemplateRow = memo(function TemplateRow({
 	name,
 	description,
 	argumentHint,
 	path,
-}: Pick<Template, "name" | "description" | "argumentHint" | "path">) {
+	source,
+}: Pick<Template, "name" | "description" | "argumentHint" | "path" | "source">) {
 	const { t } = useMessages(messages);
 	const hint = argumentHint === undefined ? "" : t("argumentHint", argumentHint);
-	const lines = [name, description, hint, path].filter((line) => line !== "");
+	const lines = [`/${name} · ${t(LOOK.labels[source])}`, description, hint, path].filter((line) => line !== "");
 	return <TextRow data={{ "data-templates-template": name }} empty="" text={lines.join("\n")} whole />;
 });
 

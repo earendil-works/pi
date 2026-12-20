@@ -144,19 +144,28 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 	it("lists the session's templates under the switches: name, description, argument hint, file; then those left out, `compact` the composer's own (desktop)", async () => {
 		const p = await open(SESSION);
 		assert.deepEqual(await rowLines('[data-templates-template="review"]'), [
-			"review",
+			"/review · Project templates",
 			"Reviews code.",
 			"Arguments: [focus]",
 			REVIEW,
 		]);
-		assert.deepEqual(await rowLines('[data-templates-template="commit"]'), ["commit", "Writes commits.", COMMIT]);
+		assert.deepEqual(await rowLines('[data-templates-template="commit"]'), [
+			"/commit · User templates",
+			"Writes commits.",
+			COMMIT,
+		]);
 		assert.equal(await heading(), "This session offers:");
+		assert.deepEqual(
+			p.screen.getAllByRole("heading").map((item) => item.textContent),
+			["This session offers:", "Left out:"],
+		);
+		assert.ok(p.screen.getAllByRole("switch").every((row) => row.hasAttribute("data-disabled")));
 		assert.deepEqual(await rowLines(`[data-templates-skipped="${TAKEN}"]`), [
-			TAKEN,
+			`User templates · ${TAKEN}`,
 			`Its name is taken by ${REVIEW}.`,
 		]);
 		assert.deepEqual(await rowLines(`[data-templates-skipped="${COMPACT}"]`), [
-			COMPACT,
+			`Project templates · ${COMPACT}`,
 			"/compact is the composer's own command.",
 		]);
 		assert.deepEqual(
@@ -180,7 +189,35 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		// Pi's thing is read only from the session: turned at its source.
 		switches.project.set(false);
 		await waitFor(() => assert.ok(document.querySelector("[data-templates-skipped]") === null, "nothing left out"));
-		assert.deepEqual(await rowLines('[data-templates-template="review"]'), ["review", "The user's review.", TAKEN]);
+		assert.deepEqual(await rowLines('[data-templates-template="review"]'), [
+			"/review · User templates",
+			"The user's review.",
+			TAKEN,
+		]);
+		assert.equal(p.screen.getByRole("heading").textContent, "This session offers:");
+		switches.user.set(false);
+		await rowLines('[data-templates-state="none"]');
+		assert.equal(p.screen.queryAllByRole("heading").length, 0);
+		assert.equal(document.querySelectorAll("[data-templates-template], [data-templates-skipped]").length, 0);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("keeps showing the saved sources and their results when Edit is withdrawn", async () => {
+		const p = await open(PI, PHONE);
+		await heading();
+		p.behavior.setTicks(templates, ["read"]);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-templates-switch][data-disabled]").length, 2));
+		await p.user.click(p.screen.getByRole("switch", { name: "User templates" }));
+		assert.equal(document.querySelectorAll("[data-templates-switch][data-checked]").length, 2);
+		assert.deepEqual(await rowLines('[data-templates-template="review"]'), [
+			"/review · User templates",
+			"The user's review.",
+			TAKEN,
+		]);
+		assert.deepEqual(
+			p.log.calls.filter((call) => call.method === "set"),
+			[],
+		);
 		assert.deepEqual(p.errors, []);
 	});
 
