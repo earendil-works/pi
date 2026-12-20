@@ -55,6 +55,7 @@ export type EntryChange = { readonly navigationType: string | null; readonly fro
  * WebKit tells a cross-origin frame by `popstate` alone, no `currententrychange`).
  */
 export type HistoryWindow = {
+	readonly location: Pick<Location, "href" | "pathname" | "search">;
 	readonly history: Pick<History, "state" | "pushState" | "replaceState">;
 	readonly navigation: HistoryNavigation;
 	addEventListener(type: "popstate", listener: () => void): void;
@@ -162,9 +163,7 @@ export class PageHistory {
 
 	/** Whether `url` is the current entry's address: its path and query. */
 	#isHere(url: string): boolean {
-		const current = this.#window.navigation.currentEntry?.url;
-		if (current === null || current === undefined) return false;
-		const here = new URL(current, "http://page");
+		const here = new URL(this.#window.location.href);
 		return sameAddress(new URL(url, here), here);
 	}
 
@@ -325,12 +324,9 @@ export class PageHistory {
 		return { key: below.key, url: new URL(below.url, new URL(current.url, "http://page")) };
 	}
 
-	/** The current entry's address: its path and query (none before the page has an entry: `""`). */
+	/** The address shown by the page: its path and query. */
 	#here(): string {
-		const url = this.#window.navigation.currentEntry?.url;
-		if (url === null || url === undefined) return "";
-		const here = new URL(url, "http://page");
-		return here.pathname + here.search;
+		return addressOf(this.#window.location);
 	}
 
 	/**
@@ -355,6 +351,11 @@ export class PageHistory {
 		for (const move of this.#waiting.splice(0))
 			if (move.kind === "push" && move.told !== undefined) this.later(move.told.notMade);
 	}
+}
+
+/** Use the frame's location: WebKit can report the previous entry's URL when the host mirrors the frame's route. */
+export function addressOf(here: Pick<Location, "pathname" | "search">): string {
+	return here.pathname + here.search;
 }
 
 /** Each window's owner, gone with its window. */

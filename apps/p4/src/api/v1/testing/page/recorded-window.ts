@@ -150,6 +150,11 @@ export class RecordedWindow implements HistoryWindow {
 		this.#sync();
 	}
 
+	/** The address shown by this window, independent of the Navigation API's copy. */
+	get location(): URL {
+		return new URL(this.url, ORIGIN);
+	}
+
 	/** The current entry's URL. */
 	get url(): string {
 		return this.entries[this.index]!.url;

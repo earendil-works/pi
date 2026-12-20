@@ -15,7 +15,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { VIEW_ID_PATTERN } from "../index.ts";
 import type { GroupId, ModalRouteId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
-import { type HistoryWindow, historyOf } from "./page-history.ts";
+import { addressOf, type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
 
 /**
@@ -165,10 +165,10 @@ export function useAddress(): string {
 }
 
 /**
- * The address the page is at: its path and query, the modal route among them (the page's one reader of `location`'s).
+ * The address the page is at: its path and query, the modal route among them.
  */
 export function currentAddress(): string {
-	return location.pathname + location.search;
+	return addressOf(location);
 }
 
 /** The page's part of the address the page is at. */
