@@ -1,5 +1,5 @@
 // The home plugin's texts people see: the app's title; the first run's hero, apps, floor, caption, provider choice,
-// Session defaults and Radius rows; the returning Home's welcome and Models.
+// Session defaults and Radius rows; the returning Home's welcome and Models; the guest Home's lines.
 
 import { homePlugin } from "./plugin.ts";
 
@@ -68,5 +68,7 @@ export const messages = homePlugin.messages({
 		addProvider: "Add provider",
 		addMoreProviders: "Add more providers",
 		backToModels: "Back to Models",
+		guestLead: "Open what's shared with you in an app",
+		guestNothing: "Nothing on this Pi is shared with you yet.",
 	},
 });

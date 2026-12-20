@@ -15,7 +15,7 @@
 // another plugin (`useHomeTile`): lit from the start and wired to nothing (it needs no provider: Show me around's tour
 // begins by adding one), it opens where that plugin says at any time.
 
-import { Button, Heading } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -27,13 +27,10 @@ import {
 	KeyIcon,
 	navigate,
 	SettingsIcon,
-	useComponent,
-	useMe,
 	useMessages,
 	useNarrowViewport,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Act, type ActDrawer, type ActHead, enterFromSide } from "./act.tsx";
@@ -46,6 +43,7 @@ import styles from "./first-run.module.css";
 import { boxOf, flightStart, flyMark, growFrom, landingBox, onScreen, scrollerOf } from "./flight.ts";
 import { disclosureLength, Floor, type FloorCenter, type FloorStage } from "./floor.tsx";
 import type { GlobalThing } from "./global-things.ts";
+import { Greeting } from "./greeting.tsx";
 import { Hero } from "./hero.tsx";
 import { useHomeTile } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
@@ -587,19 +585,9 @@ function FirstAct(props: FirstActProps) {
  * welcome takes none): the person's initial and greeting.
  */
 function Welcome() {
-	const { t } = useMessages(messages);
-	const me = useMe();
-	const Initial = useComponent(PersonInitial);
 	return (
 		<div className={styles.welcome} data-home-welcome="">
-			{me?.kind === "person" ? (
-				<div className={styles.greeting}>
-					{Initial === undefined ? null : <Initial name={me.name} size="large" />}
-					<Heading level={1} size={3}>
-						{t("welcome", me.name)}
-					</Heading>
-				</div>
-			) : null}
+			<Greeting />
 		</div>
 	);
 }

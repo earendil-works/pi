@@ -1,0 +1,8 @@
+/* The greeting (greeting.tsx): the person's initial beside "Welcome, <name>", low enough for a phone's smaller hero.
+ * Elanor's tokens. */
+
+.greeting {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}

@@ -1,8 +1,10 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home. A new Pi's owner gets the first
 // run (`FirstRun`: the hero, the apps with the model provider choice open beside Global's things, then into an app),
-// kept until they leave home, also once a provider reaches new sessions; everyone else, and the owner coming back,
-// gets the returning Home: the same page in its returning mode (the welcome in the hero's room, the apps, Models,
-// drawn at once, nothing it shares with the connected state moved). On a new Pi's first start
+// kept until they leave home, also once a provider reaches new sessions; everyone else present at Pi, and the owner
+// coming back, gets the returning Home: the same page in its returning mode (the welcome in the hero's room, the apps,
+// Models, drawn at once, nothing it shares with the connected state moved). A reader not present at Pi (a guest of a
+// place below, or with no role anywhere) gets the guest Home (`GuestHome`: the greeting and the page's apps), since
+// what the other two draw lives in Pi, where they may read nothing. On a new Pi's first start
 // the Pi Roam intro plays on the first run once per person and device, landing on its hero. It reads no path or focus:
 // at home both are empty, and named on a workspace it draws the same.
 
@@ -13,6 +15,7 @@ import { ModelPicker } from "@earendil-works/p4/v1/web/providers";
 import { useRef, useState } from "react";
 import { type Entrance, FirstRun } from "./first-run.tsx";
 import { type GlobalThing, useFloorThings, useGlobalThings } from "./global-things.ts";
+import { GuestHome } from "./guest-home.tsx";
 import styles from "./home.module.css";
 import { RoamIntro } from "./intro.tsx";
 import { homeWeb } from "./web-plugin.ts";
@@ -47,14 +50,23 @@ const ENTRANCES: Readonly<Record<Intro["kind"], Entrance>> = {
 const INFO = ["info"] as const;
 
 /**
+ * Home by how the reader stands at Pi: present, Pi's Home (`PiHome`); inert (a guest of places below) or refused (no
+ * role anywhere), the guest Home; nothing while Pi's hold loads or after it failed.
+ */
+function HomeView({ entrance }: { readonly entrance: Entrance }) {
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	if (held.kind === "unavailable") return <GuestHome reach="none" />;
+	if (held.kind !== "ready") return null;
+	const { info } = held.held.data;
+	return info.present ? <PiHome entrance={entrance} pi={info.workspace} /> : <GuestHome reach="places" />;
+}
+
+/**
  * The first run for a new Pi's owner, else the returning Home; nothing while that is not known yet. Once decided it
  * stays for as long as Home shows (a provider added during the first run leaves the person in it).
  */
-function HomeView({ entrance }: { readonly entrance: Entrance }) {
+function PiHome({ entrance, pi }: { readonly entrance: Entrance; readonly pi: WorkspaceId }) {
 	const me = useMe();
-	const held = useWorkspace(PI_WORKSPACE, INFO);
-	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const pi = info?.present === true ? info.workspace : undefined;
 	const owner = me?.kind === "person" && me.owner;
 	// Without the providers plugin no model provider can be added: no first run (its hold would never answer).
 	const providers = useComponent(ModelPicker) !== undefined;
@@ -62,9 +74,9 @@ function HomeView({ entrance }: { readonly entrance: Entrance }) {
 	const [first, setFirst] = useState<boolean>();
 	const decided = owner && providers ? firstUse : me === undefined ? undefined : false;
 	if (first === undefined && decided !== undefined) setFirst(decided);
-	const global = useGlobalThings(pi ?? PI_WORKSPACE);
-	const floor = useFloorThings(pi ?? PI_WORKSPACE, global.kind === "ready" ? global.things : NO_THINGS);
-	if (pi === undefined || global.kind !== "ready" || first === undefined) return null;
+	const global = useGlobalThings(pi);
+	const floor = useFloorThings(pi, global.kind === "ready" ? global.things : NO_THINGS);
+	if (global.kind !== "ready" || first === undefined) return null;
 	// The returning Home is the first run's page as its connected state leaves it, so nothing shared moves between them.
 	return (
 		<FirstRun

@@ -11,8 +11,9 @@
 // act becomes Connected (listing it) and the app lights; Connected's Continue shows Session defaults, whose Continue
 // opens the app, and Back is the returning Home: Models on demand
 // on a phone (dismissed by tap, swipe or Back), the provider listed. No intro once a
-// provider is in Pi or without the providers plugin; a member gets the returning Home without Add provider. Back during
-// Continue keeps the first run visible.
+// provider is in Pi or without the providers plugin; a member gets the returning Home without Add provider; a guest of a
+// session below Pi gets the guest Home (the greeting and the page's apps, Coding opening on her session), a person
+// with no role anywhere its line saying nothing is shared. Back during Continue keeps the first run visible.
 // A press during the intro or the entrance only hurries it: each part of the entrance takes none until it arrived.
 // Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
@@ -33,6 +34,7 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { codingWorld } from "../../../test/coding-world.ts";
 import { historyMoves, recordFrames, recordHistory, sentHolds } from "../../../test/page-tools.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -47,12 +49,13 @@ type Person = Extract<P4Principal, { kind: "person" }>;
 const RADIUS_ACCESS = new URL("../../../test/plugins/radius-access", import.meta.url).pathname;
 
 /**
- * A fresh Pi's page (opening with the coding app) signed in as its owner, or as Leo, a Viewer of Pi, with the built-in
+ * A fresh Pi's page (opening with the coding app) signed in as its owner, as Leo, a Viewer of Pi, or as Sam, with no
+ * role anywhere, with the built-in
  * plugins `leaveOut` names left out (the radius plugin's access then served unconnected); Pi's id.
  */
 async function freshPi(
 	viewport: Viewport,
-	who: "owner" | "member",
+	who: "owner" | "member" | "stranger",
 	leaveOut: readonly string[] = [],
 ): Promise<{ readonly page: OpenedPage; readonly pi: WorkspaceId }> {
 	let pi = PI_WORKSPACE;
@@ -72,6 +75,10 @@ async function freshPi(
 					await starterOpensWith(store, pi, ctx);
 					if (who === "owner")
 						return { kind: "person", person: (await machineOwner(server, ctx)).person, name: "Anna" } as const;
+					if (who === "stranger") {
+						const sam = await store.createPerson({ name: "Sam", madeBy: BY }, ctx);
+						return { kind: "person", person: sam, name: "Sam" } as const;
+					}
 					const leo = await store.createPerson({ name: "Leo", madeBy: BY }, ctx);
 					await store.setRole(
 						{ workspace: pi, party: { kind: "person", person: leo }, role: "viewer", source: BY, by: BY },
@@ -810,6 +817,43 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 				if (viewport.phone) await browser.settled("[data-act-sheet]");
 				await browser.screenshot(join(SHOTS, `home-member-${form}.png`));
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
+		it(`gives a guest of a session below Pi the guest Home: the greeting and the page's apps, Coding opening on her session (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "guest");
+			try {
+				const { browser } = w.page;
+				const coding = '[data-home-guest="places"] [data-app-tile="pi.coding.app"]';
+				await w.page.open("/");
+				await browser.wait(seen(coding));
+				assert.equal(await browser.evaluate(present("[data-home-back]")), false, "no returning Home");
+				assert.equal(await browser.evaluate(present("[data-app-tile='pi.home.app']")), false, "not Home itself");
+				await browser.screenshot(join(SHOTS, `home-guest-${form}.png`));
+				await browser.click(coding);
+				await browser.wait(`location.search === "?app=pi.coding.app"`);
+				if (!viewport.phone)
+					await browser.wait(seen(`[data-coding-rail='${w.pi}'] [data-coding-row='${w.deployFix}']`));
+				await browser.screenshot(join(SHOTS, `home-guest-coding-${form}.png`));
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`tells a person with no role anywhere that nothing is shared with them (${form})`, async () => {
+			const { page } = await freshPi(viewport, "stranger");
+			try {
+				const { browser } = page;
+				await page.open("/");
+				await browser.wait(seen('[data-home-guest="none"]'));
+				assert.equal(await browser.evaluate(present("[data-app-tiles]")), false, "no apps");
+				await browser.screenshot(join(SHOTS, `home-stranger-${form}.png`));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

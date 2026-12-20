@@ -41,13 +41,6 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The person's initial beside the greeting, other plugins' parts under both: low enough for a phone's smaller hero. */
-.greeting {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
 .stage {
 	position: relative;
 	display: flex;
