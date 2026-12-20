@@ -21,33 +21,41 @@ export function useNear(element: Element | null): boolean {
 	return near || nearness === undefined;
 }
 
-/** A nearness over the scroller `root`: one `IntersectionObserver` reaching a viewport beyond each of its edges. */
-export function nearnessOf(root: Element): { readonly nearness: Nearness; readonly stop: () => void } {
+/**
+ * A list's nearness, defined from its first render on: rows drawn before its scroller is attached wait for it. Over the
+ * scroller (`attach`): one `IntersectionObserver` reaching a viewport beyond each of its edges; `attach` answers its stop.
+ */
+export function listNearness(): { readonly nearness: Nearness; readonly attach: (root: Element) => () => void } {
 	const waiting = new Map<Element, () => void>();
-	const observer = new IntersectionObserver(
-		(entries) => {
-			for (const entry of entries) {
-				if (!entry.isIntersecting) continue;
-				const near = waiting.get(entry.target);
-				waiting.delete(entry.target);
-				observer.unobserve(entry.target);
-				near?.();
-			}
-		},
-		{ root, rootMargin: "100% 0px" },
-	);
+	let observer: IntersectionObserver | undefined;
 	return {
 		nearness: (element, near) => {
 			waiting.set(element, near);
-			observer.observe(element);
+			observer?.observe(element);
 			return () => {
 				waiting.delete(element);
-				observer.unobserve(element);
+				observer?.unobserve(element);
 			};
 		},
-		stop: () => {
-			observer.disconnect();
-			waiting.clear();
+		attach: (root) => {
+			const current = new IntersectionObserver(
+				(entries) => {
+					for (const entry of entries) {
+						if (!entry.isIntersecting) continue;
+						const near = waiting.get(entry.target);
+						waiting.delete(entry.target);
+						current.unobserve(entry.target);
+						near?.();
+					}
+				},
+				{ root, rootMargin: "100% 0px" },
+			);
+			observer = current;
+			for (const element of waiting.keys()) current.observe(element);
+			return () => {
+				current.disconnect();
+				if (observer === current) observer = undefined;
+			};
 		},
 	};
 }

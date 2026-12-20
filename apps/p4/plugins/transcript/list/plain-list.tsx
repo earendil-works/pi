@@ -31,7 +31,7 @@ import column from "../column.module.css";
 import { listenToReader, ScrollGesture } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
 import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
-import { NearContext, type Nearness, nearnessOf } from "./near.ts";
+import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
 import { RowIndex } from "./row-index.ts";
 
@@ -116,7 +116,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	// `away`: the list is off its end; `staying`: the to-end button stays after its glide arrived.
 	const [away, setAway] = useState(false);
 	const [staying, setStaying] = useState(false);
-	const [nearness, setNearness] = useState<Nearness>();
+	// Defined from the first render: a gap drawn before the scroller is attached waits to be near too.
+	const [near] = useState(() => (typeof IntersectionObserver === "undefined" ? undefined : listNearness()));
 	const shown = away || staying;
 	// Opened at its end (not a visit's message), however many rows its model holds (shown again after its reader went up
 	// to its start): its newest rows only, as a first visit.
@@ -127,7 +128,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		owner: END as Owner,
 		gesture: undefined as ScrollGesture | undefined,
 		stay: 0 as ReturnType<typeof setTimeout> | 0,
-		/** The first row drawn, by its anchor (rows before it let go of); none: every row, the edge first. */
+		/**
+		 * The first row drawn after the edge, by its anchor: rows before it are not drawn (let go of, or arrived above it
+		 * with an earlier page). Pinned to the first row drawn after each commit, so a page arriving above is drawn a step
+		 * at a time; none: every row (a cut whose row went).
+		 */
 		cut: opening,
 		/** The index of the first row drawn, as the last render drew it (0: the edge). */
 		from: 0,
@@ -143,8 +148,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		lastTop: 0,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
-		/** The finger's height as it went down: a finger moving down scrolls the list up, away from the end. */
-		touchY: 0,
+		/** The reader scrolled since the list last asked for an earlier page (an addressed visit pages only then). */
+		readerScrolled: false,
+		/** Rows mounted since the last `markSeen`, to mark seen once laid out. */
+		fresh: [] as HTMLElement[],
 		hidden: false,
 		/** Where our last write moved to, until its scroll event came; none: no write of ours is outstanding. */
 		programmatic: undefined as number | undefined,
@@ -174,18 +181,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	);
 	const indexRef = useRef(index);
 	const s = state.current;
-	// An earlier page arrived above the rows drawn, every row drawn before: it is drawn a step at a time too.
-	if (s.cut === undefined && s.first !== undefined) {
-		const first = index.of(s.first);
-		if (first !== undefined && first > STEP_ROWS + 1) s.cut = index.anchors[first - STEP_ROWS];
-	}
 	// A cut whose row went (a gap filled) draws every row: the next rest lets go again.
 	const cutAt = s.cut === undefined ? undefined : index.of(s.cut);
 	const from = cutAt ?? 0;
 	// Where the browser keeps no row, rows that came above the first one drawn wait while the reader scrolls.
 	const held = s.fallback && s.gesture?.active === true && s.first !== undefined ? index.of(s.first) : undefined;
 	const start = Math.max(from, held ?? 0, 1);
-	const edge = held === undefined ? from === 0 : s.edge;
+	const edge = held === undefined ? from <= 1 : s.edge;
 	useLayoutEffect(() => {
 		latest.current = props;
 		indexRef.current = index;
@@ -193,7 +195,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.start = start;
 		s.edge = edge;
 		s.first = index.anchors[start];
-		if (cutAt === undefined) s.cut = undefined;
+		// Pinned to the first row drawn: an earlier page arriving above it waits for the reader's steps up.
+		s.cut = s.first;
 	});
 
 	/** Whether the reader moves the list (nothing writes its position meanwhile). */
@@ -226,9 +229,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		readKept();
 	}, [readKept, write]);
 
-	/** Draws from row `at` on (0: every row), from the next render on. */
+	/** Draws from row `at` on (1 or less: every row, the edge first), from the next render on. */
 	const drawFrom = useCallback((at: number) => {
-		state.current.cut = at <= 0 ? undefined : indexRef.current.anchors[at];
+		state.current.cut = at <= 1 ? undefined : indexRef.current.anchors[at];
 		redraw((n) => n + 1);
 	}, []);
 
@@ -283,20 +286,29 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const top = element.scrollTop;
 			const room = element.scrollHeight - view;
 			const length = indexRef.current.anchors.length;
+			if (reading) s.readerScrolled = true;
+			// Rows above not drawn yet (let go of, or arrived with an earlier page).
+			const above = s.from > 1;
+			const asks = () => {
+				if (!earlierWanted(s.readerScrolled)) return;
+				s.readerScrolled = false;
+				latest.current.onEarlier();
+			};
 			if (s.owner.kind === "end") {
+				// Filling a tall viewport stops short of the trim's bound, so the two never take turns.
 				if (!gestured() && length - s.from > TRIM_PAST)
 					drawFrom(Math.min(length - KEEP_ROWS, selected(content.current, s) ?? length));
-				else if (room < view && s.cut !== undefined) drawFrom(s.from - STEP_ROWS);
-				else if (room < view && earlierWanted(reading)) latest.current.onEarlier();
+				else if (room < view && above && length - s.from + STEP_ROWS <= TRIM_PAST) drawFrom(s.from - STEP_ROWS);
+				else if (room < view && !above) asks();
 				return;
 			}
 			// Where the browser keeps no row, rows above wait while the reader scrolls: asking for more meanwhile, the
 			// reader still near the top, would ask page after page.
 			if (top >= EARLIER_WITHIN * view || (s.fallback && gestured())) return;
 			if (top < 1) {
-				if (room >= 1 && !gestured() && (s.cut !== undefined || latest.current.earlier)) write(1);
-			} else if (s.cut !== undefined) drawFrom(s.from - STEP_ROWS);
-			else if (earlierWanted(reading)) latest.current.onEarlier();
+				if (room >= 1 && !gestured() && (above || latest.current.earlier)) write(1);
+			} else if (above) drawFrom(s.from - STEP_ROWS);
+			else asks();
 		},
 		[drawFrom, earlierWanted, gestured, write],
 	);
@@ -468,17 +480,24 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	);
 
 	/**
-	 * At the next frame, marks every row drawn seen (`data-seen`): laid out whole in this one, the browser remembers its
-	 * height, and from then on skips it off screen at that height. Not while hidden: nothing is laid out then.
+	 * At the next frame, marks the rows mounted since seen (`data-seen`): laid out whole in this one, the browser
+	 * remembers their height, and from then on skips them off screen at that height. Not while hidden: nothing is laid
+	 * out then (they are marked once it shows).
 	 */
 	const markSeen = useCallback(() => {
 		const s = state.current;
-		if (s.hidden || s.seenFrame !== 0) return;
+		if (s.hidden || s.seenFrame !== 0 || s.fresh.length === 0) return;
 		s.seenFrame = requestAnimationFrame(() => {
 			s.seenFrame = 0;
 			if (s.hidden) return;
-			for (const row of content.current?.children ?? []) (row as HTMLElement).dataset.seen = "";
+			for (const row of s.fresh) row.dataset.seen = "";
+			s.fresh = [];
 		});
+	}, []);
+
+	/** A row's wrapper mounted: marked seen after its first layout (`markSeen`). */
+	const mounted = useCallback((element: HTMLDivElement) => {
+		state.current.fresh.push(element);
 	}, []);
 
 	// After a commit that changed what it reads (the rows, the rows drawn, the reveal or its next step): the end followed,
@@ -510,11 +529,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const wasHidden = s.hidden;
 			s.hidden = element.clientHeight === 0;
 			if (s.hidden) return;
-			if (wasHidden) markSeen();
+			// Shown again: what waited while hidden (a reveal's steps, the chrome's row, rows to draw) goes on in the
+			// layout effect, and the rows drawn meanwhile are marked seen there.
+			if (wasHidden) nextStep((n) => n + 1);
 			if (s.owner.kind === "end") pin();
 			else keepRow();
 		});
-	}, [keepRow, markSeen, pin]);
+	}, [keepRow, pin]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
@@ -526,6 +547,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			cancelAnimationFrame(s.steerFrame);
 			cancelAnimationFrame(s.revealFrame);
 			cancelAnimationFrame(s.seenFrame);
+			s.seenFrame = 0;
 		},
 		[],
 	);
@@ -550,8 +572,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			observer?.observe(element);
 			const s = state.current;
 			s.fallback = getComputedStyle(element).overflowAnchor !== "auto";
-			const near = typeof IntersectionObserver === "undefined" ? undefined : nearnessOf(element);
-			setNearness(() => near?.nearness);
+			const stopNear = near?.attach(element);
 			const gesture = new ScrollGesture(settled, () => element.scrollTop !== s.lastTop, {
 				frame: (callback) => {
 					const frame = requestAnimationFrame(callback);
@@ -582,7 +603,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			marks.observe(element, { attributes: true, attributeFilter: ["data-restoring", "data-scroll-wanted"] });
 			return () => {
 				marks.disconnect();
-				near?.stop();
+				stopNear?.();
 				unlisten();
 				gesture.dispose();
 				s.gesture = undefined;
@@ -596,7 +617,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, settled, own, afterLayout, readerTakes],
+		[observer, settled, own, afterLayout, readerTakes, near],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
@@ -677,6 +698,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				alias={at === aliasAt ? wantedAlias : undefined}
 				visit={reveal?.visit}
 				renderRow={props.renderRow}
+				mounted={mounted}
 			/>,
 		);
 	}
@@ -694,7 +716,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			>
 				{/* Select all's region (`data-selectable`): every row drawn. */}
 				<div ref={observeContent} className={`${styles.content} ${column.column}`} data-selectable="">
-					<NearContext value={nearness}>{drawnRows}</NearContext>
+					<NearContext value={near?.nearness}>{drawnRows}</NearContext>
 				</div>
 			</div>
 			<div className={styles.fade} aria-hidden="true" />
@@ -725,6 +747,7 @@ type ListRowProps<R extends { readonly key: string }> = {
 	readonly alias: string | undefined;
 	readonly visit: Visit | undefined;
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
+	readonly mounted: (element: HTMLDivElement) => void;
 };
 
 /** One row's wrapper: its keys for the page and the chrome. Drawn again only when what it shows changes. */
@@ -736,6 +759,7 @@ const ListRow = memo(
 				data-row-key={row.key}
 				data-reveal-entry={visit?.entry}
 				data-scroll-anchor={anchor}
+				ref={props.mounted}
 				className={alias === undefined ? styles.row : `${styles.row} ${styles.rowWithAlias}`}
 			>
 				{alias === undefined ? null : (
@@ -750,7 +774,8 @@ const ListRow = memo(
 		before.anchor === after.anchor &&
 		before.alias === after.alias &&
 		before.visit === after.visit &&
-		before.renderRow === after.renderRow,
+		before.renderRow === after.renderRow &&
+		before.mounted === after.mounted,
 ) as <R extends { readonly key: string }>(props: ListRowProps<R>) => ReactNode;
 
 /**

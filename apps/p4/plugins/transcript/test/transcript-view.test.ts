@@ -1619,8 +1619,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-in-place-${look.name}-${look.scheme}.png`);
 			});
 
-			// The DOM's one bound (`KEEP_ROWS` in `list/plain-list.tsx`, 300): back at the end and at rest, the oldest rows
-			// past it leave (never those a selection holds), and scrolling up draws them again.
+			// The DOM's one bound (`TRIM_PAST` in `list/plain-list.tsx`, 100): back at the end and at rest, the list goes back
+			// to its newest `KEEP_ROWS` (30), never letting go of the rows a selection holds, and scrolling up draws them again.
 			it("back at the end lets go of the oldest rows but those selected, and draws them again scrolling up", async () => {
 				const big = await w.session("Two thousand");
 				await w.writer(big, (probe) => probe.seed({ from: w.reader, count: 2000 }, context));
@@ -1645,7 +1645,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// The next rest at the end lets go.
 				await wheel(w.page.browser, 50);
 				await w.page.browser.wait(
-					`document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length <= 300`,
+					`document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length <= 30`,
 				);
 				const end = await scrolled(w.page.browser);
 				assert.ok(end.atEnd, "still at the end");
@@ -1654,7 +1654,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					true,
 					"the old rows left",
 				);
-				// Up to the start again: drawn a page at a time, then the start.
+				// Up to the start again: drawn a step at a time, then the start.
 				await loadAll(w.page.browser);
 				assert.equal((await scrolled(w.page.browser)).rows.length, all, "every row drawn again");
 			});

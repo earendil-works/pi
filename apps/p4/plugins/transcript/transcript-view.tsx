@@ -1,4 +1,4 @@
-// The `Transcript` component (target §18): a session's conversation as rows in the virtual list, newest at the bottom.
+// The `Transcript` component (target §18): a session's conversation as rows in its list, newest at the bottom.
 // Committed rows are built only when the items change (a commit, a page, the detail level), the live tail only when its
 // rows come or go. It writes no read mark. Mounted, it warms the page's code colors, so a step opened later colors on
 // its first paint.

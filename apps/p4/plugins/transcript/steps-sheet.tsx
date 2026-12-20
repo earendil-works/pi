@@ -1,6 +1,6 @@
 // The steps view and a context marker's summary or note on a phone: each a sheet over the transcript (`useSheet` in `SheetFrame`, a full-screen drawer dragged down
 // to close, Back closes it), as p2's activity panel is one there, instead of a tab of the session's area. One owner per
-// transcript, outside its rows: a run's line leaving the virtual list keeps its sheet. A wide page opens the steps view
+// transcript, outside its rows: a run's line leaving the list keeps its sheet. A wide page opens the steps view
 // in the area (`StepsPane`, `SummaryPane`, `NotePane`).
 
 import type { SessionId } from "@earendil-works/p4/v1";
