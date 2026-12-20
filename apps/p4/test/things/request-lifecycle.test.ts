@@ -1,4 +1,5 @@
-// Request settlement through the real store and Inbox: decline, withdraw, place loss and recipient removal, expiry and retention.
+// Request settlement through the real store and Inbox: decline, withdraw, place loss and recipient removal, expiry and
+// retention, and the raiser's server code following the outcome.
 // The ordinary cases share a world; clock cases reopen stores of their own.
 
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { People, raiseAsServer, serveRequestTypes, Things } from "@earendil-works/p4/v1/server";
+import { People, RequestOutcomeOf, raiseAsServer, serveRequestTypes, Things } from "@earendil-works/p4/v1/server";
 import { ids, refused, type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { custom, majority } from "../../src/things/request-rules.ts";
 import { Board, TestArea } from "./kinds.ts";
@@ -206,6 +207,50 @@ describe("settling a request", () => {
 		}
 		const outcome = await requestAs(w, asker, request, (ref, ctx) => ref.withdraw!({}, ctx));
 		assert.partialDeepStrictEqual(outcome, { kind: "closed", why: "withdrawn" });
+	});
+});
+
+/** Request `request`'s outcome as server code holds it, once `ready` takes it. */
+function outcomeOf(w: World, request: RequestId, ready: (outcome: FollowedOutcome) => boolean) {
+	return w.host.root(async (ctx) => {
+		const ref = await ctx.get(RequestOutcomeOf, { request });
+		(await ref.outcome.watch(ctx)).start(async () => {});
+		return (await until(ref.outcome, ready, within(`request ${request}'s outcome`, ctx)))!;
+	}, context);
+}
+
+type FollowedOutcome = Reference<typeof RequestOutcomeOf>["outcome"]["value"];
+
+describe("server code following a request", () => {
+	it("reads it open, then settled with the outcome people see", async () => {
+		const workspace = await place(store, "Followed");
+		const ada = await person(store, workspace, "Ada");
+		const bo = await person(store, workspace, "Bo");
+		const { request } = await raiseAsServer(things, Poll, { workspace, by: source, input: {}, why }, context);
+		await w.host.root(async (ctx) => {
+			const ref = await ctx.get(RequestOutcomeOf, { request });
+			(await ref.outcome.watch(ctx)).start(async () => {});
+			assert.deepEqual(ref.outcome.value, { kind: "open" });
+			await voteYes(w, ada, request);
+			assert.deepEqual(ref.outcome.value, { kind: "open" }, "a vote that settles nothing");
+			await voteYes(w, bo, request);
+			const settled = await until(ref.outcome, ({ kind }) => kind !== "open", within("the poll settled", ctx));
+			assert.deepEqual(settled, (await read(w, ada, request)).outcome);
+			assert.partialDeepStrictEqual(settled, { kind: "resolved", result: { value: true, count: 2 } });
+		}, context);
+	});
+
+	it("gives a holder that comes after the settlement the outcome at once", async () => {
+		const workspace = await place(store, "Held late");
+		const ada = await person(store, workspace, "Ada");
+		const request = await askQuestion(things, workspace);
+		const declined = await requestAs(w, ada, request, (ref, ctx) => ref.decline!({}, ctx));
+		assert.deepEqual(await outcomeOf(w, request, () => true), declined);
+	});
+
+	it("reads a request that never was as gone", async () => {
+		// An id no request has: the params take any text.
+		assert.deepEqual(await outcomeOf(w, "never-raised" as RequestId, () => true), { kind: "gone" });
 	});
 });
 
@@ -411,6 +456,8 @@ describe("request deadlines after restart", () => {
 		);
 		await refused(read(restarted, ada, old), "forbidden");
 		assert.deepEqual((await read(restarted, ada, kept)).outcome, newer);
+		assert.deepEqual(await outcomeOf(restarted, old, () => true), { kind: "gone" }, "purged");
+		assert.deepEqual(await outcomeOf(restarted, kept, () => true), newer);
 	});
 });
 

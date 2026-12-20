@@ -221,6 +221,7 @@ describe("the plans of the things store's queries", () => {
 				],
 				["inboxCount", [() => things.inboxCount({ person: ben }, context)], `${T}.request-addressees:by_inbox`],
 				["requestHeads.one", first(things.requestHeads.one, { request }), undefined],
+				["requestOutcomes.one", first(things.requestOutcomes.one, { request }), undefined],
 				["requestRecipients.one", first(things.requestRecipients.one, { request, person: ann }), undefined],
 				[
 					"inboxPage",

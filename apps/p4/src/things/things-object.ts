@@ -1,4 +1,5 @@
-// The things layer's promised server objects (target §2, §4, §10, §21): `Things`, `People`, `HasWorkspaceOfKind`.
+// The things layer's promised server objects (target §2, §4, §10, §13, §21): `Things`, `People`, `WorkspaceKindOf`,
+// `HasWorkspaceOfKind`, `RequestOutcomeOf`.
 // All trusted, server code only: the store they forward to checks no caller.
 
 import {
@@ -22,6 +23,7 @@ import {
 	HasWorkspaceOfKind,
 	OneThing,
 	People,
+	RequestOutcomeOf,
 	type RowFactsArgs,
 	Things,
 	ThingsStore,
@@ -37,7 +39,11 @@ import { type NamedThing, namedThing, type ThingByKey } from "./thing-by-key.ts"
 import { isNotHere } from "./tree.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
-/** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
+/** `RequestOutcomeOf`'s values with no outcome: one object each, so an unchanged one keeps its identity. */
+const OPEN = { kind: "open" } as const;
+const GONE = { kind: "gone" } as const;
+
+/** Serves `Things`, `People`, `WorkspaceKindOf`, `RequestOutcomeOf` and `HasWorkspaceOfKind` on `host`. */
 export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(Things, (_params, self) => {
 		const store = self.get(ThingsStore, {});
@@ -95,6 +101,11 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(WorkspaceKindOf, ({ workspace }, self) => {
 		const line = self.liveQuery(self.get(ThingsStore, {}).workspaces.one, { workspace }, { first: 1 });
 		return { kind: self.derive([line], ([{ rows }]) => rows[0]?.kind ?? null) };
+	});
+	host.serve(RequestOutcomeOf, ({ request }, self) => {
+		const row = self.liveQuery(self.get(ThingsStore, {}).requestOutcomes.one, { request }, { first: 1 });
+		// No row: gone; a row's `null` outcome: open.
+		return { outcome: self.derive([row], ([{ rows }]) => (rows.length === 0 ? GONE : (rows[0] ?? OPEN))) };
 	});
 	host.serve(HasWorkspaceOfKind, ({ kind }, self) => {
 		const handles = self.registry(AccessHandles);

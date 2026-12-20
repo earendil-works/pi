@@ -430,6 +430,7 @@ describe("the entry points", () => {
 			"Redeemed",
 			"RefusalReason",
 			"RemoteExecutionEnv",
+			"RequestOutcomeOf",
 			"RestoreId",
 			"RolePersons",
 			"SHIPPED_DOCS",

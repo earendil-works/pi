@@ -572,8 +572,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card. 34: a push
 	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`). 35: `inviteLink`. 36: its `caller`.
 	// 37: `setRung` and `setRoleExtra`, each changing one part of a role row. 38: elevations (`elevations`, `elevate`,
-	// `takeBack`).
-	version: 38,
+	// `takeBack`). 39: `requestOutcomes`, a request's outcome by id (`RequestOutcomeOf`).
+	version: 39,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -977,6 +977,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		requestAccessRevision: str(),
 		requestRecipients: queries(bool(), { one: obj({ request: RequestId, person: PersonId }) }),
 		requestHeads: queries(RequestHead, { one: obj({ request: RequestId }) }),
+		requestOutcomes: queries(union([RequestOutcome, nul()]), { one: obj({ request: RequestId }) }),
 		raise: method(obj({ ...ServerRequestFields, caller: opt(Caller) }), RaisedRequest),
 		readRequest: method(obj({ request: RequestId, person: PersonId, at: opt(RequestReadAt) }), StoredRequestView),
 		answerRequest: method(
@@ -1155,6 +1156,18 @@ export const WorkspaceKindOf = thingsPlugin.local("workspace-kind", {
 	version: 1,
 	params: { workspace: WorkspaceId },
 	members: { kind: union([KindName, nul()]) },
+});
+
+/**
+ * Request `request`'s outcome, live: `open` while it is open, its `RequestOutcome` as stored once settled, `gone` for no
+ * such request or a settled one purged. A value, not an event: a holder that comes after the settlement (its server
+ * restarted) reads it at once, so server code that raised a request (`raiseAsServer`, with a `key` to find it again)
+ * follows its outcome by holding this. Server code only.
+ */
+export const RequestOutcomeOf = thingsPlugin.local("request-outcome", {
+	version: 1,
+	params: { request: RequestId },
+	members: { outcome: union([obj({ kind: lit("open") }), obj({ kind: lit("gone") }), RequestOutcome]) },
 });
 
 /**

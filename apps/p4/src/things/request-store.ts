@@ -360,7 +360,7 @@ export class RequestStore {
 		return { kind, category, prefill };
 	}
 
-	/** The indexed keys a Request admission follows, and the newest change to a person's Inbox. */
+	/** The indexed keys a Request admission follows, the newest change to a person's Inbox, and a request's outcome. */
 	queries(self: StoreSelf<P4Principal>) {
 		return {
 			inboxChanges: self.queries(
@@ -384,6 +384,11 @@ export class RequestStore {
 			requestHeads: self.queries(
 				this.#rows,
 				{ map: requestHeadOf, reads: ["workspace", "byKey", "atLeast", "type", "input", "version"] },
+				{ one: ({ request }: { request: RequestId }) => query(Requests).where((r) => eq(r.request, request)) },
+			),
+			requestOutcomes: self.queries(
+				this.#rows,
+				{ map: ({ outcome }) => outcome, reads: ["outcome"] },
 				{ one: ({ request }: { request: RequestId }) => query(Requests).where((r) => eq(r.request, request)) },
 			),
 		};

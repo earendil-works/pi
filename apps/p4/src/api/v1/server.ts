@@ -269,6 +269,7 @@ export {
 	PublicAddresses,
 	Redeemed,
 	RefusalReason,
+	RequestOutcomeOf,
 	RestoreId,
 	RolePersons,
 	SessionDeliveries,

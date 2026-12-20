@@ -225,7 +225,8 @@ describe("the rows", () => {
 // typed worker raise without changing a stored definition. `Request` 2 and the store's 33 can read at an exact
 // committed conversation entry; `Request` 1 keeps the original read. SessionRequests 2 adds Make schema discovery. A
 // row's `places` (whether the caller reaches its kind's `placeAtLeast` at the list's workspace): `ThingsList` and
-// `ManagedThingsList` 5, `Locate` 7.
+// `ManagedThingsList` 5, `Locate` 7. Store version 39 adds `requestOutcomes`, a request's outcome by id
+// (`RequestOutcomeOf`); no stored definition changed.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -253,7 +254,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 3, "475b7b8e63a5e517"],
 			["pi.things.locate", 8, "9db3e7862c756037"],
 			["pi.things.workspace", 10, "b5e0f084cdba4c33"],
-			["pi.things.store", 38, "38458f138e6ee990"],
+			["pi.things.store", 39, "b2658971f4c3d22a"],
 			["pi.things.things", 10, "8babf0e131086fde"],
 			["pi.things.request", 1, "2f4c086d9d5cdf8c"],
 			["pi.things.request", 2, "7c10f7bf9f6544d0"],
