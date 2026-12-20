@@ -63,11 +63,12 @@
 }
 
 /*
- * Nor the row right after the edge or a gap: its key follows the row before it (a run's row, `afterKey` in `rows.ts`),
- * so as an earlier page arrives there it is drawn anew, and the browser keeps no row whose element went.
+ * Nor a row right after the edge or a gap whose key follows the row before it (a run's or a compaction's row, `afterKey`
+ * in `rows.ts`): as an earlier page arrives there it is drawn anew, and the browser keeps no row whose element went.
+ * Any other row there (an answer screens high, filling the view) is kept as any row.
  */
-.row[data-row-key="edge"] + .row,
-.row[data-row-key^="gap:"] + .row {
+.row[data-row-key="edge"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]),
+.row[data-row-key^="gap:"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]) {
 	overflow-anchor: none;
 }
 

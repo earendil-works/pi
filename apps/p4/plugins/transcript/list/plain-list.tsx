@@ -136,7 +136,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		cut: opening,
 		/** The index of the first row drawn, as the last render drew it (0: the edge). */
 		from: 0,
-		/** Whether the edge is drawn, and the first row drawn after it (rows held back above it, `keep-row.ts`). */
+		/** Whether the edge is drawn, and the first row drawn after it. */
 		edge: true,
 		start: 1,
 		first: undefined as string | undefined,
@@ -181,13 +181,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	);
 	const indexRef = useRef(index);
 	const s = state.current;
-	// A cut whose row went (a gap filled) draws every row: the next rest lets go again.
 	const cutAt = s.cut === undefined ? undefined : index.of(s.cut);
-	const from = cutAt ?? 0;
-	// Where the browser keeps no row, rows that came above the first one drawn wait while the reader scrolls.
-	const held = s.fallback && s.gesture?.active === true && s.first !== undefined ? index.of(s.first) : undefined;
-	const start = Math.max(from, held ?? 0, 1);
-	const edge = held === undefined ? from <= 1 : s.edge;
+	// A cut whose row went (a gap filled, a run's row anchored anew) keeps about where the list was, not every row the
+	// model holds; no cut: every row.
+	const from = cutAt ?? (s.cut === undefined ? 0 : Math.max(0, Math.min(s.from, rows.length - KEEP_ROWS)));
+	const start = Math.max(from, 1);
+	// Where the browser keeps no row, the edge stays as it was while the reader scrolls: its going would move the rows.
+	const edge = s.fallback && s.gesture?.active === true ? s.edge : from <= 1;
 	useLayoutEffect(() => {
 		latest.current = props;
 		indexRef.current = index;
@@ -487,17 +487,22 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const markSeen = useCallback(() => {
 		const s = state.current;
 		if (s.hidden || s.seenFrame !== 0 || s.fresh.length === 0) return;
+		// Two frames on: the first frame after a commit can run before that frame's layout, and the browser remembers a
+		// height only from a frame it laid out. A list not laid out (in a pane hidden from its start) marks nothing.
 		s.seenFrame = requestAnimationFrame(() => {
-			s.seenFrame = 0;
-			if (s.hidden) return;
-			for (const row of s.fresh) row.dataset.seen = "";
-			s.fresh = [];
+			s.seenFrame = requestAnimationFrame(() => {
+				s.seenFrame = 0;
+				if (s.hidden || (scroller.current?.clientHeight ?? 0) === 0) return;
+				for (const row of s.fresh) if (row.isConnected) row.dataset.seen = "";
+				s.fresh = [];
+			});
 		});
 	}, []);
 
 	/** A row's wrapper mounted: marked seen after its first layout (`markSeen`). */
-	const mounted = useCallback((element: HTMLDivElement) => {
-		state.current.fresh.push(element);
+	const mounted = useCallback((element: HTMLDivElement | null) => {
+		// React calls a ref without a cleanup with null as its element goes.
+		if (element !== null) state.current.fresh.push(element);
 	}, []);
 
 	// After a commit that changed what it reads (the rows, the rows drawn, the reveal or its next step): the end followed,
@@ -513,7 +518,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const settled = useCallback(() => {
 		const s = state.current;
 		if (s.owner.kind === "end") pin();
-		// Rows held back while the reader scrolled are drawn now, the reader's row kept by the fallback.
+		// The edge held while the reader scrolled goes or comes now, the reader's row kept by the fallback.
 		if (s.fallback) redraw((n) => n + 1);
 		check();
 	}, [check, pin]);
@@ -571,6 +576,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			latest.current.scrollerRef?.(element);
 			observer?.observe(element);
 			const s = state.current;
+			// A pane hidden from its start: its observer reports no first size of 0, only the size it shows at.
+			s.hidden = element.clientHeight === 0;
 			s.fallback = getComputedStyle(element).overflowAnchor !== "auto";
 			const stopNear = near?.attach(element);
 			const gesture = new ScrollGesture(settled, () => element.scrollTop !== s.lastTop, {
@@ -747,7 +754,7 @@ type ListRowProps<R extends { readonly key: string }> = {
 	readonly alias: string | undefined;
 	readonly visit: Visit | undefined;
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
-	readonly mounted: (element: HTMLDivElement) => void;
+	readonly mounted: (element: HTMLDivElement | null) => void;
 };
 
 /** One row's wrapper: its keys for the page and the chrome. Drawn again only when what it shows changes. */

@@ -2177,7 +2177,8 @@ builds it.
        blocks are lexed again as text arrives: the last, and the one before it while the last one's first line is
        incomplete (`#` alone is a heading, `#12959` continues the paragraph above). A reference link whose definition
        comes later resolves once the answer is committed.
-     - **Only rows near the viewport:** those within 1.5 viewports each way, between two spacers; a row's height
+     - **Only rows near the viewport** (superseded 2026-12-20, Mario: a plain list, no estimates; `sessions.md`, "The
+       list"): those within 1.5 viewports each way, between two spacers; a row's height
        measured in the commit that draws it, before the rows are placed again (a row far taller than its estimate
        drawn above the viewport moves the scroll position by the difference, the browser's anchoring: placed against
        the estimate, the range dropped the row and took it back within one commit until React gave up), its changes
