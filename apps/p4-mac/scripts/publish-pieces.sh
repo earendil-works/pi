@@ -1,6 +1,6 @@
 #!/bin/bash
 # Publishes the command-line install's pieces (apps/p4/docs/install.md; earendil-pkg's README, "Pi Roam manifests") to
-# dl.earendil.com, as CI's publish-roam job runs it, from a folder `npm run pieces:p4:local` wrote (`manifest.json`,
+# dl.earendil.com, as CI's publish-cli job runs it, from a folder `npm run pieces:p4:local` wrote (`manifest.json`,
 # `files/<file>`): first it checks that the manifest is this commit's, of format 2, and every piece it names is in the
 # folder with its size and sha256, then it uploads each piece (`PUT <channel>/files/<file>?sha=<commit>` with its
 # sha256, which dl checks while storing; a piece the published manifest lists already answers 200 without its body

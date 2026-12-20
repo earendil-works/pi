@@ -9,7 +9,7 @@
 # with more than one link (bsdtar lists a hard link whose header carries a size as a regular file), so nothing lands
 # elsewhere or names another file. Whoever takes a piece checks it against the manifest (payload.sh, publish-pieces.sh).
 # Not bounded: the tar's size or its entries' count, as in app-zip.sh: a huge one fails the job (a full disk), which is
-# a matter of availability, not of what lands where. CI's p4 build, its Mac build job and publish-roam (Ubuntu) run it:
+# a matter of availability, not of what lands where. CI's p4 build, its Mac build job and publish-cli (Ubuntu) run it:
 # bash, tar and shasum of either system.
 #
 #   ./scripts/unpack-build.sh <tar> <sha256> <folder>   → prints <folder>; the folder must not exist

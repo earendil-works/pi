@@ -1,20 +1,19 @@
 #!/bin/bash
-# Makes the update channel's next appcast and deltas for a notarized Pi-Roam.dmg (ERNDL-1384), as CI's publish job runs
-# it before scripts/publish.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the channel's EdDSA
-# key:
+# Makes the update channel's next appcast and deltas for a notarized Pi-Roam.dmg (ERNDL-1384), as CI's publish-app job
+# runs it before scripts/publish.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the channel's
+# EdDSA key:
 #
 #   1. the new app: its CFBundleVersion is a commit's UTC minute (scripts/build-version.sh), its SUFeedURL is
 #      <feed URL>, so a build is only ever published to the channel it follows, and its minimum macOS
 #      (LSMinimumSystemVersion);
 #   2. the channel's feed, in the state <channel version> says the channel is in (scripts/channel.sh's answer, which the
-#      publish job got holding the channel's lock): its newest item that version, or, for `none`, no feed yet (an HTTP
-#      404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists is
-#      then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then files/),
-#      each item's DMG `Pi-Roam-<version>.dmg` holding `Pi Roam.app`, or `Pi-<version>.dmg` holding `Pi.app` (the
-#      channel's oldest builds), of a version older than the new one, no version twice, of the new
-#      app's minimum macOS (another one: below), a length of at most 150 MB (ERNDL-1375) and an EdDSA signature of
-#      Sparkle's form. Then the DMGs of the 7 newest builds, which the deltas start from, each checked against its
-#      length and signature;
+#      publish-app job got holding the channel's lock): its newest item that version, or, for `none`, no feed yet (an
+#      HTTP 404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists
+#      is then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then
+#      files/), each item's DMG `Pi-Roam-<version>.dmg` holding `Pi Roam.app`, or `Pi-<version>.dmg` holding `Pi.app`
+#      (the channel's oldest builds), of a version older than the new one, no version twice, of the new app's minimum
+#      macOS (another one: below), a length of at most 150 MB (ERNDL-1375) and an EdDSA signature of Sparkle's form.
+#      Then the DMGs of the 7 newest builds, which the deltas start from, each checked against its length and signature;
 #   3. a delta from each of those builds to the new app, 2 at a time (scripts/delta.sh make): generate_appcast makes
 #      them one after another and takes any it finds made; one that cannot be made here is left to it. Two, as
 #      BinaryDelta takes about 2 GB and CI's runner has 7. Then Sparkle's generate_appcast on those DMGs and the new

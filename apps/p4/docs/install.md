@@ -183,12 +183,12 @@ A run builds Pi Roam once, and the Mac app and the command ship that one build (
 own for its release test). `pi-roam-build.yml`'s job `pi-roam` (Linux x64, no environment, no key) runs steps 1 and 2
 and hands the channel folder on as one tar, `pi-roam-build.tar`, which every job that takes it checks by its sha256 and
 its entries before it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). The Mac app's release workflow,
-`pi-roam-mac-release.yml`, calls it for the commit its `pick` job chose (newer than the channel's,
-`apps/p4-mac/scripts/channel.sh`'s rule), beside `pi-roam-release.yml`'s release test on that commit. Its `build` job
-assembles the app's runtime from the tar (`apps/p4-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node
-piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links replaced by what they name);
-for the nightly, once the release test passed too, `publish-roam` runs step 3. The Mac app's CI, `pi-roam-mac-ci.yml`,
-calls `pi-roam-build.yml` the same way for the app it checks.
+`pi-roam-mac-release.yml`, calls it for the run's own commit, beside `pi-roam-release.yml`'s release test on that
+commit. Its `build-app` job assembles the app's runtime from the tar (`apps/p4-mac/scripts/payload.sh`: the Pi Roam
+piece, the darwin-arm64 Node piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links
+replaced by what they name); for the nightly, when its `check` job says the run publishes (main, `ci.yml` passed, newer
+than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and the release test passed too,
+`publish-cli` runs step 3.
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):

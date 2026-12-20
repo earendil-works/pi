@@ -2,12 +2,13 @@
 # Downloads a contents report (scripts/contents.sh) of the last signed build before this run, of any channel
 # (ERNDL-1089): the artifact <name> of the newest run of pi-roam-mac-release.yml on main that succeeded, was started by
 # the schedule or a dispatch, started before this run (so never this run, and a re-run of an old run gets an older
-# baseline, never a newer build), and whose artifact has not expired. The workflow's runs under its former file name,
+# baseline, never a newer build), signed (it holds verify's `Pi-contents`, which a run that publishes nothing does not
+# make), and whose artifacts have not expired. The workflow's runs under its former file name,
 # p4-mac-release.yml, count too: GitHub keeps a renamed file's runs under its old name, and they hold the last signed
 # builds until one runs under the new name. Its newest run is of 2026-12-19, so the old name goes after 2027-03-19,
 # when that run's reports have expired. Prints the id of the run it took; prints nothing when there is none (the first
-# report, or none kept in 90 days). A report is compared with one of its own kind: the build job's (`Pi-contents-build`,
-# the unsigned app) with the build job's, verify's (`Pi-contents`, the signed app) with verify's; signing alone adds
+# report, or none kept in 90 days). A report is compared with one of its own kind: build-app's (`Pi-contents-build`,
+# the unsigned app) with build-app's, verify's (`Pi-contents`, the signed app) with verify's; signing alone adds
 # the app's code seal and the payload's MANIFEST.
 #
 # Each workflow file and event is asked for on its own, every page read, with the API's own filters (branch, status,
@@ -63,9 +64,9 @@ while read -r _ run; do
 		echo "previous-contents: not a run id: $run" >&2
 		exit 1
 	}
-	found="$(gh api "repos/$repository/actions/runs/$run/artifacts?name=$name" \
-		--jq "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | length")"
-	[ "$found" != 0 ] || continue
+	found="$(gh api "repos/$repository/actions/runs/$run/artifacts?per_page=100" \
+		--jq "[.artifacts[] | select(.expired | not) | .name] | index(\"$name\") != null and index(\"Pi-contents\") != null")"
+	[ "$found" = true ] || continue
 	gh run download "$run" --repo "$repository" --name "$name" --dir "$folder" >&2
 	echo "$run"
 	exit 0

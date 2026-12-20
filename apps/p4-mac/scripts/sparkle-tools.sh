@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gets Sparkle's command-line tools for CI's publish job (ERNDL-1384): the Swift package artifact of the Sparkle
+# Gets Sparkle's command-line tools for CI's publish-app job (ERNDL-1384): the Swift package artifact of the Sparkle
 # version scripts/pins/pins.env pins, downloaded from Sparkle's GitHub release, checked against the pinned sha256 before
 # anything in it is read, and its bin/ unpacked into <folder> (which must not exist, and exists only once all of this
 # succeeded). Prints <folder>/bin.

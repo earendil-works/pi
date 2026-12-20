@@ -9,9 +9,9 @@
 #            (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the
 #            commit's code and publishes nothing.
 #
-# pi-roam-mac-ci.yml and pi-roam-mac-release.yml call it with their commit; their pi-roam-mac-build.yml job assembles
-# the app's runtime from the tar (apps/p4-mac/scripts/payload.sh). For the nightly, pi-roam-mac-release.yml's
-# publish-roam job uploads the pieces and the manifest to dl's pi-roam. Each checks the tar
+# pi-roam-mac-release.yml calls it with its commit; its pi-roam-mac-build.yml job assembles the app's runtime from the
+# tar (apps/p4-mac/scripts/payload.sh). For the nightly, its publish-cli job uploads the pieces and the manifest to dl's
+# pi-roam. Each checks the tar
 # (apps/p4-mac/scripts/unpack-build.sh) first.
 #
 # A caller grants the job `contents: read` at least: it asks for no more, and a called workflow can't have more than its
@@ -28,7 +28,7 @@ on:
         required: true
         type: string
       retention-days:
-        description: How many days the build's tar is kept (a release's 30, Mac CI's 7, as its Pi-Roam-unsigned.zip)
+        description: Days the build's tar is kept (30 when the run publishes, else 7)
         required: true
         type: number
     outputs:

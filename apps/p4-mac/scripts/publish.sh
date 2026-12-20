@@ -1,6 +1,6 @@
 #!/bin/bash
 # Publishes what scripts/appcast.sh made to dl.earendil.com (ERNDL-1384, ERNDL-1608; earendil-pkg's README,
-# "dl.earendil.com: desktop apps"), as CI's publish job runs it: each file of <folder>/upload in its order, the new
+# "dl.earendil.com: desktop apps"), as CI's publish-app job runs it: each file of <folder>/upload in its order, the new
 # DMG and its deltas first (`PUT <channel>/files/<file>?sha=<commit>` with the file's sha256, which dl checks while
 # storing; a file over 64 MiB in parts, `put_parts`, as no request body may pass the earendil.com zone's 100 MB), then
 # the feed (`PUT <feed URL>?sha=<commit>`), which dl checks (every enclosure an uploaded file of the channel with its
@@ -10,7 +10,7 @@
 # (another run's newer publish fails it), and that dl serves the feed byte for byte.
 #
 # A failure before the feed leaves the channel as it was: files no feed lists yet are replaced by a re-run. In a re-run
-# after the feed was published, the publish job's channel check (scripts/channel.sh) finds the channel at this run's
+# after the feed was published, the publish-app job's channel check (scripts/channel.sh) finds the channel at this run's
 # commit and fails, for a person to look.
 # scripts/test/publish.sh runs it against a stand-in of dl on the loopback, over http.
 #

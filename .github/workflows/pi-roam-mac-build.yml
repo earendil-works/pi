@@ -1,5 +1,5 @@
 # Builds the unsigned macOS app of p4 (apps/p4-mac) for one commit, with what it carries, Node and that commit's p4
-# (ERNDL-1375): the build both pi-roam-mac-ci.yml and pi-roam-mac-release.yml run, called by them as a job.
+# (ERNDL-1375): pi-roam-mac-release.yml's build-app job.
 #
 #   build  the commit's p4 build (pi-roam-build.yml's tar, which the caller ran first) checked by its sha256 and its
 #          entries and unpacked (scripts/unpack-build.sh), the payload assembled from it (payload.sh), build-app.sh: the

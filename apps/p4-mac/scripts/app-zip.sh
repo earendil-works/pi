@@ -8,8 +8,8 @@
 # another job's artifact. Unpacking checks that hash and that every name stays inside Pi Roam.app/ (relative, no `..`
 # component), then unpacks into a fresh folder of its own and moves Pi Roam.app into place, so nothing lands elsewhere.
 # Links travel (Sparkle's framework needs its own, ERNDL-1383): sign-app.sh allows exactly
-# scripts/pins/bundle-links.txt's, and no special file. Not bounded: the zip's size or its entries' count. A build job
-# that made a huge one makes the release job fail (a full disk), and no key is exposed by that.
+# scripts/pins/bundle-links.txt's, and no special file. Not bounded: the zip's size or its entries' count. A build-app
+# job that made a huge one makes the sign job fail (a full disk), and no key is exposed by that.
 #
 #   ./scripts/app-zip.sh pack <Pi Roam.app> <zip>            → prints the zip's sha256; the zip must not exist
 #   ./scripts/app-zip.sh unpack <zip> <sha256> <folder>      → prints <folder>/Pi Roam.app; the folder must not exist

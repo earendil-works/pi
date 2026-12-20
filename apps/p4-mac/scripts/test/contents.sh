@@ -301,7 +301,8 @@ test_the_diff_refuses_reports_not_of_its_shape() {
 # exists, a call answered from <name>.json while $scratch/gh/down-<name> does. This run is 9, started at
 # 2026-12-10T10:00:00Z. The runs, as the API lists them for each workflow file and event:
 #   pi-roam-mac-release.yml, schedule:           8 (started after this run), 5 (with a report of each name)
-#   pi-roam-mac-release.yml, workflow_dispatch:  7 (a push, listed anyway), 4 (another branch), 6 (its report expired)
+#   pi-roam-mac-release.yml, workflow_dispatch:  7 (a push, listed anyway), 2 (signed nothing: a `Pi-contents-build`
+#                                                report alone), 4 (another branch), 6 (its report expired)
 #   p4-mac-release.yml (the file's former name), schedule: none
 #   p4-mac-release.yml, workflow_dispatch:       3 (with a `Pi-contents` report, newer than 5: the runs of both files
 #                                                and events are taken newest first)
@@ -324,8 +325,8 @@ stand_in_gh() {
 		) >"$data/runs-$event.json"
 	}
 	runs schedule 8 schedule main 2026-12-10T11:00:00Z 5 schedule main 2026-12-08T03:30:00Z
-	runs workflow_dispatch 7 push main 2026-12-09T20:00:00Z 4 workflow_dispatch other 2026-12-09T13:00:00Z \
-		6 workflow_dispatch main 2026-12-09T12:00:00Z
+	runs workflow_dispatch 7 push main 2026-12-09T20:00:00Z 2 workflow_dispatch main 2026-12-09T19:00:00Z \
+		4 workflow_dispatch other 2026-12-09T13:00:00Z 6 workflow_dispatch main 2026-12-09T12:00:00Z
 	echo '{ "workflow_runs": [] }' >"$data/runs-former-schedule.json"
 	runs former-workflow_dispatch 3 workflow_dispatch main 2026-12-09T09:00:00Z
 	echo '{ "created_at": "2026-12-10T10:00:00Z" }' >"$data/run-9.json"
@@ -335,6 +336,7 @@ stand_in_gh() {
 	echo '{ "artifacts": [ { "name": "Pi-contents", "expired": false },
 		{ "name": "Pi-contents-build", "expired": false } ] }' >"$data/artifacts-5.json"
 	echo '{ "artifacts": [ { "name": "Pi-contents", "expired": true } ] }' >"$data/artifacts-6.json"
+	echo '{ "artifacts": [ { "name": "Pi-contents-build", "expired": false } ] }' >"$data/artifacts-2.json"
 	contents_app "$scratch/Pi Roam.app"
 	report "$scratch/Pi Roam.app" "$data/report-3" >/dev/null
 	cp -R "$data/report-3" "$data/report-5"
@@ -379,8 +381,8 @@ test_the_previous_report_is_the_newest_signed_run_on_main_before_this_one_with_o
 	! grep -qE "runs/(8|7|4)/artifacts" "$scratch/gh/calls" || fail "asked a run it must skip: $(cat "$scratch/gh/calls")"
 }
 
-# The build job's report is compared with a build job's: run 3 has only verify's.
-test_the_previous_report_is_one_of_the_same_name() {
+# build-app's report is compared with build-app's of a signed run: run 3 has only verify's, run 2 signed nothing.
+test_the_previous_report_is_one_of_the_same_name_of_a_signed_run() {
 	stand_in_gh
 	local found
 	found="$(PATH="$scratch/bin:$PATH" GITHUB_RUN_ID=9 scripts/previous-contents.sh Pi-contents-build "$scratch/previous")"
