@@ -42,7 +42,10 @@ type Switch = "send" | "answer" | "stop" | "list" | "manage";
 /** The network in effect as the note's stand-in shows it, at every workspace. */
 let shownNetwork: ReturnType<typeof standInValue<NetworkShown>>;
 
-/** What a case seeds: the session's inbox, whether the reader may set it, the network in effect, whether they hold it. */
+/**
+ * What a case seeds: the session's inbox, whether the reader may set it, the network in effect and whether they may
+ * hold it.
+ */
 type Seed = {
 	readonly inbox?: InboxState;
 	readonly admits?: "edit" | "read" | "none";

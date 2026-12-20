@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { Place, refused, within } from "@earendil-works/p4/v1/testing";
 import { type MessagesId, MessagesKind } from "../contract.ts";
-import { AgentNetwork } from "../own.server.ts";
+import { AgentNetwork } from "../network-object.ts";
 import { NetworkInEffect, type NetworkShown } from "../own.ts";
 import { type A2AWorld, a2aWorld } from "./a2a-world.ts";
 

@@ -1,7 +1,6 @@
-// The agent to agent plugin's server contracts, for its own server code only: the store (`A2AStore`: the inboxes, the
-// reply grants and the record of every send by its request id), apart from `store.ts`, which serves it, so a file that
-// only calls it (`contract.server.ts`, which other plugins' server code bundles) carries no tables; and one agent
-// network as the note on Share shows it (`AgentNetwork`, served by `network-object.ts`).
+// The agent to agent store's contract (`A2AStore`), for the plugin's own server code only: the inboxes, the reply
+// grants and the record of every send by its request id. Apart from `store.ts`, which serves it, so a file that only
+// calls it (`contract.server.ts`, which other plugins' server code bundles) carries no tables.
 
 import {
 	arr,
@@ -18,10 +17,8 @@ import {
 	SessionId,
 	str,
 	union,
-	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Inbox, MessagesId } from "./contract.ts";
-import { NetworkShown } from "./own.ts";
+import { Inbox } from "./contract.ts";
 import { agentToAgentPlugin } from "./plugin.ts";
 
 /** A session's inbox as set (see `InboxRow` in `rules.ts`). */
@@ -80,15 +77,4 @@ export const A2AStore = agentToAgentPlugin.local("store", {
 		/** Forgets session `session`: its inbox, every grant it gave or holds, its sends' records. Safe to repeat. */
 		forget: method(obj({ session: SessionId })),
 	},
-});
-
-/**
- * The agent network of thing `thing`, living at `place`, as Share's note shows it (`network`): `none` while messaging,
- * reading answers and stopping are all switched off, else the thing and its place named; live as a switch flips and
- * the place is renamed. Read as the server; one per network, whoever's note shows it (`NetworkInEffect` holds it).
- */
-export const AgentNetwork = agentToAgentPlugin.local("network", {
-	version: 1,
-	params: { thing: MessagesId, place: WorkspaceId },
-	members: { network: NetworkShown },
 });

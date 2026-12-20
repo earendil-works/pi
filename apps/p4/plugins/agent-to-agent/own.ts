@@ -36,7 +36,7 @@ export const SessionInbox = agentToAgentPlugin.remote("inbox", {
  * The place an agent network's thing lives at, as the note names it: its id, its workspace kind (Pi's is Global in the
  * reader's words, `useNames().place`) and its name.
  */
-export const NetworkPlace = obj({ workspace: WorkspaceId, kind: KindName, name: str() });
+const NetworkPlace = obj({ workspace: WorkspaceId, kind: KindName, name: str() });
 
 /**
  * An agent network as Share's note shows it: `none` (no agent to agent thing in effect, or messaging, reading answers

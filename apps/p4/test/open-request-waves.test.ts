@@ -8,20 +8,20 @@
 // its first answer carries them; a held reference keeps following what its holders named until it is released (Back
 // holds nothing again); a workspace's address holds its `Workspace` beside `Locate`; a thing's row opens the thing at
 // the address naming its view, whose hold leaves with `Locate`. The numbers, desktop and phone, as Anna (in Team and
-// Team 2 with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's
-// lists with the agent network note atop its Share: one hold, `NetworkInEffect`, the server's composition of the Agent
-// to agent thing in effect, its switches and the name of the place it lives at), its documents' fold and a document's row sheet from its ⋯ 0 (what
-// the face holds already), the sheet's Open 2 (the view's hold, then its text opened: a call, once the hold is there),
-// a reload of the document's address 2, a typed link to a document naming no view 3 (`Locate`, the view's hold, the
-// text), the document's Settings face (its address's `/settings`, moved to in the document) 1, Back to the document
-// within the linger 1 (its hold kept, its text opened again: a call is not held), Back to the workspace 1 (the
-// document's text session leaves as the view goes: its last word, a call the page doesn't wait on to draw), "+ New
-// here" 1 (the place's things list an override kind's offer reads); Pi opens with nothing there, so its places draw
-// their own views. Every built-in plugin is in, the coding plugin too: the chrome reads only page-wide holds (the
-// `Apps` registry, Pi, `DefaultApp`), so it adds no wave to a reload or a typed link. Copy link's `PublicBase` is held
-// once in the page's first wave, never again on opening either document. Counted separately: the defaults commands' one
-// `RolePlaces` hold on Anna's loads (`annasLoad`), which draws nothing and may share a wave with the view or send one
-// of its own.
+// Team 2 with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's lists
+// with the agent network note atop its Share: one hold, `NetworkInEffect`, the server's composition of the Agent to
+// agent thing in effect, its switches and the name of the place it lives at), its documents' fold and a document's row
+// sheet from its ⋯ 0 (what the face holds already), the sheet's Open 2 (the view's hold, then its text opened: a call,
+// once the hold is there), a reload of the document's address 2, a typed link to a document naming no view 3 (`Locate`,
+// the view's hold, the text), the document's Settings face (its address's `/settings`, moved to in the document) 1,
+// Back to the document within the linger 1 (its hold kept, its text opened again: a call is not held), Back to the
+// workspace 1 (the document's text session leaves as the view goes: its last word, a call the page doesn't wait on to
+// draw), "+ New here" 1 (the place's things list an override kind's offer reads); Pi opens with nothing there, so its
+// places draw their own views. Every built-in plugin is in, the coding plugin too: the chrome reads only page-wide
+// holds (the `Apps` registry, Pi, `DefaultApp`), so it adds no wave to a reload or a typed link. Copy link's
+// `PublicBase` is held once in the page's first wave, never again on opening either document. Counted separately: the
+// defaults commands' one `RolePlaces` hold on Anna's loads (`annasLoad`), which draws nothing and may share a wave with
+// the view or send one of its own.
 // A place's Settings face in the coding app (its piece `~settings`, moved to in the document): its things lists and
 // kinds are held by the project's view already, so the face needs Share's lists, the file policy and the agent network
 // note atop its Share together in one wave, Back and opening it again none.

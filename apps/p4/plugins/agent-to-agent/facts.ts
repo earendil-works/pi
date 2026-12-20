@@ -17,6 +17,7 @@ import {
 	type Reference,
 	type RefState,
 	type SessionId,
+	type ThingListRow,
 	ThingsList,
 	until,
 	Workspace,
@@ -46,12 +47,20 @@ export async function inEffectAt(session: WorkspaceId, root: Ctx<P4Principal>): 
 			},
 			root,
 		);
-		const nearest = rows.findLast((row) => !row.hidden);
-		const thing = nearest === undefined ? undefined : idOf(MessagesKind, nearest);
-		return thing === undefined ? undefined : { thing, place: nearest!.from ?? session };
+		return inEffectIn(rows, session);
 	} finally {
 		things.release();
 	}
+}
+
+/**
+ * The thing in effect among `rows`, a things list of the kind at `workspace` (nearest last): the nearest not hidden
+ * there, and the place it lives at; `undefined`: none.
+ */
+export function inEffectIn(rows: readonly ThingListRow[], workspace: WorkspaceId): InEffect | undefined {
+	const nearest = rows.findLast((row) => !row.hidden);
+	const thing = nearest === undefined ? undefined : idOf(MessagesKind, nearest);
+	return thing === undefined ? undefined : { thing, place: nearest!.from ?? workspace };
 }
 
 /**
