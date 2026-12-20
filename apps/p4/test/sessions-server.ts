@@ -3,7 +3,8 @@
 // plugin's on a kind server's host (`kindServerOn`), with the base's `ServerRuntime` and `WorkerRunners` as a test sets
 // them: each session's current worker (what the report fence compares with), a work root of the test's own, a runner
 // keeping what a test says it keeps and recording each removal, and the starts the start pass asks (its holds of
-// `SessionStart`, recorded instead of routed: this tier has no session workers).
+// `SessionStart`, recorded instead of routed: this tier has no session workers); a test's stand-ins for other objects
+// a session's worker serves, held through the server's roots (`WorkerStandIn`).
 
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -86,6 +87,13 @@ export type TestRunner = WorkerRunner & {
 	readonly failing: Set<SessionId>;
 };
 
+/**
+ * What a test answers for a hold of a contract a session's worker serves (by the contract's name and the session the
+ * hold names), as the server's roots hold it: the object the hold gives, or `undefined` for the host's own (this tier
+ * has no workers: a broker's `SessionControl`, a stand-in recording its calls).
+ */
+export type WorkerStandIn = (contract: string, session: SessionId) => unknown;
+
 /** A test's sessions server: the kind server, and the base's parts a test sets. */
 export type SessionsServer = {
 	readonly n: KindServer<typeof AgentKind> & { readonly world: ThingsHost };
@@ -143,13 +151,15 @@ export function testRunner(kept: Iterable<SessionId> = []): TestRunner {
 
 /**
  * Starts the sessions plugin's server facet (`sessions`, its built facet by default) on a test host (see the file's
- * head), `beside` loaded too, recording telemetry as `telemetry` says (a bench's memory and timing passes: none).
+ * head), `beside` loaded too, recording telemetry as `telemetry` says (a bench's memory and timing passes: none), the
+ * server's holds of a worker's objects answered by `workers` where it gives one.
  */
 export async function sessionsServer(
 	context: Context,
 	beside: readonly PluginFacet<P4Principal>[] = [],
 	telemetry: Recording = "recorded",
 	sessions?: PluginFacet<P4Principal>,
+	workers?: WorkerStandIn,
 ): Promise<SessionsServer> {
 	const facet = sessions ?? (await pluginFacet(ROOT, "server", context));
 	// The test's own folder: This device's home and Pi's data directory inside (a real path, as the server's are).
@@ -187,10 +197,12 @@ export async function sessionsServer(
 								return typeof value === "function" ? value.bind(target) : value;
 							}
 							// By name: the built sessions plugin holds its own copy of the contract.
-							return (type: { readonly name?: string }, params: { session: SessionId }, ...rest: unknown[]) =>
-								type.name === SessionStart.name
-									? start(params.session)
-									: (target.get as (...args: unknown[]) => unknown)(type, params, ...rest);
+							return (type: { readonly name?: string }, params: { session: SessionId }, ...rest: unknown[]) => {
+								if (type.name === SessionStart.name) return start(params.session);
+								const standIn = type.name === undefined ? undefined : workers?.(type.name, params.session);
+								if (standIn !== undefined) return Promise.resolve(standIn);
+								return (target.get as (...args: unknown[]) => unknown)(type, params, ...rest);
+							};
 						},
 					}),
 				),

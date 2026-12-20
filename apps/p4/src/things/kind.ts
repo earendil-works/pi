@@ -125,6 +125,11 @@ export type KindInfo = {
 	/** Who may make one (`undefined`: only its plugin's server code). */
 	readonly make: Make | undefined;
 	/**
+	 * The rung per party kind a caller needs at a place to hide or show one there (Disable here, Enable here), move one
+	 * or remove one living there (`placeAtLeast`); `undefined`: the place's own ticks alone decide (Hide, Move).
+	 */
+	readonly placeAtLeast: PartyRungs | undefined;
+	/**
 	 * Whether a nearer one overrides those above, one per place (otherwise the kind adds up: every one on the path
 	 * applies, any number per place).
 	 */
@@ -168,6 +173,8 @@ export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly atLeast?: { readonly [K in T]?: AtLeast };
 	readonly here?: { readonly [K in T]?: boolean };
 	readonly make?: MakeDeclaration;
+	/** A new `placeAtLeast`: once set, a later version changes it, never removes it (left out: the one before). */
+	readonly placeAtLeast?: RungAtLeast;
 	readonly override?: boolean;
 	readonly appliesOnlyBelow?: boolean;
 	readonly input?: I;
@@ -513,6 +520,13 @@ export type Declaration<
 	/** Who may make one (left out: only its plugin's server code). */
 	readonly make?: MakeDeclaration;
 	/**
+	 * The rung a caller needs at a place, beyond the place's own Hide and Move, to hide or show one of its things there
+	 * (Disable here, Enable here), to move one or to remove one living there: one for people and agents alike, or one
+	 * each (left out: the place's ticks alone). A thing that sets what others may do there (who agents may message)
+	 * asks as much as its make does.
+	 */
+	readonly placeAtLeast?: RungAtLeast;
+	/**
 	 * Whether a nearer one overrides those above (`false` when left out: the kind adds up, every one from Pi down
 	 * applying, any number per place, each hideable at a place below). An `override` kind: one per place (a second make
 	 * or a move into a place with one is refused), the nearest shown applies, and hiding one from above at a place hides
@@ -613,6 +627,10 @@ export function defineThing<
 		},
 		roles: mergedRoles(face?.data.roles ?? [], rolesOf(Object.values(atLeastOf(own)))),
 		make: makeOf(declaration.make, name),
+		placeAtLeast:
+			declaration.placeAtLeast === undefined
+				? undefined
+				: partyRungsOf(declaration.placeAtLeast, `${name}.placeAtLeast`),
 		override: declaration.override ?? false,
 		appliesOnlyBelow: declaration.appliesOnlyBelow ?? false,
 		input: declaration.input ?? obj({}),
@@ -808,6 +826,10 @@ function nextVersion(
 				rolesOf(Object.values(rest.atLeast ?? {})),
 			),
 			make: rest.make === undefined ? info.make : makeOf(rest.make, info.name),
+			placeAtLeast:
+				rest.placeAtLeast === undefined
+					? info.placeAtLeast
+					: partyRungsOf(rest.placeAtLeast, `${info.name}.placeAtLeast`),
 			interface: face,
 			versions: [...info.versions, { contract: next, implements: face?.identity, changes: changesOf(ops) }],
 		},

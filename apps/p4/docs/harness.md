@@ -480,6 +480,9 @@ the same groups, with “Agents pick their own tools” in a separate group at t
 value and disables only the switch being saved. A refusal appears directly below that row until retry.
 Make stages all choices together and keeps its checkboxes fixed while the form submits.
 
+`switchesPage` also takes `more`, a component given the Settings part's props and drawn after the switches: the agent
+to agent kind's session inbox, shown where its thing's face is opened at a session.
+
 A tool added later is a switch more, and the switches are in the kind's schemas and its value's: the kind's next
 version (`Kind.evolve` with `switchSchemas(TOOLS)`'s `Tool` and `Disabled`: `state("disabled", Disabled)`,
 `method("switchTool", …)`, its `input`), the value at the next version (`switchesValue(TOOLS, { version: 2, migrate })`:
@@ -491,8 +494,9 @@ each earlier version's switches, so a holder of one reads and is answered those 
 tool, and a call is checked again (its thing still the nearest, Use held, its switch on now). A section that must stay
 whatever the switches (docs' `identity`, the things tools' `where`) stays in an always-installed extension. The kind's
 own tools are always `make`, `config` (read its switches and values), `switch` (one tool on or off) and, for a kind with
-values, `configure` (the values given); made and switched by people at Editor and agents at Admin, so a session's own
-agents use the tools but don't switch them. One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
+values, `configure` (the values given), and any more a `switchesTools` call gives in `own` (the agent to agent kind's
+`inbox`); its `scope: "main"` keeps them all to the main conversation; made and
+switched by people at Editor and agents at Admin, so a session's own agents use the tools but don't switch them. One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
 kind's own tools where its thing is in effect (a call checks again); with nothing held they are given, so an agent may
 make the first. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
 what every tool of it needs (docs' ids); a tool's own rules go in its description, so they go with its switch and no
@@ -666,8 +670,11 @@ A subagent's tools allowlist (`SessionSettings.conversations[key].tools`, the ma
 conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools installed now and again when they change
 (a namespace's tools only by its name, whole: an exact name selects only a tool the model calls, never a namespace's
 member; the subagent tools a subagent may call, `pi__subagents__tools__send`, `__answer` and `__list`, always, with
-code mode and its section, so every subagent can message the main agent and its siblings; else code mode only when the allowlist names `codemode` or a
-code-mode namespace);
+code mode and its section, so every subagent can message the main agent and its siblings; else code mode only when the
+allowlist names `codemode` or a code-mode namespace). No allowlist (`null`) is every tool the main agent has. Either way
+a tool kept to the main conversation (`scope: "main"`: the subagents' spawn, update and stop, the agent to agent tools,
+a kind's own tools so scoped) is never granted (`mainOnlyTool`), and the main agent's list of what it may give
+(`pi__subagents__tools__list`) leaves out a namespace whose tools all are;
 a one-shot subagent's reply schema (`reply`) becomes a direct `reply` tool in an extension only its conversation selects
 (`reply.ts`: the harness's base selection leaves every reply extension out), installed once and uninstalled when the
 subagent is archived; its `afterTools` hook ends the run after a round in which a `reply` call passed (the

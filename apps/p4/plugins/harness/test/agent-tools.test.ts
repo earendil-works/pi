@@ -124,6 +124,7 @@ const row = (name: string, kind: string, from: string | null, hidden = false): T
 	blocked: null,
 	shares: false,
 	ticks: ["read"],
+	places: true,
 });
 
 /** What `marked` reads besides the rows: the defaults kind overriding, each home named by its id, no tools. */

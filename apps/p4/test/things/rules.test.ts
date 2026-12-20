@@ -33,6 +33,7 @@ const TOOLS = ids.kind("test.tools");
 const KINDS = {
 	overrides: (kind: ReturnType<typeof ids.kind>) => kind === DEFAULTS || kind === TOOLS,
 	lockedSeed: () => undefined,
+	placeAtLeast: () => undefined,
 };
 
 /** What P has: a note and Defaults living there. */
@@ -146,6 +147,17 @@ describe("accessHere", () => {
 			["d@p"],
 			"the locked seed comes down where the place is quiet",
 		);
+		const guarded = {
+			...KINDS,
+			placeAtLeast: (kind: ReturnType<typeof ids.kind>) =>
+				kind === DEFAULTS ? ({ people: "admin", agents: "admin" } as const) : undefined,
+		};
+		assert.deepEqual(
+			listed(accessHere(ABOVE, entries(false), guarded)),
+			["d@p"],
+			"a quiet place leaves a placeAtLeast kind shown",
+		);
+		assert.deepEqual(listed(accessHere(ABOVE, entries(false, { d: false }), guarded)), [], "its own switch hides it");
 		const above: WorkspaceAccess = {
 			things: new Map<ReturnType<typeof ids.thing>, ThingHere>([
 				...ABOVE.things,

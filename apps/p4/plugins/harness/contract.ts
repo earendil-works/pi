@@ -252,10 +252,11 @@ type DrawnData = { readonly harness: "drawn"; readonly author: InputAuthor; read
  * entry (the author, the mentions with their block counts, none: no `mentions` field; the digest's message count, none:
  * no `chat` field), or `drawn`'s kind with its data beside the author (no mentions, no digest). The one writer of both,
  * so the sender block is always the message's first part, the digest right after it and the expansions its last
- * (`saidParts`). Everything but a person's own typed message is kept through a Stop (Durable's `onAbort: "keep"`):
- * a subagent's report, another agent's message, a plugin's news or a widget's send (a drawn input) has nobody who could
- * send it again, so a Stop leaves it queued for the next run; a person's typed message is withdrawn, and the Stop keeps
- * it for its sender's composer to take back (the sessions plugin's `ReturnsDoc`).
+ * (`saidParts`). A subagent's report, a plugin's news or a widget's send (a drawn input) is kept through a Stop
+ * (Durable's `onAbort: "keep"`): nobody could send it again, so a Stop leaves it queued for the next run. A person's
+ * typed message is withdrawn, and the Stop keeps it for its sender's composer to take back (the sessions plugin's
+ * `ReturnsDoc`). Another session's agent's message is withdrawn too, and dropped: its sender can send again, so a
+ * person's Stop ends a loop of agents writing to each other.
  */
 export function inputDraft(
 	author: InputAuthor,
@@ -300,7 +301,9 @@ export function inputDraft(
 			...expansions.flatMap(({ content }) => content),
 		],
 		entry,
-		...(author.kind === "person" && drawn === undefined ? {} : { onAbort: "keep" as const }),
+		...((author.kind === "person" && drawn === undefined) || author.kind === "agent"
+			? {}
+			: { onAbort: "keep" as const }),
 	};
 }
 

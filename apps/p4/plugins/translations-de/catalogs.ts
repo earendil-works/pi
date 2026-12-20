@@ -1,5 +1,6 @@
 // The installed German catalogs, offered together by this translation plugin.
 
+import { catalog as agentToAgent } from "./catalogs/agent-to-agent.ts";
 import { catalog as auth } from "./catalogs/auth.ts";
 import { catalog as backup } from "./catalogs/backup.ts";
 import { catalog as canvas } from "./catalogs/canvas.ts";
@@ -42,6 +43,7 @@ import { catalog as transcript } from "./catalogs/transcript.ts";
 import { catalog as vcs } from "./catalogs/vcs.ts";
 
 export const catalogs = [
+	agentToAgent,
 	auth,
 	backup,
 	canvas,

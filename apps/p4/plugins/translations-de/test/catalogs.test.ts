@@ -20,6 +20,7 @@ import {
 	thingsMessages as things,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
+import { messages as agentToAgent } from "@earendil-works/p4/v1/agent-to-agent";
 import { messages as auth } from "@earendil-works/p4/v1/auth";
 import { messages as backup } from "@earendil-works/p4/v1/backup";
 import { messages as canvas } from "@earendil-works/p4/v1/canvas";
@@ -66,6 +67,7 @@ import german from "../web.ts";
 
 /** The built-in plugins' catalogs, by file under `plugins/`. */
 const pluginSources: Record<string, Messages<string, Catalog>> = {
+	"agent-to-agent/messages.ts": agentToAgent,
 	"auth/messages.ts": auth,
 	"backup/messages.ts": backup,
 	"canvas/messages.ts": canvas,

@@ -60,6 +60,7 @@ import {
 	answered,
 	defineTool,
 	type KnownSettings,
+	mainOnlyTool,
 	type OpenHarness,
 	type SessionObjects,
 	topLevel,
@@ -719,7 +720,8 @@ type Offered = { readonly name: string; readonly about: string };
 
 /**
  * The tools the main agent may give (the subagent tools' namespace it never gives: every subagent keeps it): its direct
- * tools, code mode (`codemode`, its own tool) and its code-mode namespaces, one line each.
+ * tools, code mode (`codemode`, its own tool) and its code-mode namespaces with a tool not kept to the main conversation,
+ * one line each.
  */
 async function offered(
 	api: ToolExecutionApi,
@@ -732,10 +734,12 @@ async function offered(
 		(name === CODEMODE_TOOL_NAME ? codemode : direct).push({ name, about: firstSentence(description) });
 	const namespaces = new Map<string, string>();
 	const of = namespacesOf(agent.extensions);
+	// A namespace of the main conversation's tools alone (`scope: "main"`) is never offered: no subagent may call them.
+	const mainOnly = new Set(api.registry.tools().flatMap(({ tool }) => (mainOnlyTool(tool) ? [tool.name] : [])));
 	for (const { name } of agent.callable) {
 		const namespace = of.get(name);
-		if (namespace !== undefined && namespace.name !== SUBAGENTS_NAMESPACE && !namespaces.has(namespace.name))
-			namespaces.set(namespace.name, firstSentence(namespace.description));
+		if (namespace === undefined || namespace.name === SUBAGENTS_NAMESPACE || mainOnly.has(name)) continue;
+		if (!namespaces.has(namespace.name)) namespaces.set(namespace.name, firstSentence(namespace.description));
 	}
 	return { direct, codemode, namespaces: [...namespaces].map(([name, about]) => ({ name, about })) };
 }

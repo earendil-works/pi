@@ -63,6 +63,7 @@ export {
 	type InterfaceHeld,
 	type SessionObjects,
 } from "./harness-part.ts";
+export { mainOnlyTool } from "./installed-tool.ts";
 // A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
 export { managedPart, managedTools } from "./managed-tools.ts";
 // What shows a thing to the people viewing the session (the things tools' `open` emits through it; another part may).

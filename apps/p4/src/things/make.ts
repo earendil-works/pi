@@ -38,12 +38,11 @@ import type { MakingAnswer, RegisteredHooks, WorkspaceMakingAnswer, WorkspaceThi
 import { staleConfig } from "./kept.ts";
 import type { KindFacts } from "./kind-facts.ts";
 import { type MakeRefusal, mayMake } from "./makes.ts";
-import { messages } from "./messages.ts";
+import { messages, NEEDS_RUNG } from "./messages.ts";
 import type { MadeAs, PendingMake, PendingMakesRun } from "./pending-makes.ts";
 import { makeBlock, type PolicyNow, policyRefusal } from "./policy.ts";
 import type { ThingRuns } from "./policy-compile.ts";
 import { type AsServer, checkRequirements, type Requirement, runChecks } from "./requires.ts";
-import type { Rung } from "./rungs.ts";
 import { type Changes, NO_VIEW, opensColumnsOf } from "./tables.ts";
 import { belowRefusal, type Made, makeRefusal, makeWorkspaceRefusal, type TreeWrites } from "./tree.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
@@ -566,7 +565,7 @@ function mayNotMake(request: MakeRequest, why: MakeRefusal = { key: "mayNotMake"
 function refusalMessage(why: MakeRefusal): MessageData {
 	switch (why.key) {
 		case "makeNeedsRung":
-			return messages.message(NEEDS[why.rung]);
+			return messages.message(NEEDS_RUNG[why.rung]);
 		case "policyInvalid":
 		case "policyNoMake":
 		case "policyNotListed":
@@ -576,14 +575,6 @@ function refusalMessage(why: MakeRefusal): MessageData {
 			return messages.message(why.key);
 	}
 }
-
-/** The message of a make below the rung it needs: one per rung, each worded whole (translations name the rung). */
-const NEEDS = {
-	viewer: "makeNeedsViewer",
-	participant: "makeNeedsParticipant",
-	editor: "makeNeedsEditor",
-	admin: "makeNeedsAdmin",
-} as const satisfies Readonly<Record<Rung, string>>;
 
 /**
  * The commit's check for a caller over the wire (target §8): `makes` offers them the kind in the workspace, at the

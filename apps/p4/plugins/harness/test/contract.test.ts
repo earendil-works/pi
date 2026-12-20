@@ -90,7 +90,7 @@ describe("an input's draft", () => {
 		);
 	});
 
-	it("is kept through a Stop but for a person's typed message: nobody could send it again", () => {
+	it("is kept through a Stop but for a person's typed message and another session's agent's: they can send again", () => {
 		const person = inputDraft({ kind: "person", person: ids.person("p1"), name: "Anna" }, "hi", []);
 		const report = inputDraft(
 			{ kind: "subagent", conversation: ids.conversation("3"), name: "reviewer", outcome: "answered" },
@@ -98,14 +98,15 @@ describe("an input's draft", () => {
 			[],
 		);
 		const news = inputDraft({ kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" }, "CI passed", []);
+		const peer = inputDraft({ kind: "agent", session: ids.session("s2"), name: "Deploy fix" }, "status?", []);
 		const send = inputDraft({ kind: "person", person: ids.person("p1"), name: "Anna" }, "{}", [], {
 			kind: "pi.html-widgets.send",
 			data: {},
 		});
 		assert.deepEqual(
-			[person.onAbort, report.onAbort, news.onAbort, send.onAbort],
-			[undefined, "keep", "keep", "keep"],
-			"a person's typed message is theirs to take back; a widget's send has no words to take back",
+			[person.onAbort, report.onAbort, news.onAbort, send.onAbort, peer.onAbort],
+			[undefined, "keep", "keep", "keep", undefined],
+			"a person's typed message is theirs to take back; a widget's send has no words to take back; a peer sends again",
 		);
 	});
 

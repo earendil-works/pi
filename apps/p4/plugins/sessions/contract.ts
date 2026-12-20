@@ -793,11 +793,13 @@ export type ServerInput = Static<typeof ServerInput>;
 
 /**
  * What `SessionControl.answer` answers: whether the conversation works now, and the final answers (an assistant message
- * that ended its run with words) among the entries it read, oldest first, each with its words and its message's time.
+ * that ended its run with words) among the entries it read, oldest first, each with its words, its message's time and
+ * the author of the input it followed (the newest input before it, also one older than the entries read; `null`: no
+ * input before it).
  */
 export const ControlAnswer = obj({
 	state: oneOf("working", "idle"),
-	answers: arr(obj({ text: str(), at: EpochMs })),
+	answers: arr(obj({ text: str(), at: EpochMs, author: union([InputAuthor, nul()]) })),
 });
 
 /** What `SessionControl.answer` answers (see `ControlAnswer`). */
@@ -823,7 +825,8 @@ export const ANSWER_ENTRIES_MAX = 100;
  * Stop go through `AgentConversation` instead, as the person.
  */
 export const SessionControl = sessionsPlugin.remote("control", {
-	version: 1,
+	// 2: an answer's `author`.
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

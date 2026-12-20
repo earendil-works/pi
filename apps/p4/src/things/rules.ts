@@ -7,6 +7,7 @@ import type { Answer as AnswerSchema } from "./contract.server.ts";
 import { thingItemKey } from "./contract.ts";
 import type { RoleAnswer } from "./role-at.ts";
 import { type Audience, type RungTable, ticksAt } from "./rung-table.ts";
+import type { PartyRungs } from "./rungs.ts";
 
 /** What is written about one workspace that decides what it has available (its line, its things, its switches). */
 export type WorkspaceEntries = {
@@ -50,6 +51,11 @@ export type KindsLookup = {
 	 * yet): it comes down from Pi through every hide and quiet place.
 	 */
 	lockedSeed(kind: KindName): ThingId | undefined;
+	/**
+	 * The rung per party kind the kind asks at a place to hide, show, move or remove one of its things there
+	 * (`undefined`: none): a quiet place hides none of them, only their own switch does.
+	 */
+	placeAtLeast(kind: KindName): PartyRungs | undefined;
 };
 
 /**
@@ -74,12 +80,14 @@ export const GONE: WorkspaceAccess = { things: new Map(), own: undefined };
  * else the default); then the things living here. One of an `override` kind hidden here makes the place quiet for
  * that kind: every one of it from above is hidden here as in a quiet place, but one shown here by its own switch
  * (none falling back to one further up). A locked kind's seeded thing comes down everywhere: no switch and no quiet
- * place hides it, and hiding it makes no kind quiet. A map from above is shared, so it is copied, never changed.
+ * place hides it, and hiding it makes no kind quiet. A kind asking a rung at the place (`placeAtLeast`) is hidden by
+ * its own switch alone, never by a quiet place: Disable here on it is the rung's. A map from above is shared, so it is
+ * copied, never changed.
  */
 export function accessHere(
 	above: WorkspaceAccess,
 	own: WorkspaceEntries,
-	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed" | "placeAtLeast">,
 ): WorkspaceAccess {
 	if (above === GONE) return GONE;
 	if (own.showsThings && own.things.size === 0 && own.switches.size === 0) {
@@ -88,7 +96,8 @@ export function accessHere(
 	const quiet = quietKinds(above, own, kinds);
 	const here = new Map<ThingId, ThingHere>();
 	for (const [thing, given] of above.things) {
-		const shownByDefault = own.showsThings && !quiet?.has(given.kind);
+		const shownByDefault =
+			(own.showsThings || kinds.placeAtLeast(given.kind) !== undefined) && !quiet?.has(given.kind);
 		if (kinds.lockedSeed(given.kind) === thing || (own.switches.get(thingItemKey(thing)) ?? shownByDefault))
 			here.set(thing, given);
 	}
@@ -103,7 +112,7 @@ export function accessHere(
 function quietKinds(
 	above: WorkspaceAccess,
 	own: WorkspaceEntries,
-	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed" | "placeAtLeast">,
 ): ReadonlySet<KindName> | undefined {
 	if (!hidesAny(own.switches)) return undefined;
 	const quiet = new Set<KindName>();

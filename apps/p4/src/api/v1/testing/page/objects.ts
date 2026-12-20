@@ -1,13 +1,13 @@
 // The things layer's objects as a page stand-in's server serves them (`serveStandIns`), from its model (`model.ts`):
 // `Workspace` (its info, what the person may make there, the places right below, its row's facts), the things lists
-// (`ThingsList`, `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`,
-// `TargetNames`, `Me` (who the page is signed in as: their row of the Pi's people while it has one, live), `MyMarks`,
-// `DefaultApp` (Set for an owner, live), `ThingKindsView` (the kinds the test names, `kinds.ts`),
-// `FilePolicy` (the seeded kinds' locks and defaults), `PublicBase` (where others reach the Pi), the person's
-// preferences (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model
-// gives them there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page
-// sees the grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every
-// method call is recorded (`StandInCalls`) as it is made: one writing the person's own data (`MyMarks.set`,
+// (`ThingsList`, `ManagedThingsList`), what placing a thing asks (`PlaceNeeds`), a Selection's list (`SelectionList`,
+// paged as the real one is), `Locate`, `TargetNames`, `Me` (who the page is signed in as: their row of the Pi's people
+// while it has one, live), `MyMarks`, `DefaultApp` (Set for an owner, live), `ThingKindsView` (the kinds the test
+// names, `kinds.ts`), `FilePolicy` (the seeded kinds' locks and defaults), `PublicBase` (where others reach the Pi),
+// the person's preferences (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks
+// the model gives them there, live, as the things layer's admissions follow its answers, so a ticks change re-admits
+// and the page sees the grant change; a list is a Chord list over an ordered source of the model's rows, as the World's
+// are. Every method call is recorded (`StandInCalls`) as it is made: one writing the person's own data (`MyMarks.set`,
 // `MyPreferences.set`) changes the model, so the page sees it as it would its server's; `SelectionList.more` loads the
 // list's next page; every other is answered by the test.
 
@@ -52,6 +52,7 @@ import { PublicBase } from "../../../../things/public-base.ts";
 import { SELECTION_PAGE } from "../../../../things/selection-list.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
 import { TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "../../../../things/target-names.ts";
+import { PlaceNeeds } from "../../../../things/thing-place.ts";
 import { Workspace } from "../../../../things/workspace.ts";
 import type { StandInCalls } from "./calls.ts";
 import { containerKinds, kindsViewOf } from "./kinds.ts";
@@ -354,6 +355,10 @@ function serveLists(host: FacetHost<P4Principal>, model: StandInModel, calls: St
 		}),
 		{ admit: present },
 	);
+	// What placing a thing asks, as the case seeds it (read when held).
+	host.serve(PlaceNeeds, ({ workspace, kind }) => ({ needs: constant(model.placeNeeds(workspace, kind)) }), {
+		admit: present,
+	});
 	host.serve(
 		SelectionList,
 		(params, _principal, _admitted, self) => {

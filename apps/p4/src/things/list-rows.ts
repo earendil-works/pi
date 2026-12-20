@@ -26,7 +26,7 @@ import type {
 	ThingOrWorkspaceId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
+import { type AccessRules, type GroupMeeting, placeShortfall, type Who } from "./access-rules.ts";
 import { type AllGroupsSource, allGroups } from "./all-groups.ts";
 import { type AllPeopleSource, allPeople, type PersonRolesSource, personRoles } from "./all-people.ts";
 import type { Caches, GroupLine, PersonLine, RoleLine, ThingLine } from "./caches.ts";
@@ -61,7 +61,7 @@ import {
 	type ThingListRow,
 	ThingRowOrder,
 } from "./lists.ts";
-import type { LocateSource, PlaceSource } from "./located.ts";
+import type { LocateSource, PlaceSource, PlacesSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type AgentsSource, agentsList, type PickerSource, pickerList } from "./picker.ts";
 import {
@@ -137,8 +137,7 @@ export function thingsList(
 ): Computed<ThingListRow> {
 	const here = hereOf(r, workspace, caller);
 	if (here === undefined) return NOTHING;
-	const rowOf = (at: ThingAt | undefined) =>
-		at === undefined ? undefined : thingRow(r, here, at, sharesHere(r, here, at.row.thing), at.answer.ticks);
+	const rowOf = (at: ThingAt | undefined) => (at === undefined ? undefined : letInRow(r, here, at));
 	const rows: ThingListRow[] = [];
 	for (const thing of here.access.things.keys()) {
 		const row = rowOf(thingAt(r, here, thing, filter));
@@ -234,6 +233,7 @@ export function thingRow(
 	{ row, at, hidden }: Pick<ThingAt, "row" | "at" | "hidden">,
 	shares: boolean,
 	ticks: string[],
+	places: boolean,
 ): ThingListRow {
 	const kinds = r.kinds();
 	return {
@@ -255,6 +255,7 @@ export function thingRow(
 		blocked: r.rules.blocked(row) ?? null,
 		shares,
 		ticks,
+		places,
 	};
 }
 
@@ -291,28 +292,35 @@ export function managedList(
 	return { rows, rowOf: (key) => rowOf(key as ThingId) };
 }
 
+/** The row of a thing the caller of `here` is let in on there, `at`: its answer's ticks, its `shares` and `places`. */
+function letInRow(r: ListReads, here: Here, at: ThingAt): ThingListRow {
+	const { thing, kind } = at.row;
+	return thingRow(r, here, at, sharesHere(r, here, thing), at.answer.ticks, placesHere(r, here, kind));
+}
+
 /** Thing `thing`'s management row for the caller of `here` (see `managedList`), or none. */
 export function managedRow(r: ListReads, here: Here, thing: ThingId, filter: ThingsFilter): ManagedRow | undefined {
 	const at = thingAt(r, here, thing, filter);
-	if (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing), at.answer.ticks);
+	if (at !== undefined) return letInRow(r, here, at);
 	const bare = bareAt(r, here, thing, filter);
 	return bare === undefined
 		? undefined
-		: { ...thingRow(r, here, bare, sharesHere(r, here, thing), NO_TICKS), letIn: false };
+		: { ...thingRow(r, here, bare, sharesHere(r, here, thing), NO_TICKS, bare.places), letIn: false };
 }
 
 /**
  * Thing `thing` as the caller of `here` may manage it without being let in on it (target §14): available there or
  * hidden there (a Hide holder's), shown by `filter`, of a kind with ticks at all, and with an action on it there: Move
- * (it lives here, not fixed, not kept: Delete; moving it needs Share's check too, never on a bare row), Hide (from
- * above: hiding a shown one or showing a hidden one), or Share (as its write accepts it, `sharesThing`).
+ * (it lives here, not fixed, not kept: Delete; moving it needs Share's check too, never on a bare row) or Hide (from
+ * above: hiding a shown one or showing a hidden one), each only where the caller reaches its kind's `placeAtLeast`
+ * there (`places`, handed on to the row), or Share (as its write accepts it, `sharesThing`).
  */
 function bareAt(
 	r: ListReads,
 	here: Here,
 	thing: ThingId,
 	filter: ThingsFilter,
-): Pick<ThingAt, "row" | "at" | "hidden"> | undefined {
+): (Pick<ThingAt, "row" | "at" | "hidden"> & { readonly places: boolean }) | undefined {
 	const shown = here.access.things.get(thing);
 	const line = r.c.workspaces.get({ workspace: here.workspace })!;
 	const given = shown ?? (line.parent === NO_PARENT ? undefined : r.rules.accessOf(line.parent).things.get(thing));
@@ -324,10 +332,20 @@ function bareAt(
 	const table = r.kinds().tableOf(row.kind);
 	if (table.rungs.people.admin.size === 0 && table.rungs.agents.admin.size === 0) return undefined;
 	const ticks = here.own.ticks;
-	const move = given.at === here.workspace && !row.fixed && row.keptBy === NOT_KEPT && ticks.includes("move");
-	const hide = given.at !== here.workspace && ticks.includes("hide");
+	const places = placesHere(r, here, row.kind);
+	const move =
+		places && given.at === here.workspace && !row.fixed && row.keptBy === NOT_KEPT && ticks.includes("move");
+	const hide = places && given.at !== here.workspace && ticks.includes("hide");
 	const share = !move && !hide && !hidden && sharesThing(r, here, thing, given);
-	return move || hide || share ? { row, at: given.at, hidden } : undefined;
+	return move || hide || share ? { row, at: given.at, hidden, places } : undefined;
+}
+
+/**
+ * Whether the caller of `here` reaches what kind `kind` asks at its workspace to hide or show, move or remove one of
+ * its things there (a row's `places`: `placeShortfall`, the commit's rule).
+ */
+function placesHere(r: ListReads, here: Pick<Here, "workspace" | "who">, kind: KindName): boolean {
+	return placeShortfall(r.rules, here.who, here.workspace, kind) === undefined;
 }
 
 /**
@@ -628,6 +646,7 @@ const NO_MEETING: GroupMeeting = { kind: "none" };
 export type KeyedSource =
 	| ({ readonly kind: "locate" } & LocateSource)
 	| ({ readonly kind: "place" } & PlaceSource)
+	| ({ readonly kind: "places" } & PlacesSource)
 	| ({ readonly kind: "inherited" } & InheritedSource)
 	| { readonly kind: "roles"; readonly workspace: WorkspaceId; readonly asker: Caller }
 	| { readonly kind: "rolePersons"; readonly workspace: WorkspaceId; readonly asker: Caller };

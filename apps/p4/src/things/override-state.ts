@@ -26,9 +26,15 @@ export type OverrideState = {
 	readonly changeHere: boolean;
 	/** The one living here, if any (let in or managed): what Use the one above again removes. */
 	readonly mine: ThingListRow | undefined;
-	/** One here, not fixed, and Move held: Use the one above again (it deletes the one here). */
+	/**
+	 * One here, not fixed, Move held, and its kind's `placeAtLeast` reached here (its row's `places`): Use the one above
+	 * again (it deletes the one here).
+	 */
 	readonly useAbove: boolean;
-	/** Hide held: Show on a hidden one from above (Hide on a shown one is the row's own sheet's). */
+	/**
+	 * Hide held, and the kind's `placeAtLeast` reached here (its rows' `places`): Show on a hidden one from above (Hide on
+	 * a shown one is the row's own sheet's).
+	 */
 	readonly show: boolean;
 	/** What applies once the one here goes: the nearest shown from above the reader is let in on, if any. */
 	readonly after: ThingListRow | undefined;
@@ -58,8 +64,10 @@ export function overrideStateOf(
 		hiddenAbove: above.filter((row) => row.hidden),
 		changeHere: mine === undefined && makes.includes(kind),
 		mine,
-		useAbove: mine !== undefined && !mine.fixed && may.move,
-		show: may.hide,
+		useAbove: mine !== undefined && !mine.fixed && may.move && mine.places,
+		// `places` is the kind's at the place, the same on every row of it listed there: any one row's (none listed: no
+		// Show to offer anyway).
+		show: may.hide && (own[0]?.places ?? true),
 		after: above.findLast(applies),
 	};
 }

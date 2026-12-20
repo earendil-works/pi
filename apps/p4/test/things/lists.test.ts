@@ -61,6 +61,7 @@ const row = (id: string, name: string, hidden = false, level = 0): ThingListRow 
 	blocked: null,
 	shares: false,
 	ticks: ["read"],
+	places: true,
 });
 
 describe("the lists' orders", () => {
@@ -221,7 +222,9 @@ describe("the rows", () => {
 // adds `raiseThingRequest` and the Make target in `requestHeads`, read from the existing request input. Store
 // version 30 adds the push step and lock members. Store version 31 and SessionRequestWrites version 2 share one
 // typed worker raise without changing a stored definition. `Request` 2 and the store's 33 can read at an exact
-// committed conversation entry; `Request` 1 keeps the original read. SessionRequests 2 adds Make schema discovery.
+// committed conversation entry; `Request` 1 keeps the original read. SessionRequests 2 adds Make schema discovery. A
+// row's `places` (whether the caller reaches its kind's `placeAtLeast` at the list's workspace): `ThingsList` and
+// `ManagedThingsList` 5, `Locate` 7.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -244,10 +247,10 @@ describe("the lists' contracts", () => {
 			AgentsPicker,
 		].map(({ name, version, fingerprint }) => [name, version, fingerprint]);
 		assert.deepEqual(pinned, [
-			["pi.things.things-list", 4, "7c9f7ae5c10d2be6"],
-			["pi.things.managed-things-list", 4, "7c9f7ae5c10d2be6"],
+			["pi.things.things-list", 5, "8259ed8b1441fe36"],
+			["pi.things.managed-things-list", 5, "8259ed8b1441fe36"],
 			["pi.things.share-list", 2, "6415a0605eaad009"],
-			["pi.things.locate", 6, "10a232f0cf86535b"],
+			["pi.things.locate", 7, "f437c8fc161eb34d"],
 			["pi.things.workspace", 9, "0ba26f5ea24844f9"],
 			["pi.things.store", 37, "813e24e01f37ff9b"],
 			["pi.things.things", 10, "8babf0e131086fde"],
@@ -268,7 +271,8 @@ describe("the lists' contracts", () => {
 // The lists' own sources (local contracts, `list-objects.ts`) change their declaration only with their version too:
 // ERNDL-1547's row ticks changed the things lists' and `Locate`'s sources' members, so they moved to version 2; the
 // archive list's rows moved its source to version 2; `Locate`'s source moved to version 3 with its answer's `group`,
-// and to 4 with its share row narrowed; the picker's to 2 with its row's `rank` gone; the agents picker's is new.
+// and to 4 with its share row narrowed; the picker's to 2 with its row's `rank` gone; the agents picker's is new; a
+// row's `places` moved the things lists' sources to 5 and `Locate`'s to 7.
 describe("the lists' sources' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const served: [string, number, string][] = [];
@@ -289,10 +293,10 @@ describe("the lists' sources' contracts", () => {
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["pi.things.located", 6, "2b2c470297124acd"],
+				["pi.things.located", 7, "cb3993ce9b76ba27"],
 				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
-				["pi.things.thing-rows", 4, "c621e961a76cfe1e"],
-				["pi.things.managed-rows", 4, "c621e961a76cfe1e"],
+				["pi.things.thing-rows", 5, "42cca4bb1f3ad22e"],
+				["pi.things.managed-rows", 5, "42cca4bb1f3ad22e"],
 				["pi.things.picker-rows", 4, "db3a56c805cc0199"],
 				["pi.things.agent-rows", 2, "bf9ecb1fb9700d52"],
 			],

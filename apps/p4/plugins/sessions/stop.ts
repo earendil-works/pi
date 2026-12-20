@@ -5,13 +5,14 @@
 // stop once, however many inputs it ended. Durable's abort resumes the whole harness, so every Stop waits for the parts
 // to be ready first: else another conversation's pending work would run before its tools are installed.
 //
-// The abort withdraws the people's typed queued messages and keeps everyone else's (the harness submits those with
-// `onAbort: "keep"`: nobody could send them again; a widget's send is kept too). It answers what it withdrew once the
-// run stopped, and each person's are then recorded in the conversation's `ReturnsDoc` until a composer of theirs takes
-// them back into the draft (`AgentConversation.returned`, `take`), on any device. The abort empties the queue in its
-// first commit, so from there the record must be written whatever the caller does: the stop runs in a context of its
-// own, which neither the caller's cancellation nor a deadline reaches (an abort answers once the run is idle, which a
-// slow hook can delay for long), until it is done or the harness closes.
+// The abort withdraws the people's typed queued messages and other sessions' agents' messages, and keeps everyone
+// else's (the harness submits those with `onAbort: "keep"`: nobody could send them again; a widget's send is kept too);
+// a peer's message is dropped (its sender can send again: a person's Stop ends a loop of agents writing to each other).
+// It answers what it withdrew once the run stopped, and each person's are then recorded in the conversation's
+// `ReturnsDoc` until a composer of theirs takes them back into the draft (`AgentConversation.returned`, `take`), on any
+// device. The abort empties the queue in its first commit, so from there the record must be written whatever the caller
+// does: the stop runs in a context of its own, which neither the caller's cancellation nor a deadline reaches (an abort
+// answers once the run is idle, which a slow hook can delay for long), until it is done or the harness closes.
 
 import {
 	awaitWithContext,

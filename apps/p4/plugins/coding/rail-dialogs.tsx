@@ -46,7 +46,14 @@ export function RailDialogView({
 			);
 		case "move-thing":
 			return (
-				<MoveDialog from={dialog.from} moving="thing" name={dialog.name} onClose={onClose} thing={dialog.thing} />
+				<MoveDialog
+					from={dialog.from}
+					kind={dialog.thingKind}
+					moving="thing"
+					name={dialog.name}
+					onClose={onClose}
+					thing={dialog.thing}
+				/>
 			);
 	}
 }

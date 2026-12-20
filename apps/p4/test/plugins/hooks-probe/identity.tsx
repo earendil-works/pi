@@ -13,7 +13,9 @@
 import {
 	BACKGROUND_CONTEXT,
 	type IdOf,
+	type KindName,
 	type LinkRow,
+	NO_KIND,
 	type PersonId,
 	type PluginName,
 	type RequestId,
@@ -184,6 +186,7 @@ type Inputs = {
 		readonly moving: "thing";
 		readonly from: WorkspaceId;
 		readonly thing: ThingId;
+		readonly kind: KindName;
 		readonly name: string;
 	};
 	readonly held: readonly { readonly workspace: WorkspaceId }[];
@@ -411,7 +414,7 @@ function useInputs(w: WorkspaceId, t: ThingId, s?: string | null, request?: Requ
 			session: (s ?? w) as SessionId,
 			request,
 			target: { kind: "workspace", workspace: w },
-			moved: { moving: "thing", from: w, thing: t, name: "Bell" },
+			moved: { moving: "thing", from: w, thing: t, kind: NO_KIND, name: "Bell" },
 			held: [{ workspace: w }],
 		}),
 		[w, t, s, request],

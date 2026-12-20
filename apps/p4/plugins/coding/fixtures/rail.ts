@@ -308,6 +308,22 @@ export const railFixtures = {
 			switches: { things: "all" },
 			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.document, "Release plan", null)]) },
 		}),
+	/**
+	 * Things on, a thing living here and one from above whose kinds ask a rung the reader lacks here (`places: false`:
+	 * every tick held, Admin on the one living here).
+	 */
+	unplacedRows: () =>
+		fixture({
+			levels: treeLevels(),
+			expanded: [RAIL.project],
+			switches: { things: "all" },
+			things: {
+				[RAIL.project]: ready([
+					thing(RAIL.plan, KINDS.document, "Release plan", null, { shares: true, places: false }),
+					thing(RAIL.anthropic, KINDS.provider, "Anthropic", RAIL.pi, { places: false }),
+				]),
+			},
+		}),
 	/** Things on, a thing kept from a config file (Move here: none offered on it). */
 	keptRow: () =>
 		fixture({
@@ -551,6 +567,7 @@ function thing(
 		blocked: null,
 		shares: false,
 		ticks: [],
+		places: true,
 		...over,
 	};
 }

@@ -49,6 +49,8 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | mark (a member's) | the digest of a text member's caller key on the log every reader follows (`markOf`, join rows), so the key itself never goes out with the text. Always "a member's mark": a bare mark is a person's value on rows (above) | hash, caller key, fingerprint |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
 | agent thing | the thing in a session holding its agents (`AgentKind`, `pi.sessions.agent`) | |
+| agent network | the sessions an Agent to agent thing in effect covers (at or below its place, until an Override here fences a place below or a Disable here takes it out): their main agents may message each other (`pi.agent-to-agent`); always "agent network" | network, channel, group |
+| inbox (a session's) | a session's agent to agent setting: who may start with it (`open`: any session of its agent network; `replies`: only those it wrote to). Always "a session's inbox": the Inbox is the requests' (target-api §13) | mailbox |
 | device policy | the admin's `pi.json` (the strongest config layer); what restricts kinds, with the organization's later | admin config |
 | restriction | a device policy's `make`, `allow` or `deny` for a kind or an interface (`policy.restrict`) | rule, ban |
 | blocked | a thing the installed policy holds back (`Block`): no answer, a manager's bare row with the reason | disabled, forbidden |
@@ -129,6 +131,7 @@ What the page says for a mechanism whose code name differs (the code keeps its n
 | the root workspace | Global | Pi, Root |
 | a thing or role that comes down from a workspace above (`from` not null) | inherited | from above |
 | a link hidden at a place (`hidden`, `hideThing`, the Hide tick): it stops applying there and below | disabled, Disable here, Enable here | hidden, Hide here |
+| a session's inbox (`Inbox`, `SessionInbox`) | Messages from other sessions: from any session of its agent network, or only replies to its own messages | inbox |
 
 ## Names inside a plugin
 

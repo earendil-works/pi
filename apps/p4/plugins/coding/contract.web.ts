@@ -85,6 +85,11 @@ export type RailRow =
 			readonly letIn: boolean;
 			/** Whether the reader may share it here (`ThingListRow.shares`), which moving it also asks. */
 			readonly shares: boolean;
+			/**
+			 * Whether the reader reaches what its kind asks here to hide or show, move or remove it
+			 * (`ThingListRow.places`): Move, Hide and Remove are offered only then.
+			 */
+			readonly places: boolean;
 			readonly fixed: boolean;
 			/** Kept from a config file (target §8, "Kept things"): no Move or Delete, as a fixed one. */
 			readonly kept: boolean;

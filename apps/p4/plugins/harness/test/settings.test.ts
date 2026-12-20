@@ -688,13 +688,13 @@ const member = (name: string) => ({ ...tool(name), callers: ["tools" as const] }
 describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 	/**
 	 * The subagent tools as the subagents plugin's part gives them, behind code mode: those every subagent keeps (send,
-	 * answer, list) and a main agent's one (spawn) that comes only with the namespace named.
+	 * answer, list) and a main agent's one (spawn, `scope: "main"`) that never comes.
 	 */
 	const SUBAGENTS = defineExtension({
 		name: "test.subagents",
 		namespace: { name: "pi__subagents__tools", description: "Subagents." },
 		tools: [
-			member("pi__subagents__tools__spawn"),
+			{ ...member("pi__subagents__tools__spawn"), scope: "main" as const },
 			member("pi__subagents__tools__send"),
 			member("pi__subagents__tools__answer"),
 			member("pi__subagents__tools__list"),
@@ -753,7 +753,49 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		assert.ok((await offered()).includes("handoff"), "handoff by its own name");
 	});
 
-	it("enables what it names, a namespace's tools, send, answer and list with code mode always; null everything again", async () => {
+	it('never grants a tool kept to the main conversation (`scope: "main"`), its namespace named or not', async () => {
+		const t = await opened(settingsOf(null));
+		install(t);
+		// The agent to agent tools' shape: a namespace of the main conversation's tools alone.
+		t.registry.install(
+			defineExtension({
+				name: "test.a2a",
+				namespace: { name: "pi__agent_to_agent__messages", description: "Agent to agent." },
+				tools: [{ ...member("pi__agent_to_agent__messages__send"), scope: "main" as const }],
+			}),
+		);
+		await t.durable.root(context);
+		const sub = await subagentOf(t.durable);
+		t.state.settings = settingsOf(
+			null,
+			new Map([
+				[conversationKey(sub), { tools: ["pi__agent_to_agent__messages", "pi__agent_to_agent__messages__send"] }],
+			]),
+		);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), ["codemode", ...SUBAGENT_TOOLS], "named");
+		t.state.settings = settingsOf(null, new Map([[conversationKey(sub), { tools: null }]]));
+		await t.settings.follow(context);
+		assert.ok(
+			!(await t.enabled(sub)).includes("pi__agent_to_agent__messages__send"),
+			"no allowlist: everything but the main conversation's own",
+		);
+	});
+
+	it("a subagent spawned without tools never gets a main-only tool; the main conversation keeps every tool", async () => {
+		const t = await opened(settingsOf(null));
+		install(t);
+		await t.durable.root(context);
+		const sub = await subagentOf(t.durable);
+		// The registry's entry as a spawn without `tools` writes it: named, no allowlist key.
+		t.state.settings = settingsOf(null, new Map([[conversationKey(sub), { name: "worker" }]]));
+		await t.settings.follow(context);
+		assert.ok(!(await t.enabled(sub)).includes(SPAWN), "the subagent: no main-only tool");
+		assert.ok((await t.enabled(sub)).includes("read"), "the subagent: every other tool");
+		assert.ok((await t.enabled(ROOT_CONVERSATION_ID)).includes(SPAWN), "the main conversation: no filter");
+	});
+
+	it("enables what it names, a namespace's tools, send, answer and list with code mode always; null everything but the main conversation's own", async () => {
 		const t = await opened(settingsOf(null));
 		install(t);
 		await t.durable.root(context);
@@ -776,8 +818,8 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		await t.settings.follow(context);
 		assert.deepEqual(
 			await t.enabled(sub),
-			["codemode", ...SUBAGENT_TOOLS, SPAWN],
-			"the subagent tools' namespace named: all of it, spawn too",
+			["codemode", ...SUBAGENT_TOOLS],
+			"the subagent tools' namespace named: all of it but the main agent's spawn",
 		);
 		const sections = async () =>
 			(await (await t.durable.conversation(sub, context))!.agent(context)).sections.map(({ key }) => key);
@@ -814,7 +856,11 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 			SPAWN,
 			"read",
 		];
-		assert.deepEqual(await t.enabled(sub), all, "cleared: everything the main agent has");
+		assert.deepEqual(
+			await t.enabled(sub),
+			all.filter((name) => name !== SPAWN),
+			"no allowlist: everything the main agent has but its own spawn",
+		);
 		assert.deepEqual(await t.enabled(ROOT_CONVERSATION_ID), all, "the main conversation untouched");
 	});
 

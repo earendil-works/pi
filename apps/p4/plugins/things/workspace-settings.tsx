@@ -671,7 +671,10 @@ function kindOfRow(row: ManagedRow): KindName {
 	return row.kind;
 }
 
-/** Disabled here, folded: each thing hidden from above, with Enable for a Hide holder. */
+/**
+ * Disabled here, folded: each thing hidden from above, with Enable for a Hide holder (one at the rung its kind asks
+ * here: its row's `places`).
+ */
 const HiddenHere = memo(function HiddenHere({
 	workspace,
 	origins,
@@ -728,7 +731,7 @@ const HiddenHere = memo(function HiddenHere({
 									return (
 										<ValueRow
 											control={
-												hide === undefined ? undefined : (
+												hide === undefined || !row.places ? undefined : (
 													<Button
 														aria-label={t("showHereNamed", name, source)}
 														className={styles.quiet}

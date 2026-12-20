@@ -145,6 +145,8 @@ export type StandInPlace = {
 	/** The plugin roles offered there (`Workspace.roles`, given with Share; by default none). */
 	readonly roles?: OfferedRoles;
 	readonly role?: Rung;
+	/** The rung the person lacks here to hide, show, move or remove a thing of a kind (`PlaceNeeds`), by kind. */
+	readonly needs?: { readonly [kind: string]: Rung };
 	readonly people?: readonly StandInShareRow[];
 	readonly invites?: readonly StandInLink[];
 	readonly archived?: readonly ArchivedRow[];
@@ -168,9 +170,9 @@ export type StandInLink = LinkRow & { readonly people?: readonly LinkPerson[] };
 
 /**
  * A thing living at a place, as its rows show it (`ThingListRow`'s fields, each left out as a plain thing has it: no
- * interface, no Opens with, shown, available, not fixed, not kept, not blocked, no Share), the person's ticks on it
- * (what its row carries and what a stand-in of its kind is granted, `standIn`; none: not let in, so the things list
- * leaves it out and the management listing shows it bare, `letIn: false`), its facts and the person's marks.
+ * interface, no Opens with, shown, available, not fixed, not kept, not blocked, no Share, `places`), the person's ticks
+ * on it (what its row carries and what a stand-in of its kind is granted, `standIn`; none: not let in, so the things
+ * list leaves it out and the management listing shows it bare, `letIn: false`), its facts and the person's marks.
  */
 export type StandInThing = {
 	readonly thing: ThingId;
@@ -187,6 +189,11 @@ export type StandInThing = {
 	readonly blocked?: ThingListRow["blocked"];
 	readonly shares?: boolean;
 	readonly ticks?: readonly string[];
+	/**
+	 * Whether the person reaches what its kind asks to hide or show, move or remove it (`ThingListRow.places`), at every
+	 * place it shows at; none: yes (a kind asking none).
+	 */
+	readonly places?: boolean;
 	readonly facts?: StandInFacts;
 	readonly marks?: RowMarks;
 	/** The parties with a role on the thing, as its Share lists them (`ShareList` with the thing). */
@@ -268,6 +275,7 @@ type Place = {
 	makes: Makes;
 	roles: OfferedRoles;
 	readonly role: Rung | undefined;
+	readonly needs: { readonly [kind: string]: Rung };
 	people: readonly StandInShareRow[];
 	invites: readonly StandInLink[];
 	archived: readonly ArchivedRow[];
@@ -454,6 +462,14 @@ export class StandInModel {
 				];
 			}),
 		);
+	}
+
+	/**
+	 * The rung the person lacks at `workspace` to hide or show, move or remove a thing of `kind` there (`PlaceNeeds`),
+	 * as the place seeds it (`StandInPlace.needs`); none: `null`.
+	 */
+	placeNeeds(workspace: WorkspaceId, kind: KindName): Rung | null {
+		return this.#places.get(workspace)?.needs?.[kind] ?? null;
 	}
 
 	/**
@@ -988,6 +1004,7 @@ export class StandInModel {
 			showsThings: seed.showsThings ?? true,
 			facts: { ...NO_FACTS, ...seed.facts },
 			makes: seed.makes?.toSorted() ?? [],
+			needs: seed.needs ?? {},
 			roles: seed.roles ?? NO_ROLES,
 			role: seed.role,
 			people: seed.people ?? [],
@@ -1059,6 +1076,7 @@ export class StandInModel {
 					blocked: thing.blocked ?? null,
 					shares: thing.shares ?? false,
 					ticks: [...(thing.ticks ?? NO_TICKS)].sort(),
+					places: thing.places ?? true,
 				}),
 			),
 		);

@@ -33,6 +33,7 @@ const folder = (path: string) => fileURLToPath(new URL(`../${path}/`, import.met
  */
 const BUILT_IN = [
 	"plugins/mentions",
+	"plugins/agent-to-agent",
 	"plugins/markdown-documents",
 	"plugins/canvas",
 	"plugins/html-widgets",
@@ -77,6 +78,14 @@ const INVENTORY = [
 	"acme__tally__tally__read",
 	"p4_test_harness_probe__counter__add",
 	"p4_test_harness_probe__counter__list",
+	"pi__agent_to_agent__messages__answer",
+	"pi__agent_to_agent__messages__config",
+	"pi__agent_to_agent__messages__inbox",
+	"pi__agent_to_agent__messages__list",
+	"pi__agent_to_agent__messages__make",
+	"pi__agent_to_agent__messages__send",
+	"pi__agent_to_agent__messages__stop",
+	"pi__agent_to_agent__messages__switch",
 	"pi__canvas__board__change",
 	"pi__canvas__board__draw",
 	"pi__canvas__board__erase",

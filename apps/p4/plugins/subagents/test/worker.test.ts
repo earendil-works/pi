@@ -261,11 +261,11 @@ describe("spawning", () => {
 		assert.equal((await registry()).has("main"), false, "no subagent named main");
 	});
 
-	it("refuses a subagent's spawn: subagents start no subagents", async () => {
+	it("gives a subagent no spawn: subagents start no subagents", async () => {
 		routed([
 			[/spawn a helper/, () => subagent("spawn", { name: "helper", task: "Spawn a grandchild" })],
 			[/Spawn a grandchild/, () => subagent("spawn", { name: "grandchild", task: "nothing" })],
-			[/is for the session's top-level conversations, not a subagent's/, say("Refused.")],
+			[/tools\.pi__subagents__tools__spawn does not exist/, say("Refused.")],
 			[/Refused\./, say("Noted.")],
 		]);
 		await h.ask("spawn a helper", context);
@@ -277,11 +277,10 @@ describe("spawning", () => {
 		);
 		assert.equal((await registry()).has("grandchild"), false, "no grandchild registered");
 		const said = (await entries(conversationId(helper))).map((entry) => JSON.stringify(entry.model ?? [])).join();
+		// The main conversation's own tool (`scope: "main"`) is none of a subagent's: its script finds no such tool.
 		assert.ok(
-			said.includes(
-				"harness: pi__subagents__tools__spawn is for the session's top-level conversations, not a subagent's",
-			),
-			"the refusal, the helper's tool result",
+			said.includes("tools.pi__subagents__tools__spawn does not exist"),
+			"no spawn, the helper's tool result",
 		);
 	});
 });

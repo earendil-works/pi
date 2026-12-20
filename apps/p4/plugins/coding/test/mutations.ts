@@ -727,8 +727,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader isn't let in on is never moved",
 		file: `${C}/rail-model.ts`,
-		find: "if (here && move !== undefined && !row.fixed && !row.kept && row.letIn && row.shares)",
-		replace: "if (here && move !== undefined && !row.fixed && !row.kept && row.shares)",
+		find: "if (here && move !== undefined && !row.fixed && !row.kept && row.letIn && row.shares && row.places)",
+		replace: "if (here && move !== undefined && !row.fixed && !row.kept && row.shares && row.places)",
 		tests: MODEL,
 	},
 
@@ -945,8 +945,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "things-decisions 235: Hide on every thing from above, an override kind's too",
 		file: `${C}/rail-model.ts`,
-		find: "if (!here && hide !== undefined)",
-		replace: "if (!here && hide !== undefined && row.hidden)",
+		find: "if (!here && hide !== undefined && row.places)",
+		replace: "if (!here && hide !== undefined && row.places && row.hidden)",
 		tests: MODEL,
 	},
 	{
@@ -1190,9 +1190,31 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the security review: a thing's Move only where the reader may share it",
 		file: `${C}/rail-model.ts`,
-		find: "&& row.letIn && row.shares)",
-		replace: "&& row.letIn)",
+		find: "&& row.letIn && row.shares && row.places)",
+		replace: "&& row.letIn && row.places)",
 		tests: MODEL,
+	},
+	{
+		rule: "placeAtLeast: no Hide on a thing below the rung its kind asks at the level",
+		file: `${C}/rail-model.ts`,
+		find: "if (!here && hide !== undefined && row.places)",
+		replace: "if (!here && hide !== undefined)",
+		tests: MODEL,
+	},
+	{
+		rule: "placeAtLeast: no Remove on a thing below the rung its kind asks at the level",
+		file: `${C}/rail-model.ts`,
+		find: "const removes = here && move !== undefined && !row.fixed && !row.kept && row.places;",
+		replace: "const removes = here && move !== undefined && !row.fixed && !row.kept;",
+		tests: MODEL,
+	},
+	{
+		rule: "a rail dialog closes when its item goes",
+		file: `${C}/rail-menu.tsx`,
+		find: "\t\tif (!offered) setDialog(undefined);\n",
+		replace: "",
+		tests: RAIL_STAND_INS,
+		fails: "the confirmation closed",
 	},
 ];
 

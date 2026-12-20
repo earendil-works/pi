@@ -355,8 +355,8 @@ export const PrivateChoice = thingsWeb.component<{
 
 /**
  * What `MoveDialog` moves: a workspace right below `parent` (where `moveWorkspace` is called; `kind` its workspace
- * kind, what the destinations and the options are read by), or a thing living in `from` (named `name`; `moveThing` on
- * the destination).
+ * kind, what the destinations and the options are read by), or a thing of kind `kind` living in `from` (named `name`;
+ * `moveThing` on the destination; `kind` what a destination asks of the reader, `PlaceNeeds`).
  */
 export type Moving =
 	| {
@@ -365,7 +365,13 @@ export type Moving =
 			readonly workspace: WorkspaceId;
 			readonly kind: KindName;
 	  }
-	| { readonly moving: "thing"; readonly from: WorkspaceId; readonly thing: ThingId; readonly name: string };
+	| {
+			readonly moving: "thing";
+			readonly from: WorkspaceId;
+			readonly thing: ThingId;
+			readonly kind: KindName;
+			readonly name: string;
+	  };
 
 /** What `MoveDialog` moves. */
 export type MoveDialogProps = Moving & {

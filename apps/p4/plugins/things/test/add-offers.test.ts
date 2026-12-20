@@ -217,6 +217,7 @@ function defaults(thing: string, from: string | null, hidden = false): ThingList
 		blocked: null,
 		shares: false,
 		ticks: [],
+		places: true,
 	};
 }
 

@@ -65,6 +65,7 @@ import { MachineOwnerLine, OwnerAct, RemovePersonAct, usePeopleActs } from "./pe
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { hereFirst, isHere, shareOrder } from "./share-order.ts";
+import { SharePartsAt } from "./share-parts.ts";
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
@@ -165,6 +166,7 @@ export const ShareRows = memo(function ShareRows({
 			gap="large"
 		>
 			{headed ? <RowHeading>{t("share")}</RowHeading> : null}
+			<SharePartsAt slot="share" workspace={workspace} {...(thing === undefined ? {} : { thing })} />
 			<Stack align="stretch" gap="small">
 				<Stack align="center" direction="row" gap="auto" wrap="wrap">
 					<Heading level={3} size={5}>

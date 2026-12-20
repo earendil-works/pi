@@ -1,5 +1,5 @@
 // The things plugin's shared page layout, target commands, the parts other plugins show where a link works only on
-// this device (`PublicAddressParts`) and QR code.
+// this device (`PublicAddressParts`), the notes other plugins show where access is given (`ShareParts`) and QR code.
 
 import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin, type SettingsManage, type SheetFrame, type Target } from "@earendil-works/p4/v1/web";
@@ -11,6 +11,7 @@ export {
 	PublicAddressParts,
 	PublicAddressPartsAt,
 } from "./public-address-parts.ts";
+export { type SharePart, type SharePartProps, ShareParts, SharePartsAt } from "./share-parts.ts";
 
 /** A page of rows with the same column and header as Settings, with a read-only title. */
 export const TitledPage = plugin(thingsPlugin.name).component<{

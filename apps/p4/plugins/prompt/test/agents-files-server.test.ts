@@ -125,7 +125,7 @@ describe("the AGENTS.md files kind", () => {
 		const ann = await n.person("Ann", s1);
 		assert.ok(!(await makeAs(ann, s1)).startsWith("refused"), "an Editor makes AGENTS.md files");
 		// A session's own agents are Editors of it: below the agents' Admin, refused naming it.
-		assert.equal(await makeAs(AGENT, s1), "refused makeNeedsAdmin", "own agents make AGENTS.md files only at Admin");
+		assert.equal(await makeAs(AGENT, s1), "refused needsAdmin", "own agents make AGENTS.md files only at Admin");
 		const entry = (await n.host.registry(ThingKinds, context)).value.get(AgentsFilesKind.name);
 		assert.deepEqual(
 			entry?.value.make,

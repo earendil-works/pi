@@ -1261,7 +1261,9 @@ Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts`
 of every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this
 device, under an invite link at `invite`, drawn by the things plugin's invite sheet, and in "Sign in another device" at
 `device`, drawn by the sign-in plugin's panel; by `order`, though no entry is the drawer's own, so that Radius's way,
-10, comes before Public address's, 20, whatever the folders' order).
+10, comes before Public address's, 20, whatever the folders' order) and `ShareParts` (`/v1/web/things`: what access
+given here lets people do through a plugin, atop Share at `share` and in an invite link's sheet at `invite`, each part
+given `{ workspace, thing? }`; by `order`).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);

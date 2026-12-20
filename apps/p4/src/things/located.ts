@@ -3,8 +3,8 @@
 // group, nothing listed. The contract (`locate.ts`) is shared through `/v1` with the page, so the computation lives
 // here, beside the lists' rows it reuses.
 
-import type { GroupId, PersonId, Static, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { Who } from "./access-rules.ts";
+import type { GroupId, KindName, PersonId, Static, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { placeShortfall, type Who } from "./access-rules.ts";
 import type { GroupLine } from "./caches.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import type { GroupInfo } from "./group.ts";
@@ -20,6 +20,7 @@ import {
 } from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
 import { ticksAt } from "./rung-table.ts";
+import type { Rung } from "./rungs.ts";
 import { NO_PARENT, opensWithOf } from "./tables.ts";
 import type { PlacedAnswer } from "./thing-place.ts";
 import type { ComputedValue } from "./world-rows.ts";
@@ -114,6 +115,20 @@ export function placedOf(r: ListReads, source: PlaceSource): ComputedValue<Place
 
 const NOT_PLACED: ComputedValue<PlacedAnswer> = { value: { kind: "denied" }, named: [] };
 
+/** What placing a thing of one kind at one workspace asks of `asker`, as `PlaceNeeds` asks it. */
+export type PlacesSource = { readonly workspace: WorkspaceId; readonly thingKind: KindName; readonly asker: Caller };
+
+/**
+ * The rung `source`'s asker lacks at its workspace to hide or show, move or remove a thing of its kind there
+ * (`placeShortfall`), `null` when none. Keyed by the kind alone: no thing is read, so it tells nothing of any.
+ */
+export function placesOf(r: ListReads, source: PlacesSource): ComputedValue<Rung | null> {
+	const lacking = placeShortfall(r.rules, r.rules.who(source.asker), source.workspace, source.thingKind);
+	return lacking === undefined ? NOTHING_LACKING : { value: lacking, named: [] };
+}
+
+const NOTHING_LACKING: ComputedValue<Rung | null> = { value: null, named: [] };
+
 /** An answer naming no party besides its target. */
 function unnamed(value: LocateAnswer): ComputedValue<LocateAnswer> {
 	return { value, named: [] };
@@ -140,7 +155,14 @@ function letInAtHome(r: ListReads, source: LocateSource, who: Who): LocateAnswer
 		placement: "here",
 		path,
 		// Not present here: no Share here, so none on the thing.
-		row: thingRow(r, { workspace, depths }, { row, at: workspace, hidden: false }, false, answer.ticks),
+		row: thingRow(
+			r,
+			{ workspace, depths },
+			{ row, at: workspace, hidden: false },
+			false,
+			answer.ticks,
+			placeShortfall(r.rules, who, workspace, row.kind) === undefined,
+		),
 	};
 }
 

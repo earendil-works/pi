@@ -634,7 +634,7 @@ export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../thin
 // The caller as they hold themselves (a page's `useMe`).
 export { Me, type MeValue } from "../../things/me.ts";
 // The things layer's texts (its refusals, its words), for its pages and for translations.
-export { messages as thingsMessages } from "../../things/messages.ts";
+export { messages as thingsMessages, NEEDS_RUNG } from "../../things/messages.ts";
 export { MovePreview, MoveReport } from "../../things/moves.ts";
 export type { InviteId } from "../../things/people.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
@@ -713,7 +713,7 @@ export { TARGET_NAMES_CHUNK, TargetNames, TargetThing, TargetWorkspace } from ".
 export { type AnchorRange, TextAnchor, TextQuote } from "../../things/text-anchor.ts";
 // A thing named by key in a config file (`{ "thing": "<kind>:<key>" }`), read once where it is applied.
 export { type NamedThing, namedThing, ThingByKey } from "../../things/thing-by-key.ts";
-export { ThingPlace } from "../../things/thing-place.ts";
+export { PlaceNeeds, ThingPlace } from "../../things/thing-place.ts";
 export {
 	type SetTextOptions,
 	type TextMembers,

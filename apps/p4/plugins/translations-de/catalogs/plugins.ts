@@ -6,6 +6,11 @@ import type { PluginTextsEntry } from "@earendil-works/p4/v1/web";
 export const pluginTexts: PluginTextsEntry = {
 	locale: "de",
 	plugins: {
+		"pi.agent-to-agent": {
+			title: "Agent zu Agent",
+			description:
+				"Der Hauptagent einer Sitzung schreibt den Agenten anderer Sitzungen seines Netzes, liest ihre Antworten, hält sie an und antwortet denen, die ihm geschrieben haben.",
+		},
 		"pi.auth": {
 			title: "Anmeldemethoden",
 			description:

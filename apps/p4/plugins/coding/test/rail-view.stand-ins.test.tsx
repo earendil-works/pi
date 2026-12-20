@@ -15,7 +15,7 @@
 // below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
 // session linked as the rail knows it; a folded session renamed from its menu; inline edits by double click or keyboard,
 // a cold or refused permission, a moved focus, a concurrent rename, an IME and refused writes; a redesign replacing `RailView` with
-// `replaces`. The rest in a browser on the real server: `rail-view.test.ts` (ERNDL-1768).
+// `replaces`; a thing's Remove confirmation closed by a demotion that takes its Remove. The rest in a browser on the real server: `rail-view.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -1114,6 +1114,38 @@ describe("the rail's menu on an override thing from above", () => {
 		const above = `[data-test-deep-things='place'] [data-test-pin-kind='${CodingToolsKind.name}'][data-test-pin-from='above']`;
 		await page.user.click(await present(`${above} [data-coding-more]`));
 		await present("[data-coding-menu] [data-coding-action='pi.coding.hide']");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the rail's dialogs when their item goes", () => {
+	it("closes a thing's Remove confirmation once a demotion takes its Remove (desktop)", async () => {
+		const plan = ids.thing("plan", CodingToolsKind);
+		const living = (places: boolean) => ({
+			thing: plan,
+			kind: CodingToolsKind.name,
+			name: "Plan",
+			ticks: ["read"],
+			places,
+		});
+		page = await codingStandIns(
+			{
+				address: at([PI]),
+				viewport: DESKTOP,
+				facets: [{ name: "coding-deep-pins", facet: codingDeepPins }],
+				kinds: [CodingToolsKind],
+				thingsInP3: [living(true)],
+			},
+			context,
+		);
+		const row = `[data-test-deep-things='place'] [data-test-pin-kind='${CodingToolsKind.name}'][data-test-pin-from='here']`;
+		await page.user.click(await present(`${row} [data-coding-more]`));
+		await page.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.remove']"));
+		await present("[data-coding-confirm]");
+		page.behavior.setThings(P3, [living(false)]);
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-coding-confirm]") === null, "the confirmation closed"),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });

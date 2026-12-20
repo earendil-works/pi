@@ -441,7 +441,7 @@ afterEach(() => n.close());
 - **Making:** `n.thingIn` and `n.things.make({ by })` make as server code and trust `by`. To test who may make, hold
   `Workspace` as that person: `n.host.root(async (ctx) => (await ctx.get(Workspace, { workspace })).makeThing, context,
   { principal })`. While `makes` offers the caller nothing `makeThing` is `undefined`; a kind below its `make` rung
-  is refused `forbidden` naming the rung (`makeNeedsEditor`), one with no `make` with `mayNotMake`
+  is refused `forbidden` naming the rung (`needsEditor`), one with no `make` with `mayNotMake`
   (`test/things/make.test.ts`, "makes only what `makes` offers").
 - **Reload** (rule 5): `n.reload()` while held; end to end, `kindE2E`'s `reload` (a real edit and apply).
 - **A shaping part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references

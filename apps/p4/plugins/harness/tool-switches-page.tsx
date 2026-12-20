@@ -46,6 +46,8 @@ export type SwitchesPage<N extends string> = {
 	readonly labels: Readonly<Record<N, SwitchLabel>>;
 	/** The row used to collect a selection for Make. */
 	readonly makeRow?: typeof CheckRow;
+	/** More of the Settings part, after the switches (what the kind keeps beside them for the place it is shown at). */
+	readonly more?: ComponentType<ThingSettingsProps>;
 };
 
 /** Registers tool switches kind `Kind`'s page: configuration, no views, its make form and Settings part. */
@@ -68,7 +70,7 @@ export function switchesPage<N extends string>(self: FacetSelf, Kind: AnyKind, p
 		configuration: true,
 		make: { component: (props: Props) => <SwitchesMake {...props} Kind={Kind} row={page.makeRow} words={words} /> },
 		settings: {
-			component: (props: ThingSettingsProps) => <SwitchesSettings {...props} words={words} />,
+			component: (props: ThingSettingsProps) => <SwitchesSettings {...props} more={page.more} words={words} />,
 		},
 		hiddenLine: page.hiddenLine,
 	});
@@ -143,9 +145,14 @@ function MakeForm({
 
 /**
  * The Settings part: the switches, shown to a reader (Read) and switched by a caller with Edit, unless the screen
- * showing them writes elsewhere (`readOnly`: shown from above).
+ * showing them writes elsewhere (`readOnly`: shown from above); then the page's `more`.
  */
-function SwitchesSettings({ held, readOnly, words }: ThingSettingsProps & { readonly words: Words }) {
+function SwitchesSettings({
+	more: More,
+	words,
+	...props
+}: ThingSettingsProps & { readonly words: Words; readonly more: ComponentType<ThingSettingsProps> | undefined }) {
+	const { held, readOnly } = props;
 	// A kind `toolSwitches` declared gives `disabled` with Read and `switchTool` with Edit, which TypeScript can't
 	// follow through a generic kind.
 	const can = held.can as {
@@ -160,6 +167,7 @@ function SwitchesSettings({ held, readOnly, words }: ThingSettingsProps & { read
 		<Stack data-switches-settings gap="xxSmall">
 			<RowNote>{text(words.note)}</RowNote>
 			<Switches off={off} words={words} mode={{ kind: "live", held, save: edit?.switchTool }} />
+			{More === undefined ? null : <More {...props} />}
 		</Stack>
 	);
 }

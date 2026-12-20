@@ -2,15 +2,17 @@
 // It is made from the tools installed now, so a namespace's tools installed later reach it at the next follow.
 // Namespaces are granted whole, their tools behind code mode: a member's own name grants nothing, and a direct tool comes
 // only by its own name. Code mode comes when named, when a namespace it serves is named, or with the subagent tools
-// below. `null` clears the filter (everything the main agent has).
+// below. `null` (no allowlist) grants every tool the main agent has but those kept to the main conversation.
 // The subagent tools a subagent uses (send, answer, list) are never counted: every subagent keeps them, with code mode
-// for its scripts, so it can always message the main agent and its siblings. Not their whole namespace: the main
-// agent's spawn, update and stop (refused in a subagent anyway, `scope: "main"`) and the kind's own make, config
-// and switch come only with it named.
+// for its scripts, so it can always message the main agent and its siblings. Not their whole namespace: the kind's
+// own make, config and switch come only with it named. A tool kept to the main conversation (`scope: "main"`: the main
+// agent's spawn, update and stop, the agent to agent tools, a kind's own tools so scoped) is never granted, also with
+// no allowlist: in a subagent it would only be refused, and its namespace would show in `api()`.
 
 import { CODEMODE_TOOL_NAME, type Extension, namespacesOf } from "@earendil-works/p4/v1/worker";
 import type { RegistrySnapshot } from "@earendil-works/pi-durable";
 import type { ToolsAllowlist } from "./contract.ts";
+import { mainOnlyTool } from "./installed-tool.ts";
 import { REPLY_TOOL } from "./reply.ts";
 
 /** The tools every subagent keeps, whatever its allowlist: the subagents plugin's subagent tools it may call. */
@@ -18,15 +20,15 @@ const KEPT = new Set(["pi__subagents__tools__send", "pi__subagents__tools__answe
 
 /**
  * Durable's tools filter for allowlist `allowed` over the tools `installed` holds (`codemode`: the harness's code-mode
- * extension, whose tools come when `codemode` or a namespace is named; `null`: the filter cleared), and whether code
- * mode stays selected.
+ * extension, whose tools come when `codemode` or a namespace is named; `null`: every tool but the main conversation's
+ * own), and whether code mode stays selected.
  */
 export function allowedTools(
 	allowed: ToolsAllowlist | null,
 	installed: RegistrySnapshot,
 	codemode: Extension,
-): { readonly tools: NonNullable<Extension["tools"]>[number][] | null; readonly codemode: boolean } {
-	if (allowed === null) return CLEARED;
+): { readonly tools: NonNullable<Extension["tools"]>[number][]; readonly codemode: boolean } {
+	if (allowed === null) return everythingBut(installed);
 	const names = new Set(allowed);
 	const namespaces = namespacesOf(installed.installed());
 	const withCodemode =
@@ -37,7 +39,7 @@ export function allowedTools(
 	const taken = new Set<string>();
 	for (const { extension, tool } of installed.tools()) {
 		// A later tool of the same name replaces an earlier one in place: one entry per name.
-		if (taken.has(tool.name)) continue;
+		if (taken.has(tool.name) || mainOnlyTool(tool)) continue;
 		const namespace = namespaces.get(tool.name)?.name;
 		const given =
 			tool.name === REPLY_TOOL ||
@@ -60,5 +62,14 @@ function direct(tool: NonNullable<Extension["tools"]>[number]): boolean {
 	return tool.callers === undefined || tool.callers.includes("model");
 }
 
-/** No allowlist: Durable's filter cleared, code mode selected. */
-const CLEARED = { tools: null, codemode: true } as const;
+/** No allowlist: every installed tool but those kept to the main conversation, code mode selected. */
+function everythingBut(installed: RegistrySnapshot): ReturnType<typeof allowedTools> {
+	const kept: NonNullable<Extension["tools"]>[number][] = [];
+	const taken = new Set<string>();
+	for (const { tool } of installed.tools()) {
+		if (taken.has(tool.name) || mainOnlyTool(tool)) continue;
+		taken.add(tool.name);
+		kept.push(tool);
+	}
+	return { tools: kept, codemode: true };
+}

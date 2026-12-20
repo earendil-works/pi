@@ -1,8 +1,8 @@
 // The kinds as the things store reads them (`KindsLookup`, one generation of the `ThingKinds` registry with the locks
 // installed beside it). Each kind's rung table is a keyed read computed once with the kind, never a scan per question;
-// a kind whose lock is in force answers its locked table (`lockedTable`: the ticks the lock withholds taken out). A kind
-// no plugin registers now is read from its recorded ticks (`kind-forms.ts`) at version 0; one never registered here
-// has an empty table (its things answer nobody).
+// a kind whose lock is in force answers its locked table (`lockedTable`: the ticks the lock withholds taken out). A
+// kind no plugin registers now is read from its recorded ticks (`kind-forms.ts`) at version 0, its `placeAtLeast` too;
+// one never registered here has an empty table (its things answer nobody).
 
 import type { KindName, TableItem } from "@earendil-works/p4/v1";
 import { WORKSPACE_KIND } from "./contract.ts";
@@ -72,6 +72,10 @@ export function lookupOf(
 		},
 		versionOf: (kind) => table.get(kind)?.value.contract.version ?? 0,
 		overrides: (kind) => table.get(kind)?.value.override ?? recorded(kind)?.override ?? false,
+		placeAtLeast: (kind) => {
+			const info = table.get(kind)?.value;
+			return info === undefined ? (recorded(kind)?.placeAtLeast ?? undefined) : info.placeAtLeast;
+		},
 		interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 		lockedSeed: (kind) => {
 			const seed = (locks.gates.get(kind) ?? locks.locked.get(kind))?.seed;

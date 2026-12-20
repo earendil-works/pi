@@ -33,7 +33,7 @@ export default defineFacet((_host, self) => {
 ```
 
 **Add at a place.** A place registry (`CodingRailSections`, `SessionParts`, `ComposerParts`, `HomeParts`, `ProfileRows`,
-`PiSettings`, `MachineSettingsParts`, `PublicAddressParts`, or the helper that contributes to it: `composerPart`,
+`PiSettings`, `MachineSettingsParts`, `PublicAddressParts`, `ShareParts`, or the helper that contributes to it: `composerPart`,
 `sidePart`, `homePart`, `profileRow`) takes each facet's entries, composed in plugin order:
 `self.contribute(Registry, [entry])`, each entry `{ slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
 (`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
@@ -161,6 +161,7 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |
 | `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |
 | `PublicAddressParts` (`PublicAddressPartsAt` draws a slot) | `/v1/web/things` | where a link would work only on this device: a way to reach the Pi, under an invite link (`invite`) or in "Sign in another device" (`device`) |
+| `ShareParts` (`SharePartsAt` draws a slot) | `/v1/web/things` | what access given here lets people do through a plugin: atop a place's or a thing's Share (`share`) and in an invite link's sheet (`invite`) |
 | `SignInForm`, `SignInPress`, `RestoreBackup`, `ShowAround`, `RadiusMark`, `RadiusSignIn`, `RecoveryKeyRow` | `/v1/web/<plugin>` | their plugins' forms and marks |
 | `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`; the Changes pane at a conversation's key, the Files pane at `{ conversation?, spot? }`) |
 

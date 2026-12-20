@@ -31,6 +31,7 @@ function row(thing: string, from: string | null, extra: Partial<ThingListRow> = 
 		blocked: null,
 		shares: false,
 		ticks: [],
+		places: true,
 		...extra,
 	} satisfies ThingListRow;
 }
@@ -66,6 +67,15 @@ describe("an override kind at a place", () => {
 	it("Use the one above again: not on a fixed one, not without Move", () => {
 		assert.equal(overrideStateOf([pi, { ...here, fixed: true }], DEFAULTS, [], ALL).useAbove, false);
 		assert.equal(overrideStateOf([pi, here], DEFAULTS, [], NONE).useAbove, false);
+	});
+
+	it("Use the one above again and Show: not where the reader lacks the rung the kind asks here (`places`)", () => {
+		const unplaced = { places: false };
+		const mine = overrideStateOf([pi, row("d-here", null, unplaced)], DEFAULTS, [], ALL);
+		assert.equal(mine.useAbove, false, "no Use the one above again");
+		const hidden = overrideStateOf([row("d-pi", "pi", { hidden: true, ...unplaced })], DEFAULTS, [], ALL);
+		assert.equal(hidden.show, false, "no Show");
+		assert.equal(overrideStateOf([row("d-pi", "pi", { hidden: true })], DEFAULTS, [], ALL).show, true);
 	});
 
 	it("a quiet place: none in effect, the hidden ones from above with Show, nothing to start from", () => {

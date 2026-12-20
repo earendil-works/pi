@@ -467,7 +467,13 @@ export type RailDialog =
 			readonly workspaceKind: KindName;
 			readonly name: string;
 	  }
-	| { readonly kind: "move-thing"; readonly from: WorkspaceId; readonly thing: ThingId; readonly name: string };
+	| {
+			readonly kind: "move-thing";
+			readonly from: WorkspaceId;
+			readonly thing: ThingId;
+			readonly thingKind: KindName;
+			readonly name: string;
+	  };
 
 /** The rail's model over `inputs` (see the file's head). */
 export function railModelOf(inputs: RailInputs): RailModel {
@@ -681,6 +687,7 @@ function thingsOf(
 			from: row.from,
 			letIn: row.letIn,
 			shares: row.shares,
+			places: row.places,
 			fixed: row.fixed,
 			kept: row.kept !== null,
 			hidden: row.hidden,
@@ -1012,7 +1019,7 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 	const move = may.move;
 	// A move changes who gets the thing: offered to who may share it (`moveThing`'s check), never on a row the reader
 	// isn't let in on (it would escape a None row by its destination).
-	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn && row.shares)
+	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn && row.shares && row.places)
 		items.push({
 			order: SLOT.move,
 			item: {
@@ -1021,12 +1028,18 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 				icon: "move",
 				danger: false,
 				kind: "dialog",
-				dialog: { kind: "move-thing", from: row.workspace, thing: row.thing, name: row.name },
+				dialog: {
+					kind: "move-thing",
+					from: row.workspace,
+					thing: row.thing,
+					thingKind: row.thingKind,
+					name: row.name,
+				},
 			},
 		});
 	const hide = may.hide;
 	// Hide on any thing from above (one of an override kind hides its kind from above here), Show on a hidden one.
-	if (!here && hide !== undefined)
+	if (!here && hide !== undefined && row.places)
 		items.push({
 			order: SLOT.hide,
 			item: {
@@ -1038,7 +1051,7 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 				run: (ctx) => hide.hideThing({ thing: row.thing, shown: row.hidden }, ctx),
 			},
 		});
-	const removes = here && move !== undefined && !row.fixed && !row.kept;
+	const removes = here && move !== undefined && !row.fixed && !row.kept && row.places;
 	return {
 		items,
 		end: removes ? [removeItem(row, (ctx) => move.removeThing({ thing: row.thing }, ctx))] : NO_END,

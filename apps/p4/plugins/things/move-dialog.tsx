@@ -4,21 +4,23 @@
 // workspace holding others gone into, any other chosen; ✓ on the chosen one), opened on the level where it is now; a
 // destination enabled by the move's rule (`mayGo`: Move there, not where it is now, holding workspaces), a leaf (the
 // row's `leaf`, from the server's catalog: a session) not listed at all, since a workspace never goes into one, never
-// the moved workspace nor below it (the levels never enter it), Move there
-// read once a destination is chosen (nothing held per row). A workspace: then what the move would take (`MovePreview`,
-// held per destination and live, refused exactly as the move would be: `useMoveRead`) as muted lines, the kinds'
-// options (`MoveOptions`) as check rows, and Move: `moveWorkspace` on the parent, then each chosen option's step in
-// order; a failed step is shown and the move stands. A thing: any workspace with Move there (a session too), and Move:
-// `moveThing` on the destination, which checks the rest (let in on it where it lives, one of an `override` kind per
-// place). The token `MoveDialog`'s component (another plugin may replace it); the kinds' options are its extension
-// point.
+// the moved workspace nor below it (the levels never enter it), Move there read once a destination is chosen (nothing
+// held per row). A workspace: then what the move would take (`MovePreview`, held per destination and live, refused
+// exactly as the move would be: `useMoveRead`) as muted lines, the kinds' options (`MoveOptions`) as check rows, and
+// Move: `moveWorkspace` on the parent, then each chosen option's step in order; a failed step is shown and the move
+// stands. A thing: any workspace with Move there (a session too) and the rung its kind asks there (`PlaceNeeds`, read
+// once a destination is chosen: lacking it, Move is disabled and says which), and Move: `moveThing` on the destination,
+// which checks the rest (let in on it where it lives, one of an `override` kind per place). The token `MoveDialog`'s
+// component (another plugin may replace it); the kinds' options are its extension point.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import {
 	type ChildRow,
 	compareNames,
 	thingsMessages as messages,
+	NEEDS_RUNG,
 	PI_WORKSPACE,
+	PlaceNeeds,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
@@ -32,6 +34,7 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
+	useHeld,
 	useKindIcon,
 	useMessages,
 	useMessageText,
@@ -136,8 +139,9 @@ function WorkspaceMove({
 }
 
 /** Moving `thing`, living in `from`: a destination, then Move (no report: a thing takes nothing with it). */
-function ThingMove({ from, thing, name, onMoved, onClose }: MoveDialogProps & { readonly moving: "thing" }) {
+function ThingMove({ from, thing, kind, name, onMoved, onClose }: MoveDialogProps & { readonly moving: "thing" }) {
 	const { t } = useMessages(page);
+	const text = useMessageText();
 	const { sheet, open } = useDialog(onClose);
 	const [to, setTo] = useState<WorkspaceId>();
 	const [level, setLevel] = useState<WorkspaceId | undefined>(from);
@@ -146,11 +150,18 @@ function ThingMove({ from, thing, name, onMoved, onClose }: MoveDialogProps & { 
 		setLevel(next);
 		setTo(undefined);
 	}, []);
-	const mover = useMove(useMemo(() => ({ moving: "thing", from, thing, name }) as const, [from, thing, name]));
-	// Move at the chosen destination, from its hold (one, the chosen one's): without it the row and Move are disabled.
+	const mover = useMove(
+		useMemo(() => ({ moving: "thing", from, thing, kind, name }) as const, [from, thing, kind, name]),
+	);
+	// Move at the chosen destination, from its hold (one, the chosen one's), and what placing the thing there asks of
+	// the reader (`PlaceNeeds`: its kind's `placeAtLeast`): without either the row and Move are disabled.
 	const there = useWorkspace(to, NO_READ);
-	const allowed = there.kind === "ready" && there.held.can.move !== undefined;
-	const refused = to !== undefined && there.kind !== "loading" && !allowed ? to : undefined;
+	const needs = useHeld(PlaceNeeds, to === undefined ? undefined : { workspace: to, kind }, NEEDS);
+	const lacking = needs.kind === "ready" ? needs.held.data.needs : null;
+	const allowed =
+		there.kind === "ready" && there.held.can.move !== undefined && needs.kind === "ready" && lacking === null;
+	const refused =
+		to !== undefined && there.kind !== "loading" && needs.kind !== "loading" && !allowed ? to : undefined;
 	const action = useAction();
 	const narrow = useNarrowViewport();
 	if (!open) return null;
@@ -192,8 +203,18 @@ function ThingMove({ from, thing, name, onMoved, onClose }: MoveDialogProps & { 
 				>
 					{t("moveConfirm")}
 				</Button>
-				{/* The chosen destination's hold broke: why, under the disabled Move. */}
-				<ErrorLine text={there.kind === "failed" ? there.error : action.error} />
+				{/* The chosen destination's hold broke, or it asks a rung the reader lacks: why, under the disabled Move. */}
+				<ErrorLine
+					text={
+						there.kind === "failed"
+							? there.error
+							: needs.kind === "failed"
+								? needs.error
+								: lacking !== null
+									? text(messages.message(NEEDS_RUNG[lacking]))
+									: action.error
+					}
+				/>
 			</Stack>
 		),
 	};
@@ -205,6 +226,9 @@ const LEVEL = ["info", "children"] as const;
 
 /** A hold reading no member. */
 const NO_READ = [] as const;
+
+/** What the move reads of what placing the thing asks. */
+const NEEDS = ["needs"] as const;
 
 /**
  * One level of the destination picker, as rows (the folder picker's look): Up while the level has a parent, the level

@@ -38,7 +38,7 @@ import { Item, type OpensWith, Party, Source as SourceSchema, TickFor } from "./
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { Reach, type Role } from "./rungs.ts";
+import { PartyRungs, Reach, type Role } from "./rungs.ts";
 
 /** A thing's facts that decide no access, joined to its place (a list's thing rows): its kind and its name. */
 export const ThingColumns = thingsPlugin.columns("thing-columns", {
@@ -369,15 +369,27 @@ export const RecordedTicksV1 = obj({
 });
 
 /**
+ * A kind's ticks as it last registered them, version 2 of the record (before `placeAtLeast`): kept for the history and
+ * for the test that opens an old store.
+ */
+export const RecordedTicksV2 = obj({
+	version: int(),
+	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, here: bool(), gives: arr(str()) })),
+	override: bool(),
+});
+
+/**
  * A kind's ticks as it last registered them (`kind-forms.ts`): its contract's version; each tick the things layer
  * knows, whom it is for, its reach (the lowest rung and the plugin roles that have it), whether that rung is read at
  * the place a thing is opened through (`here`) and the known ticks it gives directly, what its rung table is built
- * from; and whether a nearer thing of it overrides those above. What an uninstalled kind's things are answered by.
+ * from; whether a nearer thing of it overrides those above; and the rung per party kind it asks at a place to hide,
+ * move or remove one there (`placeAtLeast`, `null`: none). What an uninstalled kind's things are answered by.
  */
 export const RecordedTicks = obj({
 	version: int(),
 	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, here: bool(), gives: arr(str()) })),
 	override: bool(),
+	placeAtLeast: union([PartyRungs, nul()]),
 });
 
 /** A kind's ticks as recorded (see `RecordedTicks`). */
@@ -399,21 +411,37 @@ export const KindFormsV1 = thingsPlugin.table("kind-forms", {
 });
 
 /**
- * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts (version 2): the
+ * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts, version 2: its
+ * ticks recorded with `here`, without `placeAtLeast`. Kept for the history and for the test that opens an old store.
+ */
+export const KindFormsV2 = evolveTable(KindFormsV1, (t) =>
+	t.json("ticks", json(union([RecordedTicksV2, nul()]), { version: 2, migrate: (old) => withHere(old) })),
+);
+
+/** A version 1 cell (`old`) read as version 2: each tick read where its rung lives (`here` false). */
+function withHere(old: unknown): Static<typeof RecordedTicksV2> | null {
+	// Version 1's cells passed its schema when they were written.
+	const v1 = old as Static<typeof RecordedTicksV1> | null;
+	return v1 === null ? null : { ...v1, ticks: v1.ticks.map((tick) => ({ ...tick, here: false })) };
+}
+
+/**
+ * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts (version 3): the
  * form of its summary in use (`summaries.ts`: the version and its schema's fingerprint, what the stored summaries of
  * the kind were written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose
- * ticks are the `Workspace` contract's), each with its `here`: a tick version 1 recorded is read where its rung lives
- * (`here` false), as every tick was before; the kind's next registration records it anew.
+ * ticks are the `Workspace` contract's), each with its `here`, and its `placeAtLeast`: a record version 2 wrote asks
+ * none (`null`), as no kind did before it; the kind's next registration records it anew.
  */
-export const KindForms = evolveTable(KindFormsV1, (t) =>
+export const KindForms = evolveTable(KindFormsV2, (t) =>
 	t.json(
 		"ticks",
 		json(union([RecordedTicks, nul()]), {
-			version: 2,
-			migrate: (old) => {
-				// Version 1's cells passed its schema when they were written.
-				const v1 = old as Static<typeof RecordedTicksV1> | null;
-				return v1 === null ? null : { ...v1, ticks: v1.ticks.map((tick) => ({ ...tick, here: false })) };
+			version: 3,
+			// A cell migrates on access from the version it was stored at: version 1's through version 2.
+			migrate: (old, from) => {
+				// Version 2's cells passed its schema when they were written.
+				const v2 = from === 1 ? withHere(old) : (old as Static<typeof RecordedTicksV2> | null);
+				return v2 === null ? null : { ...v2, placeAtLeast: null };
 			},
 		}),
 	),

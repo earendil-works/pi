@@ -75,7 +75,7 @@ import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
 import { type ArchivedWatch, ListWatches } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow, type PiLinkRow, type RolePlaceRow } from "./lists.ts";
-import { locatedOf, type PlaceSource, placedOf } from "./located.ts";
+import { locatedOf, type PlaceSource, placedOf, placesOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, policyChangesOf, sameCatalog } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -1628,6 +1628,7 @@ export class World {
 	): Promise<FollowAttachment<unknown> | undefined> {
 		if (!this.open) return undefined;
 		if (source.kind === "place") return this.#attachPlaced(source, observer);
+		if (source.kind === "places") return this.#attachPlaces(source, observer);
 		if (source.kind === "inherited") return this.#attachInherited(source, observer);
 		if (source.kind === "roles") return this.#attachRoles(source, observer);
 		if (source.kind === "rolePersons") return this.#attachRolePersons(source, observer);
@@ -1641,6 +1642,23 @@ export class World {
 		const value = this.#fileList(new ValueSource({ workspace, asker, ...spec }, observer));
 		const answer = value.start();
 		this.#show(value);
+		return { value: answer, detach: () => this.#detachList(value) };
+	}
+
+	/**
+	 * Attaches what placing a thing of `source`'s kind at its workspace asks of its asker (`placesOf`, `PlaceNeeds`),
+	 * filed at the workspace: asked again as a list there is (the asker's role there, a kinds change).
+	 */
+	#attachPlaces(
+		source: KeyedSource & { readonly kind: "places" },
+		observer: FollowObserver<unknown>,
+	): FollowAttachment<unknown> {
+		const reads = this.listReads();
+		const compute = () => placesOf(reads, source);
+		const value = this.#fileList(
+			new ValueSource({ workspace: source.workspace, asker: source.asker, compute, ...UNKEYED }, observer),
+		);
+		const answer = value.start();
 		return { value: answer, detach: () => this.#detachList(value) };
 	}
 

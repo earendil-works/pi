@@ -379,6 +379,7 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	},
 	roles: [],
 	make: undefined,
+	placeAtLeast: undefined,
 	override: false,
 	appliesOnlyBelow: false,
 	input: obj({}),

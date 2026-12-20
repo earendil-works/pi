@@ -18,17 +18,17 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { AccessRules, type Asks, stepAccess, stepRoles } from "./access-rules.ts";
+import { AccessRules, type Asks, placeShortfall, stepAccess, stepRoles } from "./access-rules.ts";
 import { type Caches, readsOf } from "./caches.ts";
 import type { RegisteredKind } from "./contract.server.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { kindsLookupOf } from "./lookup.ts";
 import { catalogOf } from "./makes.ts";
-import { messages } from "./messages.ts";
+import { messages, NEEDS_RUNG } from "./messages.ts";
 import { offers } from "./picker.ts";
 import type { PolicyNow } from "./policy.ts";
-import { admin } from "./rungs.ts";
+import { admin, type Rung } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /**
@@ -118,6 +118,7 @@ export class Checks {
 			catalog: () => catalog,
 			accessOf: stepAccess(reads, kinds),
 			memo: stepRoles(),
+			whos: new Map(),
 			context: this.#s.context(),
 		});
 	}
@@ -233,6 +234,37 @@ export function letInCheck(workspace: WorkspaceId, thing: ThingOrWorkspaceId, ca
 		allowed: (asks) => asks.answer(workspace, thing, caller) !== undefined,
 		refusal: () =>
 			forbidden(`things: ${thing} is not given in ${workspace}`, { message: messages.message("notGiven") }),
+	};
+}
+
+/**
+ * `caller`'s role at `workspace` reaches what the kind of thing `thing` asks of whoever hides or shows, moves or removes
+ * one of its things there (its `placeAtLeast`, target §3; none: the place's own tick alone decides), for the caller's
+ * party kind, at the write's turn; refused naming the rung (`needs…`). Asked only where `candidate` holds (the thing
+ * is what the write would act on: one living there, one coming down to it): any other write is refused by its
+ * structure's check, as for every kind, so a refusal never tells a thing's kind the caller can't reach.
+ */
+export function placeCheck(
+	workspace: WorkspaceId,
+	thing: ThingId,
+	caller: Caller,
+	candidate: (asks: Asks) => boolean,
+): Permission {
+	// The rung the refusal names: set by `allowed` before any refusal is asked for.
+	let needed: Rung = admin;
+	return {
+		allowed: (asks) => {
+			if (!candidate(asks)) return true;
+			const kind = asks.reads.things.get({ thing })?.kind;
+			const short = kind === undefined ? undefined : placeShortfall(asks, asks.who(caller), workspace, kind);
+			if (short === undefined) return true;
+			needed = short;
+			return false;
+		},
+		refusal: () =>
+			forbidden(`things: ${thing} asks ${needed} in ${workspace}`, {
+				message: messages.message(NEEDS_RUNG[needed]),
+			}),
 	};
 }
 

@@ -30,7 +30,14 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
 import type { Registry, RegistrySnapshot } from "@earendil-works/pi-durable";
-import { type ConversationKey, conversationId, conversationKey, type Location, type ModelChoice } from "./contract.ts";
+import {
+	type ConversationKey,
+	conversationId,
+	conversationKey,
+	type Location,
+	type ModelChoice,
+	type ToolsAllowlist,
+} from "./contract.ts";
 import type { KnownSettings, SessionSettings } from "./contract.worker.ts";
 import { isReplyExtension, replyExtension } from "./reply.ts";
 import { allowedTools } from "./tool-allowlist.ts";
@@ -253,15 +260,17 @@ export class ConversationSettings {
 	/**
 	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its
 	 * model if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction
-	 * if given (`null`: cleared, back to the run settings), its tools allowlist as Durable's filter if given
-	 * (`allowedTools`; `null`: cleared), and its extension selection when it has an allowlist or a reply: its reply
-	 * extension added, code mode's left out for an empty allowlist; `undefined`: nothing.
+	 * if given (`null`: cleared, back to the run settings), a subagent's tools allowlist as Durable's filter
+	 * (`allowlistOf`, `allowedTools`: none given, every tool but the main conversation's own), and its extension
+	 * selection when it has an allowlist or a reply: its reply extension added, code mode's left out for an empty
+	 * allowlist; `undefined`: nothing.
 	 */
 	#wanted(key: ConversationKey, own: Own, from: Pair, inherited: AgentChange | undefined): AgentChange | undefined {
 		const model = own.model ?? undefined;
 		const offered = model !== undefined && this.#offered(model, from.models);
 		const codemode = this.#sources.codemode();
-		const allowed = own.tools === undefined ? undefined : allowedTools(own.tools, from.installed, codemode);
+		const allowlist = allowlistOf(own);
+		const allowed = allowlist === undefined ? undefined : allowedTools(allowlist, from.installed, codemode);
 		const reply = this.#replies.get(key);
 		if (
 			!offered &&
@@ -335,12 +344,12 @@ export class ConversationSettings {
 	}
 
 	/**
-	 * Whether a conversation has a tools allowlist of its own: then a change of the installed tools makes a follow (its
-	 * filter is made of them), else it changes nothing here.
+	 * Whether a conversation has a tools filter (`allowlistOf`: a subagent's, its own or none): then a change of the
+	 * installed tools makes a follow (its filter is made of them), else it changes nothing here.
 	 */
 	allowlists(): boolean {
 		for (const own of this.#sources.settings()?.conversations.values() ?? [])
-			if (own.tools !== undefined) return true;
+			if (allowlistOf(own) !== undefined) return true;
 		return false;
 	}
 
@@ -354,6 +363,16 @@ export class ConversationSettings {
 	#offered(choice: ModelChoice, models: Models): boolean {
 		return models.getModel(choice.provider, choice.model) !== undefined;
 	}
+}
+
+/**
+ * Conversation `own`'s tools allowlist as its filter is made of it: its own; a subagent's left out (spawned without
+ * one, `name` set) as none, `null` (every tool but the main conversation's own); `undefined` for any other conversation
+ * (the main one, a branch): no filter.
+ */
+function allowlistOf(own: Own): ToolsAllowlist | null | undefined {
+	if (own.tools !== undefined) return own.tools;
+	return own.name === undefined ? undefined : null;
 }
 
 /**

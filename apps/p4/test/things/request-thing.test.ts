@@ -283,7 +283,7 @@ describe("a worker's Make request", () => {
 		await role(bo, "editor");
 		await refused(read(bo, request), "forbidden");
 		await assert.rejects(answer(ada, request, Board.name), /does not match the requested thing/);
-		await refused(answer(ada, request, Advanced.name), "forbidden", "makeNeedsEditor");
+		await refused(answer(ada, request, Advanced.name), "forbidden", "needsEditor");
 		assert.equal((await read(ada, request)).outcome, null);
 		assert.deepEqual(things(), []);
 		assert.ok(thingFrom(await answer(ada, request, Basic.name)));

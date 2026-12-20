@@ -88,6 +88,7 @@ function thingRow(row: ManagedRow, path: readonly WorkspaceId[]): RailRow {
 		from: row.from,
 		letIn: row.letIn,
 		shares: row.shares,
+		places: row.places,
 		fixed: row.fixed,
 		kept: row.kept !== null,
 		hidden: row.hidden,

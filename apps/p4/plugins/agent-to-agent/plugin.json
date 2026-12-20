@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi.agent-to-agent",
+	"title": "Agent to agent",
+	"description": "A session's main agent messages, asks and stops other sessions' agents in its network, and replies to those that wrote to it.",
+	"icon": "forum",
+	"requires": ["pi.harness", "pi.sessions"]
+}

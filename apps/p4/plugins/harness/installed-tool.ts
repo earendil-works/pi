@@ -18,6 +18,16 @@ type Installed = NonNullable<Extension["tools"]>[number];
  */
 type Given = Installed & { readonly direct?: true; readonly scope?: "main" };
 
+/**
+ * Whether installed `tool` is the main conversation's only (`scope: "main"`): the harness installs the field with it
+ * (`installedTool` keeps every field it was given). A subagent's allowlist never grants one, and a main agent never
+ * offers a namespace of such tools alone.
+ */
+export function mainOnlyTool(tool: Installed): boolean {
+	// Cast: Durable's registration type names no `scope`, which the harness installs with the tool (`installedTool`).
+	return (tool as Given).scope === "main";
+}
+
 /** `tool` as the harness installs it. */
 export function installedTool(tool: Given): Installed {
 	const { deferred: _deferred, callers, ...given } = tool.scope === "main" ? mainOnly(tool) : tool;

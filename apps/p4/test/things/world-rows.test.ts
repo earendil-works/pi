@@ -28,6 +28,7 @@ const row = (id: string, name: string): ThingListRow => ({
 	blocked: null,
 	shares: false,
 	ticks: ["read"],
+	places: true,
 });
 
 /** One splice op as a source tells it. */

@@ -420,6 +420,7 @@ describe("the rail model's links and the apps they open in", () => {
 		from: null,
 		letIn,
 		shares: true,
+		places: true,
 		fixed: false,
 		kept: false,
 		hidden: false,
@@ -506,6 +507,7 @@ describe("the rail model's mentions", () => {
 		from: null,
 		letIn: true,
 		shares: true,
+		places: true,
 		fixed: false,
 		kept: false,
 		hidden: false,
@@ -677,6 +679,15 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(menuOf(model, fixture.levels, tools!), ["pi.coding.hide", "pi.coding.settings"]);
 		const show = menuAt(model, fixture.levels, hidden!);
 		assert.equal(show.kind === "ready" && itemIn(show, "pi.coding.hide").title.key, "show");
+	});
+
+	it("no Move, Hide or Remove on a thing whose kind asks the reader a higher rung there (`places`)", () => {
+		const { fixture, model } = stateOf("unplacedRows");
+		const things = readyThings(model, fixture, RAIL.project);
+		const [plan] = rowsIn(things.here);
+		const [anthropic] = rowsIn(things.above);
+		assert.deepEqual(menuOf(model, fixture.levels, plan!), ["pi.coding.rename", "pi.coding.settings"]);
+		assert.deepEqual(menuOf(model, fixture.levels, anthropic!), ["pi.coding.settings"]);
 	});
 
 	it("a thing the reader only manages is never moved, still removed", () => {
@@ -962,6 +973,7 @@ describe("the rail's selection", () => {
 			from: workspace === RAIL.pi ? null : RAIL.pi,
 			letIn: true,
 			shares: true,
+			places: true,
 			fixed: false,
 			kept: false,
 			hidden: false,

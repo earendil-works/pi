@@ -5,9 +5,10 @@
 // the line is hovered, has keyboard focus or its menu is open (on a phone ⋯ after the cell). A fixed thing's menu heads
 // its items with saying so, the reason it offers no Move or Delete; a failed session's with its failure, as ⋯ covers
 // its mark on a hover. While the menu, or a dialog it opened, is open, a row holds the levels its items read, so what
-// an item's call goes through stays held until the dialog closes; closed, it holds nothing. A call answering after its
-// menu closed closes no menu opened since. The menus are the ones its `RailRowView` was given, never the app frame's: a
-// view over a fixture has its menus too.
+// an item's call goes through stays held until the dialog closes; closed, it holds nothing. A dialog whose item went
+// while it is open (a demotion took its Remove) closes with it. A call answering after its menu closed closes no menu
+// opened since. The menus are the ones its `RailRowView` was given, never the app frame's: a view over a fixture has
+// its menus too.
 
 import { IconButton, type MenuPopupProps, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
@@ -143,7 +144,18 @@ export function RowActions({
 					return marks.value.pin(session, pinned, ctx);
 				}
 			: undefined;
-	const items = state.open || checking ? builtInMenu(menus, row, { own, parent, sessions, pin }) : LOADING;
+	// Read while a dialog is open too, so a dialog whose item went closes with it.
+	const items = state.held || checking ? builtInMenu(menus, row, { own, parent, sessions, pin }) : LOADING;
+	// A dialog whose item went while it is open (a demotion took its Remove or Move): it closes with it. An effect, not a
+	// value derived in render: the items come from the row's levels' facts (its own, its parent's, the sessions'), each
+	// its own hold answering in its own time, and the dialog is state of this row's menu that outlives their answers.
+	useLayoutEffect(() => {
+		if (dialog === undefined || dialog.kind === "rename" || items.kind !== "ready") return;
+		const offered = [...items.items, ...items.end].some(
+			(item) => item.kind === "dialog" && item.dialog.kind === dialog.kind,
+		);
+		if (!offered) setDialog(undefined);
+	}, [dialog, items, setDialog]);
 	const back = useRef(false);
 	useLayoutEffect(() => {
 		if (!editing && back.current) {

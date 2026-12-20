@@ -15,13 +15,15 @@ export type SheetActions = {
 	readonly open: boolean;
 	/** Rename (let in, living here, the workspace's Rename). */
 	readonly rename: boolean;
-	/** Move… (let in, living here, neither fixed nor kept, the workspace's Move). */
+	/** Move… (let in, living here, neither fixed nor kept, the workspace's Move, its row's `places`). */
 	readonly move: boolean;
 	/** Override here (from above, shown, an `override` kind the reader's `makes` offers here). */
 	readonly override: boolean;
-	/** Delete (living here, neither fixed nor kept, the workspace's Move). */
+	/** Delete (living here, neither fixed nor kept, the workspace's Move, its row's `places`). */
 	readonly remove: boolean;
-	/** Hide here (from above, the workspace's Hide, not a lock's seed: it comes down everywhere). */
+	/**
+	 * Hide here (from above, the workspace's Hide, its row's `places`, not a lock's seed: it comes down everywhere).
+	 */
 	readonly hide: boolean;
 };
 
@@ -52,10 +54,10 @@ export function useSheetActions(
 				open: row.letIn && (destination === "view" || (pages?.get(row.kind)?.value.views.length ?? 0) > 0),
 				rename: here && row.letIn && rename,
 				// A move changes who gets the thing: only who may share it moves it (`moveThing`'s check).
-				move: here && !row.fixed && row.kept === null && row.letIn && row.shares && move,
+				move: here && !row.fixed && row.kept === null && row.letIn && row.shares && move && row.places,
 				override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),
-				remove: here && !row.fixed && row.kept === null && move,
-				hide: !here && hide && locked !== "loading" && !locked.has(row.thing),
+				remove: here && !row.fixed && row.kept === null && move && row.places,
+				hide: !here && hide && row.places && locked !== "loading" && !locked.has(row.thing),
 			};
 		},
 		[destination, pages, kinds, makes, rename, move, hide, locked],

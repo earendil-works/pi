@@ -4,11 +4,13 @@
 // to start work, its author's sender block first and its text after it, as its own entry kind with the author beside
 // the plugin's data, which readers take apart again; never as a kind the transcript draws itself. `answer`: the newest
 // entry by default, the final answers among more entries oldest first, whether a run works, neither a turn that called
-// tools nor thinking alone an answer, the run and the entries read together (also at a run's last step), a key of no
-// conversation refused. `stop`: an idle conversation left as it is, nothing counted; a run is stopped as a person's
-// Stop stops it (counted); on a worker whose parts are not ready yet, no other conversation's work runs before its
-// tools are there; a person's Stop the same (the wait is `stop.ts`'s, shared by every Stop: pinned here beside the
-// world that makes a cold worker), and a person's Stop cancelled as that wait ends starts nothing.
+// tools nor thinking alone an answer, each answer with the author of the input it followed (also one older than the
+// entries read; none after Durable's own user input or a request's settlement notice), the run and the entries read
+// together (also at a run's last step), a key of no conversation refused. `stop`: an idle conversation left as it is,
+// nothing counted; a run is stopped as a person's Stop stops it (counted), withdrawing other sessions' agents' queued
+// messages and keeping a plugin's news; on a worker whose parts are not ready yet, no other conversation's work runs
+// before its tools are there; a person's Stop the same (the wait is `stop.ts`'s, shared by every Stop: pinned here
+// beside the world that makes a cold worker), and a person's Stop cancelled as that wait ends starts nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -20,6 +22,7 @@ import {
 	obj,
 	type P4Principal,
 	plugin,
+	type RequestId,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { conversationKey, drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
@@ -32,6 +35,7 @@ import {
 	fauxToolCall,
 	GenerationTask,
 	hook,
+	InboxDoc,
 	LiveDoc,
 	ROOT_CONVERSATION_ID,
 	ToolTask,
@@ -51,6 +55,7 @@ import {
 } from "../../../test/harness-world.ts";
 import { eventually } from "../../../test/until.ts";
 import { type ControlAnswer, SessionControl } from "../contract.ts";
+import { placeRequestDelivery } from "../request-delivery.ts";
 import { serveSessionControl } from "../session-control.ts";
 import { StopsDoc, stopConversation } from "../stop.ts";
 
@@ -259,6 +264,89 @@ describe("answer", () => {
 		});
 	});
 
+	it("gives each answer with the author of the input it followed", async () => {
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("to CI"), fauxAssistantMessage("to the peer")]);
+		const peer: InputAuthor = { kind: "agent", session: ids.session("peer"), name: "Peer" };
+		await controlling(async (control, ctx) => {
+			await control.send({ text: "one", author: CI, requestId: "r1" }, ctx);
+			await harness.durable.waitForIdle(ctx);
+			await control.send({ text: "two", author: peer, requestId: "r2" }, ctx);
+			await harness.durable.waitForIdle(ctx);
+			assert.deepEqual(
+				(await control.answer({ entries: 20 }, ctx)).answers.map(({ text, author }) => [text, author]),
+				[
+					["to CI", CI],
+					["to the peer", peer],
+				],
+			);
+		});
+	});
+
+	it("finds the author of an answer whose input is older than the entries read, through many entries", async () => {
+		const harness = await world.harness(context);
+		// One input, then more tool rounds than a step of the walk back reads, then the answer.
+		const rounds = 60;
+		FAUX.setResponses([
+			...Array.from({ length: rounds }, () =>
+				fauxAssistantMessage([fauxToolCall("nothing_here", {})], { stopReason: "toolUse" }),
+			),
+			fauxAssistantMessage("after many rounds"),
+		]);
+		await sendAll(harness, ["one"]);
+		await controlling(async (control, ctx) => {
+			const { answers } = await control.answer({}, ctx);
+			assert.deepEqual(
+				answers.map(({ text, author }) => [text, author]),
+				[["after many rounds", CI]],
+			);
+		});
+	});
+
+	it("names no author for an answer that followed Durable's own user input, never one older than it", async () => {
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("to CI"), fauxAssistantMessage("to nobody named")]);
+		await sendAll(harness, ["one"]);
+		// An input with no harness author (Durable's `pi.user`): the next answer follows it, not CI's before it.
+		const root = await harness.durable.root(context);
+		await root.submit({ type: "input", content: "internal" }, context);
+		await harness.durable.waitForIdle(context);
+		await controlling(async (control, ctx) => {
+			for (const entries of [1, 20]) {
+				const newest = (await control.answer({ entries }, ctx)).answers.at(-1);
+				assert.deepEqual([newest?.text, newest?.author], ["to nobody named", null], `reading ${entries} entries`);
+			}
+		});
+	});
+
+	it("names no author for an answer that followed a request's settlement notice, never the peer before it", async () => {
+		const harness = await world.harness(context);
+		const peer: InputAuthor = { kind: "agent", session: ids.session("peer"), name: "Peer" };
+		FAUX.setResponses([fauxAssistantMessage("to the peer"), fauxAssistantMessage("after the notice")]);
+		await controlling(async (control, ctx) => {
+			await control.send({ text: "status?", author: peer, requestId: "p" }, ctx);
+			await harness.durable.waitForIdle(ctx);
+		});
+		const notice = {
+			kind: "notice",
+			request: "role-1" as RequestId,
+			conversation: SETTINGS.main,
+			status: "resolved",
+		} as const;
+		await placeRequestDelivery(harness, notice, () => false, context);
+		await harness.durable.waitForIdle(context);
+		await controlling(async (control, ctx) => {
+			const { answers } = await control.answer({ entries: 20 }, ctx);
+			assert.deepEqual(
+				answers.map(({ text, author }) => [text, author]),
+				[
+					["to the peer", peer],
+					["after the notice", null],
+				],
+			);
+		});
+	});
+
 	it("counts neither a turn that called tools nor a message of thinking alone as an answer", async () => {
 		const harness = await world.harness(context);
 		FAUX.setResponses([
@@ -326,6 +414,37 @@ describe("stop", () => {
 		assert.equal(await stops(harness), 1, "counted as a person's Stop is");
 		const live = await harness.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context);
 		assert.equal(live?.runFailure?.reason, "aborted", "stopped, never a failure");
+	});
+
+	it("withdraws other sessions' agents' queued messages and keeps a plugin's news: a peer can send again", async () => {
+		const harness = await world.harness(context);
+		const gate = gatedAnswer("late");
+		const peer: InputAuthor = { kind: "agent", session: ids.session("peer"), name: "Peer" };
+		await controlling(async (control, ctx) => {
+			await control.send({ text: "go", author: CI, requestId: "g" }, ctx);
+			await running(harness);
+			await control.send({ text: "status?", author: peer, requestId: "p" }, ctx);
+			await control.send({ text: "news", author: CI, requestId: "n" }, ctx);
+			const stopping = control.stop({}, ctx);
+			// The abort's commit took the peer's message out of the queue and left the news; then the model answers.
+			await eventually(
+				() => harness.durable.snapshot(InboxDoc, ROOT_CONVERSATION_ID, context),
+				(inbox) => inbox?.items.length === 1,
+			);
+			FAUX.setResponses([fauxAssistantMessage("after the stop")]);
+			gate.resolve();
+			assert.deepEqual(await stopping, { stopped: true });
+		});
+		await harness.durable.waitForIdle(context);
+		// A kept input waits in the queue for the next run.
+		const queued = (await harness.durable.snapshot(InboxDoc, ROOT_CONVERSATION_ID, context))?.items ?? [];
+		assert.deepEqual(
+			queued.map((item) => (item.mode === "write" ? "write" : inputAuthor(item.entry)?.kind)),
+			["plugin"],
+			"the news kept, the peer's message gone",
+		);
+		const said = (await entriesOf(harness, INPUT_ENTRY)).map((entry) => inputAuthor(entry)?.kind);
+		assert.deepEqual(said, ["plugin"], "only the go placed");
 	});
 
 	it("on a worker whose parts aren't ready, runs no other conversation's work before its tools are there", (t) =>

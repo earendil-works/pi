@@ -16,7 +16,9 @@
 // above, races and repeats included, waits for a make's `made`, and makes it and what is below unreadable until
 // restored (holders denied, let in again); `Things.archivedOf` by key; `makes` is computed again only when its basis
 // (the caller's rung, the override things here, the catalog) changed, and a member's registration asks the views only
-// when it changes what they read.
+// when it changes what they read. A kind asking a rung at the place (`placeAtLeast`) refuses an Editor its Disable
+// here, Enable here, move and removal (Admin's), naming the rung, and the lists' rows and `PlaceNeeds` say so before
+// any write (`places`, the rung lacking); every other kind is the place's ticks' alone.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -26,12 +28,16 @@ import {
 	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	isChordError,
+	type KindName,
+	ManagedThingsList,
 	mayMake,
 	NO_KIND,
 	obj,
 	type P4Principal,
 	type Party,
 	type PersonId,
+	PlaceNeeds,
 	plugin,
 	type Reference,
 	type Role,
@@ -56,8 +62,11 @@ import type { WorkspaceInfo } from "../../src/things/workspace.ts";
 import type { World as TheWorld } from "../../src/things/world.ts";
 import { collected, eventually } from "../until.ts";
 import {
+	BOARD,
+	BOARD_PATH,
 	Board,
 	Defaults,
+	Guard,
 	HOOKS,
 	MADE,
 	Seeded,
@@ -394,6 +403,221 @@ describe("removing, hiding, renaming", () => {
 				.map((row) => row.name),
 			["Kids"],
 		);
+	});
+});
+
+describe("a kind asking a rung at the place (`placeAtLeast`)", () => {
+	/** An agent to agent thing's shape: Admin at a place to hide, show, move or remove one there. */
+	const guard = (workspace: WorkspaceId, name: string) => board(workspace, name, Guard.name);
+
+	/** Asserts that `write` is refused for want of Admin there (`what` names it when it isn't). */
+	const needsAdmin = (write: Promise<unknown>, what: string) =>
+		assert.rejects(
+			write,
+			(error: unknown) =>
+				isChordError(error, "forbidden") &&
+				(error.details as { message?: { key?: string } } | undefined)?.message?.key === "needsAdmin",
+			what,
+		);
+
+	it("refuses an Editor Disable here, Enable here, removing and moving one, naming the rung", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ada = await person("Ada", pi);
+		const above = await guard(pi, "Above");
+		const here = await guard(team, "Here");
+		// Hidden by server code, so Enable here has something to show.
+		await store.setSwitch({ workspace: other, item: { kind: "thing", thing: above }, shown: false }, context);
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await needsAdmin(ref.hideThing!({ thing: above, shown: false }, ctx), "an Editor's Disable here refused");
+			await needsAdmin(ref.removeThing!({ thing: here }, ctx), "an Editor's removal refused");
+		});
+		await holding(ada.principal, other, async (ref, ctx) => {
+			await needsAdmin(ref.hideThing!({ thing: above, shown: true }, ctx), "an Editor's Enable here refused");
+		});
+		// Admin where it lives (moving needs that already), Editor where it would go: the destination's rung refuses.
+		await role(team, ada.party, "admin");
+		await holding(ada.principal, other, async (ref, ctx) => {
+			await needsAdmin(ref.moveThing!({ thing: here, from: team }, ctx), "an Editor's move in refused");
+		});
+		assert.deepEqual(
+			w.rows("switches").map((row) => [row.workspace === other, row.shown]),
+			[[true, 0]],
+			"no switch written but server code's",
+		);
+		assert.equal((await store.things.one.page({ thing: here }, 1, context)).items.length, 1, "still there");
+	});
+
+	it("lets an Admin hide, show, move and remove one", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ann = await owner();
+		const above = await guard(pi, "Above");
+		const here = await guard(team, "Here");
+		await holding(ann, team, async (ref, ctx) => {
+			await ref.hideThing!({ thing: above, shown: false }, ctx);
+			await ref.hideThing!({ thing: above, shown: true }, ctx);
+		});
+		await holding(ann, other, async (ref, ctx) => {
+			await ref.moveThing!({ thing: here, from: team }, ctx);
+			await ref.removeThing!({ thing: here }, ctx);
+		});
+		assert.deepEqual((await store.things.one.page({ thing: here }, 1, context)).items, []);
+	});
+
+	it("refuses by the write's structure first: a thing not living or coming down there is no question of its rung", async () => {
+		const team = await plain(pi, "Team");
+		const other = await plain(pi, "Other");
+		const ada = await person("Ada", team);
+		const elsewhere = await guard(other, "Elsewhere");
+		await holding(ada.principal, team, async (ref, ctx) => {
+			const structure = (key: string) => (error: unknown) =>
+				isChordError(error, "invalid") &&
+				(error.details as { message?: { key?: string } } | undefined)?.message?.key === key;
+			await assert.rejects(
+				ref.removeThing!({ thing: elsewhere }, ctx),
+				structure("notHere"),
+				"a removal of one living elsewhere refused as not here",
+			);
+			await assert.rejects(
+				ref.hideThing!({ thing: elsewhere, shown: false }, ctx),
+				structure("fromAboveOnly"),
+				"a hide of one not coming down refused as not from above",
+			);
+		});
+	});
+
+	it("a quiet place leaves a placeAtLeast kind shown: only its own switch hides it", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		const above = await guard(pi, "Above");
+		const plan = await board(pi, "Plan");
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await ref.setShowsThings!({ shown: false }, ctx);
+		});
+		/** The things of `kind` at the team as the server lists them, each with whether it is hidden there. */
+		const listed = (kind: typeof Guard.name | typeof Board.name) =>
+			w.host.root(async (ctx) => {
+				const list = await ctx.get(ThingsList, { workspace: team, kind, from: "" });
+				const watched = await list.list.watch(ctx);
+				const rows = watched.value.rows.map((row) => [row.thing, row.hidden]);
+				await watched.stop();
+				return rows;
+			}, context);
+		assert.deepEqual(await listed(Guard.name), [[above, false]], "the guard still shown in the quiet place");
+		assert.deepEqual(await listed(Board.name), [[plan, true]], "a board from above hidden there");
+	});
+
+	it("says on each row whether the caller reaches it there (`places`), as their role changes; an uninstalled kind by its record", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		const above = await guard(pi, "Above");
+		const here = await guard(team, "Here");
+		const plan = await board(team, "Plan");
+		/** Each row of the team's management listing as Ada reads it: its `places`. */
+		const places = () =>
+			w.host.root(
+				async (ctx) => {
+					const list = await ctx.get(ManagedThingsList, { workspace: team, kind: NO_KIND, from: "" });
+					const watched = await list.list.watch(ctx);
+					const rows = Object.fromEntries(watched.value.rows.map((row) => [row.thing, row.places]));
+					await watched.stop();
+					list.release();
+					return rows;
+				},
+				context,
+				{ principal: ada.principal },
+			);
+		assert.deepEqual(await places(), { [above]: false, [here]: false, [plan]: true }, "an Editor: the board alone");
+		await role(team, ada.party, "admin");
+		assert.deepEqual(await places(), { [above]: true, [here]: true, [plan]: true }, "an Admin: every one");
+		await role(team, ada.party, "editor");
+		// The kinds' plugin gone: the guard asks what it recorded, the board nothing.
+		await w.reload(
+			BOARD_PATH,
+			context,
+			defineFacet(() => {}),
+		);
+		assert.deepEqual(
+			await eventually(places, (rows) => rows[here] === false),
+			{ [above]: false, [here]: false, [plan]: true },
+			"uninstalled: the guard by its record",
+		);
+		await w.reload(BOARD_PATH, context, BOARD.facet);
+	});
+
+	it("lists no bare row an Editor can't act on: a guard they have None on, here or from above (`places`)", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		const above = await guard(pi, "Above");
+		const here = await guard(team, "Here");
+		await role(pi, ada.party, "none", above);
+		await role(team, ada.party, "none", here);
+		/** The team's management listing as Ada reads it: each row's `letIn`. */
+		const listed = () =>
+			w.host.root(
+				async (ctx) => {
+					const list = await ctx.get(ManagedThingsList, { workspace: team, kind: Guard.name, from: "" });
+					const watched = await list.list.watch(ctx);
+					const rows = Object.fromEntries(watched.value.rows.map((row) => [row.thing, row.letIn]));
+					await watched.stop();
+					list.release();
+					return rows;
+				},
+				context,
+				{ principal: ada.principal },
+			);
+		assert.deepEqual(await listed(), {}, "an Editor: neither opened nor managed, no row");
+		await role(team, ada.party, "admin");
+		// Admin where it lives passes a None row on the one here (target §11): let in; the one from above bare, to hide.
+		assert.deepEqual(await listed(), { [above]: false, [here]: true }, "an Admin: the one here, the one above bare");
+	});
+
+	it("says what placing a thing of a kind at a workspace asks (`PlaceNeeds`): the rung lacking, live", async () => {
+		const other = await plain(pi, "Other");
+		const away = await plain(pi, "Away");
+		const ada = await person("Ada", other);
+		/** Runs `fn` as Ada holding what placing a thing of `kind` at `at` asks of her. */
+		const needing = <T>(
+			at: WorkspaceId,
+			kind: KindName,
+			fn: (ref: Reference<typeof PlaceNeeds>, ctx: Ctx<P4Principal>) => Promise<T>,
+		) =>
+			w.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(PlaceNeeds, { workspace: at, kind }, { readyTimeout: 500 });
+					try {
+						return await fn(ref, ctx);
+					} finally {
+						ref.release();
+					}
+				},
+				context,
+				{ principal: ada.principal },
+			);
+		assert.equal(await needing(other, Board.name, async (ref) => ref.needs.value), null, "a kind asking none");
+		await needing(other, Guard.name, async (ref, ctx) => {
+			assert.equal(ref.needs.value, "admin", "an Editor there lacks Admin");
+			await role(other, ada.party, "admin");
+			await until(ref.needs, (needs) => needs === null, within("Admin there", ctx));
+			await role(other, ada.party, "editor");
+			await until(ref.needs, (needs) => needs === "admin", within("Editor again", ctx));
+		});
+		await refused(
+			needing(away, Guard.name, async () => {}),
+			"forbidden",
+		);
+	});
+
+	it("leaves every other kind to the place's ticks: an Editor hides and removes a board", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", pi);
+		const above = await board(pi, "Above");
+		const here = await board(team, "Here");
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await ref.hideThing!({ thing: above, shown: false }, ctx);
+			await ref.removeThing!({ thing: here }, ctx);
+		});
 	});
 });
 

@@ -70,6 +70,7 @@ import {
 	ownerCheck,
 	type Permission,
 	permitted,
+	placeCheck,
 	shareCheck,
 	tickCheck,
 } from "./checks.ts";
@@ -212,7 +213,9 @@ import {
 import { movePendingSecrets, RecordWrites, refusedRecordWrite } from "./thing-records.ts";
 import { subtreeOf, ThingReferencesRegistry } from "./thing-references.ts";
 import {
+	comesDownTo,
 	liveRefusal,
+	livesAt,
 	livesHereRefusal,
 	moveRefusal,
 	moveWorkspaceRefusal,
@@ -1164,7 +1167,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 					guarded(
 						caller,
-						(c) => tickCheck(args.workspace, "move", c),
+						(c) =>
+							allOf(
+								tickCheck(args.workspace, "move", c),
+								placeCheck(args.workspace, args.thing, c, (asks) =>
+									livesAt(asks.reads, args.workspace, args.thing),
+								),
+							),
 						(asks) => {
 							// A keeper's removal, at the commit: still its keeper's from its file (gone counts as changed), and
 							// its file's state still the one it was decided from.
@@ -1182,16 +1191,24 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					),
 				);
 			},
-			move: ({ caller, ...args }, ctx) =>
-				write(
+			move: ({ caller, ...args }, ctx) => {
+				// What a move acts on: a thing living where it moves from.
+				const from = (asks: Asks) => livesAt(asks.reads, args.from, args.thing);
+				return write(
 					(tx) => tree.move(tx, args),
 					ctx,
 					guarded(
 						caller,
-						(c) => moveCheck(args, c),
+						(c) =>
+							allOf(
+								moveCheck(args, c),
+								placeCheck(args.from, args.thing, c, from),
+								placeCheck(args.workspace, args.thing, c, from),
+							),
 						(asks) => moveRefusal(asks.reads, treeKinds, args),
 					),
-				),
+				);
+			},
 			setArchived: ({ caller, archived, ...args }, ctx) => {
 				const permission = permitted(caller, (c) => tickCheck(args.parent, "move", c));
 				const check = (tx: Tx) => (checked: Checked) => checks.put(tx, checked);
@@ -1403,7 +1420,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 					guarded(
 						caller,
-						(c) => tickCheck(args.workspace, "hide", c),
+						(c) =>
+							allOf(
+								tickCheck(args.workspace, "hide", c),
+								placeCheck(args.workspace, args.item.thing, c, (asks) =>
+									comesDownTo(asks, args.workspace, args.item.thing),
+								),
+							),
 						// A check runs in a write's commit, so once the store is live: the policy is installed then.
 						(asks) => switchRefusal(asks, args, policy.now!),
 					),

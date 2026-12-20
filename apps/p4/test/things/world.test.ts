@@ -1063,6 +1063,7 @@ describe("the World's own mechanics, on its caches", () => {
 					version: 3,
 					ticks: [{ name: "use", for: "all", atLeast: VIEWER_REACH, here: false, gives: [] }],
 					override: false,
+					placeAtLeast: null,
 				},
 			}),
 		);

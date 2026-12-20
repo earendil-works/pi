@@ -93,6 +93,7 @@ import { ChoiceFormView, RequestCardView, RequestSheetView } from "./request-car
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
+import { composeShareParts, ShareParts } from "./share-parts.ts";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet, RequestFrame, SettingsDetailFrame } from "./sheet-frame.tsx";
 import { TargetCommandsView, targetCommands } from "./target-commands.tsx";
@@ -103,6 +104,7 @@ import { HereRowsView, WorkspaceSettingsPaneView } from "./workspace-settings.ts
 
 export default defineFacet((host, self) => {
 	host.serve(PublicAddressParts, { compose: composePublicAddressParts });
+	host.serve(ShareParts, { compose: composeShareParts });
 	// Its pages' own texts; the things layer's are the base's.
 	self.contribute(Translations, page.translations);
 	self.contribute(Components, [

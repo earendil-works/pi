@@ -35,6 +35,7 @@ import {
 	LocateAnswer,
 	ManagedThingsList,
 	method,
+	nul,
 	type OrderedRows,
 	obj,
 	oneOf,
@@ -48,6 +49,7 @@ import {
 	str,
 	ThingId,
 	ThingsList,
+	union,
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -104,8 +106,9 @@ import { admitOwner } from "./owner-access.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import { Rung } from "./rungs.ts";
 import { idsOfText, TARGET_NAMES_CHUNK, TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "./target-names.ts";
-import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
+import { PlacedAnswer, PlaceNeeds, ThingPlace } from "./thing-place.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
 export const PAGE = 50;
@@ -115,8 +118,8 @@ const From = oneOf("", "here", "above");
 
 /** The things a caller sees in a workspace (`ThingsList`), nearest last, one source per caller and filter. */
 const ThingRows = thingsPlugin.local("thing-rows", {
-	// 3: a row's `kept`. 4: a row's `blocked`.
-	version: 4,
+	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
+	version: 5,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ThingRowOrder },
 });
@@ -156,8 +159,8 @@ const AgentRows = thingsPlugin.local("agent-rows", {
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
 const ManagedRows = thingsPlugin.local("managed-rows", {
-	// 3: a row's `kept`. 4: a row's `blocked`.
-	version: 4,
+	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
+	version: 5,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ManagedRowOrder },
 });
@@ -255,6 +258,7 @@ const InheritedValue = thingsPlugin.local("inherited-value", {
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	servePlace(host);
+	servePlaceNeeds(host);
 	serveArchivedPlace(host);
 	serveTargetNames(host);
 	serveArchived(host);
@@ -475,8 +479,9 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = thingsPlugin.local("located", {
 	// 3: its answer's `group` placement (`Locate` 3). 4: a people row without `inherited` and `whenPrivate`, with
-	// `extrasHere` (`Locate` 4). 5: a thing row's `kept` (`Locate` 5). 6: a thing row's `blocked` (`Locate` 6).
-	version: 6,
+	// `extrasHere` (`Locate` 4). 5: a thing row's `kept` (`Locate` 5). 6: a thing row's `blocked` (`Locate` 6). 7: a
+	// thing row's `places` (`Locate` 7).
+	version: 7,
 	params: {
 		workspace: WorkspaceId,
 		thing: ThingId,
@@ -637,6 +642,41 @@ function servePlace(host: FacetHost<P4Principal>): void {
 					answer.kind === "denied" ? DENIED : PRESENT,
 				),
 		},
+	);
+}
+
+/** What placing a thing of one kind at one workspace asks of one caller (`PlaceNeeds`): the World's answer, followed. */
+const PlacesNeeded = thingsPlugin.local("places-needed", {
+	version: 1,
+	params: { workspace: WorkspaceId, kind: KindName, callerKey: CallerKey },
+	members: { needs: union([Rung, nul()]) },
+});
+
+/** Serves `PlaceNeeds` on `host` over its source object `PlacesNeeded`, for a caller present at its workspace. */
+function servePlaceNeeds(host: FacetHost<P4Principal>): void {
+	host.serve(PlacesNeeded, ({ workspace, kind, callerKey: caller }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		const source = { kind: "places", workspace, thingKind: kind, asker: callerOfKey(caller) } as const;
+		return {
+			needs: self.follow<Rung | null>(
+				// The World answers a `places` source with `placesOf`'s value.
+				(observer, ctx) =>
+					attachToWorld(
+						handles,
+						async (handle) => (await handle.value(source, observer, ctx)) as FollowAttachment<Rung | null>,
+						ctx,
+					),
+			) as Watchable<Rung | null>,
+		};
+	});
+	host.serve(
+		PlaceNeeds,
+		({ workspace, kind }, principal, _admitted, self) => ({
+			needs: self.get(PlacesNeeded, { workspace, kind, callerKey: callerKey(principal) }).needs,
+		}),
+		{ admit: admitPresent },
 	);
 }
 

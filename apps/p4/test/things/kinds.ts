@@ -83,7 +83,7 @@ export const BOARD_PLUGIN = ids.plugin("test");
 /** The board's plugin as the test host knows it (Chord's name of a plugin): what a reload names. */
 export const BOARD_PATH = ids.pluginPath("p4-test-board");
 
-/** The board's plugin: `Board` served, its members answering their names. */
+/** The board's plugin: `Board` served, its members answering their names; `Guard` beside it. */
 export const boardFacet = defineFacet((host) => {
 	thingServer(host, Board, {
 		implement: ({ thing, caller }) => {
@@ -108,6 +108,7 @@ export const boardFacet = defineFacet((host) => {
 		},
 		deleted: async (thing) => void HOOKS.push(`deleted ${thing}`),
 	});
+	thingServer(host, Guard, { implement: () => ({}) });
 });
 
 /**
@@ -359,6 +360,16 @@ export const Fixture = testNames.thing("fixture", {
 /** A second fixed thing's kind, without hooks, only a plugin makes it: Use, at Viewer. */
 export const Badge = testNames.thing("badge", {
 	version: 1,
+	ticks: { use: { label: label("use"), atLeast: viewer } },
+});
+
+/**
+ * A kind asking Admin at a place, beyond its Hide and Move, to hide or show one there, to move one or to remove one
+ * living there (`placeAtLeast`: an agent to agent thing's shape, setting what others may do there).
+ */
+export const Guard = testNames.thing("guard", {
+	version: 1,
+	placeAtLeast: admin,
 	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 

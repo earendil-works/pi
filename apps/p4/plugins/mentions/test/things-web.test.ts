@@ -27,6 +27,7 @@ const row = (thing: string, kind: string, name: string, letIn = true, hidden = f
 	blocked: null,
 	shares: false,
 	ticks: [],
+	places: true,
 });
 
 describe("the things list by kind", () => {

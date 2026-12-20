@@ -9,6 +9,7 @@
 // target §11), never a read of what is below.
 
 import type {
+	CallerKey,
 	Context,
 	GroupId,
 	KindName,
@@ -51,7 +52,7 @@ import {
 	type WorkspaceAccess,
 } from "./rules.ts";
 import type { Audience, RungTable } from "./rung-table.ts";
-import { admin, editor, participant, type Role } from "./rungs.ts";
+import { admin, editor, type PartyRungs, participant, type Role, type Rung, reaches } from "./rungs.ts";
 import { judgedOf } from "./runs-facts.ts";
 import { CHANGING, NO_PARENT } from "./tables.ts";
 import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
@@ -128,6 +129,8 @@ export type Asks = {
 	readonly reads: Reads;
 	catalog(): MakeCatalog;
 	who(caller: Caller): Who;
+	/** What kind `kind` asks at a place to hide, show, move or remove one of its things (`undefined`: nothing). */
+	placeAtLeast(kind: KindName): PartyRungs | undefined;
 	roleAt(who: Who, workspace: WorkspaceId): RoleAnswer;
 	roleOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere): RoleAnswer;
 	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined;
@@ -148,6 +151,25 @@ export type Asks = {
 	 */
 	rolesAt(workspace: WorkspaceId, thing: ThingId | undefined): OfferedRoles;
 };
+
+/**
+ * The rung kind `kind` asks of `who` at `workspace` to hide or show, move or remove one of its things there
+ * (`placeAtLeast`, target §3; an uninstalled kind's as recorded) when their role there falls short of it; `undefined`
+ * when it asks none or they reach it. The one rule the commit's check (`placeCheck`) and the lists' row flag (`places`)
+ * read, so a page offers exactly what the write accepts.
+ */
+export function placeShortfall(
+	asks: Pick<Asks, "placeAtLeast" | "roleAt">,
+	who: Who,
+	workspace: WorkspaceId,
+	kind: KindName,
+): Rung | undefined {
+	const atLeast = asks.placeAtLeast(kind);
+	if (atLeast === undefined) return undefined;
+	const needed = atLeast[who.audience];
+	const { role } = asks.roleAt(who, workspace);
+	return role !== "none" && reaches(role, needed) ? undefined : needed;
+}
 
 /**
  * Where the picker offers a caller parties from (`AccessRules.offering`): who they are, the places where they are
@@ -171,6 +193,11 @@ export type AccessRulesSources = {
 	readonly accessOf: (workspace: WorkspaceId) => WorkspaceAccess;
 	/** The callers' roles per workspace kept between questions (the World's), or none. */
 	readonly memo: RoleMemo | undefined;
+	/**
+	 * Who each caller is, by caller key, kept for one step check's questions (its reads are one snapshot); none: made
+	 * per question (the World's reads change between them).
+	 */
+	readonly whos?: Map<CallerKey, Who>;
 	/** What its own work (counters) runs under. */
 	readonly context: Context;
 };
@@ -231,9 +258,23 @@ export class AccessRules implements Asks {
 		return offeredRoles(here, info);
 	}
 
-	/** Who `caller` is for one question: a person's entries read once. */
+	/** Who `caller` is for one question (for a step check's every question): a person's entries read once. */
 	who(caller: Caller): Who {
 		const key = callerKeyOf(caller);
+		const kept = this.#s.whos?.get(key);
+		if (kept !== undefined) return kept;
+		const who = this.#whoOf(caller, key);
+		this.#s.whos?.set(key, who);
+		return who;
+	}
+
+	/** The kinds' `placeAtLeast` as these rules read the kinds (an uninstalled kind's as recorded). */
+	placeAtLeast(kind: KindName): PartyRungs | undefined {
+		return this.#s.kinds().placeAtLeast(kind);
+	}
+
+	/** Who `caller` (of caller key `key`) is (see `who`). */
+	#whoOf(caller: Caller, key: CallerKey): Who {
 		switch (caller.kind) {
 			case "person": {
 				const entries = personOf(this.reads, caller.person);
@@ -808,7 +849,7 @@ export function computeAccess(
 	reads: Reads,
 	id: WorkspaceId,
 	accessOf: (workspace: WorkspaceId) => WorkspaceAccess,
-	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed" | "placeAtLeast">,
 ): { readonly access: WorkspaceAccess; readonly parent: WorkspaceId } | undefined {
 	const entries = entriesOf(reads, id);
 	if (entries === undefined) return undefined;
@@ -822,7 +863,7 @@ export function computeAccess(
  */
 export function stepAccess(
 	reads: Reads,
-	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed" | "placeAtLeast">,
 ): (workspace: WorkspaceId) => WorkspaceAccess {
 	const known = new Map<WorkspaceId, WorkspaceAccess>();
 	const accessOf = (id: WorkspaceId): WorkspaceAccess => {

@@ -66,6 +66,7 @@ const managed = {
 	blocked: null,
 	shares: false,
 	ticks: ["read"],
+	places: true,
 };
 const step = {
 	workspace: ids.workspace("w"),

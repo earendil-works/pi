@@ -192,7 +192,7 @@ describe("the making table (step 2's rows)", () => {
 		await role(p, kim.party, "participant");
 		assert.deepEqual(await attempt(kim.principal, p, Board.name), {
 			offered: false,
-			made: "forbidden makeNeedsEditor",
+			made: "forbidden needsEditor",
 		});
 	});
 
@@ -215,7 +215,7 @@ describe("the making table (step 2's rows)", () => {
 			offered: false,
 			made: "forbidden oneHere",
 		});
-		assert.deepEqual(await attempt(AGENTS(), s, Defaults.name), { offered: false, made: "forbidden makeNeedsAdmin" });
+		assert.deepEqual(await attempt(AGENTS(), s, Defaults.name), { offered: false, made: "forbidden needsAdmin" });
 		await role(s, { kind: "agent", session: sessionOf(s) }, "admin");
 		assert.deepEqual(await attempt(AGENTS(), s, Defaults.name), { offered: true, made: "made" });
 	});

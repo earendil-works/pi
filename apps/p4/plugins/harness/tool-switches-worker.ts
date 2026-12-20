@@ -157,10 +157,10 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 };
 
 /**
- * Gives the session's agents tool switches kind `Kind`'s own tools (`make`, `config`, `switch`), over its tools'
- * switches `names` and `manage`,
- * made things named `seed`; its namespace's `description` and `instructions` (`api()`'s) are the kind's line, for the
- * switched tools named under the kind too.
+ * Gives the session's agents tool switches kind `Kind`'s own tools (`make`, `config`, `switch`, and `own`'s, built per
+ * session's objects; with `scope`, the main conversation's only), over its tools' switches `names` and `manage`, made
+ * things named `seed`; its namespace's
+ * `description` and `instructions` (`api()`'s) are the kind's line, for the switched tools named under the kind too.
  */
 export function switchesTools(
 	self: FacetSelf,
@@ -170,11 +170,17 @@ export function switchesTools(
 		instructions,
 		names,
 		seed,
+		own,
+		scope,
 	}: {
 		readonly description: string;
 		readonly instructions?: string;
 		readonly names: readonly string[];
 		readonly seed: string;
+		/** More of the kind's own tools (a setting of a session's the kind keeps), under `manage` as the others. */
+		readonly own?: (objects: SessionObjects) => readonly CodeModeTool[];
+		/** `"main"`: every one of the kind's own tools the main conversation's only, as its switched tools are. */
+		readonly scope?: "main";
 	},
 ): void {
 	// Every switch the kind knows: its tools' (`names`, at least one: `toolSwitches` takes one) and `manage`.
@@ -185,8 +191,9 @@ export function switchesTools(
 	thingTools(self, Kind, {
 		description,
 		...(instructions === undefined ? {} : { instructions }),
-		tools: ({ here, given }: SessionObjects) =>
-			managedTools(here, Kind, [
+		tools: (objects: SessionObjects) => {
+			const { here, given } = objects;
+			return managedTools(here, Kind, [
 				defineTool({
 					name: "make",
 					description:
@@ -248,7 +255,9 @@ export function switchesTools(
 							),
 						}),
 				}),
-			]),
+				...(own?.(objects) ?? []),
+			]).map((tool) => (scope === undefined ? tool : { ...tool, scope }));
+		},
 	});
 }
 

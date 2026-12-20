@@ -85,7 +85,7 @@ describe("the skills kind", () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
 		assert.ok(!(await makeAs(ann, s1)).startsWith("refused"), "an Editor makes skills");
-		assert.equal(await makeAs(AGENT, s1), "refused makeNeedsAdmin", "own agents make skills only at Admin");
+		assert.equal(await makeAs(AGENT, s1), "refused needsAdmin", "own agents make skills only at Admin");
 	});
 
 	it("Pi has one, made by the prompt plugin, with both switches on", async () => {

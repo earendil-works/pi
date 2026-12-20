@@ -230,7 +230,15 @@ export function ThingRowSheet({
 	const [open, setOpen] = useState<Exclude<RowDialog, "rename">>();
 	if (only !== undefined && only !== "rename") {
 		return (
-			<ThingRowDialog dialog={only} name={name} onClose={onClose} onDone={onClose} remove={remove} scope={scope} />
+			<ThingRowDialog
+				dialog={only}
+				name={name}
+				onClose={onClose}
+				onDone={onClose}
+				remove={remove}
+				scope={scope}
+				shows={shows}
+			/>
 		);
 	}
 	return (
@@ -275,6 +283,7 @@ export function ThingRowSheet({
 								}}
 								remove={remove}
 								scope={scope}
+								shows={shows}
 							/>
 						)}
 					</>
@@ -284,13 +293,17 @@ export function ThingRowSheet({
 	);
 }
 
-/** Longer actions use their existing focused dialogs from either surface. */
+/**
+ * Longer actions use their existing focused dialogs from either surface; one whose offer goes while it is open (a
+ * demotion, a switch from elsewhere) closes with it.
+ */
 function ThingRowDialog({
 	dialog,
 	name,
 	onClose,
 	onDone,
 	remove,
+	shows,
 	scope: { row, workspace },
 }: {
 	readonly dialog: Exclude<RowDialog, "rename">;
@@ -298,12 +311,25 @@ function ThingRowDialog({
 	readonly onClose: () => void;
 	readonly onDone: () => void;
 	readonly remove: ((ctx: Context) => Promise<unknown>) | undefined;
+	readonly shows: SheetActions;
 	readonly scope: RowScope;
 }) {
 	const { t } = useMessages(page);
+	// Drawn while its offer stands: one gone (a demotion) unmounts it, and its sheet's end runs `onClose`, so it stays
+	// closed when the offer comes back.
+	if (!(dialog === "delete" ? shows.remove : shows[dialog])) return null;
 	switch (dialog) {
 		case "move":
-			return <MoveDialog from={workspace} moving="thing" name={name} onClose={onClose} thing={row.thing} />;
+			return (
+				<MoveDialog
+					from={workspace}
+					kind={row.kind}
+					moving="thing"
+					name={name}
+					onClose={onClose}
+					thing={row.thing}
+				/>
+			);
 		case "delete":
 			return remove === undefined ? null : (
 				<ConfirmSheet

@@ -2,8 +2,9 @@
 // to a session for others, for the server alone, which decided whom it acts for. `send` places an input through the
 // harness's one way to start work, so a page's send, a webhook's news or another session's agent's message waits for
 // the harness as a person's message does and carries its author's sender block. `answer` reads a conversation's newest
-// final answers without starting anything; `stop` is a person's Stop when a run is under way (`stopConversation`), so
-// the subagents' reports and the people's composers see it as one. Every call is refused once the session's work ended.
+// final answers, each with the author of the input it followed, without starting anything; `stop` is a person's Stop
+// when a run is under way (`stopConversation`), so the subagents' reports and the people's composers see it as one.
+// Every call is refused once the session's work ended.
 
 import {
 	type Admission,
@@ -13,17 +14,25 @@ import {
 	type Context,
 	constant,
 	deny,
+	type EpochMs,
 	epochOf,
 	type FacetHost,
 	invalid,
 	type P4Principal,
+	ResetEntry,
 	until,
 } from "@earendil-works/p4/v1";
-import { type ConversationKey, conversationId, type DrawnEntry, type InputAuthor } from "@earendil-works/p4/v1/harness";
+import {
+	type ConversationKey,
+	conversationId,
+	type DrawnEntry,
+	type InputAuthor,
+	inputAuthor,
+} from "@earendil-works/p4/v1/harness";
 import { type Conversation, LiveDoc } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import type { EntryRecord } from "@earendil-works/pi-durable";
-import { type ControlAnswer, SessionControl } from "./contract.ts";
+import { SessionControl } from "./contract.ts";
 import { stopConversation, workEnded } from "./stop.ts";
 
 /** Serves `SessionControl` on a session's worker `host`. */
@@ -69,9 +78,18 @@ export function serveSessionControl(host: FacetHost<P4Principal>): void {
 					const found = await conversationOf(await open(ctx), await keyOf(conversation, ctx), ctx);
 					return found.commit(async (tx) => {
 						const live = await tx.doc(LiveDoc, found.id);
-						const page = await tx.scanEntries({ conversationId: found.id, order: "descending" }, entries ?? 1);
-						const answers = page.items.flatMap((entry) => finalAnswer(entry)).reverse();
-						return { state: live.run === undefined ? "idle" : "working", answers } as const;
+						const query = { conversationId: found.id, order: "descending" } as const;
+						const page = await tx.scanEntries(query, entries ?? 1);
+						const answers = withAuthors(page.items);
+						// An answer older than every input read: the input it followed is further back.
+						if (answers.unmatched.length > 0) {
+							const author = await authorBefore(
+								(cursor) => tx.scanEntries(query, AUTHOR_PAGE, cursor),
+								page.next,
+							);
+							for (const answer of answers.unmatched) answer.author = author;
+						}
+						return { state: live.run === undefined ? "idle" : "working", answers: answers.all } as const;
 					}, ctx);
 				},
 				stop: async ({ conversation }, ctx) => {
@@ -126,14 +144,74 @@ function authorKey(author: InputAuthor): string {
 	}
 }
 
+/** One final answer `answer` reads, its author filled in once the input it followed is found. */
+type Answer = { text: string; at: EpochMs; author: InputAuthor | null };
+
 /**
- * `entry` as a final answer (`[]` for anything else): an assistant message that ended its run with words (no tool
- * call after it; thinking alone is no answer), its words verbatim and when it was written.
+ * The final answers among `newestFirst` (entries newest first), oldest first, each with the author of the newest input
+ * before it among them; `unmatched` those older than every input there (their author still `null`).
  */
-function finalAnswer(entry: EntryRecord): ControlAnswer["answers"] {
-	if (!AssistantEntry.is(entry)) return [];
+function withAuthors(newestFirst: readonly EntryRecord[]): { all: Answer[]; unmatched: Answer[] } {
+	const all: Answer[] = [];
+	let waiting: Answer[] = [];
+	for (const entry of newestFirst) {
+		const input = inputOf(entry);
+		if (input !== undefined) {
+			for (const answer of waiting) answer.author = input.author;
+			waiting = [];
+			continue;
+		}
+		const answer = finalAnswer(entry);
+		if (answer === undefined) continue;
+		all.push(answer);
+		waiting.push(answer);
+	}
+	return { all: all.reverse(), unmatched: waiting };
+}
+
+/**
+ * `entry` as an input: one the harness placed, with its author, or any other user message of the model's (Durable's own
+ * `pi.user`, a request's settlement notice), which names none (`null`); `undefined` for any other entry, a context reset
+ * among them. An answer follows the newest input before it, whoever sent it.
+ */
+function inputOf(entry: EntryRecord): { readonly author: InputAuthor | null } | undefined {
+	const author = inputAuthor(entry);
+	if (author !== undefined) return { author };
+	return !ResetEntry.is(entry) && entry.model?.[0]?.role === "user" ? NO_AUTHOR : undefined;
+}
+
+const NO_AUTHOR = { author: null } as const;
+
+/** How many entries a step of `authorBefore`'s walk reads. */
+const AUTHOR_PAGE = 50;
+
+/**
+ * The author of the newest input in the pages `scan` reads from `cursor` on (newest first); `null`: that input names
+ * none, or there is none before the conversation's start (`cursor` undefined: nothing left to read).
+ */
+async function authorBefore<C>(
+	scan: (cursor: C) => Promise<{ readonly items: readonly EntryRecord[]; readonly next?: C }>,
+	cursor: C | undefined,
+): Promise<InputAuthor | null> {
+	for (let at = cursor; at !== undefined; ) {
+		const page = await scan(at);
+		for (const entry of page.items) {
+			const input = inputOf(entry);
+			if (input !== undefined) return input.author;
+		}
+		at = page.next;
+	}
+	return null;
+}
+
+/**
+ * `entry` as a final answer (`undefined` for anything else): an assistant message that ended its run with words (no
+ * tool call after it; thinking alone is no answer), its words verbatim and when it was written; no author yet.
+ */
+function finalAnswer(entry: EntryRecord): Answer | undefined {
+	if (!AssistantEntry.is(entry)) return undefined;
 	const message = entry.model?.[0];
-	if (message?.role !== "assistant" || message.stopReason !== "stop") return [];
+	if (message?.role !== "assistant" || message.stopReason !== "stop") return undefined;
 	const text = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-	return text.trim() === "" ? [] : [{ text, at: epochOf(message.timestamp) }];
+	return text.trim() === "" ? undefined : { text, at: epochOf(message.timestamp), author: null };
 }

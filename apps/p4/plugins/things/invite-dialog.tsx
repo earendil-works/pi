@@ -46,7 +46,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useDialog, usePicker } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
-import { PublicAddressPartsAt } from "./contract.web.ts";
+import { PublicAddressPartsAt, SharePartsAt } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import styles from "./invite.module.css";
@@ -201,6 +201,7 @@ export function Invite({
 							</RowNote>
 						) : null}
 						<SessionMachines share={share} workspace={workspace} />
+						<SharePartsAt slot="invite" workspace={workspace} {...(thing === undefined ? {} : { thing })} />
 						<ErrorLine text={action.error} />
 						<Button
 							className={styles.create}
