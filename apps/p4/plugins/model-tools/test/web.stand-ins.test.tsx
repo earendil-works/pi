@@ -88,13 +88,36 @@ describe("the model tools' page side on stand-ins", () => {
 		p.render(<ThingPart part="Settings" readOnly={false} thing={tools} workspace={pi} />);
 		await waitFor(() => assert.equal(rows().length, 3, "the rows drawn"));
 		assert.deepEqual(rows(), [
-			["classifiers", "ClassifyAnswers questions about text and images with a classifier model.", true],
-			["images", "Generate imagesWrites the images an image model makes to the session's machine.", false],
+			["classifiers", "Classify text and imagesReturns a label, a score or a yes-or-no answer.", true],
+			["images", "Generate imagesSaves generated images on the session’s machine.", false],
 			["manage", MANAGE_WORDS, true],
 		]);
 		await p.user.click(document.querySelector<HTMLElement>('[data-switch="manage"]')!);
 		await waitFor(() => assert.equal(rows().at(-1)?.[2], false, "manage switched off"));
 		assert.deepEqual(calls(p, "switchTool"), [{ tool: "manage", on: false }]);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("keeps image and management switches available while a classifier change is pending", async () => {
+		const p = await open([], ["read", "edit"]);
+		p.render(<ThingPart part="Settings" readOnly={false} thing={tools} workspace={pi} />);
+		const classify = await p.screen.findByRole("switch", { name: /Classify text/ });
+		p.frames.gate("");
+		try {
+			await p.user.click(classify);
+			await waitFor(() => assert.ok(classify.hasAttribute("data-disabled")));
+			assert.ok(classify.hasAttribute("data-checked"));
+			assert.equal(document.querySelectorAll("[role=switch][data-disabled]").length, 1);
+			await p.user.click(p.screen.getByRole("switch", { name: /Generate images/ }));
+		} finally {
+			p.frames.release();
+		}
+		await waitFor(() =>
+			assert.deepEqual(
+				rows().map((row) => row[2]),
+				[false, false, true],
+			),
+		);
 		assert.deepEqual(p.errors, []);
 	});
 
@@ -113,7 +136,18 @@ describe("the model tools' page side on stand-ins", () => {
 		await p.user.click(document.querySelector<HTMLElement>('[data-switch="manage"]')!);
 		await waitFor(() => assert.equal(rows().at(-1)?.[2], true, "manage switched on"));
 		await waitFor(() => assert.ok(document.querySelector("[data-things-make-go]") !== null, "Make"));
-		await p.user.click(document.querySelector<HTMLElement>("[data-things-make-go]")!);
+		p.frames.gate("");
+		try {
+			await p.user.click(await p.screen.findByRole("button", { name: "Make" }));
+			await waitFor(() => assert.ok(p.frames.held().length > 0));
+			const choices = p.screen.getAllByRole("checkbox");
+			assert.ok(
+				choices.every((box) => box.hasAttribute("data-disabled")),
+				"the submitted choices stay fixed",
+			);
+		} finally {
+			p.frames.release();
+		}
 		await waitFor(() => assert.equal(calls(p, "makeThing").length, 1, "made"));
 		assert.deepEqual((calls(p, "makeThing")[0] as { readonly input: unknown }).input, { disabled: [] });
 		assert.deepEqual(p.errors, []);

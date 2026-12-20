@@ -6,6 +6,7 @@ import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
+	type Action,
 	CheckRow,
 	ErrorLine,
 	type MakeProps,
@@ -21,7 +22,7 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { ManageRow } from "@earendil-works/p4/v1/web/harness";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { MODEL_TOOLS, type ModelSwitch, type ModelTool, ModelToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -70,6 +71,7 @@ const OFF = ["disabled"] as const;
  * all on), for a page test.
  */
 function MakeForm({
+	blocked,
 	onState,
 	prefill,
 	start,
@@ -81,7 +83,11 @@ function MakeForm({
 	return (
 		<div data-model-tools-override-source={source}>
 			<RowNote>{t("toolsNote")}</RowNote>
-			<ToolSwitches off={off} onSwitch={(tool, on) => setOff(switched(off, tool, on))} row={CheckRow} />
+			<ToolSwitches
+				off={off}
+				onSwitch={blocked ? undefined : (tool, on) => setOff(switched(off, tool, on))}
+				row={CheckRow}
+			/>
 		</div>
 	);
 }
@@ -93,23 +99,26 @@ function MakeForm({
 export function ModelToolsSettings({ held, readOnly }: ThingSettingsProps<typeof ModelToolsKind>) {
 	const off = useWatch(held.can.read?.disabled);
 	const edit = readOnly ? undefined : held.can.edit;
-	const action = useAction(held);
+	const actions = { classifiers: useAction(held), images: useAction(held), manage: useAction(held) };
 	const { t } = useMessages(messages);
 	if (off === undefined) return null;
 	return (
-		<Stack aria-busy={action.pending} data-model-tools-settings gap="xxSmall">
+		<Stack
+			aria-busy={actions.classifiers.pending || actions.images.pending || actions.manage.pending}
+			data-model-tools-settings
+			gap="xxSmall"
+		>
 			<RowNote>{t("toolsNote")}</RowNote>
 			<ToolSwitches
 				off={off}
-				// One flip at a time on this page; each flips only its own tool in the store's commit (`switchTool`), so
-				// two people flipping different switches at once both hold.
+				actions={actions}
 				onSwitch={
-					edit === undefined || action.pending
+					edit === undefined
 						? undefined
-						: (tool, on) => action.run((ctx) => edit.switchTool({ tool, on }, ctx))
+						: (tool, on) => actions[tool].run((ctx) => edit.switchTool({ tool, on }, ctx))
 				}
 			/>
-			<ErrorLine text={action.error} />
+			<ErrorLine text={actions.manage.error} />
 		</Stack>
 	);
 }
@@ -121,10 +130,12 @@ function switched(off: readonly ModelSwitch[], tool: ModelSwitch, on: boolean): 
 
 /** One switch row per tool the kind knows, then `manage`'s, each on unless in `off`; read-only without `onSwitch`. */
 function ToolSwitches({
+	actions,
 	off,
 	onSwitch,
 	row: Row = SwitchRow,
 }: {
+	readonly actions?: Readonly<Record<ModelSwitch, Action>>;
 	readonly off: readonly ModelSwitch[];
 	readonly onSwitch: ((tool: ModelSwitch, on: boolean) => void) | undefined;
 	readonly row?: typeof CheckRow;
@@ -133,16 +144,26 @@ function ToolSwitches({
 	return (
 		<RowList data={{ "data-model-tools-switches": "" }}>
 			{MODEL_TOOLS.map((tool) => (
-				<Row
-					checked={!off.includes(tool)}
-					data={{ "data-model-tools-switch": tool }}
-					description={t(LABELS[tool].line)}
-					key={tool}
-					label={t(LABELS[tool].label)}
-					onChange={onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
-				/>
+				<Fragment key={tool}>
+					<Row
+						checked={!off.includes(tool)}
+						data={{ "data-model-tools-switch": tool }}
+						description={t(LABELS[tool].line)}
+						label={t(LABELS[tool].label)}
+						onChange={onSwitch === undefined || actions?.[tool].pending ? undefined : (on) => onSwitch(tool, on)}
+					/>
+					{actions?.[tool].error === undefined ? null : (
+						<li>
+							<ErrorLine text={actions[tool].error} />
+						</li>
+					)}
+				</Fragment>
 			))}
-			<ManageRow row={Row} off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
+			<ManageRow
+				row={Row}
+				off={off}
+				onSwitch={onSwitch === undefined || actions?.manage.pending ? undefined : (on) => onSwitch(MANAGE, on)}
+			/>
 		</RowList>
 	);
 }
