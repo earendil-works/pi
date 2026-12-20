@@ -93,12 +93,12 @@ export const catalog = {
 		unreachable: "Der Rechner ist gerade nicht erreichbar.",
 		toolsTitle: "Review-Werkzeuge",
 		toolsNote:
-			"Agenten lesen die Kommentare, die Personen im Bereich Änderungen hinterlassen, kommentieren selbst Zeilen, antworten und schließen Diskussionen ab.",
+			"Agenten können Änderungen im Bereich „Änderungen“ prüfen. Deine Entwürfe bleiben privat, bis du sie sendest.",
 		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Review-Werkzeuge.",
 		toolComments: "Kommentare lesen",
 		toolComment: "Zeilen kommentieren",
 		toolReply: "Auf Kommentare antworten",
 		toolResolve: "Diskussionen abschließen",
-		toolResolveLine: "Öffnet sie auch wieder.",
+		toolResolveLine: "Agenten können abgeschlossene Diskussionen auch wieder öffnen.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -6,6 +6,7 @@ import { type AnyKind, constant, BACKGROUND_CONTEXT as context } from "@earendil
 import { PlacesToolsKind } from "@earendil-works/p4/v1/harness";
 import { ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
 import { pageStandIns, type StandIn, standIn } from "@earendil-works/p4/v1/testing/page";
+import { ReviewToolsKind } from "@earendil-works/p4/v1/vcs";
 import { AddThing, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 
@@ -100,5 +101,13 @@ describe("agent tools in Settings and Override here", () => {
 				["Tool selection", ["manage"]],
 			],
 			"Deleted places and things can’t be restored.",
+		));
+	it("keeps the scope of review comments next to the review switches", () =>
+		checkPage(
+			ReviewToolsKind,
+			standIn(ReviewToolsKind, inherited),
+			["vcs"],
+			[["", ["comments", "comment", "reply", "resolve", "manage"]]],
+			"Your draft comments stay private until you send them.",
 		));
 });
