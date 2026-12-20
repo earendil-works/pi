@@ -1246,8 +1246,9 @@ view of its area, `side`), `ComposerParts` (`/v1/web/transcript`: buttons at `co
 files upload at `attach`; completions at `suggestions` with fields of their own instead of a `component`), `HomeParts`
 (`/v1/web/home`: the `tile` beside Coding), `ProfileRows` (`/v1/web/preferences`: a row of the person's `profile`),
 `PiSettings` (`/v1/web`: a row of Pi's Settings face in `this-pi`, its owners' This Pi, the chrome's Plugins 10 and
-Policy 11 among them, or in `things`, after Pi's things) and `MachineSettingsParts` (`/v1/web/environments`: the `end`
-of every machine's Settings part).
+Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts` (`/v1/web/environments`: the `end`
+of every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this
+device, under an invite link at `invite`, in "Sign in another device" at `device`, by `order`).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);

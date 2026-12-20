@@ -3,7 +3,7 @@
 // uses and a day, its Options folded; a thing's link naming the thing; the link asked for as chosen (name, Admin, three
 // uses, an hour, a group), Make waiting for a number, the warning of an Admin link of more than one use, the link shown
 // (an absolute one as the server made it, a relative one completed with the page's origin, which is no loopback address
-// here: no note that it works only on this device, nor a plugin's offer of a public address, `PublicAddressSetup`,
+// here: no note that it works only on this device, nor a plugin's part at `invite` (`PublicAddressParts`),
 // which the browser test shows on loopback); Share by link there with no links; the open links' rows and sheets with
 // their facts and people, Show link answering the link again (or why not), Revoke asked to remove them too or to leave
 // them. At the desktop's width. In a browser (`invite-sheet.test.ts`): the phone's runs on the real store, the link
@@ -21,8 +21,7 @@ import type {
 	StandInPlace,
 	StandInThing,
 } from "@earendil-works/p4/v1/testing/page";
-import { Components, componentOf } from "@earendil-works/p4/v1/web";
-import { PublicAddressSetup } from "@earendil-works/p4/v1/web/things";
+import { PublicAddressParts } from "@earendil-works/p4/v1/web/things";
 import { waitFor } from "@testing-library/dom";
 import { shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
@@ -159,9 +158,11 @@ async function linkSheet(invite: string): Promise<string> {
 	return (await present(`[data-things-link-sheet="${invite}"]`)).textContent ?? "";
 }
 
-/** A plugin's offer of a public address (`PublicAddressSetup`), as the Radius plugin contributes one. */
+/** A plugin's part at `invite` (`PublicAddressParts`), as the Radius plugin contributes one. */
 const offer = defineFacet((_host, self) => {
-	self.contribute(Components, [componentOf(PublicAddressSetup, () => <p data-test-offer="">Offer</p>)]);
+	self.contribute(PublicAddressParts, [
+		{ slot: "invite", part: "test-offer.offer", order: 10, component: () => <p data-test-offer="">Offer</p> },
+	]);
 });
 
 describe("the invite sheet on stand-ins (desktop)", () => {

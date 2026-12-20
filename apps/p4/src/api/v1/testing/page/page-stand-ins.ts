@@ -143,6 +143,10 @@ export type PageStandInsOptions = {
 	readonly filePolicy?: readonly FilePolicyRow[];
 	/** The Pi's public origin for links to share (`PublicOrigin`; by default none: links use the page's origin). */
 	readonly publicOrigin?: string;
+	/** The Pi's relay's origin (`PublicOrigin`'s `relay`; by default none). */
+	readonly publicRelay?: string;
+	/** The Pi's host name's origin (`PublicOrigin`'s `host`; by default none). */
+	readonly publicHost?: string;
 	/** How the page's calls are answered (see `StandInAnswers`; by default none is: every call is refused). */
 	readonly answers?: StandInAnswers;
 	/** Stand-ins of other plugins' component tokens (`componentOf(SessionFrame, Fake)`). */
@@ -461,6 +465,8 @@ async function hosts(
 			workspaceKinds: options.workspaceKinds ?? [],
 			filePolicy: options.filePolicy ?? [],
 			publicOrigin: options.publicOrigin ?? null,
+			publicRelay: options.publicRelay ?? null,
+			publicHost: options.publicHost ?? null,
 		});
 		servePeople(serving, model, calls, containerKinds(options.workspaceKinds ?? []));
 		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);

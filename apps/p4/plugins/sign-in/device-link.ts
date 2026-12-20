@@ -125,19 +125,19 @@ export function serveDeviceLinks(host: FacetHost<P4Principal>): void {
 
 /**
  * The link's origin for a page at `origin` on a Pi answering on host names `hosts` besides loopback (the `Http`
- * router's, in the order allowed: the public address's): the page's own when it is one of them; else the first one's
- * (Pi's router takes requests for one as https), so a link made on the machine opens elsewhere; else, with none, the
- * page's own on loopback. A page at any other origin came through a relay, and with no host name the Pi has no address
- * a link could open: refused, with the words why.
+ * router's): the page's own when it is one of them; else the Pi's host name's (`hosted`, `PublicAddresses`' `host`
+ * address: the public address's first, as https), so a link made on the machine opens elsewhere; else, with none, the
+ * page's own on loopback. Never a relay's address: through a relay a sign-in counts only as the identity the relay
+ * names. A page at any other origin came through a relay, and with no host name the Pi has no address a link could
+ * open: refused, with the words why.
  */
-export function deviceLinkOrigin(origin: string, hosts: ReadonlySet<string>): string {
+export function deviceLinkOrigin(origin: string, hosts: ReadonlySet<string>, hosted: string | undefined): string {
 	// A trust boundary: the page names its origin.
 	const page = URL.canParse(origin) ? new URL(origin) : undefined;
 	if (page === undefined || (page.protocol !== "http:" && page.protocol !== "https:"))
 		throw invalid("args", `sign-in: ${JSON.stringify(origin)} is no page's origin`);
 	if (hosts.has(page.host)) return page.origin;
-	const [first] = hosts;
-	if (first !== undefined) return `https://${first}`;
+	if (hosted !== undefined) return hosted;
 	if (isLoopback(page)) return page.origin;
 	throw invalid("args", "sign-in: this Pi has no address of its own for a device link (only a relay's)", {
 		message: messages.message("linkNoAddress"),

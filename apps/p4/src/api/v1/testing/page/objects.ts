@@ -178,6 +178,8 @@ export function serveStandIns(
 		readonly workspaceKinds: readonly WorkspaceKind[];
 		readonly filePolicy: readonly FilePolicyRow[];
 		readonly publicOrigin: string | null;
+		readonly publicRelay: string | null;
+		readonly publicHost: string | null;
 	},
 ): void {
 	host.serve(PlaceGrants, ({ workspace }, self) => ({ grant: model.grant(workspace).watch(self) }));
@@ -240,7 +242,11 @@ export function serveStandIns(
 		policies: constant({}),
 	}));
 	host.serve(FilePolicy, () => ({ kinds: constant([...seed.filePolicy]) }));
-	host.serve(PublicOrigin, () => ({ origin: constant(seed.publicOrigin) }));
+	host.serve(PublicOrigin, () => ({
+		origin: constant(seed.publicOrigin),
+		relay: constant(seed.publicRelay),
+		host: constant(seed.publicHost),
+	}));
 	host.serve(
 		MyPreferences,
 		({ key }, _principal, _admitted, self) => ({

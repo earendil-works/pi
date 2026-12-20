@@ -215,9 +215,10 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		/**
 		 * An invite link (target §10) to here or to `target`'s thing (Admin on it too), giving `role`, for `uses` (1 when
 		 * left out), valid `expires` ms (7 days when left out), joining `group` too; `note` the inviter's ("for Leo"),
-		 * offered to the newcomer, who names themself. Answers its address (the Pi's join address with the token in its
-		 * path when a plugin names one, `PublicAddresses`; else the base's invite path, the token in the fragment), the
-		 * secret kept hashed, and its id. Checked in the write: the group's manager check passed by the caller, and a group a workspace
+		 * offered to the newcomer, who names themself. Answers its address at the Pi's best public address
+		 * (`PublicAddresses`: a relay's join address, the token in its path; a host name's invite page, the token in the
+		 * fragment; with none, the base's invite path relative, the token in the fragment), the secret kept hashed, and
+		 * its id. Checked in the write: the group's manager check passed by the caller, and a group a workspace
 		 * manages used only at or below it.
 		 */
 		invite: method(

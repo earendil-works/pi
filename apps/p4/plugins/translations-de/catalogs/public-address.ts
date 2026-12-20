@@ -34,6 +34,9 @@ export const catalog = {
 			"Kein Hostname: Buchstaben, Ziffern, Punkte und Bindestriche, ein Port nach einem Doppelpunkt (example.com:8443).",
 		already: "Schon in der Liste.",
 		signInElsewhere: "Von einem anderen Gerät anmelden",
+		offerHost:
+			"Andere Geräte erreichen diesen Pi über einen Hostnamen, den ein Reverse Proxy oder Tunnel (Tailscale, Caddy) an ihn weiterleitet, sobald er hier eingetragen ist.",
+		offerOpen: "Hostnamen hinzufügen",
 		tooMany: "Höchstens 32 Hostnamen.",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

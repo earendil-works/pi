@@ -1,0 +1,7 @@
+/* The Radius plugin's parts where a link works only on this device (address-parts.tsx): the Pi's Radius address in a
+ * field at the column's whole width. Elanor's tokens. */
+
+.url {
+	align-self: stretch;
+	text-align: start;
+}

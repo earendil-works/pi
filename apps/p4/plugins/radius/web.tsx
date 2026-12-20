@@ -1,15 +1,17 @@
 // The Radius plugin's web facet: the looks of the Radius connection, machines and models (Radius's symbol the icon of
 // the connection and the models), its symbol for other plugins (`RadiusMark`: the providers' marks of the built-in
-// `radius` type), its sign-in for another plugin's card (`RadiusSignIn`), the invite sheet's offer of remote access
-// (`PublicAddressSetup`), the Radius row of a person's own profile, and This device's Radius agent on This device's
+// `radius` type), its sign-in for another plugin's card (`RadiusSignIn`), its parts where a link works only on this
+// device (`PublicAddressParts`: the invite sheet's offer of remote access, the Pi's Radius address in "Sign in another
+// device"), the Radius row of a person's own profile, and This device's Radius agent on This device's
 // Settings (`MachineSettingsParts`). Machines and models have no make form: the sync and the plugin make them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, ComputerIcon, componentOf, thingPage } from "@earendil-works/p4/v1/web";
 import { MachineSettingsParts } from "@earendil-works/p4/v1/web/environments";
 import { profileRow } from "@earendil-works/p4/v1/web/preferences";
-import { PublicAddressSetup } from "@earendil-works/p4/v1/web/things";
+import { PublicAddressParts } from "@earendil-works/p4/v1/web/things";
 import { RadiusAccountSettings } from "./account-settings.tsx";
+import { RemoteDevicePart, RemoteOffer } from "./address-parts.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModels } from "./contract.ts";
 import { RadiusMark, RadiusSignIn } from "./contract.web.ts";
 import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
@@ -19,7 +21,6 @@ import { radiusPlugin } from "./plugin.ts";
 import { RadiusProfileRow } from "./profile-row.tsx";
 import { RadiusSignInView } from "./radius-sign-in.tsx";
 import { RadiusSymbol } from "./radius-symbol.tsx";
-import { RemoteOffer } from "./remote-offer.tsx";
 import { ThisDevicePart } from "./this-device-part.tsx";
 
 export default defineFacet((_host, self) => {
@@ -47,12 +48,12 @@ export default defineFacet((_host, self) => {
 		settings: { component: RadiusModelsSettings, read: SETTINGS_READ },
 		status: { component: RadiusModelsStatus, read: STATUS_READ },
 	});
-	self.contribute(Components, [
-		componentOf(PublicAddressSetup, RemoteOffer),
-		componentOf(RadiusMark, RadiusSymbol),
-		componentOf(RadiusSignIn, RadiusSignInView),
-	]);
+	self.contribute(Components, [componentOf(RadiusMark, RadiusSymbol), componentOf(RadiusSignIn, RadiusSignInView)]);
 	profileRow(self, { slot: "profile", part: radiusPlugin.id("profile"), component: RadiusProfileRow });
+	self.contribute(PublicAddressParts, [
+		{ slot: "invite", part: radiusPlugin.id("remote-offer"), order: 10, component: RemoteOffer },
+		{ slot: "device", part: radiusPlugin.id("remote-address"), order: 10, component: RemoteDevicePart },
+	]);
 	self.contribute(MachineSettingsParts, [
 		{ slot: "end", part: radiusPlugin.id("this-device"), component: ThisDevicePart },
 	]);

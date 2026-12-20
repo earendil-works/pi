@@ -1,11 +1,15 @@
 // "Sign in another device" (`SignInAnotherDevice`, the plugin's page contract): what a one-time link does and the
-// button that makes one for the person on this page (`MySignIns.linkDevice`, at this page's origin as the server
-// decides it), or, opened to show one (`start: "link"`), a link made at once, once per mount. Made, the link shows in a field with Copy, its QR code to scan with the other device, until when it
-// works, and on a loopback address that it works only on this device; the button then makes a new one, which replaces
-// it. Once it expired, it goes and a line says so. A refusal (no address a link could open) shows under the button.
+// button that makes one for the person on this page (`MySignIns.linkDevice`, at the address the server decides), or,
+// opened to show one (`start: "link"`), a link made at once, once per mount. Made, the link shows in a field with Copy,
+// its QR code to scan with the other device, until when it works, and on a loopback address that it works only on this
+// device; the button then makes a new one, which replaces it. Once it expired, it goes and a line says so. A refusal
+// (a page a relay serves, the Pi with no host name) shows under the button. Without a host name (`PublicOrigin`'s
+// `host`) a link opens only in another browser on this device, which the hint says on a loopback address, and the ways
+// other plugins offer to reach the Pi follow (`PublicAddressParts` at `device`: the relay's address to sign in at, an
+// offer of a host name).
 
 import { Button, CopyButton, Input, Stack } from "@earendil-works/elanor-react";
-import { type EpochMs, isLoopback } from "@earendil-works/p4/v1";
+import { type EpochMs, isLoopback, PublicOrigin } from "@earendil-works/p4/v1";
 import { MySignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ErrorLine,
@@ -16,7 +20,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { QrCode } from "@earendil-works/p4/v1/web/things";
+import { PublicAddressPartsAt, QrCode } from "@earendil-works/p4/v1/web/things";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeviceLinkStart } from "./contract.web.ts";
 import styles from "./device-link-panel.module.css";
@@ -28,9 +32,16 @@ const NO_READ = [] as const;
 /** A link made: where it leads and when it stops working. */
 type Made = { readonly url: string; readonly expiresAt: EpochMs };
 
+/** What the panel reads of the Pi's public origins: its host name's. */
+const HOST = ["host"] as const;
+
 /** `SignInAnotherDevice`'s implementation (see the file's head). */
 export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLinkStart }) {
 	const hold = useHeld(MySignIns, {}, NO_READ);
+	const origins = useHeld(PublicOrigin, {}, HOST);
+	if (origins.kind === "loading") return null;
+	// Not known (the page can't hold it): as with one, the server decides where the link opens.
+	const hosted = origins.kind !== "ready" || origins.held.data.host !== null;
 	switch (hold.kind) {
 		case "loading":
 			return null;
@@ -39,7 +50,12 @@ export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLin
 		case "failed":
 			return <ErrorLine text={hold.error} />;
 		case "ready":
-			return <Maker held={hold.held} start={start} />;
+			return (
+				<Stack align="stretch" className={styles.panel} data-device-link="" gap="small">
+					<Maker hereOnly={!hosted && isLoopback(new URL(location.href))} held={hold.held} start={start} />
+					{hosted ? null : <PublicAddressPartsAt slot="device" />}
+				</Stack>
+			);
 	}
 }
 
@@ -47,9 +63,12 @@ export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLin
 function Maker({
 	held,
 	start,
+	hereOnly,
 }: {
 	readonly held: Held<typeof MySignIns, typeof NO_READ>;
 	readonly start: DeviceLinkStart;
+	/** A link opens only on this device: no host name, the page on a loopback address. */
+	readonly hereOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
@@ -66,9 +85,10 @@ function Maker({
 		asked.current = true;
 		void make();
 	});
+	const hint = hereOnly ? t("deviceLinkHere") : t("deviceLinkHint");
 	return (
-		<Stack align="stretch" className={styles.panel} data-device-link="" gap="small">
-			{made === undefined ? <RowNote>{t("deviceLinkHint")}</RowNote> : <Link key={made.url} made={made} />}
+		<>
+			{made === undefined ? <RowNote>{hint}</RowNote> : <Link key={made.url} made={made} />}
 			<Button
 				className={styles.make}
 				data-device-link-make=""
@@ -79,7 +99,7 @@ function Maker({
 				{made === undefined ? t("signInAnotherDevice") : t("newDeviceLink")}
 			</Button>
 			<ErrorLine text={action.error} />
-		</Stack>
+		</>
 	);
 }
 

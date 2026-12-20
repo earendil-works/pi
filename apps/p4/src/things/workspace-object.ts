@@ -205,12 +205,14 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * Invite link `link`'s address: at the Pi's join address when a plugin names one (`PublicAddresses`), its token in the
- * path (a link through a sign-in keeps a path and loses a fragment); else the base's invite address with the token after
- * `#`, relative, which the page completes with its origin.
+ * Invite link `link`'s address at the Pi's best public address (`PublicAddresses`): a relay's join address, the token
+ * in the path (a link through a sign-in keeps a path and loses a fragment); a host name's invite address, the token
+ * after `#`; with none, the base's invite address relative, which the page completes with its origin.
  */
-function inviteUrl(link: string, addresses: PublicAddress | undefined): string {
-	return addresses === undefined ? `${INVITE_PATH}#${link}` : `${addresses.joinUrl}/${link}`;
+function inviteUrl(link: string, addresses: readonly PublicAddress[]): string {
+	const [best] = addresses;
+	if (best === undefined) return `${INVITE_PATH}#${link}`;
+	return best.kind === "relay" ? `${best.joinUrl}/${link}` : `${best.origin}${INVITE_PATH}#${link}`;
 }
 
 /** Nothing to make: one value, so a caller with no Make keeps the same `makes`. */

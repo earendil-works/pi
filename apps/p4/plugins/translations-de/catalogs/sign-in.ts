@@ -35,6 +35,8 @@ export const catalog = {
 		signInAnotherDevice: "Weiteres Gerät anmelden",
 		deviceLinkHint:
 			"Ein einmaliger Link meldet einen weiteren Browser oder ein weiteres Gerät als dich an. Öffne ihn dort oder scanne seinen QR-Code.",
+		deviceLinkHere:
+			"Ein einmaliger Link meldet einen weiteren Browser als dich an, nur auf diesem Gerät: Dieses Pi hat keinen Hostnamen, den andere Geräte erreichen.",
 		newDeviceLink: "Neuen Link erstellen",
 		deviceLinkOpen: (until: number) =>
 			`Öffne diesen Link vor ${formatTime(until, UNTIL)} auf dem anderen Gerät. Er funktioniert einmal; ein neuer Link ersetzt ihn.`,

@@ -223,7 +223,7 @@ The contracts' names (each described in its section):
 | ssh | `KeyFacts`, `messages`, `SecretHandle`, `SignInChoice`, `SignInView`, `SshAddress`, `SshHost`, `SshHostId`, `SshHostInput`, `SshHostKey`, `SshHostKeys`, `SshHostName` |  |  |  |
 | subagents | `messages`, `SubagentToolsId`, `SubagentToolsKind` |  |  | `SubagentsBar`, `SubagentPane`, `ConversationCommands` |
 | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
-| things | `messages` |  |  | `PublicAddressSetup`, `QrCode` |
+| things | `messages` |  |  | `PublicAddressPart`, `PublicAddressParts`, `PublicAddressPartsAt`, `QrCode` |
 | tools | `CODING_TOOLS`, `CodingTool`, `CodingToolsId`, `CodingToolsKind`, `Disabled`, `messages` |  |  |  |
 | transcript | `messages`, `SessionView` |  |  | `AnswerFoot`, `AnswerFootProps`, `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachReport`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerFooterView`, `ComposerFooterViewProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `HandOver`, `Label`, `MessageMention`, `MessageMentionProps`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `preHoldSessionComposer`, `Quote`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `SideTabNameProps`, `TextItem`, `TextSourceProps`, `ThingItem`, `ThingItemProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `useMarkRead`, `useOpenConversation`, `useSessionSide`, `WorkingMark`, `WorkingMarkProps` |
 
@@ -4535,15 +4535,18 @@ const rename = leoHeld.kind === "ready" ? leoHeld.held.can.rename : undefined; /
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```
 
-- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`: at the Pi's join
-  address when a plugin names this Pi's public addresses (`PublicAddresses`, `/v1/server`: at most one contribution,
-  `{ origin, joinUrl }`; the Radius plugin's while remote access is on, [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)), `<joinUrl>/<id>.<secret>`
-  with the token in the path; else the base's invite address (`INVITE_PATH`, `/_pi-roam/invite/`, `/v1`) with the link's
-  secret after `#` (the page adds its origin); redeemed by the secret's hash, the secret kept too
+- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }` at the Pi's best
+  public address (`PublicAddresses`, `/v1/server`: one contribution of each kind, best first, `PublicAddress` a tagged
+  union): a relay's (`{ kind: "relay", origin, joinUrl }`, the Radius plugin's while remote access is on,
+  [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)),
+  `<joinUrl>/<id>.<secret>` with the token in the path; else a host name's (`{ kind: "host", origin }`, the public
+  address plugin's first host name as https), `<origin>/_pi-roam/invite/#<id>.<secret>`; else the base's invite
+  address (`INVITE_PATH`, `/_pi-roam/invite/`, `/v1`) with the link's secret after `#` (the page adds its origin); redeemed by the secret's hash, the secret kept too
   (`pi.things.invites` version 2's `secret`, read by key only, never in the World's cache) so
   **`Workspace.inviteLink({ invite })`** (Share) answers an open link's `{ url }` again, the same way; `null` for one
-  gone, expired or made before version 2. The page reads the public origin through
-  `PublicOrigin` (`/v1`) for the addresses it copies: `usePublicHref()` (`/v1/web`) answers `undefined` until
+  gone, expired or made before version 2. The page reads the public origins through
+  `PublicOrigin` (`/v1`: `origin`, the best address's; `relay` and `host`, each kind's; `null` for none) and takes
+  `origin` for the addresses it copies: `usePublicHref()` (`/v1/web`) answers `undefined` until
   `PublicOrigin` answered (loading, failed or unavailable), then a function making a link's `href` absolute (an absolute
   one, a framing host's, as it is; a path at the public origin, at the page's own where the answer is `null`), so Copy
   link (the target command and the coding rail's item) is offered only once that function is there and never copies
@@ -4844,10 +4847,14 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   replaces the person's previous unused one; it is kept only as its secret's hash, one row per person, and goes when
   the person is removed. Its page and post are the owner link's (`linkPage`; a refusal names the person still signed
   in); the sign-in is the identity (`link`, the person's id), labelled by its browser, listed in the person's sign-ins
-  and ended there. Its origin is the page's own when the page is at one of the Pi's host names besides loopback (the
-  public address's, `Http`'s `hosts`), else the first of them (as https), else the page's loopback origin; a page
-  that came through a relay on a Pi with no host name is refused (`linkNoAddress`): a sign-in through a relay counts
-  only as the identity the relay names (Rule 2 above), which a link's isn't. The sign-in plugin's page contract
+  and ended there. Its origin is the page's own when the page is at one of the Pi's host names besides loopback
+  (`Http`'s `hosts`), else the Pi's host name (`PublicAddresses`' `host` address: the public address's first, as
+  https), else the page's loopback origin; never a relay's, also when it ranks first for invites. A page that came
+  through a relay on a Pi with no host name is refused (`linkNoAddress`): a sign-in through a relay counts only as the
+  identity the relay names (Rule 2 above), which a link's isn't. Without a host name (`PublicOrigin`'s `host`) the
+  panel says a link opens only on this device (on a loopback page) and draws the parts plugins add at `device`
+  (`PublicAddressParts`, `/v1/web/things`): the Radius plugin's, for an owner, the Pi's Radius address to sign in at
+  there (or its offer of remote access), the public address's, for its editors, how to add a host name. The sign-in plugin's page contract
   offers it as `SignInAnotherDevice` (`/v1/web/sign-in`): what a link does and a button making one (`start: "link"`:
   a link made as it mounts), shown with Copy, its QR code and until when it works; Your settings' Sign in another
   device section (opened, it makes a link) and the public address's Settings draw it.
@@ -6019,7 +6026,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   the machine's host name; a rename while the link is up goes at once as `PUT /v1/servers/<server id>/name`, without
   a reconnect, one that fails or comes while the link is down with the next connect), `bridge=pi-host`,
   `join_prefix=/_pi-roam/invite/`, `replace=1` unless another host replaced it; the upgrade's answer names the Pi's
-  origin and join URL at Radius, kept with the registration and contributed as `PublicAddresses` while the switch is on,
+  origin and join URL at Radius, kept with the registration and contributed as `PublicAddresses`' `relay` address while
+  the switch is on,
   [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)); the thing shows
   how it stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline
   and trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or
@@ -7238,7 +7246,8 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first (its choice stores the folder placed, so a link to it and the folder are one place), one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not in the backup plugin's contract yet: a `contract.server.ts` exports it with its first other contributor) | kept |
 | server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`browser`, `vault`, `sign-ins`, `machines`), its record's schema (checked once by the backup plugin; `restoreCarryOver` types both halves by it), `exported` (on the new Pi before the restore is staged, under its cancellation; a throw refuses the restore), `refreshed` (optional: read again once the pull is done, for a record the pull can make stale) `apply` (on the restored Pi after the restart, matching what was restored first; idempotent) and an optional `finish` (`CarryOverFinish`: a `checkpoint` with no secret, written for every finishing record once all applied, then `run` from it, again after a throw or a crash); the owner's browser sign-ins, then the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part, a place registry's entries `{ slot: "end", part, component }` in plugin order (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
-| server | `PublicAddresses` (`pi.things.public-addresses`, `/v1/server`) | where others reach this Pi and where its invite links start (`PublicAddress`: `{ origin, joinUrl }`), at most one contribution (a second is reported): the Radius plugin's while remote access is on (new) | |
+| server | `PublicAddresses` (`pi.things.public-addresses`, `/v1/server`) | where others reach this Pi and where its invite links start, best first (`PublicAddress`: a relay's `{ kind: "relay", origin, joinUrl }`, then a host name's `{ kind: "host", origin }`), one contribution of each kind (a second is reported): the Radius plugin's relay address while remote access is on, the public address plugin's first host name (new) | |
+| web | `PublicAddressParts` (`pi.things.public-address-parts`, `/v1/web/things`) | what plugins show where a link would work only on this device, a place registry's entries `{ slot, part, order, component }` by `order`: `invite`, under an invite link on a loopback page with no public address; `device`, in "Sign in another device" while the Pi has no host name (Radius 10: its address or its offer of remote access, for owners; Public address 20: adding a host name, for its editors); `PublicAddressPartsAt { slot }` draws a slot (new) | |
 | server | `RelayedIdentities` (`pi.sign-in.relayed-identities`, the sign-in plugin's, `/v1/server/sign-in`) | a relay's identities: who stands behind a request it verified, its sign-in route, where a page signed out leaves to, and `joined` (section 10) (new) | |
 | server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_pi-roam/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |

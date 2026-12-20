@@ -85,6 +85,7 @@ import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from
 import { PersonScreen } from "./person-view.tsx";
 import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
+import { composePublicAddressParts, PublicAddressParts } from "./public-address-parts.ts";
 import { QrImage } from "./qr-image.tsx";
 import { QuestionDrafts, QuestionForm } from "./question-form.tsx";
 import { MakeDescription, MakeForm, RoleDescription, RoleForm } from "./request-actions.tsx";
@@ -100,7 +101,8 @@ import { TitleRow as TitleRowView } from "./title-row.tsx";
 import { TitledPageView } from "./titled-page.tsx";
 import { HereRowsView, WorkspaceSettingsPaneView } from "./workspace-settings.tsx";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(PublicAddressParts, { compose: composePublicAddressParts });
 	// Its pages' own texts; the things layer's are the base's.
 	self.contribute(Translations, page.translations);
 	self.contribute(Components, [

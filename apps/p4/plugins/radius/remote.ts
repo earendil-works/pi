@@ -46,7 +46,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
-import { effectsOpen, Http, type PublicAddress, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { effectsOpen, Http, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { RelayedIdentities, SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
 import {
@@ -68,7 +68,7 @@ import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf, REMOTE_OFF_FIX, radiusError, SIGNED_OUT_FIX } from "./problems.ts";
 import { radiusRequest } from "./radius-api.ts";
-import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
+import { NO_ORIGINS, type RadiusAddresses, type RemoteOrigins } from "./relay-origins.ts";
 import { Admitted, RadiusSignIn, RemoteOwnerSignIn, remoteIdentities, rosterProvider } from "./remote-identities.ts";
 import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
@@ -235,9 +235,12 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		self.contribute(
 			PublicAddresses,
 			self.derive([remote, wanted], ([{ registration }, current]) =>
-				current !== undefined && registration !== null && sameOwner(registration, current)
-					? registration.addresses
-					: null,
+				current === undefined ||
+				registration === null ||
+				registration.addresses === null ||
+				!sameOwner(registration, current)
+					? null
+					: { kind: "relay", ...registration.addresses },
 			),
 		);
 		/** The server id for `owner` at `gateway`: the one kept, or a new one when another account or gateway signs in. */
@@ -251,7 +254,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 			return registration.server;
 		};
 		/** Keeps `named` with the registration the link connected as, when they changed. */
-		const keepAddresses = async (named: PublicAddress, context: Context) => {
+		const keepAddresses = async (named: RadiusAddresses, context: Context) => {
 			const was = remote.value.registration?.addresses;
 			if (was?.origin === named.origin && was.joinUrl === named.joinUrl) return;
 			await remote

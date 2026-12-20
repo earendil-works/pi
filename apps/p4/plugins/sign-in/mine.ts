@@ -2,7 +2,7 @@
 // links (`device-link.ts`). One object per person, held by every device of theirs: nothing in it is one device's.
 
 import { type FacetHost, forbidden, mapShared, type P4Principal } from "@earendil-works/p4/v1";
-import { Http } from "@earendil-works/p4/v1/server";
+import { Http, PublicAddresses } from "@earendil-works/p4/v1/server";
 import { type SignInProvider, SignInProviders, SignIns } from "./contract.server.ts";
 import { type MySignIn, MySignIns } from "./contract.ts";
 import { DeviceLinks, deviceLinkOrigin, deviceLinkUrl } from "./device-link.ts";
@@ -15,6 +15,7 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 		const providers = self.registry(SignInProviders);
 		const links = self.get(DeviceLinks, {});
 		const router = self.registry(Http);
+		const addresses = self.registry(PublicAddresses);
 		const person = principal.person;
 		// A `listOf` member: Chord follows the list only while the caller watches it.
 		const list = self.list("mine", [[signIns.rows.ofPersonByLastUse, { person }]], { first: PAGE });
@@ -32,7 +33,8 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 			revoke: ({ signIn }, ctx) => signIns.revoke({ person, signIn }, ctx),
 			linkDevice: async ({ origin }, ctx) => {
 				// Where the link opens is decided first: a page that can't have one leaves the previous link as it was.
-				const at = deviceLinkOrigin(origin, router.value.hosts);
+				const hosted = addresses.value.find((address) => address.kind === "host")?.origin;
+				const at = deviceLinkOrigin(origin, router.value.hosts, hosted);
 				const { token, expiresAt } = await links.mint({ person }, ctx);
 				return { url: deviceLinkUrl(at, token), expiresAt };
 			},

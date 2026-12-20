@@ -1,8 +1,9 @@
 // The public address on a test server (one server for the file: each case uses host names of its own and asserts only
 // those): one seeded in Pi; a Viewer of Pi reads its host names and can't change them, its Admin (the owner) does; a
 // change removes, then adds at the end, the others kept, and two changes at once both hold; more than `HOSTS_MAX`
-// names are refused with nothing written; the HTTP server answers a request for a name only while it is listed; and
-// `others` names what another plugin allows.
+// names are refused with nothing written; the HTTP server answers a request for a name only while it is listed;
+// `others` names what another plugin allows; and the first name listed is the Pi's public address (`PublicAddresses`,
+// as https), none while none is listed.
 
 import assert from "node:assert/strict";
 import { request } from "node:http";
@@ -19,7 +20,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { Http, OneThing } from "@earendil-works/p4/v1/server";
+import { Http, OneThing, PublicAddresses } from "@earendil-works/p4/v1/server";
 import { owner, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { HOSTS_MAX, type PublicAddressId, PublicAddressKind } from "../contract.ts";
 
@@ -137,5 +138,25 @@ describe("the HTTP admission", () => {
 				.then(() => until(edit.others, (now) => now.includes("other.example"), within("others", ctx))),
 		);
 		assert.ok(!others.includes("own.example"));
+	});
+});
+
+describe("the Pi's public address", () => {
+	it("is the first host name listed, as https, and none while none is listed", async () => {
+		const addresses = await t.host.registry(PublicAddresses, context);
+		const listed = await editing(admin, async (edit) => edit.hosts.value);
+		await editing(admin, (edit, ctx) =>
+			edit.change({ remove: [...listed], add: ["first.example", "next.example"] }, ctx),
+		);
+		await until(
+			addresses,
+			(now) => now[0]?.origin === "https://first.example",
+			within("first.example the address", context),
+		);
+		assert.deepEqual(addresses.value, [{ kind: "host", origin: "https://first.example" }]);
+		await editing(admin, (edit, ctx) => edit.change({ remove: ["first.example"] }, ctx));
+		await until(addresses, (now) => now[0]?.origin === "https://next.example", within("then next.example", context));
+		await editing(admin, (edit, ctx) => edit.change({ remove: ["next.example"] }, ctx));
+		await until(addresses, (now) => now.length === 0, within("no address with no name", context));
 	});
 });

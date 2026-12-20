@@ -4,7 +4,6 @@
 // template is taken only when it makes an origin, the Pi's addresses only when both are an http(s) origin and URL.
 
 import { nul, obj, type Static, str, union } from "@earendil-works/p4/v1";
-import type { PublicAddress } from "@earendil-works/p4/v1/server";
 
 /** The templates of a forward's origins (`null`: Radius named none). */
 export const RemoteOrigins = obj({ forward: union([str(), nul()]), publicForward: union([str(), nul()]) });
@@ -36,11 +35,14 @@ export function originFor(template: string | null, forward: string): string | nu
 	return template === null ? null : template.replace(PLACEHOLDER, forward);
 }
 
+/** The Pi's addresses at Radius: its origin there and where its invite links start (no trailing `/`). */
+export type RadiusAddresses = { readonly origin: string; readonly joinUrl: string };
+
 /**
  * The Pi's addresses the upgrade answer's `headers` name: its origin at Radius and its join URL (no query or fragment,
  * its trailing `/` dropped); `null` unless both are there and well formed.
  */
-export function addressesOf(headers: Readonly<Record<string, string | string[] | undefined>>): PublicAddress | null {
+export function addressesOf(headers: Readonly<Record<string, string | string[] | undefined>>): RadiusAddresses | null {
 	const origin = headers["x-radius-origin"];
 	const join = headers["x-radius-join-url"];
 	if (typeof origin !== "string" || typeof join !== "string" || !isWebUrl(origin) || !isWebUrl(join)) return null;

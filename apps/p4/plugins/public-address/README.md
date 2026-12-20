@@ -10,7 +10,15 @@ a session's own agents only read them, `__config`). A change applies from the ne
 the name the page is open on asks first: the page stops working. It says nothing about TLS, DNS or the forwarding:
 those are the proxy's.
 
+The first host name is the Pi's public address (`PublicAddresses`' `host` address, as https): invite links and copied
+addresses (Copy link) open there, also from a page on localhost, unless a relay's address ranks first (Radius's,
+while remote access is on). A device link always opens at a host name: through a relay it couldn't sign anyone in.
+
 Under the host names, **Sign in from another device** offers the sign-in plugin's **Sign in another device** to
 everyone who sees the Settings: a one-time link that signs one more browser in as the person asking, at the first
 host name here (as https) unless the page is open on one of them; with none, at the page's own address
 (`plugins/sign-in/README.md`).
+
+Where a link would work only on this device (an invite link, or Sign in another device, on a Pi with no host name),
+whoever may change the host names sees why a host name helps and **Add a host name**, opening these Settings
+(`PublicAddressParts`).

@@ -2,18 +2,22 @@
 // what a link does and the button, or, opened to show one, a link made at once, one call; a press asks for a link at
 // the page's origin and shows it in a field with Copy, until when it works and its QR code, then offers a new one,
 // which replaces it (one call each); a link on a loopback address says it works only on this device, one at a host name
-// doesn't; an expired link goes, a line saying so; a refusal shows its words under the button.
+// doesn't; an expired link goes, a line saying so; a refusal shows its words under the button. Without a host name
+// (`PublicOrigin`'s `host`) the plugins' parts at `device` (`PublicAddressParts`) follow, in their order; with one,
+// none. (A page stand-in is no loopback address: the hint for one is the browser test's, `me-modal-route.test.ts`.)
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type EpochMs, invalid, ordered } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type EpochMs, invalid, ordered } from "@earendil-works/p4/v1";
 import {
 	type PageStandIns,
+	type PageStandInsOptions,
 	pageStandIns,
 	type StandIn,
 	type StandInCall,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
+import { PublicAddressParts } from "@earendil-works/p4/v1/web/things";
 import { waitFor } from "@testing-library/dom";
 import { MySignIn, MySignIns } from "../contract.ts";
 import type { DeviceLinkStart } from "../contract.web.ts";
@@ -46,14 +50,22 @@ const link = (origin: string, n: number, expiresAt = (Date.now() + 10 * 60_000) 
 	expiresAt,
 });
 
-/** The panel, opening as `start` says, on a page whose `linkDevice` calls `answer` answers (a throw refuses). */
-async function opened(answer: (call: StandInCall) => unknown, start?: DeviceLinkStart): Promise<PageStandIns> {
+/**
+ * The panel, opening as `start` says, on a page whose `linkDevice` calls `answer` answers (a throw refuses), the Pi's
+ * host name and other plugins' facets as `more` says (by default a host name: links open from anywhere).
+ */
+async function opened(
+	answer: (call: StandInCall) => unknown,
+	start?: DeviceLinkStart,
+	more: Pick<PageStandInsOptions, "publicHost" | "facets"> = { publicHost: "https://pi.example.com" },
+): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
 			// The plugin's own page facet: its texts, which a refusal's message names.
 			builtIns: ["things", "sign-in"],
 			serve: [SIGN_INS],
 			answers: (call) => (call.method === "linkDevice" ? answer(call) : undefined),
+			...more,
 		},
 		context,
 	);
@@ -126,5 +138,30 @@ describe("Sign in another device", () => {
 		await on.user.click(on.screen.getByRole("button", { name: "Sign in another device" }));
 		await on.screen.findByText(messages("linkNoAddress"));
 		assert.ok(document.querySelector("[data-device-link-url]") === null, "no link");
+	});
+
+	it("follows with the plugins' parts at `device`, in their order, without a host name; none with one", async () => {
+		const parts = defineFacet((_host, self) =>
+			self.contribute(PublicAddressParts, [
+				{ slot: "device", part: "test-parts.second", order: 20, component: () => <p data-test-part="">Second</p> },
+				{ slot: "invite", part: "test-parts.invite", order: 0, component: () => <p data-test-part="">Invite</p> },
+				{ slot: "device", part: "test-parts.first", order: 10, component: () => <p data-test-part="">First</p> },
+			]),
+		);
+		const facets = [{ name: "test-parts", facet: parts }];
+		await opened(() => link("https://pi.example.com", 1), undefined, { facets });
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll("[data-device-link] [data-test-part]")].map((part) => part.textContent),
+				["First", "Second"],
+			),
+		);
+		await page!.close(context);
+		page = undefined;
+		await opened(() => link("https://pi.example.com", 1), undefined, {
+			facets,
+			publicHost: "https://pi.example.com",
+		});
+		assert.ok(document.querySelector("[data-test-part]") === null, "none with a host name");
 	});
 });

@@ -34,8 +34,11 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
 - **Another device**: open **Your settings** → **Sign-ins and security** → **Sign in another device** (it makes a link
   as it opens), or press **Sign in another device** in This Pi's Public address. Open the link it shows on the other device (Copy it, or scan its QR code) before
   the time it says; it signs that browser in as you, and its sign-in shows in your list ("with Sign-in link"), where
-  you can sign it out. **Make a new link** replaces the one shown. On `localhost` with no public address the link works
-  only on this machine (the page says so); on a page that came through Radius, with no public address, none is made.
+  you can sign it out. **Make a new link** replaces the one shown. With a host name in Public address the link opens
+  there, from anywhere. Without one, on `localhost` the link works only in another browser on this machine (the page
+  says so); on a page that came through Radius none is made. Then the other ways show under it: an owner whose Pi has
+  remote access sees its Radius address, to open on the other device and sign in with Radius there (or a link to
+  turning remote access on), and whoever may change Public address sees how to add a host name.
 - **Joining by invite**: open the link someone sent; give **Your name** ("The name the others here see.") and press
   **Join**. Refused links say why: used up, expired, the place gone, the inviter no longer able to invite, the group
   gone.
@@ -50,9 +53,11 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
 - An owner link lasts 10 minutes and is used once; a fresh one makes the previous invalid. A device link too, one per
   person; only the person makes one, for themself, from their page: a session's agents (a worker) and the server are
   refused, and no agent tool makes one. Its secret is kept only as its hash, and a removed person's goes with them.
-- A device link opens at the page's own address when that is one of the Pi's host names (the public address), else
-  at the first of them (https), else at the page's loopback address. Through a relay (Radius) a sign-in counts only
-  as the identity the relay names, so a page that came through one gets no link while the Pi has no host name. Any process of the owner's
+- A device link opens at the page's own address when that is one of the Pi's host names, else at the Pi's host name
+  (the public address's first, as https: `PublicAddresses`' `host` address), else at the page's loopback address.
+  Never through a relay, also when the relay's address ranks first for invites: through a relay (Radius) a sign-in
+  counts only as the identity the relay names, so a page that came through one gets no link while the Pi has no host
+  name. Without a host name the panel shows the parts other plugins add at `device` (`PublicAddressParts`). Any process of the owner's
   OS user may ask the server for one over the data directory's socket: Pi trusts that user.
 - A valid owner link always signs in, whoever the browser is signed in as. On an invite link, a browser signed in as a
   person who exists keeps its sign-in and gets the invite's role as that person.

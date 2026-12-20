@@ -32,6 +32,8 @@ export const messages = signInPlugin.messages({
 		relayedSignInFailed: "Couldn't sign you in to this Pi. Reload to try again.",
 		signInAnotherDevice: "Sign in another device",
 		deviceLinkHint: "A one-time link signs one more browser or device in as you. Open it there, or scan its QR code.",
+		deviceLinkHere:
+			"A one-time link signs one more browser in as you, on this device only: this Pi has no host name other devices reach.",
 		newDeviceLink: "Make a new link",
 		deviceLinkOpen: (until: number) =>
 			`Open this link on the other device before ${formatTime(until, UNTIL)}. It works once; a new link replaces it.`,
