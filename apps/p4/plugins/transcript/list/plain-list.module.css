@@ -100,7 +100,8 @@
 	z-index: 1;
 	block-size: var(--semantic-dimension-space-padding-xxx-large);
 	background-color: var(--semantic-color-background-canvas);
-	mask-image: linear-gradient(#000, transparent);
+	/* Solid only at the edge itself, thinning fast: the rows read close up to it. */
+	mask-image: linear-gradient(#000, rgb(0 0 0 / 0.55) 20%, rgb(0 0 0 / 0.2) 55%, transparent);
 	pointer-events: none;
 }
 

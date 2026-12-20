@@ -586,7 +586,11 @@
 	min-inline-size: 0;
 	min-block-size: 0;
 	block-size: 100%;
-	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* No band between the transcript and the dock: the rows scroll on down to the composer's top edge. */
+.conversation > .notice {
+	margin-block-end: var(--semantic-dimension-space-gap-small);
 }
 
 /* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
@@ -1074,10 +1078,15 @@
 	display: none;
 }
 
-/* The row stands over the transcript's lower edge, not in a band of its own: rows scroll on under it, fading out behind
- * it into the canvas (`::before`). The list keeps its height as room at its end (`--transcript-dock-overlap`, read by
- * the list's rows box and its to-end button), so its last row ends above the row. Above the composer's own room: the
- * dock is its containing block (`dock.module.css`). */
+/* The row stands over the transcript's lower edge, not in a band of its own: rows scroll on under it down to the
+ * composer's top edge (no room above the composer: its 6px left out), fading out behind it into the canvas
+ * (`::before`). The list keeps the row's height and a gap as room at its end (`--transcript-dock-overlap`, read by the
+ * list's rows box and its to-end button), so its last row ends above the row. The dock is its containing block
+ * (`dock.module.css`). */
+.dockLine + [data-composer] {
+	padding-block-start: 0;
+}
+
 .dockLine:has([data-coding-here], [data-subagents-bar]) {
 	position: absolute;
 	inset-block-end: 100%;
@@ -1098,12 +1107,13 @@
 	inset-block: calc(-1 * var(--semantic-dimension-space-padding-xxx-large)) 0;
 	inset-inline: calc(-1 * var(--transcript-column-padding, 0px));
 	background-color: var(--semantic-color-background-canvas);
-	mask-image: linear-gradient(transparent, #000);
+	/* As the list's top fade (`plain-list.module.css`): solid only at the composer's edge, thinning fast above it. */
+	mask-image: linear-gradient(transparent, rgb(0 0 0 / 0.2) 45%, rgb(0 0 0 / 0.55) 80%, #000);
 	pointer-events: none;
 }
 
 .conversation:has(.dockLine :is([data-coding-here], [data-subagents-bar])) {
-	--transcript-dock-overlap: var(--semantic-dimension-size-small);
+	--transcript-dock-overlap: calc(var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-small));
 }
 
 .dockStart {
