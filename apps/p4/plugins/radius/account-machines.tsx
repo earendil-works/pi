@@ -126,8 +126,7 @@ const ENROLL = "enroll";
 
 /**
  * One machine Radius lists: its name over its state and where it is in Pi; `manage` adds one not in Pi (an owner's,
- * none for anyone else), never This device's agent. The list keeps an unchanged machine's row, so a row renders only
- * when its own machine changed.
+ * none for anyone else), never This device's agent. A change to another machine leaves this row alone.
  */
 const MachineRow = memo(function MachineRow({
 	machine,
@@ -137,20 +136,23 @@ const MachineRow = memo(function MachineRow({
 	readonly manage: Managed | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const adding = useAction(manage);
 	const { server, name, status, lastSeenAt, inPi } = machine;
+	// End the action's visit when sync takes Add away, including any refusal still on its way.
+	const add = inPi === "none" || inPi === "deleted" ? manage : undefined;
+	const adding = useAction(add);
 	const state = status === "online" ? t("online") : `${t(status)} · ${t("lastSeen", formatTime(lastSeenAt))}`;
 	const where = WHERE[inPi];
 	return (
 		<>
 			<ValueRow
 				control={
-					manage === undefined || inPi === "made" || inPi === "thisDevice" ? undefined : (
+					add === undefined ? undefined : (
 						<Button
 							data-radius-add=""
+							ref={followAdd}
 							hierarchy="secondary"
 							pending={adding.pending}
-							onClick={() => adding.run((ctx) => manage.addMachine({ server }, ctx))}
+							onClick={() => adding.run((ctx) => add.addMachine({ server }, ctx))}
 						>
 							{inPi === "deleted" ? t("addBack") : t("addToPi")}
 						</Button>
@@ -172,3 +174,22 @@ const MachineRow = memo(function MachineRow({
 		</>
 	);
 });
+
+/** On detach, hand focus to the next surviving Add in this account, ending with Add a machine. */
+function followAdd(button: HTMLButtonElement | null) {
+	if (button === null) return;
+	return () => {
+		if (document.activeElement !== button) return;
+		const account = button.closest("[data-radius-account]");
+		if (account === null) return;
+		const actions = [...account.querySelectorAll<HTMLElement>("[data-radius-add], [data-radius-enroll]")];
+		// A single sync can remove several buttons. Let the commit finish, and respect any intervening focus move.
+		queueMicrotask(() => {
+			if (button.isConnected || document.activeElement !== document.body) return;
+			actions
+				.slice(actions.indexOf(button) + 1)
+				.find((next) => next.isConnected)
+				?.focus();
+		});
+	};
+}

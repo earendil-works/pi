@@ -1,8 +1,9 @@
 // Global → Radius and Radius's models in Pi on the real server, against a stand-in Radius. Sign-in by device code and
-// sign-out (on a desktop), the two independent switches, the machines (added back, the sync turned off and a machine
-// added, on both widths: its install sheet and Back or Escape). In a session's area, the sign-in's "Doesn't work?" unfolds in place,
-// no history step and no pane focused, also with another pane focused. The read-only settings for non-owners and from a place below are page
-// stand-ins' (`account-settings.test.tsx`, ERNDL-1768).
+// sign-out (on a desktop), the two independent switches, the machines (added back, the focus moving on from Add,
+// the sync turned off and a machine added, on both widths: its install sheet and Back or Escape). In a session's
+// area, the sign-in's "Doesn't work?" unfolds in place, no history step and no pane focused, also with another pane
+// focused. The read-only settings for non-owners and from a place below are page stand-ins' (`account-settings.test.tsx`,
+// ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -189,8 +190,17 @@ describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
 						(await w.page.browser.box(`[data-radius-machine="${deleted}"]`)).y,
 				);
 				await w.page.browser.screenshot(join(SHOTS, `radius-machines-${form}-light.png`));
-				await w.page.browser.click(`[data-radius-machine="${deleted}"] [data-radius-add]`);
+				const add = `[data-radius-machine="${deleted}"] [data-radius-add]`;
+				if (look.viewport.phone) await w.page.browser.click(add);
+				else {
+					await w.page.browser.evaluate(`document.querySelector('${add}').focus()`);
+					await w.page.browser.enter();
+				}
 				await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="made"]`);
+				if (!look.viewport.phone) {
+					assert.ok(await w.page.browser.evaluate('document.activeElement?.matches("[data-radius-enroll]")'));
+					await w.page.browser.screenshot(join(SHOTS, "radius-added-desktop-light.png"));
+				}
 				assert.deepEqual(
 					(await machinesIn(w.page.server.host, w.pi)).map((one) => one.server).sort(),
 					[kept, deleted].sort(),

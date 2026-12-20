@@ -1,9 +1,9 @@
 // The Radius thing's remote access (`account-remote.tsx`) on page stand-ins, below its sign-in in Settings → Radius:
 // refused by Radius (403, as the remote link reports it: `remoteNotEnabled`, "Radius answered 403"), the switch the
 // owner turned on shows the status offline, trying again, and why in a notice; an Admin who is no owner reads the switch
-// and the status and may not turn it. The owner names the Pi at Radius in place (Enter or Save; emptied, the device's
-// name stands, its placeholder), the field showing the stored name once stored; an Admin who is no owner reads the
-// name. The owner turning it on and off against the relay, online with the Pi's page at
+// and the status and may not turn it. The owner names the Pi at Radius in place (Enter or Save; Save stays visible).
+// Validation counts code points after normalizing the line; emptied, the device's name stands as the placeholder.
+// An Admin who is no owner reads the name. The owner turning it on and off against the relay, online with the Pi's page at
 // Radius, in a browser on the real server: `account-remote.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -94,6 +94,36 @@ describe("the Radius thing's remote access", () => {
 				{ method: "setRemoteName", args: { name: null } },
 			],
 			"trimmed, then none",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("counts code points after collapsing spaces and controls, and submits only a changed name", async () => {
+		const prefix = "a".repeat(MAX_REMOTE_NAME_LENGTH - 4);
+		const stored = `${prefix} b 𐐀`;
+		page = await accountPage({
+			owner: true,
+			answers: ({ method }) => {
+				if (method !== "setRemoteName") return undefined;
+				remoteName.set({ chosen: stored, device: "studio" });
+				return null;
+			},
+		});
+		page.render(<AccountPart />);
+		const field = await page.screen.findByRole("textbox", { name: "Name" });
+		await page.user.click(field);
+		await page.user.paste(`  ${prefix}\u0007b\u200b   𐐀  `);
+		const save = document.querySelector<HTMLButtonElement>(SAVE)!;
+		assert.ok(!save.disabled, "63 code points after normalization");
+		await page.user.keyboard("{Enter}");
+		await waitFor(() => assert.equal((field as HTMLInputElement).value, stored));
+		await page.user.clear(field);
+		await page.user.paste(`${prefix}    b\u200b𐐀`);
+		assert.ok(save.disabled, "equivalent to the stored name");
+		await page.user.keyboard("{Enter}");
+		assert.deepEqual(
+			page.log.calls.map(({ args }) => args),
+			[{ name: stored }],
 		);
 		assert.deepEqual(page.errors, []);
 	});

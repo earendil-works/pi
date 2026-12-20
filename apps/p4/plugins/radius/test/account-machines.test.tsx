@@ -4,7 +4,7 @@
 //   earlier ask is out, the sheet shows only the last ask's code, whichever answers first, and no earlier ask's refusal;
 // - a code Radius refuses: the sheet says why, and New code asks again;
 // - the switch and adding a machine are separate acts: a switch under way leaves Add to press, and each refusal shows
-//   under its own control.
+//   under its own control. Once sync takes Add away its refusal goes too; focus follows only a focused Add.
 // The machines in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
@@ -235,6 +235,63 @@ describe("Add a machine", () => {
 });
 
 describe("the switch and Add to Pi", () => {
+	it("drops a refusal when sync adds the machine, even if it later becomes addable again", async () => {
+		const machines = standInRows("machines", Rows, [{ ...machine(1), inPi: "none" }]);
+		const on = await opened({
+			machines,
+			addMachine: async () => {
+				throw new Error("Machine unavailable.");
+			},
+		});
+		await on.user.click(await on.screen.findByRole("button", { name: "Add to Pi" }));
+		await on.screen.findByText("Machine unavailable.");
+		machines.set([machine(1)]);
+		await waitFor(() => assert.ok(document.querySelector('[data-radius-in-pi="made"]') !== null));
+		assert.deepEqual(errorLines(), []);
+		machines.set([{ ...machine(1), inPi: "deleted" }]);
+		await on.screen.findByRole("button", { name: "Add it back" });
+		assert.deepEqual(errorLines(), []);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("hands focus from a disappearing Add to the next Add, then to Add a machine", async () => {
+		const last = { ...machine(3), inPi: "deleted" } as const;
+		const machines = standInRows("machines", Rows, [{ ...machine(1), inPi: "none" }, machine(2), last]);
+		let calls = 0;
+		const on = await opened({
+			machines,
+			addMachine: async () => {
+				calls++;
+				return null;
+			},
+		});
+		const first = await on.screen.findByRole("button", { name: "Add to Pi" });
+		const second = on.screen.getByRole("button", { name: "Add it back" });
+		first.focus();
+		await on.user.keyboard("{Enter}");
+		await waitFor(() => assert.equal(calls, 1));
+		assert.ok(document.activeElement === first, "still focused until sync removes Add");
+		machines.set([machine(1), machine(2), last]);
+		await waitFor(() => assert.ok(document.activeElement === second, "next Add focused"));
+		await on.user.keyboard("{Enter}");
+		await waitFor(() => assert.equal(calls, 2));
+		machines.set([machine(1), machine(2), machine(3)]);
+		await waitFor(() => assert.ok(document.activeElement?.matches("[data-radius-enroll]")));
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("leaves focus where the owner moved it before sync removed Add", async () => {
+		const machines = standInRows("machines", Rows, [{ ...machine(1), inPi: "none" }]);
+		const on = await opened({ machines });
+		await on.user.click(await on.screen.findByRole("button", { name: "Add to Pi" }));
+		const name = on.screen.getByRole("textbox", { name: "Name" });
+		await on.user.click(name);
+		machines.set([machine(1)]);
+		await waitFor(() => assert.ok(document.querySelector("[data-radius-add]") === null));
+		assert.ok(document.activeElement === name);
+		assert.deepEqual(on.errors, []);
+	});
+
 	it("keeps other machine rows available while adding one and shows errors under the affected machine", async () => {
 		const machines = standInRows(
 			"machines",

@@ -1,7 +1,6 @@
-// The Radius thing's remote access in Settings → Radius, below its sign-in, while the Pi is signed in.
-// The switch is an owner's to turn (anyone else reads it); on, the Pi opens at Radius for its owner and people with access.
-// The Pi's name at Radius is an owner's to change, typed in place (Enter or Save stores it; emptied, the device's name
-// stands, shown as the field's placeholder); anyone else reads it. One column on a phone and a desktop alike.
+// Global → Radius: the remote access switch, status and name, and a link to Global Port forwards even signed out.
+// Only an owner turns the switch or edits the name; anyone else reads them. Enter or Save commits a changed name;
+// Save stays visible. An empty name restores the device's name, shown as the field's placeholder.
 
 import { Button, Link } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -104,7 +103,8 @@ function NameField({ manage, name }: { readonly manage: Managed; readonly name: 
 	const { t } = useMessages(messages);
 	const action = useAction(manage);
 	const [draft, setDraft] = useState<string>();
-	const typed = draft?.trim();
+	// Match normalName in remote.ts before counting code points. Report an overlong line instead of clipping it.
+	const typed = draft?.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
 	const changed = typed !== undefined && typed !== (name.chosen ?? "");
 	const tooLong = changed && Array.from(typed).length > MAX_REMOTE_NAME_LENGTH;
 	const store = async () => {
@@ -142,31 +142,27 @@ function NameField({ manage, name }: { readonly manage: Managed; readonly name: 
 }
 
 /** Existing forwards can still be managed while signed out or remote access is off. Never open a session's override. */
-export function PortForwards({ heading }: { readonly heading?: boolean }) {
+export function PortForwards() {
 	const global = useWorkspace(PI_WORKSPACE, ["info"]);
 	const info = global.kind === "ready" ? global.held.data.info : undefined;
-	return info?.present ? <OpenPorts pi={info.workspace} heading={heading} /> : null;
+	return info?.present ? <OpenPorts pi={info.workspace} /> : null;
 }
 
 /** Only link to the Global thing while this reader is let in. */
-function OpenPorts({ pi, heading }: { readonly pi: WorkspaceId; readonly heading: boolean | undefined }) {
-	const { t } = useMessages(messages);
+function OpenPorts({ pi }: { readonly pi: WorkspaceId }) {
 	const ports = useMessages(portsMessages);
 	const links = useLinks();
 	const list = useThings(pi, { kind: PortsKind });
 	const row = list.kind === "ready" ? list.rows[0] : undefined;
 	if (!row?.available || !row.ticks.includes("read")) return null;
 	return (
-		<>
-			{heading ? <RowHeading>{t("remote")}</RowHeading> : null}
-			<RowList>
-				<ValueRow
-					data={{ "data-radius-open-ports": "" }}
-					href={links.href({ kind: "thing", workspace: pi, thing: row.thing }, SETTINGS)}
-					label={ports.t("kindTitle")}
-				/>
-			</RowList>
-		</>
+		<RowList>
+			<ValueRow
+				data={{ "data-radius-open-ports": "" }}
+				href={links.href({ kind: "thing", workspace: pi, thing: row.thing }, SETTINGS)}
+				label={ports.t("kindTitle")}
+			/>
+		</RowList>
 	);
 }
 

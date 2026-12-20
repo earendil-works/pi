@@ -88,7 +88,7 @@ export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsPr
 					<AccountMachines fixed={fixed} manage={manage} owner={owner} />
 				</>
 			) : (
-				<PortForwards heading />
+				<PortForwards />
 			)}
 		</Stack>
 	);

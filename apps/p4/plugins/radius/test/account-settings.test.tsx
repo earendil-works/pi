@@ -117,6 +117,7 @@ describe("Global → Radius, read only", () => {
 		page.render(<AccountPart />);
 		const link = await page.screen.findByRole("link", { name: "Port forwards" });
 		assert.equal(link.getAttribute("href"), `/at/w/${pi}/t/${ports}/settings`);
+		assert.ok(page.screen.queryByText("Remote access") === null, "no heading for the link alone");
 		page.behavior.setTicks(ports, ["edit"]);
 		await waitFor(() => assert.ok(page!.screen.queryByRole("link", { name: "Port forwards" }) === null));
 		page.behavior.setTicks(ports, ["read"]);
