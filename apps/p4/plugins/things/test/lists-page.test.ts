@@ -248,6 +248,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 						opens: true,
 						extrasHere: [],
 						owner: false,
+						elevation: null,
 					},
 				},
 				{
