@@ -8,6 +8,7 @@ export const messages = sshPlugin.messages({
 		sshHost: "SSH host",
 		tickEdit: "Edit",
 		connection: "Connection",
+		connectionAndSignIn: "Connection and sign-in",
 		host: "Host",
 		hostHint: "A host name or an address.",
 		hostHintOwner: "A host name, an address or an alias of this machine's ~/.ssh/config.",

@@ -10,6 +10,7 @@ export const catalog = {
 		sshHost: "SSH-Host",
 		tickEdit: "Bearbeiten",
 		connection: "Verbindung",
+		connectionAndSignIn: "Verbindung und Anmeldung",
 		host: "Host",
 		hostHint: "Ein Hostname oder eine Adresse.",
 		hostHintOwner: "Ein Hostname, eine Adresse oder ein Alias aus ~/.ssh/config dieses Rechners.",
