@@ -12,9 +12,9 @@
 // (LocalPis.swift) on its cover. As it goes (the window switching away), it tells the window the route it shows, for
 // the window to load again when it comes back to this Pi. When its Pi stops answering, its model asks the directory
 // anew (`refreshPis`), once per wait: the cover says what the directory then knows of it. It tells the window its model
-// while it is the window's page, for Back and Forward in the bar and the History menu (PageHistory.swift); the
-// trackpad's swipe through its history is WebKit's, while the page is shown. Its downloads go to the app's
-// (Downloads.swift).
+// while it is the window's page, for Back and Forward in the bar and the History menu (PageHistory.swift). The
+// trackpad's swipe does not go through its history: WebKit's slides in a snapshot made for a document of its own, which
+// an app of one document redraws under it. Its downloads go to the app's (Downloads.swift).
 
 import AppKit
 import SwiftUI
@@ -61,9 +61,7 @@ struct PiPage: View {
 		ZStack {
 			if let model {
 				WebView(model.page)
-					// The swipe goes one item of WebKit's list: one that is no page of the Pi (the sign-in's document)
-					// is refused (PageNavigation.swift), and the page swipes back.
-					.webViewBackForwardNavigationGestures(model.state.isShown ? .enabled : .disabled)
+					.webViewBackForwardNavigationGestures(.disabled)
 					.webViewMagnificationGestures(.disabled)
 					// A covered page is no accessibility target either (Astra, review round 19).
 					.accessibilityHidden(!model.state.isShown)
