@@ -695,13 +695,10 @@ export default defineFacet(() => {
 			await rm(join(userRoot, "gone"), { recursive: true });
 			await writeFile(join(userRoot, "other", "server.ts"), `${WEB_OK}// edited\n`);
 			await writeFile(join(userRoot, "fixed", "plugin.json"), manifestOf("fixed"));
-			await until(
-				view.marks,
-				({ dirty }) => dirty.includes(ids.pluginPath("other")),
-				within("other changed", context),
-			);
+			// Check again scans all saved files even if the filesystem missed the edit to `other`.
 			const answer = await view.recheck({ plugin: ids.pluginPath("fixed"), root: userRoot }, context);
 			assert.equal(answer.kind, "applied", JSON.stringify(answer));
+			await until(view.lastApply, (last) => last?.seq === answer.seq, within("the recheck record", context));
 			assert.deepEqual(runs(), ["fixed", "gone", "other"], "fixed runs, gone still runs");
 			assert.ok(view.marks.value.dirty.includes(ids.pluginPath("other")), "other's edit is left for Apply");
 			const { seq } = await view.apply({}, context);
