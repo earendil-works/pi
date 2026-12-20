@@ -49,6 +49,14 @@ describe("the owner's Policy page", { skip: BROWSER_SKIP }, () => {
 					`${text('[data-chrome-policy-field="acme.lamps.dimmer/level"]')}.includes("Waiting for acme.lamps")`,
 				);
 				assert.match((await page.browser.evaluate<string>(text("[data-chrome-policy-status]"))) ?? "", /applied/);
+				await page.browser.settled("[data-chrome-policy]");
+				assert.equal(
+					await page.browser.evaluate(`Array.from(document.querySelectorAll("[data-chrome-policy] *")).every(
+						element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight
+					)`),
+					true,
+					"the full source, lock and waiting reason fit without clipping",
+				);
 				await page.browser.evaluate("history.back()");
 				await page.browser.wait(`location.pathname === ${JSON.stringify(settings)}`);
 				// A deep link (from `pi-roam config`, an agent) lands on it directly.

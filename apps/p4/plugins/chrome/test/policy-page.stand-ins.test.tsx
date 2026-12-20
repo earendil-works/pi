@@ -202,10 +202,10 @@ describe("the owner's Policy page, on stand-ins", () => {
 			assert.equal((await shown("[data-chrome-policy-status]")).textContent, "1 not applied");
 			assert.match((await shown('[data-chrome-policy-file="admin"]')).textContent ?? "", /\/etc\/pi\/pi\.json/);
 			const field = await shown('[data-chrome-policy-field="pi.mcp.files/machineFile"]');
-			assert.match(field.textContent ?? "", /Pushed/);
-			assert.match(field.textContent ?? "", /false/, "the shown value under it");
+			assert.equal(field.textContent, "pi.mcp.files › machineFile: false\nApplied");
 			const unknown = await shown('[data-chrome-policy-field="pi.mcp.files/colour"]');
 			assert.ok(!(unknown.textContent ?? "").includes("colour"), "a key the kind doesn't have unnamed");
+			assert.match(unknown.textContent ?? "", /Unknown field/);
 			assert.match(
 				(await shown('[data-chrome-policy-lock="pi.mcp.files"]')).textContent ?? "",
 				/Locked: machineFile, projectFile/,
@@ -226,6 +226,20 @@ describe("the owner's Policy page, on stand-ins", () => {
 			await opened(true, viewport, { ...VALUES, entries: VALUES.entries.slice(1) });
 			await shown('[data-chrome-policy-field="acme.lamps.dimmer/level"]');
 			assert.equal((await shown("[data-chrome-policy-status]")).textContent, "Being applied");
+		});
+
+		it(`distinguishes missing files from an applied policy (${at})`, async () => {
+			await opened(
+				true,
+				viewport,
+				{ ...VALUES, entries: [] },
+				{
+					...REPORT,
+					kinds: [],
+					layers: REPORT.layers.map((layer) => ({ ...layer, read: "absent" })),
+				},
+			);
+			assert.equal((await shown("[data-chrome-policy-status]")).textContent, "No policy set");
 		});
 
 		it(`counts a field both reports name as left out once (${at})`, async () => {

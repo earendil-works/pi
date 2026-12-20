@@ -6,7 +6,7 @@
 // (`PolicyValuesView`, `PolicyReportView`): never a raw file value. Owners only: anyone else holds nothing and sees
 // nothing; the owner flag lost while it is open empties it. Also This Pi's "Policy" row, linking to it.
 
-import { Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Heading, Text } from "@earendil-works/elanor-react";
 import {
 	type ConfigLayer,
 	type MessageData,
@@ -20,6 +20,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	TextRow,
 	useHeld,
 	useLinkHref,
 	useMessages,
@@ -75,7 +76,9 @@ function Policy({ values, report }: { readonly values: PolicyValues; readonly re
 							? t("policyNotApplied", notApplied)
 							: pending > 0
 								? t("policyBeingApplied")
-								: t("policyAllApplied")}
+								: report.layers.every(({ read }) => read === "absent")
+									? t("policyEmpty")
+									: t("policyAllApplied")}
 					</Text>
 				</div>
 			</div>
@@ -110,14 +113,14 @@ function Layer({
 	return (
 		<>
 			<RowHeading>{t(LAYER_TITLE[layer])}</RowHeading>
-			<RowNote data={{ "data-chrome-policy-file": layer }}>
-				<Stack gap="xxSmall">
-					<Text>{t(READ_TEXT[read.read])}</Text>
-					{file.sources.map((source) => (
-						<Text key={source}>{source}</Text>
-					))}
-				</Stack>
-			</RowNote>
+			<RowList>
+				<TextRow
+					data={{ "data-chrome-policy-file": layer }}
+					empty=""
+					text={[t(READ_TEXT[read.read]), ...file.sources].join("\n")}
+					whole
+				/>
+			</RowList>
 			{problems.map((problem) => (
 				<RowNote data={{ "data-chrome-policy-problem": problem.at }} key={`${problem.at} ${problem.why.key}`}>
 					{text(problem.why)}
@@ -126,34 +129,39 @@ function Layer({
 			{entries.length === 0 && restricted.length === 0 ? null : (
 				<RowList data={{ "data-chrome-policy-layer": layer }}>
 					{entries.flatMap((entry) => [
-						...entry.fields.map((row) => (
-							<ValueRow
-								data={{ "data-chrome-policy-field": `${entry.key}/${row.field}` }}
-								description={row.effective === undefined ? undefined : JSON.stringify(row.effective)}
-								key={`${entry.key}/${row.field}`}
-								label={`${entry.key} › ${row.known ? row.field : t("policyUnknownField")}`}
-								value={fieldText(row.state, t, text)}
-							/>
-						)),
+						...entry.fields.map((row) => {
+							const field = row.known ? row.field : t("policyUnknownField");
+							const value = row.effective === undefined ? "" : `: ${JSON.stringify(row.effective)}`;
+							return (
+								<TextRow
+									data={{ "data-chrome-policy-field": `${entry.key}/${row.field}` }}
+									empty=""
+									key={`${entry.key}/${row.field}`}
+									text={`${entry.key} › ${field}${value}\n${fieldText(row.state, t, text)}`}
+									whole
+								/>
+							);
+						}),
 						...(entry.lock === null
 							? []
 							: [
-									<ValueRow
+									<TextRow
 										data={{ "data-chrome-policy-lock": entry.key }}
-										Icon={LockIcon}
+										empty=""
 										key={`${entry.key} lock`}
-										label={`${entry.key} › ${t("policyLock")}`}
-										value={lockText(entry.lock, t, text)}
+										text={`${entry.key} › ${t("policyLock")}\n${lockText(entry.lock, t, text)}`}
+										whole
 									/>,
 								]),
 					])}
 					{restricted.map(({ name, restriction }) =>
 						restriction === undefined ? null : (
-							<ValueRow
+							<TextRow
 								data={{ "data-chrome-policy-restriction": name }}
+								empty=""
 								key={`${name} restriction`}
-								label={name}
-								value={t("policyRestriction", restriction.make, restriction.allow, restriction.deny)}
+								text={`${name}\n${t("policyRestriction", restriction.make, restriction.allow, restriction.deny)}`}
+								whole
 							/>
 						),
 					)}
