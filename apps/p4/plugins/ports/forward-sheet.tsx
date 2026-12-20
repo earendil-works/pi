@@ -131,7 +131,9 @@ function ForwardDetails({
 								const group = section.current;
 								if (group === null) return;
 								const { activeElement, body } = document;
-								if (activeElement !== body && activeElement !== group.closest("main")) return;
+								// The page frame can focus its own main outside the coding app's main.
+								const onMain = activeElement?.matches("main") && activeElement.contains(group);
+								if (activeElement !== body && !onMain) return;
 								group.querySelector<HTMLElement>("[data-ports-forward], [data-ports-forward-port]")?.focus();
 							});
 						}}
