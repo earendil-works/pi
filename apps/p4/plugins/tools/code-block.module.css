@@ -27,10 +27,15 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
-/* The secondary size, as a diff's, a terminal's and a file's. */
+/*
+ * The secondary size, as a diff's, a terminal's and a file's: Elanor's code snippet sets its code in the primary code
+ * token itself, so the snippet points that token at the secondary one; a tab two columns wide, not the browser's eight.
+ */
 .snippet {
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
 	min-inline-size: 0;
 	font: var(--semantic-typography-code-secondary);
+	tab-size: 2;
 	border-radius: var(--semantic-dimension-radius-small);
 }
 

@@ -208,10 +208,13 @@
  * `text-wrap: pretty`, which Safari applies to the whole paragraph (lines end early, and a streaming answer's lines
  * shift); Chromium only mends the last lines. `overflow-wrap: anywhere` breaks a long word or address instead of
  * widening the column. Table cells use normal breaks (including after / or - in paths); a table too wide
- * for the column scrolls sideways instead.
+ * for the column scrolls sideways instead. Its code at the secondary code size, as the steps' (Elanor's code snippet
+ * sets the primary code token itself, so the answer points that token at the secondary one), a tab two columns wide.
  */
 .answer {
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
 	overflow-wrap: anywhere;
+	tab-size: 2;
 }
 
 .answer :is(th, td) {

@@ -24,10 +24,16 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
-/* The code's font, so `lh` is a line of code: the secondary size, as a diff's, a terminal's and a file's. */
+/*
+ * The code's font, so `lh` is a line of code: the secondary size, as a diff's, a terminal's and a file's. Elanor's code
+ * snippet sets its code and its copy's row in the primary code token itself, so the box points that token at the
+ * secondary one for everything inside; a tab two columns wide, not the browser's eight.
+ */
 .box {
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
 	min-inline-size: 0;
 	font: var(--semantic-typography-code-secondary);
+	tab-size: 2;
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
