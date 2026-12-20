@@ -3,7 +3,9 @@
 // it); and the live wire once a provider landed, the logo's colours from the provider (coral) to the app (blue), drawn
 // from the provider to the app. Beside the map (a desktop's): the link from the thing the act is about to the act's
 // head, dashed primary blue for the slot, solid blue (drawn in) for a thing. Each line is set from where its ends are;
-// it follows them as the layout changes (a resize, the caption's lines), without drawing in again.
+// it follows them as the layout changes (a resize, the caption's lines), without drawing in again, and is set again
+// once the parts it joins finished arriving (a line set while they still rise, as after a skipped intro, would end
+// where they were).
 
 import { type RefObject, useId, useLayoutEffect, useRef } from "react";
 import { EASE_OUT, M, reducedMotion } from "./motion.ts";
@@ -36,12 +38,16 @@ export function MapWires({ mapRef, ask, live }: MapWiresProps) {
 			reveal.current?.setAttribute("d", d);
 		};
 		place();
+		const settled = afterArrivals(map, place);
 		const was = drawn.current;
 		drawn.current = ask;
 		if (ask !== undefined && ask !== was && reveal.current !== null) drawIn(reveal.current, M.askLine, 1);
 		const observer = new ResizeObserver(place);
 		observer.observe(map);
-		return () => observer.disconnect();
+		return () => {
+			settled();
+			observer.disconnect();
+		};
 	}, [mapRef, ask]);
 	return (
 		<svg aria-hidden="true" className={styles.wires} data-map-wires="">
@@ -79,10 +85,14 @@ function LiveWire({ mapRef, app }: { readonly mapRef: RefObject<HTMLElement | nu
 			gradient.setAttribute("y2", String(bus.y2));
 		};
 		place();
+		const settled = afterArrivals(map, place);
 		drawIn(line, M.wire, -1);
 		const observer = new ResizeObserver(place);
 		observer.observe(map);
-		return () => observer.disconnect();
+		return () => {
+			settled();
+			observer.disconnect();
+		};
 	}, [mapRef, app]);
 	return (
 		<>
@@ -94,6 +104,24 @@ function LiveWire({ mapRef, app }: { readonly mapRef: RefObject<HTMLElement | nu
 			<path className={styles.live} data-wire={`live-${app}`} ref={path} stroke={`url(#${id}paint)`} />
 		</>
 	);
+}
+
+/**
+ * Calls `place` once the arrivals running in `root` now (a rise, a move: a transform a measure reads, unseen by a
+ * `ResizeObserver`) have ended or were cancelled; nothing when none runs. Returns what stops it.
+ */
+function afterArrivals(root: Element, place: () => void): () => void {
+	const running = root
+		.getAnimations({ subtree: true })
+		.filter((animation) => Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)));
+	if (running.length === 0) return () => undefined;
+	let live = true;
+	void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
+		if (live) place();
+	});
+	return () => {
+		live = false;
+	};
 }
 
 /**
@@ -171,9 +199,11 @@ export function LinkWire({ stageRef, link, act }: LinkWireProps) {
 		if (target === undefined || act === undefined) return;
 		const place = () => line.setAttribute("d", linkPath(stage, target) ?? "");
 		// It waits for the map to finish its move beside the act.
+		let settled: () => void = () => undefined;
 		const timer = setTimeout(
 			() => {
 				place();
+				settled = afterArrivals(stage, place);
 				if (!reducedMotion()) drawLink(line, target !== "slot");
 				observer.observe(stage);
 			},
@@ -182,6 +212,7 @@ export function LinkWire({ stageRef, link, act }: LinkWireProps) {
 		const observer = new ResizeObserver(place);
 		return () => {
 			clearTimeout(timer);
+			settled();
 			observer.disconnect();
 		};
 	}, [stageRef, target, act]);
