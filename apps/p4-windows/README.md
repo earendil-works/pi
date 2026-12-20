@@ -321,19 +321,35 @@ development build (unpackaged) and a package made without a feed never update.
 
 ## CI
 
-`.github/workflows/p4-windows.yml` (ERNDL-1710; its header says which job does what): every run tests (`Pi.Core.Tests`,
-`dotnet format --verify-no-changes`), publishes win-x64 and win-arm64 with Native AOT on `windows-2025` (ARM64
-cross-compiled), signs and packs (`ci/sign-pack.ps1`: each `Pi.exe`, `pack.ps1`, the bundle), verifies (`verify.ps1`)
-and runs the package's tests on `windows-2025` (x64) and `windows-11-arm` (ARM64), less the one that asserts an
-install without admin rights (GitHub's runners run as administrators, UAC off). Pull requests, and a dispatch from
-another branch, sign with a throwaway certificate of the test subject made in the run and publish nothing (owner,
-2026-12-11: a test-signed package is another app to Windows, which never updates to a real one); their channel is
-`https://feed.invalid/pi-windows-dev/unsigned/`, which never resolves. The nightly schedule and a dispatch on main sign
-as Earendil Inc. through Artifact Signing in the environment `pi-windows-release` and publish to
-`https://dl.earendil.com/pi-windows-dev/nightly/` from `pi-windows-nightly-publish` (`ci/channel.sh`,
-`ci/publish.sh`), only a commit newer than the channel's whose `ci.yml` succeeded on main; they wait for the
-certificate profile (ERNDL-1353). Its automatic triggers other than pull requests are paused until the first runs are
-reliable.
+Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's:
+
+- `.github/workflows/pi-roam-windows-ci.yml` checks its run's own commit, without any key, environment or secret: the
+  publishing scripts linted and tested (`ci/test.sh`), `Pi.Core.Tests` and `dotnet format --verify-no-changes`, the
+  build, the bundle signed with a throwaway certificate of the test subject made in the run, and verified. It publishes
+  nothing (owner, 2026-12-11: a test-signed package is another app to Windows, which never updates to a real one); its
+  channel is `https://feed.invalid/pi-windows-dev/unsigned/`, which never resolves. Pull requests run it (the dry run
+  of the release's steps); pushes to main are paused until the first runs are reliable, so for now a dispatch on a
+  commit of main makes it signable.
+- `.github/workflows/pi-roam-windows-build.yml` is the build both call (`workflow_call`) on a commit's SHA: win-x64 and
+  win-arm64 published with Native AOT on `windows-2025` (ARM64 cross-compiled), both folders in one zip
+  (`ci/publish-zip.ps1`). No key.
+- `.github/workflows/pi-roam-windows-verify.yml` is the check both call on a signed bundle: `verify.ps1`, the contents
+  report and its diff against the newest nightly (on x64), and the package's tests on `windows-2025` (x64) and
+  `windows-11-arm` (ARM64), less the one that asserts an install without admin rights (GitHub's runners run as
+  administrators, UAC off). A test-signed bundle's certificate is trusted on its runners first.
+- `.github/workflows/pi-roam-windows-release.yml` signs and publishes, on main only (the nightly schedule, paused for
+  now, or a dispatch): `pick`, the build, the bundle signed as Earendil Inc. through Artifact Signing in the environment
+  `pi-windows-release` (`ci/sign-pack.ps1`: each `Pi.exe`, `pack.ps1`, the bundle), verified, and published to
+  `https://dl.earendil.com/pi-windows-dev/nightly/` from `pi-windows-nightly-publish` (`ci/channel.sh`,
+  `ci/publish.sh`). Signing and publishing run the workflow revision's scripts, and sign a commit only when its
+  `Package`, `ci` and `global.json` are that revision's. It waits for the certificate profile (ERNDL-1353).
+
+`pick` takes the newest commit that main holds (its tip or behind it), whose `ci.yml` run for a push to main succeeded
+and whose `pi-roam-windows-ci.yml` run for a push or a dispatch, from any branch, succeeded (a pull request's run does
+not count: it tests the merge commit); a dispatch's `sha` names the commit instead, which must meet the same. Each query
+reads at most 100 runs. Then only a commit newer than the channel's, by git's history and its version (`ci/channel.sh`),
+goes on: a night with nothing newer builds nothing, a dispatch of a commit not newer fails at once. `publish` asks
+`channel.sh` again under the channel's lock.
 
 - `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by
   entry before anything is written.
@@ -344,7 +360,8 @@ reliable.
   version and dl's run order.
 - `ci/publish.sh`: the bundle, then the channel's file, each request with an OIDC token of its own; then the channel and
   the served file checked.
-- `ci/previous-contents.sh`: the newest signed nightly's contents report, for the diff.
+- `ci/previous-contents.sh`: the newest signed nightly's contents report (`pi-roam-windows-release.yml`'s), for the
+  diff.
 - `ci/test.sh`: the tests of `version.sh`, `channel.sh` and `publish.sh`, against a stand-in of dl
   (`ci/test/stand-in-dl.py`), run by CI on Linux after shellcheck and `shfmt -d ci` (`.shellcheckrc`, `.editorconfig`);
   on a Mac too.

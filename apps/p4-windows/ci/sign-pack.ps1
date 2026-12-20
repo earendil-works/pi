@@ -2,9 +2,10 @@
 # checked (publish-zip.ps1), checks that every program in them but Pi.exe is Microsoft's (Package/code.ps1), signs each
 # Pi.exe, packs the signed folders into the bundle with its channel's App Installer file (Package/pack.ps1), signs the
 # bundle (Package/sign.ps1). Runs only Microsoft's tools and this checkout's scripts on what it unpacked, nothing of the
-# app. The certificate as sign.ps1 takes it: -Thumbprint (CI's unsigned path: a throwaway test certificate) or
-# -Metadata and -Dlib (the release job: Artifact Signing). The channel is its folder's address (ending in /): its
-# file is <channel>Pi.appinstaller, the bundle <channel>files/Pi_<version>.msixbundle, as on dl.earendil.com.
+# app. The certificate as sign.ps1 takes it: -Thumbprint (pi-roam-windows-ci.yml's sign job: a throwaway test
+# certificate) or -Metadata and -Dlib (pi-roam-windows-release.yml's release job: Artifact Signing). The channel is its
+# folder's address (ending in /): its file is <channel>Pi.appinstaller, the bundle
+# <channel>files/Pi_<version>.msixbundle, as on dl.earendil.com.
 # Leaves Pi_<version>.msixbundle and Pi.appinstaller in Out (made; it must not exist), and appends to Outputs (the
 # step's GITHUB_OUTPUT) `bundle=<file name>`, `bundle-sha256=<hex>` and `installer-sha256=<hex>`.
 #   sign-pack.ps1 -Zip <Pi-publish.zip> -Sha256 <hex> -Version <YYYY.MMDD.HHMM.0> -Publisher <subject>

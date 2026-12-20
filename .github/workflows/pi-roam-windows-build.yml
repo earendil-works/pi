@@ -1,0 +1,90 @@
+# Builds the Windows app of p4 (apps/p4-windows) for one commit, unsigned and unpacked: the build both
+# pi-roam-windows-ci.yml and pi-roam-windows-release.yml run, called by them as a job (ERNDL-1710).
+#
+#   build  `dotnet publish` (Release, Native AOT) for win-x64 and win-arm64 on x64, both folders in one zip
+#          (ci/publish-zip.ps1) uploaded as it is (`archive: false`) for the caller's `retention-days`, with its
+#          SHA-256, which the signing job checks before it unpacks anything. No key, no environment, no secret: it runs
+#          the commit's code and publishes nothing.
+#
+# The caller decides the commit (never a branch, which could move before the job starts). What the package is signed
+# with, its version, publisher and channel are the signing job's: the build knows none of them. A caller grants the job
+# `contents: read` at least: it asks for no more, and a called workflow can't have more than its caller gave. No
+# triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued behind another
+# run's build.
+
+name: pi-roam-windows-build
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Full SHA of the commit to build
+        required: true
+        type: string
+      retention-days:
+        description: How many days the zip is kept (a release's 30, CI's 7, as their bundles)
+        required: true
+        type: number
+    outputs:
+      sha256:
+        description: The SHA-256 of the zip, which a job checks before it unpacks it (ci/publish-zip.ps1)
+        value: ${{ jobs.build.outputs.sha256 }}
+      artifact:
+        description: The name of the artifact that holds the zip
+        # The file's name, as `archive: false` names the artifact after it.
+        value: Pi-publish.zip
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+# Windows PowerShell 5.1, which the scripts are written for and run with in the development VM (tools/vm). Its `>>`
+# writes UTF-16: the steps write GitHub's files with `Add-Content -Encoding ASCII` (their values are ASCII).
+defaults:
+  run:
+    shell: powershell
+    working-directory: apps/p4-windows
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.zip.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          sparse-checkout: |
+            apps/p4-windows
+            apps/p4/plugins/host-bridge/spec/fixture
+          persist-credentials: false
+
+      # ARM64 is cross-compiled: the image has MSVC's ARM64 tools, which Native AOT links with.
+      - name: Publish x64 and ARM64
+        run: |
+          foreach ($target in 'x64', 'ARM64') {
+            $rid = 'win-' + $target.ToLower()
+            dotnet publish Pi\Pi.csproj -c Release -r $rid "-p:Platform=$target" -o "$env:RUNNER_TEMP\publish\$rid" -v:minimal
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: Zip the publish folders
+        id: zip
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\out" | Out-Null
+          $sha256 = ci\publish-zip.ps1 -Pack "$env:RUNNER_TEMP\publish" -Zip "$env:RUNNER_TEMP\out\Pi-publish.zip"
+          Add-Content -Encoding ASCII $env:GITHUB_OUTPUT "sha256=$sha256"
+
+      - name: Upload the publish folders
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/Pi-publish.zip
+          archive: false
+          retention-days: ${{ inputs.retention-days }}
+          if-no-files-found: error

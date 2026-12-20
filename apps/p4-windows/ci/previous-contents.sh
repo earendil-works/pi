@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Downloads the contents report (Package/contents.ps1, artifact <name>) of the newest signed nightly before this run
-# (ERNDL-1710), as apps/p4-mac/scripts/previous-contents.sh does for the macOS app: the newest run of p4-windows.yml on
-# main that succeeded, was started by the schedule or a dispatch (the signed path), started before this run (never this
-# run; a re-run of an old run gets an older baseline), and whose artifact has not expired. Prints that run's id;
-# nothing when there is none (the first report, or none kept in 90 days). A failed query fails the script.
+# (ERNDL-1710), as apps/p4-mac/scripts/previous-contents.sh does for the macOS app: the newest run of
+# pi-roam-windows-release.yml on main that succeeded, was started by the schedule or a dispatch, started before this run
+# (never this run; a re-run of an old run gets an older baseline), and whose artifact has not expired. Prints that run's
+# id; nothing when there is none (the first report, or none kept in 90 days). A failed query fails the script.
+# pi-roam-windows-ci.yml's runs ask too, for their diff; their test-signed reports are never a baseline.
 #
 #   GH_TOKEN=<token with actions: read> ci/previous-contents.sh <name> <folder>   (the folder must not exist)
 #
@@ -35,7 +36,7 @@ since="$(date -u -d '91 days ago' +%Y-%m-%dT%H:%M:%SZ)"
 # `<created_at> <id>` of each eligible run of the event $1. ISO times sort as text.
 runs_of() {
 	local query="branch=main&status=success&event=$1&created=$since..$before&per_page=100"
-	gh api --paginate "repos/$repository/actions/workflows/p4-windows.yml/runs?$query" \
+	gh api --paginate "repos/$repository/actions/workflows/pi-roam-windows-release.yml/runs?$query" \
 		--jq ".workflow_runs[] | select(.event == \"$1\" and .head_branch == \"main\" and .conclusion == \"success\"
 			and .created_at < \"$before\") | \"\(.created_at) \(.id)\""
 }

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# How a commit stands to the Windows app's update channel on dl.earendil.com (ERNDL-1710), for CI's pick job, which
-# decides whether a run signs and publishes, and its publish job, which asks again once it holds the channel's lock
-# (another run may have published meanwhile). As apps/p4-mac/scripts/channel.sh, with MSIX's versions: a commit is
-# newer when it is ahead of the channel's commit in git's history and its version (ci/version.sh: its committer minute
-# in UTC, YYYY.MMDD.HHMM.0) is higher too, as Windows orders packages: a child committed in its parent's minute is not
-# newer and waits for the next commit. Prints one line, `<word> <version>: <why>`, the channel's version `none` while it
-# has no build:
+# How a commit stands to the Windows app's update channel on dl.earendil.com (ERNDL-1710), for
+# pi-roam-windows-release.yml's pick job, which decides whether a run signs and publishes, and its publish job, which
+# asks again once it holds the channel's lock (another run may have published meanwhile). As
+# apps/p4-mac/scripts/channel.sh, with MSIX's versions: a commit is newer when it is ahead of the channel's commit in
+# git's history and its version (ci/version.sh: its committer minute in UTC, YYYY.MMDD.HHMM.0) is higher too, as Windows
+# orders packages: a child committed in its parent's minute is not newer and waits for the next commit. Prints one line,
+# `<word> <version>: <why>`, the channel's version `none` while it has no build:
 #
 #   newer      the channel has no build yet, or an older one: publish
 #   published  this workflow run (GITHUB_RUN_ID, the same in every attempt of it) published already: a person looks
