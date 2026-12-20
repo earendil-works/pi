@@ -115,13 +115,35 @@ export function rise(
 
 /** A quieter exit than the arrival: a fade that settles 4 px, faster; it stays out until aborted, even once finished. */
 export function sink(element: Element | null, duration: number = M.actOut, signal?: AbortSignal): Promise<void> {
-	if (element === null) return Promise.resolve();
-	const animation = element.animate(
-		reducedMotion()
-			? [{ opacity: 1 }, { opacity: 0 }]
-			: [{ opacity: 1 }, { opacity: 0, transform: "translateY(4px)" }],
-		{ duration, easing: EASE_IN, fill: "forwards" },
+	return leave(
+		element,
+		reducedMotion() ? FADE_OUT : [{ opacity: 1 }, { opacity: 0, transform: "translateY(4px)" }],
+		duration,
+		signal,
 	);
+}
+
+/**
+ * `sink` without the settle, for an element as tall as the area it scrolls in (the whole of Home): moved down, it
+ * would stand past the area's end and grow its scroll range while it leaves, which shows the area's scrollbar (a
+ * phone's overlay one) for that moment.
+ */
+export function fadeOut(element: Element, duration: number, signal?: AbortSignal): Promise<void> {
+	return leave(element, FADE_OUT, duration, signal);
+}
+
+/** An exit's plain fade. */
+const FADE_OUT: Keyframe[] = [{ opacity: 1 }, { opacity: 0 }];
+
+/** Runs exit `keyframes` on `element`, kept at their end until aborted. */
+function leave(
+	element: Element | null,
+	keyframes: Keyframe[],
+	duration: number,
+	signal: AbortSignal | undefined,
+): Promise<void> {
+	if (element === null) return Promise.resolve();
+	const animation = element.animate(keyframes, { duration, easing: EASE_IN, fill: "forwards" });
 	signal?.addEventListener("abort", () => animation.cancel(), { once: true });
 	return settled(animation);
 }

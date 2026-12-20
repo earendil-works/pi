@@ -4,11 +4,11 @@
 // (`flightStart`; never the page's corner, where a mark gone from the page has its empty box) (x and y on one
 // ease-in-out, an arc lifting and setting it down on two sine halves, its size easing from the card's to the slot's),
 // its length following the distance. Opening an app: the page grows out of the tile (a surface clipped to the tile, the
-// clip widening to the whole view) while Home sinks.
+// clip widening to the whole view) while Home fades.
 
 import type { KindName } from "@earendil-works/p4/v1";
 import styles from "./flight.module.css";
-import { EASE_IN_OUT, EASE_OUT, M, reducedMotion, sink } from "./motion.ts";
+import { EASE_IN_OUT, EASE_OUT, fadeOut, M, reducedMotion, sink } from "./motion.ts";
 import { type MarkShape, markShapeOf } from "./provider-mark.tsx";
 import type { SquareSize } from "./thing-square.tsx";
 
@@ -195,7 +195,7 @@ const OPENINGS: Readonly<
 
 /**
  * The page growing out of `tile` over `view` (the app's area): a surface clipped to the tile, its lit icon copied in
- * place and fading, the clip widening to the whole view while `home` sinks, as `opening` times it. Resolves once grown,
+ * place and fading, the clip widening to the whole view while `home` fades, as `opening` times it. Resolves once grown,
  * with the surface; `fade` then sinks it away (once the app is drawn under it). Aborting takes the surface away and
  * restores Home.
  */
@@ -242,7 +242,7 @@ export async function growFrom(
 	);
 	const fade = () => void sink(surface, timing.fade).then(() => surface.remove());
 	if (reducedMotion()) return { fade };
-	void sink(home, Math.min(M.homeOut, timing.grow), signal);
+	void fadeOut(home, Math.min(M.homeOut, timing.grow), signal);
 	// Clipped to the tile's own corners (its radius token), so the surface starts as the tile.
 	const corner = getComputedStyle(tile).borderTopLeftRadius;
 	const inset = `inset(${from.top - view.top}px ${view.left + view.width - from.right}px ${view.top + view.height - from.bottom}px ${from.left - view.left}px round ${corner})`;
