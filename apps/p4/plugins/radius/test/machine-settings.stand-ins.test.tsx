@@ -136,6 +136,19 @@ describe("a Radius machine's state at Radius", () => {
 		assert.deepEqual(on.errors, []);
 	});
 
+	it("names the machine in Remove and withdraws the question when the machine leaves Radius", async () => {
+		const machines = standInRows("machines", Rows, [row("offline")]);
+		const on = await opened(standInValue<Listing>({ kind: "listed" }), machines);
+		await on.screen.findByText(/^Last seen /);
+		await on.user.click(await on.screen.findByRole("button", { name: "Remove from Radius" }));
+		await on.screen.findByText("Remove “Build box” from Radius?");
+		machines.set([]);
+		await waitFor(() => assert.equal(atRadius(), "gone"));
+		assert.ok(document.querySelector("[data-radius-remove-confirm]") === null);
+		assert.deepEqual(on.log.calls, []);
+		assert.deepEqual(on.errors, []);
+	});
+
 	it("says why the listing failed", async () => {
 		const listing = standInValue<Listing>({
 			kind: "failed",
@@ -157,6 +170,7 @@ describe("a Radius machine's state at Radius", () => {
 		);
 		await waitFor(() => assert.equal(atRadius(), "online"));
 		assert.equal(document.querySelector("[data-radius-server]")?.textContent, server, "the machine's Radius id");
+		await on.screen.findByRole("button", { name: "Copy Radius ID" });
 		assert.ok(document.querySelector("[data-radius-remove]") === null, "no Remove from Radius");
 		assert.deepEqual(on.errors, []);
 	});

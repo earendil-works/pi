@@ -96,6 +96,8 @@ export const catalog = {
 		newCode: "Neuer Code",
 		machine: "Rechner",
 		machineId: "Radius-ID",
+		copyMachineId: "Radius-ID kopieren",
+		removeNamed: (name: string) => `„${name}“ von Radius entfernen?`,
 		atRadius: "Bei Radius",
 		gone: "Nicht mehr bei Radius aufgeführt",
 		ready: "Bereit",
@@ -103,7 +105,7 @@ export const catalog = {
 		remove: "Von Radius entfernen",
 		removeTitle: "Diesen Rechner von Radius entfernen?",
 		removeHint:
-			"Radius vergisst den Rechner und trennt seinen Agenten. Kein Pi erreicht ihn, bis er erneut hinzugefügt wird. Ist der Schalter eingeschaltet, wird er auch aus Pi entfernt.",
+			"Radius vergisst den Rechner und trennt seinen Agenten. Kein Pi erreicht ihn, bis er erneut hinzugefügt wird. Ist die Rechnersynchronisierung eingeschaltet, wird er auch aus Pi entfernt.",
 		removeConfirm: "Entfernen",
 		removed: "Von Radius entfernt.",
 		notListed: "Dieser Rechner gehört momentan nicht zu deinen Rechnern bei Radius.",

@@ -60,6 +60,13 @@ describe("a Radius machine's Settings", { skip: BROWSER_SKIP }, () => {
 				server,
 			);
 			await w.page.browser.screenshot(join(SHOTS, "radius-machine-settings-phone-light.png"));
+			// Keep the test off the person's clipboard.
+			await w.page.browser.evaluate(
+				`navigator.clipboard.writeText = async text => { window.copiedId = text }; true`,
+			);
+			await w.page.browser.click('[aria-label="Copy Radius ID"]');
+			await w.shows('[data-radius-settings] [data-copy-state="copied"]');
+			assert.equal(await w.page.browser.evaluate("window.copiedId"), server);
 			await w.page.browser.click("[data-radius-remove]");
 			await w.shows("[data-radius-remove-confirm] [data-things-confirm-go]");
 			await w.page.browser.click("[data-radius-remove-confirm] [data-things-confirm-go]");

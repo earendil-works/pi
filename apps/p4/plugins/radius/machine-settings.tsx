@@ -3,8 +3,8 @@
 // is never shown where the part is read only.
 // One column, desktop and phone alike.
 
-import { InlineCode, Text } from "@earendil-works/elanor-react";
-import { formatTime } from "@earendil-works/p4/v1";
+import { CopyButton, InlineCode, Text } from "@earendil-works/elanor-react";
+import { type Context, formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ConfirmSheet,
@@ -26,7 +26,6 @@ import type { Listing, RadiusMachine, RadiusMachineRow } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
-import styles from "./settings.module.css";
 
 /** What the status line and the Settings part read of the machine: its status, plain. */
 export const MACHINE_READ = ["status"] as const;
@@ -56,7 +55,7 @@ export function RadiusMachineSettings({
 	if (edit === undefined || machine === undefined) return extras;
 	return (
 		<>
-			<div className={styles.part} data-radius-settings="">
+			<div data-radius-settings="">
 				{status !== "ready" && problem !== null && problem !== undefined ? (
 					<ProblemNotice problem={problem} />
 				) : null}
@@ -64,7 +63,14 @@ export function RadiusMachineSettings({
 				<RowList>
 					<ValueRow
 						label={t("machineId")}
-						value={<InlineCode data-radius-server="">{machine.server}</InlineCode>}
+						description={
+							<InlineCode data-radius-server="" variant="plain">
+								{machine.server}
+							</InlineCode>
+						}
+						control={
+							<CopyButton aria-label={t("copyMachineId")} copiedLabel={t("copied")} value={machine.server} />
+						}
 					/>
 				</RowList>
 				{owner ? <AtRadius readOnly={readOnly} server={machine.server} /> : null}
@@ -86,6 +92,7 @@ function AtRadius({ server, readOnly }: { readonly server: string; readonly read
 		case "ready":
 			return (
 				<Listed
+					key={server}
 					listing={hold.held.data.listing}
 					machines={hold.held.data.machines.rows}
 					readOnly={readOnly}
@@ -118,48 +125,70 @@ function Listed({
 	readonly remove: PlainAccess<typeof RadiusMachines>["remove"];
 }) {
 	const { t } = useMessages(messages);
-	const [confirming, setConfirming] = useState(false);
 	const [removed, setRemoved] = useState(false);
 	const listed = listing.kind === "listed" ? (machines.find((one) => one.server === server) ?? "gone") : undefined;
 	return (
 		<>
-			<RowList>
-				{listed === undefined ? null : (
+			{listing.kind === "failed" ? <ProblemNotice problem={listing.problem} /> : null}
+			{listed === undefined ? null : (
+				<RowList>
 					<ValueRow
 						label={t("atRadius")}
+						description={
+							listed === "gone" || listed.status === "online"
+								? undefined
+								: t("lastSeen", formatTime(listed.lastSeenAt))
+						}
 						value={
 							<span data-radius-at={listed === "gone" ? "gone" : listed.status}>
-								{listed === "gone"
-									? t("gone")
-									: listed.status === "online"
-										? t("online")
-										: `${t(listed.status)} · ${t("lastSeen", formatTime(listed.lastSeenAt))}`}
+								{listed === "gone" ? t("gone") : t(listed.status)}
 							</span>
 						}
 					/>
-				)}
-				{readOnly || listed === "gone" ? null : (
-					<ActionRow
-						danger
-						data={{ "data-radius-remove": "" }}
-						label={t("remove")}
-						onChoose={() => setConfirming(true)}
-					/>
-				)}
-			</RowList>
-			{listing.kind === "failed" ? <ProblemNotice problem={listing.problem} /> : null}
+				</RowList>
+			)}
+			{readOnly || listed === "gone" ? null : (
+				<RemoveMachine
+					name={listed?.name}
+					onRemove={async (ctx) => {
+						await remove({ server }, ctx);
+						setRemoved(true);
+					}}
+				/>
+			)}
 			{removed ? <RowNote data={{ "data-radius-removed": "" }}>{t("removed")}</RowNote> : null}
+		</>
+	);
+}
+
+/** When the action goes away, dismiss its question too, even if the machine is listed again later. */
+function RemoveMachine({
+	name,
+	onRemove,
+}: {
+	readonly name: string | undefined;
+	readonly onRemove: (ctx: Context) => Promise<void>;
+}) {
+	const { t } = useMessages(messages);
+	const [confirming, setConfirming] = useState(false);
+	return (
+		<>
+			<RowList>
+				<ActionRow
+					danger
+					data={{ "data-radius-remove": "" }}
+					label={t("remove")}
+					onChoose={() => setConfirming(true)}
+				/>
+			</RowList>
 			{confirming ? (
 				<ConfirmSheet
 					act={t("removeConfirm")}
 					data={{ "data-radius-remove-confirm": "" }}
 					onClose={() => setConfirming(false)}
-					onConfirm={async (ctx) => {
-						await remove({ server }, ctx);
-						setRemoved(true);
-					}}
+					onConfirm={onRemove}
 					text={t("removeHint")}
-					title={t("removeTitle")}
+					title={name ? t("removeNamed", name) : t("removeTitle")}
 				/>
 			) : null}
 		</>

@@ -90,6 +90,8 @@ export const messages = radiusPlugin.messages({
 		newCode: "New code",
 		machine: "Machine",
 		machineId: "Radius ID",
+		copyMachineId: "Copy Radius ID",
+		removeNamed: (name: string) => `Remove “${name}” from Radius?`,
 		atRadius: "At Radius",
 		gone: "Not listed at Radius any more",
 		ready: "Ready",
@@ -97,7 +99,7 @@ export const messages = radiusPlugin.messages({
 		remove: "Remove from Radius",
 		removeTitle: "Remove this machine from Radius?",
 		removeHint:
-			"Radius forgets the machine and disconnects its agent. No Pi reaches it until it is added again. With the switch on, it goes from Pi too.",
+			"Radius forgets the machine and disconnects its agent. No Pi reaches it until it is added again. If machine sync is on, Pi removes it here too.",
 		removeConfirm: "Remove",
 		removed: "Removed from Radius.",
 		notListed: "This machine isn't one of yours at Radius now.",
