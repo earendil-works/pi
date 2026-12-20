@@ -34,6 +34,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { asksSignIn, MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
+import styles from "./server-settings.module.css";
 import { type SignInAsk, SignInRow } from "./sign-in-row.tsx";
 import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
 import { TransportFields, TransportRows } from "./transport-fields.tsx";
@@ -48,8 +49,6 @@ export function McpServerStatus({ held }: ThingSettingsProps<typeof McpServerKin
 }
 
 const statusSemantics = {
-	connected: "positive",
-	connecting: "neutral",
 	signIn: "warning",
 	failed: "negative",
 } as const;
@@ -57,9 +56,17 @@ const statusSemantics = {
 /** A connection's status in one line, with its tool count when connected. */
 export function StatusLine({ status, count }: { readonly status: McpStatus["kind"]; readonly count: number }) {
 	const { t } = useMessages(messages);
+	if (status === "connecting" || status === "connected") {
+		return (
+			<Text data-mcp-status={status}>
+				<span aria-hidden="true" className={styles.dot} data-status={status} />
+				{status === "connected" ? t("connectedTools", count) : t("connecting")}
+			</Text>
+		);
+	}
 	return (
 		<Chip.Root data-mcp-status={status} density="compact" semantic={statusSemantics[status]} variant="soft">
-			<Chip.Label>{status === "connected" ? t("connectedTools", count) : t(status)}</Chip.Label>
+			<Chip.Label>{t(status)}</Chip.Label>
 		</Chip.Root>
 	);
 }
