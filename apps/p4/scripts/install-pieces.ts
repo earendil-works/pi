@@ -1,8 +1,9 @@
 // The pieces of the command-line install (docs/install.md "The pieces", "The manifest") for this checkout, written into
 // a folder laid out as a dl channel: `manifest.json` and `files/<file>`. The Node pieces come from nodejs.org's official
 // archives checked against apps/p4-mac/scripts/pins/pins.env, each with esbuild's binary of p4's version from npm,
-// checked against the repository's package-lock.json; the pi-env pieces from the daemons in packages/env/bin (CI's run
-// built them from the commit, env-daemons.yml with `stamp`; their version, the host's daemon's, names the pieces); the
+// checked against the repository's package-lock.json. Linux Node also gets its own libatomic (build needs ar and a
+// C++17 compiler). The pi-env pieces come from the daemons in packages/env/bin (CI builds them from the commit,
+// env-daemons.yml with `stamp`; their version, the host's daemon's, names the pieces). The
 // Pi Roam piece from `release:p4:local`'s install, built by the pinned Node, with what is not the same on every platform
 // taken out and replaced by relative links into the build's folder (`pi-env`, `node`), which the installer makes. Downloads are cached in the system's temporary folder and checked
 // again at every use; every download and command has a time limit. Run from the repository root (this machine must be
@@ -283,13 +284,23 @@ const DOWNLOAD_MS = 600_000;
 const UNPACK_SECONDS = 300;
 
 /** The file `name` from `url` in the cache, downloaded when it is not there or not what `valid` accepts. */
-async function cached(url: string, name: string, valid: (bytes: Buffer) => boolean): Promise<string> {
+async function cached(
+	url: string,
+	name: string,
+	valid: (bytes: Buffer) => boolean,
+	fallback?: string,
+): Promise<string> {
 	const file = join(CACHE, name);
 	const kept = await readFile(file).catch(() => undefined);
 	if (kept !== undefined && valid(kept)) return file;
 	await mkdir(CACHE, { recursive: true });
 	console.log(`Downloading ${url}`);
 	const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_MS) });
+	// Only a removed file warrants trying the archive. Never retry a failed integrity check at another origin.
+	if (fallback !== undefined && (response.status === 404 || response.status === 410)) {
+		await response.body?.cancel();
+		return cached(fallback, name, valid);
+	}
 	if (!response.ok) throw new Error(`install-pieces: ${url}: ${response.status}`);
 	const bytes = Buffer.from(await response.arrayBuffer());
 	if (!valid(bytes)) throw new Error(`install-pieces: ${url} is not the pinned file`);
@@ -350,11 +361,84 @@ function nodeArchive(pins: NodePins, platform: NodePlatform): Promise<string> {
 	);
 }
 
-/** Node piece of `platform`: `bin/node` and `LICENSE` of the official build, and esbuild's binary as `bin/esbuild`. */
+// Debian 12's libatomic1 depends only on libc (GLIBC_2.14 on x64, GLIBC_2.17 on arm64), within Node's baseline.
+const GCC_VERSION = "12.2.0";
+const GCC = `${GCC_VERSION}-14+deb12u1`;
+const POOL = "pool/main/g/gcc-12";
+const DEBIAN = `https://deb.debian.org/debian/${POOL}`;
+// Update with GCC: the snapshot must have both libatomic packages and gcc-12-base.
+const SNAPSHOT = `https://snapshot.debian.org/archive/debian/20250601T000000Z/${POOL}`;
+const LIBATOMIC = {
+	"linux-x64": {
+		arch: "amd64",
+		triplet: "x86_64-linux-gnu",
+		sha256: "fbd4e154a6b444229ea002cc209df099209c0adc09102e5fd21239a3d2b55e2d",
+	},
+	"linux-arm64": {
+		arch: "arm64",
+		triplet: "aarch64-linux-gnu",
+		sha256: "1693aa13ce2b30d061a519fc28b77b9bab8c8e45804ced5969d99821e1bc2159",
+	},
+} as const;
+
+/** Debian retires superseded packages from its pool. The same pin applies to the archived copy. */
+export function debianPackage(name: string, hash: string): Promise<string> {
+	return cached(`${DEBIAN}/${name}`, name, (bytes) => sha256(bytes) === hash, `${SNAPSHOT}/${name}`);
+}
+
+/** Extract only the named regular file, never the package's symlinks. No dpkg or installation on the build host. */
+async function debFile(folder: string, name: string, hash: string, path: string): Promise<string> {
+	const file = await debianPackage(name, hash);
+	await mkdir(folder, { recursive: true });
+	await bounded("ar", ["x", file, "data.tar.xz"], { cwd: folder, seconds: UNPACK_SECONDS });
+	await unpack(join(folder, "data.tar.xz"), folder, [`./${path}`]);
+	return join(folder, path);
+}
+
+/** One pinned build tool for both architectures, built on the host (macOS or Linux). Only its GPLv3 text ships. */
+async function linuxTools(work: string): Promise<{ patchelf: string; notice: string }> {
+	const version = "0.19.3";
+	const name = `patchelf-${version}.tar.bz2`;
+	const archive = await cached(
+		`https://github.com/NixOS/patchelf/releases/download/${version}/${name}`,
+		name,
+		(bytes) => sha256(bytes) === "20dbe23e9dbc4ad769078a867ad002c04297a069ff93c95fb72242dd55d4dd6f",
+	);
+	await unpack(archive, work);
+	const source = join(work, `patchelf-${version}`);
+	const patchelf = join(work, "patchelf");
+	await bounded("c++", ["-std=c++17", join(source, "src/patchelf.cc"), "-o", patchelf], { seconds: 120 });
+
+	// libatomic1's copyright is a link to gcc-12-base's, including the GCC Runtime Library Exception.
+	const copyright = await debFile(
+		join(work, "gcc"),
+		`gcc-12-base_${GCC}_amd64.deb`,
+		"1896a2aacf4ad681ff5eacc24a5b0ca4d5d9c9b9c9e4b6de5197bc1e116ea619",
+		"usr/share/doc/gcc-12-base/copyright",
+	);
+	const notice = join(work, "LICENSE.libatomic");
+	await writeFile(
+		notice,
+		[
+			`libatomic.so.1 from Debian libatomic1 ${GCC}, unmodified. GPLv3 or later with GCC Runtime Library Exception 3.1.`,
+			`Corresponding source (download the .dsc and both archives, then run dpkg-source -x gcc-12_${GCC}.dsc):`,
+			`${DEBIAN}/gcc-12_${GCC}.dsc`,
+			`${DEBIAN}/gcc-12_${GCC_VERSION}.orig.tar.gz`,
+			`${DEBIAN}/gcc-12_${GCC}.debian.tar.xz`,
+			`Archive: https://snapshot.debian.org/package/gcc-12/${GCC}/`,
+			await readFile(copyright, "utf8"),
+			await readFile(join(source, "COPYING"), "utf8"),
+		].join("\n"),
+	);
+	return { patchelf, notice };
+}
+
+/** Node piece of `platform`: the checked Node runtime and esbuild's binary. */
 async function nodePiece(
 	pins: NodePins,
 	platform: NodePlatform,
 	esbuild: { readonly version: string; readonly folder: string },
+	tools: Awaited<ReturnType<typeof linuxTools>>,
 	work: string,
 	files: string,
 ): Promise<Piece> {
@@ -365,13 +449,47 @@ async function nodePiece(
 	if (sha256(await readFile(node)) !== pins.hashes[platform].binary) {
 		throw new Error(`install-pieces: ${platform}'s bin/node is not the pinned binary`);
 	}
-	const file = `node-${pins.version}-esbuild-${esbuild.version}-${platform}.tar.gz`;
-	const written = await writeTarGz(join(files, file), [
+	const entries: TarEntry[] = [
 		{ kind: "file", path: "LICENSE", source: join(folder, top, "LICENSE"), executable: false },
 		{ kind: "folder", path: "bin" },
 		{ kind: "file", path: "bin/esbuild", source: join(esbuild.folder, "bin", "esbuild"), executable: true },
 		{ kind: "file", path: "bin/node", source: node, executable: true },
+	];
+	const base = `node-${pins.version}-esbuild-${esbuild.version}-${platform}`;
+	if (platform === "linux-x64" || platform === "linux-arm64") {
+		const pin = LIBATOMIC[platform];
+		const library = await debFile(
+			folder,
+			`libatomic1_${GCC}_${pin.arch}.deb`,
+			pin.sha256,
+			`usr/lib/${pin.triplet}/libatomic.so.1.2.0`,
+		);
+		// The installer runs bin/node directly, as do supervisors and workers via process.execPath. A RUNPATH on
+		// just this executable works through every symlink without exporting LD_LIBRARY_PATH to agent commands.
+		await bounded(tools.patchelf, ["--set-rpath", "$ORIGIN/../lib", node], { seconds: 60 });
+		return writeLinuxNodePiece(files, base, entries, library, tools.notice);
+	}
+	const file = `${base}.tar.gz`;
+	return { file, ...(await writeTarGz(join(files, file), entries)) };
+}
+
+/** Published names are immutable. Changing the library, notice or ELF rewrite must change the cache key. */
+export async function writeLinuxNodePiece(
+	files: string,
+	base: string,
+	entries: readonly TarEntry[],
+	library: string,
+	notice: string,
+): Promise<Piece> {
+	const staging = join(files, `${base}.part`);
+	const written = await writeTarGz(staging, [
+		...entries,
+		{ kind: "folder", path: "lib" },
+		{ kind: "file", path: "lib/libatomic.so.1", source: library, executable: false },
+		{ kind: "file", path: "LICENSE.libatomic", source: notice, executable: false },
 	]);
+	const file = `${base}-atomic-${written.sha256.slice(0, 24)}.tar.gz`;
+	await rename(staging, join(files, file));
 	return { file, ...written };
 }
 
@@ -510,9 +628,10 @@ if (import.meta.main) {
 	const work = await mkdtemp(join(tmpdir(), "p4-pieces-"));
 	try {
 		const packages = await esbuildPackages(esbuildVersion, lock.packages, work);
+		const tools = await linuxTools(work);
 		const nodePieces: Record<string, Piece> = {};
 		for (const [at, folder] of packages) {
-			nodePieces[at] = await nodePiece(node, at, { version: esbuildVersion, folder }, work, files);
+			nodePieces[at] = await nodePiece(node, at, { version: esbuildVersion, folder }, tools, work, files);
 		}
 		const piEnv = await piEnvPieces(daemons, piEnvVersion, files);
 		const built = await piRoamPiece(

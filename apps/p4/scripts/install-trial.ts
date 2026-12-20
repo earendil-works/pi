@@ -3,8 +3,8 @@
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
 // `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node piece
 // (esbuild) and pi-env (the daemons); the launcher starts p4 on the build's Node, which applies (esbuild builds the
-// page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS` or
-// `ESBUILD_BINARY_PATH`, which would reach the agent's commands; and p4's release test passes against the build, on its
+// page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS`,
+// `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and p4's release test passes on its
 // Node. Run from the repository root, which must be built (the release test needs it, as `release:p4:local` does):
 //   npm run pieces:p4:trial -- --pieces /tmp/p4-pieces --out /tmp/p4-trial
 
@@ -36,7 +36,7 @@ const PIECE_LINKS = new Map([
 ] as [string, string][]);
 
 /** The variables p4 must not leave in its processes' environment: the agent's commands inherit it. */
-const OWN_VARIABLES = ["PI_ROAM_PI_ENV_DAEMONS", "ESBUILD_BINARY_PATH"];
+const OWN_VARIABLES = ["PI_ROAM_PI_ENV_DAEMONS", "ESBUILD_BINARY_PATH", "LD_LIBRARY_PATH"];
 
 /** The checked piece's file in the channel folder `pieces`: its size and SHA-256 as the manifest gives them. */
 async function checked(pieces: string, piece: Piece): Promise<string> {
@@ -187,6 +187,15 @@ if (import.meta.main) {
 		};
 		const server = row("pid");
 		check(server !== undefined, `pi-roam status: ${status}`);
+		// A runner with libatomic installed would otherwise pass even if the Node piece needed the system copy.
+		if (process.platform === "linux") {
+			const library = await realpath(join(build, "node", "lib", "libatomic.so.1"));
+			const maps = await readFile(`/proc/${server}/maps`, "utf8");
+			check(
+				maps.split("\n").some((line) => line.endsWith(` ${library}`)),
+				`server did not load ${library}`,
+			);
+		}
 		const top = row("supervisor") ?? server!;
 		// Every process of the Pi, checked when first seen: sampled while the apply builds (Chord stops esbuild's
 		// service when it is idle) and once a session's worker runs.
