@@ -92,9 +92,19 @@ describe("an open invite link", () => {
 		} as unknown as ShareTicks;
 		page.render(<LinkRows share={share} thing={undefined} workspace={pi} />);
 		await waitFor(() => assert.ok(shows(`[data-things-link-row-revoke="${LINK.invite}"]`)));
+		const row = document.querySelector(`[data-things-link="${LINK.invite}"]`);
+		assert.equal(row?.querySelector("[data-things-link-note]")?.textContent, LINK.note);
+		assert.ok(
+			row?.textContent?.includes(String(new Date(LINK.expiresAt).getFullYear())),
+			"Share shows the expiry too",
+		);
 		await page.user.click(document.querySelector(`[data-things-link-row-revoke="${LINK.invite}"]`)!);
 		// The question, not the link's sheet: once its people are known it offers their removal, ticked.
 		await waitFor(() => assert.ok(shows('[data-things-revoke-people="1"]')));
+		assert.equal(
+			document.querySelector("[data-things-revoke-people]")?.closest("label")?.textContent,
+			"Also revoke access for 1 person",
+		);
 		assert.ok(!shows("[data-things-link-sheet]"), "the row's Revoke opens no sheet");
 		await page.user.click(document.querySelector("[data-things-confirm-go]")!);
 		await waitFor(() => assert.ok(!shows("[data-things-revoke]"), "the question closed"));

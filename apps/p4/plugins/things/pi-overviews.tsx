@@ -9,7 +9,6 @@
 import {
 	compareNames,
 	type PersonId,
-	PI_WORKSPACE,
 	type PiGroupRow,
 	type PiLinkRow,
 	type PiPersonRow,
@@ -31,14 +30,13 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useAllGroups, useAllInviteLinks, useAllPeople, useDialog, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
-import { memo, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { GoneCloses, LinkSheet, useLinkLine, useLinkName } from "./link-rows.tsx";
+import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
 import { pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
 import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
-import { INFO } from "./workspace-info.ts";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
 export function AllPeopleRow() {
@@ -260,7 +258,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 }
 
 /** "All invite links ›": every open link in the Pi, in a sheet. */
-export function AllLinksRow() {
+export function AllLinksRow({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const [open, setOpen] = useState(false);
 	return (
@@ -271,20 +269,18 @@ export function AllLinksRow() {
 				label={t("allLinks")}
 				onChoose={() => setOpen(true)}
 			/>
-			{open ? <AllLinksSheet onClose={() => setOpen(false)} /> : null}
+			{open ? <AllLinksSheet onClose={() => setOpen(false)} pi={pi} /> : null}
 		</>
 	);
 }
 
 /** The open links by place (Global first), soonest to expire first in each. */
-function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
+function AllLinksSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly onClose: () => void }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
 	const listed = useAllInviteLinks();
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
 	const placeAt = usePlaceAt();
-	const root = useWorkspace(PI_WORKSPACE, INFO);
-	const pi = root.kind === "ready" ? root.held.data.info.workspace : undefined;
 	const places = useMemo(() => byPlace(rows ?? [], placeAt, pi), [rows, placeAt, pi]);
 	// The link whose sheet is open, by its id (its row read live from the list).
 	const [shown, setShown] = useState<PiLinkRow["invite"] | undefined>(undefined);
@@ -301,7 +297,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 					<RowHeading>{place}</RowHeading>
 					<RowList>
 						{links.map((each) => (
-							<PlacedLinkRow key={each.invite} link={each.link} onOpen={setShown} />
+							<LinkRowView key={each.invite} link={each.link} onOpen={setShown} />
 						))}
 					</RowList>
 				</div>
@@ -318,27 +314,6 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 		</SheetFrame>
 	);
 }
-
-/** Share's summary in a description so the expiry can wrap instead of being cut on a phone. */
-const PlacedLinkRow = memo(function PlacedLinkRow({
-	link,
-	onOpen,
-}: {
-	readonly link: PiLinkRow["link"];
-	readonly onOpen: (invite: PiLinkRow["invite"]) => void;
-}) {
-	const name = useLinkName();
-	const line = useLinkLine();
-	return (
-		<ValueRow
-			data={{ "data-things-link": link.invite }}
-			Icon={LinkIcon}
-			label={<span data-things-link-note="">{name(link)}</span>}
-			description={line(link)}
-			onChoose={() => onOpen(link.invite)}
-		/>
-	);
-});
 
 /** A link's sheet, Revoke through the Share of the workspace it was made in. */
 function PlacedLinkSheet({
@@ -364,7 +339,7 @@ function PlacedLinkSheet({
 function byPlace(
 	rows: readonly PiLinkRow[],
 	placeAt: (workspace: WorkspaceId, name: string) => string,
-	pi: WorkspaceId | undefined,
+	pi: WorkspaceId,
 ): readonly { place: string; workspace: WorkspaceId; links: readonly PiLinkRow[] }[] {
 	const places = new Map<WorkspaceId, { place: string; links: PiLinkRow[] }>();
 	for (const row of rows) {

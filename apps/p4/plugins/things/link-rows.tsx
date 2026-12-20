@@ -32,7 +32,6 @@ import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import { LinkToCopy } from "./invite-dialog.tsx";
-import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
@@ -151,29 +150,24 @@ export const LinkRowView = memo(function LinkRowView({
 	const { t } = useMessages(page);
 	const name = useLinkName();
 	const line = useLinkLine();
-	const data = { "data-things-link": link.invite };
-	const label = (
-		<span className={styles.lines}>
-			<span className={styles.name} data-things-link-note="">
-				{name(link)}
-			</span>
-			<span className={styles.line}>{line(link)}</span>
-		</span>
-	);
-	const choose = () => onOpen(link.invite);
-	if (onRevoke === undefined) return <ValueRow data={data} Icon={LinkIcon} label={label} onChoose={choose} />;
+	const title = name(link);
+	const row = {
+		data: { "data-things-link": link.invite },
+		Icon: LinkIcon,
+		label: <span data-things-link-note="">{title}</span>,
+		description: line(link),
+		onChoose: () => onOpen(link.invite),
+	};
+	if (onRevoke === undefined) return <ValueRow {...row} />;
 	return (
 		<ActRow
 			act={{
-				label: t("revokeLink", name(link)),
+				label: t("revokeLink", title),
 				Icon: DeleteIcon,
 				onChoose: () => onRevoke(link.invite),
 				data: { "data-things-link-row-revoke": link.invite },
 			}}
-			data={data}
-			Icon={LinkIcon}
-			label={label}
-			onChoose={choose}
+			{...row}
 		/>
 	);
 });

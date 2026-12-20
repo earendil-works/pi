@@ -304,12 +304,14 @@ export function ValueRow({ label, description, value, control, onChoose, href, m
  */
 export function ActRow({
 	label,
+	description,
 	onChoose,
 	act,
 	Icon,
 	data,
 }: {
 	readonly label: ReactNode;
+	readonly description: ReactNode;
 	readonly onChoose: () => void;
 	readonly act: More & { readonly Icon: ComponentType };
 	readonly Icon?: ComponentType;
@@ -317,7 +319,7 @@ export function ActRow({
 }) {
 	return (
 		<Item as="button" data={data} Icon={Icon} more={act} onClick={onChoose}>
-			<Label description={undefined} label={label} />
+			<Label description={description} label={label} />
 			<span className={styles.end} />
 		</Item>
 	);

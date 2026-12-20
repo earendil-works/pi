@@ -773,7 +773,7 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 				<PiSettingsRows slot="this-pi" />
 				<AllPeopleRow />
 				<AllGroupsRow pi={pi} />
-				<AllLinksRow />
+				<AllLinksRow pi={pi} />
 			</RowList>
 		</>
 	);
